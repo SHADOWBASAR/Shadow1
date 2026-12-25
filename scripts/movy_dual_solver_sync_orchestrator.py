@@ -489,7 +489,7 @@ WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(DEF
 TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
     "cetus_clmm": [CETUS_CLMM_PACKAGE_ID],
     "navi_prime": [NAVI_CORE_PACKAGE_ID, NAVI_UPGRADE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID],
-    "x_oracle": [PYTH_PRICE_PACKAGE_ID, XORACLE_RULES_PACKAGE_ID],
+    "x_oracle": [XORACLE_RULES_PACKAGE_ID, PYTH_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID],
     "deepbook": [DEEPBOOK_V3_PACKAGE_ID],
     "triplet1_cetus_navi_deepbook": [CETUS_CLMM_PACKAGE_ID, NAVI_CORE_PACKAGE_ID, DEEPBOOK_V3_PACKAGE_ID],
     "scallop_protocol": [SCALLOP_CORE_PACKAGE_ID, SCALLOP_MARKET_PACKAGE_ID],
@@ -499,7 +499,173 @@ TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
     "turbos_bucket_aftermath": [TURBOS_CLMM_PACKAGE_ID, BUCKET_CORE_PACKAGE_ID, AFTERMATH_CORE_PACKAGE_ID],
     "w9_clmm_hydrated": [CETUS_CLMM_PACKAGE_ID],
     "w10_orderbook_hydrated": [DEEPBOOK_V3_PACKAGE_ID],
+    "turbos": [TURBOS_CLMM_PACKAGE_ID],
+    "bucket": [BUCKET_CORE_PACKAGE_ID],
+    "aftermath": [AFTERMATH_CORE_PACKAGE_ID],
+    "wormhole_bridge": [WORMHOLE_BRIDGE_PACKAGE_ID],
+    "kriya": [KRIYA_CLMM_PACKAGE_ID],
+    "flowx": [FLOWX_CLMM_PACKAGE_ID],
+    "bluefin": [BLUEFIN_PERPS_PACKAGE_ID],
+    "haedal": [HAEDAL_LST_PACKAGE_ID],
+    "volo": [VOLO_LST_PACKAGE_ID],
+    "typus": [TYPUS_DOV_PACKAGE_ID],
+    "nemo": [NEMO_YIELD_PACKAGE_ID],
+    "triplet3_kriya_flowx_bluefin": [KRIYA_CLMM_PACKAGE_ID, FLOWX_CLMM_PACKAGE_ID, BLUEFIN_PERPS_PACKAGE_ID],
+    "triplet4_haedal_volo_nemo_typus": [HAEDAL_LST_PACKAGE_ID, VOLO_LST_PACKAGE_ID, NEMO_YIELD_PACKAGE_ID, TYPUS_DOV_PACKAGE_ID],
 }
+
+# Protocol-bound object sources.  The object records themselves remain in the
+# canonical catalog below; this mapping only defines target composition.
+_TARGET_OBJECT_SOURCE_KEYS: dict[str, tuple[str, ...]] = {
+    "cetus_clmm": ("cetus_clmm",),
+    "w9_clmm_hydrated": ("cetus_clmm",),
+    "deepbook": ("deepbook",),
+    "w10_orderbook_hydrated": ("deepbook",),
+    "navi_prime": ("navi_prime",),
+    "scallop_protocol": ("scallop_protocol",),
+    "suilend": ("suilend",),
+    "pyth_oracle": ("pyth_oracle",),
+    "x_oracle": ("x_oracle", "pyth_oracle"),
+    "sui_x_oracle_rules": ("x_oracle", "pyth_oracle"),
+    "aftermath": ("aftermath",),
+    "bucket": ("bucket",),
+    "turbos": ("turbos",),
+    "turbos_bucket_aftermath": ("turbos", "bucket", "aftermath"),
+    "haedal": ("haedal",),
+    "kriya": ("kriya",),
+    "nemo": ("nemo",),
+    "typus": ("typus",),
+    "wormhole_bridge": ("wormhole_bridge",),
+    "triplet1_cetus_navi_deepbook": ("cetus_clmm", "navi_prime", "deepbook"),
+    "triplet2_scallop_suilend_xoracle": ("scallop_protocol", "suilend", "x_oracle"),
+    "triplet3_kriya_flowx_bluefin": ("kriya",),
+    "triplet4_haedal_volo_nemo_typus": ("haedal", "nemo", "typus"),
+}
+
+
+def _normalized_target_name(target: str | None) -> str:
+    name = str(target or "").strip().lower()
+    if name.startswith("gcp_knn_"):
+        name = name[len("gcp_knn_"):]
+    return name
+
+
+def _target_history_packages(target: str | None) -> list[str]:
+    """Return only packages bound to this target, never the global history fan-out."""
+    name = _normalized_target_name(target)
+    packages = TARGET_HISTORY_PACKAGES.get(name, [])
+    return [pkg for pkg in packages if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+
+
+def _offline_warm_mode_enabled() -> bool:
+    return os.environ.get("SHADOW_MOVY_OFFLINE_WARM_MODE", "").strip().lower() in {
+        "1", "true", "yes",
+    }
+
+
+def _is_warm_offline_snapshot(out_dir: str, checkpoint: int) -> bool:
+    """Return True for a complete per-target warm env at the pinned checkpoint."""
+    if not _offline_warm_mode_enabled():
+        return False
+    env_p = os.path.join(out_dir, "env.bin")
+    meta_p = os.path.join(out_dir, "fuzz_meta.json")
+    try:
+        if os.path.getsize(env_p) <= 65_536 or not os.path.isfile(meta_p):
+            return False
+        with open(meta_p, "r", encoding="utf-8") as fp:
+            meta = json.load(fp)
+        return int(meta.get("checkpoint", 0)) == int(checkpoint)
+    except Exception:
+        return False
+
+
+def _offline_master_env_path() -> str | None:
+    """Resolve only the two verified master-env fallback paths used by the fork workers."""
+    if not _offline_warm_mode_enabled():
+        return None
+    hydrated_dir = os.environ.get(
+        "SHADOW_HYDRATED_MASTER_SNAPSHOT_DIR", "/srv/shadow/prod/hydrated_master_snapshot"
+    )
+    shm_dir = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR", "/dev/shm/shadow")
+    for candidate in (os.path.join(hydrated_dir, "env.bin"), os.path.join(shm_dir, "master_env.bin")):
+        try:
+            if os.path.isfile(candidate) and os.path.getsize(candidate) > 65_536:
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def _omit_mysten_histories_for_offline_master(target: str | None, out_dir: str | None = None) -> bool:
+    """Avoid Mysten history pagination for cold targets when a real master env is available.
+
+    Per-target warm snapshots keep their existing fast path.  The fallback is deliberately
+    limited to the affected targets; hydration and all other fork workers retain --histories.
+    """
+    name = _normalized_target_name(target)
+    affected = (
+        name in {"aftermath", "turbos", "x_oracle", "triplet2", "triplet3", "triplet4"}
+        or name.startswith(("triplet2_", "triplet3_", "triplet4_"))
+        or str(target or "").strip().lower().startswith("gcp_knn_")
+    )
+    if not affected or _offline_master_env_path() is None:
+        return False
+    eff_out = out_dir or os.path.join(MOVY_RUNS, str(target or name), "output_latest")
+    return not _is_warm_offline_snapshot(eff_out, MAINNET_LATEST_CHECKPOINT)
+
+
+def _valid_harvested_object_id(value: Any) -> str | None:
+    oid = str(value or "").strip().lower()
+    if not re.fullmatch(r"0x[0-9a-f]{1,64}", oid):
+        return None
+    if int(oid, 16) == 0 or oid in _UNRESOLVED_ROOT_OBJECTS:
+        return None
+    return oid
+
+
+def _target_object_ids(target: str, ipc_dir: str | None = None) -> list[str]:
+    """Collect verified harvested/canonical objects for one target with bounded fan-out.
+
+    No address is synthesized.  Per-target IPC harvests and the existing canonical catalog
+    are authoritative; the already-verified Pyth SUI/USD object and Clock remain the legacy
+    compatibility fallback used by the rotating workers (one copy each, never capability spam).
+    """
+    name = _normalized_target_name(target)
+    out: list[str] = []
+
+    def _append(raw: Any) -> None:
+        oid = _valid_harvested_object_id(raw)
+        if oid is not None and oid not in out:
+            out.append(oid)
+
+    eff_ipc = ipc_dir or SHM_IPC
+    safe_target = re.sub(r"[^a-zA-Z0-9_.-]", "_", str(target))
+    harvest_path = os.path.join(eff_ipc, f"movy_objects_{safe_target}.json")
+    try:
+        with open(harvest_path, "r", encoding="utf-8") as fh:
+            rows = json.load(fh)
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                checkpoint = row.get("checkpoint")
+                if checkpoint is not None and int(checkpoint) != int(MAINNET_LATEST_CHECKPOINT):
+                    continue
+                _append(row.get("object_id"))
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    catalog = globals().get("CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET", {})
+    for source_key in _TARGET_OBJECT_SOURCE_KEYS.get(name, (name,)):
+        for record in catalog.get(source_key, []):
+            if isinstance(record, dict):
+                _append(record.get("object_id"))
+
+    # Preserve the existing verified oracle/clock inputs without re-adding the
+    # unrelated global root-object set to every target.
+    _append(globals().get("PYTH_SUI_USD_PRICE_INFO", VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]))
+    _append(globals().get("CLOCK_OBJECT_ID", "0x0000000000000000000000000000000000000000000000000000000000000006"))
+    return out
 
 MAINNET_LATEST_CHECKPOINT = int(
     os.environ.get("SHADOW_MOVY_CHECKPOINT")
@@ -537,9 +703,10 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
     """
     live_onchains = [pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
     onchains_str = ",".join(live_onchains)
-    if target and target in TARGET_HISTORY_PACKAGES:
-        histories = [pkg for pkg in TARGET_HISTORY_PACKAGES[target] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
-        histories_str = ",".join(histories) if histories else onchains_str
+    if target:
+        # A named worker never falls back to the global package fan-out.  Unknown
+        # targets retain their onchains input but get no unscoped history/filter.
+        histories_str = ",".join(_target_history_packages(target))
     else:
         histories_str = onchains_str
     objects_collected = []
@@ -554,17 +721,23 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
                     while i < len(tokens) and not tokens[i].startswith("-"):
                         for part in tokens[i].split(","):
                             part = part.strip()
-                            if part.startswith("0x") and part not in objects_collected:
-                                objects_collected.append(part)
+                            oid = _valid_harvested_object_id(part)
+                            if oid is not None and oid not in objects_collected:
+                                objects_collected.append(oid)
                         i += 1
                 else:
                     i += 1
         except Exception:
             pass
-    for root_obj in CANONICAL_ROOT_OBJECTS:
-        if root_obj not in objects_collected and root_obj not in _UNRESOLVED_ROOT_OBJECTS:
-            objects_collected.append(root_obj)
-    objects_collected = [obj for obj in objects_collected if obj not in _UNRESOLVED_ROOT_OBJECTS]
+    if target:
+        objects_collected.extend(_target_object_ids(target))
+    else:
+        for root_obj in CANONICAL_ROOT_OBJECTS:
+            if root_obj not in objects_collected and root_obj not in _UNRESOLVED_ROOT_OBJECTS:
+                objects_collected.append(root_obj)
+    objects_collected = list(dict.fromkeys(
+        obj for obj in objects_collected if obj not in _UNRESOLVED_ROOT_OBJECTS
+    ))
     objs_str = ",".join(objects_collected)
     args = [
         "--graphql-deployment",
@@ -572,8 +745,9 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
         f"--epoch {MAINNET_LATEST_EPOCH}",
         f"--epoch-ms {MAINNET_LATEST_EPOCH_MS}",
         f"--onchains {onchains_str}",
-        f"--histories {histories_str}",
     ]
+    if histories_str and not _omit_mysten_histories_for_offline_master(target):
+        args.append(f"--histories {histories_str}")
     if objs_str:
         args.append(f"--objects {objs_str}")
     if histories_str:
@@ -623,16 +797,19 @@ MOVY_BUILD_ROOT = _resolve_movy_build_root()
 MAX_RAM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 75.0
 MAX_SHM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 70.0
 DEFAULT_SAFE_MOVY_WORKERS = 12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 6
-DEFAULT_MIN_AVAIL_RAM_MB = int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
+MIN_WORKER_AVAIL_RAM_MB = 6 * 1024
+DEFAULT_MIN_AVAIL_RAM_MB = max(
+    MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
+)
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
 WORKER_MAX_RSS_GB = float(
-    os.environ.get(
+    os.environ.get("WORKER_MAX_RSS_GB") or os.environ.get(
         "SHADOW_WORKER_MAX_RSS_GB",
         "24.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "14.0",
     )
 )
 WORKER_HARD_MAX_RSS_GB = float(
-    os.environ.get(
+    os.environ.get("WORKER_HARD_MAX_RSS_GB") or os.environ.get(
         "SHADOW_WORKER_HARD_MAX_RSS_GB",
         "28.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "20.0",
     )
@@ -651,12 +828,15 @@ def _effective_worker_rlimit_as_gb(configured_gb: float, hard_rss_gb: float) -> 
 
 WORKER_RLIMIT_AS_GB = _effective_worker_rlimit_as_gb(
     float(
-        os.environ.get(
+        os.environ.get("RLIMIT_AS_GB")
+        if "RLIMIT_AS_GB" in os.environ
+        else os.environ.get(
             "SHADOW_WORKER_RLIMIT_AS_GB",
             "32.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "22.0",
         )
     ),
     WORKER_HARD_MAX_RSS_GB,
+
 )
 WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
 WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
@@ -1060,7 +1240,10 @@ def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None
 # Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
 # via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
 # F-47: NEVER inject 8-byte dummy VAA `504e415501000000`; real VAA (>= 128 hex chars) is attached dynamically if available.
-TARGET_COMMANDS = {
+def _build_default_target_commands() -> dict[str, str]:
+    # Built after the canonical object catalog is defined so every default worker
+    # receives its protocol-bound object scope at import time.
+    return {
     "cetus_clmm": (
         f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
@@ -1143,8 +1326,7 @@ TARGET_COMMANDS = {
         f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
         f"-o {MOVY_RUNS}/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
-}
-_ORIGINAL_TARGET_COMMANDS_SNAPSHOT = dict(TARGET_COMMANDS)
+    }
 
 CANONICAL_17_MOVY_PROTOCOLS: dict[str, dict[str, Any]] = {
     "cetus_clmm": {"packages": [CETUS_CLMM_PACKAGE_ID], "flash_wrapper": "cetus"},
@@ -1200,13 +1382,13 @@ def check_system_resource_budget(
     vcpus = os.cpu_count() or 1
     ram_used_pct = 0.0
     ram_avail_gb = 0.0
-    ram_avail_mb = 99999
+    ram_avail_mb = 0
     meminfo_read = False
     shm_used_pct = 0.0
     eff_min_avail_mb = (
-        int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
+        max(MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB)))
         if min_avail_mb is None
-        else int(min_avail_mb)
+        else max(MIN_WORKER_AVAIL_RAM_MB, int(min_avail_mb))
     )
     try:
         meminfo = {}
@@ -1234,7 +1416,9 @@ def check_system_resource_budget(
                 shm_used_pct = round(((st.f_blocks - st.f_bavail) / st.f_blocks) * 100.0, 2)
     except Exception:
         pass
-    ram_avail_ok = (ram_avail_mb >= eff_min_avail_mb) if meminfo_read else True
+    # Never blind-start workers when MemAvailable cannot be read.  Non-VM local
+    # command construction is unaffected because spawning is additionally IS_VM-gated.
+    ram_avail_ok = meminfo_read and (ram_avail_mb >= eff_min_avail_mb)
     within_budget = (ram_used_pct < max_ram_pct) and (shm_used_pct < max_shm_pct) and ram_avail_ok
     return {
         "vcpus": vcpus,
@@ -1242,6 +1426,7 @@ def check_system_resource_budget(
         "ram_avail_gb": ram_avail_gb,
         "ram_avail_mb": ram_avail_mb,
         "min_avail_mb": eff_min_avail_mb,
+        "meminfo_read": meminfo_read,
         "shm_used_pct": shm_used_pct,
         "max_ram_pct": max_ram_pct,
         "max_shm_pct": max_shm_pct,
@@ -1252,21 +1437,36 @@ def check_system_resource_budget(
 def can_spawn_movy_worker(current_workers: int, meminfo_path: str = "/proc/meminfo") -> tuple[bool, str]:
     """Enforce RamGuard (SHADOW_MAX_MOVY_WORKERS default=6 and MemAvailable >= 8192 MB)."""
     max_workers = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", DEFAULT_SAFE_MOVY_WORKERS))
-    min_avail = int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
-    avail_mb = 99999
+    min_avail = max(MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB)))
+    avail_mb = 0
+    meminfo_read = False
     try:
         with open(meminfo_path, "r", encoding="utf-8") as mf:
             for line in mf:
                 if line.startswith("MemAvailable:"):
                     avail_mb = int(line.split()[1]) // 1024
+                    meminfo_read = True
                     break
     except (OSError, ValueError, IndexError):
-        avail_mb = 99999
+        avail_mb = 0
     if int(current_workers) >= max_workers:
         return False, f"worker_cap ({current_workers}/{max_workers})"
+    if not meminfo_read:
+        return False, "ram_unavailable (MemAvailable could not be read)"
     if avail_mb < min_avail:
         return False, f"ram_pressure ({avail_mb}MB available < {min_avail}MB required)"
     return True, "ok"
+
+
+def _movy_fuzz_process_limit() -> int | None:
+    """Return the optional native fuzz cap; invalid values fail closed to zero."""
+    raw = os.environ.get("MOVY_FUZZ_PROCS")
+    if raw is None or not str(raw).strip():
+        return None
+    try:
+        return max(0, int(str(raw).strip()))
+    except (TypeError, ValueError):
+        return 0
 
 
 def log(msg: str):
@@ -2092,22 +2292,6 @@ PYTH_SUI_USD_PRICE_INFO = "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a
 CLOCK_OBJECT_ID = "0x0000000000000000000000000000000000000000000000000000000000000006"
 
 
-def _is_warm_offline_snapshot(out_dir: str, checkpoint: int) -> bool:
-    """Return True when `SHADOW_MOVY_OFFLINE_WARM_MODE=1` and `out_dir` has warm `env.bin` (>64 KiB) + matching `fuzz_meta.json`."""
-    if os.environ.get("SHADOW_MOVY_OFFLINE_WARM_MODE", "").strip().lower() not in {"1", "true", "yes"}:
-        return False
-    env_p = os.path.join(out_dir, "env.bin")
-    meta_p = os.path.join(out_dir, "fuzz_meta.json")
-    try:
-        if os.path.getsize(env_p) <= 65_536 or not os.path.isfile(meta_p):
-            return False
-        with open(meta_p, "r", encoding="utf-8") as fp:
-            meta = json.load(fp)
-        return int(meta.get("checkpoint", 0)) == int(checkpoint)
-    except Exception:
-        return False
-
-
 def build_movy_worker_env(
     base_env: dict[str, str] | None = None,
     *,
@@ -2152,7 +2336,6 @@ def build_rotating_17_plus_triplet_commands(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_targets_dir = move_targets_dir or resolve_move_targets_dir()
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
-    root_objs = [obj for obj in CANONICAL_ROOT_OBJECTS if obj not in _UNRESOLVED_ROOT_OBJECTS]
     eff_pyth = pyth_vaa_prefix or os.environ.get("SHADOW_PYTH_VAA_PREFIX", "").strip()
     eff_inc_fns = include_functions or os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
     eff_lcov_dir = lcov_dir or os.environ.get("SHADOW_MOVY_LCOV_DIR", "").strip()
@@ -2175,16 +2358,16 @@ def build_rotating_17_plus_triplet_commands(
         if pkgs and detect_stale_local_only_args_json(out_dir):
             out_dir = os.path.join(eff_runs, target, "output_hydrated")
 
-        histories = ",".join(pkgs) if pkgs else base_onchains
+        histories = ",".join(pkgs) if pkgs else ",".join(_target_history_packages(target))
         onchains_set: list[str] = []
         for p in pkgs:
             if p not in onchains_set:
                 onchains_set.append(p)
         onchains_str = base_onchains if target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ",".join(onchains_set)
-        if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT:
-            objs_arg = f"--objects {','.join(root_objs)} "
-        else:
-            objs_arg = f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
+        target_objs = _target_object_ids(target)
+        objs_arg = f"--objects {','.join(target_objs)} " if target_objs else ""
+        omit_histories = _omit_mysten_histories_for_offline_master(target, out_dir)
+        history_arg = f"--histories {histories} " if histories and not omit_histories else ""
         graphql_flag = (
             ""
             if (_is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) or _is_grpc_only_local_fork(eff_rpc))
@@ -2205,7 +2388,7 @@ def build_rotating_17_plus_triplet_commands(
             onchain_hydration_arg = (
                 f"-r {eff_rpc} {graphql_flag}"
                 f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-                f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
+                f"--onchains {onchains_str} {history_arg}{objs_arg}{scope_filter_arg}"
                 if pkgs
                 else ""
             )
@@ -2222,7 +2405,7 @@ def build_rotating_17_plus_triplet_commands(
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
             f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-            f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
+            f"--onchains {onchains_str} {history_arg}{objs_arg}{scope_filter_arg}"
             f"{inc_fn_arg}{typed_abort_arg}{oracle_arg}"
             f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
@@ -2775,6 +2958,49 @@ def _movy_oneshot_cooldown_secs(target: str) -> float:
     if str(target).startswith(("sui_test", "sui_build_deploy", "analysis_")):
         return float(os.environ.get("SHADOW_NON_FUZZ_ANALYSIS_COOLDOWN_SECS", "1800"))
     return float(os.environ.get("SHADOW_NON_FUZZ_FAST_COOLDOWN_SECS", "300"))
+
+
+def _rotate_non_fuzz_pool_items(
+    non_fuzz_pool: dict[str, str],
+    max_slots: int,
+    now_ts: float | None = None,
+) -> list[tuple[str, str]]:
+    """Fair one-shot rotation without persistent cursor writes or failure head-of-line blocking.
+
+    Never-attempted commands run first.  A completed, failed (including test exit 74), backed-off
+    or cooling-down command yields to commands with an older/no attempt.  Quarantined commands
+    always sort last so a permanent test failure cannot become a later head-of-line blocker.
+    """
+    items = list(non_fuzz_pool.items())
+    slots = max(0, int(max_slots))
+    if slots >= len(items):
+        return items
+    if slots == 0:
+        return []
+    eff_now = float(time.time() if now_ts is None else now_ts)
+    success_state = _load_oneshot_state()
+
+    def _sort_key(entry: tuple[int, tuple[str, str]]) -> tuple[int, float, int]:
+        index, (target, _cmd) = entry
+        success_ts = float(success_state.get(target, {}).get("last_success_ts", 0.0) or 0.0)
+        last_exit = _WORKER_LAST_EXIT.get(target, {})
+        exit_ts = float(last_exit.get("exited_at", 0.0) or 0.0)
+        if last_exit and exit_ts <= 0.0:
+            # Minimal/reconstructed telemetry still represents an attempt; in
+            # particular exit_code=74 must yield even without exited_at.
+            exit_ts = eff_now if eff_now > 0.0 else 1.0
+        attempt_ts = max(success_ts, exit_ts)
+        cooling = success_ts > 0.0 and (eff_now - success_ts) < _movy_oneshot_cooldown_secs(target)
+        backed_off = float(_WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0) or 0.0) > eff_now
+        quarantined = (
+            _WORKER_RESTART_FAILURES.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+            or _WORKER_CRASH_RESTARTS.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+        )
+        category = 2 if quarantined else (1 if (cooling or backed_off) else 0)
+        return (category, attempt_ts, index)
+
+    ordered = sorted(enumerate(items), key=_sort_key)
+    return [item for _index, item in ordered[:slots]]
 
 
 def resolve_movy_replay_env_path(explicit: str | None = None) -> str | None:
@@ -3596,6 +3822,10 @@ def build_extended_movy_role_commands(
     if local_pkg_dir:
         st_out = os.path.join(eff_runs, "movy_sui_test", "output_latest")
         st_extra = ""
+        # Do not inherit SHADOW_MOVY_INCLUDE_FUNCTIONS into this non-fuzz path.
+        # Movy selects its own test functions and --machine-output is the result
+        # channel; an exit 74 remains a per-worker failure and cannot stall the
+        # fair rotation implemented by _rotate_non_fuzz_pool_items.
         if object_mapping:
             st_extra += f"--object-mapping {object_mapping} "
         if test_ty:
@@ -3776,12 +4006,27 @@ def build_multi_role_movy_commands(
         # have no local package and otherwise panic before producing eval/graph.
         lcov_arg = ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
-        graphql_flag_mr = "" if _is_grpc_only_local_fork(eff_rpc) else "--graphql-deployment "
+        graphql_flag_mr = (
+            ""
+            if (_is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) or _is_grpc_only_local_fork(eff_rpc))
+            else "--graphql-deployment "
+        )
+        target_histories = ",".join(_target_history_packages(target))
+        history_arg_mr = (
+            f"--histories {target_histories} "
+            if target_histories and not _omit_mysten_histories_for_offline_master(target, out_dir)
+            else ""
+        )
+        target_objs = _target_object_ids(target, ipc_dir=eff_ipc)
+        objects_arg_mr = f"--objects {','.join(target_objs)} " if target_objs else ""
+        include_arg_mr = f"--include-packages {target_histories} " if target_histories else ""
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
             f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag_mr}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-            f"--onchains {base_onchains} {inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+            f"--onchains {base_onchains} {history_arg_mr}{objects_arg_mr}{include_arg_mr}"
+            f"--exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk "
+            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
         )
 
     ext = build_extended_movy_role_commands(
@@ -4195,6 +4440,40 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     now_ts = time.time()
 
     node_role = resolve_shadow_node_role()
+    fuzz_limit = _movy_fuzz_process_limit()
+    fuzz_disabled = node_role == "azure_heavy_verifier" or fuzz_limit == 0
+    active_fuzz_count = 0
+    if fuzz_disabled:
+        # VM2 (and any MOVY_FUZZ_PROCS=0 role) must not retain a legacy native
+        # fuzz process merely because the newly selected pool is non-fuzz.
+        for pid_key, process in list(movy_processes.items()):
+            process_argv = process.get("argv") or []
+            if _movy_cli_subcommand(process_argv) != "fuzz":
+                continue
+            proc_out = process.get("output_dir") or ""
+            old_target = os.path.basename(os.path.dirname(proc_out)) or f"pid_{pid_key}"
+            disable_reason = (
+                "fuzz_disabled:azure_heavy_verifier"
+                if node_role == "azure_heavy_verifier"
+                else "fuzz_disabled:MOVY_FUZZ_PROCS=0"
+            )
+            stopped = _gracefully_recycle_worker(
+                int(process["pid"]), old_target, disable_reason
+            )
+            if stopped:
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {"status": "FUZZ_DISABLED", "pid": int(process["pid"])}
+            else:
+                proc_info[old_target] = {
+                    "status": "FUZZ_DISABLE_STOP_FAILED",
+                    "pid": int(process["pid"]),
+                }
+    else:
+        active_fuzz_count = sum(
+            1 for process in movy_processes.values()
+            if _movy_cli_subcommand(process.get("argv") or []) == "fuzz"
+        )
     rotation_enabled = (
         targets is None
         and TARGET_COMMANDS == _ORIGINAL_TARGET_COMMANDS_SNAPSHOT
@@ -4212,12 +4491,18 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         # PKG-148: default is the FULL deduplicated non-fuzz fleet (all 9 subcommands, fuzz
         # excluded), not 4 slots; operators can still bound concurrency via SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS.
         max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", str(len(non_fuzz_pool))))
-        monitored_items = list(non_fuzz_pool.items())[:max(0, max_heavy_non_fuzz)]
+        effective_non_fuzz_slots = min(max_heavy_non_fuzz, MAX_ACTIVE_MOVY_WORKERS)
+        monitored_items = _rotate_non_fuzz_pool_items(
+            non_fuzz_pool, effective_non_fuzz_slots, now_ts=now_ts
+        )
         proc_info["_node_role"] = "azure_heavy_verifier"
         proc_info["_non_fuzz_fleet"] = {
             "pool_size": len(non_fuzz_pool),
             "subcommands": sorted({_movy_cli_subcommand(shlex.split(c)) for c in non_fuzz_pool.values()}),
             "targets": sorted(non_fuzz_pool),
+            "rotation_slots": max(0, effective_non_fuzz_slots),
+            "configured_slots": max(0, max_heavy_non_fuzz),
+            "active_targets": [target for target, _cmd in monitored_items],
         }
     elif node_role == "gcp_primary_multirole":
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
@@ -4291,6 +4576,15 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         monitored_items = active_slice
     else:
         monitored_items = list(TARGET_COMMANDS.items())
+
+    if fuzz_disabled:
+        allowed_items: list[tuple[str, str]] = []
+        for target, cmd_str in monitored_items:
+            if _movy_cli_subcommand(shlex.split(cmd_str)) == "fuzz":
+                proc_info[target] = {"status": "SKIPPED_FUZZ_DISABLED", "fuzz_procs": 0}
+            else:
+                allowed_items.append((target, cmd_str))
+        monitored_items = allowed_items
 
     for target, cmd_str in monitored_items:
         configured_argv = shlex.split(cmd_str)
@@ -4504,6 +4798,18 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 launch_argv_ready = False
             output_dir = _movy_output_dir(cmd_argv)
         if not found and IS_VM and os.path.exists("/usr/local/bin/movy"):
+            configured_subcommand = _movy_cli_subcommand(cmd_argv)
+            if (
+                configured_subcommand == "fuzz"
+                and fuzz_limit is not None
+                and active_fuzz_count >= fuzz_limit
+            ):
+                proc_info[target] = {
+                    "status": "THROTTLED_FUZZ_CAP",
+                    "fuzz_procs": active_fuzz_count,
+                    "fuzz_cap": fuzz_limit,
+                }
+                continue
             # PKG-148: one-shot Movy workers (no --time-limit) get honest prerequisite and
             # cooldown gating instead of blind 60s respawn churn or crash-loop quarantine.
             if "--time-limit" not in cmd_argv:
@@ -4659,6 +4965,8 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             if "--time-limit" not in cmd_argv:
                 _WORKER_ONESHOT_TARGETS.add(target)
             _apply_worker_rlimit_as(proc.pid, target)
+            if configured_subcommand == "fuzz":
+                active_fuzz_count += 1
             active_count += 1
             proc_info[target] = {
                 "pid": proc.pid,
@@ -7312,6 +7620,11 @@ _SUI_CLOCK_SHARED_OBJ_RECORD: dict = {
     "version": 1001718219,
     "initial_shared_version": 1,
 }
+
+# Delayed only until the canonical catalog above exists; public API and the
+# original 12-target shape remain unchanged.
+TARGET_COMMANDS = _build_default_target_commands()
+_ORIGINAL_TARGET_COMMANDS_SNAPSHOT = dict(TARGET_COMMANDS)
 
 _MAINNET_REGISTRY_CACHE: dict[str, dict] = {}
 _SUPPLEMENTAL_CORPUS_CACHE: dict[str, dict] = {}
@@ -11866,7 +12179,17 @@ def _execute_bounded_movy_target_run(
     pkg_id = candidate["package_id"]
     oracle_path = _resolve_dynamic_target_oracle(ipc_root, proto)
     out_dir = Path(MOVY_RUNS) / f"gcp_knn_{proto}" / "output_latest"
-    onchains_val = pkg_id or ",".join(VERIFIED_ONCHAINS[:4])
+    target_name = f"gcp_knn_{proto}"
+    candidate_pkgs = [
+        part.strip()
+        for part in str(pkg_id or "").split(",")
+        if part.strip() and part.strip() not in _UNRESOLVED_ONCHAIN_PACKAGES and part.strip() not in {"0x1", "0x2", "0x3"}
+    ]
+    target_pkgs = candidate_pkgs or _target_history_packages(target_name)
+    if not target_pkgs:
+        target_pkgs = [pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+    onchains_val = ",".join(target_pkgs)
+    target_objs = _target_object_ids(target_name, ipc_dir=str(ipc_root))
 
     static_cmd = [
         movy_binary, "sui", "static-analysis",
@@ -11887,14 +12210,34 @@ def _execute_bounded_movy_target_run(
         "--epoch", str(MAINNET_LATEST_EPOCH),
         "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
         "--onchains", onchains_val,
-        "--histories", onchains_val,
+        "--include-packages", onchains_val,
+        "--exclude-packages", "0x1,0x2,0x3",
+        "--exclude-modules", "0x2::object_bag,0x2::kiosk",
         "--time-limit", str(max(10, int(fuzz_time_limit_s))),
         "-o", str(out_dir),
     ]
+    if not _omit_mysten_histories_for_offline_master(target_name, str(out_dir)):
+        fuzz_cmd.extend(["--histories", onchains_val])
+    if target_objs:
+        fuzz_cmd.extend(["--objects", ",".join(target_objs)])
     if oracle_path:
         fuzz_cmd.extend(["--extra-sources", oracle_path])
 
     static_res = command_runner(static_cmd, max(30, int(fuzz_time_limit_s) + 15))
+    if _movy_fuzz_process_limit() == 0:
+        _static_ok, static_reason = _classify_dynamic_movy_command_result(static_res)
+        return {
+            "protocol": proto,
+            "package_dir": pkg_dir,
+            "package_id": pkg_id,
+            "oracle_path": oracle_path,
+            "combined_score": candidate["combined_score"],
+            "sources": candidate["sources"],
+            "status": "SKIPPED_FUZZ_DISABLED",
+            "status_reasons": {"static_analysis": static_reason, "fuzz": "MOVY_FUZZ_PROCS=0"},
+            "static_analysis": {"argv": static_cmd, **(static_res if isinstance(static_res, dict) else {})},
+            "fuzz": {"argv": fuzz_cmd, "status": "SKIPPED_FUZZ_DISABLED", "returncode": None},
+        }
     fuzz_res = command_runner(fuzz_cmd, max(30, int(fuzz_time_limit_s) + 20))
     status, status_reasons = _classify_dynamic_movy_target_run(static_res, fuzz_res)
     return {

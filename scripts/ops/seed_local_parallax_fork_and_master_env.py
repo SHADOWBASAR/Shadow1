@@ -1,0 +1,1012 @@
+#!/usr/bin/env python3
+"""PKG-153B: offline local-fork warmup, master-env and patched-control staging.
+
+The default invocation performs three bounded operations:
+
+1. Resolve package/shared-object IDs only from the canonical registry and existing
+   hydration catalogs, then issue read-only LedgerService/GetObject calls against
+   http://127.0.0.1:9002. GetObject can warm the fork's rpc_store; this script never
+   submits or simulates a transaction and never calls a public RPC endpoint.
+2. Select the largest stable, non-empty env.bin below
+   /srv/shadow/prod/data/movy_runs/*/output_latest and atomically stage it to the
+   persistent and shared-memory master paths without shrinking either destination.
+3. Verify real source diffs and invoke stage_patched_control_package.py for six
+   allowlisted targets. Missing patched_src directories are explicit skips, not
+   fabricated patches or successful controls.
+
+--dry-run performs reads, hashing, validation and planning only. It does not open a
+network connection, invoke the stager, create directories, write receipts or replace
+files. Exit codes: 0 = no blockers (explicit skips are allowed), 1 = blocked/failed,
+2 = invalid CLI usage. The JSON report is always written to stdout; non-dry runs also
+write it atomically to the receipt path, including partial-failure diagnostics.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Mapping, Sequence
+
+# Do not create __pycache__ artifacts beside owned sources, including in dry runs.
+sys.dont_write_bytecode = True
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.ops import stage_patched_control_package as control_stager
+from scripts.ops import verify_e2_ptb_on_parallax_9005 as parallax
+from scripts.ops.install_and_sync_sui_protocols import (
+    CANONICAL_17_SUI_PROTOCOLS,
+    resolve_protocol_slug,
+)
+
+
+DEFAULT_RPC_ENDPOINT = "http://127.0.0.1:9002"
+DEFAULT_IPC_ROOT = Path("/srv/shadow/prod/ipc")
+DEFAULT_RUNS_ROOT = Path("/srv/shadow/prod/data/movy_runs")
+DEFAULT_MASTER_ENV = Path("/srv/shadow/prod/hydrated_master_snapshot/env.bin")
+DEFAULT_SHM_ENV = Path("/dev/shm/shadow/master_env.bin")
+DEFAULT_MOVE_TARGETS_ROOT = Path("/srv/shadow/ref/move_targets")
+DEFAULT_DATA_ROOT = Path("/srv/shadow/prod/data")
+DEFAULT_RECEIPT = DEFAULT_IPC_ROOT / "parallax_9002_seed_receipt.json"
+DEFAULT_CHECKPOINT = control_stager.DEFAULT_CHECKPOINT
+DEFAULT_MIN_ENV_BYTES = 1_048_576
+MAX_CATALOG_BYTES = 64 * 1024 * 1024
+DIFF_LIST_LIMIT = 100
+HASH_CHUNK_BYTES = 8 * 1024 * 1024
+PATCHED_TARGETS = (
+    "cetus_clmm",
+    "scallop_protocol",
+    "suilend",
+    "navi_prime",
+    "deepbook",
+    "pyth_oracle",
+)
+ARTIFACT_SUFFIXES = frozenset({".move", ".mv", ".toml", ".json"})
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _bounded(value: object, limit: int = 400) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _error_text(exc: BaseException) -> str:
+    return f"{type(exc).__name__}:{_bounded(exc)}"
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be positive")
+    return parsed
+
+
+def _nonnegative_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be non-negative")
+    return parsed
+
+
+def _positive_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise argparse.ArgumentTypeError("must be finite and positive")
+    return parsed
+
+
+def _resolved_within(path: Path, root: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, ValueError):
+        return False
+
+
+def _normalize_object_id(raw: object) -> str:
+    value = str(raw or "").strip()
+    decoded = parallax.decode_sui_address_32(value)
+    if decoded == b"\x00" * 32:
+        raise ValueError("zero_object_id_rejected")
+    return "0x" + decoded.hex()
+
+
+def _verify_hydration_receipt_payload(
+    payload: Mapping[str, Any], expected_checkpoint: int
+) -> tuple[bool, str]:
+    """Verify the existing Movy hydration-receipt canonical digest preimage."""
+    try:
+        checkpoint = int(payload.get("checkpoint"))
+    except (TypeError, ValueError):
+        return False, "invalid_checkpoint"
+    if checkpoint != expected_checkpoint:
+        return False, f"checkpoint_mismatch:{checkpoint}!={expected_checkpoint}"
+    rpc_url = str(payload.get("rpc_url") or "").strip()
+    if not rpc_url:
+        return False, "missing_rpc_url"
+    raw_objects = payload.get("hydrated_objects")
+    if not isinstance(raw_objects, list) or not raw_objects:
+        return False, "empty_hydrated_objects"
+    entries: list[tuple[str, int, str]] = []
+    for item in raw_objects:
+        if not isinstance(item, Mapping):
+            return False, "malformed_hydrated_object"
+        object_id = str(item.get("object_id") or "").strip()
+        digest = str(item.get("digest") or "").strip()
+        try:
+            version = int(item.get("version"))
+        except (TypeError, ValueError):
+            return False, "invalid_hydrated_object_version"
+        if not object_id or not digest or version < 0:
+            return False, "incomplete_hydrated_object"
+        entries.append((object_id, version, digest))
+    entries.sort()
+    hasher = hashlib.sha256()
+    hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
+    for object_id, version, digest in entries:
+        hasher.update(f"{object_id}|{version}|{digest}\n".encode("utf-8"))
+    expected = str(payload.get("hydration_digest_sha256") or "").strip().lower()
+    actual = hasher.hexdigest()
+    if len(expected) != 64 or any(ch not in "0123456789abcdef" for ch in expected):
+        return False, "malformed_hydration_digest"
+    if expected != actual:
+        return False, "hydration_digest_mismatch"
+    return True, "verified"
+
+
+def _extract_catalog_ids(payload: Any) -> tuple[list[str], int]:
+    """Use the same ID fields as the existing Parallax seeding contract."""
+    found: set[str] = set()
+    rejected = 0
+
+    def register(raw: object) -> None:
+        nonlocal rejected
+        try:
+            found.add(_normalize_object_id(raw))
+        except (TypeError, ValueError):
+            rejected += 1
+
+    def walk(node: Any) -> None:
+        if isinstance(node, Mapping):
+            for key, value in node.items():
+                if key in ("object_id", "package_id", "published_package_id") and isinstance(
+                    value, str
+                ):
+                    register(value)
+                elif key in ("addresses", "object_ids") and isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, str):
+                            register(item)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(payload)
+    return sorted(found), rejected
+
+
+def _discover_catalog_paths(
+    ipc_root: Path, runs_root: Path, explicit: Sequence[Path]
+) -> tuple[list[Path], list[Path]]:
+    standard = [
+        ipc_root / "shared_objects_catalog.json",
+        ipc_root / "grpc_hydration_receipt.json",
+    ]
+    discovered: set[Path] = set()
+    if ipc_root.is_dir():
+        for pattern in (
+            "movy_objects*.json",
+            "*/movy_objects*.json",
+            "shared_objects_catalog*.json",
+            "*/shared_objects_catalog*.json",
+        ):
+            discovered.update(ipc_root.glob(pattern))
+    if runs_root.is_dir():
+        discovered.update(runs_root.glob("*/output_latest/grpc_hydration_receipt.json"))
+        discovered.update(runs_root.glob("*/output_latest/movy_objects*.json"))
+    discovered.update(path for path in standard if path.is_file())
+    missing_optional = [path for path in standard if not path.is_file()]
+    discovered.update(explicit)
+    return sorted(discovered, key=lambda item: str(item)), missing_optional
+
+
+def build_warmup_catalog(
+    *,
+    ipc_root: Path,
+    runs_root: Path,
+    explicit_catalogs: Sequence[Path] = (),
+    checkpoint: int = DEFAULT_CHECKPOINT,
+) -> tuple[list[dict[str, Any]], dict[str, Any], list[str], list[str]]:
+    """Resolve a deterministic catalog without introducing any new object IDs."""
+    entries: dict[str, dict[str, Any]] = {}
+    blockers: list[str] = []
+    skips: list[str] = []
+    sources: list[dict[str, Any]] = []
+
+    def register(raw: object, kind: str, source: str, protocol: str = "") -> None:
+        object_id = _normalize_object_id(raw)
+        entry = entries.setdefault(
+            object_id,
+            {"object_id": object_id, "kinds": set(), "protocols": set(), "sources": set()},
+        )
+        entry["kinds"].add(kind)
+        entry["sources"].add(source)
+        if protocol:
+            entry["protocols"].add(protocol)
+
+    registry = parallax.CANONICAL_17_PROTOCOL_REGISTRY
+    if len(registry) < 17:
+        blockers.append(f"canonical_registry_too_small:{len(registry)}")
+    for protocol in sorted(registry):
+        metadata = registry[protocol]
+        for package_id in metadata.get("packages", ()):
+            register(package_id, "canonical_package", "canonical_17_plus_registry", protocol)
+        for object_id in metadata.get("shared_objects", ()):
+            register(object_id, "canonical_shared_object", "canonical_17_plus_registry", protocol)
+
+    for probe_name, object_id in sorted(parallax.default_onchain_probe_ids().items()):
+        kind = (
+            "root_shared_object"
+            if probe_name in {"clock_0x6", "sui_system_0x5"}
+            else "canonical_probe"
+        )
+        register(object_id, kind, f"canonical_probe:{probe_name}")
+
+    paths, missing_optional = _discover_catalog_paths(ipc_root, runs_root, explicit_catalogs)
+    for missing in missing_optional:
+        skips.append(f"optional_catalog_missing:{missing}")
+    explicit_set = {path.resolve() for path in explicit_catalogs}
+
+    for raw_path in paths:
+        path = raw_path.resolve()
+        source_report: dict[str, Any] = {"path": str(path), "status": "pending"}
+        sources.append(source_report)
+        if not (_resolved_within(path, ipc_root) or _resolved_within(path, runs_root)):
+            source_report["status"] = "rejected_outside_ipc_and_runs_roots"
+            blockers.append(f"catalog_outside_allowed_roots:{path}")
+            continue
+        if path.suffix.lower() != ".json" or not path.is_file():
+            source_report["status"] = "missing_or_not_json"
+            message = f"catalog_missing_or_not_json:{path}"
+            if path in explicit_set:
+                blockers.append(message)
+            else:
+                skips.append(message)
+            continue
+        try:
+            size = path.stat().st_size
+            if size > MAX_CATALOG_BYTES:
+                raise ValueError(f"catalog_too_large:{size}")
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, (Mapping, list)):
+                raise ValueError("catalog_root_must_be_object_or_array")
+            if path.name == "grpc_hydration_receipt.json":
+                if not isinstance(payload, Mapping):
+                    raise ValueError("hydration_receipt_not_object")
+                valid, reason = _verify_hydration_receipt_payload(payload, checkpoint)
+                source_report["hydration_receipt_valid"] = valid
+                source_report["hydration_receipt_reason"] = reason
+                if not valid:
+                    raise ValueError(reason)
+            object_ids, rejected = _extract_catalog_ids(payload)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            source_report["status"] = "invalid"
+            source_report["error"] = _error_text(exc)
+            blockers.append(f"catalog_invalid:{path}:{_bounded(exc, 160)}")
+            continue
+        for object_id in object_ids:
+            register(object_id, "hydration_catalog", str(path))
+        source_report.update(
+            {"status": "verified", "valid_id_count": len(object_ids), "rejected_id_count": rejected}
+        )
+
+    catalog = [
+        {
+            "object_id": object_id,
+            "kinds": sorted(entry["kinds"]),
+            "protocols": sorted(entry["protocols"]),
+            "sources": sorted(entry["sources"]),
+        }
+        for object_id, entry in sorted(entries.items())
+    ]
+    report = {
+        "canonical_protocol_count": len(registry),
+        "canonical_protocols": sorted(registry),
+        "catalog_object_count": len(catalog),
+        "catalog_sources": sources,
+    }
+    return catalog, report, blockers, skips
+
+
+def _is_rate_limited(response: Mapping[str, Any]) -> bool:
+    code = str(response.get("grpc_code") or response.get("error_kind") or "").upper()
+    detail = " ".join(
+        str(response.get(key) or "")
+        for key in ("grpc_error", "error_description", "error")
+    ).lower()
+    return (
+        code == "RESOURCE_EXHAUSTED"
+        or "429" in detail
+        or "too many requests" in detail
+        or "rate limit" in detail
+        or "rate_limit" in detail
+    )
+
+
+def warm_rpc_store(
+    client: Any,
+    catalog: Sequence[Mapping[str, Any]],
+    *,
+    max_retries: int = 5,
+    initial_backoff_seconds: float = 0.5,
+    max_backoff_seconds: float = 8.0,
+    sleeper: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Warm objects with bounded exponential backoff for HTTP/gRPC 429 responses."""
+    results: list[dict[str, Any]] = []
+    found_count = 0
+    missing_count = 0
+    error_count = 0
+    rate_limit_retries = 0
+    for entry in catalog:
+        object_id = str(entry["object_id"])
+        attempts = 0
+        retries_429 = 0
+        final_status = "error"
+        response: Mapping[str, Any] = {}
+        for attempt in range(max_retries + 1):
+            attempts = attempt + 1
+            response = client.get_object(object_id)
+            if response.get("found"):
+                final_status = "warmed"
+                break
+            if _is_rate_limited(response) and attempt < max_retries:
+                retries_429 += 1
+                rate_limit_retries += 1
+                delay = min(initial_backoff_seconds * (2**attempt), max_backoff_seconds)
+                sleeper(delay)
+                continue
+            grpc_code = str(response.get("grpc_code") or "").upper()
+            has_error = (
+                bool(response.get("grpc_error"))
+                or response.get("grpc_ok") is False
+                or _is_rate_limited(response)
+                or grpc_code not in {"", "OK", "NOT_FOUND"}
+            )
+            final_status = "error" if has_error else "missing"
+            break
+        if final_status == "warmed":
+            found_count += 1
+        elif final_status == "missing":
+            missing_count += 1
+        else:
+            error_count += 1
+        results.append(
+            {
+                "object_id": object_id,
+                "status": final_status,
+                "attempts": attempts,
+                "rate_limit_retries": retries_429,
+                "grpc_code": response.get("grpc_code"),
+                "error": _bounded(response.get("grpc_error") or response.get("error"), 240)
+                if final_status == "error"
+                else None,
+            }
+        )
+    return {
+        "requested_count": len(catalog),
+        "found_count": found_count,
+        "missing_count": missing_count,
+        "error_count": error_count,
+        "rate_limit_retry_count": rate_limit_retries,
+        "results": results,
+    }
+
+
+def execute_warmup(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    catalog, catalog_report, blockers, skips = build_warmup_catalog(
+        ipc_root=args.ipc_root,
+        runs_root=args.runs_root,
+        explicit_catalogs=args.catalog,
+        checkpoint=args.checkpoint,
+    )
+    report: dict[str, Any] = {
+        "endpoint": args.rpc_endpoint,
+        "store": "rpc_store",
+        "read_only_method": "/sui.rpc.v2.LedgerService/GetObject",
+        "mainnet_transaction_count": 0,
+        **catalog_report,
+    }
+    if not catalog:
+        blockers.append("warmup_catalog_empty")
+    if args.dry_run:
+        report.update(
+            {
+                "status": "planned" if catalog else "blocked",
+                "network_calls": 0,
+                "found_count": None,
+                "missing_count": None,
+                "error_count": None,
+                "catalog": catalog,
+            }
+        )
+        return report, blockers, skips
+
+    client = parallax.LocalParallaxGrpcClient(args.rpc_endpoint, timeout_sec=args.request_timeout)
+    report["endpoint"] = f"http://{client.endpoint}"
+    warmed = warm_rpc_store(
+        client,
+        catalog,
+        max_retries=args.max_retries,
+        initial_backoff_seconds=args.initial_backoff,
+        max_backoff_seconds=args.max_backoff,
+    )
+    report.update(warmed)
+    report["catalog"] = catalog
+    report["status"] = "ok" if warmed["error_count"] == 0 and warmed["missing_count"] == 0 else "blocked"
+    if warmed["missing_count"]:
+        blockers.append(f"warmup_objects_missing:{warmed['missing_count']}")
+    if warmed["error_count"]:
+        blockers.append(f"warmup_objects_failed:{warmed['error_count']}")
+    return report, blockers, skips
+
+
+def _fingerprint_env(path: Path, *, minimum_bytes: int = 1) -> dict[str, Any]:
+    if path.is_symlink():
+        raise ValueError(f"env_symlink_rejected:{path}")
+    resolved = path.resolve()
+    if not resolved.is_file():
+        raise FileNotFoundError(f"env_not_file:{resolved}")
+    before_path = resolved.stat()
+    if before_path.st_size < minimum_bytes:
+        raise ValueError(f"env_below_minimum:{before_path.st_size}<{minimum_bytes}")
+    hasher = hashlib.sha256()
+    with resolved.open("rb") as handle:
+        before = os.fstat(handle.fileno())
+        while True:
+            chunk = handle.read(HASH_CHUNK_BYTES)
+            if not chunk:
+                break
+            hasher.update(chunk)
+        after = os.fstat(handle.fileno())
+    after_path = resolved.stat()
+    identity_before = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
+    identity_after = (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns)
+    path_identity_after = (
+        after_path.st_dev,
+        after_path.st_ino,
+        after_path.st_size,
+        after_path.st_mtime_ns,
+    )
+    if identity_before != identity_after or identity_before != path_identity_after:
+        raise ValueError(f"env_changed_during_hash:{resolved}")
+    return {"path": str(resolved), "size_bytes": before.st_size, "sha256": hasher.hexdigest()}
+
+
+def _atomic_copy_verified(source: Mapping[str, Any], destination: Path) -> dict[str, Any]:
+    source_path = Path(str(source["path"]))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=str(destination.parent)
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "wb") as output, source_path.open("rb") as source_handle:
+            shutil.copyfileobj(source_handle, output, length=HASH_CHUNK_BYTES)
+            output.flush()
+            os.fsync(output.fileno())
+        staged = _fingerprint_env(temporary)
+        if (
+            staged["size_bytes"] != source["size_bytes"]
+            or staged["sha256"] != source["sha256"]
+        ):
+            raise ValueError("staged_env_hash_or_size_mismatch")
+        os.replace(temporary, destination)
+        readback = _fingerprint_env(destination)
+        if readback["size_bytes"] != source["size_bytes"] or readback["sha256"] != source["sha256"]:
+            raise ValueError("destination_env_readback_mismatch")
+        return readback
+    except Exception:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _stage_one_master_destination(
+    source: Mapping[str, Any], destination: Path, *, dry_run: bool
+) -> tuple[dict[str, Any], str | None]:
+    report: dict[str, Any] = {"path": str(destination), "action": "pending"}
+    try:
+        if destination.resolve() == Path(str(source["path"])).resolve():
+            report.update({"action": "unchanged_source_path", "verified": True, **source})
+            return report, None
+        existing: dict[str, Any] | None = None
+        if destination.exists() or destination.is_symlink():
+            if destination.is_file() and not destination.is_symlink() and destination.stat().st_size == 0:
+                existing = {
+                    "path": str(destination.resolve()),
+                    "size_bytes": 0,
+                    "sha256": None,
+                }
+            else:
+                existing = _fingerprint_env(destination)
+            report["previous_size_bytes"] = existing["size_bytes"]
+            report["previous_sha256"] = existing["sha256"]
+            if existing["sha256"] == source["sha256"] and existing["size_bytes"] == source["size_bytes"]:
+                report.update({"action": "unchanged", "verified": True, **existing})
+                return report, None
+            if existing["size_bytes"] > source["size_bytes"]:
+                report.update({"action": "skipped_larger_destination", "verified": True, **existing})
+                return report, None
+            if existing["size_bytes"] == source["size_bytes"]:
+                report.update({"action": "blocked_equal_size_hash_conflict", "verified": False})
+                return report, f"master_env_equal_size_hash_conflict:{destination}"
+        if dry_run:
+            report.update(
+                {
+                    "action": "would_replace_smaller" if existing else "would_materialize",
+                    "expected_size_bytes": source["size_bytes"],
+                    "expected_sha256": source["sha256"],
+                    "verified": False,
+                }
+            )
+            return report, None
+        readback = _atomic_copy_verified(source, destination)
+        report.update(
+            {
+                "action": "replaced_smaller" if existing else "materialized",
+                "verified": True,
+                **readback,
+            }
+        )
+        return report, None
+    except (OSError, ValueError) as exc:
+        report.update({"action": "blocked", "verified": False, "error": _error_text(exc)})
+        return report, f"master_env_destination_failed:{destination}:{_bounded(exc, 160)}"
+
+
+def execute_master_env(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    blockers: list[str] = []
+    skips: list[str] = []
+    report: dict[str, Any] = {
+        "runs_root": str(args.runs_root),
+        "minimum_size_bytes": args.min_env_bytes,
+        "candidates": [],
+        "invalid_candidates": [],
+        "destinations": [],
+    }
+    if not args.runs_root.is_dir():
+        report["status"] = "blocked"
+        return report, [f"movy_runs_root_not_found:{args.runs_root}"], skips
+    root = args.runs_root.resolve()
+    candidates: list[dict[str, Any]] = []
+    for candidate in sorted(root.glob("*/output_latest/env.bin"), key=lambda item: str(item)):
+        if not _resolved_within(candidate, root):
+            report["invalid_candidates"].append(
+                {"path": str(candidate), "error": "outside_runs_root"}
+            )
+            continue
+        try:
+            candidates.append(_fingerprint_env(candidate, minimum_bytes=args.min_env_bytes))
+        except (OSError, ValueError) as exc:
+            report["invalid_candidates"].append(
+                {"path": str(candidate), "error": _error_text(exc)}
+            )
+    candidates.sort(key=lambda item: (-int(item["size_bytes"]), str(item["path"])))
+    report["candidates"] = candidates
+    if not candidates:
+        report["status"] = "blocked"
+        blockers.append(f"no_verified_env_bin:{args.runs_root}")
+        return report, blockers, skips
+    source = candidates[0]
+    report["source"] = source
+    for destination in (args.master_env, args.shm_env):
+        destination_report, blocker = _stage_one_master_destination(
+            source, destination, dry_run=args.dry_run
+        )
+        report["destinations"].append(destination_report)
+        if blocker:
+            blockers.append(blocker)
+        elif destination_report["action"] == "skipped_larger_destination":
+            skips.append(f"master_env_preserved_larger:{destination}")
+    report["status"] = "blocked" if blockers else ("planned" if args.dry_run else "ok")
+    return report, blockers, skips
+
+
+def _artifact_file_hashes(path: Path) -> dict[str, str]:
+    if path.is_symlink():
+        raise ValueError(f"artifact_symlink_rejected:{path}")
+    resolved = path.resolve()
+    if resolved.is_file():
+        return {resolved.name: hashlib.sha256(resolved.read_bytes()).hexdigest()}
+    if not resolved.is_dir():
+        raise FileNotFoundError(f"artifact_not_found:{resolved}")
+    files = sorted(
+        (item for item in resolved.rglob("*") if item.is_file() and item.suffix in ARTIFACT_SUFFIXES),
+        key=lambda item: item.relative_to(resolved).as_posix(),
+    )
+    if not files:
+        raise ValueError(f"empty_package_dir:{resolved}")
+    result: dict[str, str] = {}
+    for item in files:
+        if not _resolved_within(item, resolved):
+            raise ValueError(f"artifact_symlink_escapes_root:{item}")
+        result[item.relative_to(resolved).as_posix()] = hashlib.sha256(item.read_bytes()).hexdigest()
+    return result
+
+
+def _deterministic_diff(original: Path, patched: Path) -> dict[str, Any]:
+    before = _artifact_file_hashes(original)
+    after = _artifact_file_hashes(patched)
+    added = sorted(after.keys() - before.keys())
+    removed = sorted(before.keys() - after.keys())
+    changed = sorted(key for key in before.keys() & after.keys() if before[key] != after[key])
+    unchanged = sorted(key for key in before.keys() & after.keys() if before[key] == after[key])
+    return {
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "changed_count": len(changed),
+        "unchanged_count": len(unchanged),
+        "added_files": added[:DIFF_LIST_LIMIT],
+        "removed_files": removed[:DIFF_LIST_LIMIT],
+        "changed_files": changed[:DIFF_LIST_LIMIT],
+        "lists_truncated": any(
+            len(items) > DIFF_LIST_LIMIT for items in (added, removed, changed)
+        ),
+    }
+
+
+def _resolve_original_source(target: str, move_targets_root: Path) -> Path:
+    candidates = [move_targets_root / target]
+    canonical = resolve_protocol_slug(target)
+    metadata = CANONICAL_17_SUI_PROTOCOLS.get(canonical, {})
+    for raw in metadata.get("local_paths", ()):
+        parts = Path(str(raw)).parts
+        if not parts or parts[0] != "move_targets" or ".." in parts:
+            continue
+        candidates.append(move_targets_root.joinpath(*parts[1:]))
+    for candidate in candidates:
+        if candidate.exists() and _resolved_within(candidate, move_targets_root):
+            return candidate.resolve()
+    return candidates[0]
+
+
+def _load_manifest(path: Path) -> dict[str, Any] | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return dict(payload) if isinstance(payload, Mapping) else None
+
+
+def _manifest_matches(
+    manifest: Mapping[str, Any] | None,
+    *,
+    target: str,
+    original_digest: str,
+    patched_digest: str,
+    checkpoint: int,
+) -> bool:
+    return bool(
+        manifest
+        and manifest.get("target") == target
+        and manifest.get("original_package_digest") == original_digest
+        and manifest.get("patched_package_digest") == patched_digest
+        and manifest.get("checkpoint") == checkpoint
+        and manifest.get("distinct_from_unpatched") is True
+    )
+
+
+def _minimal_subprocess_env() -> dict[str, str]:
+    env = {
+        "PAGER": "cat",
+        "GIT_PAGER": "cat",
+        "GIT_TERMINAL_PROMPT": "0",
+        "CI": "true",
+        "AZURE_CORE_OUTPUT": "json",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    for key in ("PATH", "SystemRoot", "WINDIR"):
+        if os.environ.get(key):
+            env[key] = os.environ[key]
+    return env
+
+
+def _terminate_expired_process(process: subprocess.Popen[str]) -> None:
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except OSError:
+            return
+    else:
+        process.kill()
+
+
+def _run_control_stager(
+    *,
+    target: str,
+    original: Path,
+    patched: Path,
+    data_root: Path,
+    checkpoint: int,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    script = Path(__file__).with_name("stage_patched_control_package.py").resolve()
+    if not script.is_file():
+        return {"returncode": 127, "error": f"stager_not_found:{script}"}
+    argv = [
+        sys.executable,
+        str(script),
+        "--target",
+        target,
+        "--original-path",
+        str(original),
+        "--patched-path",
+        str(patched),
+        "--data-root",
+        str(data_root),
+        "--checkpoint",
+        str(checkpoint),
+    ]
+    try:
+        process = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(_REPO_ROOT),
+            env=_minimal_subprocess_env(),
+            shell=False,
+            start_new_session=os.name == "posix",
+        )
+    except OSError as exc:
+        return {"returncode": 126, "error": _error_text(exc)}
+    try:
+        stdout, stderr = process.communicate(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        _terminate_expired_process(process)
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            else:
+                process.kill()
+            stdout, stderr = process.communicate()
+        return {
+            "returncode": 124,
+            "error": f"stager_timeout:{timeout_seconds}s",
+            "stdout": _bounded(stdout),
+            "stderr": _bounded(stderr),
+        }
+    result: dict[str, Any] = {"returncode": process.returncode}
+    if process.returncode != 0:
+        result["error"] = "stager_failed"
+        result["stdout"] = _bounded(stdout)
+        result["stderr"] = _bounded(stderr)
+    return result
+
+
+def execute_patched_controls(args: argparse.Namespace) -> tuple[dict[str, Any], list[str], list[str]]:
+    blockers: list[str] = []
+    skips: list[str] = []
+    target_reports: dict[str, Any] = {}
+    for target in PATCHED_TARGETS:
+        safe_target = control_stager.resolve_allowed_target(target)
+        original = _resolve_original_source(safe_target, args.move_targets_root)
+        control_dir = (args.data_root / "patched_controls" / safe_target).resolve()
+        patched = control_dir / "patched_src"
+        manifest_path = control_dir / "manifest.json"
+        report: dict[str, Any] = {
+            "original_path": str(original),
+            "patched_path": str(patched),
+            "manifest_path": str(manifest_path),
+            "distinct_from_unpatched": False,
+            "status": "pending",
+        }
+        target_reports[safe_target] = report
+        if not _resolved_within(control_dir, args.data_root):
+            report["status"] = "blocked"
+            blockers.append(f"patched_control_path_escape:{safe_target}")
+            continue
+        if not patched.exists():
+            report["status"] = "skipped_missing_optional_patched_source"
+            skips.append(f"patched_source_missing:{safe_target}")
+            continue
+        if not original.exists():
+            report["status"] = "blocked_missing_original_source"
+            blockers.append(f"original_move_source_missing:{safe_target}:{original}")
+            continue
+        try:
+            diff = _deterministic_diff(original, patched)
+            original_digest = control_stager.compute_artifact_tree_sha256(original)
+            patched_digest = control_stager.compute_artifact_tree_sha256(patched)
+        except (OSError, ValueError) as exc:
+            report.update({"status": "blocked", "error": _error_text(exc)})
+            blockers.append(f"patched_control_hash_failed:{safe_target}:{_bounded(exc, 160)}")
+            continue
+        distinct = original_digest != patched_digest and bool(
+            diff["added_count"] or diff["removed_count"] or diff["changed_count"]
+        )
+        report.update(
+            {
+                "original_package_digest": original_digest,
+                "patched_package_digest": patched_digest,
+                "diff": diff,
+                "distinct_from_unpatched": distinct,
+            }
+        )
+        existing_manifest = _load_manifest(manifest_path)
+        if not distinct:
+            report["status"] = "skipped_identical_control"
+            skips.append(f"patched_control_identical:{safe_target}")
+            if existing_manifest and existing_manifest.get("distinct_from_unpatched") is True:
+                blockers.append(f"existing_manifest_false_distinct_claim:{safe_target}")
+            continue
+        if args.dry_run:
+            report["status"] = "would_stage"
+            continue
+        if _manifest_matches(
+            existing_manifest,
+            target=safe_target,
+            original_digest=original_digest,
+            patched_digest=patched_digest,
+            checkpoint=args.checkpoint,
+        ):
+            report["status"] = "unchanged_verified_manifest"
+            continue
+        staged = _run_control_stager(
+            target=safe_target,
+            original=original,
+            patched=patched,
+            data_root=args.data_root,
+            checkpoint=args.checkpoint,
+            timeout_seconds=args.stager_timeout,
+        )
+        report["stager"] = staged
+        if staged.get("returncode") != 0:
+            report["status"] = "blocked"
+            blockers.append(f"patched_control_stager_failed:{safe_target}:{staged.get('returncode')}")
+            continue
+        readback = _load_manifest(manifest_path)
+        if not _manifest_matches(
+            readback,
+            target=safe_target,
+            original_digest=original_digest,
+            patched_digest=patched_digest,
+            checkpoint=args.checkpoint,
+        ):
+            report["status"] = "blocked_manifest_readback_mismatch"
+            blockers.append(f"patched_control_manifest_readback:{safe_target}")
+            continue
+        report["status"] = "staged_and_verified"
+    summary = {
+        "targets": target_reports,
+        "target_count": len(PATCHED_TARGETS),
+        "status": "blocked"
+        if blockers
+        else ("planned" if args.dry_run else "ok"),
+    }
+    return summary, blockers, skips
+
+
+def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dry-run", action="store_true", help="Read and plan only; no network or writes.")
+    parser.add_argument("--rpc-endpoint", default=DEFAULT_RPC_ENDPOINT)
+    parser.add_argument("--ipc-root", type=Path, default=DEFAULT_IPC_ROOT)
+    parser.add_argument("--runs-root", type=Path, default=DEFAULT_RUNS_ROOT)
+    parser.add_argument("--master-env", type=Path, default=DEFAULT_MASTER_ENV)
+    parser.add_argument("--shm-env", type=Path, default=DEFAULT_SHM_ENV)
+    parser.add_argument("--move-targets-root", type=Path, default=DEFAULT_MOVE_TARGETS_ROOT)
+    parser.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
+    parser.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPT)
+    parser.add_argument(
+        "--catalog",
+        type=Path,
+        action="append",
+        default=[],
+        help="Additional JSON catalog; must be contained in --ipc-root or --runs-root.",
+    )
+    parser.add_argument("--checkpoint", type=_positive_int, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--min-env-bytes", type=_positive_int, default=DEFAULT_MIN_ENV_BYTES)
+    parser.add_argument("--request-timeout", type=_positive_float, default=5.0)
+    parser.add_argument("--stager-timeout", type=_positive_float, default=120.0)
+    parser.add_argument("--max-retries", type=_nonnegative_int, default=5)
+    parser.add_argument("--initial-backoff", type=_positive_float, default=0.5)
+    parser.add_argument("--max-backoff", type=_positive_float, default=8.0)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    report: dict[str, Any] = {
+        "schema_version": "pkg153b_parallax_master_seed_v1",
+        "generated_at_utc": _utc_now(),
+        "dry_run": bool(args.dry_run),
+        "mainnet_transaction_count": 0,
+        "full_loop_accepted": False,
+        "receipt": {
+            "path": str(args.receipt),
+            "atomic": True,
+            "written": False,
+        },
+    }
+    blockers: list[str] = []
+    skips: list[str] = []
+    for name, executor in (
+        ("warmup", execute_warmup),
+        ("master_env", execute_master_env),
+        ("patched_controls", execute_patched_controls),
+    ):
+        try:
+            part_report, part_blockers, part_skips = executor(args)
+            report[name] = part_report
+            blockers.extend(part_blockers)
+            skips.extend(part_skips)
+        except Exception as exc:
+            report[name] = {"status": "failed", "error": _error_text(exc)}
+            blockers.append(f"{name}_unexpected_failure:{_error_text(exc)}")
+    report["blockers"] = sorted(dict.fromkeys(blockers))
+    report["skips"] = sorted(dict.fromkeys(skips))
+    report["status"] = "blocked" if report["blockers"] else "ok"
+    report["exit_code"] = 1 if report["blockers"] else 0
+    if not args.dry_run:
+        try:
+            report["receipt"]["written"] = True
+            _write_json_atomic(args.receipt, report)
+        except (OSError, ValueError) as exc:
+            report["receipt"]["written"] = False
+            report["receipt"]["error"] = _error_text(exc)
+            report["blockers"].append(f"receipt_write_failed:{_error_text(exc)}")
+            report["blockers"] = sorted(dict.fromkeys(report["blockers"]))
+            report["status"] = "blocked"
+            report["exit_code"] = 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return int(report["exit_code"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

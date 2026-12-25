@@ -788,10 +788,25 @@ def _is_static_fact_row(row: Dict[str, Any]) -> bool:
 
 
 def _fact_dedup_key(row: Dict[str, Any]) -> str:
-    pid = str(row.get("pattern_id") or row.get("fact_id") or row.get("id") or "").strip()
-    if pid:
-        return pid
-    return f"{row.get('target', '')}|{row.get('defect_class', '')}|{row.get('w_predicate', '')}"
+    def field(*names: str) -> str:
+        # Aliases are fallbacks for empty fields only; a non-empty canonical
+        # value always wins and no single id may collapse distinct W-facts.
+        for name in names:
+            raw = row.get(name)
+            value = "" if raw is None else str(raw).strip()
+            if value:
+                return value
+        return ""
+
+    values = (
+        field("target").lower(),
+        field("module").lower(),
+        field("protocol").lower(),
+        field("w_predicate"),
+        field("defect_class"),
+        field("pattern_id", "fact_id", "id"),
+    )
+    return "|".join(values) if any(values) else ""
 
 
 def _load_static_kuzu_facts_jsonl(ipc_dir: Path) -> Tuple[List[Dict[str, str]], List[str]]:
@@ -865,6 +880,30 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
         ("kuzu_legacy_fallback", ipc_p, *_read_arrow_any(ipc_p)),
         ("kuzu_legacy_fallback", mem_p, *_read_arrow_any(mem_p)),
     ]
+    # Older single-writer deployments left optional legacy siblings beside
+    # the canonical files. Read every such sibling additively, but never
+    # delete/rename it or treat it as a replacement for the primary union.
+    seen_source_paths = {entry[1].resolve() for entry in source_tables}
+    for backend, primary in (
+        ("ladybug", lbug_ipc_p),
+        ("ladybug", lbug_mem_p),
+        ("kuzu_legacy_fallback", ipc_p),
+        ("kuzu_legacy_fallback", mem_p),
+    ):
+        if not primary.parent.is_dir():
+            continue
+        siblings = {
+            candidate
+            for pattern in (f"{primary.stem}*legacy*", f"legacy*{primary.name}")
+            for candidate in primary.parent.glob(pattern)
+            if candidate.is_file() and ".tmp." not in candidate.name
+        }
+        for sibling in sorted(siblings):
+            resolved = sibling.resolve()
+            if resolved in seen_source_paths:
+                continue
+            seen_source_paths.add(resolved)
+            source_tables.append((backend, sibling, *_read_arrow_any(sibling)))
     valid_tables = [entry for entry in source_tables if entry[2] is not None]
     source_backend = (
         "ladybug"
