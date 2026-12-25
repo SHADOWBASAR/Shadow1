@@ -74,7 +74,12 @@ impl Default for ClusterCoordinator {
                     ("neo4j_http".to_string(), 7474),
                     ("ssh".to_string(), 22),
                 ].into_iter().collect(),
-                allowed_frameworks: vec!["neo4j".to_string(), "kuzu_cpg".to_string(), "graphnosis".to_string()],
+                allowed_frameworks: vec![
+                    "ladybug_cpg".to_string(),
+                    "neo4j".to_string(),
+                    "kuzu_cpg".to_string(),
+                    "graphnosis".to_string(),
+                ],
                 forbidden_frameworks: vec![],
                 memory_gb: 14.0,
                 is_online: true,

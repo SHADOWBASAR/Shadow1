@@ -401,6 +401,23 @@ def rank_targets_with_leontief_and_event_reset_ucb(
 
     radius_bound, res_linf, res_l1, cond_bound = _verify_five_leontief_guards(matrix, direct_weights, x)
 
+    # Guards 3/4 for the adjoint system (I - A^T) y = d: the adjoint leverage seeds
+    # bounded E1 priors, so a negative or inconsistent adjoint must fail closed too.
+    adjoint_resid = [
+        y[j] - sum(matrix[i][j] * y[i] for i in range(n)) - direct_weights[j]
+        for j in range(n)
+    ]
+    adjoint_res_linf = max((abs(v) for v in adjoint_resid), default=0.0)
+    adjoint_res_l1 = sum(abs(v) for v in adjoint_resid)
+    adjoint_ref_linf = max((abs(v) for v in direct_weights), default=0.0)
+    adjoint_ref_l1 = max(sum(direct_weights), 1.0)
+    if any(v < -1e-9 for v in y):
+        raise ValueError("negative adjoint leverage solution")
+    if adjoint_res_linf > 1e-9 * max(adjoint_ref_linf, 1.0) or adjoint_res_l1 > 1e-9 * adjoint_ref_l1:
+        raise ValueError(
+            f"adjoint residual linf={adjoint_res_linf} l1={adjoint_res_l1} exceeds tolerance 1e-9"
+        )
+
     b = bandit if bandit is not None else EventResetUcbBandit()
     for i, nid in enumerate(node_ids):
         b.register_arm(nid, adjoint_leverage=y[i])
@@ -426,6 +443,8 @@ def rank_targets_with_leontief_and_event_reset_ucb(
             "residual_linf": res_linf,
             "residual_l1": res_l1,
             "cond_bound": cond_bound,
+            "adjoint_residual_linf": adjoint_res_linf,
+            "adjoint_residual_l1": adjoint_res_l1,
         },
         "ranked": ranked,
     }

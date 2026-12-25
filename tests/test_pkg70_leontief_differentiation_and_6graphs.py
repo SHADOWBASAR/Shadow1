@@ -238,7 +238,9 @@ def test_pkg70_tier_c_parity_stores_decoupled_via_env_preserving_f28(
         neo4j_uri="bolt://127.0.0.1:1",
     )
     assert res["arcadedb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
-    assert res["ladybugdb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
+    # PKG-148 Track 05: LadybugDB is the post-Kuzu PRIMARY store and is no longer
+    # Tier-C parity-gated (UNAVAILABLE when the optional ladybug runtime is absent).
+    assert res["ladybugdb"]["status"] in {"EMBEDDED_SYNCED", "UNAVAILABLE"}
     assert sentinel_db.read_bytes() == b"F28_PRESERVED"
 
 

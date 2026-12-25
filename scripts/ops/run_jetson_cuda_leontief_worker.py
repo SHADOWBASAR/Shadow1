@@ -683,6 +683,7 @@ def verify_numerical_guards(
     row_offsets: Optional[np.ndarray] = None,
     col_indices: Optional[np.ndarray] = None,
     values: Optional[np.ndarray] = None,
+    move_package_digests: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Verify all 5 numerical guards fail-closed (Master Plan §28.2 / schemas/sbf_v1_priors.schema.json)."""
     n = len(keys)
@@ -772,18 +773,36 @@ def verify_numerical_guards(
 
     # Guard 5: Orientation A[target, source] && doc_package_key != move_package_digest
     guard_5_ok = True
-    for k in keys:
-        if "::" in k:
-            doc_k, fn_k = k.split("::", 1)
-            if doc_k.strip().lower() == fn_k.strip().lower():
+    if move_package_digests is not None:
+        if len(move_package_digests) != n:
+            raise ValueError(
+                "Guard 5 FAILED: move_package_digests must match the key count for identity separation"
+            )
+        for k, digest in zip(keys, move_package_digests):
+            if "::" not in k:
                 guard_5_ok = False
                 break
+            doc_k, fn_k = k.split("::", 1)
+            if (
+                doc_k.strip().lower() == fn_k.strip().lower()
+                or str(digest).strip().lower() == doc_k.strip().lower()
+            ):
+                guard_5_ok = False
+                break
+    else:
+        for k in keys:
+            if "::" in k:
+                doc_k, fn_k = k.split("::", 1)
+                if doc_k.strip().lower() == fn_k.strip().lower():
+                    guard_5_ok = False
+                    break
     if not guard_5_ok:
         raise ValueError("Guard 5 FAILED: doc_package_key equals move_package_digest")
 
     return {
         "guard_1_spectral_radius_lt": guard_1_ok,
         "guard_2_kappa_1_max": guard_2_ok,
+        "cond_warn_e1": bool(math.isfinite(kappa_1) and kappa_1 > 1e6),
         "guard_3_min_value_floor": guard_3_ok,
         "guard_4_dual_residual_rel_max": guard_4_ok,
         "guard_5_orientation": guard_5_ok,
@@ -794,6 +813,62 @@ def verify_numerical_guards(
         "min_y": min_y,
         "primal_res_linf": eff_p_linf,
         "adjoint_res_linf": eff_a_linf,
+    }
+
+
+SOLVER_TIER_DENSE_MAX_N = 256
+SOLVER_TIER_CSR_MAX_N = 50_000
+SOLVER_TIER_CUDA_MIN_EDGES = 100_000
+
+
+def select_solver_tier(
+    n: int,
+    nnz: int,
+    *,
+    cuda_available: bool,
+    force_cpu: bool = False,
+) -> Dict[str, str]:
+    """Classify the 3-tier solver contract (2026-12-21 spec §3, SMW bullet).
+
+    Tier 1: NumPy/SciPy dense-capable BLAS path for ``n <= 256``.
+    Tier 2: NumPy/SciPy CSR FP64 CPU path for ``n <= 50,000`` (and as the CPU
+            fallback whenever CUDA is unavailable, e.g. standalone In-VM runs).
+    Tier 3: CUDA 13.2 cuSPARSE FP64 for ``>= 100,000`` edges (edge-device class).
+    Pure and deterministic: identical (n, nnz, flags) always yield the same tier.
+    """
+    n_i, nnz_i = int(n), int(nnz)
+    if force_cpu or not cuda_available:
+        if n_i <= SOLVER_TIER_DENSE_MAX_N:
+            return {
+                "tier": "tier1_numpy_blas_cpu",
+                "backend": "cpu",
+                "reason": f"n={n_i} <= 256 dense BLAS-capable CPU tier",
+            }
+        return {
+            "tier": "tier2_numpy_csr_cpu",
+            "backend": "cpu",
+            "reason": (
+                f"n={n_i} <= 50000 CPU CSR fast path"
+                if n_i <= SOLVER_TIER_CSR_MAX_N
+                else f"n={n_i} > 50000 with CUDA unavailable: CPU CSR FP64 fallback"
+            ),
+        }
+    if nnz_i >= SOLVER_TIER_CUDA_MIN_EDGES:
+        return {
+            "tier": "tier3_cuda_cusparse_fp64",
+            "backend": "cuda",
+            "reason": f"edges={nnz_i} >= 100000 CUDA cuSPARSE FP64 offload tier",
+        }
+    if n_i <= SOLVER_TIER_DENSE_MAX_N:
+        return {
+            "tier": "tier1_numpy_blas_cpu",
+            "backend": "cpu",
+            "reason": f"edges={nnz_i} < 100000 and n={n_i} <= 256: CPU dense tier wins",
+        }
+    return {
+        "tier": "tier2_numpy_csr_cpu",
+        "backend": "cpu",
+        "reason": f"edges={nnz_i} < 100000 and n={n_i} <= 50000: CPU CSR tier wins",
     }
 
 
@@ -1317,7 +1392,22 @@ def run_jetson_leontief_pipeline(
 
     n = len(node_tuples)
 
+    nnz_total = int(len(values))
     cuda_lib = None if force_cpu else get_or_compile_cuda_library()
+    tier_info = select_solver_tier(
+        n, nnz_total, cuda_available=cuda_lib is not None, force_cpu=force_cpu
+    )
+    if cuda_lib is not None and tier_info["backend"] != "cuda":
+        # Dedicated edge-device offload of a small graph: keep the CUDA path (deployed
+        # live-telemetry contract) but label the spec-tier exception explicitly.
+        tier_info = {
+            "tier": "jetson_offload_cuda_small_graph",
+            "backend": "cuda",
+            "reason": (
+                f"edges={nnz_total} < 100000: dedicated edge-device offload of a small graph "
+                "(deployed live-telemetry contract)"
+            ),
+        }
     gpu_result = None
     cpu_result = None
     speedup = 1.0
@@ -1388,6 +1478,7 @@ def run_jetson_leontief_pipeline(
         chosen["primal_res_l1"],
         chosen["adjoint_res_l1"],
         [f"{doc_k}::{mod_fn}" for doc_k, _dig, mod_fn in node_tuples],
+        move_package_digests=[str(_dig) for _name, _dig, _mod in node_tuples],
         primal_res_linf=chosen.get("primal_res_linf"),
         adjoint_res_linf=chosen.get("adjoint_res_linf"),
         row_offsets=row_offsets,
@@ -1395,9 +1486,15 @@ def run_jetson_leontief_pipeline(
         values=values,
     )
 
+    from research.quality_atlas.release_learning import (
+        compute_leontief_generation_id,
+        write_canonical_leontief_sbf_and_arrow,
+    )
+
     snapshot_sha256 = _compute_snapshot_sha256(
         checkpoint_seq, row_offsets, col_indices, values, node_tuples
     )
+    env_generation_id = compute_leontief_generation_id(snapshot_sha256, int(checkpoint_seq))
 
     x_arr = np.asarray(chosen["x"], dtype=np.float64)
     y_arr = np.asarray(chosen["y"], dtype=np.float64)
@@ -1424,6 +1521,7 @@ def run_jetson_leontief_pipeline(
             "module_fn": mod_fn,
             "snapshot_sha256": snapshot_sha256,
             "checkpoint_seq": int(checkpoint_seq),
+            "generation_id": env_generation_id,
             "primal_effort": p_effort,
             "adjoint_leverage": a_lev,
             "stage_effort_x": p_effort,
@@ -1457,8 +1555,6 @@ def run_jetson_leontief_pipeline(
 
     domain_gap_hypotheses.sort(key=lambda item: item["e1_prior_raw"], reverse=True)
 
-    from research.quality_atlas.release_learning import write_canonical_leontief_sbf_and_arrow
-
     arrow_out = out_dir / "leontief_atlas_priors.arrow"
     sbf_out = out_dir / "leontief_atlas_priors.sbf"
     json_out = out_dir / "leontief_atlas_priors.json"
@@ -1467,7 +1563,10 @@ def run_jetson_leontief_pipeline(
     meta = {
         "checkpoint_seq": int(checkpoint_seq),
         "snapshot_sha256": snapshot_sha256,
+        "generation_id": env_generation_id,
         "solver_backend": chosen["backend"],
+        "solver_tier": tier_info["tier"],
+        "solver_tier_reason": tier_info["reason"],
         "warp_used": warp_coboundary["warp_used"],
         "warp_version": warp_coboundary["warp_version"],
         "alpha": alpha,
@@ -1485,6 +1584,7 @@ def run_jetson_leontief_pipeline(
         json_compat_path=json_out,
         checkpoint_seq=int(checkpoint_seq),
         snapshot_sha256=snapshot_sha256,
+        generation_id=env_generation_id,
         metadata=meta,
     )
 
@@ -1521,6 +1621,8 @@ def run_jetson_leontief_pipeline(
         "zero_copy_synced": warp_coboundary["zero_copy_synced"],
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": int(checkpoint_seq),
+        "generation_id": env_generation_id,
+        "solver_tier": tier_info["tier"],
         "primal_time_ms": chosen["primal_time_ms"],
         "adjoint_time_ms": chosen["adjoint_time_ms"],
         "sheaf_time_ms": chosen["sheaf_time_ms"],
@@ -1552,6 +1654,8 @@ def run_jetson_leontief_pipeline(
         "warp_version": warp_coboundary["warp_version"],
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": int(checkpoint_seq),
+        "generation_id": env_generation_id,
+        "solver_tier": tier_info["tier"],
         "row_count": len(priors),
         "domain_gap_count": len(domain_gap_hypotheses),
         "arrow_path": str(arrow_out),

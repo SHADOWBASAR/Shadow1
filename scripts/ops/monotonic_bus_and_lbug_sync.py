@@ -33,6 +33,8 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src"
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from src.sui_audit_workflow.memory_graph import resolve_ladybug_db_path
+
 # Canonical zero-overwrite rsync exclude list (shared by bridge scripts & tests)
 PROTECTED_DB_RSYNC_EXCLUDES: tuple[str, ...] = (
     "*.bak*",
@@ -43,6 +45,10 @@ PROTECTED_DB_RSYNC_EXCLUDES: tuple[str, ...] = (
     "kuzu_l2_w1_w10.arrow*",
     "lbug_l2_w1_w10.arrow",
     "lbug_l2_w1_w10.arrow*",
+    "lbug_cpg_projection.arrow",
+    "lbug_cpg_projection.arrow*",
+    "kuzu_cpg_projection.arrow",
+    "kuzu_cpg_projection.arrow*",
     "multi_graph_feedback_status.json",
     "multi_graph_feedback_status.json*",
     "*.lbug",
@@ -195,11 +201,12 @@ def merge_sqlite_bus_monotonic(target_db: Path | str, peer_db: Path | str, label
 
 
 def merge_ladybug_delta_jsonl(
-    lbug_path: Path | str,
+    lbug_path: Path | str | None,
     delta_jsonl_path: Path | str,
     ipc_dir: Path | str,
 ) -> Dict[str, Any]:
-    """Additively MERGE peer delta JSONL records into local LadybugDB under writer lock."""
+    """Additively MERGE peer delta JSONL records into primary LadybugDB under writer lock."""
+    lbug_path = Path(lbug_path) if lbug_path is not None else resolve_ladybug_db_path()
     delta_file = Path(delta_jsonl_path)
     if not delta_file.is_file():
         return {"status": "SKIPPED_NO_DELTA", "merged_program": 0, "merged_cpg": 0}
@@ -255,7 +262,7 @@ def main() -> int:
     p_sql.add_argument("--label", type=str, default="peer")
 
     p_lb = sub.add_parser("merge-lbug-delta")
-    p_lb.add_argument("--lbug", type=Path, required=True)
+    p_lb.add_argument("--lbug", type=Path, default=None, help="Primary LadybugDB path (default: SHADOW_LADYBUG_DB_PATH or data/memory/ladybug_cpg_v27.lbug)")
     p_lb.add_argument("--delta", type=Path, required=True)
     p_lb.add_argument("--ipc-dir", type=Path, required=True)
 

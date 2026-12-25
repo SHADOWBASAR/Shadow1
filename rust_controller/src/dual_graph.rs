@@ -173,8 +173,9 @@ impl DualGraphState {
         });
     }
 
-    /// Ingests real Kùzu L2 SHM v2 structural hints (`kuzu_rel:*`, `W1..W10`) as
-    /// `PROTOCOL_GRAPH` edges bound to `protocol::module::function`.
+    /// Ingests LadybugDB-first L2 SHM v2 structural hints (`kuzu_rel:*`, `W1..W10`) as
+    /// `PROTOCOL_GRAPH` edges bound to `protocol::module::function`. The legacy API name and
+    /// hint/edge aliases stay stable for existing callers.
     pub fn ingest_kuzu_hints_as_protocol_edges(
         &mut self,
         protocol: &str,
@@ -183,11 +184,53 @@ impl DualGraphState {
         kuzu_hints: &[String],
         package_digest: &str,
     ) -> usize {
+        self.ingest_kuzu_hints_as_protocol_edges_with_source(
+            protocol,
+            module,
+            function,
+            kuzu_hints,
+            package_digest,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn ingest_kuzu_hints_as_protocol_edges_with_source(
+        &mut self,
+        protocol: &str,
+        module: &str,
+        function: &str,
+        kuzu_hints: &[String],
+        package_digest: &str,
+        source_detail: Option<&str>,
+    ) -> usize {
         if kuzu_hints.is_empty() {
             return 0;
         }
+        let source_backend = source_detail
+            .map(crate::storage_router::graph_source_backend_from_detail)
+            .unwrap_or_else(|| {
+                let lbug_arrow = crate::kuzu_cache::resolve_shadow_ipc_root()
+                    .join("lbug_l2_w1_w10.arrow");
+                let lbug_db = std::env::var("SHADOW_LADYBUG_DB_PATH")
+                    .ok()
+                    .map(std::path::PathBuf::from)
+                    .filter(|path| path.is_file());
+                if lbug_arrow.is_file() || lbug_db.is_some() {
+                    "ladybug"
+                } else {
+                    "kuzu_legacy_fallback"
+                }
+            });
+        let source_ref = if source_backend == "ladybug" {
+            "ladybug_l2_shm_v2"
+        } else {
+            "kuzu_l2_shm_v2"
+        };
         let fn_node_id = format!("{}::{}::{}", protocol.trim(), module.trim(), function.trim());
-        if !self.protocol_nodes.contains_key(&fn_node_id) {
+        if let Some(existing) = self.protocol_nodes.get_mut(&fn_node_id) {
+            existing.source_ref = source_ref.to_string();
+        } else {
             let mut props = HashMap::new();
             props.insert("protocol".to_string(), protocol.to_string());
             props.insert("module".to_string(), module.to_string());
@@ -197,7 +240,7 @@ impl DualGraphState {
                 label: "FunctionNode".to_string(),
                 graph_plane: "PROTOCOL_GRAPH".to_string(),
                 assertion_status: AssertionStatus::Extracted,
-                source_ref: "kuzu_l2_shm_v2".to_string(),
+                source_ref: source_ref.to_string(),
                 observed_at: 0,
                 package_digest: package_digest.to_string(),
                 evidence_refs: Vec::new(),

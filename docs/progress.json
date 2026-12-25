@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-25T14:41:05Z",
+  "updated_at": "2026-12-25T16:06:54Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -110,9 +110,31 @@
       "note": "SSOT/AST documentation base; not a Primary guest revision and not a commit created by this task."
     }
   },
-  "canonical_progress": "PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
-  "current_phase": "PKG_148D_SSOT_CONSOLIDATION_T6_APPLIED_FINAL_COMMIT_DEFERRED_PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING",
+  "canonical_progress": "PKG-149-W6 (2026-12-25): azure-nuekjk typo fixed (queue L33/L59, progress, capsule), PKG-149 waves W2-W6 + OpenClaw MCPs (sonarqube, context7, grafana-cloud, coderabbit, azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro) + Grafana shadow-multi-vm-v27 + VM key names in SSOT; exact commit allowlist and gates prepared, commit pending by shadow-worker-ci-release. Previous: PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
+  "current_phase": "PKG_149_WAVES_1_6_W6_SSOT_TYPO_MCP_SYNC_ALLOWLIST_GATES_APPLIED_PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
+  "pkg149_w6_ssot_typo_and_gates_2026_12_25": {
+    "version": "v28.0",
+    "pkg_range": "PKG-149 (Waves W1-W6)",
+    "task_id": "PKG149-W6-SSOT-TYPO-ALLOWLIST-GATES-20261225",
+    "stage": "STAGE-29-PKG-149-W6-SSOT-AND-RELEASE-GATE",
+    "status": "TYPO_FIXED_SSOT_MCP_SYNCED_MATRIX_CORRECTED_ALLOWLIST_AND_GATES_PREPARED_COMMIT_PENDING",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync)",
+    "base_head": "809f1f9c",
+    "typo_fix": "transposed provider prefix (nuejkk) corrected to azure-nuekjk in 4 places: docs/openclaw_queue.json L33+L59 (agent_model_policy.specialists + pkg_148_roadmap.models.specialists), docs/progress.json knowledge_review.model, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json pkg_148d.models.specialists",
+    "ssot_sync": {
+        "pkg_149_block": "docs/openclaw_queue.json#/pkg_149 (5 wave cards, 8 OpenClaw MCPs, Grafana shadow-multi-vm-v27, vm2_key.pem/shadowvm2_key.pem key names, matrix tracking)",
+        "matrix_correction": "graph:arcadedb PARTIAL -> NOT_PROVISIONED (service level: no provisioned instance, no live readback; adapter+tests remain built-evidence)",
+        "tracked_clean": "math:qfhrr_conformal_hdc=PARTIAL, math:map_elites_4d_pareto_10d=LIVE, graph:falkordb=NOT_PROVISIONED"
+    },
+    "gates": {"validate_5_main_jsons": "ok=true, checked=5, exit=0 after all W6 writes (capsule, COMPONENT_AND_PIPELINE_LEDGER, WORKTREE_AST_AND_WIRING_INDEX, coordination, progress); scheduler schema Draft 2020-12 valid", "gitops_guard_check_protection": "ok=true, expected_bound_local_crates=28, exit=0; pub mod monitor preserved (F-27/F-28 green after W6 writes)", "sonarqube_quality_gate": "PASSED via sonar CLI 1.13.1 (SHADOWBASAR_Shadow1, branch main, readback 2026-12-25T16:07Z); openclaw mcp probe sonarqube is blocked by exclusive offline-state ownership (would require stopping the Gateway) and the MCP server itself timed out at initialize earlier; CLI readback is the gate evidence", "coderabbit_cli": "doctor 13/13 pass (CLI 1.20261221.1, auth OK, backend reachable, repo ready on feat/openclaw-sync); MCP requires OAuth login (pending owner action openclaw mcp login coderabbit)", "gh_run_list": "gh authed as SHADOWBASAR; HEAD 809f1f9c (docs(pkg148b): consolidate azure runtime and secondary bootstrap) completed/success on both branches: 51804035287 + 51804035274 (feat/movy-01-06-integration, SHADOW Clean Index Gate + SSOT 5-JSON Auto-Sync) and 51803981637 + 51803981619 (feat/openclaw-sync, same workflows), 2026-12-25T15:03Z"},
+    "commit_allowlist": {"snapshot_at_utc": "2026-12-25T16:08Z", "base_head": "809f1f9c", "modified_tracked_count": 51, "new_untracked_count": 7, "total_files": 58, "excluded_scratch_count": 63, "excluded_patterns": [".pkg147_*.txt", "_tmp_*.py", "_dump/", "_scan.json", ".tree_sitter_cache/"], "files": ["docs/00-MASTER-INDEX.json", "docs/coordination.json", "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json", "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json", "docs/openclaw_queue.json", "docs/progress.json", "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json", "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.md", "docs/reports/2026-12-24-pkg148-framework-function-map.json", "docs/reports/2026-12-24-pkg148-framework-function-map.md", "edge_memory/cognee_ecl_feedback.py", "edge_memory/cognee_ecl_pipeline.py", "edge_memory/kuzu_cpg_engine.py", "edge_memory/ladybug_graph_engine.py", "edge_memory/live_graph_analytics_and_sheaf_mutator.py", "edge_memory/sync_unified_multi_graph.py", "external_frameworks/knowdit/import_to_neo4j.py", "research/quality_atlas/release_learning.py", "rust_controller/src/cluster_coordinator.rs", "rust_controller/src/dual_graph.rs", "rust_controller/src/generated_invariants.rs", "rust_controller/src/invariant_synthesizer.rs", "rust_controller/src/main.rs", "rust_controller/src/mission_filter.rs", "rust_controller/src/search_space_4d.rs", "rust_controller/src/storage_router.rs", "scripts/knowdit_rex_ityfuzz_graph_engine.py", "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py", "scripts/monitoring/shadow_prometheus_exporter.py", "scripts/movy_dual_solver_sync_orchestrator.py", "scripts/ops/cross_framework_orchestration_bridge.py", "scripts/ops/monotonic_bus_and_lbug_sync.py", "scripts/ops/run_jetson_cuda_leontief_worker.py", "scripts/ops/shadow_multi_graph_feedback_daemon.py", "scripts/ops/vm2_static_decompile_loop.py", "scripts/shadow_movy_l0_l9_engine.py", "src/sui_audit_workflow/combinatorics_engine.py", "src/sui_audit_workflow/knowledge_store.py", "src/sui_audit_workflow/memory_graph.py", "src/sui_audit_workflow/neo4j_auth.py", "src/sui_audit_workflow/nonlinear_graph_engine.py", "src/sui_audit_workflow/scheduler.py", "tests/test_arcadedb_ladybug_leontief_closed_loop.py", "tests/test_full_graph_leontief_feedback.py", "tests/test_knowdit_import_auth_none.py", "tests/test_ladybug_store_schema_isolation.py", "tests/test_ladybug_v28_superset_knowledge.py", "tests/test_leontief_spa_bilevel_guards.py", "tests/test_neo4j_auth_none.py", "tests/test_pkg148b_track05_multigraph_lbug_guards.py", "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py", "tests/test_pkg66_knowdit_skry_movy17_gcp_loop.py", "tests/test_pkg70_leontief_differentiation_and_6graphs.py", "tests/test_pkg72_closed_loop_17proto_pyth_antifp.py", "tests/test_proactive_leontief_generation_contract.py", "tests/test_qfHRR_conformal_hdc.py", "tests/test_scheduler.py", "tests/test_vm2_static_decompile_loop_skry.py"], "commit_rule": "shadow-worker-ci-release re-derives this list at commit time (waves W2-W5 may add more files), stages exactly these paths (git add per explicit path, never git add -A), commits on feat/openclaw-sync, pushes, and hands the commit SHA + CI run to shadow-evidence-reviewer for a <60-line review; scratch files never enter the commit"},
+    "allowlist_rules": "stage exactly the listed tracked-modified and new production/test files; NEVER git add -A; NEVER stage .pkg147_*.txt, _tmp_*.py, _dump/, _scan.json, .tree_sitter_cache/; commit executed by shadow-worker-ci-release after W2-W5 completion; review by shadow-evidence-reviewer under 60 lines",
+    "E1": "candidate hints only, never promoted without 2 witnesses",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg148d_ssot_consolidation_2026_12_25": {
     "version": "v27.3",
     "pkg_range": "PKG-148D (consolidates PKG-148, PKG-148B, PKG-148C, PKG-148D)",
@@ -2674,7 +2696,7 @@
       "ast_index": "clean detached build on 29aae95b; parity PASS; worktree_dirty=false; 7115 symbols; function-map/AST tests 19/20 because unchanged legacy assertion expects 7112"
     },
     "knowledge_review": {
-      "model": "azure-nuejkk/FW-GLM-5.3",
+      "model": "azure-nuekjk/FW-GLM-5.3",
       "collectors": [
         "21bc0446-255a-4bea-a7e7-8fe533d42f34",
         "9f5ee377-dc74-477f-b0ab-5ea84268fa31",

@@ -88,6 +88,14 @@ shadow-adapter-sui-compiler = { path = "../adapters/sui-compiler" }
 shadow-adapter-sui-prover = { path = "../adapters/sui-prover" }
 shadow-adapter-sui-simulation = { path = "../adapters/sui-simulation" }
 
+# High-throughput memory-mapped Arrow IPC, parallel kernels and fixed-width arithmetic.
+memmap2 = "0.9"
+rayon = "1.10"
+ruint = "1.12"
+rustc-hash = "2.1"
+arrow-ipc = "53"
+arrow-array = "53"
+
 [[bin]]
 name = "shadow-rust-controller"
 path = "src/main.rs"

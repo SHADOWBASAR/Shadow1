@@ -294,11 +294,16 @@ pub struct ConcreteExecutionSeed4D {
     pub target_version: String,
     #[serde(default)]
     pub integration_context: String,
-    #[serde(default)]
+    #[serde(default, alias = "ladybug_hints", alias = "lbug_hints")]
     pub kuzu_hints: Vec<String>,
 }
 
 impl ConcreteExecutionSeed4D {
+    /// LadybugDB-first graph hints; `kuzu_hints` remains the serialized compatibility alias.
+    pub fn graph_hints(&self) -> &[String] {
+        &self.kuzu_hints
+    }
+
     /// Creates a canonical execution seed binding with the 4-step Pyth Hermes Pull-Oracle PTB prefix.
     pub fn new_canonical(
         target_protocol: impl Into<String>,
@@ -640,7 +645,7 @@ impl ArmedSeedDispatcher {
 
     /// Deterministically stages the current mission's `target_module`, `target_function`,
     /// `package_digest`, `ptb_commands` (including the 4-step Pyth Hermes prefix), and
-    /// `effective_hints` (`kuzu_hints`) into `movy_control_<target>.json` and `movy_control.json`
+    /// LadybugDB-first `effective_hints` (`kuzu_hints` compatibility alias) into `movy_control_<target>.json` and `movy_control.json`
     /// before `MovyFuzzer` or `MovyConcolic` executes.
     pub fn stage_mission_ipc_control(
         seed: &ConcreteExecutionSeed4D,
@@ -703,10 +708,10 @@ impl ArmedSeedDispatcher {
         seed: &ConcreteExecutionSeed4D,
         dry_run: bool,
     ) -> ArmExecutionResult {
-        Self::dispatch_arm_with_seed_and_hints(arm, seed, &seed.kuzu_hints, dry_run).await
+        Self::dispatch_arm_with_seed_and_hints(arm, seed, seed.graph_hints(), dry_run).await
     }
 
-    /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context and Kùzu structural hints.
+    /// Dispatches the exact selected `ToolArm` using LadybugDB-first structural hints and the legacy Kùzu fallback.
     pub async fn dispatch_arm_with_seed_and_hints(
         arm: ToolArm,
         seed: &ConcreteExecutionSeed4D,

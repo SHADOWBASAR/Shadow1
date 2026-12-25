@@ -1392,6 +1392,8 @@ struct StorageIsolationArgs {
     sophia_db: Option<std::path::PathBuf>,
     #[arg(long, env = "SHADOW_KUZU_DB_PATH", global = true)]
     kuzu_db: Option<std::path::PathBuf>,
+    #[arg(long = "ladybug-db", env = "SHADOW_LADYBUG_DB_PATH", global = true)]
+    ladybug_db: Option<std::path::PathBuf>,
     #[arg(long, env = "SHADOW_COGNEE_FEEDBACK_PATH", global = true)]
     cognee_feedback: Option<std::path::PathBuf>,
     #[arg(long, env = "SHADOW_DELTA_LOG_PATH", global = true)]
@@ -2328,6 +2330,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &effective_ipc_dir,
                         &storage_router.config.base_data_dir,
                         Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
+                        None,
                     );
                 // PKG-148 CR3: generation binding of the ACTUALLY loaded
                 // Leontief priors (SBF/Arrow). Every source that contributes
@@ -2448,7 +2451,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         loaded_leontief_generations.len()
                     );
                 }
-                if let Some(expected_generation) = live_generation {
+                if let Some(expected_generation) = live_generation.clone() {
                     if let Some(live_assignments) = shadow_rust_controller::mission_filter::load_verified_leontief_ucb1_next_assignments(
                         &effective_ipc_dir,
                         &expected_generation,
@@ -2724,6 +2727,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
                 let kuzu_outcome = kuzu_lookup.outcome;
                 let kuzu_source_detail = kuzu_lookup.source_detail.clone();
+                let graph_source_backend =
+                    shadow_rust_controller::storage_router::graph_source_backend_from_detail(
+                        &kuzu_source_detail,
+                    );
+                println!(
+                    "[GraphHints] source_backend={} policy={} source={}",
+                    graph_source_backend,
+                    shadow_rust_controller::storage_router::LADYBUG_FIRST_GRAPH_HINT_POLICY,
+                    kuzu_source_detail
+                );
                 let kuzu_hints = if kuzu_outcome
                     == shadow_rust_controller::kuzu_cache::KuzuReadOutcome::IndexUnavailableFailClosed
                 {
@@ -2795,12 +2808,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     0
                 } else {
-                    dual_graph.ingest_kuzu_hints_as_protocol_edges(
+                    dual_graph.ingest_kuzu_hints_as_protocol_edges_with_source(
                         &active_seed.target_protocol,
                         &active_seed.target_module,
                         &active_seed.target_function,
                         &kuzu_hints,
                         &active_seed.package_digest,
+                        Some(kuzu_source_detail.as_str()),
                     )
                 };
                 let current_entrypoint = format!(
@@ -2944,6 +2958,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                active_spec.preconditions.push(format!(
+                    "graph_source_backend:{}",
+                    graph_source_backend
+                ));
+                active_spec.preconditions.push(format!(
+                    "graph_hint_policy:{}",
+                    shadow_rust_controller::storage_router::LADYBUG_FIRST_GRAPH_HINT_POLICY
+                ));
                 if let Some(spec) = matched_ring_spec {
                     active_spec.intent = format!("{} | Local Ring Spec: {}", active_spec.intent, spec.intent);
                     active_spec.preconditions.extend(spec.preconditions.clone());
@@ -7402,6 +7424,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         cycle_patched_control.clone(),
                         cycle_next_decision,
                         Utc::now().timestamp_millis(),
+                    )
+                    .with_generation_identity(
+                        live_generation
+                            .as_ref()
+                            .map(|generation| generation.generation_id())
+                            .unwrap_or_default(),
+                        live_generation
+                            .as_ref()
+                            .map(|generation| generation.snapshot_sha256.clone())
+                            .unwrap_or_default(),
+                        live_generation
+                            .as_ref()
+                            .map(|generation| generation.checkpoint_seq)
+                            .unwrap_or(0),
                     );
                 println!(
                     "[ClosedLoopReceipt] run_id={} target={} invariant_id={} leontief_prior={:.4} ucb_arm={} verifier_family={} verdict={} patched_control={} next_decision={} payload_sha256={}",
@@ -7962,11 +7998,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let empty_visits = std::collections::HashMap::new();
                     let effective_ipc_dir = shadow_rust_controller::storage_router::resolve_shadow_ipc_root();
                     let data_root = shadow_rust_controller::storage_router::resolve_shadow_data_root();
-                    let (leontief_priors, _) = load_leontief_priors_with_data_fallback(
+                    let leontief_priors = load_leontief_priors_with_data_fallback(
                         &effective_ipc_dir,
                         &data_root,
                         Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
+                        None,
                     );
+                    let (mut leontief_priors, leontief_generation) = leontief_priors;
+                    let expected_generation_id = leontief_generation
+                        .as_ref()
+                        .map(|generation| generation.generation_id());
+                    if !leontief_priors.is_empty() && expected_generation_id.is_none() {
+                        eprintln!(
+                            "[Audit Adaptive Selection] non-empty priors without generation_id rejected (fail-closed)"
+                        );
+                        leontief_priors.clear();
+                    }
                     let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                         &dynamic_missions,
                         &[("Tier1", &t1), ("Tier2", &t2), ("Tier3", &t3)],
@@ -9146,15 +9193,17 @@ fn load_leontief_priors_with_data_fallback(
     effective_ipc_dir: &std::path::Path,
     base_data_dir: &std::path::Path,
     active_cp: Option<u64>,
+    expected_generation_id: Option<&str>,
 ) -> (
     Vec<shadow_rust_controller::bandit_policy::LeontiefAtlasPrior>,
     Option<shadow_rust_controller::scheduler_mmode::QueueGeneration>,
 ) {
     let (priors, generation) =
-        shadow_rust_controller::mission_filter::load_leontief_atlas_priors_and_generation(
+        shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation_identity(
             effective_ipc_dir,
             active_cp,
             None,
+            expected_generation_id,
         );
     if !priors.is_empty() {
         return (priors, generation);
@@ -9162,10 +9211,11 @@ fn load_leontief_priors_with_data_fallback(
     let memory_dir = base_data_dir.join("memory");
     if memory_dir != effective_ipc_dir {
         let (fallback, fallback_generation) =
-            shadow_rust_controller::mission_filter::load_leontief_atlas_priors_and_generation(
+            shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation_identity(
                 &memory_dir,
                 active_cp,
                 None,
+                expected_generation_id,
             );
         if !fallback.is_empty() {
             return (fallback, fallback_generation);
@@ -10654,6 +10704,12 @@ fn apply_storage_isolation(
         if args.kuzu_db.is_none() {
             cfg.kuzu_db_path = data_dir.join("memory").join("kuzu_db");
         }
+        if args.ladybug_db.is_none() {
+            std::env::set_var(
+                "SHADOW_LADYBUG_DB_PATH",
+                data_dir.join("memory").join("ladybug_cpg_v27.lbug"),
+            );
+        }
         if args.sophia_db.is_none() {
             cfg.sophia_db_path = data_dir.join("memory").join("asi_arch_memory.db");
         }
@@ -10674,6 +10730,9 @@ fn apply_storage_isolation(
     }
     if let Some(ref p) = args.kuzu_db {
         cfg.kuzu_db_path = p.clone();
+    }
+    if let Some(ref p) = args.ladybug_db {
+        std::env::set_var("SHADOW_LADYBUG_DB_PATH", p);
     }
     if let Some(ref p) = args.cognee_feedback {
         cfg.cognee_feedback_path = p.clone();

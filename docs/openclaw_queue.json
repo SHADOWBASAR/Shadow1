@@ -1,6 +1,6 @@
 {
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-25T14:41:05Z",
+  "generated_at_utc": "2026-12-25T16:06:54Z",
   "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
@@ -30,7 +30,7 @@
     },
     "models": {
       "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
-      "specialists": "azure-nuejkk/FW-GLM-5.3"
+      "specialists": "azure-nuekjk/FW-GLM-5.3"
     },
     "topology": {
       "primary_vm1": "172.191.172.47 shadow-azure-primary (Standard_E8bds_v6, 8 vCPU/64 GiB, guest a70949ac, Multi-Role Movy Offline-Warm-Mode, OOM-hardened)",
@@ -48,6 +48,46 @@
       "state_pointer": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25"
     }
   },
+  "pkg_149": {
+    "updated_at_utc": "2026-12-25T16:06:54Z",
+    "version": "v28.0",
+    "waves": {
+      "W2_sonar_rules_strangler_4d_map_elites": "7047cf8b-7ce9-4eb2-a888-4d2f464a57db (shadow-worker-rust-py)",
+      "W3_qfhrr_conformalhdc_math_tests": "4d94c4b0-9b67-46db-b735-d5893083bae5 (shadow-fw-leontief-atlas)",
+      "W4_five_store_digest_ladybug_kb_blobs": "5b1244af-175c-4d05-ad3c-d6051a9b9f0d (shadow-knowledge-engineer)",
+      "W5_live_deploy_vm1_vm2": "8c6c6747-1d8d-4cfd-9479-9edfa04d4f60 (shadow-lead-deploy)",
+      "W6_ssot_typo_allowlist_gates": "e1efae9a-72df-4080-a293-2f9a9ebec46c (shadow-indexer)"
+    },
+    "wave_status_2026_12_25": "W2-W5 in progress on disjoint production-code claims; W6 (this SSOT update) applied by shadow-indexer; final allowlist commit by shadow-worker-ci-release with <60-line review by shadow-evidence-reviewer",
+    "openclaw_mcps": {
+      "sonarqube": "configured; MCP initialize timed out 2026-12-25T15:31Z; sonar CLI 1.13.1 readback used as gate evidence (Quality Gate PASSED, SHADOWBASAR_Shadow1)",
+      "context7": "configured; library docs lookup available",
+      "grafana_cloud": "configured; requires OAuth login (openclaw mcp login grafana-cloud) - not yet authorized",
+      "coderabbit": "configured; MCP requires OAuth login; local CLI 1.20261221.1 authenticated and used for doctor and full review",
+      "azure_mcp_ro_build": "configured (read-only/build scope)",
+      "shadow1_devops_status": "configured",
+      "shadow1_development_search": "configured",
+      "neo4j_openclaw_ro": "configured read-only; MCP initialize timed out 2026-12-25T15:31Z"
+    },
+    "observability": {
+      "grafana_dashboard": "shadow-multi-vm-v27 (extended multi-VM dashboard)",
+      "otlp_acceptance": "shadow-otlp-acceptance.timer 60s -> ShadowAcceptance_CL",
+      "prometheus_exporter": ":9101"
+    },
+    "vm_keys": {
+      "vm1_primary_172_191_172_47": "vm2_key.pem",
+      "vm2_secondary_20_121_136_17": "shadowvm2_key.pem (C:/Users/User/Downloads/shadowvm2_key.pem; ACL fixed; SSH_EXIT=0)",
+      "note": "key file names and locations only; no key material is ever stored in SSOT"
+    },
+    "matrix_tracking_confirmed": {
+      "math:qfhrr_conformal_hdc": "PARTIAL (4096-bit HDC dedup test evidence; ConformalHDC open)",
+      "math:map_elites_4d_pareto_10d": "LIVE",
+      "graph:arcadedb": "NOT_PROVISIONED at service level (adapter+tests are code evidence; correction applied by W6)",
+      "graph:falkordb": "NOT_PROVISIONED"
+    },
+    "state_pointer": "docs/progress.json#/pkg149_w6_ssot_typo_and_gates_2026_12_25",
+    "commit_allowlist_pointer": "docs/progress.json#/pkg149_w6_ssot_typo_and_gates_2026_12_25/commit_allowlist"
+  },
   "memory_backend": {
     "active_for_this_integration": "native OpenClaw workboard and MEMORY.md",
     "cognee": "MIGRATED_PLUGIN_NEO4J_HEALTHY_BACKEND_CHANGE_NOT_ACCEPTED",
@@ -56,15 +96,16 @@
   },
   "agent_model_policy": {
     "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
-    "specialists": "azure-nuejkk/FW-GLM-5.3",
+    "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
   "current_task": {
-    "id": "PKG-148D",
-    "task_id": "PKG148D-T6-SSOT-MERMAID-INDEX-GATES-20261225",
-    "state": "PKG_148D_CONSOLIDATION_TRACK_06_APPLIED_PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_DEPLOYMENT_OPEN",
-    "stage": "STAGE-28F-PKG-148D-SSOT-CONSOLIDATION",
-    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_148_roadmap",
+    "id": "PKG-149",
+    "task_id": "PKG149-W6-SSOT-TYPO-ALLOWLIST-GATES-20261225",
+    "state": "PKG_149_WAVES_W2_W5_RUNNING_W6_SSOT_TYPO_MCP_SYNC_ALLOWLIST_GATES_APPLIED",
+    "stage": "STAGE-29-PKG-149-W6-SSOT-AND-RELEASE-GATE",
+    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_149",
+    "pkg_148d_state_historical": "PKG-148D-T6 SSOT consolidation is committed in 809f1f9c (queue/coordination/progress/capsule); matrix/map/master-index/AST-index changes remain uncommitted pending the PKG-149 allowlist commit by shadow-worker-ci-release",
     "pkg_148b_runtime_state": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN (the retained PKG-148B fields below remain the live runtime truth)",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",

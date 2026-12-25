@@ -212,6 +212,7 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "suilend-core".to_string(),
@@ -226,6 +227,7 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         // Guard violation (spectral_radius_hat >= 1.0): must be filtered fail-closed by loader
         LeontiefAtlasPrior {
@@ -241,6 +243,7 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
     ];
     let sha = [0xab_u8; 32];
@@ -682,6 +685,7 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         });
     }
 
@@ -722,6 +726,7 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         });
     }
     assert_eq!(missions.len(), 30);

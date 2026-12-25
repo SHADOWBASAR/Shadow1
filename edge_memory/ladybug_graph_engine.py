@@ -46,11 +46,14 @@ Key capabilities:
 from __future__ import annotations
 
 import contextlib
+import gzip
 import hashlib
 import json
 import math
 import os
 import pathlib
+import re
+import sqlite3
 import sys
 import tempfile
 import time
@@ -98,10 +101,65 @@ ALL_NODE_TABLES: tuple[str, ...] = (
     "ExecutionRunNode",
     "DefectClass30",
 ) + AST_CFG_CPG_NODE_TABLES + (
+    "CpgIngestionStateNode",
+    "ProtocolNode",
+    "ExecutionNode",
+    "FunctionNode",
+    "SharedObjectNode",
+    "MoveModuleNode",
+    "ContractNode",
+    "StructNode",
+    "MovyModuleNode",
+    "MovyFunctionNode",
+    "MovyStructNode",
+    "DefectClassNode",
+    "MissionTripletNode",
+    "DualGraphNode",
+    "DomainPatternNode",
+    "PropertySpecTemplateNode",
+    "CalibrationPairNode",
+    "MultiDefectComboNode",
+    "CogneeFeedbackNode",
+    "CpgVectorNode",
+    "VerificationNode",
+    "HypothesisNode",
+    "VerifiedBounty",
+    "SophiaEpisode",
+    "StoreProvenanceNode",
+    "PropertySpecNode",
+    "KnowledgeDecisionNode",
     "L2WTargetNode",
     "MigrationReceiptNode",
 )
-ALL_REL_TABLES: tuple[str, ...] = ALL_CPG_EDGE_TYPES + AST_CFG_CPG_EDGE_TYPES
+KUZU_SUPERSET_REL_TABLES: tuple[str, ...] = (
+    "CallsEdge",
+    "CALLS",
+    "MutatesSharedEdge",
+    "RequiresCapEdge",
+    "CausalChainEdge",
+    "VerifiedByEdge",
+    "DualGraphEdge",
+    "MovyCallsEdge",
+    "MovyDefinesStructEdge",
+)
+CROSS_LAYER_REL_TABLES: tuple[str, ...] = (
+    "AST_OF_FUNCTION",
+    "CFG_OF_FUNCTION",
+    "CPG_IMPLEMENTS_PROGRAM",
+    "L2_EVIDENCE_FOR",
+    "PATTERN_MATCHES_CPG",
+)
+ALL_REL_TABLES: tuple[str, ...] = (
+    ALL_CPG_EDGE_TYPES + AST_CFG_CPG_EDGE_TYPES + KUZU_SUPERSET_REL_TABLES + CROSS_LAYER_REL_TABLES
+)
+
+KNOWLEDGE_STORE_NAMES: tuple[str, ...] = (
+    "dokuwissen",
+    "codewissen",
+    "laufzeitwissen",
+    "verifikationswissen",
+    "graphwissen",
+)
 
 # PKG-148: canonical W1..W10 predicate keys (byte-identical parity with
 # edge_memory/sync_unified_multi_graph.CANONICAL_W1_TO_W10_KEYS; duplicated
@@ -259,6 +317,13 @@ def _arrow_rows_to_ipc_bytes(rows: List[Dict[str, str]]) -> bytes:
     with pa_ipc.new_stream(sink, schema) as writer:
         writer.write_table(tbl)
     return sink.getvalue().to_pybytes()
+
+
+def _canonical_knowledge_bytes(path: Path, raw: bytes) -> bytes:
+    """Normalize checkout CRLF to the manifest's canonical LF text bytes."""
+    if path.suffix.lower() in {".json", ".jsonl", ".ndjson", ".sql", ".md", ".txt"}:
+        return raw.replace(b"\r\n", b"\n")
+    return raw
 
 
 def _digest_canonical(obj: Any, algorithm: str = "") -> Tuple[str, str]:
@@ -659,9 +724,21 @@ class LadybugGraphEngine:
         self.read_only = bool(read_only)
         self._vector_ext_loaded = False
         self._vector_index_status: Dict[str, str] = {}
+        self._fts_ext_loaded = False
+        self._fts_index_status: Dict[str, str] = {}
+        self._table_columns_cache: Dict[str, set[str]] = {}
 
+        self.requested_buffer_pool_mb = int(buffer_pool_mb)
+        # Ladybug 0.24 needs additional metadata headroom for the 37-table
+        # superset on the second write.  Keep read-only/small probes unchanged,
+        # but never let a writer fail at 64 MiB merely because schema grew.
+        self.buffer_pool_mb = (
+            max(128, self.requested_buffer_pool_mb)
+            if ensure_schema and not self.read_only
+            else self.requested_buffer_pool_mb
+        )
         kwargs: Dict[str, Any] = {
-            "buffer_pool_size": int(buffer_pool_mb) * 1024 * 1024,
+            "buffer_pool_size": self.buffer_pool_mb * 1024 * 1024,
             "max_num_threads": max(1, int(max_num_threads)),
         }
         if self.read_only:
@@ -729,12 +806,15 @@ class LadybugGraphEngine:
                 cpg_id STRING, protocol STRING, module_id STRING, function_name STRING,
                 defect_tags STRING, cpg_vec_64 FLOAT[{LADYBUG_VECTOR_DIM_CPG}],
                 content_digest STRING, first_affected INT64, first_fixed INT64, is_stale BOOL,
+                imported_at STRING, describes_code_at STRING,
                 node_id STRING, protocol_name STRING, node_type STRING, is_entry BOOL,
                 PRIMARY KEY(cpg_id)
             )""",
             f"""CREATE NODE TABLE IF NOT EXISTS SecurityProperty(
                 prop_id STRING, class_id STRING, protocol STRING,
                 semantic_vec_1536 FLOAT[{LADYBUG_VECTOR_DIM_SEMANTIC}], content_digest STRING,
+                target_cpg_id STRING, imported_at STRING, describes_code_at STRING,
+                first_affected INT64, first_fixed INT64, is_stale BOOL,
                 PRIMARY KEY(prop_id)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS ExecutionRunNode(
@@ -761,6 +841,144 @@ class LadybugGraphEngine:
                 sink STRING, taint_kind STRING, content_digest STRING,
                 PRIMARY KEY(flow_id)
             )""",
+            """CREATE NODE TABLE IF NOT EXISTS CpgIngestionStateNode(
+                state_id STRING, source_digest STRING, files_digest STRING, aux_digest STRING,
+                files_count INT64, aux_count INT64, updated_at STRING, PRIMARY KEY(state_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS ProtocolNode(
+                id STRING, name STRING, package_address STRING, tvl_tier STRING,
+                is_cross_protocol BOOL, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS ExecutionNode(
+                id STRING, tx_digest STRING, sender STRING, gas_used INT64, status STRING,
+                content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS FunctionNode(
+                id STRING, package_id STRING, module_name STRING, function_name STRING,
+                is_entry BOOL, visibility STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS SharedObjectNode(
+                id STRING, object_id STRING, struct_tag STRING, initial_version INT64,
+                is_consensus_shared BOOL, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MoveModuleNode(
+                id STRING, package_id STRING, module_name STRING, is_verified BOOL,
+                has_hot_potatoes BOOL, bytecode_hash STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS ContractNode(
+                id STRING, package_id STRING, module_name STRING, file_path STRING,
+                content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS StructNode(
+                id STRING, package_id STRING, module_name STRING, struct_name STRING,
+                fields STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MovyModuleNode(
+                id STRING, package_id STRING, module_name STRING, is_verified BOOL,
+                has_hot_potatoes BOOL, bytecode_hash STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MovyFunctionNode(
+                id STRING, module_id STRING, package_id STRING, module_name STRING,
+                function_name STRING, visibility STRING, is_entry BOOL, takes_mut_state BOOL,
+                content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MovyStructNode(
+                id STRING, package_id STRING, module_name STRING, struct_name STRING,
+                fields STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS DefectClassNode(
+                id STRING, class_id STRING, name STRING, primary_channel STRING,
+                causal_role STRING, description STRING, content_digest STRING, PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MissionTripletNode(
+                id STRING, tier STRING, channel STRING, producer STRING, propagator STRING,
+                monetizer STRING, bounty_score DOUBLE, oracle_rule STRING, content_digest STRING,
+                PRIMARY KEY(id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS DualGraphNode(
+                node_id STRING, graph_plane STRING, map_layer STRING, node_label STRING,
+                protocol_name STRING, package_version STRING, channel STRING, title STRING,
+                properties_json STRING, content_sha256 STRING, PRIMARY KEY(node_id)
+            )""",
+            f"""CREATE NODE TABLE IF NOT EXISTS DomainPatternNode(
+                pattern_id STRING, pattern_code STRING, category STRING, title STRING,
+                entry_protocol STRING, module_name STRING, function_name STRING,
+                triplet_channel STRING, move_defect_class STRING, severity STRING,
+                formal_invariant STRING, target_cpg_id STRING, content_digest STRING,
+                source_path STRING, source_revision STRING, payload_json STRING,
+                imported_at STRING, describes_code_at STRING, first_affected INT64,
+                first_fixed INT64, is_stale BOOL,
+                semantic_vec_1536 FLOAT[{LADYBUG_VECTOR_DIM_SEMANTIC}], PRIMARY KEY(pattern_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS PropertySpecTemplateNode(
+                template_id STRING, property_id STRING, template_name STRING, touch_channel STRING,
+                move_defect_class STRING, transition_scope STRING, canonical_target_fn STRING,
+                compiler_status STRING, content_digest STRING, source_path STRING,
+                source_revision STRING, payload_json STRING, imported_at STRING, is_stale BOOL,
+                PRIMARY KEY(template_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CalibrationPairNode(
+                calibration_id STRING, protocol_name STRING, pattern_code STRING, template_id STRING,
+                title STRING, vuln_package_digest STRING, patched_package_digest STRING,
+                historical_loss_usd DOUBLE, patched_false_positive_count INT64,
+                phase6_gate_passed BOOL, content_digest STRING, source_path STRING,
+                source_revision STRING, payload_json STRING, imported_at STRING, is_stale BOOL,
+                PRIMARY KEY(calibration_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS MultiDefectComboNode(
+                combo_id STRING, tier STRING, class_1_producer STRING, class_2_propagator STRING,
+                class_3_monetizer STRING, triplet_signature STRING, shared_channel STRING,
+                target_protocols STRING, combination_title STRING, linked_pattern_code STRING,
+                linked_template_id STRING, bounty_quality_score DOUBLE, ucb1_bandit_score DOUBLE,
+                content_digest STRING, source_path STRING, source_revision STRING,
+                payload_json STRING, imported_at STRING, is_stale BOOL, PRIMARY KEY(combo_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CogneeFeedbackNode(
+                insight_id STRING, strategy_arm STRING, failure_category STRING,
+                ucb1_penalty_delta DOUBLE, consecutive_contradictions INT64,
+                harness_repair_rule STRING, content_digest STRING, source_path STRING,
+                payload_json STRING, imported_at STRING, PRIMARY KEY(insight_id)
+            )""",
+            f"""CREATE NODE TABLE IF NOT EXISTS CpgVectorNode(
+                vector_id STRING, node_kind STRING, source_id STRING, target_name STRING,
+                function_name STRING, embedding FLOAT[{LADYBUG_VECTOR_DIM_CPG}],
+                embedding_json STRING, defect_tags STRING, content_digest STRING,
+                PRIMARY KEY(vector_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS VerificationNode(
+                verification_id STRING, verdict STRING, content_digest STRING, is_stale BOOL,
+                source_path STRING, payload_json STRING, PRIMARY KEY(verification_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS HypothesisNode(
+                hypothesis_id STRING, claim STRING, content_digest STRING, is_stale BOOL,
+                source_path STRING, payload_json STRING, PRIMARY KEY(hypothesis_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS VerifiedBounty(
+                bounty_id STRING, protocol_name STRING, defect_class STRING, p_score DOUBLE,
+                content_digest STRING, source_path STRING, payload_json STRING, PRIMARY KEY(bounty_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS SophiaEpisode(
+                episode_id STRING, topology_hash STRING, invariant_id STRING,
+                target_descriptor STRING, verdict STRING, confidence DOUBLE,
+                tokens_saved_estimate INT64, hit_count INT64, created_at STRING, notes STRING,
+                cot_trajectory STRING, negative_cache BOOL, content_digest STRING,
+                source_path STRING, source_revision STRING, payload_json STRING, is_stale BOOL,
+                PRIMARY KEY(episode_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS StoreProvenanceNode(
+                store_key STRING, host_id STRING, store_id STRING, role STRING,
+                revision STRING, checkpoint INT64, digest STRING, updated_at STRING,
+                PRIMARY KEY(store_key)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS PropertySpecNode(
+                property_id STRING, specification STRING, content_digest STRING,
+                source_path STRING, is_stale BOOL, PRIMARY KEY(property_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS KnowledgeDecisionNode(
+                decision_id STRING, decision STRING, target_id STRING, source_digest STRING,
+                reason STRING, reader STRING, created_at STRING, evidence_grade STRING,
+                content_digest STRING, PRIMARY KEY(decision_id)
+            )""",
         )
         for ddl in node_ddls:
             self._exec(ddl)
@@ -768,6 +986,8 @@ class LadybugGraphEngine:
         # PKG-145: migrate pre-existing temp DBs in place (no reset) so the
         # CpgNode compatibility columns exist before any upsert relies on them.
         self._migrate_cpg_node_compat_columns()
+        self._migrate_superset_columns()
+        self._table_columns_cache.clear()
 
         rel_ddls = (
             "CREATE REL TABLE IF NOT EXISTS WRITES_SHARED(FROM ProgramNode TO StateObjectNode, source_rev STRING, content_digest STRING)",
@@ -790,6 +1010,20 @@ class LadybugGraphEngine:
             "CREATE REL TABLE IF NOT EXISTS CPG_ACQUIRES(FROM CpgNode TO CpgNode)",
             "CREATE REL TABLE IF NOT EXISTS TAINT_SOURCE_OF(FROM CpgNode TO TaintFlow)",
             "CREATE REL TABLE IF NOT EXISTS TAINT_SINKS_INTO(FROM TaintFlow TO CpgNode)",
+            "CREATE REL TABLE IF NOT EXISTS CallsEdge(FROM FunctionNode TO FunctionNode)",
+            "CREATE REL TABLE IF NOT EXISTS CALLS(FROM FunctionNode TO FunctionNode, call_site STRING)",
+            "CREATE REL TABLE IF NOT EXISTS MutatesSharedEdge(FROM FunctionNode TO SharedObjectNode)",
+            "CREATE REL TABLE IF NOT EXISTS RequiresCapEdge(FROM FunctionNode TO SharedObjectNode)",
+            "CREATE REL TABLE IF NOT EXISTS CausalChainEdge(FROM DefectClassNode TO DefectClassNode, causal_type STRING)",
+            "CREATE REL TABLE IF NOT EXISTS VerifiedByEdge(FROM MissionTripletNode TO FunctionNode)",
+            "CREATE REL TABLE IF NOT EXISTS DualGraphEdge(FROM DualGraphNode TO DualGraphNode, edge_id STRING, edge_type STRING, channel STRING, properties_json STRING)",
+            "CREATE REL TABLE IF NOT EXISTS MovyCallsEdge(FROM MovyFunctionNode TO MovyFunctionNode, call_site STRING)",
+            "CREATE REL TABLE IF NOT EXISTS MovyDefinesStructEdge(FROM MovyModuleNode TO MovyStructNode)",
+            "CREATE REL TABLE IF NOT EXISTS AST_OF_FUNCTION(FROM AstNode TO CpgNode, content_digest STRING)",
+            "CREATE REL TABLE IF NOT EXISTS CFG_OF_FUNCTION(FROM CfgBlock TO CpgNode, content_digest STRING)",
+            "CREATE REL TABLE IF NOT EXISTS CPG_IMPLEMENTS_PROGRAM(FROM CpgNode TO ProgramNode, content_digest STRING)",
+            "CREATE REL TABLE IF NOT EXISTS L2_EVIDENCE_FOR(FROM CpgNode TO SecurityProperty, content_digest STRING)",
+            "CREATE REL TABLE IF NOT EXISTS PATTERN_MATCHES_CPG(FROM DomainPatternNode TO CpgNode, content_digest STRING)",
         )
         for ddl in rel_ddls:
             self._exec(ddl)
@@ -828,9 +1062,13 @@ class LadybugGraphEngine:
         )
         for ddl in migration_node_ddls:
             self._exec(ddl)
+        self._table_columns_cache.clear()
 
     def _table_columns(self, table: str) -> set[str]:
         """Return the lower-cased column names of ``table`` (empty when unknown)."""
+        cached = self._table_columns_cache.get(table)
+        if cached is not None:
+            return set(cached)
         columns: set[str] = set()
         try:
             rows = self._exec(f"CALL TABLE_INFO('{table}') RETURN *")
@@ -839,6 +1077,8 @@ class LadybugGraphEngine:
         for row in rows:
             if len(row) >= 2 and row[1] is not None:
                 columns.add(str(row[1]).lower())
+        if columns:
+            self._table_columns_cache[table] = set(columns)
         return columns
 
     def _migrate_cpg_node_compat_columns(self) -> None:
@@ -862,6 +1102,8 @@ class LadybugGraphEngine:
             ("protocol_name", "STRING"),
             ("node_type", "STRING"),
             ("is_entry", "BOOL"),
+            ("imported_at", "STRING"),
+            ("describes_code_at", "STRING"),
             ("legacy_export_json", "STRING"),
             ("migrated_at", "STRING"),
         ):
@@ -891,6 +1133,87 @@ class LadybugGraphEngine:
                     self._exec(f"ALTER TABLE TaintFlow ADD {name} {col_type}")
                 except Exception:
                     continue
+        # The compatibility pass may have altered CpgNode/TaintFlow after
+        # TABLE_INFO was cached; the superset pass must see those new columns.
+        self._table_columns_cache.clear()
+
+    def _migrate_superset_columns(self) -> None:
+        """Additively widen pre-existing Kùzu/Ladybug tables (never reset).
+
+        ``CREATE ... IF NOT EXISTS`` does not widen an existing table.  The
+        v28 superset therefore uses explicit ``ALTER TABLE ... ADD`` for every
+        later column its readers/writers rely on.  Missing columns are added
+        once and the operation is idempotent on subsequent opens.
+        """
+        if self.read_only:
+            return
+        common_knowledge = (
+            ("content_digest", "STRING"),
+            ("source_path", "STRING"),
+            ("source_revision", "STRING"),
+            ("payload_json", "STRING"),
+            ("imported_at", "STRING"),
+            ("is_stale", "BOOL"),
+        )
+        required: Dict[str, Tuple[Tuple[str, str], ...]] = {
+            "CpgNode": (("imported_at", "STRING"), ("describes_code_at", "STRING")),
+            "SecurityProperty": (
+                ("target_cpg_id", "STRING"),
+                ("imported_at", "STRING"),
+                ("describes_code_at", "STRING"),
+                ("first_affected", "INT64"),
+                ("first_fixed", "INT64"),
+                ("is_stale", "BOOL"),
+            ),
+            "DomainPatternNode": common_knowledge + (
+                ("target_cpg_id", "STRING"),
+                ("describes_code_at", "STRING"),
+                ("first_affected", "INT64"),
+                ("first_fixed", "INT64"),
+                ("semantic_vec_1536", f"FLOAT[{LADYBUG_VECTOR_DIM_SEMANTIC}]"),
+            ),
+            "PropertySpecTemplateNode": common_knowledge,
+            "CalibrationPairNode": common_knowledge,
+            "MultiDefectComboNode": common_knowledge,
+            "CogneeFeedbackNode": (
+                ("content_digest", "STRING"),
+                ("source_path", "STRING"),
+                ("payload_json", "STRING"),
+                ("imported_at", "STRING"),
+            ),
+            "CpgVectorNode": (("content_digest", "STRING"),),
+            "VerificationNode": (
+                ("content_digest", "STRING"),
+                ("is_stale", "BOOL"),
+                ("source_path", "STRING"),
+                ("payload_json", "STRING"),
+            ),
+            "HypothesisNode": (
+                ("content_digest", "STRING"),
+                ("is_stale", "BOOL"),
+                ("source_path", "STRING"),
+                ("payload_json", "STRING"),
+            ),
+            "VerifiedBounty": (
+                ("content_digest", "STRING"),
+                ("source_path", "STRING"),
+                ("payload_json", "STRING"),
+            ),
+        }
+        for table, columns_to_add in required.items():
+            existing = self._table_columns(table)
+            if not existing:
+                raise RuntimeError(f"Ladybug superset table missing after DDL: {table}")
+            for name, col_type in columns_to_add:
+                if name.lower() in existing:
+                    continue
+                try:
+                    self._exec(f"ALTER TABLE {table} ADD {name} {col_type}")
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Ladybug additive schema migration failed for {table}.{name}"
+                    ) from exc
+                existing.add(name.lower())
 
     def upsert_program_node(self, node: Dict[str, Any]) -> None:
         self._exec(
@@ -1200,11 +1523,38 @@ class LadybugGraphEngine:
             "MATCH (:ExecutionRunNode {target_digest: $old_d})-[t:TESTS_PROPERTY]->(:SecurityProperty) SET t.is_stale = true",
             {"old_d": old_digest},
         )
+        self._exec(
+            "MATCH (s:SecurityProperty) WHERE s.content_digest = $old_d SET s.is_stale = true",
+            {"old_d": old_digest},
+        )
+        self._exec(
+            "MATCH (:ExecutionRunNode {target_digest: $old_d})-[:TESTS_PROPERTY]->(s:SecurityProperty) "
+            "SET s.is_stale = true",
+            {"old_d": old_digest},
+        )
+        self._exec(
+            "MATCH (v:VerificationNode) WHERE v.content_digest = $old_d SET v.is_stale = true",
+            {"old_d": old_digest},
+        )
         cnt_rows = self._exec(
             "MATCH (n:ProgramNode) WHERE n.move_package_digest = $old_d AND n.is_stale = true RETURN count(n)",
             {"old_d": old_digest},
         )
         return int(cnt_rows[0][0]) if cnt_rows else 0
+
+    def invalidate_stale_on_upgrade(
+        self, old_digest: str, new_digest: str, upgraded_at: str = ""
+    ) -> int:
+        """Invalidate every digest-bound proof after an upgrade, additively.
+
+        This is the canonical PKG-148D name; ``mark_stale_on_upgrade`` remains
+        as a backward-compatible alias.  No evidence row is deleted.
+        """
+        if not str(old_digest).strip() or not str(new_digest).strip():
+            raise ValueError("old_digest and new_digest must be non-empty")
+        if str(old_digest) == str(new_digest):
+            raise ValueError("old_digest and new_digest must differ")
+        return self.mark_stale_on_upgrade(old_digest, new_digest, upgraded_at)
 
     def ensure_vector_indexes(self) -> Dict[str, str]:
         """Attempt to install/load NaviX vector extension and create HNSW indexes."""
@@ -1224,6 +1574,7 @@ class LadybugGraphEngine:
         for table, idx_name, col in (
             ("CpgNode", "idx_cpg_vec64", "cpg_vec_64"),
             ("SecurityProperty", "idx_secprop_vec1536", "semantic_vec_1536"),
+            ("DomainPatternNode", "idx_domain_pattern_vec1536", "semantic_vec_1536"),
         ):
             try:
                 self._exec(
@@ -1244,6 +1595,10 @@ class LadybugGraphEngine:
                         statuses[idx_name] = f"ERROR:{type(exc2).__name__}:{str(exc2)[:120]}"
         self._vector_index_status = statuses
         return dict(statuses)
+
+    def ensure_hnsw_vector_indexes(self) -> Dict[str, str]:
+        """Create native cosine HNSW indexes without fabricating embeddings."""
+        return self.ensure_vector_indexes()
 
     def query_similar_cpg_nodes(
         self,
@@ -1341,6 +1696,180 @@ class LadybugGraphEngine:
                     "monetizer": r[2],
                     "protocol": r[3],
                 }
+            )
+        return out
+
+    def _ensure_fts_bm25_indexes(self) -> Dict[str, str]:
+        """Load Ladybug FTS and create lexical indexes, or report UNCHECKED."""
+        if self.read_only:
+            return {"status": "UNCHECKED", "reason": "READ_ONLY"}
+        # Ladybug 0.24.0 on Windows blocks inside CREATE_FTS_INDEX even for a
+        # one-row raw table.  Neither set_query_timeout nor interrupt() can
+        # safely cancel that native call.  Fail closed instead of hanging the
+        # single-writer process; other versions/platforms still use native FTS.
+        if os.name == "nt" and self.backend_version.startswith("0.24"):
+            self._fts_ext_loaded = False
+            self._fts_index_status = {
+                "status": "UNCHECKED",
+                "reason": "FTS_CREATE_INDEX_UNSAFE_WINDOWS_LADYBUG_0_24",
+            }
+            return dict(self._fts_index_status)
+        if self._fts_ext_loaded:
+            return dict(self._fts_index_status)
+        try:
+            self._exec("INSTALL fts;")
+            self._exec("LOAD fts;")
+            self._fts_ext_loaded = True
+        except Exception as exc:
+            self._fts_ext_loaded = False
+            self._fts_index_status = {
+                "status": "UNCHECKED",
+                "reason": f"FTS_EXTENSION_UNAVAILABLE:{type(exc).__name__}:{str(exc)[:180]}",
+            }
+            return dict(self._fts_index_status)
+
+        statuses: Dict[str, str] = {"status": "FTS_EXTENSION_LOADED"}
+        for table, index_name, columns in (
+            ("DomainPatternNode", "idx_domain_pattern_fts", ("pattern_code", "title", "formal_invariant")),
+            ("CpgNode", "idx_cpg_fts", ("module_id", "function_name", "defect_tags")),
+            ("SecurityProperty", "idx_security_property_fts", ("class_id", "protocol")),
+        ):
+            cols = "[" + ", ".join(f"'{col}'" for col in columns) + "]"
+            try:
+                self._exec(f"CALL CREATE_FTS_INDEX('{table}', '{index_name}', {cols});")
+                statuses[index_name] = "CREATED"
+            except Exception as exc:
+                if "already exists" in str(exc).lower():
+                    statuses[index_name] = "ALREADY_EXISTS"
+                else:
+                    statuses[index_name] = f"ERROR:{type(exc).__name__}:{str(exc)[:140]}"
+        self._fts_index_status = statuses
+        return dict(statuses)
+
+    def query_fts_bm25(
+        self,
+        query_text: str,
+        *,
+        table: str = "DomainPatternNode",
+        top_k: int = 10,
+    ) -> Dict[str, Any]:
+        """Run native FTS/BM25; never relabel a lexical fallback as BM25."""
+        specs = {
+            "DomainPatternNode": (
+                "idx_domain_pattern_fts",
+                "node.pattern_id, node.title, node.formal_invariant, score",
+                "pattern_id",
+            ),
+            "CpgNode": (
+                "idx_cpg_fts",
+                "node.cpg_id, node.module_id, node.function_name, score",
+                "cpg_id",
+            ),
+            "SecurityProperty": (
+                "idx_security_property_fts",
+                "node.prop_id, node.class_id, node.protocol, score",
+                "prop_id",
+            ),
+        }
+        if table not in specs:
+            raise ValueError(f"unsupported FTS table: {table}")
+        if not str(query_text).strip():
+            raise ValueError("query_text must be non-empty")
+        index_name, return_fields, id_field = specs[table]
+        statuses = self._ensure_fts_bm25_indexes()
+        index_status = statuses.get(index_name, "")
+        if not self._fts_ext_loaded or index_status.startswith("ERROR"):
+            return {
+                "status": "UNCHECKED",
+                "backend": "ladybug_fts_bm25",
+                "results": [],
+                "index_status": statuses,
+            }
+        try:
+            rows = self._exec(
+                f"CALL QUERY_FTS_INDEX('{table}', '{index_name}', $query) "
+                f"RETURN {return_fields} ORDER BY score DESC LIMIT $lim",
+                {"query": str(query_text), "lim": max(1, int(top_k))},
+            )
+        except Exception as exc:
+            return {
+                "status": "UNCHECKED",
+                "backend": "ladybug_fts_bm25",
+                "results": [],
+                "reason": f"FTS_QUERY_FAILED:{type(exc).__name__}:{str(exc)[:180]}",
+            }
+        return {
+            "status": "OK",
+            "backend": "ladybug_fts_bm25",
+            "results": [
+                {
+                    id_field: row[0],
+                    "field_1": row[1],
+                    "field_2": row[2],
+                    "score": float(row[3]),
+                }
+                for row in rows
+            ],
+        }
+
+    def query_multi_hop_exploit_chains(
+        self, max_hops: int = 5, *, limit: int = 100
+    ) -> List[Dict[str, Any]]:
+        """Execute native 3--5-hop joins over economic and CPG edge streams.
+
+        Fixed-hop Ladybug joins avoid a Python/mock graph and preserve every
+        intermediate node.  CPG queries cover homogeneous and alternating
+        CALLS_CPG/TAINT_REACHES paths; economic queries extend the canonical
+        PRODUCER_TO_PROPAGATOR -> PROPAGATOR_TO_MONETIZER chain.
+        """
+        max_hops = int(max_hops)
+        if max_hops < 3 or max_hops > 5:
+            raise ValueError("max_hops must be between 3 and 5")
+        remaining = max(1, int(limit))
+        out: List[Dict[str, Any]] = []
+
+        def run(kind: str, label: str, key: str, edge_types: Tuple[str, ...]) -> None:
+            nonlocal remaining
+            if remaining <= 0:
+                return
+            hops = len(edge_types)
+            pattern = ""
+            for idx, edge_type in enumerate(edge_types):
+                pattern += f"(n{idx}:{label})-[:{edge_type}]->"
+            pattern += f"(n{hops}:{label})"
+            returns = ", ".join(f"n{idx}.{key}" for idx in range(hops + 1))
+            rows = self._exec(
+                f"MATCH {pattern} RETURN {returns} LIMIT $lim",
+                {"lim": remaining},
+            )
+            for row in rows:
+                out.append(
+                    {
+                        "kind": kind,
+                        "hops": hops,
+                        "node_ids": [str(value) for value in row],
+                        "edge_types": list(edge_types),
+                        "query_backend": "ladybug_native_multi_join",
+                    }
+                )
+            remaining = max(0, remaining - len(rows))
+
+        for hops in range(3, max_hops + 1):
+            sequences = {
+                tuple("CALLS_CPG" for _ in range(hops)),
+                tuple("TAINT_REACHES" for _ in range(hops)),
+                tuple("CALLS_CPG" if idx % 2 == 0 else "TAINT_REACHES" for idx in range(hops)),
+                tuple("TAINT_REACHES" if idx % 2 == 0 else "CALLS_CPG" for idx in range(hops)),
+            }
+            for sequence in sorted(sequences):
+                run("cpg_exploit_chain", "CpgNode", "cpg_id", sequence)
+            run(
+                "economic_exploit_chain",
+                "EconomicNode",
+                "econ_id",
+                ("PRODUCER_TO_PROPAGATOR",) + tuple(
+                    "PROPAGATOR_TO_MONETIZER" for _ in range(hops - 1)
+                ),
             )
         return out
 
@@ -1929,7 +2458,910 @@ class LadybugGraphEngine:
                 )
             stats[stat_key] += 1
 
+        stats["cross_layer_bridges"] = self.ensure_cross_layer_bridges()
         return stats
+
+    def ensure_cross_layer_bridges(self) -> Dict[str, int]:
+        """Materialize bridges without Cartesian MATCH memory explosions."""
+        if self.read_only:
+            return {rel: -1 for rel in CROSS_LAYER_REL_TABLES}
+
+        def merge(
+            rel: str, src_label: str, src_key: str, dst_label: str, dst_key: str,
+            src: str, dst: str, digest: str = "",
+        ) -> None:
+            if not src or not dst:
+                return
+            self._exec(
+                f"MATCH (a:{src_label} {{{src_key}: $src}}), (b:{dst_label} {{{dst_key}: $dst}}) "
+                f"MERGE (a)-[r:{rel}]->(b) SET r.content_digest = $digest",
+                {"src": src, "dst": dst, "digest": str(digest or "")},
+            )
+
+        for node_id, cpg_id, digest in self._exec(
+            "MATCH (a:AstNode) RETURN a.node_id, a.cpg_node_id, a.content_digest"
+        ):
+            merge("AST_OF_FUNCTION", "AstNode", "node_id", "CpgNode", "cpg_id",
+                  str(node_id or ""), str(cpg_id or ""), str(digest or ""))
+        for block_id, cpg_id, digest in self._exec(
+            "MATCH (b:CfgBlock) RETURN b.block_id, b.cpg_node_id, b.content_digest"
+        ):
+            merge("CFG_OF_FUNCTION", "CfgBlock", "block_id", "CpgNode", "cpg_id",
+                  str(block_id or ""), str(cpg_id or ""), str(digest or ""))
+
+        cpg_rows = self._exec(
+            "MATCH (c:CpgNode) RETURN c.cpg_id, c.module_id, c.function_name, c.content_digest"
+        )
+        program_rows = self._exec(
+            "MATCH (p:ProgramNode) WHERE p.kind = 'CPG_FUNCTION' "
+            "RETURN p.node_id, p.module_id, p.function_name, p.content_digest"
+        )
+        programs_by_signature: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
+        for node_id, module_id, function_name, digest in program_rows:
+            key = (str(module_id or ""), str(function_name or ""))
+            programs_by_signature.setdefault(key, []).append((str(node_id or ""), str(digest or "")))
+        cpg_by_digest: Dict[str, List[str]] = {}
+        for cpg_id, module_id, function_name, digest in cpg_rows:
+            cpg_id = str(cpg_id or "")
+            digest = str(digest or "")
+            if digest:
+                cpg_by_digest.setdefault(digest, []).append(cpg_id)
+            candidates = programs_by_signature.get((str(module_id or ""), str(function_name or "")), [])
+            exact = [item for item in candidates if digest and item[1] == digest]
+            compatible = exact or [item for item in candidates if not digest or not item[1]]
+            if exact or len(compatible) == 1:
+                for program_id, _ in compatible:
+                    merge("CPG_IMPLEMENTS_PROGRAM", "CpgNode", "cpg_id", "ProgramNode", "node_id",
+                          cpg_id, program_id, digest)
+
+        for prop_id, target_cpg_id, digest in self._exec(
+            "MATCH (s:SecurityProperty) RETURN s.prop_id, s.target_cpg_id, s.content_digest"
+        ):
+            target_cpg_id = str(target_cpg_id or "")
+            digest = str(digest or "")
+            targets = [target_cpg_id] if target_cpg_id else cpg_by_digest.get(digest, [])
+            for cpg_id in targets:
+                merge("L2_EVIDENCE_FOR", "CpgNode", "cpg_id", "SecurityProperty", "prop_id",
+                      cpg_id, str(prop_id or ""), digest)
+        for pattern_id, target_cpg_id, digest in self._exec(
+            "MATCH (d:DomainPatternNode) RETURN d.pattern_id, d.target_cpg_id, d.content_digest"
+        ):
+            merge("PATTERN_MATCHES_CPG", "DomainPatternNode", "pattern_id", "CpgNode", "cpg_id",
+                  str(pattern_id or ""), str(target_cpg_id or ""), str(digest or ""))
+
+        counts: Dict[str, int] = {}
+        for rel in CROSS_LAYER_REL_TABLES:
+            rows = self._exec(f"MATCH ()-[r:{rel}]->() RETURN count(r)")
+            counts[rel] = int(rows[0][0]) if rows else 0
+        return counts
+
+    def upsert_security_property(self, prop: Dict[str, Any]) -> None:
+        """Upsert a tritemporal security property without inventing vectors."""
+        prop_id = str(prop.get("prop_id") or prop.get("property_id") or "").strip()
+        if not prop_id:
+            raise ValueError("SecurityProperty requires prop_id")
+        params = {
+            "prop_id": prop_id,
+            "class_id": str(prop.get("class_id") or prop.get("defect_class") or ""),
+            "protocol": str(prop.get("protocol") or prop.get("protocol_name") or ""),
+            "content_digest": str(prop.get("content_digest") or ""),
+            "target_cpg_id": str(prop.get("target_cpg_id") or ""),
+            "imported_at": str(prop.get("imported_at") or ""),
+            "describes_code_at": str(prop.get("describes_code_at") or ""),
+            "first_affected": _optional_int(prop.get("first_affected")),
+            "first_fixed": _optional_int(prop.get("first_fixed")),
+            "is_stale": bool(prop.get("is_stale", False)),
+        }
+        self._exec(
+            """MERGE (s:SecurityProperty {prop_id: $prop_id})
+               SET s.class_id = $class_id, s.protocol = $protocol,
+                   s.content_digest = $content_digest, s.target_cpg_id = $target_cpg_id,
+                   s.imported_at = $imported_at, s.describes_code_at = $describes_code_at,
+                   s.first_affected = $first_affected, s.first_fixed = $first_fixed,
+                   s.is_stale = $is_stale""",
+            params,
+        )
+        vector = prop.get("semantic_vec_1536")
+        if vector is not None:
+            values = [float(v) for v in vector]
+            if len(values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in values):
+                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
+            self._exec(
+                "MATCH (s:SecurityProperty {prop_id: $prop_id}) SET s.semantic_vec_1536 = $vec",
+                {"prop_id": prop_id, "vec": values},
+            )
+
+    @staticmethod
+    def read_knowledge_store_manifest(
+        manifest_path: Path | str, *, verify_files: bool = True
+    ) -> Dict[str, Any]:
+        """Read and optionally SHA-256-verify one KB STORE_MANIFEST.json."""
+        path = Path(manifest_path).resolve()
+        raw = path.read_bytes()
+        manifest = json.loads(raw.decode("utf-8"))
+        if not isinstance(manifest, dict) or not str(manifest.get("store_name") or "").strip():
+            raise ValueError(f"invalid knowledge-store manifest: {path}")
+        store_dir = path.parent
+        entries: List[Dict[str, Any]] = []
+        for item in manifest.get("files", []):
+            if not isinstance(item, dict):
+                raise ValueError(f"invalid file entry in {path}")
+            filename = str(item.get("filename") or "")
+            candidate = (store_dir / filename).resolve()
+            if not filename or candidate.parent != store_dir:
+                raise ValueError(f"unsafe knowledge-store filename: {filename!r}")
+            entry = dict(item)
+            entry["path"] = str(candidate)
+            if not candidate.is_file():
+                entry.update(status="MISSING", actual_sha256=None, actual_size=None)
+            elif verify_files:
+                data = candidate.read_bytes()
+                canonical = _canonical_knowledge_bytes(candidate, data)
+                raw_digest = hashlib.sha256(data).hexdigest()
+                canonical_digest = hashlib.sha256(canonical).hexdigest()
+                expected = str(item.get("sha256") or "").lower()
+                raw_matches = (
+                    raw_digest == expected
+                    and (item.get("size_bytes") is None or int(item["size_bytes"]) == len(data))
+                )
+                canonical_matches = (
+                    canonical_digest == expected
+                    and (item.get("size_bytes") is None or int(item["size_bytes"]) == len(canonical))
+                )
+                entry.update(
+                    status="VERIFIED" if raw_matches or canonical_matches else "DIGEST_MISMATCH",
+                    actual_sha256=raw_digest if raw_matches else canonical_digest,
+                    actual_size=len(data) if raw_matches else len(canonical),
+                )
+                if canonical != data:
+                    entry["working_tree_sha256"] = raw_digest
+                    entry["canonical_lf_sha256"] = canonical_digest
+                    if canonical_matches and not raw_matches:
+                        entry["digest_normalization"] = "CRLF_TO_LF"
+            else:
+                entry.update(status="UNVERIFIED", actual_sha256=None, actual_size=candidate.stat().st_size)
+            entries.append(entry)
+        return {
+            **manifest,
+            "manifest_path": str(path),
+            "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+            "files": entries,
+        }
+
+    @staticmethod
+    def _iter_knowledge_source_records(path: Path | str) -> Iterable[Dict[str, Any]]:
+        """Stream JSONL/GZIP rows and extract known JSON collections."""
+        source = Path(path)
+        lower_name = source.name.lower()
+        if lower_name.endswith((".jsonl", ".ndjson", ".json.gz", ".jsonl.gz", ".ndjson.gz")):
+            opener = gzip.open if lower_name.endswith(".gz") else open
+            with opener(source, "rt", encoding="utf-8") as handle:
+                for line_number, line in enumerate(handle, start=1):
+                    if not line.strip():
+                        continue
+                    value = json.loads(line)
+                    if not isinstance(value, dict):
+                        raise ValueError(f"{source}:{line_number}: expected JSON object")
+                    yield value
+            return
+        if lower_name.endswith((".sql", ".md", ".txt")):
+            text = source.read_text(encoding="utf-8", errors="replace")
+            yield {
+                "doc_id": source.stem,
+                "title": source.stem,
+                "summary": text,
+                "kind": "source_document",
+            }
+            return
+        value = json.loads(source.read_text(encoding="utf-8"))
+
+        def extract(obj: Any) -> Iterable[Dict[str, Any]]:
+            if isinstance(obj, list):
+                for item in obj:
+                    if isinstance(item, dict):
+                        yield item
+                return
+            if not isinstance(obj, dict):
+                return
+            collection_keys = (
+                "patterns", "templates", "property_specs", "calibration_pairs",
+                "multi_defect_combinations", "combinations", "episodes", "insights",
+                "records", "nodes", "targets", "functions", "packages",
+                "shared_objects", "frameworks",
+            )
+            for key in collection_keys:
+                collection = obj.get(key)
+                if isinstance(collection, list):
+                    for item in collection:
+                        if isinstance(item, dict):
+                            yield item
+                    return
+                if isinstance(collection, dict):
+                    for item_id, item in collection.items():
+                        if isinstance(item, dict):
+                            yield {"id": str(item_id), **item}
+                    return
+            yield obj
+
+        yield from extract(value)
+
+    @staticmethod
+    def _knowledge_node_type(record: Dict[str, Any], store_name: str) -> str:
+        keys = set(record)
+        if {"episode_id", "topology_hash", "invariant_id"} & keys and "verdict" in keys:
+            return "SophiaEpisode"
+        if "calibration_id" in keys or {"vuln_package_digest", "patched_package_digest"} <= keys:
+            return "CalibrationPairNode"
+        if "combo_id" in keys or "triplet_signature" in keys:
+            return "MultiDefectComboNode"
+        if (
+            "template_id" in keys
+            or "property_id" in keys
+            or (store_name == "verifikationswissen" and "record_id" in keys)
+        ):
+            return "PropertySpecTemplateNode"
+        return "DomainPatternNode"
+
+    def _upsert_domain_pattern_batch(
+        self,
+        records: Sequence[Dict[str, Any]],
+        *,
+        source_path: str,
+        source_revision: str,
+    ) -> List[Tuple[str, str]]:
+        """UNWIND/MERGE domain rows in bounded batches with stable digests."""
+        rows_by_id: Dict[str, Dict[str, Any]] = {}
+        identities: List[Tuple[str, str]] = []
+        for record in records:
+            canonical = json.dumps(record, sort_keys=True, separators=(",", ":"), default=str)
+            digest = hashlib.sha256(
+                json.dumps(
+                    {
+                        "node_type": "DomainPatternNode",
+                        "source_path": source_path,
+                        "source_revision": source_revision,
+                        "record": record,
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    default=str,
+                ).encode("utf-8")
+            ).hexdigest()
+
+            def first(fields: Tuple[str, ...]) -> Any:
+                for field in fields:
+                    value = record.get(field)
+                    if value is not None and value != "":
+                        return value
+                return None
+
+            node_id = str(
+                first(
+                    (
+                        "pattern_id", "finding_id", "record_id", "doc_id", "node_id",
+                        "module_key", "telemetry_id", "id",
+                    )
+                )
+                or f"DOM-{digest[:24].upper()}"
+            )
+            identities.append((node_id, digest))
+
+            def text(fields: Tuple[str, ...]) -> Optional[str]:
+                value = first(fields)
+                if isinstance(value, (dict, list)):
+                    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+                return None if value is None else str(value)
+
+            rows_by_id[node_id] = {
+                "id": node_id,
+                "pattern_code": text(("pattern_code", "pattern_id", "finding_id", "record_id", "id")),
+                "category": text(("category", "kind", "channel")),
+                "title": text(("title", "name", "alias", "pattern_code")),
+                "entry_protocol": text(("entry_protocol", "protocol", "protocol_name", "package_label", "package_id")),
+                "module_name": text(("module_name", "module_id", "contract")),
+                "function_name": text(("function_name", "function")),
+                "triplet_channel": text(("triplet_channel", "channel")),
+                "move_defect_class": text(("move_defect_class", "defect_class")),
+                "severity": text(("severity",)),
+                "formal_invariant": text(("formal_invariant", "summary", "defensive_guidance", "core_focus")),
+                "target_cpg_id": text(("target_cpg_id",)),
+                "content_digest": digest,
+                "source_path": source_path,
+                "source_revision": source_revision,
+                "payload_json": canonical,
+                "imported_at": text(("imported_at", "created_at", "ingested_at", "recorded_at")) or "",
+                "describes_code_at": text(("describes_code_at", "source_revision")) or source_revision,
+                "first_affected": _optional_int(record.get("first_affected")),
+                "first_fixed": _optional_int(record.get("first_fixed")),
+                "is_stale": bool(record.get("is_stale", False)),
+            }
+        rows = list(rows_by_id.values())
+        if rows:
+            self._exec(
+                """UNWIND $rows AS row
+                   MERGE (n:DomainPatternNode {pattern_id: row.id})
+                   SET n.pattern_code = row.pattern_code, n.category = row.category,
+                       n.title = row.title, n.entry_protocol = row.entry_protocol,
+                       n.module_name = row.module_name, n.function_name = row.function_name,
+                       n.triplet_channel = row.triplet_channel,
+                       n.move_defect_class = row.move_defect_class, n.severity = row.severity,
+                       n.formal_invariant = row.formal_invariant,
+                       n.target_cpg_id = row.target_cpg_id,
+                       n.content_digest = row.content_digest, n.source_path = row.source_path,
+                       n.source_revision = row.source_revision, n.payload_json = row.payload_json,
+                       n.imported_at = row.imported_at,
+                       n.describes_code_at = row.describes_code_at,
+                       n.first_affected = row.first_affected, n.first_fixed = row.first_fixed,
+                       n.is_stale = row.is_stale""",
+                {"rows": rows},
+            )
+        for record, (node_id, _) in zip(records, identities):
+            vector = record.get("semantic_vec_1536")
+            if vector is None:
+                continue
+            values = [float(v) for v in vector]
+            if len(values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in values):
+                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
+            self._exec(
+                "MATCH (n:DomainPatternNode {pattern_id: $id}) SET n.semantic_vec_1536 = $vec",
+                {"id": node_id, "vec": values},
+            )
+        return identities
+
+    def _upsert_knowledge_node(
+        self,
+        node_type: str,
+        record: Dict[str, Any],
+        *,
+        source_path: str,
+        source_revision: str,
+    ) -> Tuple[str, str]:
+        """Upsert one source record with a content-bound, deterministic identity."""
+        if node_type == "DomainPatternNode":
+            return self._upsert_domain_pattern_batch(
+                [record], source_path=source_path, source_revision=source_revision
+            )[0]
+        specs: Dict[str, Tuple[str, str, Tuple[str, ...], Dict[str, Tuple[str, ...]]]] = {
+            "DomainPatternNode": (
+                "pattern_id", "DOM",
+                ("pattern_id", "finding_id", "record_id", "doc_id", "node_id", "module_key", "telemetry_id", "id"),
+                {
+                    "pattern_code": ("pattern_code", "pattern_id", "finding_id", "record_id", "id"),
+                    "category": ("category", "kind", "channel"),
+                    "title": ("title", "name", "alias", "pattern_code"),
+                    "entry_protocol": ("entry_protocol", "protocol", "protocol_name", "package_label", "package_id"),
+                    "module_name": ("module_name", "module_id", "contract"),
+                    "function_name": ("function_name", "function"),
+                    "triplet_channel": ("triplet_channel", "channel"),
+                    "move_defect_class": ("move_defect_class", "defect_class"),
+                    "severity": ("severity",),
+                    "formal_invariant": ("formal_invariant", "summary", "defensive_guidance", "core_focus"),
+                    "target_cpg_id": ("target_cpg_id",),
+                },
+            ),
+            "PropertySpecTemplateNode": (
+                "template_id", "PSP",
+                ("template_id", "property_id", "record_id", "id"),
+                {
+                    "property_id": ("property_id", "record_id", "id"),
+                    "template_name": ("template_name", "title", "name"),
+                    "touch_channel": ("touch_channel", "channel", "kind"),
+                    "move_defect_class": ("move_defect_class", "defect_class"),
+                    "transition_scope": ("transition_scope", "summary", "defensive_guidance"),
+                    "canonical_target_fn": ("canonical_target_fn", "function_name"),
+                    "compiler_status": ("compiler_status",),
+                },
+            ),
+            "CalibrationPairNode": (
+                "calibration_id", "CAL",
+                ("calibration_id", "record_id", "id"),
+                {
+                    "protocol_name": ("protocol_name", "protocol"),
+                    "pattern_code": ("pattern_code",),
+                    "template_id": ("template_id",),
+                    "title": ("title",),
+                    "vuln_package_digest": ("vuln_package_digest",),
+                    "patched_package_digest": ("patched_package_digest",),
+                    "historical_loss_usd": ("historical_loss_usd",),
+                    "patched_false_positive_count": ("patched_false_positive_count",),
+                    "phase6_gate_passed": ("phase6_gate_passed",),
+                },
+            ),
+            "MultiDefectComboNode": (
+                "combo_id", "COMBO",
+                ("combo_id", "record_id", "id"),
+                {
+                    "tier": ("tier",),
+                    "class_1_producer": ("class_1_producer",),
+                    "class_2_propagator": ("class_2_propagator",),
+                    "class_3_monetizer": ("class_3_monetizer",),
+                    "triplet_signature": ("triplet_signature",),
+                    "shared_channel": ("shared_channel",),
+                    "target_protocols": ("target_protocols",),
+                    "combination_title": ("combination_title", "title"),
+                    "linked_pattern_code": ("linked_pattern_code",),
+                    "linked_template_id": ("linked_template_id",),
+                    "bounty_quality_score": ("bounty_quality_score",),
+                    "ucb1_bandit_score": ("ucb1_bandit_score",),
+                },
+            ),
+            "SophiaEpisode": (
+                "episode_id", "EP",
+                ("episode_id",),
+                {
+                    "topology_hash": ("topology_hash",),
+                    "invariant_id": ("invariant_id",),
+                    "target_descriptor": ("target_descriptor",),
+                    "verdict": ("verdict",),
+                    "confidence": ("confidence",),
+                    "tokens_saved_estimate": ("tokens_saved_estimate",),
+                    "hit_count": ("hit_count",),
+                    "created_at": ("created_at",),
+                    "notes": ("notes",),
+                    "cot_trajectory": ("cot_trajectory",),
+                    "negative_cache": ("negative_cache",),
+                },
+            ),
+            "CogneeFeedbackNode": (
+                "insight_id", "COG",
+                ("insight_id",),
+                {
+                    "strategy_arm": ("strategy_arm",),
+                    "failure_category": ("failure_category",),
+                    "ucb1_penalty_delta": ("ucb1_penalty_delta",),
+                    "consecutive_contradictions": ("consecutive_contradictions",),
+                    "harness_repair_rule": ("harness_repair_rule",),
+                },
+            ),
+        }
+        if node_type not in specs:
+            raise ValueError(f"unsupported knowledge node type: {node_type}")
+        key_field, prefix, identity_fields, field_map = specs[node_type]
+        canonical = json.dumps(record, sort_keys=True, separators=(",", ":"), default=str)
+        digest = hashlib.sha256(
+            json.dumps(
+                {
+                    "node_type": node_type,
+                    "source_path": source_path,
+                    "source_revision": source_revision,
+                    "record": record,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+
+        def first(fields: Tuple[str, ...]) -> Any:
+            for field in fields:
+                value = record.get(field)
+                if value is not None and value != "":
+                    return value
+            return None
+
+        node_id = str(first(identity_fields) or f"{prefix}-{digest[:24].upper()}")
+        params: Dict[str, Any] = {
+            "id": node_id,
+            "content_digest": digest,
+            "source_path": source_path,
+            "source_revision": source_revision,
+            "payload_json": canonical,
+            "imported_at": str(first(("imported_at", "created_at", "ingested_at", "recorded_at")) or ""),
+            "describes_code_at": str(first(("describes_code_at", "source_revision")) or source_revision),
+            "first_affected": _optional_int(record.get("first_affected")),
+            "first_fixed": _optional_int(record.get("first_fixed")),
+            "is_stale": bool(record.get("is_stale", False)),
+        }
+        # Ladybug primary keys are immutable; MERGE binds the key and SET
+        # updates only non-key payload columns.
+        assignments: List[str] = []
+        for column, aliases in field_map.items():
+            value = first(aliases)
+            if isinstance(value, (dict, list)):
+                value = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+            if column in {"historical_loss_usd", "bounty_quality_score", "ucb1_bandit_score", "confidence", "ucb1_penalty_delta"}:
+                value = None if value is None else float(value)
+            elif column in {"patched_false_positive_count", "tokens_saved_estimate", "hit_count", "consecutive_contradictions"}:
+                value = None if value is None else int(value)
+            elif column in {"phase6_gate_passed", "negative_cache"}:
+                value = _optional_bool(value)
+            else:
+                value = None if value is None else str(value)
+            params[column] = value
+            assignments.append("n." + column + " = $" + column)
+        for column in (
+            "content_digest", "source_path", "source_revision", "payload_json",
+            "imported_at", "is_stale",
+        ):
+            if column in self._table_columns(node_type):
+                assignments.append("n." + column + " = $" + column)
+        if node_type == "DomainPatternNode":
+            for column in ("describes_code_at", "first_affected", "first_fixed"):
+                assignments.append("n." + column + " = $" + column)
+        self._exec(
+            f"MERGE (n:{node_type} {{{key_field}: $id}}) SET " + ", ".join(assignments),
+            params,
+        )
+        vector = record.get("semantic_vec_1536")
+        if node_type == "DomainPatternNode" and vector is not None:
+            values = [float(v) for v in vector]
+            if len(values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in values):
+                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
+            self._exec(
+                f"MATCH (n:DomainPatternNode {{pattern_id: $id}}) SET n.semantic_vec_1536 = $vec",
+                {"id": node_id, "vec": values},
+            )
+        return node_id, digest
+
+    def _import_knowledge_file(
+        self, path: Path | str, *, store_name: str, source_revision: str = ""
+    ) -> Dict[str, Any]:
+        source = Path(path).resolve()
+        revision = source_revision or hashlib.sha256(source.read_bytes()).hexdigest()
+        counts: Dict[str, int] = {}
+        records_read = 0
+        pending_domain: List[Dict[str, Any]] = []
+
+        def flush_domain() -> None:
+            if pending_domain:
+                self._upsert_domain_pattern_batch(
+                    list(pending_domain), source_path=str(source), source_revision=revision
+                )
+                pending_domain.clear()
+
+        for record in self._iter_knowledge_source_records(source):
+            records_read += 1
+            node_type = self._knowledge_node_type(record, store_name)
+            counts[node_type] = counts.get(node_type, 0) + 1
+            if node_type == "DomainPatternNode":
+                pending_domain.append(record)
+                if len(pending_domain) >= 1000:
+                    flush_domain()
+            else:
+                flush_domain()
+                self._upsert_knowledge_node(
+                    node_type,
+                    record,
+                    source_path=str(source),
+                    source_revision=revision,
+                )
+        flush_domain()
+        return {
+            "path": str(source),
+            "source_revision": revision,
+            "records_read": records_read,
+            "nodes_written": sum(counts.values()),
+            "node_types": counts,
+        }
+
+    def _import_unmanifested_knowledge_root(
+        self, root: Path | str, *, store_name: str
+    ) -> Dict[str, Any]:
+        base = Path(root)
+        if not base.exists():
+            return {"status": "MISSING", "path": str(base), "files": None, "records_read": None}
+        files = sorted(
+            path for path in base.rglob("*")
+            if path.is_file() and path.name.lower().endswith(
+                (".json", ".jsonl", ".ndjson", ".json.gz", ".jsonl.gz", ".ndjson.gz", ".sql")
+            )
+        )
+        file_results: List[Dict[str, Any]] = []
+        errors: List[Dict[str, str]] = []
+        for path in files:
+            try:
+                file_results.append(self._import_knowledge_file(path, store_name=store_name))
+            except Exception as exc:
+                errors.append({"path": str(path), "status": f"ERROR:{type(exc).__name__}:{exc}"})
+        return {
+            "status": "OK" if not errors else "PARTIAL",
+            "path": str(base),
+            "files": len(files),
+            "records_read": sum(item["records_read"] for item in file_results),
+            "nodes_written": sum(item["nodes_written"] for item in file_results),
+            "file_results": file_results,
+            "errors": errors,
+        }
+
+    def import_knowledge_stores(
+        self,
+        knowledge_root: Path | str,
+        *,
+        bq_exports_root: Optional[Path | str] = None,
+        bigquery_ddl_root: Optional[Path | str] = None,
+    ) -> Dict[str, Any]:
+        """Import KB1..KB5 and optional local BQ exports additively.
+
+        Manifest-listed files are fail-closed on missing paths or SHA-256
+        mismatch. A missing optional directory is MISSING with null counts,
+        never a measured empty corpus.
+        """
+        root = Path(knowledge_root)
+        stores: Dict[str, Any] = {}
+        for store_name in KNOWLEDGE_STORE_NAMES:
+            manifest_path = root / store_name / "STORE_MANIFEST.json"
+            if not manifest_path.is_file():
+                stores[store_name] = {
+                    "status": "MISSING", "manifest_path": str(manifest_path),
+                    "records_read": None, "nodes_written": None,
+                }
+                continue
+            manifest = self.read_knowledge_store_manifest(manifest_path, verify_files=True)
+            source_revision = str(
+                manifest.get("updated_at") or manifest.get("created_at") or manifest["manifest_sha256"]
+            )
+            file_results: List[Dict[str, Any]] = []
+            errors: List[Dict[str, str]] = []
+            for entry in manifest["files"]:
+                if entry["status"] != "VERIFIED":
+                    errors.append({"path": entry["path"], "status": entry["status"]})
+                    continue
+                try:
+                    file_results.append(
+                        self._import_knowledge_file(
+                            entry["path"], store_name=store_name, source_revision=source_revision
+                        )
+                    )
+                except Exception as exc:
+                    errors.append({"path": entry["path"], "status": f"ERROR:{type(exc).__name__}:{exc}"})
+            stores[store_name] = {
+                "status": "OK" if not errors else "PARTIAL",
+                "manifest_sha256": manifest["manifest_sha256"],
+                "source_revision": source_revision,
+                "records_read": sum(item["records_read"] for item in file_results),
+                "nodes_written": sum(item["nodes_written"] for item in file_results),
+                "files": file_results,
+                "errors": errors,
+            }
+        bq_result = (
+            self._import_unmanifested_knowledge_root(bq_exports_root, store_name="bigquery_exports")
+            if bq_exports_root is not None else {"status": "NOT_CONFIGURED"}
+        )
+        ddl_result = (
+            self._import_unmanifested_knowledge_root(bigquery_ddl_root, store_name="bigquery_ddl")
+            if bigquery_ddl_root is not None else {"status": "NOT_CONFIGURED"}
+        )
+        statuses = [s["status"] for s in stores.values()]
+        statuses.extend(
+            item["status"] for item in (bq_result, ddl_result) if item["status"] != "NOT_CONFIGURED"
+        )
+        result: Dict[str, Any] = {
+            "status": "OK" if all(status == "OK" for status in statuses) else "PARTIAL",
+            "stores": stores,
+            "bq_exports": bq_result,
+            "bigquery_ddl": ddl_result,
+            "evidence_grade": "E1",
+            "e3": 0,
+            "full_loop_accepted": False,
+        }
+        return result
+
+    def import_sophia_episodes(
+        self, db_path: Path | str, *, limit: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """Read Sophia III through SQLite mode=ro and project episodes."""
+        source = Path(db_path).resolve()
+        if not source.is_file():
+            return {"status": "MISSING", "path": str(source), "records_read": None}
+        revision = hashlib.sha256(source.read_bytes()).hexdigest()
+        uri = source.as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            tables = {
+                str(row[0]) for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            if "sophia_episodes" not in tables:
+                return {"status": "SCHEMA_MISSING", "path": str(source), "records_read": None}
+            provenance = "sophia_episode_provenance" in tables
+            query = "SELECT e.*" + (", p.*" if provenance else "") + " FROM sophia_episodes e"
+            if provenance:
+                query += " LEFT JOIN sophia_episode_provenance p ON p.episode_id=e.episode_id"
+            if limit is not None:
+                query += " LIMIT " + str(max(1, int(limit)))
+            rows = conn.execute(query).fetchall()
+        finally:
+            conn.close()
+        for row in rows:
+            record = dict(row)
+            self._upsert_knowledge_node(
+                "SophiaEpisode",
+                record,
+                source_path=str(source) + "::sophia_episodes",
+                source_revision=revision,
+            )
+        return {
+            "status": "OK",
+            "path": str(source),
+            "source_revision": revision,
+            "records_read": len(rows),
+            "nodes_written": len(rows),
+            "read_only": True,
+        }
+
+    def import_puma_rules(self, metta_path: Path | str) -> Dict[str, Any]:
+        """Project actual PUMA MeTTa rule definitions as domain patterns."""
+        source = Path(metta_path).resolve()
+        if not source.is_file():
+            return {"status": "MISSING", "path": str(source), "records_read": None}
+        raw = source.read_bytes()
+        text = raw.decode("utf-8")
+        revision = hashlib.sha256(raw).hexdigest()
+        count = 0
+        for match in re.finditer(r"\(=\s*\(([^\s()]+)", text):
+            start = match.start()
+            depth = 0
+            end = start
+            for idx in range(start, len(text)):
+                if text[idx] == "(":
+                    depth += 1
+                elif text[idx] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = idx + 1
+                        break
+            expression = text[start:end]
+            rule_name = match.group(1)
+            self._upsert_knowledge_node(
+                "DomainPatternNode",
+                {
+                    "pattern_id": "PUMA-" + rule_name,
+                    "pattern_code": rule_name,
+                    "category": "puma_metta",
+                    "title": "PUMA MeTTa rule " + rule_name,
+                    "formal_invariant": expression,
+                },
+                source_path=str(source),
+                source_revision=revision,
+            )
+            count += 1
+        return {
+            "status": "OK",
+            "path": str(source),
+            "source_revision": revision,
+            "records_read": count,
+            "nodes_written": count,
+        }
+
+    def import_cognee_feedback(self, storage_path: Path | str) -> Dict[str, Any]:
+        """Import an explicit Cognee JSON file, never native OpenClaw memory."""
+        source = Path(storage_path).resolve()
+        if not source.is_file():
+            return {"status": "MISSING", "path": str(source), "records_read": None}
+        raw = source.read_bytes()
+        payload = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict) or not str(payload.get("format", "")).startswith("Cognee-ECL"):
+            raise ValueError("not a Cognee ECL feedback snapshot")
+        revision = hashlib.sha256(raw).hexdigest()
+        insights = [item for item in payload.get("insights", []) if isinstance(item, dict)]
+        for insight in insights:
+            self._upsert_knowledge_node(
+                "CogneeFeedbackNode",
+                insight,
+                source_path=str(source),
+                source_revision=revision,
+            )
+        return {
+            "status": "OK",
+            "path": str(source),
+            "source_revision": revision,
+            "records_read": len(insights),
+            "nodes_written": len(insights),
+            "ucb_effect": "NOT_APPLIED",
+        }
+
+    def derive_knowledge_next_decision(self) -> Dict[str, Any]:
+        """Read KB state and derive the next deterministic review decision."""
+        rows = self._exec(
+            "MATCH (d:DomainPatternNode) "
+            "RETURN d.pattern_id, d.content_digest, d.title, d.is_stale "
+            "ORDER BY d.pattern_id"
+        )
+        usable = [row for row in rows if not bool(row[3])]
+        if not usable:
+            return {
+                "status": "DECIDED",
+                "decision": "NO_KNOWLEDGE_AVAILABLE",
+                "target_id": "",
+                "source_digest": "",
+                "reason": "No non-stale DomainPatternNode is persisted.",
+                "reader": "LadybugGraphEngine",
+                "evidence_grade": "E1",
+                "e3": 0,
+                "full_loop_accepted": False,
+            }
+        pattern_id, digest, title, _ = usable[0]
+        return {
+            "status": "DECIDED",
+            "decision": "REVIEW_DOMAIN_PATTERN",
+            "target_id": str(pattern_id),
+            "source_digest": str(digest or ""),
+            "reason": "First deterministic non-stale domain pattern: " + str(title or pattern_id),
+            "reader": "LadybugGraphEngine",
+            "evidence_grade": "E1",
+            "e3": 0,
+            "full_loop_accepted": False,
+        }
+
+    def persist_knowledge_next_decision(self) -> Dict[str, Any]:
+        """Persist the reader-derived decision idempotently by content digest."""
+        if self.read_only:
+            raise RuntimeError("persist_knowledge_next_decision requires the single writer")
+        decision = self.derive_knowledge_next_decision()
+        semantic = {
+            key: decision[key]
+            for key in ("decision", "target_id", "source_digest", "reason", "reader", "evidence_grade")
+        }
+        digest = hashlib.sha256(
+            json.dumps(semantic, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        decision_id = "KD-" + digest[:24].upper()
+        timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self._exec(
+            """MERGE (d:KnowledgeDecisionNode {decision_id: $decision_id})
+               ON CREATE SET d.created_at = $timestamp, d.decision = $decision,
+                   d.target_id = $target_id, d.source_digest = $source_digest,
+                   d.reason = $reason, d.reader = $reader,
+                   d.evidence_grade = $evidence_grade, d.content_digest = $content_digest
+               ON MATCH SET d.decision = $decision, d.target_id = $target_id,
+                   d.source_digest = $source_digest, d.reason = $reason,
+                   d.reader = $reader, d.evidence_grade = $evidence_grade,
+                   d.content_digest = $content_digest""",
+            {
+                "decision_id": decision_id,
+                "timestamp": timestamp,
+                "decision": decision["decision"],
+                "target_id": decision["target_id"],
+                "source_digest": decision["source_digest"],
+                "reason": decision["reason"],
+                "reader": decision["reader"],
+                "evidence_grade": decision["evidence_grade"],
+                "content_digest": digest,
+            },
+        )
+        return {**decision, "decision_id": decision_id, "content_digest": digest, "persisted": True}
+
+    def wire_knowledge_and_memory(
+        self,
+        knowledge_root: Path | str,
+        *,
+        bq_exports_root: Optional[Path | str] = None,
+        bigquery_ddl_root: Optional[Path | str] = None,
+        sophia_db_path: Optional[Path | str] = None,
+        puma_rules_path: Optional[Path | str] = None,
+        cognee_feedback_path: Optional[Path | str] = None,
+    ) -> Dict[str, Any]:
+        """Wire KB1..KB5, Sophia III, PUMA and Cognee into LadybugDB."""
+        components: Dict[str, Any] = {
+            "knowledge_stores": self.import_knowledge_stores(
+                knowledge_root,
+                bq_exports_root=bq_exports_root,
+                bigquery_ddl_root=bigquery_ddl_root,
+            )
+        }
+        if sophia_db_path is not None:
+            components["sophia"] = self.import_sophia_episodes(sophia_db_path)
+        if puma_rules_path is not None:
+            components["puma"] = self.import_puma_rules(puma_rules_path)
+        if cognee_feedback_path is not None:
+            components["cognee"] = self.import_cognee_feedback(cognee_feedback_path)
+        components["next_decision"] = self.persist_knowledge_next_decision()
+        component_ok = [components["knowledge_stores"]["status"] == "OK"]
+        component_ok.extend(
+            value.get("status") in {"OK", "DECIDED"}
+            for key, value in components.items() if key != "knowledge_stores"
+        )
+        return {
+            "status": "WIRED_WITH_SOURCE_PROVENANCE" if all(component_ok) else "PARTIAL_WITH_SOURCE_PROVENANCE",
+            "components": components,
+            "next_decision": components["next_decision"],
+            "evidence_grade": "E1",
+            "e3": 0,
+            "full_loop_accepted": False,
+        }
 
     def count_summary(self) -> Dict[str, int]:
         """Count every node table and relation type (4-Maps + 8+5 edges + AST/CFG/CPG)."""
@@ -3116,4 +4548,125 @@ class LadybugGraphEngine:
             "sha256": digest,
             "lbug_arrow_path": str(lbug_arrow),
             "legacy_mirror_path": str(legacy_arrow) if mirror_legacy_kuzu_name else None,
+        }
+
+    def export_cpg_projection_arrow_ipc(self, ipc_root: Path | str) -> Dict[str, Any]:
+        """Atomically export CPG rows, cross-layer counts and FLOAT64 vectors."""
+        import pyarrow as pa
+        import pyarrow.ipc as pa_ipc
+
+        if not self.read_only:
+            self.ensure_cross_layer_bridges()
+        root = Path(ipc_root)
+        lock_dir = _private_lock_dir(root)
+        cpg_rows = self._exec(
+            "MATCH (c:CpgNode) RETURN c.cpg_id, c.protocol, c.module_id, c.function_name, "
+            "c.node_type, c.content_digest, c.is_stale, c.cpg_vec_64"
+        )
+
+        def grouped(query: str) -> Dict[str, int]:
+            return {str(row[0]): int(row[1]) for row in self._exec(query)}
+
+        ast_counts = grouped(
+            "MATCH (a:AstNode)-[:AST_OF_FUNCTION]->(c:CpgNode) RETURN c.cpg_id, count(a)"
+        )
+        cfg_counts = grouped(
+            "MATCH (b:CfgBlock)-[:CFG_OF_FUNCTION]->(c:CpgNode) RETURN c.cpg_id, count(b)"
+        )
+        call_counts = grouped(
+            "MATCH (c:CpgNode)-[:CALLS_CPG]->(d:CpgNode) RETURN c.cpg_id, count(d)"
+        )
+        program_counts = grouped(
+            "MATCH (c:CpgNode)-[:CPG_IMPLEMENTS_PROGRAM]->(p:ProgramNode) RETURN c.cpg_id, count(p)"
+        )
+        evidence_counts = grouped(
+            "MATCH (c:CpgNode)-[:L2_EVIDENCE_FOR]->(s:SecurityProperty) RETURN c.cpg_id, count(s)"
+        )
+        pattern_counts = grouped(
+            "MATCH (d:DomainPatternNode)-[:PATTERN_MATCHES_CPG]->(c:CpgNode) RETURN c.cpg_id, count(d)"
+        )
+        ast_total_rows = self._exec("MATCH (a:AstNode) RETURN count(a)")
+        cfg_total_rows = self._exec("MATCH (b:CfgBlock) RETURN count(b)")
+        ast_total = int(ast_total_rows[0][0]) if ast_total_rows else 0
+        cfg_total = int(cfg_total_rows[0][0]) if cfg_total_rows else 0
+        rows: List[Dict[str, Any]] = []
+        for row in sorted(cpg_rows, key=lambda item: str(item[0])):
+            cpg_id = str(row[0])
+            rows.append(
+                {
+                    "cpg_id": cpg_id,
+                    "protocol": str(row[1] or ""),
+                    "module_id": str(row[2] or ""),
+                    "function_name": str(row[3] or ""),
+                    "node_type": str(row[4] or ""),
+                    "content_digest": str(row[5] or ""),
+                    "is_stale": bool(row[6]),
+                    "cpg_vec_64": _normalize_vec(row[7], LADYBUG_VECTOR_DIM_CPG),
+                    "ast_count": ast_counts.get(cpg_id, 0),
+                    "cfg_count": cfg_counts.get(cpg_id, 0),
+                    "cpg_call_count": call_counts.get(cpg_id, 0),
+                    "implements_program_count": program_counts.get(cpg_id, 0),
+                    "l2_evidence_count": evidence_counts.get(cpg_id, 0),
+                    "pattern_match_count": pattern_counts.get(cpg_id, 0),
+                }
+            )
+        global_counts = {
+            "cpg_nodes": len(rows),
+            "ast_nodes": ast_total,
+            "cfg_nodes": cfg_total,
+            "cpg_calls": sum(call_counts.values()),
+            "ast_of_function_edges": sum(ast_counts.values()),
+            "cfg_of_function_edges": sum(cfg_counts.values()),
+            "cpg_implements_program_edges": sum(program_counts.values()),
+            "l2_evidence_for_edges": sum(evidence_counts.values()),
+            "pattern_matches_cpg_edges": sum(pattern_counts.values()),
+        }
+        content_digest = hashlib.sha256(
+            json.dumps(
+                {"rows": rows, "counts": global_counts},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        schema = pa.schema(
+            [
+                pa.field("cpg_id", pa.string(), nullable=False),
+                pa.field("protocol", pa.string(), nullable=False),
+                pa.field("module_id", pa.string(), nullable=False),
+                pa.field("function_name", pa.string(), nullable=False),
+                pa.field("node_type", pa.string(), nullable=False),
+                pa.field("content_digest", pa.string(), nullable=False),
+                pa.field("is_stale", pa.bool_(), nullable=False),
+                pa.field("cpg_vec_64", pa.list_(pa.float64()), nullable=False),
+                pa.field("ast_count", pa.int64(), nullable=False),
+                pa.field("cfg_count", pa.int64(), nullable=False),
+                pa.field("cpg_call_count", pa.int64(), nullable=False),
+                pa.field("implements_program_count", pa.int64(), nullable=False),
+                pa.field("l2_evidence_count", pa.int64(), nullable=False),
+                pa.field("pattern_match_count", pa.int64(), nullable=False),
+            ],
+            metadata={
+                b"format": b"lbug-cpg-projection-arrow-ipc-v2",
+                b"content_digest": content_digest.encode("ascii"),
+                **{key.encode("ascii"): str(value).encode("ascii") for key, value in global_counts.items()},
+            },
+        )
+        arrays = [pa.array([row[field.name] for row in rows], type=field.type) for field in schema]
+        table = pa.Table.from_arrays(arrays, schema=schema)
+        sink = pa.BufferOutputStream()
+        with pa_ipc.new_stream(sink, table.schema) as writer:
+            writer.write_table(table)
+        raw_bytes = sink.getvalue().to_pybytes()
+        target = root / "lbug_cpg_projection.arrow"
+        _atomic_write_bytes(target, raw_bytes, lock_dir=lock_dir)
+        return {
+            "status": "PUBLISHED",
+            "l2_backend": "ladybug",
+            "format": "ARROW_IPC_STREAM_V2",
+            "rows": len(rows),
+            "bytes": len(raw_bytes),
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "content_digest": content_digest,
+            "counts": global_counts,
+            "cpg_projection_arrow_path": str(target),
         }

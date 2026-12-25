@@ -45,6 +45,7 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src"
 
 from scripts.ops.monotonic_bus_and_lbug_sync import private_flock
 from src.sui_audit_workflow.scheduler import EventResetUcbBandit, compute_defensive_leontief_prior
+from src.sui_audit_workflow.memory_graph import graph_sources_to_json, resolve_ladybug_first_sources
 
 
 def _utc_now_iso() -> str:
@@ -343,7 +344,8 @@ def run_cross_framework_bridge(
 
         lbug_status = "SKIPPED_NO_LBUG"
         lbug_merged = 0
-        lbug_path = memory_dir / "ladybug_cpg_v27.lbug"
+        graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+        lbug_path = Path(graph_sources["ladybug_db_path"])
         if lbug_path.exists() and delta_records and "kuzu" not in sys.modules:
             try:
                 with private_flock(ipc_dir, "ladybug_writer.lock", blocking=False) as got_lb:
@@ -459,6 +461,9 @@ def run_cross_framework_bridge(
             "leontief_source": leontief_src,
             "ladybug_status": lbug_status,
             "ladybug_merged_nodes": lbug_merged,
+            "source_backend": graph_sources["source_backend"],
+            "graph_sources": graph_sources_to_json(graph_sources),
+            "graph_hint_policy": graph_sources["graph_hint_policy"],
             "delta_jsonl_path": str(delta_path),
             "candidates_ranked": len(ranked),
             "candidates_enqueued_pending": enqueued,

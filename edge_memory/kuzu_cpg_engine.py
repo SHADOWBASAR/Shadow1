@@ -167,6 +167,18 @@ def compute_move_cpg_feature_vector(
     return [round(float(x / norm), 6) for x in vec]
 
 
+def _canonical_knowledge_bytes(path: Path, raw: bytes) -> bytes:
+    """Return Git-blob-equivalent bytes for manifest-bound text sources.
+
+    The manifests bind LF content. Windows checkouts may materialize the same
+    blob with CRLF; normalize only real text suffixes and keep binary exports
+    byte-exact. A genuine content mismatch still fails closed.
+    """
+    if path.suffix.lower() in {".json", ".jsonl", ".ndjson", ".sql", ".md", ".txt"}:
+        return raw.replace(b"\r\n", b"\n")
+    return raw
+
+
 def read_verified_five_store_domain_vectors(
     store_root: Path | str, domain_catalog: Path | str, *, limit: int = 16,
 ) -> Dict[str, Any]:
@@ -199,18 +211,38 @@ def read_verified_five_store_domain_vectors(
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"missing regular knowledge file: {name}/{filename}")
             raw = path.read_bytes()
-            digest = hashlib.sha256(raw).hexdigest()
-            if len(raw) != entry["size_bytes"] or digest != entry["sha256"]:
+            canonical = _canonical_knowledge_bytes(path, raw)
+            raw_digest = hashlib.sha256(raw).hexdigest()
+            canonical_digest = hashlib.sha256(canonical).hexdigest()
+            raw_matches = len(raw) == entry["size_bytes"] and raw_digest == entry["sha256"]
+            canonical_matches = len(canonical) == entry["size_bytes"] and canonical_digest == entry["sha256"]
+            if not raw_matches and not canonical_matches:
                 raise ValueError(f"knowledge digest mismatch: {name}/{filename}")
-            entries[filename] = {"sha256": digest, "bytes": len(raw)}
+            if raw_matches:
+                entries[filename] = {"sha256": raw_digest, "bytes": len(raw)}
+            else:
+                entries[filename] = {"sha256": canonical_digest, "bytes": len(canonical)}
+            if canonical != raw:
+                entries[filename]["working_tree_sha256"] = raw_digest
+                entries[filename]["canonical_lf_sha256"] = canonical_digest
+                if canonical_matches and not raw_matches:
+                    entries[filename]["digest_normalization"] = "CRLF_TO_LF"
         stores[name] = {"manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "files": entries}
 
     if catalog_path.is_symlink() or not catalog_path.is_file():
         raise ValueError("domain catalog must be a regular file")
     catalog_raw = catalog_path.read_bytes()
-    catalog_sha = hashlib.sha256(catalog_raw).hexdigest()
+    catalog_canonical = _canonical_knowledge_bytes(catalog_path, catalog_raw)
+    catalog_raw_sha = hashlib.sha256(catalog_raw).hexdigest()
+    catalog_canonical_sha = hashlib.sha256(catalog_canonical).hexdigest()
     domain_entry = stores["dokuwissen"]["files"].get(catalog_path.name)
-    if domain_entry is None or domain_entry["sha256"] != catalog_sha:
+    if domain_entry is None:
+        raise ValueError("domain catalog not bound to verified dokuwissen manifest")
+    if domain_entry["sha256"] == catalog_raw_sha and domain_entry["bytes"] == len(catalog_raw):
+        catalog_sha = catalog_raw_sha
+    elif domain_entry["sha256"] == catalog_canonical_sha and domain_entry["bytes"] == len(catalog_canonical):
+        catalog_sha = catalog_canonical_sha
+    else:
         raise ValueError("domain catalog not bound to verified dokuwissen manifest")
     catalog = json.loads(catalog_raw)
     patterns = catalog.get("patterns", [])

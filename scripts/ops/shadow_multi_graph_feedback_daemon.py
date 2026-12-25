@@ -7,8 +7,9 @@ real, non-destructive (F-28) writers across:
   2. DuckDB + DuckPGQ CSR (`shadow_pgq.duckdb` + `shadow_pgq_csr.sqlite3`)
   3. Graphnosis `.gai` Dual-Graph Engram (`graphnosis.gai`)
   4. PUMA MeTTa Symbolic Move Rules (`move_rules.metta`)
-  5. Apache Arrow IPC v2 streams (`kuzu_l2_w1_w10.arrow`,
-     `leontief_atlas_priors.arrow`) with Jetson CUDA 13.2 prior blending
+  5. Apache Arrow IPC v2 streams (`lbug_l2_w1_w10.arrow` primary,
+     `kuzu_l2_w1_w10.arrow` read-only fallback, `leontief_atlas_priors.arrow`)
+     with Jetson CUDA 13.2 prior blending
   6. 4-Maps Cartography + Non-Linear Leontief / Sparse-Adjoint engine
      (`src/sui_audit_workflow/nonlinear_graph_engine.py`,
       `src/sui_audit_workflow/cartography_and_4maps.py`)
@@ -77,6 +78,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+from src.sui_audit_workflow.memory_graph import graph_sources_to_json, resolve_ladybug_first_sources
 
 
 DEFAULT_MEMORY_DIR = "/srv/shadow/prod/data/memory"
@@ -811,8 +814,7 @@ def _load_static_kuzu_facts_jsonl(ipc_dir: Path) -> Tuple[List[Dict[str, str]], 
 
 
 def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
-    """Single-writer merge of `static_kuzu_facts.jsonl` + `peer/static_kuzu_facts.*.jsonl`
-    into `kuzu_l2_w1_w10.arrow` as a verified Arrow IPC v2 stream (never JSON)."""
+    """Merge static facts into Ladybug-first Arrow IPC, preserving every legacy row read-only."""
     import pyarrow as pa
 
     cols = [
@@ -826,19 +828,24 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
         "title",
         "relation_hint",
     ]
-    mem_p = memory_dir / "kuzu_l2_w1_w10.arrow"
+    lbug_ipc_p = ipc_dir / "lbug_l2_w1_w10.arrow"
+    lbug_mem_p = memory_dir / "lbug_l2_w1_w10.arrow"
     ipc_p = ipc_dir / "kuzu_l2_w1_w10.arrow"
-    mem_tbl, mem_kind = _read_arrow_any(mem_p)
-    ipc_tbl, ipc_kind = _read_arrow_any(ipc_p)
-
-    # Pick richest existing stream as base so we never regress rows
-    base_tbl = None
-    if ipc_tbl is not None and mem_tbl is not None:
-        base_tbl = ipc_tbl if ipc_tbl.num_rows >= mem_tbl.num_rows else mem_tbl
-    elif ipc_tbl is not None:
-        base_tbl = ipc_tbl
-    elif mem_tbl is not None:
-        base_tbl = mem_tbl
+    mem_p = memory_dir / "kuzu_l2_w1_w10.arrow"
+    source_tables = [
+        ("ladybug", lbug_ipc_p, *_read_arrow_any(lbug_ipc_p)),
+        ("ladybug", lbug_mem_p, *_read_arrow_any(lbug_mem_p)),
+        ("kuzu_legacy_fallback", ipc_p, *_read_arrow_any(ipc_p)),
+        ("kuzu_legacy_fallback", mem_p, *_read_arrow_any(mem_p)),
+    ]
+    valid_tables = [entry for entry in source_tables if entry[2] is not None]
+    source_backend = (
+        "ladybug"
+        if any(entry[0] == "ladybug" for entry in valid_tables)
+        else ("kuzu_legacy_fallback" if valid_tables else "missing")
+    )
+    # Preserve metadata from the first primary source, falling back only when Ladybug is absent.
+    base_tbl = valid_tables[0][2] if valid_tables else None
 
     def _meta_int(tbl: Optional[Any], key: bytes) -> int:
         if tbl is None or not tbl.schema.metadata or key not in tbl.schema.metadata:
@@ -848,27 +855,32 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
         except Exception:
             return 0
 
-    prev_skry = max(_meta_int(ipc_tbl, b"skry_edges_count"), _meta_int(mem_tbl, b"skry_edges_count"))
-    prev_static = max(_meta_int(ipc_tbl, b"static_facts_count"), _meta_int(mem_tbl, b"static_facts_count"))
+    prev_skry = max((_meta_int(entry[2], b"skry_edges_count") for entry in valid_tables), default=0)
+    prev_static = max((_meta_int(entry[2], b"static_facts_count") for entry in valid_tables), default=0)
 
     facts, fact_sources = _load_static_kuzu_facts_jsonl(ipc_dir)
     if base_tbl is None and not facts:
-        return {"status": "MISSING_OR_INVALID", "mem_kind": mem_kind, "ipc_kind": ipc_kind}
+        return {
+            "status": "MISSING_OR_INVALID",
+            "source_backend": source_backend,
+            "source_kinds": {str(entry[1]): entry[3] for entry in source_tables},
+        }
 
     base_rows: List[Dict[str, str]] = []
-    if base_tbl is not None:
-        b_cols = set(base_tbl.schema.names)
+    seen_keys = set()
+    for _backend, _path, table, _kind in valid_tables:
+        b_cols = set(table.schema.names)
         if all(c in b_cols for c in cols):
-            for rec in base_tbl.select(cols).to_pylist():
-                base_rows.append({c: str(rec.get(c) or "") for c in cols})
+            records = table.select(cols).to_pylist()
         else:
             # Preserve all existing rows using stringified values for matching cols
-            for rec in base_tbl.to_pylist():
-                base_rows.append({c: str(rec.get(c) or "") for c in cols})
-
-    seen_keys = set()
-    for r in base_rows:
-        seen_keys.add(_fact_dedup_key(r))
+            records = table.to_pylist()
+        for rec in records:
+            normalized = {c: str(rec.get(c) or "") for c in cols}
+            key = _fact_dedup_key(normalized)
+            if key and key not in seen_keys:
+                seen_keys.add(key)
+                base_rows.append(normalized)
 
     appended = 0
     for f_row in facts:
@@ -894,21 +906,21 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
     merged_meta[b"skry_edges_count"] = str(final_skry).encode("utf-8")
     merged_meta[b"static_facts_count"] = str(final_static).encode("utf-8")
     merged_meta[b"updated_at"] = updated_at.encode("utf-8")
+    merged_meta[b"source_backend"] = b"ladybug"
+    merged_meta[b"input_source_backend"] = source_backend.encode("utf-8")
 
     schema = pa.schema([(c, pa.string()) for c in cols], metadata=merged_meta)
     col_data = {c: [r[c] for r in base_rows] for c in cols}
     out_tbl = pa.table(col_data, schema=schema)
 
-    ipc_info = _atomic_write_arrow_stream(ipc_p, out_tbl)
-    mem_info = _atomic_write_arrow_stream(mem_p, out_tbl) if mem_p.resolve() != ipc_p.resolve() else ipc_info
-    lbug_ipc_p = ipc_dir / "lbug_l2_w1_w10.arrow"
-    lbug_mem_p = memory_dir / "lbug_l2_w1_w10.arrow"
     lbug_ipc_info = _atomic_write_arrow_stream(lbug_ipc_p, out_tbl)
     lbug_mem_info = (
         _atomic_write_arrow_stream(lbug_mem_p, out_tbl)
         if lbug_mem_p.resolve() != lbug_ipc_p.resolve()
         else lbug_ipc_info
     )
+    ipc_info = _atomic_write_arrow_stream(ipc_p, out_tbl)
+    mem_info = _atomic_write_arrow_stream(mem_p, out_tbl) if mem_p.resolve() != ipc_p.resolve() else ipc_info
     return {
         "status": "MERGED_VALID_STREAM" if appended > 0 else "VALID_STREAM",
         "kind": "stream",
@@ -919,6 +931,9 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
         "skry_edges_count": final_skry,
         "static_facts_count": final_static,
         "updated_at": updated_at,
+        "source_backend": "ladybug",
+        "input_source_backend": source_backend,
+        "graph_hint_policy": "ladybug_first_legacy_kuzu_alias",
         "ipc_stream": ipc_info,
         "mem_stream": mem_info,
         "lbug_ipc_stream": lbug_ipc_info,
@@ -1538,6 +1553,10 @@ def run_feedback_cycle(
         "ipc_dir": str(ipc_dir),
         "node_role": os.environ.get("SHADOW_NODE_ROLE", os.uname().nodename if hasattr(os, "uname") else "local"),
     }
+    graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+    results["graph_sources"] = graph_sources_to_json(graph_sources)
+    results["source_backend"] = graph_sources["source_backend"]
+    results["graph_hint_policy"] = graph_sources["graph_hint_policy"]
 
     # PKG-148 CR5 task 4: errors BEFORE the live writer step (e.g. a
     # _record_duckdb_feedback_cycle SQLite failure) previously escaped
@@ -1577,6 +1596,12 @@ def run_feedback_cycle(
         results["status"] = "ERROR"
         _atomic_write_json(ipc_dir / "multi_graph_feedback_status.json", results)
         return results
+
+    # Refresh source provenance after the Ladybug-first Arrow publication step.
+    graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+    results["graph_sources"] = graph_sources_to_json(graph_sources)
+    results["source_backend"] = graph_sources["source_backend"]
+    results["graph_hint_policy"] = graph_sources["graph_hint_policy"]
 
     # 8. PKG-148 live Leontief-UCB1 next-audit-assignment writer (STRICT SQLite
     #    WAL bus contract, generation-bound, fail-closed, reward_policy=zero;

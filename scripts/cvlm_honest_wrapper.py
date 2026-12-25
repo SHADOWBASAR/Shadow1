@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,25 @@ DEFAULT_CVLM_CANDIDATES = (
     str(REPO_ROOT / "external_frameworks" / "certora"),
 )
 EXCLUDED_DIRS = {"build", "target", ".git", "node_modules"}
+
+
+def _allowed_local_roots() -> tuple[Path, ...]:
+    roots = [REPO_ROOT.resolve(), Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve()]
+    for key in ("SHADOW_ALLOWED_LOCAL_ROOTS", "SHADOW_DATA_ROOT", "SHADOW_MOVE_TARGETS_DIR", "SHADOW_CVLM_ROOT"):
+        raw = os.environ.get(key, "").strip()
+        if raw:
+            roots.extend(Path(item).resolve() for item in raw.split(os.pathsep) if item.strip())
+    roots.append(Path("/mnt/disks/shadow-data/upstream_frameworks").resolve())
+    return tuple(roots)
+
+
+def _resolve_allowed_path(raw: str | Path, *, allowed_roots: tuple[Path, ...] | None = None) -> Path:
+    """Resolve a caller path and reject traversal outside explicit SHADOW roots (S8707)."""
+    resolved = Path(raw).resolve()
+    roots = allowed_roots or _allowed_local_roots()
+    if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
+        raise ValueError(f"Path outside allowed SHADOW roots rejected: {resolved}")
+    return resolved
 
 RE_MODULE = re.compile(r"^\s*module\s+([A-Za-z0-9_@]+::[A-Za-z0-9_]+)\s*[;{]", re.M)
 RE_FUN = re.compile(r"^\s*(?:public(?:\([^)]*\))?\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)", re.M)
@@ -63,7 +83,12 @@ def find_cvlm_root(explicit: str | None = None) -> Path | None:
     for raw in candidates:
         if not raw:
             continue
-        candidate = Path(raw)
+        try:
+            candidate = _resolve_allowed_path(raw)
+        except ValueError:
+            if explicit:
+                raise
+            continue
         if (candidate / "cvlm" / "Move.toml").is_file():
             return candidate
     return None
@@ -225,7 +250,7 @@ def find_real_certora_prover() -> str | None:
 
 def run_verify(args: argparse.Namespace) -> int:
     """Parse CVLM specs and either fail honestly (127/2) or invoke `certoraSuiProver`."""
-    package_dir = Path(args.package).resolve()
+    package_dir = _resolve_allowed_path(args.package)
     if not package_dir.is_dir():
         err_payload = {
             "framework": "certora_cvlm_proto",

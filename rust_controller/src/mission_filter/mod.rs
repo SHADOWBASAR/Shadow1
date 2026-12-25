@@ -84,6 +84,14 @@ const REJECTED_EXACT_MODULES: &[&str] = &[
     "mole_oracle",
     "test_coin",
 ];
+pub mod cpg_boost;
+pub mod hotspots;
+pub mod leontief_match;
+
+pub use cpg_boost::*;
+pub use hotspots::*;
+pub use leontief_match::*;
+
 
 /// Explicit observable rejection reason for targets dropped by the production DeFi filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -447,484 +455,6 @@ pub fn is_verified_defi_module_id_hint(mod_id: &str) -> bool {
 }
 
 /// Real measured hotspot record extracted from a live Movy worker's `output_latest/eval.json[l]`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LiveMovyHotspot {
-    pub worker_target: String,
-    pub code_fb_edges_hit: u64,
-    pub code_fb_edges_total: u64,
-    pub crashes_count: u64,
-    pub priority_score: f64,
-}
-
-pub(crate) fn canonical_protocol_token(raw: &str) -> String {
-    let alnum: String = raw
-        .trim()
-        .to_ascii_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
-    if alnum.contains("cetus") || alnum.contains("w9clmm") {
-        "cetus".to_string()
-    } else if alnum.contains("navi") {
-        "navi".to_string()
-    } else if alnum.contains("deepbook") || alnum.contains("w10orderbook") {
-        "deepbook".to_string()
-    } else if alnum.contains("suilend") {
-        "suilend".to_string()
-    } else if alnum.contains("scallop") {
-        "scallop".to_string()
-    } else if alnum.contains("bucket") {
-        "bucket".to_string()
-    } else if alnum.contains("aftermath") {
-        "aftermath".to_string()
-    } else if alnum.contains("turbos") {
-        "turbos".to_string()
-    } else if alnum.contains("typus") {
-        "typus".to_string()
-    } else if alnum.contains("kriya") || alnum.contains("krya") {
-        "kriya".to_string()
-    } else if alnum.contains("volo") {
-        "volo".to_string()
-    } else if alnum.contains("haedal") {
-        "haedal".to_string()
-    } else if alnum.contains("bluefin") {
-        "bluefin".to_string()
-    } else if alnum.contains("flowx") {
-        "flowx".to_string()
-    } else if alnum.contains("nemo") {
-        "nemo".to_string()
-    } else if alnum.contains("pyth") {
-        "pyth".to_string()
-    } else if alnum.contains("supra") {
-        "supra".to_string()
-    } else if alnum.contains("switchboard") {
-        "switchboard".to_string()
-    } else if alnum.contains("xoracle") {
-        "x_oracle".to_string()
-    } else if alnum.contains("wormhole") {
-        "wormhole".to_string()
-    } else {
-        alnum
-    }
-}
-
-/// Normalizes a raw `doc_package_key` (e.g. `"DeepBook_v3"`, `"deepbook-v3"`, `"DEEPBOOK V3"`)
-/// to a canonical lowercase-hyphen form for SBF prior lookup matching.
-pub fn normalize_leontief_doc_key(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .replace('_', "-")
-        .replace(' ', "-")
-}
-
-fn strip_0x_prefix(s: &str) -> &str {
-    let trimmed = s.trim();
-    trimmed
-        .strip_prefix("0x")
-        .or_else(|| trimmed.strip_prefix("0X"))
-        .unwrap_or(trimmed)
-}
-
-fn normalize_mod_fn_ident(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_")
-}
-
-fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) -> bool {
-    let p_mf_trimmed = p_mf.trim();
-    if p_mf_trimmed.is_empty() {
-        return false;
-    }
-    let seed_mod = seed_module.trim();
-    let seed_fn = seed_function.trim();
-    if seed_fn.is_empty() {
-        return false;
-    }
-    let p_norm = normalize_mod_fn_ident(p_mf_trimmed);
-    let seed_mod_norm = normalize_mod_fn_ident(seed_mod);
-    let seed_mod_leaf = normalize_mod_fn_ident(
-        seed_mod.rsplit("::").next().unwrap_or(seed_mod),
-    );
-    let seed_fn_norm = normalize_mod_fn_ident(seed_fn);
-
-    let full_mod_fn = format!("{seed_mod_norm}::{seed_fn_norm}");
-    let leaf_mod_fn = format!("{seed_mod_leaf}::{seed_fn_norm}");
-
-    if p_norm == full_mod_fn || p_norm == leaf_mod_fn {
-        return true;
-    }
-    if !p_norm.contains("::") && p_norm == seed_fn_norm {
-        return true;
-    }
-    let full_suffix = format!("::{full_mod_fn}");
-    let leaf_suffix = format!("::{leaf_mod_fn}");
-    p_norm.ends_with(&full_suffix) || p_norm.ends_with(&leaf_suffix)
-}
-
-fn pick_best_leontief_prior<'a, F>(
-    priors: &'a [LeontiefAtlasPrior],
-    mut pred: F,
-) -> Option<&'a LeontiefAtlasPrior>
-where
-    F: FnMut(&LeontiefAtlasPrior) -> bool,
-{
-    let mut best: Option<&'a LeontiefAtlasPrior> = None;
-    for p in priors {
-        if !pred(p) {
-            continue;
-        }
-        if validate_and_cap_leontief_e1_prior(p, 0).is_none()
-            || !to_leontief_prior_snapshot(p).passes_five_guards()
-        {
-            continue;
-        }
-        best = match best {
-            None => Some(p),
-            Some(cur) => {
-                let p_score = if p.bounded_e1_prior.is_finite() {
-                    p.bounded_e1_prior
-                } else {
-                    f64::NEG_INFINITY
-                };
-                let c_score = if cur.bounded_e1_prior.is_finite() {
-                    cur.bounded_e1_prior
-                } else {
-                    f64::NEG_INFINITY
-                };
-                if p_score > c_score {
-                    Some(p)
-                } else {
-                    Some(cur)
-                }
-            }
-        };
-    }
-    best
-}
-
-/// Picks the protocol-representative baseline prior for non-exact function fallback.
-///
-/// `recompute_leontief_priors_from_graph` always emits the 17 canonical protocol baseline rows
-/// first, followed by function-granular rows. Returning the first valid matching row prevents an
-/// unmatched view/helper function from stealing the highest function-specific spike (`0.2000`)
-/// of another sink function in the same protocol.
-fn pick_protocol_baseline_leontief_prior<'a, F>(
-    priors: &'a [LeontiefAtlasPrior],
-    mut pred: F,
-) -> Option<&'a LeontiefAtlasPrior>
-where
-    F: FnMut(&LeontiefAtlasPrior) -> bool,
-{
-    for p in priors {
-        if !pred(p) {
-            continue;
-        }
-        if validate_and_cap_leontief_e1_prior(p, 0).is_none()
-            || !to_leontief_prior_snapshot(p).passes_five_guards()
-        {
-            continue;
-        }
-        return Some(p);
-    }
-    None
-}
-
-/// Matches a [`LeontiefAtlasPrior`] for a seed/target:
-/// 1. Exact `move_package_digest` match (ignoring optional `0x`/`0X` prefix and ASCII case).
-/// 2. Fallback to normalized `doc_package_key` (`normalize_leontief_doc_key`).
-/// 3. Fallback to `canonical_protocol_token` if non-empty.
-/// 4. For Sui oracle suite peers (`x_oracle`, `switchboard`, `supra`) without a dedicated row,
-///    falls back to the canonical `pyth` oracle cluster baseline row rather than `None` (`0.2000` clamp).
-pub fn match_leontief_prior_for_seed<'a>(
-    priors: &'a [LeontiefAtlasPrior],
-    package_digest: &str,
-    target_protocol: &str,
-) -> Option<&'a LeontiefAtlasPrior> {
-    let seed_dig = strip_0x_prefix(package_digest);
-    if !seed_dig.is_empty() {
-        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
-            let p_dig = strip_0x_prefix(&p.move_package_digest);
-            !p_dig.is_empty() && p_dig.eq_ignore_ascii_case(seed_dig)
-        }) {
-            return Some(hit);
-        }
-    }
-
-    let norm_target = normalize_leontief_doc_key(target_protocol);
-    if !norm_target.is_empty() {
-        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
-            normalize_leontief_doc_key(&p.doc_package_key) == norm_target
-        }) {
-            return Some(hit);
-        }
-    }
-
-    let target_tok = canonical_protocol_token(target_protocol);
-    if !target_tok.is_empty() {
-        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
-            canonical_protocol_token(&p.doc_package_key) == target_tok
-        }) {
-            return Some(hit);
-        }
-        if matches!(target_tok.as_str(), "x_oracle" | "switchboard" | "supra") {
-            if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
-                canonical_protocol_token(&p.doc_package_key) == "pyth"
-            }) {
-                return Some(hit);
-            }
-        }
-    }
-
-    None
-}
-
-/// Matches a [`LeontiefAtlasPrior`] for a full [`ConcreteExecutionSeed4D`]:
-/// 1. Function-specific match on `(move_package_digest | normalize_leontief_doc_key | canonical_protocol_token)`
-///    AND `module_fn`.
-/// 2. Protocol-level fallback via [`match_leontief_prior_for_seed`] when `.sbf` stores only the
-///    protocol's representative entry (e.g. `cetus-clmm::pool::swap` applied to
-///    `Cetus::clmm_math::get_next_sqrt_price_a_up`, or `deepbook-v3::pool::borrow_flashloan_base`
-///    applied to `DeepBook_v3::balance_manager::mint_deposit_cap`).
-pub fn match_leontief_prior_for_seed_with_fn<'a>(
-    priors: &'a [LeontiefAtlasPrior],
-    seed: &ConcreteExecutionSeed4D,
-) -> Option<&'a LeontiefAtlasPrior> {
-    let seed_dig = strip_0x_prefix(&seed.package_digest);
-    let seed_mod = seed.target_module.trim();
-    let seed_fn = seed.target_function.trim();
-
-    if !seed_dig.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
-            let p_dig = strip_0x_prefix(&p.move_package_digest);
-            !p_dig.is_empty()
-                && p_dig.eq_ignore_ascii_case(seed_dig)
-                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
-        }) {
-            return Some(hit);
-        }
-    }
-
-    let norm_target = normalize_leontief_doc_key(&seed.target_protocol);
-    if !norm_target.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
-            normalize_leontief_doc_key(&p.doc_package_key) == norm_target
-                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
-        }) {
-            return Some(hit);
-        }
-    }
-
-    let target_tok = canonical_protocol_token(&seed.target_protocol);
-    if !target_tok.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
-            canonical_protocol_token(&p.doc_package_key) == target_tok
-                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
-        }) {
-            return Some(hit);
-        }
-    }
-
-    match_leontief_prior_for_seed(priors, &seed.package_digest, &seed.target_protocol)
-}
-
-/// Scans `movy_runs_dir` (e.g. `/mnt/disks/shadow-data/movy_runs`) for active Movy workers with
-/// real validated `code_fb_edges_hit > 0` or `crashes_count > 0` (using `parse_movy_eval_metrics_file`;
-/// never derives coverage from `executions_total`).
-pub fn collect_live_movy_hotspots(movy_runs_dir: &Path) -> Vec<LiveMovyHotspot> {
-    if !movy_runs_dir.is_dir() {
-        return Vec::new();
-    }
-    let Ok(entries) = std::fs::read_dir(movy_runs_dir) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for entry in entries.flatten() {
-        let dir = entry.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let Some(name) = dir.file_name().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        let name_lc = name.to_ascii_lowercase();
-        if name_lc.starts_with("install_")
-            || name_lc.starts_with("concolic_install")
-            || name_lc.starts_with("movy_test_install")
-            || name_lc.starts_with("backups")
-            || name_lc.contains("belobog")
-            || matches!(name_lc.as_str(), "movy_runs" | "smt_queue" | "tmp")
-        {
-            continue;
-        }
-        let latest = dir.join("output_latest");
-        if !latest.is_dir() {
-            continue;
-        }
-
-        let mut best_hit = 0u64;
-        let mut best_total = 0u64;
-        for fname in ["eval.json", "eval.jsonl"] {
-            let p = latest.join(fname);
-            if p.is_file() {
-                if let Some(m) = parse_movy_eval_metrics_file(&p) {
-                    if m.code_fb_valid {
-                        let hit = m.validated_unique_edges;
-                        let total = m.code_fb_edges_total.unwrap_or(0);
-                        if hit > best_hit || (hit == best_hit && total > best_total) {
-                            best_hit = hit;
-                            best_total = total;
-                        }
-                    }
-                }
-            }
-        }
-
-        let mut crashes_count = 0u64;
-        let eval_json_path = latest.join("eval.json");
-        if let Ok(raw) = std::fs::read_to_string(&eval_json_path) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(c) = v.get("crashes_count").and_then(|x| x.as_u64()) {
-                    crashes_count = c;
-                }
-            }
-        }
-
-        if best_hit == 0 && crashes_count == 0 {
-            continue;
-        }
-        let crash_bonus = if crashes_count > 0 { 0.60 } else { 0.0 };
-        let cov_ratio = if best_total > 0 {
-            (best_hit as f64 / best_total as f64).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let cov_abs = (best_hit as f64 / 300.0).clamp(0.0, 0.40);
-        let priority_score = (crash_bonus + cov_ratio * 0.40 + cov_abs).clamp(0.05, 1.0);
-        out.push(LiveMovyHotspot {
-            worker_target: name.to_string(),
-            code_fb_edges_hit: best_hit,
-            code_fb_edges_total: best_total,
-            crashes_count,
-            priority_score,
-        });
-    }
-
-    out.sort_by(|a, b| {
-        b.crashes_count
-            .cmp(&a.crashes_count)
-            .then_with(|| b.code_fb_edges_hit.cmp(&a.code_fb_edges_hit))
-            .then_with(|| a.worker_target.cmp(&b.worker_target))
-    });
-    out
-}
-
-/// Expands live Movy hotspots (`crashes_count > 0` / high `code_fb_edges_hit`) into canonical
-/// priority tokens plus coupled partner protocols/functions from `DomainKnowledgeIndex`.
-pub fn expand_hotspot_and_coupling_priorities(
-    hotspots: &[LiveMovyHotspot],
-    knowledge_index: &DomainKnowledgeIndex,
-) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut push_unique = |tok: String| {
-        let t = tok.trim().to_string();
-        if !t.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&t)) {
-            out.push(t);
-        }
-    };
-
-    for h in hotspots.iter().take(6) {
-        let wt_lc = h.worker_target.to_ascii_lowercase();
-        let mut proto_tokens = Vec::new();
-        if wt_lc.contains("turbos") || wt_lc.contains("bucket") || wt_lc.contains("aftermath") {
-            proto_tokens.push("turbos".to_string());
-            proto_tokens.push("bucket".to_string());
-            proto_tokens.push("aftermath".to_string());
-        } else {
-            let p = canonical_protocol_token(&h.worker_target);
-            if !p.is_empty() {
-                proto_tokens.push(p);
-            }
-        }
-        for p in proto_tokens {
-            push_unique(p.clone());
-            for partner in knowledge_index.coupled_partner_tokens_for_protocol(&p).into_iter().take(4) {
-                push_unique(partner);
-            }
-        }
-    }
-    out.truncate(24);
-    out
-}
-
-/// Evaluates whether a mission seed's target function (including `public(package)` / `private`
-/// math helpers such as `integer_mate::math_u256::checked_shlw`) is externally callable through an
-/// outer `public`/`entry` transaction entrypoint via `shadow_search_planner::CallGraphReachability::resolve`.
-pub fn verify_mission_entrypoint_reachability(
-    seed: &ConcreteExecutionSeed4D,
-) -> shadow_search_planner::CallGraphReachability {
-    use shadow_search_planner::{CallGraphReachability, MoveFunctionVisibility};
-
-    let qualified = format!(
-        "{}::{}::{}",
-        seed.target_protocol.trim(),
-        seed.target_module.trim(),
-        seed.target_function.trim()
-    );
-    let mod_lc = seed.target_module.to_ascii_lowercase();
-    let fn_lc = seed.target_function.to_ascii_lowercase();
-    let is_internal_math_helper = fn_lc.contains("checked_shlw")
-        || fn_lc.contains("mul_div")
-        || fn_lc.contains("bit_shift")
-        || fn_lc.starts_with("internal_")
-        || mod_lc.contains("math_u256")
-        || mod_lc.contains("full_math")
-        || mod_lc.contains("sqrt_price");
-
-    let target_visibility = if fn_lc.starts_with("private_") {
-        MoveFunctionVisibility::Private
-    } else if is_internal_math_helper {
-        MoveFunctionVisibility::PublicPackage
-    } else if fn_lc.contains("swap")
-        || fn_lc.contains("liquidat")
-        || fn_lc.contains("borrow")
-        || fn_lc.contains("flash")
-        || fn_lc.contains("deposit")
-        || fn_lc.contains("withdraw")
-    {
-        MoveFunctionVisibility::Entry
-    } else {
-        MoveFunctionVisibility::Public
-    };
-
-    let mut call_path: Vec<String> = seed
-        .ptb_commands
-        .iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if is_internal_math_helper && call_path.is_empty() {
-        let proto_lc = seed.target_protocol.to_ascii_lowercase();
-        if proto_lc.contains("cetus") {
-            call_path.push("cetus_clmm::pool::swap".to_string());
-            call_path.push(qualified.clone());
-        } else if proto_lc.contains("navi") {
-            call_path.push("navi_prime::lending::liquidate".to_string());
-            call_path.push(qualified.clone());
-        } else if proto_lc.contains("suilend") {
-            call_path.push("suilend::lending_market::borrow".to_string());
-            call_path.push(qualified.clone());
-        } else if proto_lc.contains("scallop") {
-            call_path.push("scallop::borrow::borrow".to_string());
-            call_path.push(qualified.clone());
-        }
-    } else if !call_path.is_empty() && !call_path.iter().any(|p| p == &qualified) {
-        call_path.push(qualified.clone());
-    }
-
-    CallGraphReachability::resolve(&qualified, target_visibility, &call_path)
-}
-
 /// Selected mission record returned by `select_next_adaptive_mission_idx`.
 #[derive(Debug, Clone)]
 pub struct AdaptiveMissionSelection {
@@ -939,776 +469,6 @@ pub struct AdaptiveMissionSelection {
 }
 
 /// Hard upper bound on the additive Graph-Analytik + Knowdit + DomainKnowledge action boost.
-pub const MAX_GRAPH_ACTION_BOOST: f64 = 0.15;
-
-/// Single ranked node from `<ipc_dir>/graph_analytics_summary.json#/top_katz_nodes`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct KatzNodeEntry {
-    pub module_key: String,
-    pub protocol: String,
-    pub katz_score: f64,
-    pub rank: usize,
-}
-
-/// Shortest multi-hop attack path (`FlashLoan -> Sheaf/Oracle -> Pool/Lending`) from
-/// `<ipc_dir>/graph_analytics_summary.json#/shortest_attack_paths`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ShortestAttackPathEntry {
-    pub source: String,
-    pub target: String,
-    pub path: Vec<String>,
-    pub hop_count: usize,
-    pub path_risk_score: f64,
-}
-
-/// Cosine-kNN defect transfer target from
-/// `<ipc_dir>/graph_analytics_summary.json#/knn_transfer_targets`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct KnnTransferTargetEntry {
-    pub target_module: String,
-    pub protocol: String,
-    pub knn_transfer_score: f64,
-    pub is_graph_neighbor: bool,
-    pub suggested_defect_classes: Vec<String>,
-}
-
-/// Cross-protocol bridge / articulation hub from
-/// `<ipc_dir>/graph_analytics_summary.json#/bridge_hubs`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct BridgeHubEntry {
-    pub module_key: String,
-    pub protocol: String,
-    pub bridge_articulation_score: f64,
-    pub is_articulation_point: bool,
-}
-
-/// Fail-closed parsed representation of `<effective_ipc_dir>/graph_analytics_summary.json`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct GraphAnalyticsSummary {
-    pub top_katz_nodes: Vec<KatzNodeEntry>,
-    pub shortest_attack_paths: Vec<ShortestAttackPathEntry>,
-    pub knn_transfer_targets: Vec<KnnTransferTargetEntry>,
-    pub bridge_hubs: Vec<BridgeHubEntry>,
-}
-
-/// Fail-closed parsed representation of `<effective_ipc_dir>/knowdit_facts.json`.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct KnowditFactsSummary {
-    pub flagged_modules: HashMap<String, usize>,
-    pub flagged_protocols: HashMap<String, usize>,
-    pub total_static_flags: usize,
-}
-
-/// Combined Graph-Analytik + Knowdit + DomainKnowledge action context for mission selection.
-#[derive(Debug, Clone, Default)]
-pub struct GraphActionContext {
-    pub analytics: GraphAnalyticsSummary,
-    pub knowdit_facts: KnowditFactsSummary,
-    pub domain_hit_counts: HashMap<String, usize>,
-    /// PKG-74: tree-sitter AST facts per module from `kuzu_cpg.db` (`StorageRouter::cpg_ast_fact_counts_cached`).
-    pub cpg_ast_fact_counts: HashMap<String, usize>,
-}
-
-/// Per-mission component breakdown for `[GraphActionLoop]` logging and bounded scoring.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct GraphActionBoostBreakdown {
-    pub katz: f64,
-    pub knn: f64,
-    pub attack_path: f64,
-    pub bridge_hub: f64,
-    pub knowdit_flags: usize,
-    pub domain_hits: usize,
-    pub cpg_ast_facts: usize,
-    pub graph_action_boost: f64,
-}
-
-fn clean_graph_module_key(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_")
-}
-
-fn split_proto_and_module(raw_key: &str) -> (String, String) {
-    let cleaned = clean_graph_module_key(raw_key);
-    let mut parts = cleaned.split("::").filter(|s| !s.is_empty());
-    let first = parts.next().unwrap_or("");
-    let second = parts.next().unwrap_or("");
-    if !second.is_empty() {
-        (canonical_protocol_token(first), second.to_string())
-    } else {
-        (canonical_protocol_token(first), first.to_string())
-    }
-}
-
-fn module_key_matches_seed(raw_key: &str, seed: &ConcreteExecutionSeed4D) -> (bool, bool) {
-    let trimmed = raw_key.trim();
-    if trimmed.is_empty() {
-        return (false, false);
-    }
-    let (key_proto, key_mod) = split_proto_and_module(trimmed);
-    let seed_proto = canonical_protocol_token(&seed.target_protocol);
-    let seed_mod = clean_graph_module_key(&seed.target_module);
-    let key_lc = clean_graph_module_key(trimmed);
-
-    let proto_match = !seed_proto.is_empty() && !key_proto.is_empty() && key_proto == seed_proto;
-    let mod_match = !seed_mod.is_empty()
-        && (key_mod == seed_mod
-            || key_lc.ends_with(&format!("::{seed_mod}"))
-            || key_lc.contains(&format!("::{seed_mod}::")));
-
-    let exact_module = proto_match && mod_match;
-    (exact_module, proto_match)
-}
-
-fn finite_nonneg(val: Option<&serde_json::Value>) -> f64 {
-    val.and_then(|v| v.as_f64())
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .unwrap_or(0.0)
-}
-
-fn parse_katz_nodes(root: &serde_json::Value) -> Vec<KatzNodeEntry> {
-    let Some(arr) = root.get("top_katz_nodes").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for (idx, item) in arr.iter().enumerate() {
-        if let Some(s) = item.as_str() {
-            let trimmed = s.trim();
-            if !trimmed.is_empty() {
-                let (proto, _) = split_proto_and_module(trimmed);
-                out.push(KatzNodeEntry {
-                    module_key: trimmed.to_string(),
-                    protocol: proto,
-                    katz_score: 1.0 / ((idx + 1) as f64),
-                    rank: idx + 1,
-                });
-            }
-            continue;
-        }
-        let module_key = item
-            .get("module_key")
-            .or_else(|| item.get("node"))
-            .or_else(|| item.get("target_module"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if module_key.is_empty() {
-            continue;
-        }
-        let katz_score = finite_nonneg(item.get("katz_score").or_else(|| item.get("score")));
-        let protocol = item
-            .get("protocol")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| split_proto_and_module(&module_key).0);
-        let rank = item
-            .get("rank")
-            .and_then(|v| v.as_u64())
-            .map(|r| r as usize)
-            .unwrap_or(idx + 1);
-        out.push(KatzNodeEntry {
-            module_key,
-            protocol,
-            katz_score,
-            rank,
-        });
-    }
-    out
-}
-
-fn parse_shortest_attack_paths(root: &serde_json::Value) -> Vec<ShortestAttackPathEntry> {
-    let Some(arr) = root.get("shortest_attack_paths").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for item in arr {
-        if let Some(s) = item.as_str() {
-            let nodes: Vec<String> = s
-                .split("->")
-                .map(|p| p.trim().to_string())
-                .filter(|p| !p.is_empty())
-                .collect();
-            if nodes.len() >= 2 {
-                let hops = nodes.len().saturating_sub(1);
-                out.push(ShortestAttackPathEntry {
-                    source: nodes.first().cloned().unwrap_or_default(),
-                    target: nodes.last().cloned().unwrap_or_default(),
-                    path: nodes,
-                    hop_count: hops,
-                    path_risk_score: 0.75,
-                });
-            }
-            continue;
-        }
-        let mut path_nodes: Vec<String> = Vec::new();
-        if let Some(p_arr) = item.get("path").and_then(|v| v.as_array()) {
-            for p in p_arr {
-                if let Some(s) = p.as_str() {
-                    let t = s.trim();
-                    if !t.is_empty() {
-                        path_nodes.push(t.to_string());
-                    }
-                }
-            }
-        } else if let Some(p_str) = item.get("path").and_then(|v| v.as_str()) {
-            for seg in p_str.split("->") {
-                let t = seg.trim();
-                if !t.is_empty() {
-                    path_nodes.push(t.to_string());
-                }
-            }
-        }
-        let source = item
-            .get("source")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .or_else(|| path_nodes.first().cloned())
-            .unwrap_or_default();
-        let target = item
-            .get("target")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .or_else(|| path_nodes.last().cloned())
-            .unwrap_or_default();
-        if path_nodes.is_empty() && !source.is_empty() && !target.is_empty() {
-            path_nodes.push(source.clone());
-            path_nodes.push(target.clone());
-        }
-        if path_nodes.is_empty() {
-            continue;
-        }
-        let hop_count = item
-            .get("hop_count")
-            .and_then(|v| v.as_u64())
-            .map(|h| h as usize)
-            .unwrap_or_else(|| path_nodes.len().saturating_sub(1).max(1));
-        let path_risk_score =
-            finite_nonneg(item.get("path_risk_score").or_else(|| item.get("risk_score")));
-        out.push(ShortestAttackPathEntry {
-            source,
-            target,
-            path: path_nodes,
-            hop_count,
-            path_risk_score,
-        });
-    }
-    out
-}
-
-fn parse_knn_transfer_targets(root: &serde_json::Value) -> Vec<KnnTransferTargetEntry> {
-    let Some(arr) = root.get("knn_transfer_targets").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for (idx, item) in arr.iter().enumerate() {
-        if let Some(s) = item.as_str() {
-            let trimmed = s.trim();
-            if !trimmed.is_empty() {
-                let (proto, _) = split_proto_and_module(trimmed);
-                out.push(KnnTransferTargetEntry {
-                    target_module: trimmed.to_string(),
-                    protocol: proto,
-                    knn_transfer_score: (0.90 - idx as f64 * 0.04).clamp(0.20, 1.0),
-                    is_graph_neighbor: false,
-                    suggested_defect_classes: Vec::new(),
-                });
-            }
-            continue;
-        }
-        let target_module = item
-            .get("target_module")
-            .or_else(|| item.get("module_key"))
-            .or_else(|| item.get("target"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if target_module.is_empty() {
-            continue;
-        }
-        let protocol = item
-            .get("protocol")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| split_proto_and_module(&target_module).0);
-        let score = finite_nonneg(
-            item.get("knn_transfer_score")
-                .or_else(|| item.get("score"))
-                .or_else(|| item.get("mean_cosine_similarity")),
-        )
-        .clamp(0.0, 1.0);
-        let is_graph_neighbor = item
-            .get("is_graph_neighbor")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        let suggested_defect_classes = item
-            .get("suggested_defect_classes")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default();
-        out.push(KnnTransferTargetEntry {
-            target_module,
-            protocol,
-            knn_transfer_score: score,
-            is_graph_neighbor,
-            suggested_defect_classes,
-        });
-    }
-    out
-}
-
-fn parse_bridge_hubs(root: &serde_json::Value) -> Vec<BridgeHubEntry> {
-    let Some(arr) = root.get("bridge_hubs").and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for item in arr {
-        let module_key = item
-            .get("module_key")
-            .or_else(|| item.get("node"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if module_key.is_empty() {
-            continue;
-        }
-        let protocol = item
-            .get("protocol")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| split_proto_and_module(&module_key).0);
-        let score = finite_nonneg(
-            item.get("bridge_articulation_score")
-                .or_else(|| item.get("score")),
-        );
-        let is_articulation_point = item
-            .get("is_articulation_point")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        out.push(BridgeHubEntry {
-            module_key,
-            protocol,
-            bridge_articulation_score: score,
-            is_articulation_point,
-        });
-    }
-    out
-}
-
-/// Fail-closed loader for `<effective_ipc_dir>/graph_analytics_summary.json`.
-/// Returns an empty summary on missing, unreadable, or malformed JSON.
-pub fn load_graph_analytics_summary(ipc_dir: &Path) -> GraphAnalyticsSummary {
-    let path = ipc_dir.join("graph_analytics_summary.json");
-    let Ok(raw) = std::fs::read_to_string(&path) else {
-        return GraphAnalyticsSummary::default();
-    };
-    let Ok(root) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return GraphAnalyticsSummary::default();
-    };
-    if !root.is_object() {
-        return GraphAnalyticsSummary::default();
-    }
-    GraphAnalyticsSummary {
-        top_katz_nodes: parse_katz_nodes(&root),
-        shortest_attack_paths: parse_shortest_attack_paths(&root),
-        knn_transfer_targets: parse_knn_transfer_targets(&root),
-        bridge_hubs: parse_bridge_hubs(&root),
-    }
-}
-
-fn record_knowdit_flag(summary: &mut KnowditFactsSummary, raw_module_key: &str, raw_proto: &str, count: usize) {
-    if count == 0 {
-        return;
-    }
-    let cleaned_key = clean_graph_module_key(raw_module_key);
-    let (inferred_proto, inferred_mod) = split_proto_and_module(raw_module_key);
-    let proto = if !raw_proto.trim().is_empty() {
-        canonical_protocol_token(raw_proto)
-    } else {
-        inferred_proto
-    };
-    if !proto.is_empty() && !inferred_mod.is_empty() && inferred_mod != proto {
-        let canonical_key = format!("{proto}::{inferred_mod}");
-        *summary.flagged_modules.entry(canonical_key).or_insert(0) += count;
-    } else if !cleaned_key.is_empty() {
-        *summary.flagged_modules.entry(cleaned_key).or_insert(0) += count;
-    }
-    if !proto.is_empty() {
-        *summary.flagged_protocols.entry(proto).or_insert(0) += count;
-    }
-    summary.total_static_flags = summary.total_static_flags.saturating_add(count);
-}
-
-fn ingest_knowdit_flag_array(summary: &mut KnowditFactsSummary, arr: &[serde_json::Value]) {
-    for item in arr {
-        if let Some(s) = item.as_str() {
-            record_knowdit_flag(summary, s, "", 1);
-            continue;
-        }
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let mod_key = obj
-            .get("module_key")
-            .or_else(|| obj.get("module"))
-            .or_else(|| obj.get("target_module"))
-            .or_else(|| obj.get("target"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let proto = obj
-            .get("protocol")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let cnt = obj
-            .get("count")
-            .or_else(|| obj.get("flags_count"))
-            .or_else(|| obj.get("violations_count"))
-            .and_then(|v| v.as_u64())
-            .map(|c| c as usize)
-            .unwrap_or(1);
-        let combined = if !proto.is_empty() && !mod_key.is_empty() && !mod_key.contains("::") {
-            format!("{proto}::{mod_key}")
-        } else {
-            mod_key.to_string()
-        };
-        record_knowdit_flag(summary, &combined, proto, cnt);
-    }
-}
-
-/// Fail-closed loader for `<effective_ipc_dir>/knowdit_facts.json`
-/// (`static_flags`, `flagged_modules`, `facts`, `knowdit_facts`, `findings`, `violations`, `targets`).
-pub fn load_knowdit_facts_summary(ipc_dir: &Path) -> KnowditFactsSummary {
-    let path = ipc_dir.join("knowdit_facts.json");
-    let Ok(raw) = std::fs::read_to_string(&path) else {
-        return KnowditFactsSummary::default();
-    };
-    let Ok(root) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return KnowditFactsSummary::default();
-    };
-    let mut summary = KnowditFactsSummary::default();
-    if let Some(arr) = root.as_array() {
-        ingest_knowdit_flag_array(&mut summary, arr);
-        return summary;
-    }
-    let Some(obj) = root.as_object() else {
-        return summary;
-    };
-
-    if let Some(fm) = obj.get("flagged_modules") {
-        if let Some(arr) = fm.as_array() {
-            ingest_knowdit_flag_array(&mut summary, arr);
-        } else if let Some(map) = fm.as_object() {
-            for (k, v) in map {
-                let cnt = v
-                    .as_u64()
-                    .map(|c| c as usize)
-                    .or_else(|| v.as_array().map(|a| a.len()))
-                    .or_else(|| v.as_bool().map(|b| usize::from(b)))
-                    .unwrap_or(0);
-                record_knowdit_flag(&mut summary, k, "", cnt);
-            }
-        }
-    }
-
-    for key in [
-        "static_flags",
-        "facts",
-        "knowdit_facts",
-        "findings",
-        "violations",
-    ] {
-        if let Some(val) = obj.get(key) {
-            if let Some(arr) = val.as_array() {
-                ingest_knowdit_flag_array(&mut summary, arr);
-            } else if let Some(map) = val.as_object() {
-                for (k, v) in map {
-                    let cnt = v
-                        .as_u64()
-                        .map(|c| c as usize)
-                        .or_else(|| v.as_array().map(|a| a.len()))
-                        .unwrap_or(0);
-                    record_knowdit_flag(&mut summary, k, "", cnt);
-                }
-            }
-        }
-    }
-
-    if let Some(targets) = obj.get("targets").and_then(|v| v.as_object()) {
-        for (target_name, tval) in targets {
-            let Some(tobj) = tval.as_object() else {
-                continue;
-            };
-            let mod_key = tobj
-                .get("module_key")
-                .and_then(|v| v.as_str())
-                .unwrap_or(target_name);
-            let cnt = tobj
-                .get("knowdit_facts")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0)
-                .saturating_add(
-                    tobj.get("skry_violations")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0),
-                )
-                .saturating_add(
-                    tobj.get("move_scanner_findings")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0),
-                ) as usize;
-            record_knowdit_flag(&mut summary, mod_key, target_name, cnt);
-        }
-    }
-
-    summary
-}
-
-/// Loads `graph_analytics_summary.json` and `knowdit_facts.json` fail-closed from `ipc_dir`.
-pub fn load_graph_action_context(
-    ipc_dir: &Path,
-    domain_hit_counts: Option<HashMap<String, usize>>,
-) -> GraphActionContext {
-    GraphActionContext {
-        analytics: load_graph_analytics_summary(ipc_dir),
-        knowdit_facts: load_knowdit_facts_summary(ipc_dir),
-        domain_hit_counts: domain_hit_counts.unwrap_or_default(),
-        cpg_ast_fact_counts: HashMap::new(),
-    }
-}
-
-/// Precomputes `DomainKnowledgeIndex` hit counts per seed target key (`proto::mod::fn`)
-/// so mission selection incorporates domain knowledge in O(1) per iteration.
-pub fn build_domain_hit_counts_for_seeds(
-    seeds: &[ConcreteExecutionSeed4D],
-    knowledge_index: &DomainKnowledgeIndex,
-) -> HashMap<String, usize> {
-    let mut map = HashMap::new();
-    if !knowledge_index.is_loaded() {
-        return map;
-    }
-    for seed in seeds {
-        let key = format!(
-            "{}::{}::{}",
-            seed.target_protocol, seed.target_module, seed.target_function
-        );
-        if map.contains_key(&key) {
-            continue;
-        }
-        let m = knowledge_index.match_for_target(
-            &seed.target_protocol,
-            &seed.target_module,
-            &seed.target_function,
-            &[],
-        );
-        let hits = m.matched_pattern_ids.len()
-            + m.matched_group1_count
-            + m.matched_coupling_ids.len();
-        if hits > 0 {
-            map.insert(key, hits);
-        }
-    }
-    map
-}
-
-/// Computes the strictly bounded additive `graph_action_boost` (`0.0 ..= 0.15`) from:
-/// - Katz-Leontief centrality (`top_katz_nodes`)
-/// - Cosine-kNN defect transfer targets (`knn_transfer_targets`)
-/// - Shortest multi-hop attack paths (`shortest_attack_paths`, e.g. `scallop -> cetus -> navi_prime`)
-/// - Cross-protocol bridge hubs (`bridge_hubs`)
-/// - Knowdit / Skry static flags (`knowdit_facts.json`)
-/// - DomainKnowledge hit count
-pub fn compute_graph_action_boost(
-    ctx: &GraphActionContext,
-    seed: &ConcreteExecutionSeed4D,
-    visits: u64,
-    domain_hits_override: Option<usize>,
-) -> GraphActionBoostBreakdown {
-    let max_katz = ctx
-        .analytics
-        .top_katz_nodes
-        .iter()
-        .map(|k| k.katz_score)
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .fold(1.0f64, f64::max);
-
-    let mut katz_signal = 0.0f64;
-    for entry in &ctx.analytics.top_katz_nodes {
-        let (exact_mod, proto_match) = module_key_matches_seed(&entry.module_key, seed);
-        if !exact_mod && !proto_match {
-            continue;
-        }
-        let norm = (entry.katz_score / max_katz).clamp(0.0, 1.0);
-        let weight = if exact_mod { 1.0 } else { 0.55 };
-        katz_signal = katz_signal.max(norm * weight);
-    }
-
-    let mut knn_signal = 0.0f64;
-    for entry in &ctx.analytics.knn_transfer_targets {
-        let (exact_mod, proto_match) = module_key_matches_seed(&entry.target_module, seed);
-        if !exact_mod && !proto_match {
-            continue;
-        }
-        let base = entry.knn_transfer_score.clamp(0.0, 1.0);
-        let nb_bonus = if entry.is_graph_neighbor { 0.05 } else { 0.0 };
-        let weight = if exact_mod { 1.0 } else { 0.50 };
-        knn_signal = knn_signal.max(((base + nb_bonus).min(1.0)) * weight);
-    }
-
-    let mut attack_path_signal = 0.0f64;
-    for entry in &ctx.analytics.shortest_attack_paths {
-        let mut best_match_w = 0.0f64;
-        for node in std::iter::once(&entry.source)
-            .chain(std::iter::once(&entry.target))
-            .chain(entry.path.iter())
-        {
-            let (exact_mod, proto_match) = module_key_matches_seed(node, seed);
-            if exact_mod {
-                best_match_w = 1.0;
-                break;
-            } else if proto_match {
-                best_match_w = best_match_w.max(0.75);
-            }
-        }
-        if best_match_w > 0.0 {
-            let risk = if entry.path_risk_score > 0.0 {
-                entry.path_risk_score.clamp(0.1, 1.0)
-            } else {
-                (1.0 / (entry.hop_count.max(1) as f64)).clamp(0.2, 1.0)
-            };
-            attack_path_signal = attack_path_signal.max(risk * best_match_w);
-        }
-    }
-
-    let mut bridge_signal = 0.0f64;
-    for entry in &ctx.analytics.bridge_hubs {
-        let (exact_mod, proto_match) = module_key_matches_seed(&entry.module_key, seed);
-        if !exact_mod && !proto_match {
-            continue;
-        }
-        let norm = (entry.bridge_articulation_score / 4.0).clamp(0.0, 1.0);
-        let art = if entry.is_articulation_point { 0.15 } else { 0.0 };
-        let weight = if exact_mod { 1.0 } else { 0.50 };
-        bridge_signal = bridge_signal.max(((norm + art).min(1.0)) * weight);
-    }
-
-    let seed_proto = canonical_protocol_token(&seed.target_protocol);
-    let seed_mod = clean_graph_module_key(&seed.target_module);
-    let canonical_mod_key = format!("{seed_proto}::{seed_mod}");
-    let knowdit_flags = ctx
-        .knowdit_facts
-        .flagged_modules
-        .get(&canonical_mod_key)
-        .copied()
-        .or_else(|| ctx.knowdit_facts.flagged_modules.get(&seed_mod).copied())
-        .or_else(|| {
-            ctx.knowdit_facts
-                .flagged_protocols
-                .get(&seed_proto)
-                .copied()
-        })
-        .unwrap_or(0);
-
-    let target_key = format!(
-        "{}::{}::{}",
-        seed.target_protocol, seed.target_module, seed.target_function
-    );
-    let domain_hits = domain_hits_override
-        .or_else(|| ctx.domain_hit_counts.get(&target_key).copied())
-        .or_else(|| ctx.domain_hit_counts.get(&canonical_mod_key).copied())
-        .or_else(|| ctx.domain_hit_counts.get(&seed_proto).copied())
-        .unwrap_or(0);
-
-    let katz_contrib = katz_signal * 0.035;
-    let knn_contrib = knn_signal * 0.055;
-    let attack_path_contrib = attack_path_signal * 0.035;
-    let bridge_contrib = bridge_signal * 0.015;
-    let knowdit_contrib = if knowdit_flags > 0 {
-        (0.015 + 0.005 * (knowdit_flags.min(4) as f64)).min(0.035)
-    } else {
-        0.0
-    };
-    let domain_contrib = if domain_hits > 0 {
-        (0.005 * (domain_hits.min(4) as f64)).min(0.020)
-    } else {
-        0.0
-    };
-    // AST facts prove source grounding, not risk: a fixed, small tie-breaker only.
-    let cpg_ast_facts = ctx
-        .cpg_ast_fact_counts
-        .get(&canonical_mod_key)
-        .copied()
-        .unwrap_or(0);
-    let cpg_contrib = if cpg_ast_facts > 0 { 0.005 } else { 0.0 };
-
-    let visit_decay = 1.0 / (1.0 + 0.35 * (visits as f64));
-    let raw_total = (katz_contrib
-        + knn_contrib
-        + attack_path_contrib
-        + bridge_contrib
-        + knowdit_contrib
-        + domain_contrib
-        + cpg_contrib)
-        * visit_decay;
-    let bounded_boost = if raw_total.is_finite() {
-        raw_total.clamp(0.0, MAX_GRAPH_ACTION_BOOST)
-    } else {
-        0.0
-    };
-
-    GraphActionBoostBreakdown {
-        katz: katz_signal,
-        knn: knn_signal,
-        attack_path: attack_path_signal,
-        bridge_hub: bridge_signal,
-        knowdit_flags,
-        domain_hits,
-        cpg_ast_facts,
-        graph_action_boost: bounded_boost,
-    }
-}
-
-/// Formats the structured `[GraphActionLoop]` daemon log line.
-pub fn format_graph_action_loop_log(
-    seed: &ConcreteExecutionSeed4D,
-    sbf_prior: f64,
-    breakdown: &GraphActionBoostBreakdown,
-) -> String {
-    format!(
-        "[GraphActionLoop] target={}::{}::{} sbf_prior={:.4} katz={:.4} knn={:.4} attack_path={:.4} knowdit_flags={} domain_hits={} cpg_ast_facts={} -> graph_action_boost={:.4}",
-        seed.target_protocol,
-        seed.target_module,
-        seed.target_function,
-        sbf_prior,
-        breakdown.katz,
-        breakdown.knn,
-        breakdown.attack_path,
-        breakdown.knowdit_flags,
-        breakdown.domain_hits,
-        breakdown.cpg_ast_facts,
-        breakdown.graph_action_boost,
-    )
-}
-
-/// Full-pool adaptive 5-memory-ring mission selector (moved out of `main.rs`).
-///
-/// Honors:
-/// - Full 6-tuple `SophiaMissionKey` + legacy topology negative cache (invalidated on `package_digest` upgrade).
-/// - Soft visit cap (`MAX_VISITS_SOFT_CAP = 3`) with rotation across tiers.
-/// - Neo4j self-sorting Cypher priority boost, `neo4j_ucb1` graph priors (`F-54`), & MAP-Elites steering.
-/// - Consecutive repeat penalty so the daemon never gets stuck on index 0.
-#[allow(clippy::too_many_arguments)]
 pub fn select_next_adaptive_mission_idx(
     dynamic_missions: &[ConcreteExecutionSeed4D],
     ordered_pools: &[(&str, &[usize])],
@@ -1879,6 +639,9 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            generation_id: String::new(),
+            snapshot_sha256: String::new(),
+            checkpoint_seq: 0,
         });
     }
 
@@ -2311,7 +1074,7 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                     }
 
                     match col_name.as_str() {
-                        "doc_package_key" | "move_package_digest" | "module_fn" | "snapshot_sha256" => {
+                        "doc_package_key" | "move_package_digest" | "module_fn" | "snapshot_sha256" | "generation_id" => {
                             let _v_buf = buffers[buf_idx];
                             let o_buf = buffers[buf_idx + 1];
                             let d_buf = buffers[buf_idx + 2];
@@ -2538,6 +1301,22 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         imported_at_unix,
                         describes_code_at_cp,
                         modeled_effect_lag_ticks,
+                        generation_id: str_cols
+                            .get("generation_id")
+                            .and_then(|v| v.get(r))
+                            .cloned()
+                            .unwrap_or_default(),
+                        snapshot_sha256: str_cols
+                            .get("snapshot_sha256")
+                            .and_then(|v| v.get(r))
+                            .cloned()
+                            .unwrap_or_default(),
+                        checkpoint_seq: i64_cols
+                            .get("checkpoint_seq")
+                            .and_then(|v| v.get(r))
+                            .copied()
+                            .map(|v| v.max(0) as u64)
+                            .unwrap_or(0),
                     });
                 }
 
@@ -2618,9 +1397,57 @@ pub fn load_leontief_atlas_priors_and_generation(
     Vec<LeontiefAtlasPrior>,
     Option<crate::scheduler_mmode::QueueGeneration>,
 ) {
+    load_leontief_atlas_priors_with_generation_identity(
+        ipc_dir,
+        expected_checkpoint_seq,
+        expected_snapshot_sha,
+        None,
+    )
+}
+
+/// Strict generation-aware variant used by live mission selection. A missing or mismatched
+/// `expected_generation_id` never falls back to an unbound prior.
+pub fn load_leontief_atlas_priors_with_generation_identity(
+    ipc_dir: &Path,
+    expected_checkpoint_seq: Option<u64>,
+    expected_snapshot_sha: Option<&str>,
+    expected_generation_id: Option<&str>,
+) -> (
+    Vec<LeontiefAtlasPrior>,
+    Option<crate::scheduler_mmode::QueueGeneration>,
+) {
     let passes_guards = |p: &LeontiefAtlasPrior| -> bool {
         to_leontief_prior_snapshot(p).passes_five_guards()
             && validate_and_cap_leontief_e1_prior(p, 0).is_some()
+    };
+    let bind_records = |records: Vec<LeontiefAtlasPrior>,
+                        binding: &crate::scheduler_mmode::QueueGeneration|
+     -> Vec<LeontiefAtlasPrior> {
+        let generation_id = binding.generation_id();
+        if expected_generation_id.is_some_and(|expected| expected != generation_id) {
+            eprintln!(
+                "[Atlas Prior] generation_id mismatch (actual={}, expected={:?}) - fail-closed",
+                generation_id,
+                expected_generation_id
+            );
+            return Vec::new();
+        }
+        records
+            .into_iter()
+            .filter(|prior| {
+                (prior.generation_id.is_empty() || prior.generation_id == generation_id)
+                    && (prior.snapshot_sha256.is_empty()
+                        || prior.snapshot_sha256.eq_ignore_ascii_case(&binding.snapshot_sha256))
+                    && (prior.checkpoint_seq == 0 || prior.checkpoint_seq == binding.checkpoint_seq)
+            })
+            .map(|mut prior| {
+                prior.generation_id = generation_id.clone();
+                prior.snapshot_sha256 = binding.snapshot_sha256.clone();
+                prior.checkpoint_seq = binding.checkpoint_seq;
+                prior
+            })
+            .filter(passes_guards)
+            .collect()
     };
 
     // 1. Native Binary Format First: .sbf (Shadow Binary Format)
@@ -2665,8 +1492,7 @@ pub fn load_leontief_atlas_priors_and_generation(
                         );
                         return (Vec::new(), None);
                     }
-                    let loaded: Vec<LeontiefAtlasPrior> =
-                        records.into_iter().filter(passes_guards).collect();
+                    let loaded = bind_records(records, &binding);
                     let binding = (!loaded.is_empty()).then(|| binding);
                     return (loaded, binding);
                 } else {
@@ -2734,7 +1560,7 @@ pub fn load_leontief_atlas_priors_and_generation(
                     return (Vec::new(), None);
                 }
                 let loaded: Vec<LeontiefAtlasPrior> =
-                    records.into_iter().filter(passes_guards).collect();
+                    bind_records(records, &binding);
                 let binding = (!loaded.is_empty()).then(|| binding);
                 return (loaded, binding);
             }
@@ -2838,7 +1664,7 @@ pub fn lookup_bounded_leontief_e1_prior(
 
 /// Concrete mainnet package, checkpoint, and module/function grounding resolved across all 17
 /// canonical Sui protocols from `sui_mainnet_live_registry.json`, `knowdit_facts.json`, and
-/// `kuzu_l2_w1_w10.arrow` (`PKG-72`).
+/// `lbug_l2_w1_w10.arrow` with legacy `kuzu_l2_w1_w10.arrow` fallback (`PKG-72`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalProtocolGrounding {
     pub canonical_key: String,
@@ -2872,7 +1698,7 @@ pub const CANONICAL_17_PROTOCOL_GROUNDING: &[(&str, &str, u64, &str, &str)] = &[
 
 /// Resolves concrete `package_digest`, `checkpoint`, and `module::function` across all 17
 /// canonical Sui protocols by consulting `sui_mainnet_live_registry.json`, `knowdit_facts.json`,
-/// and `kuzu_l2_w1_w10.arrow` before falling back to `CANONICAL_17_PROTOCOL_GROUNDING`.
+/// and LadybugDB-first `lbug_l2_w1_w10.arrow` before falling back to `CANONICAL_17_PROTOCOL_GROUNDING`.
 pub fn resolve_canonical_17_protocol_grounding(
     protocol: &str,
     ipc_dir: &Path,
@@ -3087,16 +1913,19 @@ pub fn resolve_canonical_17_protocol_grounding(
         }
     }
 
-    // 3. Note `kuzu_l2_w1_w10.arrow` availability for provenance transparency
-    let arrow_path = if ipc_dir.join("kuzu_l2_w1_w10.arrow").is_file() {
-        Some(ipc_dir.join("kuzu_l2_w1_w10.arrow"))
-    } else if data_dir.join("memory").join("kuzu_l2_w1_w10.arrow").is_file() {
-        Some(data_dir.join("memory").join("kuzu_l2_w1_w10.arrow"))
-    } else {
-        None
-    };
+    // 3. Resolve LadybugDB first; legacy Kùzu is an explicitly logged read-only fallback.
+    let (arrow_path, arrow_backend) = crate::storage_router::resolve_ladybug_first_arrow_path(
+        ipc_dir,
+        data_dir,
+        "lbug_l2_w1_w10.arrow",
+        "kuzu_l2_w1_w10.arrow",
+    );
     if let Some(ref ap) = arrow_path {
-        origins.push("kuzu_l2_w1_w10_arrow");
+        origins.push(if arrow_backend == "ladybug" {
+            "ladybug_l2_w1_w10_arrow"
+        } else {
+            "kuzu_l2_w1_w10_arrow_legacy_fallback"
+        });
         let mut kuzu = crate::kuzu_cache::KuzuHintCache::new(ipc_dir.join("kuzu_l2_w1_w10_index.json"))
             .with_arrow_path(ap.clone());
         if let Some(res) = kuzu.lookup_arrow_only(&module_name, &function_name) {
@@ -3104,7 +1933,11 @@ pub fn resolve_canonical_17_protocol_grounding(
                 || res.outcome == crate::kuzu_cache::KuzuReadOutcome::CachedL2
             {
                 if !res.hints.is_empty() {
-                    origins.push("kuzu_w1_w10_hints");
+                    origins.push(if crate::storage_router::graph_source_backend_from_detail(&res.source_detail) == "ladybug" {
+                        "ladybug_w1_w10_hints"
+                    } else {
+                        "kuzu_w1_w10_hints_legacy_fallback"
+                    });
                 }
             }
         }

@@ -947,13 +947,17 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
         .map(|m| m.active_family.as_str())
         .unwrap_or("none");
     let mutation_zero_cycles = mutation_state.map(|m| m.zero_crash_cycles).unwrap_or(0);
-    let mutation_header = if mutation_gen > 0 {
-        format!(
-            ";; adaptive_mutation_gen={mutation_gen} family={mutation_family_label} zero_crash_cycles={mutation_zero_cycles}\n"
-        )
-    } else {
-        String::new()
-    };
+    let mutation_header = format!(
+        ";; graph_hint_policy: {}\n{}",
+        crate::storage_router::LADYBUG_FIRST_GRAPH_HINT_POLICY,
+        if mutation_gen > 0 {
+            format!(
+                ";; adaptive_mutation_gen={mutation_gen} family={mutation_family_label} zero_crash_cycles={mutation_zero_cycles}\n"
+            )
+        } else {
+            String::new()
+        }
+    );
     let append_mutation_meta = |extracted: &mut Vec<String>| {
         if mutation_gen > 0 {
             extracted.push(format!("mutation_gen={mutation_gen}"));

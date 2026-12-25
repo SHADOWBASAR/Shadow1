@@ -21,7 +21,7 @@
   },
   "pkg_148d_ssot_consolidation_2026_12_25": {
     "track": "PKG-148D-T6 (shadow-indexer, single writer for the claimed docs/SSOT/index files)",
-    "models": {"coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro", "specialists": "azure-nuejkk/FW-GLM-5.3"},
+    "models": {"coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro", "specialists": "azure-nuekjk/FW-GLM-5.3"},
     "roadmap_pointer": "docs/openclaw_queue.json#/pkg_148_roadmap",
     "state_pointer": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25",
     "topology": "Primary 172.191.172.47 (a70949ac) + Secondary 20.121.136.17 (builds running, deployment open) + Jetson 192.168.178.36; 20.83.33.78 deallocated historical",
@@ -29,6 +29,16 @@
     "gap_matrix": "18 additive rows -> 162 capabilities; math:discounted_ucb1 superseded as active target spec by math:event_reset_contextual_ucb",
     "mermaid": "full flowchart TB Gesamtarchitektur in docs/reports/2026-12-24-pkg148-framework-function-map.md",
     "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false unchanged; T6 performs no commit/push/CI and no production-code write until Tracks 01-05 complete"
+  },
+  "pkg_149_waves_2026_12_25": {
+    "track": "PKG-149 (v28.0) waves W1-W6; W6 by shadow-indexer",
+    "cards": {"W2": "7047cf8b-7ce9-4eb2-a888-4d2f464a57db", "W3": "4d94c4b0-9b67-46db-b735-d5893083bae5", "W4": "5b1244af-175c-4d05-ad3c-d6051a9b9f0d", "W5": "8c6c6747-1d8d-4cfd-9479-9edfa04d4f60", "W6": "e1efae9a-72df-4080-a293-2f9a9ebec46c"},
+    "models": {"coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro", "specialists": "azure-nuekjk/FW-GLM-5.3"},
+    "openclaw_mcps": "sonarqube, context7, grafana-cloud (OAuth pending), coderabbit (OAuth pending; CLI used), azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro (initialize timeout)",
+    "grafana_dashboard": "shadow-multi-vm-v27",
+    "vm_keys": "vm2_key.pem (VM1 172.191.172.47), shadowvm2_key.pem (VM2 20.121.136.17); key file names only",
+    "state_pointer": "docs/progress.json#/pkg149_w6_ssot_typo_and_gates_2026_12_25",
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false unchanged; W6 writes SSOT/docs only"
   },
   "governance_and_protection": {
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",

@@ -13,6 +13,12 @@ computes four in-memory CSR/adjacency graph analytics passes:
   3. `compute_contagion_components_and_bridges`
   4. `compute_defect_knn_transfer_candidates`
 and atomically writes `<ipc_dir>/graph_analytics_summary.json`.
+
+Dual-Graph contract (PKG-148 Track 05): the canonical `dual_graph_projection_stream.arrow`
+(ProtocolGraph x Execution planes) is written atomically and exclusively by
+`edge_memory/sync_unified_multi_graph.py` (ERR-BUS-01 separation). This module keeps its
+live-graph label space strictly separate from the DualGraphNode planes and never writes
+any protected dual-graph/CPG Arrow artifact.
 """
 
 from __future__ import annotations
@@ -58,6 +64,16 @@ EDGE_FLAGS_MODULE = "FLAGS_MODULE"
 
 DEFAULT_NEO4J_URI = "bolt://localhost:7687"
 DEFAULT_ARCADEDB_URL = "http://localhost:2480"
+
+# ERR-BUS-01 single-writer contract (PKG-148 Track 05): these Arrow artifacts have
+# dedicated atomic single writers (sync_unified_multi_graph.py for the dual-graph stream
+# and the Kuzu CPG projection; the LadybugDB CPG single writer for lbug_cpg_projection).
+# This module must never create, write, or clobber any of them.
+_DUAL_GRAPH_PROTECTED_ARROW_OUTPUTS = frozenset({
+    "dual_graph_projection_stream.arrow",
+    "kuzu_cpg_projection.arrow",
+    "lbug_cpg_projection.arrow",
+})
 DEFAULT_ARCADEDB_DB = "shadow_multigraph"
 DEFAULT_PGQ_SQLITE_NAME = "duckpgq_graph.sqlite3"
 SUMMARY_FILENAME = "graph_analytics_summary.json"
@@ -307,6 +323,11 @@ def _resolve_child_file(root: Path, filename: str) -> Path:
 
 
 def _atomic_write_json(target_path: Path, payload: dict[str, Any]) -> None:
+    if target_path.name in _DUAL_GRAPH_PROTECTED_ARROW_OUTPUTS:
+        raise ValueError(
+            "refusing to write protected dual-graph/CPG Arrow artifact "
+            f"(ERR-BUS-01 single-writer contract): {target_path.name}"
+        )
     target_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path: Path | None = None
     try:
@@ -2355,6 +2376,7 @@ def run_live_graph_analytics_and_mutation_pass(
     arcadedb_transport: Callable[[str, str, dict[str, Any] | None], dict[str, Any]] | None = None,
     arcadedb_url: str | None = None,
     arcadedb_db: str | None = None,
+    arcadedb_server_version: str | None = None,
     enable_live_probes: bool = True,
 ) -> dict[str, Any]:
     """Execute one complete PKG-63 live graph mutation + 4-algorithm analytics pass and write atomic summary JSON."""
@@ -2385,6 +2407,7 @@ def run_live_graph_analytics_and_mutation_pass(
         transport=arcadedb_transport,
         http_url=arcadedb_url,
         database=arcadedb_db,
+        server_version=arcadedb_server_version,
         enable_live_probe=enable_live_probes,
     )
     pgq_res = sync_live_graph_to_duckpgq_sqlite(payload, pgq_sqlite_path)

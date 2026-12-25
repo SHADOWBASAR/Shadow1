@@ -144,6 +144,7 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     };
     let sbf_bytes = encode_leontief_atlas_priors_sbf(&[prior], &[0x33u8; 32], 341_905_794, 100);
     assert_eq!(&sbf_bytes[0..16], SBF_MAGIC);

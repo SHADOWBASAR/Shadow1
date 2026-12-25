@@ -491,6 +491,26 @@ def _filter_calibration_marked_prior_rows(
     return kept, dropped
 
 
+def compute_leontief_generation_id(
+    snapshot_sha256: str,
+    checkpoint_seq: int,
+) -> str:
+    """Deterministic canonical generation identity ``gen-<checkpoint>-<snapshot16>``.
+
+    Binds a prior generation to exactly one ``(checkpoint_seq, snapshot_sha256)`` pair so
+    writer, readers, and the UCB1 generation bus share ONE reproducible identity
+    (matches the Jetson timer artifact format, e.g. ``gen-341905794-<sha16>``).
+    Cross-generation blending therefore stays detectable (``content_digest != run_id``).
+    """
+    snap = str(snapshot_sha256 or "").strip().lower()
+    if len(snap) != 64 or any(ch not in "0123456789abcdef" for ch in snap):
+        raise InputError(f"snapshot_sha256 must be a 64-char lowercase hex string (got {snapshot_sha256!r})")
+    cp = int(checkpoint_seq)
+    if cp < 0:
+        raise InputError(f"checkpoint_seq must be a non-negative integer (got {checkpoint_seq!r})")
+    return f"gen-{cp}-{snap[:16]}"
+
+
 def write_canonical_leontief_sbf_and_arrow(
     priors: Sequence[Mapping[str, Any]],
     *,
@@ -503,6 +523,7 @@ def write_canonical_leontief_sbf_and_arrow(
     imported_at: str | None = None,
     describes_code_at: str | None = None,
     modeled_effect_lag: str = "1_tick",
+    generation_id: str | None = None,
     metadata: Mapping[str, Any] | None = None,
     extra_json_fields: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -519,6 +540,15 @@ def write_canonical_leontief_sbf_and_arrow(
     declared at all) and rows carrying only harmless tokens stay allowed -
     the drop is reported as calibration_filtered_count (and
     calibration_filtered_targets in the result dict).
+
+    PKG-148D-T3 strict generation binding: when an explicit ``generation_id`` (the
+    deterministic ``compute_leontief_generation_id`` value for this snapshot and
+    checkpoint) is passed, every kept prior row MUST carry the same explicit
+    ``generation_id`` and a row ``checkpoint_seq`` equal to the envelope; missing or
+    mismatched rows are rejected fail-closed instead of being silently re-stamped
+    (a prior generation must never be silently replaced by a new hash). Without an
+    explicit ``generation_id`` the envelope generation is derived and stamped
+    (legacy mode, backward compatible for existing producers).
     """
     import pyarrow as pa
     import pyarrow.ipc as pa_ipc
@@ -543,14 +573,53 @@ def write_canonical_leontief_sbf_and_arrow(
         canonical_payload_bytes = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
         snap_sha = hashlib.sha256(canonical_payload_bytes).hexdigest()
 
+    deterministic_generation_id = compute_leontief_generation_id(snap_sha, eff_cp)
+    if generation_id is not None:
+        env_generation_id = str(generation_id).strip()
+        if env_generation_id != deterministic_generation_id:
+            raise InputError(
+                "generation_id mismatch: explicit envelope generation "
+                f"{env_generation_id!r} != deterministic {deterministic_generation_id!r} "
+                "for this snapshot_sha256/checkpoint_seq pair"
+            )
+        for idx, row in enumerate(kept_priors):
+            row_gen = row.get("generation_id")
+            row_gen_str = str(row_gen).strip() if row_gen is not None else ""
+            if not row_gen_str:
+                raise InputError(
+                    f"prior[{idx}].generation_id: missing explicit prior generation "
+                    f"(strict envelope generation_id={deterministic_generation_id!r})"
+                )
+            if row_gen_str != env_generation_id:
+                raise InputError(
+                    f"prior[{idx}].generation_id: prior generation {row_gen_str!r} != "
+                    f"envelope generation_id {env_generation_id!r}"
+                )
+            if "checkpoint_seq" in row:
+                try:
+                    row_cp = int(row["checkpoint_seq"])
+                except (TypeError, ValueError) as exc:
+                    raise InputError(
+                        f"prior[{idx}].checkpoint_seq: invalid integer ({row['checkpoint_seq']!r})"
+                    ) from exc
+                if row_cp != eff_cp:
+                    raise InputError(
+                        f"prior[{idx}].checkpoint_seq: row checkpoint {row_cp} != "
+                        f"envelope checkpoint_seq {eff_cp}"
+                    )
+    else:
+        env_generation_id = deterministic_generation_id
+
     for r in rows:
         r["snapshot_sha256"] = snap_sha
+        r["generation_id"] = env_generation_id
 
     # Build Arrow IPC v2 table (column order keeps Rust mission_filter.rs offsets intact + includes all 9 required cols)
     schema_meta: dict[bytes, bytes] = {
         b"schema_version": b"1",
         b"snapshot_sha256": snap_sha.encode("ascii"),
         b"checkpoint_seq": str(eff_cp).encode("ascii"),
+        b"generation_id": env_generation_id.encode("ascii"),
         b"imported_at": imp_iso.encode("utf-8"),
         b"describes_code_at": desc_str.encode("utf-8"),
         b"modeled_effect_lag": lag_str.encode("utf-8"),
@@ -679,6 +748,7 @@ def write_canonical_leontief_sbf_and_arrow(
         "schema_version": 1,
         "snapshot_sha256": snap_sha,
         "checkpoint_seq": eff_cp,
+        "generation_id": env_generation_id,
         "imported_at": imp_iso,
         "describes_code_at": desc_str,
         "modeled_effect_lag": lag_str,
@@ -714,6 +784,7 @@ def write_canonical_leontief_sbf_and_arrow(
         "json_compat_path": json_target_str,
         "snapshot_sha256": snap_sha,
         "checkpoint_seq": eff_cp,
+        "generation_id": env_generation_id,
         "imported_at": imp_iso,
         "describes_code_at": desc_str,
         "modeled_effect_lag": lag_str,

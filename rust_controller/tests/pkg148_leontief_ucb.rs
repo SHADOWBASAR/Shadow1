@@ -1134,6 +1134,7 @@ fn test_pkg148_queue_dedupes_double_identity_qualifications() {
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     };
     // The SAME audit target expressed through four different qualifications
     // plus one unrelated target.

@@ -178,6 +178,12 @@ struct LeontiefAtlasPriorWire {
     describes_code_at_cp: Option<u64>,
     #[serde(default)]
     modeled_effect_lag_ticks: Option<u32>,
+    #[serde(default)]
+    generation_id: String,
+    #[serde(default)]
+    snapshot_sha256: String,
+    #[serde(default)]
+    checkpoint_seq: Option<u64>,
 }
 
 impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
@@ -195,6 +201,9 @@ impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
             imported_at_unix: w.imported_at_unix.unwrap_or(0),
             describes_code_at_cp: w.describes_code_at_cp.unwrap_or(0),
             modeled_effect_lag_ticks: w.modeled_effect_lag_ticks.unwrap_or(0),
+            generation_id: w.generation_id,
+            snapshot_sha256: w.snapshot_sha256,
+            checkpoint_seq: w.checkpoint_seq.unwrap_or(0),
         }
     }
 }
@@ -219,6 +228,12 @@ pub struct LeontiefAtlasPrior {
     pub describes_code_at_cp: u64,
     #[serde(default)]
     pub modeled_effect_lag_ticks: u32,
+    #[serde(default)]
+    pub generation_id: String,
+    #[serde(default)]
+    pub snapshot_sha256: String,
+    #[serde(default)]
+    pub checkpoint_seq: u64,
 }
 
 impl Default for LeontiefAtlasPrior {
@@ -236,6 +251,9 @@ impl Default for LeontiefAtlasPrior {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            generation_id: String::new(),
+            snapshot_sha256: String::new(),
+            checkpoint_seq: 0,
         }
     }
 }

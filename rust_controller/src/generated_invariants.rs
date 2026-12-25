@@ -976,6 +976,10 @@ pub fn synthesize_dynamic_property_spec_for_package(
     spec.preconditions.push(format!("package_digest:{}", seed.package_digest));
     spec.preconditions.push(format!("checkpoint:{}", seed.checkpoint));
     spec.preconditions.push(format!("triple_predicates:{}+{}+{}", tp0, tp1, tp2));
+    spec.preconditions.push(format!(
+        "graph_hint_policy:{}",
+        crate::storage_router::LADYBUG_FIRST_GRAPH_HINT_POLICY
+    ));
     if !seed.integration_context.trim().is_empty() {
         spec.preconditions.push(format!("integration_context:{}", seed.integration_context));
     }

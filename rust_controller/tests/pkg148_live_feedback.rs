@@ -1029,6 +1029,7 @@ fn prior_fixture(doc: &str, module_fn: &str) -> LeontiefAtlasPrior {
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     }
 }
 

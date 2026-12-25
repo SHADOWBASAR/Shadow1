@@ -107,6 +107,7 @@ fn test_leontief_atlas_priors_anti_lookahead_and_three_times_fields() {
         imported_at_unix: 1733600000,
         describes_code_at_cp: 341_905_794,
         modeled_effect_lag_ticks: 12,
+        ..Default::default()
     };
 
     // Valid checkpoint (active_cp >= describes_code_at_cp) must be accepted

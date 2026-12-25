@@ -1007,6 +1007,12 @@ impl QueueGeneration {
     pub fn is_complete(&self) -> bool {
         !self.snapshot_sha256.trim().is_empty() && self.checkpoint_seq > 0
     }
+
+    /// Canonical writer/reader generation identity (`gen-<checkpoint>-<snapshot16>`).
+    pub fn generation_id(&self) -> String {
+        let snapshot = self.snapshot_sha256.trim().to_ascii_lowercase();
+        format!("gen-{}-{}", self.checkpoint_seq, &snapshot[..snapshot.len().min(16)])
+    }
 }
 
 /// One prioritizable audit target with its real Leontief prior fields and its
@@ -1028,6 +1034,9 @@ pub struct LeontiefQueueEntry {
     /// Real-edge Leontief contagion cascade boost in [0, 1] (the protocol of
     /// this target appears in the Top-K cascade of the current export).
     pub leontief_cascade_boost: f64,
+    /// Contextual 4D MAP-Elites bonus, reset on every generation event.
+    #[serde(default)]
+    pub contextual_prior_bonus: f64,
     pub raw_pulls: u64,
     pub discounted_pulls: f64,
     pub discounted_reward: f64,
@@ -1580,6 +1589,7 @@ impl LeontiefSparseUcb1Queue {
                 spectral_radius_hat: prior.spectral_radius_hat,
                 kappa_cond: prior.kappa_cond,
                 leontief_cascade_boost: cascade_boost,
+                contextual_prior_bonus: 0.0,
                 raw_pulls: 0,
                 discounted_pulls: 0.0,
                 discounted_reward: 0.0,
@@ -1671,7 +1681,63 @@ impl LeontiefSparseUcb1Queue {
             entry.bounded_e1_prior,
             entry.leontief_cascade_boost,
         );
-        mean + exploration_term + prior_bonus
+        mean + exploration_term + prior_bonus + entry.contextual_prior_bonus
+    }
+
+    /// Applies the current 4D MAP-Elites frontier as a bounded contextual UCB bonus.
+    pub fn apply_map_elites_context(
+        &mut self,
+        archive: &MapElitesArchive,
+        dimensions_by_target: &HashMap<String, MissionDimensions>,
+    ) {
+        for entry in &mut self.entries {
+            entry.contextual_prior_bonus = dimensions_by_target
+                .get(&entry.target_key)
+                .map(|dims| archive.pareto_frontier_for_mission(dims))
+                .and_then(|frontier| {
+                    frontier
+                        .iter()
+                        .map(|trace| trace.scalar_score)
+                        .filter(|score| score.is_finite())
+                        .fold(None, |best: Option<f64>, score| {
+                            Some(best.map_or(score, |current| current.max(score)))
+                        })
+                })
+                .map(|best| (best * 0.15).clamp(0.0, 0.15))
+                .unwrap_or(0.0);
+        }
+    }
+
+    /// Event-Reset UCB: a new snapshot/checkpoint generation starts a fresh learning regime.
+    /// Target identities and the 10D archive remain intact, while all pulls/rewards and the
+    /// contextual 4D bonus are reset before `apply_map_elites_context` is reapplied.
+    pub fn reset_for_generation_event(
+        &mut self,
+        generation: QueueGeneration,
+    ) -> Result<bool, String> {
+        Self::new(
+            generation.clone(),
+            self.gamma,
+            self.exploration_reserve_ratio,
+            self.exploration_c,
+        )?;
+        if self.generation == generation {
+            return Ok(false);
+        }
+        self.generation = generation;
+        for entry in &mut self.entries {
+            entry.raw_pulls = 0;
+            entry.discounted_pulls = 0.0;
+            entry.discounted_reward = 0.0;
+            entry.last_selected_step = 0;
+            entry.last_reward_step = 0;
+            entry.contextual_prior_bonus = 0.0;
+        }
+        self.total_steps = 0;
+        self.reserve_pulls = 0;
+        self.consumed_order.clear();
+        self.exploration_history.clear();
+        Ok(true)
     }
 
     /// Selects the next audit assignment, applying the Discounted-UCB1 rule
@@ -1722,7 +1788,7 @@ impl LeontiefSparseUcb1Queue {
                             entry.bounded_e1_prior,
                             entry.leontief_cascade_boost,
                         );
-                        let score = mean + exploration_term + prior_bonus;
+                        let score = mean + exploration_term + prior_bonus + entry.contextual_prior_bonus;
                         if score > best_score {
                             best_score = score;
                             best_idx = idx;
@@ -2109,6 +2175,75 @@ mod tests {
         });
         let restored = MapElitesArchive::from_json(&snapshot).unwrap();
         assert_eq!(restored.get_4d_cell((1, 2, 3, 0)).unwrap().trace_id, "legacy");
+    }
+
+    #[test]
+    fn map_elites_4d_context_event_reset_and_10d_pareto_stay_coupled() {
+        let generation = QueueGeneration {
+            snapshot_sha256: "a".repeat(64),
+            checkpoint_seq: 100,
+        };
+        let prior = crate::bandit_policy::LeontiefAtlasPrior {
+            doc_package_key: "cetus".into(),
+            move_package_digest: "0xabc".into(),
+            module_fn: "pool::swap".into(),
+            stage_effort_x: 1.0,
+            adjoint_y: 1.0,
+            bounded_e1_prior: 0.10,
+            spectral_radius_hat: 0.2,
+            kappa_cond: 2.0,
+            ..Default::default()
+        };
+        let mut queue = LeontiefSparseUcb1Queue::from_leontief_priors(
+            &[prior],
+            generation,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+        let dims = MissionDimensions::new("v1", ["a".into(), "b".into(), "c".into()], "objects", "types");
+        let descriptor = BehaviorDescriptor { state_channel: 1, object_depth: 2, temporal_window: 3 };
+        let mut archive = MapElitesArchive::default();
+        assert!(archive.insert_4d_mission(dims.clone(), descriptor, trace("elite", 1.0, 8)));
+        let dimensions = HashMap::from([("cetus::pool::swap".to_string(), dims)]);
+        queue.apply_map_elites_context(&archive, &dimensions);
+        assert!((queue.entries[0].contextual_prior_bonus - 0.15).abs() < 1e-12);
+        assert!(queue.select_next_with_reason().is_some());
+        assert_eq!(queue.entries[0].raw_pulls, 1);
+
+        let candidate_10d = ParetoTrace10D {
+            trace_id: "elite-10d".into(),
+            mission_id: "mission-4d".into(),
+            cross_protocol_chain: "cetus".into(),
+            ptb_commands: vec![],
+            fitness_10d: MapElitesFitness10D {
+                d1_edge_coverage: 1.0,
+                d2_novel_states: 1.0,
+                d3_invariant_drift: 1.0,
+                d4_reproducibility_rate: 1.0,
+                d5_gas_efficiency_inverted: 1.0,
+                d6_causal_graph_reach: 1.0,
+                d7_cross_protocol_hops: 1.0,
+                d8_oracle_lag_deviation: 1.0,
+                d9_rounding_remainder_bias: 1.0,
+                d10_anti_fp_independence_score: 1.0,
+            },
+            hypervolume_score: 1.0,
+        };
+        assert!(archive.insert_10d_pareto_candidate(candidate_10d));
+        assert_eq!(archive.pareto_front_10d.len(), 1);
+
+        let next_generation = QueueGeneration {
+            snapshot_sha256: "b".repeat(64),
+            checkpoint_seq: 101,
+        };
+        assert!(queue.reset_for_generation_event(next_generation.clone()).unwrap());
+        assert_eq!(queue.generation, next_generation);
+        assert_eq!(queue.total_steps, 0);
+        assert_eq!(queue.entries[0].raw_pulls, 0);
+        assert_eq!(queue.entries[0].contextual_prior_bonus, 0.0);
+        assert!(!queue.reset_for_generation_event(next_generation).unwrap());
     }
 
     #[test]

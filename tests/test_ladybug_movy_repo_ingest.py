@@ -137,7 +137,8 @@ def test_movy_ingest_is_scoped_idempotent_and_readable(tmp_path):
 def test_movy_reingest_preserves_enrichment_fields(tmp_path):
     """A new source generation must not erase independent graph enrichments."""
     contracts, functions, calls, structs, skry_edges = _rows()
-    with LadybugGraphEngine(tmp_path / "enrichment.lbug", buffer_pool_mb=64, max_num_threads=1) as engine:
+    # The 37-table superset needs more metadata headroom on the second write.
+    with LadybugGraphEngine(tmp_path / "enrichment.lbug", buffer_pool_mb=128, max_num_threads=1) as engine:
         engine.ingest_movy_repo_graph(
             contracts=contracts, functions=functions, calls=calls, structs=structs,
             skry_edges=skry_edges, source_generation="gen-before-enrichment",

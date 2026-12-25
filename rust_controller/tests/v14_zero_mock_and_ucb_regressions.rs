@@ -2578,7 +2578,7 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
     assert!(p10_gen_smt.contains("P10_FEED_OR_GENERIC_TYPE_BINDING"));
 
     // 5. Source guardrail: no Python format! interpolation in record_sophia_episode_cli & no raw witness inflation in Skry/Knowdit
-    let sr_src = std::fs::read_to_string("src/storage_router.rs").expect("read storage_router.rs");
+    let sr_src = std::fs::read_to_string("src/storage_router/mod.rs").expect("read storage_router/mod.rs");
     let sr_idx = sr_src.find("pub fn record_sophia_episode_cli").unwrap();
     let sr_slice = &sr_src[sr_idx..(sr_idx + 2200).min(sr_src.len())];
     assert!(

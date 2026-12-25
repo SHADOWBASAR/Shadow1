@@ -29,7 +29,10 @@ import sys
 import pytest
 
 from edge_memory.ladybug_graph_engine import (
+    ALL_NODE_TABLES,
+    ALL_REL_TABLES,
     LADYBUG_VECTOR_DIM_CPG,
+    L2_MIGRATION_NODE_TABLES,
     LadybugGraphEngine,
     import_ladybug_module,
 )
@@ -40,40 +43,10 @@ DUAL_NODE_TABLES = {"DualGraphNode", "DefectClassNode"}
 DUAL_REL_TABLES = {"DualEdge"}
 DUAL_ALL_TABLES = DUAL_NODE_TABLES | DUAL_REL_TABLES
 
-CPG_NODE_TABLES = {
-    "ProgramNode",
-    "StateObjectNode",
-    "EconomicNode",
-    "CpgNode",
-    "SecurityProperty",
-    "ExecutionRunNode",
-    "DefectClass30",
-    "AstNode",
-    "CfgBlock",
-    "TaintFlow",
-}
-CPG_REL_TABLES = {
-    "WRITES_SHARED",
-    "READS_FEED",
-    "GUARDS",
-    "UPGRADED_FROM",
-    "PINNED_TO",
-    "TAKES_CAP",
-    "CHECKS_SENDER",
-    "WRAPS_OBJECT",
-    "CALLS_CPG",
-    "TAINT_REACHES",
-    "PRODUCER_TO_PROPAGATOR",
-    "PROPAGATOR_TO_MONETIZER",
-    "TESTS_PROPERTY",
-    "AST_CHILD",
-    "CFG_NEXT",
-    "DATA_DEP",
-    "CPG_CALLS",
-    "CPG_ACQUIRES",
-    "TAINT_SOURCE_OF",
-    "TAINT_SINKS_INTO",
-}
+# PKG-148D: the canonical CPG store is now a Kùzu superset.  Dual-graph
+# labels may exist here, but their rows remain isolated in the dual store.
+CPG_NODE_TABLES = set(ALL_NODE_TABLES) - set(L2_MIGRATION_NODE_TABLES)
+CPG_REL_TABLES = set(ALL_REL_TABLES)
 CPG_ALL_TABLES = CPG_NODE_TABLES | CPG_REL_TABLES
 
 # Worker that calls the real sync_ladybug_store in its own Python process.
@@ -288,12 +261,10 @@ def test_dual_and_cpg_writers_are_order_independent_and_isolated(tmp_path, monke
     assert _count(cpg_db, "MATCH (n:ProgramNode) RETURN count(n)") == 1
     assert _count(cpg_db, "MATCH (c:CpgNode) RETURN count(c)") == 1
 
-    # Cross-store leakage is absent: dual labels do not exist in the CPG store
-    # and CPG labels do not exist in the Dual-Graph store.
-    with pytest.raises(Exception):
-        _count(cpg_db, "MATCH (n:DualGraphNode) RETURN count(n)")
-    with pytest.raises(Exception):
-        _count(cpg_db, "MATCH (d:DefectClassNode) RETURN count(d)")
+    # Cross-store row leakage is absent.  PKG-148D intentionally includes the
+    # Kùzu DualGraph labels in the CPG superset, but not the dual-store rows.
+    assert _count(cpg_db, "MATCH (n:DualGraphNode) RETURN count(n)") == 0
+    assert _count(cpg_db, "MATCH (d:DefectClassNode) RETURN count(d)") == 0
     with pytest.raises(Exception):
         _count(dual_path, "MATCH (n:ProgramNode) RETURN count(n)")
     with pytest.raises(Exception):
