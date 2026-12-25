@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import contextvars
 import ctypes
+import gc
+import time
 import hashlib
 import json
 import os
@@ -70,18 +72,32 @@ _LADYBUG_LOCK_DEPTH: contextvars.ContextVar[int] = contextvars.ContextVar(
 
 
 @contextmanager
-def ladybug_writer_lock(lock_root: Path | str):
-    """Serialize Ladybug writers across threads/processes, safely when nested."""
+def ladybug_writer_lock(lock_root: Path | str, *, timeout_secs: float | None = None, retry_interval_secs: float = 0.1):
+    """Serialize writers; finite timeouts use bounded non-blocking retries.
+
+    A missing timeout preserves the original blocking adapter contract for
+    legacy callers. Production write batches pass a finite timeout explicitly.
+    """
     with _LADYBUG_THREAD_LOCK:
         if _LADYBUG_LOCK_DEPTH.get() > 0:
             yield True
             return
-        with private_flock(Path(lock_root), "ladybug_writer.lock", blocking=True) as acquired:
-            token = _LADYBUG_LOCK_DEPTH.set(1)
-            try:
-                yield acquired
-            finally:
-                _LADYBUG_LOCK_DEPTH.reset(token)
+        legacy_blocking = timeout_secs is None
+        deadline = None if legacy_blocking else time.monotonic() + max(0.0, float(timeout_secs))
+        while True:
+            with private_flock(Path(lock_root), "ladybug_cpg_v27.write.lock", blocking=legacy_blocking) as acquired:
+                if acquired:
+                    token = _LADYBUG_LOCK_DEPTH.set(1)
+                    try:
+                        yield True
+                    finally:
+                        _LADYBUG_LOCK_DEPTH.reset(token)
+                        gc.collect()
+                    return
+            if legacy_blocking or time.monotonic() >= deadline:
+                yield False
+                return
+            time.sleep(max(0.01, float(retry_interval_secs)))
 
 
 @dataclass(frozen=True)
@@ -627,7 +643,7 @@ def ingest_move_sources(
             "syntax_only_no_fabricated_semantics": True,
         }
     lock_root = Path(ipc_root) if ipc_root is not None else Path(os.environ.get("SHADOW_IPC_ROOT") or DEFAULT_IPC_ROOT)
-    with ladybug_writer_lock(lock_root) as lock_acquired:
+    with ladybug_writer_lock(lock_root, timeout_secs=30.0) as lock_acquired:
         if not lock_acquired:
             raise MoveTreeSitterUnavailable("Ladybug writer lock could not be acquired")
         with LadybugGraphEngine(database, read_only=False, ensure_schema=True, max_num_threads=1) as engine:

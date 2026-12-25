@@ -183,11 +183,17 @@ def _legacy_kuzu_writes_enabled() -> bool:
     return os.environ.get("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "").strip().lower() in {
         "1", "true", "yes", "on",
     }
-POC_CATALOG_PATH = (
-    os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json")
-    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data"))
-    else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
-)
+def _resolve_poc_catalog_path() -> str:
+    configured = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if configured:
+        return str(Path(configured) / "all_preserved_pocs_and_validated_findings.json")
+    production = Path("/srv/shadow/prod/data")
+    if production.is_dir():
+        return str(production / "all_preserved_pocs_and_validated_findings.json")
+    return str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+
+
+POC_CATALOG_PATH = _resolve_poc_catalog_path()
 STATUS_EXPORT_PATH = os.path.join(MOVY_RUNS, "movy_sync_orchestrator_status.json")
 
 # Offline audit state is deliberately separate from solver witnesses and worker IPC.
@@ -4009,6 +4015,31 @@ def rank_and_rotate_movy_targets(
         rotation_advanced = True
 
     active_slice = [ordered_targets[(cursor + offset) % len(ordered_targets)] for offset in range(window)]
+    thompson_selection: list[dict[str, Any]] = []
+    if os.environ.get("SHADOW_ENABLE_THOMPSON_WORKERS", "0").strip() == "1":
+        try:
+            from src.sui_audit_workflow.unified_math_prob_core import select_parallel_worker_arms_thompson
+
+            score_by_target = {target: score for score, _idx, target in scored}
+            thompson_selection = select_parallel_worker_arms_thompson(
+                [
+                    {
+                        "arm_id": target,
+                        "mean": score_by_target.get(target, 0.0),
+                        "pulls": visit_counts.get(target, 0),
+                        "alpha": 1.0 + max(0.0, score_by_target.get(target, 0.0)),
+                        "beta": 1.0,
+                    }
+                    for target in score_by_target
+                ],
+                window,
+                rng_seed=int(os.environ.get("SHADOW_THOMPSON_SEED", "0")),
+            )
+            if thompson_selection:
+                active_slice = [(entry["arm_id"], pool[entry["arm_id"]]) for entry in thompson_selection]
+        except Exception as exc:
+            log(f"[THOMPSON_WORKERS] fallback to deterministic rotation: {type(exc).__name__}: {exc}")
+            thompson_selection = []
     for act_t, _ in active_slice:
         visit_counts[act_t] = visit_counts.get(act_t, 0) + 1
     meta = {
@@ -4019,6 +4050,7 @@ def rank_and_rotate_movy_targets(
         "last_rotated_ts": last_rotated_ts,
         "rotation_advanced": rotation_advanced,
         "active_targets": [t for t, _ in active_slice],
+        "thompson_selection": thompson_selection,
         "ranked_order": [t for t, _ in ordered_targets],
         "jetson_receipt_consumed": bool(verified_jetson_dir is not None),
         "visit_counts": visit_counts,
@@ -4956,6 +4988,7 @@ def _probe_kuzu_readonly_counts(kp: str) -> dict:
 
 _LADYBUG_SUBPROC_LOCK = threading.Lock()
 _LADYBUG_SUBPROC_WORKER_CODE = r"""
+import gc
 import json
 import sys
 from pathlib import Path
@@ -4972,6 +5005,9 @@ def _main():
         print(json.dumps({"ok": False, "mode": "missing_db_path"}))
         return
     from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+    from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock
+
+    lock_root = Path(str(payload.get("ipc_root") or Path(db_path).parent))
 
     if op == "ingest_skry":
         skry_edges = payload.get("skry_edges") or []
@@ -4993,6 +5029,11 @@ def _main():
             if dst and rel_type in ("CHECKS_SENDER", "GUARDS", "UPGRADED_FROM"):
                 function_names.add(dst[3:] if dst.startswith("FN-") else dst)
         functions = [(f"skry:{name}", name, "", "") for name in sorted(function_names) if name]
+        lock_cm = ladybug_writer_lock(lock_root, timeout_secs=30.0)
+        lock_acquired = lock_cm.__enter__()
+        if not lock_acquired:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
+            return
         engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
         try:
             before = engine.count_summary()
@@ -5014,11 +5055,18 @@ def _main():
             }))
         finally:
             engine.close()
+            lock_cm.__exit__(None, None, None)
+            gc.collect()
         return
 
     if op == "sync_ladybug_graph":
         source_generation = str(payload.get("source_generation") or "")
         cpg_bundle = payload.get("cpg_bundle") or {}
+        lock_cm = ladybug_writer_lock(lock_root, timeout_secs=30.0)
+        lock_acquired = lock_cm.__enter__()
+        if not lock_acquired:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
+            return
         engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
         try:
             before = engine.count_summary()
@@ -5060,6 +5108,8 @@ def _main():
             }))
         finally:
             engine.close()
+            lock_cm.__exit__(None, None, None)
+            gc.collect()
         return
 
     if op == "probe_ladybug_ro":

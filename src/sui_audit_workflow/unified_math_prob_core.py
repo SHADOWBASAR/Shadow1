@@ -8,6 +8,7 @@ No project database or graph store is opened.
 from __future__ import annotations
 
 import math
+import random
 from statistics import NormalDist
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
@@ -1034,6 +1035,94 @@ def run_unified_math_prob_cycle(
     return _json_safe(result)
 
 
+_DEFECT_CLUSTER_FLAG_MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
+    "A": {"movy": ("--include-functions", "--privilege-functions"), "sui_prover": ("--functions", "--split-paths")},
+    "B": {"movy": ("--include-functions", "--object-mapping"), "sui_prover": ("--functions", "--explain")},
+    "C": {"movy": ("--flash-wrapper", "--include-functions"), "sui_prover": ("--functions", "--use_array_theory")},
+    "D": {"movy": ("--pyth-vaa-prefix", "--privilege-functions"), "sui_prover": ("--functions", "--no-bv-int-encoding")},
+    "E": {"movy": ("--object-mapping", "--flash-wrapper"), "sui_prover": ("--functions", "--split-paths", "--explain")},
+    "F": {"movy": ("--include-functions", "--pyth-vaa-prefix"), "sui_prover": ("--functions", "--use_array_theory", "--explain")},
+    "W1": {"movy": ("--include-functions",), "sui_prover": ("--functions",)},
+    "W2": {"movy": ("--privilege-functions",), "sui_prover": ("--split-paths",)},
+    "W3": {"movy": ("--flash-wrapper",), "sui_prover": ("--explain",)},
+    "W4": {"movy": ("--pyth-vaa-prefix",), "sui_prover": ("--use_array_theory",)},
+    "W5": {"movy": ("--object-mapping",), "sui_prover": ("--no-bv-int-encoding",)},
+    "W6": {"movy": ("--include-functions", "--object-mapping"), "sui_prover": ("--functions", "--split-paths")},
+    "W7": {"movy": ("--privilege-functions", "--flash-wrapper"), "sui_prover": ("--functions", "--explain")},
+    "W8": {"movy": ("--pyth-vaa-prefix", "--include-functions"), "sui_prover": ("--functions", "--use_array_theory")},
+    "W9": {"movy": ("--object-mapping", "--privilege-functions"), "sui_prover": ("--functions", "--no-bv-int-encoding")},
+    "W10": {"movy": ("--flash-wrapper", "--pyth-vaa-prefix"), "sui_prover": ("--functions", "--split-paths", "--explain")},
+    "W11": {"movy": ("--include-functions", "--privilege-functions", "--object-mapping"), "sui_prover": ("--functions", "--use_array_theory", "--no-bv-int-encoding")},
+}
+
+
+def defect_cluster_flag_profile(cluster_or_path: str) -> dict[str, Any]:
+    """Return the deterministic Movy/sui-prover flag profile for A..F or W1..W11."""
+    raw = str(cluster_or_path).strip().upper().replace("\\", "/")
+    token = raw.rsplit("/", 1)[-1]
+    if token.startswith("W") and token[1:].isdigit() and 1 <= int(token[1:]) <= 11:
+        key = f"W{int(token[1:])}"
+    elif token and token[0] in "ABCDEF":
+        key = token[0]
+    else:
+        raise ValueError(f"unsupported defect cluster: {cluster_or_path!r}")
+    profile = _DEFECT_CLUSTER_FLAG_MATRIX[key]
+    return {
+        "cluster": key,
+        "movy_flags": list(profile["movy"]),
+        "sui_prover_flags": list(profile["sui_prover"]),
+        "flag_matrix": {"movy": list(profile["movy"]), "sui_prover": list(profile["sui_prover"])},
+        "source": "deterministic_defect_cluster_matrix_v1",
+    }
+
+
+def select_parallel_worker_arms_thompson(
+    candidates: Sequence[Mapping[str, Any]], worker_count: int, rng_seed: int | None = None
+) -> list[dict[str, Any]]:
+    """Select unique arms: worker 0 UCB leader, other workers posterior samples."""
+    if worker_count <= 0 or not candidates:
+        return []
+    rng = random.Random(rng_seed)
+    normalized: list[dict[str, Any]] = []
+    for index, raw in enumerate(candidates):
+        arm_id = str(raw.get("arm_id") or raw.get("id") or raw.get("name") or raw.get("target") or f"arm_{index}")
+        pulls = max(0, int(raw.get("pulls", raw.get("visits", 0)) or 0))
+        mean = float(raw.get("mean", raw.get("score", 0.0)) or 0.0)
+        alpha = max(1e-9, float(raw.get("alpha", 1.0 + max(0.0, mean))))
+        beta = max(1e-9, float(raw.get("beta", 1.0)))
+        std = max(0.0, float(raw.get("std", raw.get("sigma", 0.0)) or 0.0))
+        normalized.append({"arm_id": arm_id, "pulls": pulls, "mean": mean, "alpha": alpha, "beta": beta, "std": std, "raw": raw})
+    total_pulls = sum(item["pulls"] for item in normalized)
+    for item in normalized:
+        item["ucb_score"] = item["mean"] + 0.20 * math.sqrt(math.log(total_pulls + 1.0) / (item["pulls"] + 1.0))
+    leader = max(normalized, key=lambda item: (item["ucb_score"], item["arm_id"]))
+    selected: list[dict[str, Any]] = [{
+        "worker_id": 0, "arm_id": leader["arm_id"], "mode": "event_reset_ucb",
+        "score": leader["ucb_score"], "ucb_score": leader["ucb_score"], "sampled_score": None,
+    }]
+    used = {leader["arm_id"]}
+    for worker_id in range(1, min(int(worker_count), len(normalized))):
+        sampled = []
+        for item in normalized:
+            if item["arm_id"] in used:
+                continue
+            value = (
+                rng.betavariate(item["alpha"], item["beta"])
+                if item["std"] <= 0.0
+                else rng.gauss(item["mean"], item["std"])
+            )
+            sampled.append((value, item))
+        if not sampled:
+            break
+        value, chosen = max(sampled, key=lambda pair: (pair[0], pair[1]["ucb_score"], pair[1]["arm_id"]))
+        used.add(chosen["arm_id"])
+        selected.append({
+            "worker_id": worker_id, "arm_id": chosen["arm_id"], "mode": "thompson_posterior_sample",
+            "score": value, "ucb_score": chosen["ucb_score"], "sampled_score": value,
+        })
+    return selected
+
+
 __all__ = [
     "COPULA_GAUSS_LEGENDRE_POINTS",
     "ECKHARDT_LEE_GAUSS_HERMITE_POINTS",
@@ -1042,4 +1131,6 @@ __all__ = [
     "compute_hodge_1_flow_decomposition",
     "compute_inhomogeneous_poisson_rate",
     "run_unified_math_prob_cycle",
+    "defect_cluster_flag_profile",
+    "select_parallel_worker_arms_thompson",
 ]

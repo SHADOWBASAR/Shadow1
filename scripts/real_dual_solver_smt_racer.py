@@ -75,6 +75,21 @@ CVC5_BIN = _resolve_solver_bin(
         if p
     ),
 )
+BITWUZLA_BIN = _resolve_solver_bin(
+    "bitwuzla",
+    "BITWUZLA_BIN",
+    tuple(
+        p
+        for p in (
+            os.path.join(_BIN_ROOT, "bitwuzla"),
+            os.path.join(BASE_DIR, "bin", "bitwuzla"),
+            "/srv/shadow/prod/bin/bitwuzla",
+            "/usr/local/bin/bitwuzla",
+            "/usr/bin/bitwuzla",
+        )
+        if p
+    ),
+)
 Z3_BIN = _resolve_solver_bin(
     "z3",
     "SHADOW_Z3_BIN",
@@ -428,10 +443,11 @@ def _extract_model_values_from_race(
     r_z3: dict,
     witness_hex: list[str],
     witness_int: list[int],
+    r_bitwuzla: dict | None = None,
 ) -> dict[str, str]:
     extracted: dict[str, str] = {}
-    for res in (r_z3, r_cvc5):
-        if res.get("status") != "SAT":
+    for res in (r_z3, r_cvc5, r_bitwuzla):
+        if res is None or res.get("status") != "SAT":
             continue
         raw_out = str(res.get("raw_output") or "")
         for var_name, val_tok in re.findall(
@@ -805,17 +821,40 @@ def run_solver(cmd: list, solver_name: str) -> dict:
         }
 
 
-def race_smt2(smt_path: str) -> tuple:
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+LAST_THIRD_SOLVER: dict | None = None
+
+
+def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = False) -> tuple[dict, dict, dict | None]:
+    """Race cvc5/Z3 and optionally Bitwuzla without changing the legacy 2-tuple API."""
+    use_bitwuzla = bool(include_bitwuzla and os.path.isfile(BITWUZLA_BIN))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3 if use_bitwuzla else 2) as pool:
         f_cvc5 = pool.submit(run_solver, [CVC5_BIN, "--lang=smt2", "--tlimit=5000", smt_path], "cvc5-1.4.2")
         f_z3 = pool.submit(
             run_solver,
             [Z3_BIN, "-smt2", "-T:5", f"-memory:{SOLVER_MEMORY_MB}", smt_path],
             "z3-4.11.2",
         )
+        f_bitwuzla = (
+            pool.submit(run_solver, [BITWUZLA_BIN, "--lang=smt2", "--time=5", smt_path], "bitwuzla")
+            if use_bitwuzla
+            else None
+        )
         r_cvc5 = f_cvc5.result()
         r_z3 = f_z3.result()
+        r_bitwuzla = f_bitwuzla.result() if f_bitwuzla is not None else None
+    return r_cvc5, r_z3, r_bitwuzla
+
+
+def race_smt2(smt_path: str, include_bitwuzla: bool = False) -> tuple:
+    global LAST_THIRD_SOLVER
+    r_cvc5, r_z3, r_bitwuzla = _race_smt2_with_optional(smt_path, include_bitwuzla)
+    LAST_THIRD_SOLVER = r_bitwuzla
     return r_cvc5, r_z3
+
+
+def race_smt2_triple(smt_path: str) -> tuple[dict, dict, dict | None]:
+    """Explicit triple-solver API for new callers; legacy callers keep two results."""
+    return _race_smt2_with_optional(smt_path, include_bitwuzla=True)
 
 
 def _atomic_write_json(target_path: str, payload) -> None:
@@ -1263,6 +1302,7 @@ def run_grounded_race_cycle(
     movy_runs_dir: str | None = None,
     now_ts: float | None = None,
     workers: int | None = None,
+    include_bitwuzla: bool = False,
 ) -> dict:
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
@@ -1281,6 +1321,9 @@ def run_grounded_race_cycle(
     eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
     eff_workers = FORMAL_WORKERS if workers is None else max(1, int(workers))
     metrics["formal_workers"] = eff_workers
+    metrics["triple_smt_enabled"] = bool(include_bitwuzla and os.path.isfile(BITWUZLA_BIN))
+    if metrics["triple_smt_enabled"]:
+        metrics["bitwuzla_version"] = _probe_solver_version(BITWUZLA_BIN)
     ts_now = time.time() if now_ts is None else now_ts
     transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
@@ -1330,8 +1373,15 @@ def run_grounded_race_cycle(
 
     total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
     total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
+    total_bitwuzla_ms = float(metrics.get("avg_bitwuzla_ms", 0.0)) * int(metrics.get("total_races", 0))
 
     def _race_with_nonzero_guards(item):
+        def _run_solver(path: str):
+            if include_bitwuzla:
+                return _race_smt2_with_optional(path, include_bitwuzla=True)
+            r_cvc5, r_z3 = race_smt2(path)
+            return r_cvc5, r_z3, None
+
         smt_path = item[2]
         guarded_tmp = None
         try:
@@ -1343,7 +1393,8 @@ def run_grounded_race_cycle(
                 fd, guarded_tmp = tempfile.mkstemp(prefix="shadow_f36b_", suffix=".smt2")
                 with os.fdopen(fd, "w", encoding="utf-8") as tf:
                     tf.write(guarded_text)
-                return item, race_smt2(guarded_tmp)
+                formula_sha256 = hashlib.sha256(guarded_text.encode("utf-8")).hexdigest()
+                return item, _run_solver(guarded_tmp), formula_sha256
         except Exception:
             pass
         finally:
@@ -1352,18 +1403,22 @@ def run_grounded_race_cycle(
                     os.remove(guarded_tmp)
                 except OSError:
                     pass
-        return item, race_smt2(smt_path)
+        formula_sha256 = hashlib.sha256(Path(smt_path).read_bytes()).hexdigest()
+        return item, _run_solver(smt_path), formula_sha256
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=eff_workers) as batch_pool:
         race_results = list(batch_pool.map(_race_with_nonzero_guards, prepared))
 
     sat_added = 0
-    for (seed_path, details, smt_path), (r_cvc5, r_z3) in race_results:
+    for (seed_path, details, smt_path), (r_cvc5, r_z3, r_bitwuzla), formula_sha256 in race_results:
         target_hint = details["target_hint"]
         pred = details["predicate"]
         metrics["total_races"] = int(metrics.get("total_races", 0)) + 1
         total_cvc5_ms += r_cvc5["elapsed_ms"]
         total_z3_ms += r_z3["elapsed_ms"]
+        if r_bitwuzla is not None:
+            total_bitwuzla_ms += r_bitwuzla["elapsed_ms"]
+            metrics["avg_bitwuzla_ms"] = round(total_bitwuzla_ms / metrics["total_races"], 3)
         metrics["avg_cvc5_ms"] = round(total_cvc5_ms / metrics["total_races"], 3)
         metrics["avg_z3_ms"] = round(total_z3_ms / metrics["total_races"], 3)
 
@@ -1371,23 +1426,30 @@ def run_grounded_race_cycle(
             metrics["z3_grounded_sat_count"] = int(metrics.get("z3_grounded_sat_count", 0)) + 1
         if r_cvc5["status"] == "SAT":
             metrics["cvc5_grounded_sat_count"] = int(metrics.get("cvc5_grounded_sat_count", 0)) + 1
+        if r_bitwuzla is not None and r_bitwuzla["status"] == "SAT":
+            metrics["bitwuzla_grounded_sat_count"] = int(metrics.get("bitwuzla_grounded_sat_count", 0)) + 1
 
-        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
+        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT" or (r_bitwuzla is not None and r_bitwuzla["status"] == "SAT"):
             metrics["sat_count"] = int(metrics.get("sat_count", 0)) + 1
             sat_added += 1
         elif r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT":
             metrics["unsat_count"] = int(metrics.get("unsat_count", 0)) + 1
 
-        if r_cvc5["elapsed_ms"] <= r_z3["elapsed_ms"]:
+        solver_times = {"cvc5-1.4.2": r_cvc5["elapsed_ms"], "z3-4.11.2": r_z3["elapsed_ms"]}
+        if r_bitwuzla is not None:
+            solver_times["bitwuzla"] = r_bitwuzla["elapsed_ms"]
+        winner = min(solver_times, key=solver_times.get)
+        if winner == "cvc5-1.4.2":
             metrics["cvc5_wins"] = int(metrics.get("cvc5_wins", 0)) + 1
-            winner = "cvc5-1.4.2"
-        else:
+        elif winner == "z3-4.11.2":
             metrics["z3_wins"] = int(metrics.get("z3_wins", 0)) + 1
-            winner = "z3-4.11.2"
+        else:
+            metrics["bitwuzla_wins"] = int(metrics.get("bitwuzla_wins", 0)) + 1
 
         cvc5_nz = [h for h in (r_cvc5.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
         z3_nz = [h for h in (r_z3.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
-        witness_hex = cvc5_nz or z3_nz
+        bitwuzla_nz = [h for h in ((r_bitwuzla or {}).get("witness_hex") or []) if is_nonzero_bv_hex(h)]
+        witness_hex = cvc5_nz or z3_nz or bitwuzla_nz
         witness_u64 = [int(h[-16:], 16) for h in witness_hex if int(h[-16:], 16) > 0]
         witness_u256 = [str(int(h[2:], 16)) for h in witness_hex if int(h[2:], 16) > 0]
         magic_numbers = filter_nonzero_magic_numbers(witness_u256 + [str(u) for u in witness_u64] + witness_hex)
@@ -1402,6 +1464,8 @@ def run_grounded_race_cycle(
             "checkpoint": TARGET_CHECKPOINT,
             "predicate": pred,
             "smt2_file": smt_path,
+            "formula_sha256": formula_sha256,
+            "smt_hash": formula_sha256[:16],
             "winner": winner,
             "cvc5": {
                 "status": r_cvc5["status"],
@@ -1411,6 +1475,12 @@ def run_grounded_race_cycle(
                 "status": r_z3["status"],
                 "elapsed_ms": r_z3["elapsed_ms"],
             },
+            **({
+                "bitwuzla": {
+                    "status": r_bitwuzla["status"],
+                    "elapsed_ms": r_bitwuzla["elapsed_ms"],
+                }
+            } if r_bitwuzla is not None else {}),
             "witness_hex": witness_hex,
             "witness_u64": witness_u64,
             "witness_u256": witness_u256,
@@ -1423,12 +1493,13 @@ def run_grounded_race_cycle(
         if details.get("package_digest"):
             entry["package_digest"] = details["package_digest"]
 
-        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
+        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT" or (r_bitwuzla is not None and r_bitwuzla["status"] == "SAT"):
             sat_model_values = _extract_model_values_from_race(
                 r_cvc5,
                 r_z3,
                 witness_hex,
-                r_z3.get("witness_int") or r_cvc5.get("witness_int") or [],
+                r_z3.get("witness_int") or r_cvc5.get("witness_int") or (r_bitwuzla or {}).get("witness_int") or [],
+                r_bitwuzla,
             )
             if sat_model_values:
                 transmuted = transmuter.transmute_sat_model_to_movy_seeds(

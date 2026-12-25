@@ -28,6 +28,7 @@
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import os
@@ -58,7 +59,6 @@ for _bootstrap_path in (
         sys.path.insert(0, _bootstrap_text)
 
 from scripts.ops.monotonic_bus_and_lbug_sync import private_flock  # noqa: E402
-from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock  # noqa: E402
 
 STATUS_PATH = Path("/srv/shadow/prod/ipc/static_decompile_status.json")
 HEARTBEAT_PATH = Path("/srv/shadow/prod/ipc/static_decompile_heartbeat.json")
@@ -1115,31 +1115,30 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     max_files = max(1, int(os.environ.get("SHADOW_TREE_SITTER_INGEST_MAX_FILES", "40")))
     from edge_memory.tree_sitter_move_ingest import ingest_move_sources
 
-    # Hold one process/file lock for the whole target cycle.  ingest's
-    # re-entrant lock sees the outer acquisition and never flocks itself
-    # twice; other target workers continue decompiling outside this lock.
-    with ladybug_writer_lock(STATUS_PATH.parent) as lock_acquired:
-        if not lock_acquired:
-            return {"status": "ERROR", "results": [], "errors": [{"error": "LADYBUG_LOCK_UNAVAILABLE"}]}
-        for label, root in source_roots:
-            if not root.is_dir() or not any(root.rglob("*.move")):
-                continue
-            try:
-                result = ingest_move_sources(
-                    root,
-                    database,
-                    ipc_root=STATUS_PATH.parent,
-                    target=tdir.name,
-                    max_files=max_files,
-                    source_tool="TreeSitterMove",
-                )
-                result["source_label"] = label
-                results.append(result)
-            except Exception as exc:
-                errors.append({
-                    "source_label": label,
-                    "error": f"{type(exc).__name__}:{' '.join(str(exc).split())[:240]}",
-                })
+    # Lock only each short write batch. Decompilation, parsing and sleep intervals
+    # never retain an RW Ladybug handle or the process lock.
+    for label, root in source_roots:
+        if not root.is_dir() or not any(root.rglob("*.move")):
+            continue
+        try:
+            # ingest_move_sources owns the canonical short write-batch lock.
+            # No RW handle or advisory lock is held across decompile/sleep work.
+            result = ingest_move_sources(
+                root,
+                database,
+                ipc_root=STATUS_PATH.parent,
+                target=tdir.name,
+                max_files=max_files,
+                source_tool="TreeSitterMove",
+            )
+            result["source_label"] = label
+            results.append(result)
+            gc.collect()
+        except Exception as exc:
+            errors.append({
+                "source_label": label,
+                "error": f"{type(exc).__name__}:{' '.join(str(exc).split())[:240]}",
+            })
     if not results and not errors:
         return {"status": "SKIPPED_NO_MOVE_SOURCES", "results": [], "errors": []}
     return {
