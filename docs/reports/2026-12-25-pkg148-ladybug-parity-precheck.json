@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "task_id": "PKG-148-LADYBUG-PARITY-PRECHECK",
+  "observed_at_utc": "2026-12-25T03:01:45.667Z",
+  "production_parity_over_100k_nodes": false,
+  "full_suite": {
+    "command": ".venv/Scripts/python.exe -m pytest tests/test_ladybug_ast_cfg_cpg_ingest.py tests/test_ladybug_store_schema_isolation.py tests/test_pkg136_ladybug_and_event_reset_ucb.py -q -p no:cacheprovider",
+    "result": "40 passed",
+    "exit_code": 0
+  },
+  "scratch_generalprobe": {
+    "root": "/srv/shadow/staging/pkg148_ladybug_generalprobe_20261225_b",
+    "source": "/srv/shadow/prod/ipc/{kuzu_l2_w1_w10.arrow,kuzu_l2_w1_w10_index.json,kuzu_l2_summary.json}",
+    "buffer_pool_mb": 512,
+    "batch_size": 5000,
+    "first_status": "MIGRATED_L2_W1_W10_OK",
+    "second_status": "MIGRATED_L2_W1_W10_OK",
+    "l2_targets_total": 55105,
+    "second_l2_keys_new": 0,
+    "second_l2_keys_existing": 55105,
+    "l2_duplicates_within_source": 61,
+    "receipt_id": "5c1e33a90b8ec139154742472b29cc442e261e005c6863a17a57466eedf38201",
+    "receipt_seq": 2,
+    "reader_mode": "READER_RECEIPT_VERIFIED",
+    "reader_checks": {
+      "receipt_digest": true,
+      "l2_corpus_digest": true,
+      "after_counts": true,
+      "effect": true
+    },
+    "exported_rows": 55105,
+    "production_db_opened_or_modified": false
+  },
+  "local_archive_clone": {
+    "source": "C:/Users/User/Desktop/Shadow1/data/memory/kuzu_db",
+    "source_sha256_before_after": "d8a494979e15cb379a0a73f0b07637c19ae958419af91b1c0e4ff74a269e9bd9",
+    "status": "MIGRATED_PARITY_OK",
+    "node_parity": true,
+    "rel_parity": true,
+    "nodes_total": 3634,
+    "relationships_total": 286,
+    "production_db_opened_or_modified": false
+  },
+  "primary_missing_sources": [
+    "no Kuzu DB directory under /srv/shadow/prod or /srv/shadow/ref",
+    "no kuzu_cpg_projection.arrow",
+    "no lbug_l2_migration_receipt.json",
+    "no historical >100k snapshot on Primary"
+  ],
+  "current_l2_exports": {
+    "rows_read_by_pyarrow_stream": 54964,
+    "kuzu_and_lbug_arrow_byte_identical": true,
+    "note": "Current L2 export rows are not historical >100k CPG production parity."
+  },
+  "blockers": [
+    "Historical >100k source is not present on Primary or in the checked local archive.",
+    "No production migration receipt exists on Primary.",
+    "VM2 remains stopped with ReadOnlyDisabledSubscription; no bypass."
+  ],
+  "next_required": "Obtain a proven historical >100k snapshot from an authorized offline archive or reactivated VM2, then repeat isolated migration and only afterwards a single-writer production migration with read-only receipt and export readback.",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false
+}
