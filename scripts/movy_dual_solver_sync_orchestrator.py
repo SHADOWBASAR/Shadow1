@@ -591,11 +591,26 @@ WORKER_HARD_MAX_RSS_GB = float(
         "28.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "20.0",
     )
 )
-WORKER_RLIMIT_AS_GB = float(
-    os.environ.get(
-        "SHADOW_WORKER_RLIMIT_AS_GB",
-        "32.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "22.0",
-    )
+def _effective_worker_rlimit_as_gb(configured_gb: float, hard_rss_gb: float) -> float:
+    """Keep virtual-address headroom for mmap/cache above the RSS recycling ceiling.
+
+    RLIMIT_AS covers more than resident memory. A cap below twice the hard RSS
+    ceiling can therefore abort Movy during ordinary corpus growth even when the
+    host has ample free RAM. Zero remains an explicit opt-out.
+    """
+    if configured_gb <= 0:
+        return 0.0
+    return max(float(configured_gb), max(0.0, float(hard_rss_gb)) * 2.0)
+
+
+WORKER_RLIMIT_AS_GB = _effective_worker_rlimit_as_gb(
+    float(
+        os.environ.get(
+            "SHADOW_WORKER_RLIMIT_AS_GB",
+            "32.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "22.0",
+        )
+    ),
+    WORKER_HARD_MAX_RSS_GB,
 )
 WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
 WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))

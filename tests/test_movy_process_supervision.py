@@ -39,6 +39,12 @@ def command(target):
     return f"/usr/local/bin/movy sui fuzz -o /mnt/disks/shadow-data/movy_runs/{target}/output_latest --time-limit 86400"
 
 
+def test_worker_rlimit_as_preserves_mmap_headroom(supervisor):
+    assert supervisor._effective_worker_rlimit_as_gb(12.0, 10.0) == 20.0
+    assert supervisor._effective_worker_rlimit_as_gb(24.0, 10.0) == 24.0
+    assert supervisor._effective_worker_rlimit_as_gb(0.0, 10.0) == 0.0
+
+
 def ps_row(pid, argv):
     return f"{pid:7d} root 97.2 0.7 02:14:03 {argv}"
 
