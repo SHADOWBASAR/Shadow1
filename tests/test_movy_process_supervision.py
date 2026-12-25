@@ -1573,11 +1573,13 @@ def test_azure_heavy_non_fuzz_pool_covers_nine_subcommands_with_verified_cli_con
     l_val = tst_argv[tst_argv.index("-l") + 1]
     assert (Path(l_val) / "Move.toml").is_file()
     assert tst_argv[tst_argv.index("--machine-output") + 1].endswith("test_report.json")
+    assert "--unpublished-dependencies" in tst_argv
     assert "--lcov" in tst_argv and "--install-dir" in tst_argv
     # build-deploy: SuiBuildDeployArgs has NO rpc flag (verified in crates/movy/src/sui/deploy.rs)
     bd_argv = shlex.split(next(c for c in cmds.values() if " sui build-deploy " in f" {c} "))
     assert "-r" not in bd_argv
     assert bd_argv[bd_argv.index("--checkpoint") + 1] == str(supervisor.MAINNET_LATEST_CHECKPOINT)
+    assert "--unpublished-dependencies" in bd_argv
     assert "--lcov" in bd_argv
     # analysis graph dumps: --modules pattern matches real .mv bytecode files
     for sub in ("call-graph", "type-graph"):
@@ -1595,6 +1597,40 @@ def test_azure_heavy_non_fuzz_pool_covers_nine_subcommands_with_verified_cli_con
     db_path = Path(db_url[len("sqlite://"):].split("?")[0])
     assert db_path.parent == Path(supervisor.BASE_DIR) / "data" / "memory" / "movy_analysis"
     assert re.fullmatch(r"suilend_\d{8}T\d{6}Z\.sqlite3", db_path.name)
+
+
+def test_azure_heavy_filtered_fuzz_one_uses_function_package_and_verified_seed(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    """A function filter must not hydrate unrelated Pyth objects or select zero targets."""
+    _materialize_azure_non_fuzz_prereqs(supervisor, monkeypatch, tmp_path)
+    monkeypatch.setenv("SHADOW_MOVY_INCLUDE_FUNCTIONS", "0x1::u64::sqrt")
+
+    cmds = supervisor.build_azure_heavy_non_fuzz_movy_commands()
+    argv = shlex.split(next(c for c in cmds.values() if " sui fuzz-one " in f" {c} "))
+
+    assert argv[argv.index("--onchains") + 1] == "0x1"
+    assert argv[argv.index("--include-functions") + 1] == "0x1::u64::sqrt"
+    assert argv[argv.index("--seed") + 1] == "1"
+    assert "--objects" not in argv
+
+
+def test_azure_heavy_local_target_override_selects_real_source_package(
+    supervisor, monkeypatch, tmp_path: Path
+):
+    pkg_dir = _materialize_azure_non_fuzz_prereqs(supervisor, monkeypatch, tmp_path)
+    source_pkg = pkg_dir.parent / "scallop_protocol"
+    source_pkg.mkdir()
+    (source_pkg / "bytecode_modules").mkdir()
+    (source_pkg / "Move.toml").write_text((pkg_dir / "Move.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    for module in (pkg_dir / "bytecode_modules").glob("*.mv"):
+        (source_pkg / "bytecode_modules" / module.name).write_bytes(module.read_bytes())
+    monkeypatch.setenv("SHADOW_MOVY_LOCAL_TARGET", "scallop_protocol")
+
+    cmds = supervisor.build_azure_heavy_non_fuzz_movy_commands()
+    argv = shlex.split(next(c for c in cmds.values() if " sui test " in f" {c} "))
+
+    assert Path(argv[argv.index("-l") + 1]) == source_pkg
 
 
 def test_azure_heavy_verifier_monitor_activates_full_non_fuzz_fleet(supervisor, monkeypatch, tmp_path: Path):

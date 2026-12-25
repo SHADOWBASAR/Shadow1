@@ -65,6 +65,7 @@ from edge_memory.cognee_ecl_feedback import CogneeEclFeedbackEngine
 from edge_memory.graphnosis_engine import GraphnosisEngine
 from edge_memory.sophia_episodic_memory import SophiaEpisodicMemory
 from edge_memory.puma_symbolic_engine import PumaSymbolicEngine
+from sui_audit_workflow.neo4j_auth import neo4j_driver_auth
 
 
 @dataclass(frozen=True)
@@ -2462,8 +2463,22 @@ def sync_all_stores(
     # =========================================================================
     # 6. Neo4j / Local ArcadeDB Bolt Synchronization (<200ms circuit-breaker)
     # =========================================================================
-    bolt_route = resolve_standalone_bolt_endpoint(neo4j_uri or "bolt://127.0.0.1:7687", timeout_s=0.15)
-    neo4j_candidates = [bolt_route["uri"]] if bolt_route.get("reachable") else []
+    neo4j_auth_error: ValueError | None = None
+    neo4j_auth: tuple[str, str] | None = None
+    bolt_route: Dict[str, Any] = {
+        "reachable": False,
+        "uri": neo4j_uri,
+        "backend": "auth_none_non_loopback_rejected",
+    }
+    try:
+        neo4j_auth = neo4j_driver_auth(neo4j_uri, (neo4j_user, neo4j_password))
+    except ValueError as exc:
+        neo4j_auth_error = exc
+    else:
+        bolt_route = resolve_standalone_bolt_endpoint(neo4j_uri or "bolt://127.0.0.1:7687", timeout_s=0.15)
+    neo4j_candidates = [
+        bolt_route["uri"]
+    ] if neo4j_auth_error is None and bolt_route.get("reachable") else []
 
     invariants_verif = load_rescued_verifikationswissen_invariants()
     proto_rows = [
@@ -2501,10 +2516,13 @@ def sync_all_stores(
     last_neo4j_err = None
     for candidate_uri in neo4j_candidates:
         try:
+            # Revalidate the resolved route: a loopback URI may resolve to a remote
+            # fallback, which must never inherit auth=None.
+            candidate_auth = neo4j_driver_auth(candidate_uri, (neo4j_user, neo4j_password))
             from neo4j import GraphDatabase
             driver = GraphDatabase.driver(
                 candidate_uri,
-                auth=(neo4j_user, neo4j_password),
+                auth=candidate_auth,
                 connection_timeout=2.0,
             )
             with driver.session() as session:
@@ -2749,13 +2767,25 @@ def sync_all_stores(
         report["neo4j"] = {
             "uri": neo4j_uri,
             "status": (
-                f"FAST_FAIL_STANDALONE_ROUTED: {bolt_route['backend']}"
-                if not bolt_route.get("reachable")
-                else f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}"
+                f"SKIPPED_AUTH_NONE_NON_LOOPBACK: {neo4j_auth_error}"
+                if neo4j_auth_error is not None
+                else (
+                    f"FAST_FAIL_STANDALONE_ROUTED: {bolt_route['backend']}"
+                    if not bolt_route.get("reachable")
+                    else f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}"
+                )
             ),
             "standalone_route": bolt_route,
         }
 
+    # PKG-148 Track 05: LadybugDB is the post-Kuzu PRIMARY graph store and is no longer
+    # Tier-C parity-gated; only ArcadeDB stays behind the SHADOW_ENABLE_PARITY_STORES switch.
+    report["ladybugdb"] = sync_ladybug_store(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+        patterns=patterns_75,
+    )
     if parity_enabled:
         report["arcadedb"] = sync_arcadedb_store(
             memory_dir=memory_dir,
@@ -2764,21 +2794,18 @@ def sync_all_stores(
             patterns=patterns_75,
             missions=missions_796,
         )
-        report["ladybugdb"] = sync_ladybug_store(
-            memory_dir=memory_dir,
-            dg_nodes=dg_nodes_174,
-            dg_edges=dg_edges_99,
-            patterns=patterns_75,
-        )
     else:
         report["arcadedb"] = {
             "status": "SKIPPED_TIER_C_PARITY_DISABLED",
             "parity_stores_enabled": False,
         }
-        report["ladybugdb"] = {
-            "status": "SKIPPED_TIER_C_PARITY_DISABLED",
-            "parity_stores_enabled": False,
-        }
+    report["ladybug_cpg_probe"] = probe_ladybug_cpg_store_readonly(memory_dir)
+    report["lbug_store_summary"] = publish_lbug_store_summary(
+        memory_dir,
+        ladybug_sync_result=report["ladybugdb"],
+        cpg_probe=report["ladybug_cpg_probe"],
+    )
+    report["falkordb"] = probe_falkordb_status()
     report["helixdb"] = sync_helixdb_store(
         memory_dir=memory_dir,
         dg_nodes=dg_nodes_174,
@@ -4284,6 +4311,44 @@ def sync_arcadedb_store(
                 body = resp.read().decode("utf-8", errors="replace")
                 return json.loads(body) if body.strip() else {}
 
+        # PKG-148 Track 05: honest ArcadeDB version/CVE guard (Rule 30, >= 26.10.1).
+        # A KNOWN version below the minimum always refuses the sync (no fake OK).
+        # An unreachable server keeps the existing honest UNAVAILABLE flow; an
+        # unverified version can be hard-blocked via SHADOW_ARCADEDB_REQUIRE_KNOWN_VERSION=1.
+        server_responded = False
+        server_version_raw = None
+        try:
+            version_res = _req("GET", "/api/v1/server")
+            server_responded = True
+            if isinstance(version_res, dict):
+                server_version_raw = str(version_res.get("version") or version_res.get("Version") or "") or None
+        except urllib.error.HTTPError:
+            server_responded = True
+        except Exception:
+            server_responded = False
+        if not server_version_raw:
+            server_version_raw = str(os.environ.get("SHADOW_ARCADEDB_VERSION", "")).strip() or None
+        arcade_version_tuple = _parse_arcadedb_version_tuple(server_version_raw)
+        _arcade_guard_block = {
+            "status": "BLOCKED_ARCADEDB_CVE_VERSION",
+            "http_url": url,
+            "database": db_name,
+            "server_version": server_version_raw,
+            "required_min_version": ".".join(str(part) for part in ARCADEDB_MIN_SECURE_VERSION),
+            "cve_guard": list(ARCADEDB_GUARD_CVES),
+        }
+        if arcade_version_tuple is not None and arcade_version_tuple < ARCADEDB_MIN_SECURE_VERSION:
+            _arcade_guard_block["note"] = "honest CVE guard: refused sync for ArcadeDB below 26.10.1 (no fake OK)"
+            return _arcade_guard_block
+        if (
+            arcade_version_tuple is None
+            and server_responded
+            and str(os.environ.get("SHADOW_ARCADEDB_REQUIRE_KNOWN_VERSION", "")).strip().lower() in {"1", "true", "yes", "on"}
+        ):
+            _arcade_guard_block["version_unverified"] = True
+            _arcade_guard_block["note"] = "honest CVE guard: version unverified and SHADOW_ARCADEDB_REQUIRE_KNOWN_VERSION is active (no fake OK)"
+            return _arcade_guard_block
+
         try:
             exists_res = _req("GET", f"/api/v1/exists/{db_name}")
             if not exists_res.get("result", False):
@@ -4601,6 +4666,317 @@ def sync_arcadedb_store(
             "http_reason": http_err,
             "embedded_reason": str(emb_exc),
         }
+
+
+# ============================================================================
+# PKG-148 Track 05: post-Kuzu primary-store hardening
+# - LadybugDB is the PRIMARY graph store (ladybug_cpg_v27.lbug + lbug_* arrows)
+# - DuckPGQ (shadow_pgq.duckdb) is strictly READ-ONLY in the hot path
+#   (SHADOW_DUCKPGQ_READ_ONLY=1; rowid-CSR segfault hardening, missing != measured_zero)
+# - ArcadeDB honest version/CVE guard (Rule 30, >= 26.10.1)
+# - FalkorDB status hooks (expected v6.2.1; NOT_PROVISIONED is honest, never a fake OK)
+# ============================================================================
+
+ARCADEDB_MIN_SECURE_VERSION: Tuple[int, int, int] = (26, 10, 1)
+ARCADEDB_GUARD_CVES: Tuple[str, ...] = (
+    "CVE-2026-114059",
+    "CVE-2026-75841",
+    "CVE-2026-75842",
+    "CVE-2026-76225",
+)
+FALKORDB_EXPECTED_VERSION = "6.2.1"
+
+_LBUG_CPG_LABELS: Tuple[str, ...] = (
+    "ProgramNode",
+    "StateObjectNode",
+    "EconomicNode",
+    "CpgNode",
+    "SecurityProperty",
+    "ExecutionRunNode",
+    "DefectClass30",
+    "AstNode",
+)
+
+_LBUG_CPG_RO_PROBE_SCRIPT = '''
+import importlib.util, json, pathlib, sys
+mod = None
+for cand in ("ladybug", "real_ladybug"):
+    if importlib.util.find_spec(cand):
+        mod = __import__(cand)
+        break
+if mod is None:
+    print(json.dumps({"status": "UNAVAILABLE", "reason": "ladybug_0_24_not_installed"}))
+    raise SystemExit(0)
+store_path = pathlib.Path(sys.argv[1])
+if not store_path.is_file():
+    print(json.dumps({"status": "MISSING", "reason": "cpg_store_missing:" + str(store_path)}))
+    raise SystemExit(0)
+db = mod.Database(str(store_path), read_only=True, buffer_pool_size=64 * 1024 * 1024, max_num_threads=1)
+conn = mod.Connection(db)
+labels = {}
+edges_total = None
+try:
+    for lbl in sys.argv[2].split(","):
+        if not lbl:
+            continue
+        try:
+            with conn.execute("MATCH (n:" + lbl + ") RETURN count(n)") as res:
+                labels[lbl] = int(next(iter(res))[0])
+        except Exception:
+            labels[lbl] = None
+    try:
+        with conn.execute("MATCH ()-[r]->() RETURN count(r)") as res:
+            edges_total = int(next(iter(res))[0])
+    except Exception:
+        edges_total = None
+finally:
+    conn.close()
+    db.close()
+print(json.dumps({"status": "OK", "labels": labels, "edges_total": edges_total}))
+'''
+
+
+def _parse_arcadedb_version_tuple(version_str: Optional[str]) -> Optional[Tuple[int, int, int]]:
+    m = re.match(r"\s*(\d+)\.(\d+)\.(\d+)", str(version_str or ""))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _duckpgq_read_only_mode() -> bool:
+    """True when SHADOW_DUCKPGQ_READ_ONLY is active: never write shadow_pgq.duckdb.
+
+    Post-Kuzu hardening: DuckPGQ rowid-CSR structures segfaulted under concurrent
+    write+read access; production hot paths must open the store strictly read_only=True.
+    """
+    return str(os.environ.get("SHADOW_DUCKPGQ_READ_ONLY", "")).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def probe_falkordb_status(expected_version: str = FALKORDB_EXPECTED_VERSION) -> Dict[str, Any]:
+    """Honest FalkorDB provisioning status hook (expected v6.2.1; NO fake OK).
+
+    NOT_PROVISIONED when neither the server binary nor a reachable endpoint exists;
+    versions are only reported when actually observed, never invented.
+    """
+    import shutil
+    import socket as _socket
+
+    raw_uri = str(os.environ.get("SHADOW_FALKORDB_URI", "")).strip()
+    host, port = "127.0.0.1", 6379
+    if raw_uri:
+        cleaned = raw_uri.split("://", 1)[-1].split("/", 1)[0]
+        if ":" in cleaned:
+            host_part, _, port_part = cleaned.partition(":")
+            try:
+                host, port = host_part or host, int(port_part)
+            except ValueError:
+                pass
+        elif cleaned:
+            host = cleaned
+    binary = shutil.which("falkordb-server")
+    endpoint_reachable = False
+    try:
+        with _socket.create_connection((host, int(port)), timeout=0.4):
+            endpoint_reachable = True
+    except OSError:
+        endpoint_reachable = False
+    result: Dict[str, Any] = {
+        "status": None,
+        "expected_version": str(expected_version),
+        "server_binary": binary,
+        "endpoint": f"{host}:{port}",
+        "endpoint_reachable": endpoint_reachable,
+        "version": None,
+        "version_source": None,
+    }
+    if binary is None and not endpoint_reachable:
+        result["status"] = "NOT_PROVISIONED"
+        result["note"] = "falkordb-server binary absent and endpoint closed: honest NOT_PROVISIONED (no fake OK)"
+        return result
+    version = None
+    version_source = None
+    try:
+        from falkordb import FalkorDB  # type: ignore
+        client = FalkorDB(host=host, port=int(port))
+        conn = getattr(client, "connection", None)
+        if conn is None and hasattr(client, "connect"):
+            conn = client.connect()
+        info = conn.info("server") if hasattr(conn, "info") else None
+        if isinstance(info, dict):
+            raw_version = str(info.get("redis_version") or info.get("falkordb_version") or "").strip()
+            if raw_version:
+                version, version_source = raw_version, "python_client_server_info"
+    except Exception as exc:
+        version_source = f"client_unavailable:{type(exc).__name__}"
+    result["version"] = version
+    result["version_source"] = version_source
+    if version is None:
+        result["status"] = "INSTALLED_NOT_RUNNING" if not endpoint_reachable else "REACHABLE_VERSION_UNVERIFIED"
+    elif str(version).strip() != str(expected_version).strip():
+        result["status"] = "VERSION_MISMATCH"
+    else:
+        result["status"] = "PROVISIONED_VERSION_OK"
+    return result
+
+
+def probe_ladybug_cpg_store_readonly(memory_dir: Path | str) -> Dict[str, Any]:
+    """Subprocess-isolated, strictly READ-ONLY count probe of the primary LadybugDB CPG store.
+
+    Opens `ladybug_cpg_v27.lbug` (env override SHADOW_LADYBUG_CPG_DB_PATH) read_only=True
+    in an isolated subprocess (pybind11 symbol-collision safety) and returns honest
+    per-label counts. Missing stores stay MISSING; failures carry the raw reason.
+    """
+    import subprocess as _subprocess
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    env_override = str(os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "")).strip()
+    if env_override:
+        cpg_path = Path(env_override).expanduser()
+        if not cpg_path.is_absolute():
+            cpg_path = safe_mem / cpg_path
+    else:
+        cpg_path = safe_mem / "ladybug_cpg_v27.lbug"
+    cpg_path = cpg_path.resolve()
+    if not cpg_path.is_file():
+        return {
+            "status": "MISSING",
+            "path": str(cpg_path),
+            "reason": "ladybug_cpg_store_missing",
+            "counts": None,
+        }
+    try:
+        proc = _subprocess.run(
+            [sys.executable, "-c", _LBUG_CPG_RO_PROBE_SCRIPT, str(cpg_path), ",".join(_LBUG_CPG_LABELS)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except Exception as exc:
+        return {"status": "ERROR", "path": str(cpg_path), "reason": f"probe_failed:{exc}", "counts": None}
+    if proc.returncode != 0:
+        return {
+            "status": "ERROR",
+            "path": str(cpg_path),
+            "reason": f"probe_rc={proc.returncode}:{proc.stderr[-300:]}",
+            "counts": None,
+        }
+    try:
+        payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    except Exception as exc:
+        return {"status": "ERROR", "path": str(cpg_path), "reason": f"probe_output_unparseable:{exc}", "counts": None}
+    probe_status = str(payload.get("status") or "ERROR")
+    if probe_status != "OK":
+        return {"status": probe_status, "path": str(cpg_path), "reason": str(payload.get("reason") or "unknown"), "counts": None}
+    labels = payload.get("labels") or {}
+    nodes_total = 0
+    for value in labels.values():
+        if isinstance(value, int):
+            nodes_total += value
+    return {
+        "status": "OK",
+        "path": str(cpg_path),
+        "read_only": True,
+        "subprocess_isolated": True,
+        "counts": {
+            "labels": dict(labels),
+            "ladybug_cpg_ast_facts": labels.get("AstNode"),
+            "ladybug_nodes_total": nodes_total,
+            "ladybug_edges_total": payload.get("edges_total"),
+        },
+    }
+
+
+def _graphnosis_stale_count(memory_dir: Path) -> Optional[int]:
+    gai_path = Path(memory_dir) / "graphnosis.gai"
+    if not gai_path.is_file():
+        return None
+    try:
+        gai_data = json.loads(gai_path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    assertions = gai_data.get("assertions") if isinstance(gai_data, dict) else None
+    if not isinstance(assertions, (dict, list)):
+        return None
+    entries = assertions.values() if isinstance(assertions, dict) else assertions
+    return sum(1 for entry in entries if isinstance(entry, dict) and str(entry.get("status", "")).upper() == "STALE")
+
+
+def _count_arrow_rows(path: Path) -> Optional[int]:
+    try:
+        import pyarrow as pa
+
+        with open(path, "rb") as arrow_fh:
+            magic = arrow_fh.read(4)
+        with pa.memory_map(str(path), "r") as arrow_src:
+            if magic == b"ARROW1":
+                return int(pa.ipc.open_file(arrow_src).read_all().num_rows)
+            return int(pa.ipc.open_stream(arrow_src).read_all().num_rows)
+    except Exception:
+        return None
+
+
+def publish_lbug_store_summary(
+    memory_dir: Path | str,
+    ipc_dir: Optional[Path | str] = None,
+    *,
+    ladybug_sync_result: Optional[Dict[str, Any]] = None,
+    cpg_probe: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Atomically publish `lbug_store_summary.json` with real LadybugDB-primary counts.
+
+    Every value comes from an actually observed source (reopened LadybugDB store,
+    read-only CPG probe, Arrow stream row counts, graphnosis.gai). Missing values
+    stay None (missing != measured_zero); nothing is fabricated.
+    """
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    shm_root = Path(_sanitize_local_dir(ipc_dir)) if ipc_dir is not None else _resolve_private_ipc_dir(safe_mem)
+    sync_res = ladybug_sync_result if isinstance(ladybug_sync_result, dict) else {}
+    probe_res = cpg_probe if isinstance(cpg_probe, dict) else {}
+    dual_counts = sync_res.get("counts") if isinstance(sync_res.get("counts"), dict) else {}
+    cpg_counts = probe_res.get("counts") if isinstance(probe_res.get("counts"), dict) else {}
+    stale_count = _graphnosis_stale_count(safe_mem)
+
+    dual_stream_rows = _count_arrow_rows(shm_root / "dual_graph_projection_stream.arrow")
+    if dual_stream_rows is None:
+        dual_stream_rows = _count_arrow_rows(safe_mem / "dual_graph_projection_stream.arrow")
+    l2_rows = _count_arrow_rows(shm_root / "lbug_l2_w1_w10.arrow")
+    if l2_rows is None:
+        l2_rows = _count_arrow_rows(safe_mem / "lbug_l2_w1_w10.arrow")
+    cpg_projection_rows = _count_arrow_rows(shm_root / "lbug_cpg_projection.arrow")
+    if cpg_projection_rows is None:
+        cpg_projection_rows = _count_arrow_rows(safe_mem / "lbug_cpg_projection.arrow")
+
+    ast_facts = cpg_counts.get("ladybug_cpg_ast_facts")
+    if ast_facts is None and cpg_projection_rows is not None:
+        ast_facts = cpg_projection_rows
+
+    summary = {
+        "schema_version": "pkg148_track05_lbug_store_summary_v1",
+        "published_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "status": "PUBLISHED",
+        "primary_store": "ladybug",
+        "counts": {
+            "ladybug_nodes_total": cpg_counts.get("ladybug_nodes_total"),
+            "ladybug_edges_total": cpg_counts.get("ladybug_edges_total"),
+            "ladybug_cpg_ast_facts": ast_facts,
+            "ladybug_dual_graph_nodes": dual_counts.get("dual_graph_nodes"),
+            "ladybug_dual_graph_edges": dual_counts.get("dual_graph_edges"),
+            "ladybug_defect_classes": dual_counts.get("defect_classes"),
+            "stale_count": stale_count,
+            "dual_graph_projection_stream_rows": dual_stream_rows,
+            "lbug_l2_w1_w10_rows": l2_rows,
+            "lbug_cpg_projection_rows": cpg_projection_rows,
+        },
+        "cpg_store_status": str(probe_res.get("status") or "NOT_PROBED"),
+        "dual_graph_store_status": str(sync_res.get("status") or "NOT_SYNCED"),
+        "missing_note": "None values are missing/unmeasured, never measured_zero",
+    }
+    summary_bytes = json.dumps(summary, sort_keys=True).encode("utf-8")
+    _atomic_write_bytes(shm_root / "lbug_store_summary.json", summary_bytes)
+    if Path(shm_root).resolve() != safe_mem.resolve():
+        _atomic_write_bytes(safe_mem / "lbug_store_summary.json", summary_bytes)
+    return summary
 
 
 def sync_ladybug_store(
@@ -4923,6 +5299,57 @@ def sync_duckdb_pgq_store(
     t0 = time.perf_counter()
     safe_mem_str = _sanitize_local_dir(memory_dir)
     safe_mem = Path(safe_mem_str)
+
+    # PKG-148 Track 05: strict read-only hot path (rowid-CSR segfault hardening).
+    # With SHADOW_DUCKPGQ_READ_ONLY active this store is NEVER written; an existing
+    # store is only verified via read_only=True (missing stays missing, not zero).
+    if _duckpgq_read_only_mode():
+        duck_ro_path = safe_mem / "shadow_pgq.duckdb"
+        if not duck_ro_path.is_file():
+            return {
+                "status": "DUCKDB_MISSING",
+                "mode": "read_only",
+                "store_path": str(duck_ro_path),
+                "table_count": None,
+                "pgq_nodes": None,
+                "pgq_edges": None,
+                "pgq_sink_distances": None,
+                "note": "SHADOW_DUCKPGQ_READ_ONLY active and store absent: honest missing, not measured_zero",
+            }
+        try:
+            import duckdb as _duck_ro
+        except ImportError:
+            return {
+                "status": "UNAVAILABLE",
+                "mode": "read_only",
+                "store_path": str(duck_ro_path),
+                "reason": "duckdb_python_module_missing",
+                "table_count": None,
+            }
+        ro_con = _duck_ro.connect(str(duck_ro_path), read_only=True)
+        try:
+            ro_tables = {str(row[0]) for row in ro_con.execute("SHOW TABLES").fetchall()}
+
+            def _ro_count(table_name: str):
+                if table_name not in ro_tables:
+                    return None
+                return int(ro_con.execute(f"SELECT count(*) FROM {table_name}").fetchone()[0])
+
+            ro_pgq_nodes = _ro_count("pgq_nodes")
+            ro_pgq_edges = _ro_count("pgq_edges")
+            ro_sink_distances = _ro_count("pgq_sink_distances")
+        finally:
+            ro_con.close()
+        return {
+            "status": "READ_ONLY_VERIFIED",
+            "mode": "read_only",
+            "store_path": str(duck_ro_path),
+            "table_count": len(ro_tables),
+            "pgq_nodes": ro_pgq_nodes,
+            "pgq_edges": ro_pgq_edges,
+            "pgq_sink_distances": ro_sink_distances,
+            "note": "SHADOW_DUCKPGQ_READ_ONLY active: verified without any write; missing tables stay None",
+        }
 
     # 1. Build deterministic node catalog (including any endpoints referenced by edges)
     node_meta: Dict[str, Dict[str, Any]] = {}
@@ -5567,7 +5994,10 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
     eval_space_view_created = False
     eval_space_row_count = 0
 
-    if has_duckdb:
+    # PKG-148 Track 05: strict read-only hot path for shadow_pgq.duckdb
+    # (SHADOW_DUCKPGQ_READ_ONLY=1 skips every DuckDB write; the Neo4j part still runs).
+    duckpgq_read_only_active = _duckpgq_read_only_mode()
+    if has_duckdb and not duckpgq_read_only_active:
         safe_duckdb.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(safe_duckdb))
         try:
@@ -5673,12 +6103,15 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
     target_neo4j_uri = neo4j_uri or os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
     try:
         validated_neo_uri = _validate_neo4j_uri(target_neo4j_uri)
+        neo_user = neo4j_user or os.environ.get("NEO4J_USER", "neo4j")
+        neo_pwd = neo4j_password if neo4j_password is not None else os.environ.get("NEO4J_PASSWORD", "")
+        neo4j_auth = neo4j_driver_auth(validated_neo_uri, (neo_user, neo_pwd))
         bolt_route = resolve_standalone_bolt_endpoint(validated_neo_uri, timeout_s=0.15)
         if bolt_route.get("reachable"):
+            # The resolved fallback must pass the same auth-none loopback guard.
+            route_auth = neo4j_driver_auth(str(bolt_route["uri"]), (neo_user, neo_pwd))
             from neo4j import GraphDatabase
-            neo_user = neo4j_user or os.environ.get("NEO4J_USER", "neo4j")
-            neo_pwd = neo4j_password if neo4j_password is not None else os.environ.get("NEO4J_PASSWORD", "")
-            driver = GraphDatabase.driver(bolt_route["uri"], auth=(neo_user, neo_pwd), connection_timeout=1.5)
+            driver = GraphDatabase.driver(bolt_route["uri"], auth=route_auth, connection_timeout=1.5)
             with driver.session() as session:
                 session.run(
                     """
@@ -5727,10 +6160,19 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
     }
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    status_code = "NATIVE_BQ_OFFLINE_TABLES_LOADED" if has_duckdb else "SKIPPED_DUCKDB_NOT_INSTALLED"
+    if has_duckdb and duckpgq_read_only_active:
+        status_code = "SKIPPED_DUCKPGQ_READ_ONLY"
+        duckpgq_mode = "read_only_no_write"
+    elif has_duckdb:
+        status_code = "NATIVE_BQ_OFFLINE_TABLES_LOADED"
+        duckpgq_mode = "write"
+    else:
+        status_code = "SKIPPED_DUCKDB_NOT_INSTALLED"
+        duckpgq_mode = "duckdb_not_installed"
 
     return {
         "status": status_code,
+        "duckpgq_mode": duckpgq_mode,
         "duckdb_path": str(safe_duckdb),
         "manifest_path": str(safe_manifest),
         "manifest_files_count": len(registry_rows),

@@ -29,11 +29,30 @@ import urllib.request
 from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
+try:
+    import orjson as _orjson
+except ImportError:  # Optional high-performance path; stdlib remains fully supported.
+    _orjson = None
+
+
+def _json_loads(raw):
+    if _orjson is not None:
+        return _orjson.loads(raw)
+    return json.loads(raw)
+
+
+def _json_dumps_bytes(payload) -> bytes:
+    if _orjson is not None:
+        return _orjson.dumps(payload)
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.monitoring.shadow_dataflow_analytics import LEGACY_ESTIMATED_STREAM, build_live_dataflow_snapshot
+from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
 _ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
 IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
 if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
@@ -349,11 +368,15 @@ def probe_neo4j_metrics():
         from neo4j import GraphDatabase
     except Exception:
         return None, None, None
-    pw = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+    # F-28 / Track 05: credentials only from environment (systemd EnvironmentFile); no hardcoded fallback.
+    pw = os.environ.get("NEO4J_PASSWORD", "")
     user = os.environ.get("NEO4J_USER", "neo4j")
     driver = None
     try:
-        driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=(user, pw))
+        neo4j_uri = "bolt://127.0.0.1:7687"
+        driver = GraphDatabase.driver(
+            neo4j_uri, auth=neo4j_driver_auth(neo4j_uri, (user, pw))
+        )
         try:
             server_info = driver.get_server_info()
             agent = str(getattr(server_info, "agent", "") or "")
@@ -389,6 +412,209 @@ def probe_neo4j_counts():
     return nodes, rels
 
 
+def probe_lbug_metrics(ipc_dir=None):
+    """Lock-free LadybugDB (lbug_*) metrics from static artifacts only (PKG-148 Track 05).
+
+    Priority: ``lbug_store_summary.json`` (single-writer sync artifact published by
+    edge_memory/sync_unified_multi_graph.py), then the live ``kuzu_l2_summary.json``
+    dual-graph table counts, then lock-free Arrow row counts (``lbug_l2_w1_w10.arrow``,
+    ``lbug_cpg_projection.arrow``, ``dual_graph_projection_stream.arrow``). Missing
+    sources stay NaN (missing != measured_zero); nothing is fabricated.
+    """
+    eff_ipc = IPC_DIR if ipc_dir is None else str(ipc_dir)
+    cand_dirs = [eff_ipc]
+    for extra_dir in (
+        str(LOCAL_MEMORY_DIR),
+        os.path.join(VM_SHADOW_DIR, "data", "memory"),
+        os.path.join(os.environ.get("SHADOW_DATA_ROOT", ""), "data", "memory"),
+        "/srv/shadow/prod/data/memory",
+    ):
+        if extra_dir and extra_dir not in cand_dirs:
+            cand_dirs.append(extra_dir)
+
+    def _first_file(name):
+        for base_dir in cand_dirs:
+            candidate = os.path.join(base_dir, name)
+            if os.path.isfile(candidate):
+                return candidate
+        return None
+
+    metrics = {
+        "nodes": math.nan,
+        "edges": math.nan,
+        "cpg_ast_facts": math.nan,
+        "dual_graph_edges": math.nan,
+        "dual_graph_nodes": math.nan,
+        "stale_count": math.nan,
+        "l2_arrow_rows": math.nan,
+        "cpg_projection_rows": math.nan,
+        "dual_graph_stream_rows": math.nan,
+        "sources": [],
+    }
+
+    summary_path = _first_file("lbug_store_summary.json")
+    if summary_path is not None:
+        metrics["sources"].append("lbug_store_summary.json")
+        try:
+            with open(summary_path, "r", encoding="utf-8") as summary_fh:
+                summary = json.load(summary_fh)
+            counts = summary.get("counts") if isinstance(summary, dict) else None
+            if isinstance(counts, dict):
+                for metric_key, count_key in (
+                    ("nodes", "ladybug_nodes_total"),
+                    ("edges", "ladybug_edges_total"),
+                    ("cpg_ast_facts", "ladybug_cpg_ast_facts"),
+                    ("dual_graph_edges", "ladybug_dual_graph_edges"),
+                    ("dual_graph_nodes", "ladybug_dual_graph_nodes"),
+                    ("stale_count", "stale_count"),
+                ):
+                    raw_value = counts.get(count_key)
+                    if raw_value is not None:
+                        metrics[metric_key] = float(raw_value)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    # Live fallback: the L2 summary published by the running pipeline carries the
+    # real DualGraphNode/DualGraphEdge table counts (post-Kuzu these are the
+    # LadybugDB-fed dual-graph numbers; lock-free JSON read, no DB is opened).
+    l2_summary_path = _first_file("kuzu_l2_summary.json")
+    if l2_summary_path is not None:
+        metrics["sources"].append("kuzu_l2_summary.json")
+        try:
+            with open(l2_summary_path, "r", encoding="utf-8") as l2_fh:
+                l2_summary = json.load(l2_fh)
+            by_table = ((l2_summary or {}).get("counts") or {}).get("by_table", {})
+            if math.isnan(metrics["dual_graph_nodes"]) and by_table.get("DualGraphNode") is not None:
+                metrics["dual_graph_nodes"] = float(by_table["DualGraphNode"])
+            if math.isnan(metrics["dual_graph_edges"]) and by_table.get("DualGraphEdge") is not None:
+                metrics["dual_graph_edges"] = float(by_table["DualGraphEdge"])
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _arrow_rows(path):
+        try:
+            import pyarrow as pa
+
+            with open(path, "rb") as arrow_fh:
+                magic = arrow_fh.read(4)
+            with pa.memory_map(path, "r") as arrow_src:
+                if magic == b"ARROW1":
+                    table = pa.ipc.open_file(arrow_src).read_all()
+                else:
+                    table = pa.ipc.open_stream(arrow_src).read_all()
+                return table
+        except Exception:
+            return None
+
+    dual_stream_path = _first_file("dual_graph_projection_stream.arrow")
+    if dual_stream_path is not None:
+        metrics["sources"].append("dual_graph_projection_stream.arrow")
+        dual_table = _arrow_rows(dual_stream_path)
+        if dual_table is not None:
+            metrics["dual_graph_stream_rows"] = float(dual_table.num_rows)
+            try:
+                if "kind" in dual_table.schema.names:
+                    kind_counts = {}
+                    for kind_value in dual_table.column("kind").to_pylist():
+                        kind_counts[kind_value] = kind_counts.get(kind_value, 0) + 1
+                    if math.isnan(metrics["dual_graph_edges"]):
+                        metrics["dual_graph_edges"] = float(kind_counts.get("edge", 0))
+                    if math.isnan(metrics["dual_graph_nodes"]):
+                        metrics["dual_graph_nodes"] = float(kind_counts.get("node", 0))
+            except Exception:
+                pass
+
+    l2_arrow_path = _first_file("lbug_l2_w1_w10.arrow")
+    if l2_arrow_path is not None:
+        metrics["sources"].append("lbug_l2_w1_w10.arrow")
+        l2_table = _arrow_rows(l2_arrow_path)
+        if l2_table is not None:
+            metrics["l2_arrow_rows"] = float(l2_table.num_rows)
+
+    cpg_projection_path = _first_file("lbug_cpg_projection.arrow")
+    if cpg_projection_path is not None:
+        metrics["sources"].append("lbug_cpg_projection.arrow")
+        cpg_table = _arrow_rows(cpg_projection_path)
+        if cpg_table is not None:
+            metrics["cpg_projection_rows"] = float(cpg_table.num_rows)
+            if math.isnan(metrics["cpg_ast_facts"]):
+                metrics["cpg_ast_facts"] = float(cpg_table.num_rows)
+
+    if math.isnan(metrics["stale_count"]):
+        gai_path = _first_file("graphnosis.gai")
+        if gai_path is not None:
+            metrics["sources"].append("graphnosis.gai")
+            try:
+                with open(gai_path, "r", encoding="utf-8") as gai_fh:
+                    gai_data = json.load(gai_fh)
+                assertions = gai_data.get("assertions") if isinstance(gai_data, dict) else None
+                if isinstance(assertions, (dict, list)):
+                    entries = assertions.values() if isinstance(assertions, dict) else assertions
+                    metrics["stale_count"] = float(sum(
+                        1 for entry in entries
+                        if isinstance(entry, dict) and str(entry.get("status", "")).upper() == "STALE"
+                    ))
+            except (OSError, ValueError, TypeError):
+                pass
+
+    return metrics
+
+
+def probe_falkordb_status(expected_version="6.2.1"):
+    """Honest FalkorDB provisioning status (mirror of the sync-side hook; no fake OK).
+
+    NOT_PROVISIONED when neither the server binary nor a reachable endpoint exists.
+    Versions are only reported when actually observed via the optional python client.
+    """
+    raw_uri = str(os.environ.get("SHADOW_FALKORDB_URI", "")).strip()
+    host, port = "127.0.0.1", 6379
+    if raw_uri:
+        cleaned = raw_uri.split("://", 1)[-1].split("/", 1)[0]
+        if ":" in cleaned:
+            host_part, _, port_part = cleaned.partition(":")
+            try:
+                host, port = host_part or host, int(port_part)
+            except ValueError:
+                pass
+        elif cleaned:
+            host = cleaned
+    binary = shutil.which("falkordb-server")
+    endpoint_reachable = check_socket(str(host), int(port)) == 1
+    status = None
+    version = None
+    version_source = None
+    if binary is None and not endpoint_reachable:
+        status = "NOT_PROVISIONED"
+    else:
+        try:
+            from falkordb import FalkorDB  # type: ignore
+            client = FalkorDB(host=host, port=int(port))
+            conn = getattr(client, "connection", None)
+            if conn is None and hasattr(client, "connect"):
+                conn = client.connect()
+            info = conn.info("server") if hasattr(conn, "info") else None
+            if isinstance(info, dict):
+                version = str(info.get("redis_version") or info.get("falkordb_version") or "").strip() or None
+                version_source = "python_client_server_info"
+        except Exception as exc:
+            version_source = f"client_unavailable:{type(exc).__name__}"
+        if version is None:
+            status = "INSTALLED_NOT_RUNNING" if not endpoint_reachable else "REACHABLE_VERSION_UNVERIFIED"
+        elif str(version).strip() != str(expected_version).strip():
+            status = "VERSION_MISMATCH"
+        else:
+            status = "PROVISIONED_VERSION_OK"
+    return {
+        "status": status,
+        "expected_version": str(expected_version),
+        "server_binary": binary,
+        "endpoint": f"{host}:{port}",
+        "endpoint_reachable": endpoint_reachable,
+        "version": version,
+        "version_source": version_source,
+    }
+
+
 def count_movy_oracle_modules():
     if not os.path.isdir(MOVY_ORACLES_SUI_DIR):
         return 0
@@ -409,7 +635,7 @@ def count_sui_prover_verified_specs():
                     if not line:
                         continue
                     try:
-                        ev = json.loads(line)
+                        ev = _json_loads(line)
                     except Exception:
                         continue
                     if ev.get("arm") == "Sui_Move_Prover" and ev.get("formal_verdict") in ("Verified", "CounterexampleFound"):
@@ -584,7 +810,7 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
                     if not line:
                         continue
                     try:
-                        jdata = json.loads(line)
+                        jdata = _json_loads(line)
                     except Exception:
                         continue
                     if not isinstance(jdata, dict):
@@ -673,7 +899,7 @@ def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
                     if not line:
                         continue
                     try:
-                        row = json.loads(line)
+                        row = _json_loads(line)
                     except Exception:
                         continue
                     if not isinstance(row, dict):
@@ -1521,6 +1747,7 @@ def get_metrics_text():
                     pass
 
     contracts_cnt, funcs_cnt, calls_cnt, structs_cnt = 0, 0, 0, 0
+    unified_cfg_source_found = False
     if os.path.exists(SHADOW_UNIFIED_SQLITE):
         conn = None
         try:
@@ -1534,6 +1761,7 @@ def get_metrics_text():
             calls_cnt = int(c.fetchone()[0])
             c.execute("SELECT count(*) FROM move_struct")
             structs_cnt = int(c.fetchone()[0])
+            unified_cfg_source_found = True
         except Exception:
             pass
         finally:
@@ -1567,6 +1795,7 @@ def get_metrics_text():
                     calls_cnt = int(tbls.get("CALLS") or tbls.get("CFG_NEXT") or tbls.get("CALLS_CPG") or 0)
                     if cfg_blocks > 0 or funcs > 0:
                         unified_cfg_nodes = cfg_blocks + funcs + structs
+                        unified_cfg_source_found = True
                         break
                 except Exception:
                     pass
@@ -1589,6 +1818,7 @@ def get_metrics_text():
                         pass
                     if cfg_blocks > 0 or funcs > 0:
                         unified_cfg_nodes = cfg_blocks + funcs
+                        unified_cfg_source_found = True
                         del _kconn
                         del _kdb
                         break
@@ -1599,15 +1829,63 @@ def get_metrics_text():
     neo4j_nodes, neo4j_rels, neo4j_dual_nodes = probe_neo4j_metrics()
     output.append(f"sqlite_graph_nodes {sqlite_graph_nodes}")
     output.append(f"sqlite_graph_edges {sqlite_graph_edges}")
-    output.append(f"sqlite_unified_cfg_nodes {unified_cfg_nodes}")
-    output.append(f"sqlite_unified_cfg_edges {calls_cnt}")
-    output.append(f"shadow_kuzu_cfg_nodes {unified_cfg_nodes}")
-    output.append(f"shadow_kuzu_cfg_edges {calls_cnt}")
+    # PKG-148 Track 05: missing != measured_zero — without any readable source these
+    # mirror metrics stay NaN (missing), never a fabricated 0.
+    unified_cfg_nodes_val = fmt_val(unified_cfg_nodes if unified_cfg_source_found else math.nan)
+    unified_cfg_edges_val = fmt_val(calls_cnt if unified_cfg_source_found else math.nan)
+    output.append(f"sqlite_unified_cfg_nodes {unified_cfg_nodes_val}")
+    output.append(f"sqlite_unified_cfg_edges {unified_cfg_edges_val}")
+    output.append(f"shadow_kuzu_cfg_nodes {unified_cfg_nodes_val}")
+    output.append(f"shadow_kuzu_cfg_edges {unified_cfg_edges_val}")
     output.append(f"neo4j_dual_graph_nodes {0 if neo4j_dual_nodes is None else neo4j_dual_nodes}")
     output.append(f"neo4j_relationships {0 if neo4j_rels is None else neo4j_rels}")
     output.append(f"shadow_neo4j_nodes_total {fmt_val(neo4j_nodes)}")
     output.append(f"shadow_neo4j_dual_graph_nodes {fmt_val(neo4j_dual_nodes)}")
     output.append(f"shadow_neo4j_relationships_total {fmt_val(neo4j_rels)}")
+
+    # 8b. PKG-148 Track 05: LadybugDB primary store lock-free lbug_* metrics
+    # (NaN strictly means missing/unmeasured — missing != measured_zero).
+    lbug = probe_lbug_metrics()
+    output.append("# HELP shadow_lbug_nodes LadybugDB primary store total node count (NaN if unavailable; missing != measured_zero)")
+    output.append("# TYPE shadow_lbug_nodes gauge")
+    output.append("# HELP shadow_lbug_edges LadybugDB primary store total edge count (NaN if unavailable)")
+    output.append("# TYPE shadow_lbug_edges gauge")
+    output.append("# HELP shadow_lbug_cpg_ast_facts LadybugDB CPG AstNode facts from lbug_cpg_projection.arrow/lbug_store_summary.json (NaN if unavailable; supersedes the kuzu-backed cpg_ast_facts=0 path)")
+    output.append("# TYPE shadow_lbug_cpg_ast_facts gauge")
+    output.append("# HELP shadow_lbug_dual_graph_edges LadybugDB/Dual-Graph edge count (live L2 summary or dual_graph_projection_stream.arrow; NaN if unavailable; supersedes kuzu_dg_edges=0)")
+    output.append("# TYPE shadow_lbug_dual_graph_edges gauge")
+    output.append("# HELP shadow_lbug_dual_graph_nodes LadybugDB/Dual-Graph node count (NaN if unavailable)")
+    output.append("# TYPE shadow_lbug_dual_graph_nodes gauge")
+    output.append("# HELP shadow_lbug_stale_count STALE assertion count from the LadybugDB primary summary/graphnosis (NaN if unavailable; STALE is expected on UPGRADED_FROM)")
+    output.append("# TYPE shadow_lbug_stale_count gauge")
+    output.append("# HELP shadow_lbug_l2_arrow_rows Row count of lbug_l2_w1_w10.arrow (NaN if unavailable)")
+    output.append("# TYPE shadow_lbug_l2_arrow_rows gauge")
+    output.append("# HELP shadow_lbug_cpg_projection_rows Row count of lbug_cpg_projection.arrow (NaN if unavailable)")
+    output.append("# TYPE shadow_lbug_cpg_projection_rows gauge")
+    output.append("# HELP shadow_lbug_dual_graph_stream_rows Row count of dual_graph_projection_stream.arrow (NaN if unavailable)")
+    output.append("# TYPE shadow_lbug_dual_graph_stream_rows gauge")
+    output.append(f"shadow_lbug_nodes {fmt_val(lbug['nodes'])}")
+    output.append(f"shadow_lbug_edges {fmt_val(lbug['edges'])}")
+    output.append(f"shadow_lbug_cpg_ast_facts {fmt_val(lbug['cpg_ast_facts'])}")
+    output.append(f"shadow_lbug_dual_graph_edges {fmt_val(lbug['dual_graph_edges'])}")
+    output.append(f"shadow_lbug_dual_graph_nodes {fmt_val(lbug['dual_graph_nodes'])}")
+    output.append(f"shadow_lbug_stale_count {fmt_val(lbug['stale_count'])}")
+    output.append(f"shadow_lbug_l2_arrow_rows {fmt_val(lbug['l2_arrow_rows'])}")
+    output.append(f"shadow_lbug_cpg_projection_rows {fmt_val(lbug['cpg_projection_rows'])}")
+    output.append(f"shadow_lbug_dual_graph_stream_rows {fmt_val(lbug['dual_graph_stream_rows'])}")
+
+    # 8c. PKG-148 Track 05: FalkorDB honest provisioning status hook (expected 6.2.1).
+    falkor = probe_falkordb_status()
+    _falkor_status_code = {
+        "NOT_PROVISIONED": 0,
+        "INSTALLED_NOT_RUNNING": 1,
+        "REACHABLE_VERSION_UNVERIFIED": 2,
+        "VERSION_MISMATCH": 3,
+        "PROVISIONED_VERSION_OK": 4,
+    }
+    output.append("# HELP shadow_falkordb_status FalkorDB honest status: 0=NOT_PROVISIONED, 1=INSTALLED_NOT_RUNNING, 2=REACHABLE_VERSION_UNVERIFIED, 3=VERSION_MISMATCH, 4=PROVISIONED_VERSION_OK (expected 6.2.1; NOT_PROVISIONED is honest, not an error)")
+    output.append("# TYPE shadow_falkordb_status gauge")
+    output.append(f"shadow_falkordb_status {_falkor_status_code.get(falkor['status'], 2)}")
 
     # 9. FRAMEWORK 9: Graphnosis (.gai Engrams parsed dynamically)
     output.append("# HELP shadow_graphnosis_engrams_total Total Graphnosis nodes, edges, and assertions parsed from graphnosis.gai")
@@ -1913,7 +2191,7 @@ def get_metrics_text():
                     if not raw_line.strip():
                         continue
                     try:
-                        rec = json.loads(raw_line)
+                        rec = _json_loads(raw_line)
                     except json.JSONDecodeError:
                         continue
                     if not isinstance(rec, dict):
@@ -2050,13 +2328,12 @@ class MetricsHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif route in ("/dataflow", "/dataflow/"):
             payload = get_dataflow_snapshot()
-            raw_json = (
-                json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-                .replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-                .replace("&", "\\u0026")
+            body = (
+                _json_dumps_bytes(payload)
+                .replace(b"<", b"\\u003c")
+                .replace(b">", b"\\u003e")
+                .replace(b"&", b"\\u0026")
             )
-            body = raw_json.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("X-Content-Type-Options", "nosniff")

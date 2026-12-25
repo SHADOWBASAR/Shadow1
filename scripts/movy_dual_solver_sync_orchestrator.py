@@ -48,6 +48,7 @@ from sui_audit_workflow.azure_paths import (  # noqa: E402
     resolve_move_targets_dir as _resolve_shared_move_targets_dir,
     resolve_repo_root,
 )
+from sui_audit_workflow.neo4j_auth import neo4j_driver_auth  # noqa: E402
 
 WORKSPACE_DIR = resolve_repo_root(_CANDIDATE_WORKSPACE, marker_rel="edge_memory")
 if str(WORKSPACE_DIR) not in sys.path:
@@ -555,7 +556,24 @@ DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR = os.environ.get(
 DEFAULT_SHM_SNAPSHOT_DIR = os.environ.get(
     "SHADOW_SHM_SNAPSHOT_DIR", "/dev/shm/shadow/hydrated_master_snapshot"
 )
-MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
+def _resolve_movy_build_root() -> str:
+    """Use a private build root; never fall back to a shared world-writable /tmp directory."""
+    if os.path.exists("/dev/shm"):
+        root = Path("/dev/shm/movy_builds")
+    else:
+        ipc_root = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
+        root = (
+            Path(ipc_root) / "movy_builds"
+            if ipc_root
+            else Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
+        )
+    root.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(root, 0o700)
+    return str(root)
+
+
+MOVY_BUILD_ROOT = _resolve_movy_build_root()
 MAX_RAM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 75.0
 MAX_SHM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 70.0
 DEFAULT_SAFE_MOVY_WORKERS = 12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 6
@@ -3325,20 +3343,31 @@ def build_extended_movy_role_commands(
       package) and --objects (verified Pyth PriceInfoObject + Clock), a deterministic u64
       --seed (RngSeed is an integer, NOT a seed-file path) and --trace;
     - test: -r/--checkpoint/-l/--install-dir/--machine-output (exits 0 with structured JSON)
-      and --lcov;
+      and --lcov; --unpublished-dependencies preserves real local dev dependencies;
     - build-deploy: NO -r (SuiBuildDeployArgs has no rpc flag; it uses the public Sui GraphQL
-      internally), --checkpoint/--epoch/--epoch-ms/-l/--lcov;
+      internally), --checkpoint/--epoch/--epoch-ms/-l/--lcov and the same official
+      --unpublished-dependencies flag for local dev dependencies;
     - analysis call-graph/type-graph: --modules pattern matching real .mv bytecode (movy
       expands the globs itself) and --output with an ensured parent dir;
     - analysis export-repo-info: --package/--database-url writing a fresh timestamped
       per-package DB into the PKG-145 discovery dir (the dumper rejects existing files).
     Commands whose real prerequisites are unresolved are omitted honestly — a missing
     prerequisite must never be scheduled into a crash-loop."""
+    requested_local_target = os.environ.get("SHADOW_MOVY_LOCAL_TARGET", "").strip()
+    if requested_local_target:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", requested_local_target) or requested_local_target.startswith("."):
+            raise ValueError("SHADOW_MOVY_LOCAL_TARGET must be a simple package directory name")
+        local_target = requested_local_target
     eff_rpc = rpc_url or PARALLAX_RPC
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_targets = move_targets_dir or resolve_move_targets_dir()
     eff_ipc = ipc_dir or SHM_IPC
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    eff_inc_fns = os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
+    inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
+    fuzz_one_onchains = eff_inc_fns.split("::", 1)[0] if eff_inc_fns else f"{base_onchains},{PYTH_PRICE_PACKAGE_ID}"
+    fuzz_one_objects = "" if eff_inc_fns else f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
+    fuzz_one_seed = "1" if eff_inc_fns else str(MAINNET_LATEST_CHECKPOINT)
 
     commands: dict[str, str] = {}
 
@@ -3369,9 +3398,8 @@ def build_extended_movy_role_commands(
     commands["sui_fuzz_one"] = (
         f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
         f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
-        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --onchains {base_onchains},{PYTH_PRICE_PACKAGE_ID} "
-        f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
-        f"--seed {MAINNET_LATEST_CHECKPOINT} --trace"
+        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --onchains {fuzz_one_onchains} "
+        f"{fuzz_one_objects}{inc_fn_arg}--seed {fuzz_one_seed} --trace"
     )
 
     # 5. sui test + build-deploy + analysis exports need a REAL local Move package.
@@ -3389,6 +3417,7 @@ def build_extended_movy_role_commands(
             f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
             f"--install-dir {shlex.quote(os.path.join(MOVY_BUILD_ROOT, 'movy_sui_test'))} "
             f"{st_extra}"
+            f"--unpublished-dependencies "
             f"--machine-output {shlex.quote(os.path.join(st_out, 'test_report.json'))} "
             f"--lcov {shlex.quote(os.path.join(st_out, 'test.info'))}"
         )
@@ -3397,6 +3426,7 @@ def build_extended_movy_role_commands(
             f"/usr/local/bin/movy sui build-deploy "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
             f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
+            f"--unpublished-dependencies "
             f"--lcov {shlex.quote(os.path.join(eff_runs, 'movy_build_deploy', 'output_latest', 'build_deploy.info'))}"
         )
 
@@ -5827,19 +5857,32 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
     neo4j_synced = False
     neo4j_nodes = 0
     neo4j_rels = 0
+    neo4j_status = "SKIPPED_OR_UNREACHABLE"
+    neo4j_error: str | None = None
+    neo4j_auth_error: ValueError | None = None
+    neo4j_auth: tuple[str, str] | None = None
     bolt_route: dict[str, Any] = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
     try:
-        from edge_memory.sync_unified_multi_graph import resolve_standalone_bolt_endpoint
+        neo4j_auth = neo4j_driver_auth(NEO4J_URI, NEO4J_AUTH)
+    except ValueError as exc:
+        neo4j_auth_error = exc
+        neo4j_status = "SKIPPED_AUTH_NONE_NON_LOOPBACK"
+        neo4j_error = str(exc)
+        log(f"Neo4j/Bolt sync skipped: {exc}")
+    else:
+        try:
+            from edge_memory.sync_unified_multi_graph import resolve_standalone_bolt_endpoint
 
-        bolt_route = resolve_standalone_bolt_endpoint(NEO4J_URI, timeout_s=0.15)
-    except Exception:
-        bolt_route = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
+            bolt_route = resolve_standalone_bolt_endpoint(NEO4J_URI, timeout_s=0.15)
+        except Exception:
+            bolt_route = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
 
-    if bolt_route.get("reachable"):
+    if neo4j_auth_error is None and bolt_route.get("reachable"):
         try:
             from neo4j import GraphDatabase
 
-            driver = GraphDatabase.driver(str(bolt_route["uri"]), auth=NEO4J_AUTH, connection_timeout=0.5)
+            route_auth = neo4j_driver_auth(str(bolt_route["uri"]), NEO4J_AUTH)
+            driver = GraphDatabase.driver(str(bolt_route["uri"]), auth=route_auth, connection_timeout=0.5)
             with driver.session() as session:
                 try:
                     session.run("DROP CONSTRAINT contract_module_id IF EXISTS")
@@ -5939,11 +5982,15 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
                 neo4j_rels = session.run("MATCH ()-[r]->() RETURN count(r) as total").single()["total"]
                 log(f"Neo4j/Bolt L3 graph sync complete ({bolt_route['backend']})! Total nodes: {neo4j_nodes}, Total relationships: {neo4j_rels}")
                 neo4j_synced = True
+                neo4j_status = "ONLINE_SYNCED"
             driver.close()
         except Exception as e:
+            neo4j_status = f"OFFLINE_OR_UNAVAILABLE: {e.__class__.__name__}"
             log(f"Neo4j/Bolt sync status: offline or withheld ({e.__class__.__name__})")
     else:
-        log(f"Neo4j/Bolt fast-fail (<200ms circuit breaker): routed to {bolt_route.get('backend')}")
+        if neo4j_auth_error is None:
+            neo4j_status = f"FAST_FAIL_STANDALONE_ROUTED: {bolt_route.get('backend')}"
+            log(f"Neo4j/Bolt fast-fail (<200ms circuit breaker): routed to {bolt_route.get('backend')}")
 
     # 2. Sync to Kùzu (F-38 lock-free kuzu_l2_summary.json + dual_graph_state.json fastpath first,
     #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
@@ -6153,6 +6200,8 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
         "calls": len(calls),
         "structs": len(structs),
         "neo4j_synced": neo4j_synced,
+        "neo4j_status": neo4j_status,
+        "neo4j_error": neo4j_error,
         "neo4j_nodes": neo4j_nodes,
         "neo4j_rels": neo4j_rels,
         "kuzu_synced": kuzu_synced,

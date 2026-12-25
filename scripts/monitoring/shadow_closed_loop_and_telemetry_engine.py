@@ -28,10 +28,21 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
+
 SHM_DIR = "/dev/shm/shadow_ipc"
 METRICS_FILE = os.path.join(SHM_DIR, "metrics.prom")
 LIVE_STATE_FILE = os.path.join(SHM_DIR, "live_state.json")
 KUZU_L2_SUMMARY_FILE = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+# PKG-148 Track 05: LadybugDB primary store summary. Honors the deployed IPC dir
+# (the Primary uses /srv/shadow/prod/ipc via SHADOW_IPC_DIR/SHADOW_IPC_ROOT) without
+# changing the legacy SHM_DIR constants.
+LBUG_IPC_DIR = (
+    os.environ.get("SHADOW_IPC_DIR")
+    or os.environ.get("SHADOW_IPC_ROOT")
+    or SHM_DIR
+)
+LBUG_STORE_SUMMARY_FILE = os.path.join(LBUG_IPC_DIR, "lbug_store_summary.json")
 KUZU_CPG_LIVE_SNAPSHOT_FILE = os.environ.get(
     "SHADOW_KUZU_CPG_SNAPSHOT", os.path.join(SHM_DIR, "kuzu_cpg_live_snapshot.json")
 )
@@ -535,6 +546,25 @@ def probe_kuzu_l2_summary(summary_path=None):
         return math.nan, math.nan, math.nan, f"kuzu_l2_summary_error:{exc}"
 
 
+def probe_lbug_store_summary(summary_path=None):
+    """Lock-free read of the LadybugDB primary store summary (``lbug_store_summary.json``).
+
+    Missing or unreadable sources return ``(None, reason)``; counts are never
+    fabricated (missing != measured_zero).
+    """
+    path = LBUG_STORE_SUMMARY_FILE if summary_path is None else summary_path
+    if not path or not os.path.exists(path):
+        return None, f"lbug_store_summary_missing:{path}"
+    try:
+        with open(path, "r", encoding="utf-8") as stream:
+            data = json.load(stream)
+        if not isinstance(data, dict):
+            return None, "lbug_store_summary_not_object"
+        return data, None
+    except Exception as exc:
+        return None, f"lbug_store_summary_error:{exc}"
+
+
 def probe_live_findings_summary(summary_path=None):
     """Read-only probe of controller's atomic `live_findings_summary.json`.
 
@@ -1006,9 +1036,13 @@ def collect_telemetry():
     if neo4j_listening is True and GraphDatabase is not None:
         driver = None
         try:
-            pw = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+            # F-28 / Track 05: credentials only from environment (systemd EnvironmentFile); no hardcoded fallback.
+            pw = os.environ.get("NEO4J_PASSWORD", "")
             user = os.environ.get("NEO4J_USER", "neo4j")
-            driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=(user, pw))
+            neo4j_uri = "bolt://127.0.0.1:7687"
+            driver = GraphDatabase.driver(
+                neo4j_uri, auth=neo4j_driver_auth(neo4j_uri, (user, pw))
+            )
             with driver.session() as session:
                 rec1 = session.run("MATCH (n:DualGraphNode) RETURN count(n) as cnt").single()
                 if rec1 is None:
@@ -1188,6 +1222,33 @@ def write_prometheus_metrics():
     lines.append("# HELP kuzu_l2_schema_valid Lock-free Kuzu L2 schema validity flag (1=valid, 0=invalid, NaN if unavailable)")
     lines.append("# TYPE kuzu_l2_schema_valid gauge")
     lines.append(f'kuzu_l2_schema_valid {fv(st.get("kuzu_l2_schema_valid", math.nan))}')
+
+    # PKG-148 Track 05: LadybugDB primary store lbug_* metrics (lock-free summary read;
+    # NaN strictly means missing/unmeasured, never measured_zero).
+    lbug_summary, _lbug_probe_err = probe_lbug_store_summary(LBUG_STORE_SUMMARY_FILE)
+    lbug_counts = {}
+    if isinstance(lbug_summary, dict) and isinstance(lbug_summary.get("counts"), dict):
+        lbug_counts = lbug_summary["counts"]
+
+    def _lbug_val(key):
+        raw = lbug_counts.get(key)
+        return fv(raw if raw is not None else math.nan)
+
+    lines.append("# HELP shadow_lbug_nodes LadybugDB primary store total nodes from lbug_store_summary.json (NaN if unavailable; missing != measured_zero)")
+    lines.append("# TYPE shadow_lbug_nodes gauge")
+    lines.append(f"shadow_lbug_nodes {_lbug_val('ladybug_nodes_total')}")
+    lines.append("# HELP shadow_lbug_edges LadybugDB primary store total edges from lbug_store_summary.json (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_edges gauge")
+    lines.append(f"shadow_lbug_edges {_lbug_val('ladybug_edges_total')}")
+    lines.append("# HELP shadow_lbug_cpg_ast_facts LadybugDB CPG AstNode facts from lbug_cpg_projection.arrow/summary (NaN if unavailable; supersedes kuzu-backed cpg_ast_facts=0)")
+    lines.append("# TYPE shadow_lbug_cpg_ast_facts gauge")
+    lines.append(f"shadow_lbug_cpg_ast_facts {_lbug_val('ladybug_cpg_ast_facts')}")
+    lines.append("# HELP shadow_lbug_dual_graph_edges LadybugDB Dual-Graph edges (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_dual_graph_edges gauge")
+    lines.append(f"shadow_lbug_dual_graph_edges {_lbug_val('ladybug_dual_graph_edges')}")
+    lines.append("# HELP shadow_lbug_stale_count STALE assertion count from the LadybugDB primary summary (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_stale_count gauge")
+    lines.append(f"shadow_lbug_stale_count {_lbug_val('stale_count')}")
 
     lines.append("# HELP unified_graph_verified_findings Rows in shadow_unified_graph.sqlite3::unified_verified_findings (distinct from Sophia; NaN on error)")
     lines.append("# TYPE unified_graph_verified_findings gauge")

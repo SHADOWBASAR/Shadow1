@@ -23,7 +23,8 @@
   that merges `static_kuzu_facts.jsonl` into `kuzu_l2_w1_w10.arrow`), and enqueues
   HIGH/CRITICAL findings idempotently into `shadow_ipc_bus.sqlite3` (`ipc_validation_queue`)
   with strict SQLite CHECK-constraint compliance.
-- Invokes knowdit (`import_to_neo4j.py`) when 127.0.0.1:7687 and NEO4J_PASSWORD are available.
+- Invokes knowdit (`import_to_neo4j.py`) when 127.0.0.1:7687 and either NEO4J_PASSWORD
+  or explicit loopback-only NEO4J_AUTH_NONE=1 are available.
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 STATUS_PATH = Path("/srv/shadow/prod/ipc/static_decompile_status.json")
 GATE_STATUS_PATH = Path("/srv/shadow/prod/ipc/skry_movescanner_gate_status.json")
@@ -798,13 +800,32 @@ def count_skry_edges(static_records: list[dict[str, Any]]) -> int:
     return sum(1 for rec in static_records if rec.get("source_tool") == "Skry")
 
 
+def _is_loopback_bolt_uri(uri: str) -> bool:
+    """Allow auth-less Neo4j only on an exact local bolt endpoint."""
+    try:
+        parsed = urlsplit(uri)
+        # Accessing port also rejects malformed endpoint ports.
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "bolt"
+        and (parsed.hostname or "").lower() in {"127.0.0.1", "localhost"}
+        and parsed.username is None
+        and parsed.password is None
+    )
+
+
 def maybe_run_knowdit_neo4j(tdir: Path) -> str:
+    neo_uri = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
+    auth_none = os.environ.get("NEO4J_AUTH_NONE") == "1"
+    if auth_none and not _is_loopback_bolt_uri(neo_uri):
+        return "REJECTED_NEO4J_AUTH_NONE_NON_LOOPBACK"
     if not KNOWDIT_SCRIPT.exists():
         return "MISSING_SCRIPT"
-    neo_uri = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
     neo_user = os.environ.get("NEO4J_USER", "neo4j")
     neo_pass = os.environ.get("NEO4J_PASSWORD", "")
-    if not neo_pass:
+    if not auth_none and not neo_pass:
         return "SKIPPED_NO_NEO4J_PASSWORD"
     try:
         with socket.create_connection(("127.0.0.1", 7687), timeout=2.0):
@@ -814,23 +835,30 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
     env = dict(os.environ)
     env["NEO4J_URI"] = neo_uri
     env["NEO4J_USER"] = neo_user
-    env["NEO4J_PASSWORD"] = neo_pass
+    cmd = [
+        sys.executable,
+        str(KNOWDIT_SCRIPT),
+        "--project-name",
+        tdir.name,
+        "--neo4j-uri",
+        neo_uri,
+        "--neo4j-user",
+        neo_user,
+    ]
+    if auth_none:
+        env["NEO4J_AUTH_NONE"] = "1"
+        for key in ("NEO4J_PASSWORD", "NEO4J_PASS", "SHADOW_NEO4J_PASSWORD", "SHADOW_NEO4J_PASS"):
+            env.pop(key, None)
+    else:
+        env["NEO4J_PASSWORD"] = neo_pass
+        cmd.extend(["--neo4j-pass", neo_pass])
+    cmd.extend([
+        "--output-dir",
+        str(IR_WORK_DIR / tdir.name),
+        str(tdir),
+    ])
     r = run_safe(
-        [
-            sys.executable,
-            str(KNOWDIT_SCRIPT),
-            "--project-name",
-            tdir.name,
-            "--neo4j-uri",
-            neo_uri,
-            "--neo4j-user",
-            neo_user,
-            "--neo4j-pass",
-            neo_pass,
-            "--output-dir",
-            str(IR_WORK_DIR / tdir.name),
-            str(tdir),
-        ],
+        cmd,
         timeout=45,
         env=env,
         cwd=str(KNOWDIT_SCRIPT.parent),

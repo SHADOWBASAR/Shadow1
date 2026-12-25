@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,9 +43,17 @@ from sui_audit_workflow.azure_paths import resolve_bin_dir, resolve_data_root, r
 
 DATA_ROOT = resolve_data_root(ROOT_DIR)
 
-NEO4J_URI = os.getenv("SHADOW_NEO4J_URI", "bolt://127.0.0.1:7687")
-NEO4J_USER = os.getenv("SHADOW_NEO4J_USER", "neo4j")
-NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", os.getenv("NEO4J_PASSWORD", ""))
+# Neo4j auth comes strictly from environment variables (systemd injects them via
+# EnvironmentFile, e.g. /srv/shadow/prod/shadow-env). No hardcoded credentials and no
+# bypass: without NEO4J_PASSWORD/SHADOW_NEO4J_PASS the Neo4j step fails honestly.
+NEO4J_URI = (
+    os.getenv("SHADOW_NEO4J_URI")
+    or os.getenv("NEO4J_URI")
+    or os.getenv("SHADOW_NEO4J_BOLT_URL")
+    or "bolt://127.0.0.1:7687"
+)
+NEO4J_USER = os.getenv("SHADOW_NEO4J_USER") or os.getenv("NEO4J_USER") or "neo4j"
+NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS") or os.getenv("NEO4J_PASSWORD") or ""
 SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB") or str(resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR))
 _SHM_BASE = "/" + "/".join(("dev", "shm"))
 _SSD_IPC_DEFAULT = "/srv/shadow/prod/ipc"
@@ -505,12 +514,32 @@ def analyze_package(package_dir: Path, explicit_protocol: str | None = None) -> 
     }
 
 
+def _is_loopback_bolt_uri(uri: str) -> bool:
+    """Allow auth-less Neo4j only on an exact local bolt endpoint."""
+    try:
+        parsed = urlsplit(uri)
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "bolt"
+        and (parsed.hostname or "").lower() in {"127.0.0.1", "localhost"}
+        and parsed.username is None
+        and parsed.password is None
+    )
+
+
 def step_neo4j_sync(analysis: dict[str, Any]) -> bool:
     """Sync extracted package protocol, shared objects, and call edges to Neo4j."""
+    auth_none = os.environ.get("NEO4J_AUTH_NONE") == "1"
+    if auth_none and not _is_loopback_bolt_uri(NEO4J_URI):
+        logger.warning("Refusing NEO4J_AUTH_NONE for a non-loopback or non-bolt Neo4j URI.")
+        return False
     try:
         from neo4j import GraphDatabase
 
-        driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASS))
+        auth = None if auth_none else (NEO4J_USER, NEO4J_PASS)
+        driver = GraphDatabase.driver(NEO4J_URI, auth=auth)
         with driver.session() as session:
             protocol = analysis["protocol"]
             for obj in analysis["defi_shared_objects"]:
