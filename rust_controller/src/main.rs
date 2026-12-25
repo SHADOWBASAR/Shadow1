@@ -2330,9 +2330,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
                     );
                 // PKG-148 CR3: generation binding of the ACTUALLY loaded
-                // Leontief priors (SBF/Arrow). Every contributing source
-                // registers its generation below; a mixed-generation merge
-                // then fails closed before the live reader is consulted.
+                // Leontief priors (SBF/Arrow). Every source that contributes
+                // to the merge registers its generation below. An auxiliary
+                // Jetson export with a different content generation is
+                // rejected BEFORE it can contribute; any actual mixed merge
+                // still fails closed before the live reader is consulted.
                 let mut loaded_leontief_generations: Vec<
                     shadow_rust_controller::scheduler_mmode::QueueGeneration,
                 > = Vec::new();
@@ -2346,8 +2348,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     && local_priors_generation
                         .as_ref()
                         .map_or(true, |generation| !generation.is_complete());
-                if let Some(local_generation) = local_priors_generation {
-                    loaded_leontief_generations.push(local_generation);
+                if let Some(local_generation) = &local_priors_generation {
+                    loaded_leontief_generations.push(local_generation.clone());
                 }
                 if let Some((j_summary, mut j_priors)) =
                     shadow_rust_controller::mission_filter::load_verified_jetson_leontief_priors(
@@ -2380,16 +2382,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             missions_rescored
                         );
                     }
-                    // PKG-148 CR3: the Jetson export contributes its own
-                    // verified snapshot generation to the binding set.
-                    loaded_leontief_generations.push(
+                    let jetson_generation =
                         shadow_rust_controller::scheduler_mmode::QueueGeneration {
                             snapshot_sha256: j_summary.snapshot_sha256.clone(),
                             checkpoint_seq: j_summary.checkpoint,
-                        },
-                    );
-                    j_priors.extend(leontief_priors);
-                    leontief_priors = j_priors;
+                        };
+                    if shadow_rust_controller::mission_filter::jetson_generation_can_merge(
+                        local_priors_generation.as_ref(),
+                        &jetson_generation,
+                    ) {
+                        // Only a generation-compatible Jetson export may
+                        // contribute to the actual prior merge and binding.
+                        loaded_leontief_generations.push(jetson_generation);
+                        j_priors.extend(leontief_priors);
+                        leontief_priors = j_priors;
+                    } else {
+                        println!(
+                            "[JetsonLeontiefReceipt] generation_mismatch local_snapshot={} jetson_snapshot={} cp={} - auxiliary Jetson priors excluded before merge (fail-closed source selection)",
+                            local_priors_generation
+                                .as_ref()
+                                .map(|g| g.snapshot_sha256.as_str())
+                                .unwrap_or("<none>"),
+                            jetson_generation.snapshot_sha256,
+                            jetson_generation.checkpoint_seq,
+                        );
+                    }
                 }
                 // PKG-148 CR3: fail-closed live Leontief-UCB1 next-assignment
                 // reader on the shared STRICT SQLite WAL bus

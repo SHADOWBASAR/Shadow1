@@ -2778,6 +2778,24 @@ pub fn load_leontief_atlas_priors_and_generation(
     (Vec::new(), None)
 }
 
+/// Returns whether an auxiliary Jetson export may contribute to the local
+/// Leontief prior merge. A different content generation is rejected BEFORE
+/// the merge: the local, independently verified generation remains the only
+/// steering source instead of ever being relabelled as a mixed generation.
+/// With no local generation, the verified Jetson generation is the sole
+/// candidate and may be used on its own.
+pub fn jetson_generation_can_merge(
+    local_generation: Option<&crate::scheduler_mmode::QueueGeneration>,
+    jetson_generation: &crate::scheduler_mmode::QueueGeneration,
+) -> bool {
+    local_generation.map_or(true, |local| {
+        local.checkpoint_seq == jetson_generation.checkpoint_seq
+            && local
+                .snapshot_sha256
+                .eq_ignore_ascii_case(&jetson_generation.snapshot_sha256)
+    })
+}
+
 /// Resolves the unique generation identity across all Leontief/Atlas prior
 /// sources that actually contributed loaded entries (`PKG-148` CR3).
 ///
@@ -2794,11 +2812,7 @@ pub fn resolve_unique_leontief_priors_generation(
     for binding in bindings {
         match unique {
             Some(first) => {
-                if first.checkpoint_seq != binding.checkpoint_seq
-                    || !first
-                        .snapshot_sha256
-                        .eq_ignore_ascii_case(&binding.snapshot_sha256)
-                {
+                if !jetson_generation_can_merge(Some(first), binding) {
                     return None;
                 }
             }

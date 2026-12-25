@@ -52,7 +52,8 @@ use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
 use shadow_rust_controller::mission_filter::{
     encode_leontief_atlas_priors_sbf, leontief_ucb1_live_ranked_bonus,
     load_leontief_atlas_priors_and_generation, load_verified_leontief_ucb1_next_assignments,
-    prepend_leontief_ucb1_live_candidates, resolve_unique_leontief_priors_generation,
+    jetson_generation_can_merge, prepend_leontief_ucb1_live_candidates,
+    resolve_unique_leontief_priors_generation,
     select_next_adaptive_mission_idx_with_grounding_and_live_ranks,
     LeontiefUcb1LiveAssignments, LeontiefUcb1LiveRankedCandidate, SHADOW_IPC_BUS_DB_FILE,
     LEONTIEF_UCB1_BUS_SCHEMA_VERSION, LEONTIEF_UCB1_GENERATION_TTL_SECS,
@@ -1076,6 +1077,27 @@ fn generation_binding_resolution_is_unique_or_fails_closed() {
         generation_binding(OTHER_SNAPSHOT, CHECKPOINT - 1),
     ])
     .is_none());
+}
+
+#[test]
+fn mismatched_jetson_generation_is_excluded_before_prior_merge() {
+    let local = generation_binding(SNAPSHOT, CHECKPOINT);
+    let same = generation_binding(&SNAPSHOT.to_ascii_uppercase(), CHECKPOINT);
+    let other = generation_binding(OTHER_SNAPSHOT, CHECKPOINT);
+    assert!(jetson_generation_can_merge(Some(&local), &same));
+    assert!(jetson_generation_can_merge(None, &other));
+    assert!(!jetson_generation_can_merge(Some(&local), &other));
+    assert!(!jetson_generation_can_merge(
+        Some(&local),
+        &generation_binding(SNAPSHOT, CHECKPOINT + 1)
+    ));
+    // Excluding the mismatched auxiliary source leaves the local generation
+    // uniquely bound; an actually mixed contributing set still fails closed.
+    assert_eq!(
+        resolve_unique_leontief_priors_generation(&[local.clone()]),
+        Some(local.clone())
+    );
+    assert!(resolve_unique_leontief_priors_generation(&[local, other]).is_none());
 }
 
 #[test]
