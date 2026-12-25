@@ -10,12 +10,17 @@ Tree-Sitter tree or the structural fallback.
 from __future__ import annotations
 
 import argparse
+import contextvars
+import ctypes
 import hashlib
 import json
 import os
 import platform
 import re
 import sys
+import threading
+import warnings
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -23,7 +28,7 @@ from typing import Any, Optional, Sequence
 from edge_memory.ladybug_graph_engine import LadybugGraphEngine
 from scripts.indexing.move_tree_sitter_probe import (
     MoveTreeSitterUnavailable,
-    build_language,
+    build_language as _probe_build_language,
     build_parser,
     load_grammar_library,
     tree_sitter_runtime_version,
@@ -53,6 +58,30 @@ RESOLVED_CALL_STATUSES = {
     "ir_resolved",
     "bytecode_resolved",
 }
+
+# Ladybug permits one writer.  The thread lock also covers Windows (where
+# private_flock is intentionally a no-op), while the context variable makes
+# the outer loop lock and ingest's inner lock re-entrant instead of
+# self-deadlocking on a second flock descriptor.
+_LADYBUG_THREAD_LOCK = threading.RLock()
+_LADYBUG_LOCK_DEPTH: contextvars.ContextVar[int] = contextvars.ContextVar(
+    "shadow_ladybug_lock_depth", default=0
+)
+
+
+@contextmanager
+def ladybug_writer_lock(lock_root: Path | str):
+    """Serialize Ladybug writers across threads/processes, safely when nested."""
+    with _LADYBUG_THREAD_LOCK:
+        if _LADYBUG_LOCK_DEPTH.get() > 0:
+            yield True
+            return
+        with private_flock(Path(lock_root), "ladybug_writer.lock", blocking=True) as acquired:
+            token = _LADYBUG_LOCK_DEPTH.set(1)
+            try:
+                yield acquired
+            finally:
+                _LADYBUG_LOCK_DEPTH.reset(token)
 
 
 @dataclass(frozen=True)
@@ -154,6 +183,36 @@ def _semantic_version(value: Any) -> tuple[int, int, int]:
     return version  # type: ignore[return-value]
 
 
+def build_language(tree_sitter_module: Any, pointer: int) -> tuple[Any, str, list[str]]:
+    """Construct Language from the native ``TSLanguage*`` without a capsule detour.
+
+    The VM grammars export ``tree_sitter_move`` as a C function returning a
+    raw pointer.  Current py-tree-sitter accepts a ``ctypes.c_void_p``
+    directly; older runtimes retain the probe's capsule/int fallbacks.
+    """
+    notes: list[str] = []
+    raw_pointer = pointer if isinstance(pointer, ctypes.c_void_p) else ctypes.c_void_p(pointer)
+    try:
+        return tree_sitter_module.Language(raw_pointer), "ctypes-c_void_p", notes
+    except Exception as exc:
+        notes.append("c_void_p construction failed: " + type(exc).__name__ + ": " + str(exc))
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return tree_sitter_module.Language(pointer), "int-pointer-deprecated", notes
+    except Exception as exc:
+        notes.append("int-pointer construction failed: " + type(exc).__name__ + ": " + str(exc))
+    try:
+        language, construction, fallback_notes = _probe_build_language(tree_sitter_module, pointer)
+        notes.extend(fallback_notes)
+        return language, construction, notes
+    except Exception as exc:
+        notes.append("probe fallback construction failed: " + type(exc).__name__ + ": " + str(exc))
+    raise MoveTreeSitterUnavailable(
+        "tree_sitter.Language rejected the raw grammar pointer: " + "; ".join(notes)
+    )
+
+
 def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[str, Any]]:
     """Load move.so only after arch validation, then validate ABI/version before parsing."""
     selected = Path(
@@ -168,16 +227,24 @@ def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[
         raise MoveTreeSitterUnavailable("tree_sitter Python module is unavailable") from exc
     pointer, load_info = load_grammar_library(selected)
     language, construction, notes = build_language(tree_sitter, pointer)
-    abi = int(getattr(language, "abi_version", getattr(language, "version", 0)) or 0)
+    abi_value = getattr(language, "abi_version", None)
+    if abi_value is None:
+        abi_value = getattr(language, "version", None)
+    try:
+        abi = int(abi_value)
+    except (TypeError, ValueError) as exc:
+        raise MoveTreeSitterUnavailable("Move grammar exposes no valid Tree-Sitter ABI") from exc
     minimum = int(getattr(tree_sitter, "MIN_COMPATIBLE_LANGUAGE_VERSION", 13))
     current = int(getattr(tree_sitter, "LANGUAGE_VERSION", 15))
     if not minimum <= abi <= current:
         raise MoveTreeSitterUnavailable(
             f"Move grammar Tree-Sitter ABI {abi} is outside runtime range {minimum}..{current}"
         )
-    semantic = _semantic_version(getattr(language, "semantic_version", None))
-    grammar_name = str(getattr(language, "name", "") or "")
-    if grammar_name and grammar_name.lower() != "move":
+    semantic_value = getattr(language, "semantic_version", None)
+    semantic = _semantic_version(semantic_value) if semantic_value is not None else None
+    raw_name = getattr(language, "name", None)
+    grammar_name = str(raw_name) if raw_name is not None else ""
+    if raw_name is not None and grammar_name.lower() != "move":
         raise MoveTreeSitterUnavailable(f"unexpected grammar name: {grammar_name}")
     parser = build_parser(tree_sitter, language)
     snapshot = load_info.get("snapshot") or {}
@@ -190,7 +257,11 @@ def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[
         "tree_sitter_runtime": tree_sitter_runtime_version(tree_sitter),
         "tree_sitter_abi": abi,
         "tree_sitter_abi_supported": [minimum, current],
-        "grammar_semantic_version": ".".join(str(v) for v in semantic),
+        "grammar_semantic_version": (
+            ".".join(str(v) for v in semantic)
+            if semantic is not None
+            else f"abi_{abi}_unversioned"
+        ),
         "grammar_name": grammar_name or "move",
         "language_construction": construction,
         "language_notes": notes,
@@ -556,7 +627,9 @@ def ingest_move_sources(
             "syntax_only_no_fabricated_semantics": True,
         }
     lock_root = Path(ipc_root) if ipc_root is not None else Path(os.environ.get("SHADOW_IPC_ROOT") or DEFAULT_IPC_ROOT)
-    with private_flock(lock_root, "ladybug_writer.lock", blocking=True):
+    with ladybug_writer_lock(lock_root) as lock_acquired:
+        if not lock_acquired:
+            raise MoveTreeSitterUnavailable("Ladybug writer lock could not be acquired")
         with LadybugGraphEngine(database, read_only=False, ensure_schema=True, max_num_threads=1) as engine:
             for source in files:
                 raw = source.read_bytes()

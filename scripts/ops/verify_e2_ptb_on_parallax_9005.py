@@ -1459,6 +1459,8 @@ def encode_type_tag(spec: str) -> bytes:
     parts = [p.strip() for p in head.split("::")]
     if len(parts) != 3 or not parts[1] or not parts[2]:
         raise ValueError(f"Invalid StructTag format (expected addr::mod::Name): {spec!r}")
+    if not _is_valid_move_ident(parts[1]) or not _is_valid_move_ident(parts[2]):
+        raise ValueError(f"Invalid StructTag module/name identifier: {spec!r}")
     addr_bytes = decode_sui_address_32(parts[0])
     mod_bytes = parts[1].encode("utf-8")
     name_bytes = parts[2].encode("utf-8")
@@ -1474,11 +1476,341 @@ def encode_type_tag(spec: str) -> bytes:
     return bytes(out)
 
 
+class WitnessValidationError(ValueError):
+    """Raised when solver output cannot be converted into typed, bounded PTB values."""
+
+
+@dataclass(frozen=True)
+class TypedWitnessValue:
+    """One typed scalar extracted from an SMT model or an existing BCS scalar."""
+
+    name: str
+    move_type: str
+    value: int | bool
+    width: int | None = None
+
+
+@dataclass(frozen=True)
+class PreparedWitness:
+    """SMT-free witness bytes plus optional strictly typed model values."""
+
+    raw_bytes: bytes
+    values: tuple[TypedWitnessValue, ...] = ()
+    source: str = "binary_bcs"
+    strict_typed: bool = False
+
+
+_SMT_TEXT_MARKERS = (
+    "define-fun",
+    "declare-fun",
+    "declare-const",
+    "check-sat",
+    "get-value",
+    "set-logic",
+)
+_MOVE_UNSIGNED_WIDTHS = {"u8": 8, "u16": 16, "u32": 32, "u64": 64, "u128": 128, "u256": 256}
+
+
+def _looks_like_smt_lib_text(text: str) -> bool:
+    stripped = text.strip()
+    low = stripped.lower()
+    if any(marker in low for marker in _SMT_TEXT_MARKERS):
+        return True
+    first = low.split(None, 1)[0] if low else ""
+    return first in {"sat", "unsat", "unknown"} and (
+        len(low) == len(first) or "(" in stripped
+    )
+
+
+def _looks_like_smt_lib_bytes(raw: bytes) -> bool:
+    low = bytes(raw).lower()
+    if any(marker.encode("ascii") in low for marker in _SMT_TEXT_MARKERS):
+        return True
+    try:
+        return _looks_like_smt_lib_text(bytes(raw).decode("utf-8"))
+    except UnicodeDecodeError:
+        return False
+
+
+def _assert_no_smt_lib_bytes(raw: bytes) -> None:
+    if not isinstance(raw, (bytes, bytearray)):
+        raise WitnessValidationError("PTB Pure arguments must be bytes")
+    if _looks_like_smt_lib_bytes(bytes(raw)):
+        raise WitnessValidationError(
+            "RAW_SMT_LIB_IN_PTB_PURE: parse typed model values instead of injecting solver stdout"
+        )
+
+
+def _smt_tokens(text: str) -> list[str]:
+    """Tokenize the small SMT-LIB model subset without regex/backtracking."""
+    tokens: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        ch = text[cursor]
+        if ch.isspace():
+            cursor += 1
+            continue
+        if ch in "()":
+            tokens.append(ch)
+            cursor += 1
+            continue
+        end = cursor
+        while end < len(text) and not text[end].isspace() and text[end] not in "()":
+            end += 1
+        tokens.append(text[cursor:end])
+        cursor = end
+    return tokens
+
+
+def _parse_smt_atom(tokens: Sequence[str], index: int) -> tuple[int | bool, int | None, int]:
+    """Parse a numeric/bool atom or `(_ bvN W)` and return value, width, next index."""
+    if index >= len(tokens):
+        raise WitnessValidationError("UNPARSED_SMT_MODEL: missing model value")
+    token = tokens[index]
+    if token == "(":
+        if (
+            index + 4 < len(tokens)
+            and tokens[index + 1] == "_"
+            and tokens[index + 2].lower().startswith("bv")
+            and tokens[index + 2][2:].isdigit()
+            and tokens[index + 3].isdigit()
+            and tokens[index + 4] == ")"
+        ):
+            value = int(tokens[index + 2][2:])
+            width = int(tokens[index + 3])
+            if width <= 0 or value < 0 or value >= (1 << width):
+                raise WitnessValidationError("UNPARSED_SMT_MODEL: invalid bitvector literal")
+            return value, width, index + 5
+        raise WitnessValidationError("UNPARSED_SMT_MODEL: unsupported compound model value")
+    low = token.lower()
+    if low in {"true", "false"}:
+        return low == "true", None, index + 1
+    try:
+        if low.startswith("#x") and len(low) > 2 and all(c in _HEX_CHARS for c in low[2:]):
+            return int(low[2:], 16), 4 * len(low[2:]), index + 1
+        if low.startswith("0x") and len(low) > 2 and all(c in _HEX_CHARS for c in low[2:]):
+            return int(low[2:], 16), 4 * len(low[2:]), index + 1
+        if low.startswith("#b") and len(low) > 2 and all(c in "01" for c in low[2:]):
+            return int(low[2:], 2), len(low[2:]), index + 1
+        if token.isdigit():
+            return int(token, 10), None, index + 1
+    except ValueError as exc:
+        raise WitnessValidationError("UNPARSED_SMT_MODEL: invalid numeric literal") from exc
+    raise WitnessValidationError(f"UNPARSED_SMT_MODEL: unsupported value {token!r}")
+
+
+def _move_type_for_width(width: int) -> str:
+    for move_type, bits in _MOVE_UNSIGNED_WIDTHS.items():
+        if bits == width:
+            return move_type
+    raise WitnessValidationError(f"UNPARSED_SMT_MODEL: unsupported bit width {width}")
+
+
+def parse_typed_smt_witness_values(text: str) -> tuple[TypedWitnessValue, ...]:
+    """Parse `define-fun` models (and simple get-value pairs) into bounded scalar values.
+
+    Any malformed/unsupported `define-fun` rejects the complete model. No source text is
+    retained in the returned values or in the canonical bytes produced later.
+    """
+    if not isinstance(text, str) or not _looks_like_smt_lib_text(text):
+        raise WitnessValidationError("UNPARSED_SMT_MODEL: expected SMT-LIB solver output")
+    if text.strip().lower().startswith("unsat"):
+        raise WitnessValidationError("UNSAT_HAS_NO_WITNESS")
+    tokens = _smt_tokens(text)
+    values: list[TypedWitnessValue] = []
+    define_count = 0
+    cursor = 0
+    while cursor < len(tokens):
+        if tokens[cursor] == "(" and cursor + 1 < len(tokens) and tokens[cursor + 1] == "define-fun":
+            define_count += 1
+            if cursor + 6 >= len(tokens) or tokens[cursor + 3] != "(" or tokens[cursor + 4] != ")":
+                raise WitnessValidationError("UNPARSED_SMT_MODEL: malformed define-fun")
+            name = tokens[cursor + 2]
+            pos = cursor + 5
+            sort_token = tokens[pos]
+            sort_width: int | None = None
+            if sort_token == "(":
+                if (
+                    pos + 4 < len(tokens)
+                    and tokens[pos + 1] == "_"
+                    and tokens[pos + 2] == "BitVec"
+                    and tokens[pos + 3].isdigit()
+                    and tokens[pos + 4] == ")"
+                ):
+                    sort_width = int(tokens[pos + 3])
+                    move_type = _move_type_for_width(sort_width)
+                    pos += 5
+                else:
+                    raise WitnessValidationError("UNPARSED_SMT_MODEL: unsupported define-fun sort")
+            else:
+                move_type = sort_token.lower() if sort_token.lower() != "int" else "Int"
+                if move_type not in {*_MOVE_UNSIGNED_WIDTHS, "Int", "bool", "address"}:
+                    raise WitnessValidationError(
+                        f"UNPARSED_SMT_MODEL: unsupported sort {sort_token!r}"
+                    )
+                pos += 1
+            value, literal_width, pos = _parse_smt_atom(tokens, pos)
+            if pos >= len(tokens) or tokens[pos] != ")":
+                raise WitnessValidationError("UNPARSED_SMT_MODEL: unclosed define-fun")
+            pos += 1
+            if move_type == "bool":
+                if not isinstance(value, bool):
+                    raise WitnessValidationError("UNPARSED_SMT_MODEL: Bool requires true/false")
+            else:
+                if isinstance(value, bool):
+                    raise WitnessValidationError("UNPARSED_SMT_MODEL: numeric sort requires a number")
+                limit_bits = sort_width or (256 if move_type in {"Int", "address"} else _MOVE_UNSIGNED_WIDTHS[move_type])
+                if value < 0 or value >= (1 << limit_bits):
+                    raise WitnessValidationError("WITNESS_TYPE_RANGE: model value exceeds its declared sort")
+                if literal_width is not None and sort_width is not None and literal_width > sort_width:
+                    raise WitnessValidationError("WITNESS_TYPE_RANGE: literal wider than declared sort")
+            values.append(TypedWitnessValue(name, move_type, value, sort_width or literal_width))
+            cursor = pos
+            continue
+        cursor += 1
+
+    if define_count == 0:
+        # Z3 get-value often prints `((amount 7))` without define-fun/type declarations.
+        reserved = {"_", "sat", "unsat", "unknown", "check-sat", "get-value", "set-logic", "assert"}
+        cursor = 0
+        while cursor + 3 < len(tokens):
+            name = tokens[cursor + 1] if tokens[cursor] == "(" else ""
+            if (
+                name
+                and name not in reserved
+                and (name[0].isalpha() or name[0] == "_")
+                and all(c.isalnum() or c in "_.-" for c in name)
+            ):
+                try:
+                    value, width, next_pos = _parse_smt_atom(tokens, cursor + 2)
+                except WitnessValidationError:
+                    cursor += 1
+                    continue
+                if next_pos < len(tokens) and tokens[next_pos] == ")":
+                    if isinstance(value, bool):
+                        move_type = "bool"
+                    elif width is not None:
+                        move_type = _move_type_for_width(width)
+                    else:
+                        move_type = "Int"
+                    if not isinstance(value, bool) and value >= (1 << 256):
+                        raise WitnessValidationError("WITNESS_TYPE_RANGE: integer exceeds u256")
+                    values.append(TypedWitnessValue(name, move_type, value, width))
+                    cursor = next_pos + 1
+                    continue
+            cursor += 1
+    if not values:
+        raise WitnessValidationError("UNPARSED_SMT_MODEL: no typed scalar witness values found")
+    return tuple(values)
+
+
+def _binary_witness_values(raw: bytes) -> tuple[TypedWitnessValue, ...]:
+    by_len = {1: "u8", 2: "u16", 4: "u32", 8: "u64", 16: "u128", 32: "u256"}
+    move_type = by_len.get(len(raw))
+    if move_type is None:
+        return ()
+    return (TypedWitnessValue("binary", move_type, int.from_bytes(raw, "little"), len(raw) * 8),)
+
+
+def _canonical_typed_witness_bytes(values: Sequence[TypedWitnessValue]) -> bytes:
+    out = bytearray()
+    for item in values:
+        if isinstance(item.value, bool):
+            out.append(1 if item.value else 0)
+            continue
+        width = item.width or 256
+        if item.move_type == "address":
+            out.extend(int(item.value).to_bytes(32, "big"))
+        else:
+            out.extend(int(item.value).to_bytes(max(1, width // 8), "little"))
+    return bytes(out)
+
+
+def prepare_ptb_witness(raw: bytes | str | PreparedWitness | None) -> PreparedWitness:
+    """Return SMT-free witness bytes; parse solver stdout into typed scalars or fail closed."""
+    if isinstance(raw, PreparedWitness):
+        _assert_no_smt_lib_bytes(raw.raw_bytes)
+        return raw
+    if raw is None:
+        return PreparedWitness(struct.pack("<Q", 0), source="default_zero")
+    if isinstance(raw, str):
+        if _looks_like_smt_lib_text(raw):
+            values = parse_typed_smt_witness_values(raw)
+            return PreparedWitness(
+                _canonical_typed_witness_bytes(values), values, source="smt_model_typed", strict_typed=True
+            )
+        cleaned = raw.strip()
+        try:
+            if cleaned.lower().startswith("0x"):
+                body = cleaned[2:]
+                if len(body) % 2 or not body or any(c not in _HEX_CHARS for c in body):
+                    raise ValueError("invalid hex")
+                raw_bytes = bytes.fromhex(body)
+            elif cleaned.isdigit():
+                value = int(cleaned)
+                if value >= (1 << 256):
+                    raise ValueError("integer exceeds u256")
+                raw_bytes = value.to_bytes(32, "little")
+            else:
+                raise ValueError("not a typed scalar or SMT model")
+        except ValueError as exc:
+            raise WitnessValidationError(f"INVALID_WITNESS_ENCODING: {exc}") from exc
+        return PreparedWitness(raw_bytes, _binary_witness_values(raw_bytes), source="text_scalar")
+    if not isinstance(raw, (bytes, bytearray)):
+        raise WitnessValidationError("INVALID_WITNESS_ENCODING: expected bytes, hex, integer text, or SMT model")
+    raw_bytes = bytes(raw)
+    if _looks_like_smt_lib_bytes(raw_bytes):
+        try:
+            text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise WitnessValidationError("UNPARSED_SMT_MODEL: solver output is not UTF-8") from exc
+        values = parse_typed_smt_witness_values(text)
+        return PreparedWitness(
+            _canonical_typed_witness_bytes(values), values, source="smt_model_typed", strict_typed=True
+        )
+    return PreparedWitness(raw_bytes, _binary_witness_values(raw_bytes), source="binary_bcs")
+
+
+def _witness_raw_bytes(witness: bytes | PreparedWitness) -> bytes:
+    return witness.raw_bytes if isinstance(witness, PreparedWitness) else prepare_ptb_witness(witness).raw_bytes
+
+
+def _typed_witness_int(witness: PreparedWitness, move_type: str) -> int | bool:
+    """Select a compatible typed model value and enforce the destination Move range."""
+    target = move_type.lower()
+    exact = [v for v in witness.values if v.move_type.lower() == target]
+    generic: list[TypedWitnessValue] = []
+    if target == "address":
+        generic = [v for v in witness.values if v.move_type in {"Int", "u256"}]
+    elif target == "bool":
+        generic = [v for v in witness.values if v.move_type == "Int" and v.value in {0, 1}]
+    elif target in _MOVE_UNSIGNED_WIDTHS:
+        generic = [v for v in witness.values if v.move_type == "Int"]
+    for item in (*exact, *generic):
+        value = item.value
+        if target == "bool":
+            if isinstance(value, bool):
+                return value
+            if value in {0, 1}:
+                return bool(value)
+            continue
+        if isinstance(value, bool):
+            continue
+        bits = 256 if target == "address" else _MOVE_UNSIGNED_WIDTHS[target]
+        if 0 <= value < (1 << bits):
+            return int(value)
+    available = ",".join(v.move_type for v in witness.values)
+    raise WitnessValidationError(
+        f"WITNESS_TYPE_MISMATCH: no in-range {target} value in typed model ({available})"
+    )
+
+
 @dataclass(frozen=True)
 class CallArgPure:
     raw_bytes: bytes
 
     def to_bcs(self) -> bytes:
+        _assert_no_smt_lib_bytes(self.raw_bytes)
         return b"\x00" + encode_uleb128(len(self.raw_bytes)) + self.raw_bytes
 
     def describe(self) -> str:
@@ -1563,6 +1895,10 @@ class MoveCallCommand:
     arguments: tuple[PtbArgument, ...] = ()
 
     def to_bcs(self) -> bytes:
+        if not _is_valid_move_ident(self.module) or not _is_valid_move_ident(self.function):
+            raise ValueError(
+                f"Invalid MoveCall identifier: {self.module!r}::{self.function!r}"
+            )
         out = bytearray([0x00])  # Command::MoveCall
         out.extend(decode_sui_address_32(self.package_id))
         mod_b = self.module.encode("utf-8")
@@ -1626,6 +1962,77 @@ class SplitCoinsCommand:
 PtbCommand = MoveCallCommand | SplitCoinsCommand
 
 
+def validate_ptb_command_linkage(
+    commands: Sequence[PtbCommand],
+    inputs: Sequence[CallArg] = (),
+    *,
+    multistep_flow: Mapping[str, Any] | None = None,
+) -> None:
+    """Validate package IDs, identifiers and backwards-only PTB result linkage.
+
+    A producer and consumer from one Move upgrade family must use the exact same
+    resolved call package; original/published IDs must never be mixed accidentally.
+    """
+    for cmd_idx, command in enumerate(commands):
+        if isinstance(command, MoveCallCommand):
+            package_bytes = decode_sui_address_32(command.package_id)
+            if package_bytes == b"\x00" * 32:
+                raise ValueError("PACKAGE_LINKAGE_MISMATCH: zero MoveCall package ID")
+            if not _is_valid_move_ident(command.module) or not _is_valid_move_ident(command.function):
+                raise ValueError(
+                    f"Invalid MoveCall identifier at command {cmd_idx}: "
+                    f"{command.module!r}::{command.function!r}"
+                )
+            for type_arg in command.type_arguments:
+                encode_type_tag(type_arg)
+            arguments: Sequence[PtbArgument] = command.arguments
+        elif isinstance(command, SplitCoinsCommand):
+            arguments = (command.coin, *command.amounts)
+        else:
+            raise ValueError(f"Unsupported PTB command at index {cmd_idx}")
+        for arg in arguments:
+            if arg.index < 0 or arg.sub_index < 0:
+                raise ValueError(f"Negative PTB argument linkage at command {cmd_idx}")
+            if arg.kind == "input":
+                if arg.index >= len(inputs):
+                    raise ValueError(f"Input({arg.index}) out of range at command {cmd_idx}")
+            elif arg.kind in {"result", "nested_result"}:
+                if arg.index >= cmd_idx:
+                    raise ValueError(
+                        f"COMMAND_LINKAGE_ERROR: {arg.describe()} at command {cmd_idx} "
+                        "must reference an earlier command"
+                    )
+                producer = commands[arg.index]
+                if arg.kind == "result" and not isinstance(producer, MoveCallCommand):
+                    raise ValueError(
+                        f"COMMAND_LINKAGE_ERROR: Result({arg.index}) requires a MoveCall producer"
+                    )
+            elif arg.kind != "gas_coin":
+                raise ValueError(f"Unsupported PTB argument kind {arg.kind!r}")
+
+    if multistep_flow and multistep_flow.get("same_package_family"):
+        producer_idx = int(multistep_flow.get("producer_command_index", -1))
+        consumer_idx = int(multistep_flow.get("consumer_command_index", -1))
+        if not (0 <= producer_idx < consumer_idx < len(commands)):
+            raise ValueError("PACKAGE_LINKAGE_MISMATCH: invalid producer/consumer command order")
+        producer = commands[producer_idx]
+        consumer = commands[consumer_idx]
+        if not isinstance(producer, MoveCallCommand) or not isinstance(consumer, MoveCallCommand):
+            raise ValueError("PACKAGE_LINKAGE_MISMATCH: linked commands must be MoveCalls")
+        if decode_sui_address_32(producer.package_id) != decode_sui_address_32(consumer.package_id):
+            raise ValueError(
+                "PACKAGE_LINKAGE_MISMATCH: one upgrade family uses different packages at "
+                f"commands {producer_idx} and {consumer_idx}"
+            )
+        for command, key in (
+            (producer, "producer_package_id"),
+            (consumer, "consumer_package_id"),
+        ):
+            expected = str(multistep_flow.get(key) or "")
+            if expected and decode_sui_address_32(expected) != decode_sui_address_32(command.package_id):
+                raise ValueError(f"PACKAGE_LINKAGE_MISMATCH: stale {key}")
+
+
 @dataclass(frozen=True)
 class GasObjectRef:
     object_id: str
@@ -1654,6 +2061,7 @@ def build_unsigned_transaction_data_v1(
     """Deterministically serialize an unsigned Sui BCS TransactionData::V1 PTB."""
     if not commands:
         raise ValueError("PTB must contain at least one command")
+    validate_ptb_command_linkage(commands, inputs)
     sender_bytes = decode_sui_address_32(sender)
     if sender_bytes == b"\x00" * 32:
         raise ValueError("Sender must be a non-zero funded local-fork address")
@@ -2190,12 +2598,60 @@ def compute_sender_net_delta_usd(
 # ---------------------------------------------------------------------------
 
 
+def _grpc_error_fields(exc: Exception) -> dict[str, Any]:
+    """Normalize RpcError/Deadline exceptions into bounded, non-raising diagnostics."""
+    code_name = ""
+    code_fn = getattr(exc, "code", None)
+    if callable(code_fn):
+        try:
+            code = code_fn()
+            raw_name = getattr(code, "name", str(code))
+            code_name = str(raw_name).rsplit(".", 1)[-1].strip().upper()
+        except Exception:
+            code_name = ""
+    details_fn = getattr(exc, "details", None)
+    try:
+        raw_details = details_fn() if callable(details_fn) else str(exc)
+    except Exception:
+        raw_details = str(exc)
+    detail = " ".join(str(raw_details or exc).split())[:512]
+    if not code_name and "DEADLINE_EXCEEDED" in detail.upper():
+        code_name = "DEADLINE_EXCEEDED"
+    label = code_name or type(exc).__name__
+    return {
+        "grpc_ok": False,
+        "grpc_error": f"{label}: {detail}",
+        "grpc_code": code_name or "UNKNOWN",
+        "error_kind": code_name or type(exc).__name__,
+        "error_description": detail,
+    }
+
+
+def _simulate_transaction_error(exc: Exception, *, duration_ms: float = 0.0) -> dict[str, Any]:
+    parsed = {
+        "execution_status": "GRPC_ERROR",
+        "abort_code": parse_abort_code(str(exc)),
+        "error_command": None,
+        "gas_used_mist": 0,
+        "gas_computation_cost": 0,
+        "gas_storage_cost": 0,
+        "gas_storage_rebate": 0,
+        "balance_changes": [],
+        "events_count": 0,
+        "tx_digest": "",
+        "duration_ms": round(float(duration_ms), 2),
+    }
+    parsed.update(_grpc_error_fields(exc))
+    return parsed
+
+
 class LocalParallaxGrpcClient:
     """Read-only/simulation HTTP/2 gRPC client restricted to local PARALLAX forks."""
 
     def __init__(self, endpoint: str | None = None, timeout_sec: float = 5.0) -> None:
         self.endpoint = validate_local_endpoint(endpoint or resolve_default_endpoint())
-        self.timeout_sec = float(timeout_sec)
+        timeout = float(timeout_sec)
+        self.timeout_sec = timeout if math.isfinite(timeout) and timeout > 0 else 5.0
 
     def _unary(self, method: str, request_bytes: bytes) -> bytes:
         import grpc
@@ -2204,8 +2660,13 @@ class LocalParallaxGrpcClient:
             return channel.unary_unary(method)(request_bytes, timeout=self.timeout_sec)
 
     def get_service_info(self) -> dict[str, Any]:
-        raw = self._unary("/sui.rpc.v2.LedgerService/GetServiceInfo", b"")
-        return decode_service_info_response(raw)
+        try:
+            raw = self._unary("/sui.rpc.v2.LedgerService/GetServiceInfo", b"")
+            parsed = decode_service_info_response(raw)
+            parsed["grpc_ok"] = True
+            return parsed
+        except Exception as exc:
+            return _grpc_error_fields(exc)
 
     def get_object(self, object_id: str) -> dict[str, Any]:
         norm_id = "0x" + decode_sui_address_32(object_id).hex()
@@ -2216,11 +2677,13 @@ class LocalParallaxGrpcClient:
             )
             return decode_get_object_response(raw)
         except Exception as exc:
-            return {
+            parsed = {
                 "found": False,
                 "object_id": norm_id,
-                "error": f"{type(exc).__name__}: {exc}",
             }
+            parsed.update(_grpc_error_fields(exc))
+            parsed["error"] = parsed["grpc_error"]
+            return parsed
 
     def simulate_transaction(
         self,
@@ -2242,23 +2705,11 @@ class LocalParallaxGrpcClient:
             parsed["grpc_ok"] = True
             parsed["grpc_error"] = None
         except Exception as exc:
-            parsed = {
-                "grpc_ok": False,
-                "grpc_error": f"{type(exc).__name__}: {exc}",
-                "execution_status": "GRPC_ERROR",
-                "abort_code": parse_abort_code(str(exc)),
-                "error_description": str(exc),
-                "error_command": None,
-                "error_kind": None,
-                "gas_used_mist": 0,
-                "gas_computation_cost": 0,
-                "gas_storage_cost": 0,
-                "gas_storage_rebate": 0,
-                "balance_changes": [],
-                "events_count": 0,
-                "tx_digest": "",
-            }
-        parsed["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+            parsed = _simulate_transaction_error(
+                exc, duration_ms=(time.perf_counter() - t0) * 1000.0
+            )
+        else:
+            parsed["duration_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
         return parsed
 
 
@@ -2606,6 +3057,45 @@ def _all_registry_shared_objects() -> list[str]:
     return out
 
 
+def _is_confirmed_non_package_object(obj: Mapping[str, Any]) -> bool:
+    """Reject real GetObject readbacks for shared/owned objects masquerading as packages.
+
+    Legacy test doubles without a `package_modules` key remain explicitly uninspected.
+    """
+    object_type = str(obj.get("object_type") or "").strip().lower()
+    return bool(object_type and object_type != "package" and "package_modules" in obj)
+
+
+def _abi_package_family_ids(fn: MoveFunctionAbi, abi_index: MoveAbiIndex | None) -> set[str]:
+    """Return original and published package IDs belonging to one Move upgrade family."""
+    ids: set[str] = set()
+
+    def _add(raw: str) -> None:
+        if raw and _is_valid_sui_hex(raw) and not _is_zero_sui_address(raw):
+            ids.add("0x" + decode_sui_address_32(raw).hex())
+
+    _add(fn.published_at)
+    if abi_index is not None:
+        for key in (fn.module_addr.lower(), fn.package_name.lower()):
+            if key:
+                for pkg_id in abi_index.package_published_ids.get(key, []):
+                    _add(pkg_id)
+    return ids
+
+
+def _abi_functions_share_upgrade_family(
+    left: MoveFunctionAbi, right: MoveFunctionAbi, abi_index: MoveAbiIndex | None
+) -> bool:
+    """Whether two ABI functions must use one resolved call package in a linked PTB."""
+    if left.module_addr and left.module_addr.lower() == right.module_addr.lower():
+        return True
+    if left.package_name and left.package_name.lower() == right.package_name.lower():
+        return True
+    return bool(
+        _abi_package_family_ids(left, abi_index) & _abi_package_family_ids(right, abi_index)
+    )
+
+
 def resolve_onchain_package_id(
     candidate: E2Candidate,
     *,
@@ -2674,6 +3164,7 @@ def resolve_onchain_package_id(
     cache = object_cache if object_cache is not None else {}
     first_found_uninspected: tuple[str, str] | None = None
     first_found_mismatch: tuple[str, str] | None = None
+    rejected_non_package: list[tuple[str, str]] = []
     saw_bytecode_inspection = False
 
     def _probe(pkg_id: str) -> dict[str, Any]:
@@ -2684,6 +3175,9 @@ def resolve_onchain_package_id(
     for pkg_id, source in candidates_ordered:
         obj = _probe(pkg_id)
         if not obj.get("found"):
+            continue
+        if _is_confirmed_non_package_object(obj):
+            rejected_non_package.append((pkg_id, source))
             continue
         bc_match = package_bytecode_contains_module_and_fn(obj, eff_mod, eff_fn)
         if bc_match is True:
@@ -2705,6 +3199,9 @@ def resolve_onchain_package_id(
             obj = _probe(reg_pkg)
             if not obj.get("found"):
                 continue
+            if _is_confirmed_non_package_object(obj):
+                rejected_non_package.append((reg_pkg, "registry_cross_scan"))
+                continue
             if package_bytecode_contains_module_and_fn(obj, eff_mod, eff_fn) is True:
                 return reg_pkg, "registry_cross_scan_bytecode_verified"
 
@@ -2712,6 +3209,9 @@ def resolve_onchain_package_id(
         return first_found_uninspected[0], first_found_uninspected[1]
     if first_found_mismatch is not None:
         return first_found_mismatch[0], f"{first_found_mismatch[1]}_bytecode_mismatch"
+    if rejected_non_package:
+        pkg_id, source = rejected_non_package[0]
+        return pkg_id, f"{source}_not_a_package"
     return candidates_ordered[0][0], f"{candidates_ordered[0][1]}_unverified"
 
 
@@ -3045,17 +3545,34 @@ class _PtbInputBuilder:
 
 
 def _encode_pure_value_for_move_type(
-    type_str: str, witness_bytes: bytes, *, patched_control: bool
+    type_str: str, witness_bytes: bytes | PreparedWitness, *, patched_control: bool
 ) -> bytes:
     """Deterministically BCS-encode a Pure CallArg matching a Move primitive or vector type."""
+    prepared = prepare_ptb_witness(witness_bytes)
     s = type_str.strip()
     while s.startswith("&"):
         s = s[1:].strip()
     if s.startswith("mut "):
         s = s[4:].strip()
     low = s.lower()
-    seed = witness_bytes if (witness_bytes and not patched_control) else b"\x00" * 32
+    seed = prepared.raw_bytes if (prepared.raw_bytes and not patched_control) else b"\x00" * 32
     seed_pad = (seed + b"\x00" * 32)[:32]
+
+    if not patched_control and prepared.strict_typed:
+        if low == "bool":
+            return b"\x01" if _typed_witness_int(prepared, "bool") else b"\x00"
+        if low in _MOVE_UNSIGNED_WIDTHS:
+            width = _MOVE_UNSIGNED_WIDTHS[low]
+            value = int(_typed_witness_int(prepared, low))
+            return value.to_bytes(width // 8, "little")
+        if low == "address":
+            return int(_typed_witness_int(prepared, "address")).to_bytes(32, "big")
+        if low == "vector<u8>":
+            payload = prepared.raw_bytes[:32]
+            return encode_uleb128(len(payload)) + payload
+        if low.startswith("vector<"):
+            return b"\x00"
+        raise WitnessValidationError(f"WITNESS_TYPE_MISMATCH: unsupported Move Pure type {type_str!r}")
 
     if low == "bool":
         return b"\x00" if patched_control else bytes([seed_pad[0] & 1])
@@ -3079,7 +3596,7 @@ def _encode_pure_value_for_move_type(
     if low.startswith("vector<"):
         # Empty BCS vector (0 elements) is structurally valid for any vector<T> Pure/value arg
         return b"\x00"
-    # Fallback BCS u64 scalar
+    # Fallback BCS u64 scalar for legacy binary witnesses only.
     return struct.pack("<Q", 0 if patched_control else int.from_bytes(seed_pad[:8], "little"))
 
 
@@ -3417,8 +3934,16 @@ def _build_abi_guided_commands(
         if prod_fn.function_name != resolved_fn.function_name:
             tx_ctx_stripped += prod_fn.tx_context_stripped_count
             prod_smap = dict(prod_fn.struct_module_map) if prod_fn.struct_module_map else None
-            prod_pkg = prod_fn.published_at or pkg_id
-            if grpc_client is not None:
+            same_package_linkage = _abi_functions_share_upgrade_family(
+                prod_fn, resolved_fn, abi_index
+            )
+            prod_pkg = pkg_id if same_package_linkage else (prod_fn.published_at or pkg_id)
+            prod_pkg_source = (
+                "consumer_resolved_upgrade_family"
+                if same_package_linkage
+                else "producer_published_at"
+            )
+            if grpc_client is not None and not same_package_linkage:
                 prod_cand = E2Candidate(
                     queue_ids=[],
                     job_id="producer",
@@ -3432,7 +3957,7 @@ def _build_abi_guided_commands(
                     secondary_tool="",
                     bayes_confidence=0.0,
                 )
-                prod_pkg, _ = resolve_onchain_package_id(
+                prod_pkg, prod_pkg_source = resolve_onchain_package_id(
                     prod_cand,
                     abi_index=abi_index,
                     abi_fn=prod_fn,
@@ -3492,6 +4017,10 @@ def _build_abi_guided_commands(
             multistep_flow = {
                 "producer": prod_fn.format_signature(),
                 "consumer": resolved_fn.format_signature(),
+                "producer_command_index": prod_cmd_idx,
+                "producer_package_id": prod_pkg,
+                "producer_package_resolution_source": prod_pkg_source,
+                "same_package_family": same_package_linkage,
                 "threaded_type": needed_param.type_str,
                 "threaded_arg": (
                     f"NestedResult({prod_cmd_idx}, {sub_idx})"
@@ -3533,6 +4062,12 @@ def _build_abi_guided_commands(
             arguments=consumer_args,
         )
     )
+    if multistep_flow is not None:
+        multistep_flow["consumer_command_index"] = len(commands) - 1
+        multistep_flow["consumer_package_id"] = pkg_id
+        validate_ptb_command_linkage(
+            commands, builder.inputs, multistep_flow=multistep_flow
+        )
 
     plan_meta = {
         "abi_matched": True,
@@ -3574,7 +4109,7 @@ def _build_builtin_multistep_fallback(
         a2b_arg = builder.add_pure(b"\x01")
         by_amt_arg = builder.add_pure(b"\x01")
         amt_arg = builder.add_pure(
-            struct.pack("<Q", 0 if patched_control else max(1, int.from_bytes((witness_bytes + b"\x00" * 8)[:8], "little") % 1000))
+            struct.pack("<Q", 0 if patched_control else max(1, int.from_bytes((_witness_raw_bytes(witness_bytes) + b"\x00" * 8)[:8], "little") % 1000))
         )
         sqrt_arg = builder.add_pure((b"\x01" + b"\x00" * 15))
         targs = (
@@ -3675,7 +4210,7 @@ def _build_builtin_multistep_fallback(
 
     if "switchboard" in key and "assert_price_not_stale" in key:
         clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
-        wit_arg = builder.add_pure(struct.pack("<Q", 0) if patched_control else (witness_bytes + b"\x00" * 8)[:8])
+        wit_arg = builder.add_pure(struct.pack("<Q", 0) if patched_control else (_witness_raw_bytes(witness_bytes) + b"\x00" * 8)[:8])
         cmd0 = MoveCallCommand(
             package_id=pkg_id,
             module="rule",
@@ -3695,7 +4230,7 @@ def _build_builtin_multistep_fallback(
 
     if "supra" in key and "set_price" in key:
         clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
-        wit_arg = builder.add_pure(struct.pack("<Q", 1) if patched_control else (witness_bytes + b"\x00" * 8)[:8])
+        wit_arg = builder.add_pure(struct.pack("<Q", 1) if patched_control else (_witness_raw_bytes(witness_bytes) + b"\x00" * 8)[:8])
         cmd0 = MoveCallCommand(
             package_id=pkg_id,
             module=candidate.target_module or "rule",
@@ -3716,7 +4251,7 @@ def _build_builtin_multistep_fallback(
     clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
     args_list: list[PtbArgument] = [clk_arg]
     if not patched_control:
-        args_list.append(builder.add_pure((witness_bytes + b"\x00" * 8)[:32]))
+        args_list.append(builder.add_pure((_witness_raw_bytes(witness_bytes) + b"\x00" * 8)[:32]))
     cmd0 = MoveCallCommand(
         package_id=pkg_id,
         module=candidate.target_module,
@@ -3770,11 +4305,14 @@ def build_candidate_and_control_ptbs(
             effective_fn.function_name if effective_fn is not None else candidate.target_function
         ),
     )
-    witness_bytes = (
-        bytes.fromhex(candidate.witness_bcs_hex)
-        if candidate.witness_bcs_hex
-        else struct.pack("<Q", 0)
-    )
+    try:
+        witness_hex = str(candidate.witness_bcs_hex or "").strip()
+        if witness_hex.lower().startswith("0x"):
+            witness_hex = witness_hex[2:]
+        raw_witness = bytes.fromhex(witness_hex) if witness_hex else None
+    except ValueError as exc:
+        raise WitnessValidationError("INVALID_WITNESS_ENCODING: witness_bcs_hex is not valid hex") from exc
+    witness_bytes = prepare_ptb_witness(raw_witness)
 
     if abi_fn is not None and abi_index is not None:
         cand_inputs, cand_cmds, cand_plan = _build_abi_guided_commands(
@@ -3841,6 +4379,17 @@ def build_candidate_and_control_ptbs(
         "candidate_bcs_sha256": hashlib.sha256(cand_bcs).hexdigest(),
         "patched_control_bcs_len": len(ctrl_bcs),
         "patched_control_bcs_sha256": hashlib.sha256(ctrl_bcs).hexdigest(),
+        "witness_source": witness_bytes.source,
+        "witness_canonical_sha256": hashlib.sha256(witness_bytes.raw_bytes).hexdigest(),
+        "witness_typed_values": [
+            {
+                "name": item.name,
+                "move_type": item.move_type,
+                "value": str(item.value),
+                "width": item.width,
+            }
+            for item in witness_bytes.values
+        ],
     }
     return cand_bcs, ctrl_bcs, meta
 
@@ -3950,6 +4499,12 @@ def validate_candidate_ptb_preflight(
             "ok": False,
             "skip_reason": "FUNCTION_NOT_FOUND_IN_PACKAGE_BYTECODE",
             "detail": f"{candidate.target_module}::{candidate.target_function} not found in {resolved_pkg_id}",
+        }
+    if pkg_source.endswith("_not_a_package"):
+        return {
+            "ok": False,
+            "skip_reason": "RESOLVED_OBJECT_IS_NOT_PACKAGE",
+            "detail": f"GetObject readback for {resolved_pkg_id} is a shared/owned object, not a Move package",
         }
     missing_objs = build_meta.get("missing_onchain_object_for_param") or []
     unresolved_obj_refs = [
@@ -4338,15 +4893,38 @@ def verify_candidates_on_parallax(
     skipped_preflight: list[dict[str, Any]] = []
     patch_attestation_cache: dict[str, dict[str, Any]] = {}
     for cand in candidates:
-        cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
-            cand,
-            resolved_objects=resolved_objects,
-            sender=sender,
-            abi_index=effective_abi,
-            grpc_client=grpc_client,
-            package_object_cache=package_object_cache,
-            hydrated_shared_objects=hydrated_shared_objects,
-        )
+        try:
+            cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
+                cand,
+                resolved_objects=resolved_objects,
+                sender=sender,
+                abi_index=effective_abi,
+                grpc_client=grpc_client,
+                package_object_cache=package_object_cache,
+                hydrated_shared_objects=hydrated_shared_objects,
+            )
+        except WitnessValidationError as exc:
+            skipped_preflight.append(
+                {
+                    "queue_ids": list(cand.queue_ids),
+                    "job_id": cand.job_id,
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": "INVALID_TYPED_WITNESS",
+                    "detail": str(exc),
+                }
+            )
+            continue
+        except Exception as exc:
+            skipped_preflight.append(
+                {
+                    "queue_ids": list(cand.queue_ids),
+                    "job_id": cand.job_id,
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": "PTB_BUILD_VALIDATION_ERROR",
+                    "detail": f"{type(exc).__name__}: {exc}",
+                }
+            )
+            continue
         abi_fn = (
             effective_abi.find_function(
                 cand.target_protocol, cand.target_module, cand.target_function
@@ -4372,8 +4950,14 @@ def verify_candidates_on_parallax(
                 }
             )
             continue
-        sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
-        sim_ctrl = effective_patched_client.simulate_transaction(ctrl_bcs, sender=sender)
+        try:
+            sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
+        except Exception as exc:
+            sim_cand = _simulate_transaction_error(exc)
+        try:
+            sim_ctrl = effective_patched_client.simulate_transaction(ctrl_bcs, sender=sender)
+        except Exception as exc:
+            sim_ctrl = _simulate_transaction_error(exc)
 
         cand_endpoint = getattr(grpc_client, "endpoint", None)
         ctrl_endpoint = getattr(effective_patched_client, "endpoint", None)

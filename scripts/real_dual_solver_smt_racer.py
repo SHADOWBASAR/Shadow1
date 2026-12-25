@@ -22,6 +22,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -126,6 +127,40 @@ MAX_SHM_WITNESSES_TOTAL = int(os.environ.get("SHADOW_MAX_SHM_WITNESSES", "24"))
 U64_MAX = (1 << 64) - 1
 U128_MAX = (1 << 128) - 1
 U256_MAX = (1 << 256) - 1
+
+
+def resolve_formal_workers(
+    env: dict[str, str] | None = None,
+    *,
+    is_vm: bool | None = None,
+    data_root: str | None = None,
+) -> int:
+    """Resolve concurrent formula workers; explicit values are clamped to a safe minimum of 1."""
+    source = os.environ if env is None else env
+    raw = str(source.get("SHADOW_FORMAL_WORKERS", "") or "").strip()
+    if raw:
+        try:
+            return max(1, int(raw))
+        except (TypeError, ValueError):
+            return 1
+    profile = " ".join(
+        str(source.get(key, "") or "").lower()
+        for key in ("SHADOW_HOST_PROFILE", "SHADOW_VM_ROLE", "SHADOW_VM_NAME")
+    )
+    if any(token in profile for token in ("vm1", "node1", "primary", "shadow-control")):
+        return 2
+    if any(token in profile for token in ("heavy", "vm2", "node2", "secondary", "shadowvm2")):
+        return 4
+    root = BASE_DIR if data_root is None else str(data_root)
+    if root.startswith("/srv/shadow"):
+        return 4
+    # Conservative VM1/local default; heavy/VM2 is selected explicitly or by /srv/shadow.
+    return 2
+
+
+FORMAL_WORKERS = resolve_formal_workers()
+_SQLITE_WRITE_LOCK = threading.Lock()
+_SQLITE_BUSY_TIMEOUT_MS = 5000
 
 
 def _uleb128(n: int) -> bytes:
@@ -254,33 +289,42 @@ class Z3SeedFeedbackTransmuter:
         if not db_path.is_file():
             return False
         conn = None
-        try:
-            conn = sqlite3.connect(str(db_path), timeout=2.0)
-            cur = conn.cursor()
-            has_table = cur.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ipc_cross_protocol_ptb_seeds'"
-            ).fetchone()
-            if not has_table:
+        with _SQLITE_WRITE_LOCK:
+            try:
+                conn = sqlite3.connect(str(db_path), timeout=_SQLITE_BUSY_TIMEOUT_MS / 1000.0)
+                conn.execute(f"PRAGMA busy_timeout={_SQLITE_BUSY_TIMEOUT_MS}")
+                conn.execute("PRAGMA journal_mode=WAL").fetchone()
+                conn.execute("BEGIN IMMEDIATE")
+                cur = conn.cursor()
+                has_table = cur.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ipc_cross_protocol_ptb_seeds'"
+                ).fetchone()
+                if not has_table:
+                    return False
+                created_at_ms = int(time.time() * 1000)
+                cur.execute(
+                    """
+                    INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds (
+                        seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms
+                    ) VALUES (?, ?, ?, ?, 0, ?)
+                    """,
+                    (seed_sha256, protocols_csv, int(checkpoint), sqlite3.Binary(bcs_bytes), created_at_ms),
+                )
+                conn.commit()
+                return True
+            except sqlite3.Error:
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except sqlite3.Error:
+                        pass
                 return False
-            created_at_ms = int(time.time() * 1000)
-            cur.execute(
-                """
-                INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds (
-                    seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms
-                ) VALUES (?, ?, ?, ?, 0, ?)
-                """,
-                (seed_sha256, protocols_csv, int(checkpoint), sqlite3.Binary(bcs_bytes), created_at_ms),
-            )
-            conn.commit()
-            return True
-        except sqlite3.Error:
-            return False
-        finally:
-            if conn is not None:
-                try:
-                    conn.close()
-                except sqlite3.Error:
-                    pass
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except sqlite3.Error:
+                        pass
 
     def transmute_sat_model_to_movy_seeds(
         self,
@@ -337,7 +381,7 @@ class Z3SeedFeedbackTransmuter:
         bcs_path = out_dir / f"{stem}.bcs"
         json_path = out_dir / f"{stem}.json"
 
-        tmp_bcs = out_dir / f".{stem}.bcs.tmp.{os.getpid()}"
+        tmp_bcs = out_dir / f".{stem}.bcs.tmp.{os.getpid()}.{threading.get_ident()}"
         with open(tmp_bcs, "wb") as bf:
             bf.write(bcs_bytes)
             bf.flush()
@@ -776,7 +820,7 @@ def race_smt2(smt_path: str) -> tuple:
 
 def _atomic_write_json(target_path: str, payload) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
-    tmp_path = f"{target_path}.tmp.{os.getpid()}"
+    tmp_path = f"{target_path}.tmp.{os.getpid()}.{threading.get_ident()}"
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
         f.flush()
@@ -1218,6 +1262,7 @@ def run_grounded_race_cycle(
     shm_witness_path: str | None = None,
     movy_runs_dir: str | None = None,
     now_ts: float | None = None,
+    workers: int | None = None,
 ) -> dict:
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
@@ -1234,6 +1279,8 @@ def run_grounded_race_cycle(
         else (os.path.dirname(os.path.abspath(eff_shm_witness)) if shm_witness_path is not None else SHM_DIR)
     )
     eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
+    eff_workers = FORMAL_WORKERS if workers is None else max(1, int(workers))
+    metrics["formal_workers"] = eff_workers
     ts_now = time.time() if now_ts is None else now_ts
     transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
@@ -1278,6 +1325,7 @@ def run_grounded_race_cycle(
             "sat_added": 0,
             "witnesses_written": len(balanced_shm),
             "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
+            "workers": eff_workers,
         }
 
     total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
@@ -1306,7 +1354,7 @@ def run_grounded_race_cycle(
                     pass
         return item, race_smt2(smt_path)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as batch_pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=eff_workers) as batch_pool:
         race_results = list(batch_pool.map(_race_with_nonzero_guards, prepared))
 
     sat_added = 0
@@ -1438,6 +1486,7 @@ def run_grounded_race_cycle(
         "sat_added": sat_added,
         "witnesses_written": len(balanced_shm),
         "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
+        "workers": eff_workers,
     }
 
 
@@ -1448,7 +1497,10 @@ def main():
 
     cvc5_ver = _probe_solver_version(CVC5_BIN)
     z3_ver = _probe_solver_version(Z3_BIN)
-    log(f"Started Grounded Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}] (queue={GROUNDED_SMT_QUEUE_DIR})")
+    log(
+        f"Started Grounded Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}] "
+        f"(queue={GROUNDED_SMT_QUEUE_DIR}, workers={FORMAL_WORKERS})"
+    )
     if cvc5_ver.startswith("ToolUnavailable") and z3_ver.startswith("ToolUnavailable"):
         log("WARNING: Neither cvc5 nor z3 binary available on host; exiting cleanly (ToolUnavailable).")
         return 127
