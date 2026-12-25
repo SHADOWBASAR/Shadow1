@@ -1,0 +1,728 @@
+#!/usr/bin/env python3
+"""PKG-150 Tree-Sitter Move -> Ladybug AST/CFG/CPG ingest for VM1 and VM2.
+
+Syntax produces only syntax facts (AstNode/AST_CHILD and explicitly unverified
+function-scope CfgBlock records).  Resolved CPG_CALLS, CFG_NEXT and TaintFlow
+are accepted exclusively from separately grounded compiler/IR/Skry/MoveScanner
+evidence.  No call target, control-flow edge or taint flow is inferred from a
+Tree-Sitter tree or the structural fallback.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Optional, Sequence
+
+from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+from scripts.indexing.move_tree_sitter_probe import (
+    MoveTreeSitterUnavailable,
+    build_language,
+    build_parser,
+    load_grammar_library,
+    tree_sitter_runtime_version,
+)
+from scripts.ops.monotonic_bus_and_lbug_sync import private_flock
+
+DEFAULT_MOVE_GRAMMAR = Path(
+    "/opt/shadow/tools/skry/third-party/sui/external-crates/move/"
+    "tooling/tree-sitter/build/move.so"
+)
+DEFAULT_LADYBUG_DB = Path("/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug")
+DEFAULT_IPC_ROOT = Path("/srv/shadow/prod/ipc")
+GROUNDED_EVIDENCE_TOOLS = {
+    "compiler",
+    "move_compiler",
+    "move-bytecode",
+    "move_bytecode",
+    "movescanner",
+    "move-scanner",
+    "skry",
+    "movy",
+    "revela",
+}
+RESOLVED_CALL_STATUSES = {
+    "resolved",
+    "compiler_resolved",
+    "ir_resolved",
+    "bytecode_resolved",
+}
+
+
+@dataclass(frozen=True)
+class FunctionSpan:
+    name: str
+    fun_start: int
+    end: int
+    line: int
+    visibility: str
+    is_entry: bool
+
+
+@dataclass(frozen=True)
+class ModuleSpan:
+    module_id: str
+    start: int
+    end: int
+    line: int
+    functions: tuple[FunctionSpan, ...]
+
+
+def _utc_now() -> str:
+    import time
+
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def validate_grammar_architecture(
+    grammar_path: Path | str, *, host_machine: Optional[str] = None
+) -> dict[str, Any]:
+    """Validate ELF/PE class, endianness, shared-object type and host machine."""
+    path = Path(grammar_path).resolve()
+    raw = path.read_bytes()
+    if len(raw) < 64:
+        raise MoveTreeSitterUnavailable(f"grammar binary is too small: {path}")
+    machine = (host_machine or platform.machine()).lower()
+    expected_by_host = {
+        "x86_64": 62,
+        "amd64": 62,
+        "aarch64": 183,
+        "arm64": 183,
+    }
+    expected = expected_by_host.get(machine)
+    if expected is None:
+        raise MoveTreeSitterUnavailable(f"unsupported host architecture: {machine}")
+    if raw[:4] == b"\x7fELF":
+        if raw[4] != 2 or raw[5] != 1:
+            raise MoveTreeSitterUnavailable("Move grammar must be a 64-bit little-endian ELF shared object")
+        e_type = int.from_bytes(raw[16:18], "little")
+        e_machine = int.from_bytes(raw[18:20], "little")
+        if e_type != 3:
+            raise MoveTreeSitterUnavailable(f"Move grammar ELF is not ET_DYN (e_type={e_type})")
+        if e_machine != expected:
+            raise MoveTreeSitterUnavailable(
+                f"Move grammar architecture mismatch: ELF e_machine={e_machine}, host={machine} ({expected})"
+            )
+        return {
+            "status": "OK",
+            "format": "ELF64_LSB_ET_DYN",
+            "e_machine": e_machine,
+            "host_machine": machine,
+            "size_bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    if raw[:2] == b"MZ":
+        pe_offset = int.from_bytes(raw[0x3C:0x40], "little")
+        if pe_offset + 6 > len(raw) or raw[pe_offset:pe_offset + 4] != b"PE\0\0":
+            raise MoveTreeSitterUnavailable("invalid PE grammar header")
+        pe_machine = int.from_bytes(raw[pe_offset + 4:pe_offset + 6], "little")
+        expected_pe = 0x8664 if expected == 62 else 0xAA64
+        if pe_machine != expected_pe:
+            raise MoveTreeSitterUnavailable(
+                f"Move grammar PE architecture mismatch: machine={pe_machine:#x}, host={machine}"
+            )
+        return {
+            "status": "OK",
+            "format": "PE64",
+            "e_machine": pe_machine,
+            "host_machine": machine,
+            "size_bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    raise MoveTreeSitterUnavailable(f"unsupported grammar binary format for {path}")
+
+
+def _semantic_version(value: Any) -> tuple[int, int, int]:
+    if isinstance(value, (tuple, list)) and len(value) >= 3:
+        parts = value[:3]
+    elif isinstance(value, str):
+        parts = value.lstrip("v").split(".")[:3]
+    else:
+        raise MoveTreeSitterUnavailable("Move grammar exposes no valid semantic_version")
+    try:
+        version = tuple(int(part) for part in parts)
+    except (TypeError, ValueError) as exc:
+        raise MoveTreeSitterUnavailable(f"invalid Move grammar semantic_version: {value!r}") from exc
+    if len(version) != 3 or any(part < 0 for part in version):
+        raise MoveTreeSitterUnavailable(f"invalid Move grammar semantic_version: {value!r}")
+    return version  # type: ignore[return-value]
+
+
+def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[str, Any]]:
+    """Load move.so only after arch validation, then validate ABI/version before parsing."""
+    selected = Path(
+        grammar_path
+        or os.environ.get("SHADOW_TREE_SITTER_MOVE_SO")
+        or DEFAULT_MOVE_GRAMMAR
+    ).resolve()
+    architecture = validate_grammar_architecture(selected)
+    try:
+        import tree_sitter
+    except ImportError as exc:
+        raise MoveTreeSitterUnavailable("tree_sitter Python module is unavailable") from exc
+    pointer, load_info = load_grammar_library(selected)
+    language, construction, notes = build_language(tree_sitter, pointer)
+    abi = int(getattr(language, "abi_version", getattr(language, "version", 0)) or 0)
+    minimum = int(getattr(tree_sitter, "MIN_COMPATIBLE_LANGUAGE_VERSION", 13))
+    current = int(getattr(tree_sitter, "LANGUAGE_VERSION", 15))
+    if not minimum <= abi <= current:
+        raise MoveTreeSitterUnavailable(
+            f"Move grammar Tree-Sitter ABI {abi} is outside runtime range {minimum}..{current}"
+        )
+    semantic = _semantic_version(getattr(language, "semantic_version", None))
+    grammar_name = str(getattr(language, "name", "") or "")
+    if grammar_name and grammar_name.lower() != "move":
+        raise MoveTreeSitterUnavailable(f"unexpected grammar name: {grammar_name}")
+    parser = build_parser(tree_sitter, language)
+    snapshot = load_info.get("snapshot") or {}
+    return parser, {
+        "status": "TREE_SITTER_MOVE_VALIDATED",
+        "path": str(selected),
+        "sha256": snapshot.get("sha256") or architecture["sha256"],
+        "size_bytes": snapshot.get("size_bytes") or architecture["size_bytes"],
+        "architecture": architecture,
+        "tree_sitter_runtime": tree_sitter_runtime_version(tree_sitter),
+        "tree_sitter_abi": abi,
+        "tree_sitter_abi_supported": [minimum, current],
+        "grammar_semantic_version": ".".join(str(v) for v in semantic),
+        "grammar_name": grammar_name or "move",
+        "language_construction": construction,
+        "language_notes": notes,
+    }
+
+
+def _mask_comments_and_strings(text: str) -> str:
+    """Mask comments/string payloads while preserving byte-oriented character offsets."""
+    chars = list(text)
+    out = list(text)
+    i = 0
+    state = "code"
+    block_depth = 0
+    while i < len(chars):
+        ch = chars[i]
+        nxt = chars[i + 1] if i + 1 < len(chars) else ""
+        if state == "code":
+            if ch == "/" and nxt == "/":
+                out[i] = out[i + 1] = " "
+                state = "line_comment"
+                i += 2
+                continue
+            if ch == "/" and nxt == "*":
+                out[i] = out[i + 1] = " "
+                state = "block_comment"
+                block_depth = 1
+                i += 2
+                continue
+            if ch == '"':
+                out[i] = " "
+                state = "string"
+                i += 1
+                continue
+        elif state == "line_comment":
+            if ch == "\n":
+                state = "code"
+            else:
+                out[i] = " "
+        elif state == "block_comment":
+            if ch == "/" and nxt == "*":
+                out[i] = out[i + 1] = " "
+                block_depth += 1
+                i += 2
+                continue
+            if ch == "*" and nxt == "/":
+                out[i] = out[i + 1] = " "
+                block_depth -= 1
+                i += 2
+                if block_depth == 0:
+                    state = "code"
+                continue
+            if ch != "\n":
+                out[i] = " "
+        elif state == "string":
+            if ch == "\\":
+                out[i] = " "
+                if i + 1 < len(chars):
+                    out[i + 1] = "\n" if chars[i + 1] == "\n" else " "
+                i += 2
+                continue
+            if ch == '"':
+                out[i] = " "
+                state = "code"
+            elif ch != "\n":
+                out[i] = " "
+        i += 1
+    return "".join(out)
+
+
+def _matching_brace(masked: str, opening: int) -> int:
+    depth = 0
+    for index in range(opening, len(masked)):
+        if masked[index] == "{":
+            depth += 1
+        elif masked[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return -1
+
+
+def parse_move_structure(text: str) -> list[ModuleSpan]:
+    """Deterministic structural Move fallback; extracts declarations, never call semantics."""
+    masked = _mask_comments_and_strings(text)
+    modules: list[ModuleSpan] = []
+    module_pattern = re.compile(r"\bmodule\s+([A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)+)\s*\{")
+    function_pattern = re.compile(r"\bfun\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+    for module_match in module_pattern.finditer(masked):
+        module_open = module_match.end() - 1
+        module_close = _matching_brace(masked, module_open)
+        if module_close < 0:
+            continue
+        functions: list[FunctionSpan] = []
+        for function_match in function_pattern.finditer(masked, module_match.start(), module_close):
+            prefix = masked[max(module_match.start(), function_match.start() - 160):function_match.start()]
+            if "fun" in prefix.split():
+                # A nested fun token is not legal Move; keep scanning conservatively.
+                continue
+            next_open = masked.find("{", function_match.end(), module_close)
+            next_semicolon = masked.find(";", function_match.end(), module_close)
+            if next_open < 0 or (0 <= next_semicolon < next_open):
+                continue
+            function_close = _matching_brace(masked, next_open)
+            if function_close < 0 or function_close > module_close:
+                continue
+            functions.append(FunctionSpan(
+                name=function_match.group(1),
+                fun_start=function_match.start(),
+                end=function_close + 1,
+                line=text.count("\n", 0, function_match.start()) + 1,
+                visibility="public" if re.search(r"\bpublic\b", prefix) else "private",
+                is_entry=bool(re.search(r"\bentry\b", prefix)),
+            ))
+        modules.append(ModuleSpan(
+            module_id=module_match.group(1),
+            start=module_match.start(),
+            end=module_close + 1,
+            line=text.count("\n", 0, module_match.start()) + 1,
+            functions=tuple(functions),
+        ))
+    return modules
+
+
+def canonical_function_cpg_id(target: str, module_id: str, function_name: str) -> str:
+    return f"CPG_FN_{target}::{module_id}::{function_name}"
+
+
+def canonical_ast_module_id(target: str, module_id: str) -> str:
+    return f"AST_MOD_{target}::{module_id}"
+
+
+def canonical_ast_function_id(target: str, module_id: str, function_name: str) -> str:
+    return f"AST_FN_{target}::{module_id}::{function_name}"
+
+
+def canonical_cfg_block_id(target: str, module_id: str, function_name: str) -> str:
+    return f"CFG_{target}::{module_id}::{function_name}::syntax0"
+
+
+def _generic_ast_id(relative_path: str, node: Any) -> str:
+    material = f"{relative_path}\0{node.type}\0{node.start_byte}\0{node.end_byte}"
+    return "AST_TS_" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:40]
+
+
+def _node_line(node: Any) -> int:
+    try:
+        return int(node.start_point[0]) + 1
+    except Exception:
+        return 0
+
+
+def _grounded_tool(record: dict[str, Any], default_tool: str) -> str:
+    return str(record.get("source_tool") or default_tool).strip().lower().replace(" ", "_")
+
+
+def ingest_grounded_evidence(
+    engine: LadybugGraphEngine,
+    evidence: dict[str, Any],
+    *,
+    content_digest: str = "",
+) -> dict[str, int]:
+    """MERGE only explicitly grounded resolved calls, CFG edges and taint flows."""
+    default_tool = str(evidence.get("source_tool") or "").strip().lower().replace(" ", "_")
+    default_grounded = bool(evidence.get("grounded", False))
+    stats = {
+        "cpg_calls_merged": 0,
+        "cfg_next_merged": 0,
+        "taint_flows_merged": 0,
+        "skipped_ungrounded": 0,
+    }
+    for record in evidence.get("cpg_calls", evidence.get("calls", [])):
+        tool = _grounded_tool(record, default_tool)
+        grounded = bool(record.get("grounded", default_grounded))
+        resolution = str(record.get("resolution") or "").strip().lower()
+        if not grounded or tool not in GROUNDED_EVIDENCE_TOOLS or resolution not in RESOLVED_CALL_STATUSES:
+            stats["skipped_ungrounded"] += 1
+            continue
+        caller = str(record.get("caller_cpg_id") or record.get("caller") or "").strip()
+        callee = str(record.get("callee_cpg_id") or record.get("callee") or "").strip()
+        if not caller or not callee:
+            stats["skipped_ungrounded"] += 1
+            continue
+        call_site = str(record.get("call_site") or resolution)
+        engine._exec(
+            "MATCH (a:CpgNode {cpg_id: $caller}), (b:CpgNode {cpg_id: $callee}) "
+            "MERGE (a)-[r:CPG_CALLS]->(b) SET r.variable_name = $provenance",
+            {"caller": caller, "callee": callee, "provenance": f"grounded:{tool}:{call_site}"[:240]},
+        )
+        stats["cpg_calls_merged"] += 1
+
+    for record in evidence.get("cfg_next", []):
+        tool = _grounded_tool(record, default_tool)
+        grounded = bool(record.get("grounded", default_grounded))
+        evidence_kind = str(record.get("evidence_kind") or "").strip().lower()
+        if (
+            not grounded
+            or tool not in GROUNDED_EVIDENCE_TOOLS
+            or evidence_kind in {"", "syntax", "tree_sitter", "structural"}
+        ):
+            stats["skipped_ungrounded"] += 1
+            continue
+        source = str(record.get("source_block_id") or record.get("source") or "").strip()
+        target = str(record.get("target_block_id") or record.get("target") or "").strip()
+        if not source or not target:
+            stats["skipped_ungrounded"] += 1
+            continue
+        branch = str(record.get("branch_kind") or "ir")
+        engine._exec(
+            "MATCH (a:CfgBlock {block_id: $source}), (b:CfgBlock {block_id: $target}) "
+            "MERGE (a)-[r:CFG_NEXT]->(b) SET r.branch_kind = $branch, r.guard_expr = $guard",
+            {
+                "source": source,
+                "target": target,
+                "branch": f"grounded:{tool}:{branch}"[:240],
+                "guard": str(record.get("guard_expr") or ""),
+            },
+        )
+        stats["cfg_next_merged"] += 1
+
+    for record in evidence.get("taint_flows", evidence.get("taint", [])):
+        tool = _grounded_tool(record, default_tool)
+        grounded = bool(record.get("grounded", default_grounded))
+        if not grounded or tool not in GROUNDED_EVIDENCE_TOOLS:
+            stats["skipped_ungrounded"] += 1
+            continue
+        flow_id = str(record.get("flow_id") or "").strip()
+        if not flow_id:
+            flow_id = "TAINT_" + hashlib.sha256(
+                json.dumps(record, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+            ).hexdigest()[:40]
+        kind = str(record.get("taint_kind") or "ir_taint")
+        engine.upsert_taint_flow({
+            "flow_id": flow_id,
+            "defect_class": str(record.get("defect_class") or "UNCLASSIFIED"),
+            "severity": str(record.get("severity") or "INFO"),
+            "source": str(record.get("source") or ""),
+            "sink": str(record.get("sink") or ""),
+            "taint_kind": f"grounded:{tool}:{kind}",
+            "content_digest": str(record.get("content_digest") or content_digest),
+        })
+        source_cpg = str(record.get("source_cpg_id") or "").strip()
+        sink_cpg = str(record.get("sink_cpg_id") or "").strip()
+        if source_cpg:
+            engine._exec(
+                "MATCH (c:CpgNode {cpg_id: $cid}), (t:TaintFlow {flow_id: $fid}) "
+                "MERGE (c)-[:TAINT_SOURCE_OF]->(t)",
+                {"cid": source_cpg, "fid": flow_id},
+            )
+        if sink_cpg:
+            engine._exec(
+                "MATCH (t:TaintFlow {flow_id: $fid}), (c:CpgNode {cpg_id: $cid}) "
+                "MERGE (t)-[:TAINT_SINKS_INTO]->(c)",
+                {"fid": flow_id, "cid": sink_cpg},
+            )
+        stats["taint_flows_merged"] += 1
+    return stats
+
+
+def _ingest_tree_nodes(
+    engine: LadybugGraphEngine,
+    root: Any,
+    source_bytes: bytes,
+    relative_path: str,
+    source_sha: str,
+    canonical_spans: dict[tuple[int, int], str],
+    max_nodes: int,
+) -> dict[str, int]:
+    stats = {"ast_nodes_merged": 0, "ast_child_edges_merged": 0, "truncated": 0}
+    stack: list[tuple[Any, Optional[str]]] = [(root, None)]
+    visited = 0
+    while stack:
+        node, parent_id = stack.pop()
+        if not getattr(node, "is_named", False):
+            continue
+        if visited >= max_nodes:
+            stats["truncated"] = 1
+            break
+        visited += 1
+        node_id = canonical_spans.get((int(node.start_byte), int(node.end_byte)))
+        if node_id is None:
+            node_id = _generic_ast_id(relative_path, node)
+            code = source_bytes[int(node.start_byte):int(node.end_byte)].decode("utf-8", errors="replace")
+            engine.upsert_ast_node({
+                "node_id": node_id,
+                "ast_kind": f"tree_sitter:{node.type}",
+                "code_text": code[:4000],
+                "line_number": _node_line(node),
+                "content_digest": source_sha,
+            })
+            stats["ast_nodes_merged"] += 1
+        if parent_id:
+            engine._exec(
+                "MATCH (a:AstNode {node_id: $pa}), (b:AstNode {node_id: $pb}) "
+                "MERGE (a)-[r:AST_CHILD]->(b) SET r.child_role = $cr, r.child_index = $ci",
+                {
+                    "pa": parent_id,
+                    "pb": node_id,
+                    "cr": f"tree_sitter:{node.type}",
+                    "ci": visited - 1,
+                },
+            )
+            stats["ast_child_edges_merged"] += 1
+        children = [child for child in getattr(node, "named_children", []) if getattr(child, "is_named", False)]
+        for child in reversed(children):
+            stack.append((child, node_id))
+    return stats
+
+
+def ingest_move_sources(
+    source_root: Path | str,
+    db_path: Path | str,
+    *,
+    grammar_path: Path | str | None = None,
+    ipc_root: Path | str | None = None,
+    target: Optional[str] = None,
+    grounded_evidence_path: Path | str | None = None,
+    require_tree_sitter: bool = False,
+    max_files: int = 200,
+    max_nodes_per_file: int = 5000,
+    source_tool: str = "TreeSitterMove",
+) -> dict[str, Any]:
+    """Ingest Move files idempotently on either VM, with an honest structural fallback."""
+    root = Path(source_root).resolve()
+    database = Path(db_path).resolve()
+    target_name = str(target or root.name)
+    files = sorted(root.rglob("*.move"))[:max(1, int(max_files))]
+    parser = None
+    parser_info: dict[str, Any]
+    backend = "tree_sitter_move"
+    try:
+        parser, parser_info = load_move_parser(grammar_path)
+    except Exception as exc:
+        if require_tree_sitter:
+            raise
+        backend = "structural_move_fallback"
+        parser_info = {
+            "status": "TREE_SITTER_UNAVAILABLE_STRUCTURAL_FALLBACK",
+            "reason": f"{type(exc).__name__}:{' '.join(str(exc).split())[:400]}",
+            "grammar_path": str(grammar_path or os.environ.get("SHADOW_TREE_SITTER_MOVE_SO") or DEFAULT_MOVE_GRAMMAR),
+        }
+    stats: dict[str, Any] = {
+        "files_seen": len(files),
+        "files_ingested": 0,
+        "modules_merged": 0,
+        "functions_merged": 0,
+        "ast_nodes_merged": 0,
+        "ast_child_edges_merged": 0,
+        "cfg_blocks_merged": 0,
+        "cpg_calls_merged": 0,
+        "cfg_next_merged": 0,
+        "taint_flows_merged": 0,
+        "skipped_ungrounded": 0,
+        "truncated_files": 0,
+    }
+    if not files:
+        return {
+            "status": "NO_MOVE_SOURCES",
+            "backend": backend,
+            "parser": parser_info,
+            "target": target_name,
+            "source_root": str(root),
+            "stats": stats,
+            "syntax_only_no_fabricated_semantics": True,
+        }
+    lock_root = Path(ipc_root) if ipc_root is not None else Path(os.environ.get("SHADOW_IPC_ROOT") or DEFAULT_IPC_ROOT)
+    with private_flock(lock_root, "ladybug_writer.lock", blocking=True):
+        with LadybugGraphEngine(database, read_only=False, ensure_schema=True, max_num_threads=1) as engine:
+            for source in files:
+                raw = source.read_bytes()
+                text = raw.decode("utf-8", errors="replace")
+                source_sha = hashlib.sha256(raw).hexdigest()
+                relative = source.relative_to(root).as_posix()
+                modules = parse_move_structure(text)
+                canonical_spans: dict[tuple[int, int], str] = {}
+                for module in modules:
+                    module_ast = canonical_ast_module_id(target_name, module.module_id)
+                    canonical_spans[(module.start, module.end)] = module_ast
+                    engine.upsert_ast_node({
+                        "node_id": module_ast,
+                        "module_id": module.module_id,
+                        "ast_kind": f"{backend}:module_declaration",
+                        "code_text": text[module.start:module.end][:4000],
+                        "line_number": module.line,
+                        "content_digest": source_sha,
+                    })
+                    stats["ast_nodes_merged"] += 1
+                    stats["modules_merged"] += 1
+                    for index, function in enumerate(module.functions):
+                        cpg_id = canonical_function_cpg_id(target_name, module.module_id, function.name)
+                        function_ast = canonical_ast_function_id(target_name, module.module_id, function.name)
+                        canonical_spans[(function.fun_start, function.end)] = function_ast
+                        engine.upsert_cpg_node({
+                            "cpg_id": cpg_id,
+                            "protocol": target_name,
+                            "module_id": module.module_id,
+                            "function_name": function.name,
+                            "node_type": "CanonicalFunction",
+                            "is_entry": function.is_entry,
+                            "content_digest": source_sha,
+                        })
+                        engine._upsert_knowledge_node(
+                            "MovyFunctionNode" if "movy" in source_tool.lower() else "FunctionNode",
+                            {
+                                "id": cpg_id,
+                                "package_id": target_name,
+                                "module_id": module.module_id,
+                                "module_name": module.module_id,
+                                "function_name": function.name,
+                                "visibility": function.visibility,
+                                "is_entry": function.is_entry,
+                            },
+                            source_path=relative,
+                            source_revision=source_sha,
+                        )
+                        engine.upsert_ast_node({
+                            "node_id": function_ast,
+                            "cpg_node_id": cpg_id,
+                            "module_id": module.module_id,
+                            "function_name": function.name,
+                            "ast_kind": f"{backend}:function_declaration",
+                            "code_text": text[function.fun_start:function.end][:4000],
+                            "line_number": function.line,
+                            "content_digest": source_sha,
+                        })
+                        engine._exec(
+                            "MATCH (a:AstNode {node_id: $pa}), (b:AstNode {node_id: $pb}) "
+                            "MERGE (a)-[r:AST_CHILD]->(b) SET r.child_role = $cr, r.child_index = $ci",
+                            {"pa": module_ast, "pb": function_ast, "cr": f"{backend}:function", "ci": index},
+                        )
+                        engine._exec(
+                            "MATCH (a:AstNode {node_id: $aid}), (c:CpgNode {cpg_id: $cid}) "
+                            "MERGE (a)-[r:AST_OF_FUNCTION]->(c) SET r.content_digest = $digest",
+                            {"aid": function_ast, "cid": cpg_id, "digest": source_sha},
+                        )
+                        block_id = canonical_cfg_block_id(target_name, module.module_id, function.name)
+                        engine.upsert_cfg_block({
+                            "block_id": block_id,
+                            "cpg_node_id": cpg_id,
+                            "module_id": module.module_id,
+                            "function_name": function.name,
+                            "block_kind": f"{backend}:function_scope_unverified_cfg",
+                            "block_index": 0,
+                            "content_digest": source_sha,
+                        })
+                        engine._exec(
+                            "MATCH (b:CfgBlock {block_id: $bid}), (c:CpgNode {cpg_id: $cid}) "
+                            "MERGE (b)-[r:CFG_OF_FUNCTION]->(c) SET r.content_digest = $digest",
+                            {"bid": block_id, "cid": cpg_id, "digest": source_sha},
+                        )
+                        stats["ast_nodes_merged"] += 1
+                        stats["ast_child_edges_merged"] += 1
+                        stats["cfg_blocks_merged"] += 1
+                        stats["functions_merged"] += 1
+                if parser is not None:
+                    tree = parser.parse(raw)
+                    tree_stats = _ingest_tree_nodes(
+                        engine,
+                        tree.root_node,
+                        raw,
+                        relative,
+                        source_sha,
+                        canonical_spans,
+                        max(1, int(max_nodes_per_file)),
+                    )
+                    for key in ("ast_nodes_merged", "ast_child_edges_merged"):
+                        stats[key] += tree_stats[key]
+                    stats["truncated_files"] += int(bool(tree_stats["truncated"]))
+                stats["files_ingested"] += 1
+            if grounded_evidence_path is not None:
+                evidence = json.loads(Path(grounded_evidence_path).read_text(encoding="utf-8"))
+                grounded_stats = ingest_grounded_evidence(engine, evidence)
+                for key, value in grounded_stats.items():
+                    stats[key] += value
+    return {
+        "status": "OK_TREE_SITTER" if parser is not None else "OK_STRUCTURAL_FALLBACK",
+        "backend": backend,
+        "parser": parser_info,
+        "target": target_name,
+        "source_root": str(root),
+        "db_path": str(database),
+        "stats": stats,
+        "syntax_only_no_fabricated_semantics": True,
+        "grounded_evidence_path": str(grounded_evidence_path) if grounded_evidence_path else None,
+        "written_at": _utc_now(),
+    }
+
+
+def build_cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-root", type=Path, required=True)
+    parser.add_argument("--db-path", type=Path, default=Path(os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH") or DEFAULT_LADYBUG_DB))
+    parser.add_argument("--grammar", type=Path, default=None, help="Defaults to SHADOW_TREE_SITTER_MOVE_SO or the Skry Move move.so")
+    parser.add_argument("--ipc-root", type=Path, default=None)
+    parser.add_argument("--target", default=None)
+    parser.add_argument("--source-tool", default="TreeSitterMove", help="Use a Movy-bearing name only for genuine Movy records")
+    parser.add_argument("--grounded-evidence", type=Path, default=None, help="Compiler/IR/Skry/MoveScanner JSON; syntax JSON is rejected")
+    parser.add_argument("--require-tree-sitter", action="store_true")
+    parser.add_argument("--probe-only", action="store_true", help="Validate grammar and print metadata without opening Ladybug")
+    parser.add_argument("--max-files", type=int, default=200)
+    parser.add_argument("--max-nodes-per-file", type=int, default=5000)
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = build_cli_parser().parse_args(argv)
+    try:
+        if args.probe_only:
+            _parser, info = load_move_parser(args.grammar)
+            print(json.dumps({"status": "OK", "parser": info}, sort_keys=True))
+            return 0
+        result = ingest_move_sources(
+            args.source_root,
+            args.db_path,
+            grammar_path=args.grammar,
+            ipc_root=args.ipc_root,
+            target=args.target,
+            grounded_evidence_path=args.grounded_evidence,
+            require_tree_sitter=args.require_tree_sitter,
+            max_files=args.max_files,
+            max_nodes_per_file=args.max_nodes_per_file,
+            source_tool=args.source_tool,
+        )
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+        return 0
+    except Exception as exc:
+        print(json.dumps({
+            "status": "ERROR",
+            "error_type": type(exc).__name__,
+            "error": " ".join(str(exc).split())[:500],
+        }, sort_keys=True, separators=(",", ":")), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

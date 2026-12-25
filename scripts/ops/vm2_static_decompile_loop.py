@@ -44,12 +44,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 STATUS_PATH = Path("/srv/shadow/prod/ipc/static_decompile_status.json")
+HEARTBEAT_PATH = Path("/srv/shadow/prod/ipc/static_decompile_heartbeat.json")
 GATE_STATUS_PATH = Path("/srv/shadow/prod/ipc/skry_movescanner_gate_status.json")
 KNOWDIT_FACTS_PATH = Path("/srv/shadow/prod/ipc/knowdit_facts.json")
 SKEW_REPORT_PATH = Path("/srv/shadow/prod/ipc/w2_version_skew_report.json")
 STATIC_KUZU_FACTS_PATH = Path("/srv/shadow/prod/ipc/static_kuzu_facts.jsonl")
 IPC_REVELA_DIR = Path("/srv/shadow/prod/ipc/revela_decompiled")
 IPC_DISASM_V7_DIR = Path("/srv/shadow/prod/ipc/disassembled_v7")
+IPC_DISASM_SOURCE_DIR = Path("/srv/shadow/prod/ipc/disassembled_sources")
 IPC_DB_PATH = Path("/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3")
 TARGETS_DIR = Path("/srv/shadow/ref/move_targets")
 KNOWDIT_SCRIPT = Path("/opt/shadow/current/external_frameworks/knowdit/import_to_neo4j.py")
@@ -138,14 +140,25 @@ def run_safe(
     env: dict[str, str] | None = None,
     cwd: str | None = None,
 ) -> dict[str, Any]:
+    noninteractive_env = dict(os.environ)
+    if env:
+        noninteractive_env.update(env)
+    noninteractive_env.update({
+        "PAGER": "cat",
+        "GIT_PAGER": "cat",
+        "GIT_TERMINAL_PROMPT": "0",
+        "CI": "true",
+        "AZURE_CORE_OUTPUT": "json",
+    })
     try:
         p = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
             timeout=timeout,
-            env=env,
+            env=noninteractive_env,
             cwd=cwd,
+            stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
         raw_stderr = p.stderr or ""
@@ -193,6 +206,96 @@ def disassemble_standalone_mv(mv_path: Path, timeout: int = 20) -> dict[str, Any
         }
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def disassembly_to_move_stub(asm_text: str, fallback_module: str) -> str | None:
+    """Convert bytecode disassembly declarations to parseable, semantics-free Move stubs.
+
+    The generated bodies are deliberately ``abort 0``: they carry no inferred
+    bytecode behavior, calls, CFG or taint.  Their only purpose is to let Skry
+    inspect source-level declarations when Revela cannot decompile Move v7.
+    """
+    if re.search(r"\bmodule\s+[A-Za-z0-9_]+(?:::[A-Za-z0-9_]+)+\s*\{", asm_text) and re.search(r"\bfun\s+", asm_text):
+        return (
+            "// SHADOW_BYTECODE_DISASSEMBLY_INTERFACE_ONLY\n"
+            "// Existing parseable disassembly; no semantics inferred by this fallback.\n"
+            + asm_text
+        )
+    module_match = re.search(
+        r"\bmodule\s+([A-Za-z0-9_]+)(?:::|\.)([A-Za-z0-9_]+)\s*\{",
+        asm_text,
+    )
+    if module_match is None:
+        return None
+    address, module_name = module_match.group(1), module_match.group(2)
+    function_pattern = re.compile(
+        r"(?m)^\s*(public\s+)?(entry\s+)?([A-Za-z_][A-Za-z0-9_]*)"
+        r"(\s*<[^\n{]+>)?\s*(\([^\n{]*\))\s*(?::\s*([^\n{]+))?\{"
+    )
+    declarations: list[str] = []
+    for match in function_pattern.finditer(asm_text):
+        visibility = "public " if match.group(1) else ""
+        entry = "entry " if match.group(2) else ""
+        name = match.group(3)
+        generics = match.group(4) or ""
+        args = match.group(5)
+        returns = f": {match.group(6).strip()}" if match.group(6) else ""
+        declarations.append(
+            f"    {visibility}{entry}fun {name}{generics}{args}{returns} {{ abort 0 }}"
+        )
+    if not declarations:
+        declarations.append("    // No function declaration was present in the disassembly.")
+    return (
+        "// SHADOW_BYTECODE_DISASSEMBLY_INTERFACE_ONLY\n"
+        "// abort 0 bodies are placeholders; bytecode semantics/CFG/calls/taint are UNAVAILABLE.\n"
+        f"module {address}::{module_name} {{\n" + "\n".join(declarations) + "\n}\n"
+    )
+
+
+def materialize_disassembled_sources(
+    tdir: Path,
+    *,
+    ipc_disasm_root: Path | None = None,
+    ipc_source_root: Path | None = None,
+) -> dict[str, Any]:
+    """Materialize .move interface stubs from local/IPC .mv.asm files idempotently."""
+    ipc_asm_dir = (ipc_disasm_root or IPC_DISASM_V7_DIR) / tdir.name
+    candidates: dict[str, Path] = {}
+    for directory in (tdir / "disassembled_v7", ipc_asm_dir):
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.asm")):
+            candidates[path.name] = path
+    output_dir = (ipc_source_root or IPC_DISASM_SOURCE_DIR) / tdir.name
+    written: list[str] = []
+    failures: list[dict[str, str]] = []
+    for name, asm_path in candidates.items():
+        try:
+            generated = disassembly_to_move_stub(
+                asm_path.read_text(encoding="utf-8", errors="replace"),
+                asm_path.name.removesuffix(".mv.asm").removesuffix(".asm"),
+            )
+            if generated is None:
+                failures.append({"file": name, "error": "NO_MODULE_DECLARATION"})
+                continue
+            output_dir.mkdir(parents=True, exist_ok=True)
+            base = name.removesuffix(".mv.asm").removesuffix(".asm")
+            destination = output_dir / f"{base}.move"
+            if not destination.is_file() or destination.read_text(encoding="utf-8", errors="replace") != generated:
+                temporary = destination.with_suffix(".move.tmp")
+                temporary.write_text(generated, encoding="utf-8")
+                temporary.replace(destination)
+            written.append(str(destination))
+        except Exception as exc:
+            failures.append({"file": name, "error": f"{type(exc).__name__}:{str(exc)[:160]}"})
+    return {
+        "status": "OK" if written else ("NO_DISASSEMBLY" if not candidates else "CONVERSION_FAILED"),
+        "source_dir": str(output_dir),
+        "files": written,
+        "count": len(written),
+        "failures": failures,
+        "provenance": "BYTECODE_DISASSEMBLY_UNINTERPRETED_INTERFACE_STUBS",
+    }
 
 
 def parse_skry_json_output(raw_stdout: str) -> list[dict[str, Any]]:
@@ -420,8 +523,10 @@ def run_skry_target(
     tdir: Path,
     ipc_revela_root: Path | None = None,
     timeout: int = 60,
+    ipc_disasm_root: Path | None = None,
+    ipc_disasm_source_root: Path | None = None,
 ) -> dict[str, Any]:
-    """Run Skry on BOTH target `sources/` AND IPC Revela-decompiled `.move` files."""
+    """Run Skry on sources/Revela and, when needed, bytecode-derived Move stubs."""
     env = dict(os.environ)
     env["SKRY_NO_LLM"] = "1"
     # This Skry release still validates the LLM mode even with NO_LLM set.
@@ -437,8 +542,28 @@ def run_skry_target(
     if rev_dir.exists() and any(rev_dir.glob("*.move")):
         scan_dirs.append(("revela_decompiled", rev_dir))
 
+    disassembled: dict[str, Any] = {
+        "status": "NOT_REQUESTED", "count": 0, "files": [], "failures": []
+    }
+    if not any(label == "revela_decompiled" for label, _ in scan_dirs):
+        disassembled = materialize_disassembled_sources(
+            tdir,
+            ipc_disasm_root=ipc_disasm_root,
+            ipc_source_root=ipc_disasm_source_root,
+        )
+        if disassembled["count"] > 0:
+            scan_dirs.append(("disassembled_source", Path(disassembled["source_dir"])))
+
     if not scan_dirs:
-        return {"rc": -3, "findings": [], "out_len": 0, "err_tail": "NO_MOVE_SOURCES", "scanned_dirs": []}
+        return {
+            "rc": -3,
+            "findings": [],
+            "out_len": 0,
+            "err_tail": "NO_MOVE_SOURCES",
+            "scanned_dirs": [],
+            "fallback_status": "NO_MOVE_SOURCES",
+            "disassembled_source": disassembled,
+        }
 
     seen: set[tuple[str, str, str, str]] = set()
     findings: list[dict[str, Any]] = []
@@ -470,6 +595,12 @@ def run_skry_target(
         "out_len": total_out,
         "err_tail": _bounded_skry_error(" | ".join(err_tails)),
         "scanned_dirs": [lbl for lbl, _ in scan_dirs],
+        "fallback_status": (
+            "DISASSEMBLED_SOURCE_FALLBACK"
+            if any(label == "disassembled_source" for label, _ in scan_dirs)
+            else "SOURCE_OR_REVELA"
+        ),
+        "disassembled_source": disassembled,
     }
 
 
@@ -866,16 +997,95 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
     return "OK" if r["rc"] == 0 else f"RC_{r['rc']}"
 
 
-def main() -> None:
+def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
+    """Ingest every available source representation for this target into Ladybug."""
+    source_roots = [
+        ("sources", tdir / "sources"),
+        ("revela_decompiled", IPC_REVELA_DIR / tdir.name),
+        ("disassembled_source", IPC_DISASM_SOURCE_DIR / tdir.name),
+    ]
+    database = Path(
+        os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH")
+        or os.environ.get("SHADOW_LADYBUG_DB_PATH")
+        or "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"
+    )
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    max_files = max(1, int(os.environ.get("SHADOW_TREE_SITTER_INGEST_MAX_FILES", "40")))
+    for label, root in source_roots:
+        if not root.is_dir() or not any(root.rglob("*.move")):
+            continue
+        try:
+            from edge_memory.tree_sitter_move_ingest import ingest_move_sources
+
+            result = ingest_move_sources(
+                root,
+                database,
+                ipc_root=STATUS_PATH.parent,
+                target=tdir.name,
+                max_files=max_files,
+                source_tool="TreeSitterMove",
+            )
+            result["source_label"] = label
+            results.append(result)
+        except Exception as exc:
+            errors.append({
+                "source_label": label,
+                "error": f"{type(exc).__name__}:{' '.join(str(exc).split())[:240]}",
+            })
+    if not results and not errors:
+        return {"status": "SKIPPED_NO_MOVE_SOURCES", "results": [], "errors": []}
+    return {
+        "status": "ERROR" if errors else "OK",
+        "results": results,
+        "errors": errors,
+        "db_path": str(database),
+        "syntax_only_no_fabricated_semantics": True,
+    }
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
+
+
+def emit_json_event(
+    event: str,
+    status: str,
+    *,
+    heartbeat_path: Path | None = None,
+    **fields: Any,
+) -> dict[str, Any]:
+    """Write one clean heartbeat JSON object and emit one JSONL cycle event."""
+    payload = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "node": "vm2-azure_heavy_verifier",
+        "pid": os.getpid(),
+        "event": str(event),
+        "status": str(status),
+        **fields,
+    }
+    _atomic_write_json(heartbeat_path or HEARTBEAT_PATH, payload)
+    print(json.dumps(payload, sort_keys=True, separators=(",", ":")), flush=True)
+    return payload
+
+
+def _main_impl() -> None:
     once = "--once" in sys.argv
     targets = sorted([d for d in TARGETS_DIR.iterdir() if d.is_dir()]) if TARGETS_DIR.exists() else []
     idx = 0
     total_skews: list[dict[str, Any]] = []
     skry_inventory = load_skry_rule_inventory()
     skry_rule_count = skry_inventory["rule_count"]
+    emit_json_event("heartbeat", "STARTING", cycle=0, targets=len(targets))
 
     while True:
         if not targets:
+            emit_json_event("heartbeat", "WAITING_FOR_TARGETS", cycle=idx)
+            if once:
+                break
             time.sleep(30)
             continue
         tdir = targets[idx % len(targets)]
@@ -885,6 +1095,7 @@ def main() -> None:
         skews = compute_w2_version_skew(tdir, dec.pop("fns_by_mod", {}))
         total_skews = (skews + total_skews)[:200]
         skry_res = run_skry_target(tdir)
+        tree_sitter_res = run_tree_sitter_ingest_cycle(tdir)
         ms_res = run_movescanner_6ir(tdir)
 
         enq_skry = enqueue_high_findings(tdir.name, skry_res.get("findings", []), "Skry")
@@ -905,6 +1116,7 @@ def main() -> None:
             "decompile": dec,
             "revela_ok": dec["revela_ok"],
             "disasm_v7": dec["disasm_v7"],
+            "tree_sitter_ingest": tree_sitter_res,
             "w2_version_skew_count": len(skews),
             "skry_findings": len(skry_res.get("findings", [])),
             "skry": {
@@ -963,6 +1175,7 @@ def main() -> None:
                     "enqueued_total": enq_total,
                     "revela_ok": dec["revela_ok"],
                     "disasm_v7": dec["disasm_v7"],
+                    "tree_sitter_status": tree_sitter_res["status"],
                     "knowdit_neo4j": knowdit_st,
                 },
                 indent=2,
@@ -971,31 +1184,41 @@ def main() -> None:
         )
         tmp_g.replace(GATE_STATUS_PATH)
 
-        print(
-            json.dumps(
-                {
-                    "ts": res["ts"],
-                    "cycle": idx,
-                    "target": tdir.name,
-                    "rev": dec["revela_ok"],
-                    "dis": dec["disasm_v7"],
-                    "skry_f": res["skry_findings"],
-                    "skry_edges": res["skry_edges_count"],
-                    "skry_rules": skry_rule_count,
-                    "skry_rules_status": skry_inventory["rules_status"],
-                    "skry_list_rc": skry_inventory["list_rules_rc"],
-                    "skry_err": skry_inventory["rules_error"] or res["skry"]["err_tail"],
-                    "ms_f": res["move_scanner"]["findings_count"],
-                    "enq": enq_total,
-                    "knowdit": knowdit_st,
-                }
-            ),
-            flush=True,
+        emit_json_event(
+            "cycle",
+            "OK" if tree_sitter_res["status"] != "ERROR" else "DEGRADED",
+            cycle=idx,
+            target=tdir.name,
+            rev=dec["revela_ok"],
+            dis=dec["disasm_v7"],
+            tree_sitter=tree_sitter_res["status"],
+            skry_f=res["skry_findings"],
+            skry_edges=res["skry_edges_count"],
+            skry_rules=skry_rule_count,
+            skry_rules_status=skry_inventory["rules_status"],
+            skry_list_rc=skry_inventory["list_rules_rc"],
+            skry_err=skry_inventory["rules_error"] or res["skry"]["err_tail"],
+            ms_f=res["move_scanner"]["findings_count"],
+            enq=enq_total,
+            knowdit=knowdit_st,
         )
 
         if once:
             break
         time.sleep(20)
+
+
+def main() -> None:
+    try:
+        _main_impl()
+    except Exception as exc:
+        emit_json_event(
+            "cycle",
+            "ERROR",
+            error_type=type(exc).__name__,
+            error=_bounded_skry_error(" ".join(str(exc).split())[:300]),
+        )
+        raise
 
 
 if __name__ == "__main__":

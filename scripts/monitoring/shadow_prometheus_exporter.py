@@ -1366,9 +1366,223 @@ def get_consumer_pipeline_metrics(
 
 
 def fmt_val(v):
-    if v is None or (isinstance(v, float) and math.isnan(v)):
-        return "NaN"
+    """Format only finite Prometheus values; missing/invalid values are omitted."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    try:
+        numeric = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    if not math.isfinite(numeric):
+        return ""
     return str(v)
+
+
+def read_multi_graph_feedback_status(status_path=None):
+    """Read the lock-free PKG-150 JSON mirror without opening any project store."""
+    path = Path(status_path) if status_path is not None else Path(IPC_DIR) / "multi_graph_feedback_status.json"
+    try:
+        with path.open("r", encoding="utf-8") as status_fh:
+            payload = json.load(status_fh)
+    except FileNotFoundError:
+        return {"path": str(path), "status": "missing", "payload": None, "error": None}
+    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+        return {"path": str(path), "status": "invalid", "payload": None, "error": str(exc)}
+    if not isinstance(payload, dict):
+        return {
+            "path": str(path),
+            "status": "invalid",
+            "payload": None,
+            "error": "status JSON root must be an object",
+        }
+    return {"path": str(path), "status": "ok", "payload": payload, "error": None}
+
+
+def _nested_status_value(payload, path):
+    current = payload
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            return False, None
+        current = current[key]
+    return True, current
+
+
+def _recursive_status_key(payload, candidate_keys):
+    if not isinstance(payload, dict):
+        return False, None
+    for key in candidate_keys:
+        if key in payload:
+            return True, payload[key]
+    for value in payload.values():
+        if isinstance(value, dict):
+            found, nested = _recursive_status_key(value, candidate_keys)
+            if found:
+                return True, nested
+    return False, None
+
+
+def _coerce_status_metric(metric_name, raw_value):
+    if raw_value is None:
+        return None, 0
+    value = raw_value
+    if metric_name == "shadow_lbug_extensions_loaded":
+        if isinstance(value, dict):
+            value = sum(
+                1 for state in value.values()
+                if state is True or str(state).strip().lower() == "loaded"
+            )
+        elif isinstance(value, (list, tuple, set)):
+            value = len(value)
+    if isinstance(value, bool):
+        if metric_name != "shadow_lbug_extensions_loaded":
+            return None, 2
+        value = int(value)
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None, 2
+    if not math.isfinite(numeric):
+        return None, 2
+    return numeric, 1
+
+
+def probe_multi_graph_feedback_metrics(status_path=None):
+    """Expose finite math/Ladybug values plus explicit missing/invalid states."""
+    status = read_multi_graph_feedback_status(status_path)
+    payload = status["payload"] if status["status"] == "ok" else {}
+    unified = payload.get("unified_math_prob") if isinstance(payload, dict) else {}
+    if not isinstance(unified, dict):
+        unified = {}
+    exact_paths = {
+        "shadow_math_hodge_cycle_energy": ("hodge", "cycle_energy"),
+        "shadow_math_supra_diim_rho": ("supra_diim", "rho_supra"),
+        "shadow_math_copula_gate_b_posterior": ("copula", "gate_b_posterior"),
+        "shadow_math_eckhardt_lee_recall": ("eckhardt_lee", "ensemble_recall"),
+        "shadow_math_poisson_discovery_prob": ("poisson", "discovery_probability"),
+        "shadow_math_markov_absorption_p_s8": ("markov", "absorption_p_s8"),
+    }
+    metrics = {}
+    for metric_name, path in exact_paths.items():
+        found, raw_value = _nested_status_value(unified, path)
+        value, value_status = _coerce_status_metric(
+            metric_name, raw_value if found else None
+        )
+        metrics[metric_name] = {
+            "value": value,
+            "present": int(value_status == 1),
+            "status": value_status,
+        }
+    recursive_keys = {
+        "shadow_lbug_ast_nodes_total": ("ast_nodes_total", "ladybug_ast_nodes_total"),
+        "shadow_lbug_cpg_edges_total": ("cpg_edges_total", "ladybug_cpg_edges_total"),
+        "shadow_lbug_extensions_loaded": (
+            "extensions_loaded", "ladybug_extensions_loaded", "extensions", "extension_status"
+        ),
+    }
+    for metric_name, candidate_keys in recursive_keys.items():
+        found, raw_value = _recursive_status_key(payload, candidate_keys)
+        value, value_status = _coerce_status_metric(
+            metric_name, raw_value if found else None
+        )
+        metrics[metric_name] = {
+            "value": value,
+            "present": int(value_status == 1),
+            "status": value_status,
+        }
+    return {
+        "path": status["path"],
+        "status": status["status"],
+        "source_status": payload.get("status") if isinstance(payload, dict) else None,
+        "error": status["error"],
+        "metrics": metrics,
+    }
+
+
+def _append_observable_metric(output, metric_name, value, help_text, *, status=None):
+    """Emit a value only when measured, plus low-cardinality presence/status gauges."""
+    formatted = fmt_val(value)
+    if status is None:
+        if value is None:
+            status = 0
+        elif formatted:
+            status = 1
+        else:
+            status = 2
+    present = int(status == 1 and bool(formatted))
+    output.append(f"# HELP {metric_name} {help_text} (sample omitted when missing)")
+    output.append(f"# TYPE {metric_name} gauge")
+    if present:
+        output.append(f"{metric_name} {formatted}")
+    present_name = f"{metric_name}_present"
+    output.append(f"# HELP {present_name} Whether {metric_name} has a finite measured value")
+    output.append(f"# TYPE {present_name} gauge")
+    output.append(f"{present_name} {present}")
+    status_name = f"{metric_name}_status"
+    output.append(f"# HELP {status_name} Value state: 0=missing, 1=present, 2=invalid")
+    output.append(f"# TYPE {status_name} gauge")
+    output.append(f"{status_name} {int(status)}")
+
+
+def _append_lbug_metrics(output, lbug):
+    metric_specs = (
+        ("shadow_lbug_nodes", "nodes", "LadybugDB primary store total node count"),
+        ("shadow_lbug_edges", "edges", "LadybugDB primary store total edge count"),
+        ("shadow_lbug_cpg_ast_facts", "cpg_ast_facts", "LadybugDB CPG AstNode facts"),
+        ("shadow_lbug_dual_graph_edges", "dual_graph_edges", "LadybugDB Dual-Graph edge count"),
+        ("shadow_lbug_dual_graph_nodes", "dual_graph_nodes", "LadybugDB Dual-Graph node count"),
+        ("shadow_lbug_stale_count", "stale_count", "STALE assertion count"),
+        ("shadow_lbug_l2_arrow_rows", "l2_arrow_rows", "Rows in lbug_l2_w1_w10.arrow"),
+        ("shadow_lbug_cpg_projection_rows", "cpg_projection_rows", "Rows in lbug_cpg_projection.arrow"),
+        ("shadow_lbug_dual_graph_stream_rows", "dual_graph_stream_rows", "Rows in dual_graph_projection_stream.arrow"),
+    )
+    for metric_name, key, help_text in metric_specs:
+        raw_value = lbug.get(key)
+        # probe_lbug_metrics uses NaN as its internal missing sentinel.
+        value_status = 0 if isinstance(raw_value, float) and math.isnan(raw_value) else None
+        _append_observable_metric(
+            output, metric_name, raw_value, help_text, status=value_status
+        )
+
+
+def _append_multi_graph_feedback_metrics(output, status_path=None):
+    snapshot = probe_multi_graph_feedback_metrics(status_path)
+    help_text = {
+        "shadow_math_hodge_cycle_energy": "PKG-150 Hodge cycle energy",
+        "shadow_math_supra_diim_rho": "PKG-150 effective Supra-DIIM spectral radius",
+        "shadow_math_copula_gate_b_posterior": "PKG-150 copula two-witness Gate-B posterior",
+        "shadow_math_eckhardt_lee_recall": "PKG-150 Eckhardt-Lee ensemble recall",
+        "shadow_math_poisson_discovery_prob": "PKG-150 inhomogeneous Poisson discovery probability",
+        "shadow_math_markov_absorption_p_s8": "PKG-150 Markov absorption probability for S8",
+        "shadow_lbug_ast_nodes_total": "LadybugDB AstNode total from feedback status",
+        "shadow_lbug_cpg_edges_total": "LadybugDB CPG edge total from feedback status",
+        "shadow_lbug_extensions_loaded": "LadybugDB loaded extension count from feedback status",
+    }
+    for metric_name, entry in snapshot["metrics"].items():
+        _append_observable_metric(
+            output,
+            metric_name,
+            entry["value"],
+            help_text[metric_name],
+            status=entry["status"],
+        )
+    output.append("# HELP shadow_multi_graph_feedback_status_present Whether the status JSON was readable")
+    output.append("# TYPE shadow_multi_graph_feedback_status_present gauge")
+    output.append(f"shadow_multi_graph_feedback_status_present {int(snapshot['status'] == 'ok')}")
+    output.append("# HELP shadow_multi_graph_feedback_status_status Status JSON state: 0=missing, 1=ok, 2=invalid")
+    output.append("# TYPE shadow_multi_graph_feedback_status_status gauge")
+    output.append(f"shadow_multi_graph_feedback_status_status {{\"status\":\"{snapshot['status']}\"}} 1")
+
+
+def _join_prometheus_lines(output):
+    """Drop omitted samples, including any imported .prom NaN/Inf samples."""
+    lines = "\n".join(output).splitlines()
+    invalid_sample = re.compile(r"\s(?:NaN|[+-]?(?:Inf|Infinity))$")
+    return "\n".join(
+        line for line in lines
+        if not line.endswith(" ") and not invalid_sample.search(line)
+    )
 
 
 def get_movy_process_snapshot(proc_root="/proc"):
@@ -1715,11 +1929,11 @@ def get_metrics_text():
     output.append("# TYPE neo4j_dual_graph_nodes gauge")
     output.append("# HELP neo4j_relationships All directed Neo4j relationships; not restricted to verified or DualGraph entities; zero on unavailable or failed read")
     output.append("# TYPE neo4j_relationships gauge")
-    output.append("# HELP shadow_neo4j_nodes_total Total nodes across all labels in live Neo4j L3 Master (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_nodes_total Total nodes across all labels in live Neo4j L3 Master (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_nodes_total gauge")
-    output.append("# HELP shadow_neo4j_dual_graph_nodes Neo4j DualGraphNode label-subset count (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_dual_graph_nodes Neo4j DualGraphNode label-subset count (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_dual_graph_nodes gauge")
-    output.append("# HELP shadow_neo4j_relationships_total Total relationships in live Neo4j L3 Master (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_relationships_total Total relationships in live Neo4j L3 Master (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_relationships_total gauge")
 
     neo4j_up = check_socket("127.0.0.1", 7687)
@@ -1843,38 +2057,14 @@ def get_metrics_text():
     output.append(f"shadow_neo4j_dual_graph_nodes {fmt_val(neo4j_dual_nodes)}")
     output.append(f"shadow_neo4j_relationships_total {fmt_val(neo4j_rels)}")
 
-    # 8b. PKG-148 Track 05: LadybugDB primary store lock-free lbug_* metrics
-    # (NaN strictly means missing/unmeasured — missing != measured_zero).
+    # 8b. LadybugDB lock-free metrics: missing samples are omitted, never zero-filled.
     lbug = probe_lbug_metrics()
-    output.append("# HELP shadow_lbug_nodes LadybugDB primary store total node count (NaN if unavailable; missing != measured_zero)")
-    output.append("# TYPE shadow_lbug_nodes gauge")
-    output.append("# HELP shadow_lbug_edges LadybugDB primary store total edge count (NaN if unavailable)")
-    output.append("# TYPE shadow_lbug_edges gauge")
-    output.append("# HELP shadow_lbug_cpg_ast_facts LadybugDB CPG AstNode facts from lbug_cpg_projection.arrow/lbug_store_summary.json (NaN if unavailable; supersedes the kuzu-backed cpg_ast_facts=0 path)")
-    output.append("# TYPE shadow_lbug_cpg_ast_facts gauge")
-    output.append("# HELP shadow_lbug_dual_graph_edges LadybugDB/Dual-Graph edge count (live L2 summary or dual_graph_projection_stream.arrow; NaN if unavailable; supersedes kuzu_dg_edges=0)")
-    output.append("# TYPE shadow_lbug_dual_graph_edges gauge")
-    output.append("# HELP shadow_lbug_dual_graph_nodes LadybugDB/Dual-Graph node count (NaN if unavailable)")
-    output.append("# TYPE shadow_lbug_dual_graph_nodes gauge")
-    output.append("# HELP shadow_lbug_stale_count STALE assertion count from the LadybugDB primary summary/graphnosis (NaN if unavailable; STALE is expected on UPGRADED_FROM)")
-    output.append("# TYPE shadow_lbug_stale_count gauge")
-    output.append("# HELP shadow_lbug_l2_arrow_rows Row count of lbug_l2_w1_w10.arrow (NaN if unavailable)")
-    output.append("# TYPE shadow_lbug_l2_arrow_rows gauge")
-    output.append("# HELP shadow_lbug_cpg_projection_rows Row count of lbug_cpg_projection.arrow (NaN if unavailable)")
-    output.append("# TYPE shadow_lbug_cpg_projection_rows gauge")
-    output.append("# HELP shadow_lbug_dual_graph_stream_rows Row count of dual_graph_projection_stream.arrow (NaN if unavailable)")
-    output.append("# TYPE shadow_lbug_dual_graph_stream_rows gauge")
-    output.append(f"shadow_lbug_nodes {fmt_val(lbug['nodes'])}")
-    output.append(f"shadow_lbug_edges {fmt_val(lbug['edges'])}")
-    output.append(f"shadow_lbug_cpg_ast_facts {fmt_val(lbug['cpg_ast_facts'])}")
-    output.append(f"shadow_lbug_dual_graph_edges {fmt_val(lbug['dual_graph_edges'])}")
-    output.append(f"shadow_lbug_dual_graph_nodes {fmt_val(lbug['dual_graph_nodes'])}")
-    output.append(f"shadow_lbug_stale_count {fmt_val(lbug['stale_count'])}")
-    output.append(f"shadow_lbug_l2_arrow_rows {fmt_val(lbug['l2_arrow_rows'])}")
-    output.append(f"shadow_lbug_cpg_projection_rows {fmt_val(lbug['cpg_projection_rows'])}")
-    output.append(f"shadow_lbug_dual_graph_stream_rows {fmt_val(lbug['dual_graph_stream_rows'])}")
+    _append_lbug_metrics(output, lbug)
 
-    # 8c. PKG-148 Track 05: FalkorDB honest provisioning status hook (expected 6.2.1).
+    # 8c. PKG-150 unified math + explicit Ladybug AST/CPG/extension telemetry.
+    _append_multi_graph_feedback_metrics(output)
+
+    # 8d. PKG-148 Track 05: FalkorDB honest provisioning status hook (expected 6.2.1).
     falkor = probe_falkordb_status()
     _falkor_status_code = {
         "NOT_PROVISIONED": 0,
@@ -2290,7 +2480,7 @@ def get_metrics_text():
             pass
         except Exception as exc:
             print(f"[!] Failed reading {prom_path}: {exc}", file=sys.stderr)
-    return "\n".join(output)
+    return _join_prometheus_lines(output)
 
 
 def get_dataflow_snapshot():

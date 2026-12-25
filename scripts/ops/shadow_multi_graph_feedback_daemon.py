@@ -80,6 +80,7 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src"
         sys.path.insert(0, _p)
 
 from src.sui_audit_workflow.memory_graph import graph_sources_to_json, resolve_ladybug_first_sources
+from src.sui_audit_workflow.unified_math_prob_core import run_unified_math_prob_cycle
 
 
 DEFAULT_MEMORY_DIR = "/srv/shadow/prod/data/memory"
@@ -119,6 +120,27 @@ def _atomic_write_json(target: Path, payload: Dict[str, Any]) -> None:
     raw = json.dumps(payload, indent=2, sort_keys=False)
     tmp.write_text(raw, encoding="utf-8")
     os.replace(tmp, target)
+
+
+def _finalize_pkg150_telemetry_identity(results: Dict[str, Any]) -> None:
+    """Keep generation, run and mathematical-content identities strictly separate."""
+    writer = results.get("leontief_ucb1_writer") or {}
+    bus = writer.get("bus") or {}
+    generation_id = bus.get("generation_id")
+    if generation_id:
+        results["generation_id"] = str(generation_id)
+    content = {
+        "schema_version": "pkg150_multi_graph_feedback_math_v1",
+        "math_4maps": results.get("math_4maps"),
+        "unified_math_prob": results.get("unified_math_prob"),
+        "pre_writer_error": results.get("pre_writer_error"),
+    }
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":"), default=str)
+    results["content_digest"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if generation_id and len({
+        str(generation_id), str(results.get("run_id")), str(results["content_digest"])
+    }) != 3:
+        raise ValueError("generation_id, run_id and content_digest must be distinct")
 
 
 def _atomic_copy_bytes(target: Path, raw: bytes) -> None:
@@ -319,6 +341,8 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
         0.11,
     ]
     a_csr = SparseCsrMatrix.from_coo((5, 5), rows, cols, vals)
+    a_dense = np.zeros((5, 5), dtype=np.float64)
+    a_dense[rows, cols] = vals
     d = np.array([1.0, 1.0, 1.0, 1.0, 1.0], dtype=np.float64)
     c = np.array([1.0, 1.1, 1.2, 1.3, 1.0], dtype=np.float64)
     leontief_res = solve_sparse_leontief_and_adjoint(a_csr, d, c, alpha=1.0, max_iters=200, tol=1e-9)
@@ -358,6 +382,9 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
     y_vec = leontief_res.get("adjoint_y") if leontief_res.get("adjoint_y") is not None else leontief_res.get("y")
     return {
         "labels": labels,
+        "a_target_source": a_dense.tolist(),
+        "direct_weights": d.tolist(),
+        "cost_vector": c.tolist(),
         "spectral_radius_hat": float(leontief_res.get("spectral_radius_hat", leontief_res.get("spectral_radius", 0.0))),
         "condition_number": float(leontief_res.get("kappa_inf", leontief_res.get("condition_number", leontief_res.get("cond_inf", 0.0)))),
         "primal_effort_sum": round(float(np.sum(x_vec)) if x_vec is not None else 0.0, 6),
@@ -1484,6 +1511,17 @@ def _run_feedback_cycle_pre_writer_steps(
     results["live_signals"] = live_signals
     results["dual_graph_merge"] = {"nodes": len(dg_nodes), "edges": len(dg_edges), "stats": merge_stats}
     results["math_4maps"] = math_summary
+    # PKG-150 Track 2B: this call remains inside the pre-writer catch. Any
+    # numerical/guard failure therefore publishes ERROR and skips the writer.
+    results["unified_math_prob"] = run_unified_math_prob_cycle({
+        "input_mode": "daemon_live_canonical_matrix",
+        "a_matrix": math_summary["a_target_source"],
+        "direct_weights": math_summary["direct_weights"],
+        "cost_vector": math_summary["cost_vector"],
+        "node_ids": labels if False else math_summary["labels"],
+        "package_digest": str(live_signals.get("package_digest", "")),
+        "rewards": live_signals.get("grounded_rewards"),
+    })
 
     # 1. HelixDB SQLite Graph+Vector+HDC
     try:
@@ -1549,6 +1587,7 @@ def run_feedback_cycle(
 
     results: Dict[str, Any] = {
         "ts_utc": _utc_now_iso(),
+        "run_id": f"pkg150-run-{time.time_ns()}-{os.getpid()}",
         "memory_dir": str(memory_dir),
         "ipc_dir": str(ipc_dir),
         "node_role": os.environ.get("SHADOW_NODE_ROLE", os.uname().nodename if hasattr(os, "uname") else "local"),
@@ -1594,6 +1633,7 @@ def run_feedback_cycle(
         }
         results["elapsed_secs"] = round(time.perf_counter() - t0, 3)
         results["status"] = "ERROR"
+        _finalize_pkg150_telemetry_identity(results)
         _atomic_write_json(ipc_dir / "multi_graph_feedback_status.json", results)
         return results
 
@@ -1633,6 +1673,7 @@ def run_feedback_cycle(
 
     # Write JSON telemetry ONLY to .json path (never to .arrow!)
     status_path = ipc_dir / "multi_graph_feedback_status.json"
+    _finalize_pkg150_telemetry_identity(results)
     _atomic_write_json(status_path, results)
     return results
 

@@ -1,6 +1,6 @@
 {
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-25T16:06:54Z",
+  "generated_at_utc": "2026-12-25T18:59:49Z",
   "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
@@ -47,6 +47,23 @@
       "pkg148b_runtime_report": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
       "state_pointer": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25"
     }
+  },
+  "pkg_150": {
+    "updated_at_utc": "2026-12-25T18:59:49Z",
+    "status": "RO_GATE_PASS_STEP_C_COMMIT_AND_PUSH_VM2_LINUX_RUST_TEST_OPEN",
+    "base_head": "f92079d81b787ad406a5daf3fde916bf8dc198c2",
+    "landed_commits": {
+      "head": "f92079d81b787ad406a5daf3fde916bf8dc198c2",
+      "ancestor": "8154cdfe22767fb48392ecec50cf88bf160315ee"
+    },
+    "ro_gate_handoff": "118/118 pytest PASS; 28 local crates + pub mod monitor PASS; 5/5 JSONs valid; 0 static findings",
+    "commit_allowlist_pointer": "docs/progress.json#/pkg150_ro_gate_and_commit_2026_12_25/commit_allowlist",
+    "state_pointer": "docs/progress.json#/pkg150_ro_gate_and_commit_2026_12_25",
+    "windows_linker_note": "bundled SQLite on Linux and winsqlite3 shim on Windows; no Linux failure inferred",
+    "vm2_step_d": "Linux cargo test --test pkg148_live_feedback OPEN",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
   },
   "pkg_149": {
     "updated_at_utc": "2026-12-25T16:06:54Z",
@@ -100,17 +117,17 @@
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
   "current_task": {
-    "id": "PKG-149",
-    "task_id": "PKG149-W6-SSOT-TYPO-ALLOWLIST-GATES-20261225",
-    "state": "PKG_149_WAVES_W2_W5_RUNNING_W6_SSOT_TYPO_MCP_SYNC_ALLOWLIST_GATES_APPLIED",
-    "stage": "STAGE-29-PKG-149-W6-SSOT-AND-RELEASE-GATE",
-    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_149",
+    "id": "PKG-150",
+    "task_id": "PKG150-STEP-C-COMMIT-20261225",
+    "state": "PKG_150_RO_GATE_PASS_STEP_C_COMMIT_AND_PUSH_VM2_LINUX_RUST_TEST_OPEN",
+    "stage": "PKG-150-STEP-C-COMMIT-AND-PUSH",
+    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_150",
     "pkg_148d_state_historical": "PKG-148D-T6 SSOT consolidation is committed in 809f1f9c (queue/coordination/progress/capsule); matrix/map/master-index/AST-index changes remain uncommitted pending the PKG-149 allowlist commit by shadow-worker-ci-release",
     "pkg_148b_runtime_state": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN (the retained PKG-148B fields below remain the live runtime truth)",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "base_commit": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
+    "base_commit": "f92079d81b787ad406a5daf3fde916bf8dc198c2",
     "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
     "primary_cutover": "PREPARE_OK/CUTOVER_OK; generation-bound Writer->Reader->Effect reported",
     "secondary_base_bootstrap": "EXIT_0",
@@ -118,7 +135,7 @@
     "secondary_deployment": "OPEN",
     "vm2_non_fuzz": "OPEN",
     "ladybug_production_parity_over_100k_nodes": "OPEN",
-    "commit_push_ci": "Primary final source/cutover is reported; this SSOT/AST task performs no commit, push or new CI readback"
+    "commit_push_ci": "Step C authorizes exactly nine PKG-150 files plus four SSOT JSONs, excludes all scratch/temp files and pushes feat/openclaw-sync to origin; VM2 Linux Rust test remains Step D"
   },
   "status_report_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
   "status_json_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",

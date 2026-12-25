@@ -30,6 +30,16 @@
     "mermaid": "full flowchart TB Gesamtarchitektur in docs/reports/2026-12-24-pkg148-framework-function-map.md",
     "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false unchanged; T6 performs no commit/push/CI and no production-code write until Tracks 01-05 complete"
   },
+  "pkg_150_ro_gate_2026_12_25": {
+    "track": "PKG-150 Step C commit/push; nine PKG-150 files plus four SSOT JSONs only",
+    "landed_head": "f92079d81b787ad406a5daf3fde916bf8dc198c2",
+    "landed_ancestor": "8154cdfe22767fb48392ecec50cf88bf160315ee",
+    "ro_gate_handoff": "118/118 pytest PASS; 28 local crates + pub mod monitor PASS; 5/5 JSONs valid; 0 static findings",
+    "state_pointer": "docs/progress.json#/pkg150_ro_gate_and_commit_2026_12_25",
+    "commit_allowlist_pointer": "docs/progress.json#/pkg150_ro_gate_and_commit_2026_12_25/commit_allowlist",
+    "vm2_step_d": "Linux cargo test --test pkg148_live_feedback OPEN; Windows -lsqlite3 note only",
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false unchanged; no runtime or Linux acceptance inferred from the Windows RO gate"
+  },
   "pkg_149_waves_2026_12_25": {
     "track": "PKG-149 (v28.0) waves W1-W6; W6 by shadow-indexer",
     "cards": {"W2": "7047cf8b-7ce9-4eb2-a888-4d2f464a57db", "W3": "4d94c4b0-9b67-46db-b735-d5893083bae5", "W4": "5b1244af-175c-4d05-ad3c-d6051a9b9f0d", "W5": "8c6c6747-1d8d-4cfd-9479-9edfa04d4f60", "W6": "e1efae9a-72df-4080-a293-2f9a9ebec46c"},

@@ -2822,6 +2822,7 @@ def sync_all_stores(
         neo4j_uri=neo4j_uri,
         neo4j_user=neo4j_user,
         neo4j_password=neo4j_password,
+        offline_writer=False,
     )
     report["kuzu_shm_index"] = publish_kuzu_shm_fresh_index_and_status(
         memory_dir=memory_dir,
@@ -5928,6 +5929,370 @@ def query_duckpgq_any_shortest_paths(
     return results
 
 
+PKG150_BQ_EXPECTED_TOTAL_ROWS = 823_019
+
+
+def _bq_shard_table_name(path: Path) -> str:
+    name = path.name.lower()
+    for suffix in (".jsonl.gz", ".ndjson.gz", ".json.gz", ".jsonl", ".ndjson", ".json"):
+        if name.endswith(suffix):
+            name = name[: -len(suffix)]
+            break
+    name = re.sub(r"[-_]\d{5,}-of-\d{5,}$", "", name)
+    name = re.sub(r"[-_](?:shard[-_]?)?\d{5,}$", "", name)
+    return "bq_" + re.sub(r"[^a-zA-Z0-9_]", "_", name).strip("_").lower()
+
+
+def _sha256_file_stream(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _bq_arrow_parity(safe_mem: Path) -> Dict[str, Any]:
+    cpg_candidates = [
+        safe_mem / "kuzu_cpg_projection.arrow",
+        ROOT_DIR / "data" / "memory" / "kuzu_cpg_projection.arrow",
+        ROOT_DIR / "artifacts" / "inventory_checks" / "kuzu_cpg_projection.local.arrow",
+    ]
+    l2_candidates = [
+        safe_mem / "kuzu_l2_w1_w10.arrow",
+        ROOT_DIR / "data" / "memory" / "kuzu_l2_w1_w10.arrow",
+    ]
+    cpg = next((path for path in cpg_candidates if path.is_file()), None)
+    l2 = next((path for path in l2_candidates if path.is_file()), None)
+    return {
+        "kuzu_cpg_projection_exists": cpg is not None,
+        "kuzu_cpg_projection_path": str(cpg) if cpg else None,
+        "kuzu_cpg_projection_bytes": cpg.stat().st_size if cpg else 0,
+        "kuzu_l2_w1_w10_exists": l2 is not None,
+        "kuzu_l2_w1_w10_path": str(l2) if l2 else None,
+        "kuzu_l2_w1_w10_bytes": l2.stat().st_size if l2 else 0,
+        "zero_db_resets_preserved": True,
+    }
+
+
+def load_bq_json_gz_shards_locked_offline_writer(
+    memory_dir: Optional[Path | str] = None,
+    *,
+    shard_root: Optional[Path | str] = None,
+    duckdb_path: Optional[Path | str] = None,
+    manifest_path: Optional[Path | str] = None,
+    corpus_eval_path: Optional[Path | str] = None,
+    load_views: bool = True,
+    max_eval_rows: Optional[int] = None,
+    expected_total_rows: Optional[int] = None,
+    offline_writer: bool = True,
+    lock_timeout_seconds: float = 30.0,
+) -> Dict[str, Any]:
+    """Load every BigQuery JSON.GZ shard through one locked offline DuckDB writer.
+
+    Counts are measured by DuckDB, never copied from a manifest.  File and
+    table digests are SHA-256; the table digest covers the sorted relative
+    shard names and their raw file digests.  Hot/read-only callers return
+    before opening or hashing the target DB and report counts as ``None``.
+    """
+    t0 = time.perf_counter()
+    safe_mem = Path(_sanitize_local_dir(memory_dir or (ROOT_DIR / "data" / "memory")))
+    root = Path(shard_root) if shard_root is not None else (ROOT_DIR / "artifacts" / "staging" / "bq_exports")
+    target = Path(duckdb_path) if duckdb_path is not None else (safe_mem / "shadow_pgq.duckdb")
+    eval_path = (
+        Path(corpus_eval_path)
+        if corpus_eval_path is not None
+        else (ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz")
+    )
+    shard_files = sorted((path for path in root.rglob("*.json.gz") if path.is_file()), key=lambda p: p.as_posix())
+    base: Dict[str, Any] = {
+        "status": "NO_JSON_GZ_SHARDS",
+        "duckpgq_mode": "read_only_no_write" if (_duckpgq_read_only_mode() or not offline_writer) else "locked_offline_write",
+        "duckdb_path": str(target),
+        "shard_root": str(root),
+        "manifest_files_count": len(shard_files),
+        "shard_count": len(shard_files),
+        "manifest_total_rows": None,
+        "declared_total_rows": None,
+        "declared_total_files": None,
+        "expected_total_rows": expected_total_rows,
+        "expected_total_rows_match": None,
+        "full_823019_rows_verified": None if expected_total_rows != PKG150_BQ_EXPECTED_TOTAL_ROWS else False,
+        "table_counts": {},
+        "table_digests": {},
+        "tables": [],
+        "views_created_count": 0,
+        "views_failed_count": 0,
+        "eval_space_view_created": False,
+        "eval_space_row_count": None,
+        "max_eval_rows": max_eval_rows,
+        "neo4j": {"synced": False, "status": "SKIPPED_SEPARATE_LOCKED_OFFLINE_WRITER", "error": None},
+        "arrow_parity": _bq_arrow_parity(safe_mem),
+    }
+    if not shard_files:
+        base["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return base
+    if _duckpgq_read_only_mode() or not offline_writer:
+        base["status"] = "SKIPPED_DUCKPGQ_READ_ONLY"
+        base["table_counts"] = None
+        base["table_digests"] = None
+        base["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return base
+    try:
+        import duckdb
+    except ImportError:
+        base["status"] = "SKIPPED_DUCKDB_NOT_INSTALLED"
+        base["duckpgq_mode"] = "duckdb_not_installed"
+        base["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return base
+
+    manifest_data: Dict[str, Any] = {}
+    if manifest_path is not None and Path(manifest_path).is_file():
+        manifest_data = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    else:
+        for candidate in (root / "manifest.json", root / "bq_export_manifest.json"):
+            if candidate.is_file():
+                manifest_data = json.loads(candidate.read_text(encoding="utf-8"))
+                break
+    declared_files = manifest_data.get("files", []) if isinstance(manifest_data, dict) else []
+    declared_by_name: Dict[str, Dict[str, Any]] = {}
+    for item in declared_files:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("file") or item.get("name") or "").strip()
+        if name:
+            declared_by_name[name] = item
+            declared_by_name[Path(name).name] = item
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target.parent / ".locks" / "duckpgq_offline_writer.lock"
+    views_created: List[str] = []
+    views_failed: List[Dict[str, str]] = []
+    integrity_failures: List[Dict[str, str]] = []
+    table_reports: List[Dict[str, Any]] = []
+    total_rows = 0
+    all_counted = bool(load_views)
+    declared_row_sum = 0
+    declared_rows_complete = True
+    eval_space_row_count: Optional[int] = None
+    eval_space_view_created = False
+    duckpgq_loaded = False
+
+    with acquire_edge_writer_lock(lock_path, timeout_seconds=lock_timeout_seconds):
+        con = duckdb.connect(str(target))
+        try:
+            if os.environ.get("SHADOW_ENABLE_DUCKPGQ_EXT") == "1":
+                try:
+                    con.execute("LOAD duckpgq")
+                    duckpgq_loaded = True
+                except Exception:
+                    duckpgq_loaded = False
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS bq_offline_manifest_registry (
+                    table_name VARCHAR PRIMARY KEY, file_name VARCHAR, file_path VARCHAR,
+                    row_count BIGINT, file_bytes BIGINT, sha256 VARCHAR, category VARCHAR,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS bq_offline_shard_registry (
+                    shard_id VARCHAR PRIMARY KEY, table_name VARCHAR, file_name VARCHAR,
+                    file_path VARCHAR, row_count BIGINT, declared_row_count BIGINT,
+                    file_bytes BIGINT, sha256 VARCHAR, declared_sha256 VARCHAR,
+                    digest_matches BOOLEAN, category VARCHAR
+                )
+                """
+            )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS bq_offline_table_registry (
+                    table_name VARCHAR PRIMARY KEY, row_count BIGINT,
+                    declared_row_count BIGINT, file_count BIGINT, file_bytes BIGINT,
+                    sha256 VARCHAR, digest_kind VARCHAR
+                )
+                """
+            )
+
+            grouped: Dict[str, List[Dict[str, Any]]] = {}
+            for path in shard_files:
+                relative = path.relative_to(root).as_posix()
+                declared = declared_by_name.get(relative) or declared_by_name.get(path.name) or {}
+                declared_count = declared.get("row_count")
+                declared_count = int(declared_count) if declared_count is not None else None
+                if declared_count is None:
+                    declared_rows_complete = False
+                else:
+                    declared_row_sum += declared_count
+                actual_sha = _sha256_file_stream(path)
+                declared_sha = str(declared.get("sha256") or "") or None
+                digest_matches = None if not declared_sha else actual_sha.lower() == declared_sha.lower()
+                if digest_matches is False:
+                    integrity_failures.append({"file": relative, "reason": "declared_sha256_mismatch"})
+                table_name = _bq_shard_table_name(path)
+                grouped.setdefault(table_name, []).append({
+                    "path": path,
+                    "relative": relative,
+                    "declared_count": declared_count,
+                    "sha256": actual_sha,
+                    "declared_sha256": declared_sha,
+                    "digest_matches": digest_matches,
+                    "bytes": path.stat().st_size,
+                    "category": str(declared.get("classification") or "offline_bq_json_gz_shard"),
+                    "row_count": None,
+                })
+
+            legacy_registry_rows: List[Tuple[Any, ...]] = []
+            shard_registry_rows: List[Tuple[Any, ...]] = []
+            table_registry_rows: List[Tuple[Any, ...]] = []
+            for table_name in sorted(grouped):
+                entries = sorted(grouped[table_name], key=lambda item: item["relative"])
+                if load_views:
+                    for entry in entries:
+                        posix = entry["path"].resolve().as_posix().replace("'", "''")
+                        try:
+                            row = con.execute(f"SELECT count(1) FROM read_json_auto('{posix}')").fetchone()
+                            entry["row_count"] = int(row[0]) if row else 0
+                        except Exception as exc:
+                            all_counted = False
+                            views_failed.append({"table": table_name, "file": entry["relative"], "error": str(exc)[:300]})
+                    file_list = ", ".join(
+                        "'" + entry["path"].resolve().as_posix().replace("'", "''") + "'"
+                        for entry in entries
+                    )
+                    try:
+                        con.execute(
+                            f"CREATE OR REPLACE VIEW {table_name} AS SELECT * FROM read_json_auto([{file_list}])"
+                        )
+                        views_created.append(table_name)
+                    except Exception as exc:
+                        views_failed.append({"table": table_name, "error": str(exc)[:300]})
+                measured_counts = [entry["row_count"] for entry in entries if entry["row_count"] is not None]
+                row_count: Optional[int] = sum(measured_counts) if len(measured_counts) == len(entries) else None
+                if row_count is not None:
+                    total_rows += row_count
+                else:
+                    all_counted = False
+                declared_values = [entry["declared_count"] for entry in entries]
+                declared_count = sum(declared_values) if all(v is not None for v in declared_values) else None
+                table_digest = hashlib.sha256()
+                for entry in entries:
+                    table_digest.update(entry["relative"].encode("utf-8"))
+                    table_digest.update(b"\0")
+                    table_digest.update(bytes.fromhex(entry["sha256"]))
+                digest = table_digest.hexdigest()
+                table_reports.append({
+                    "table_name": table_name,
+                    "row_count": row_count,
+                    "declared_row_count": declared_count,
+                    "file_count": len(entries),
+                    "file_bytes": sum(entry["bytes"] for entry in entries),
+                    "sha256": digest,
+                    "digest_kind": "sha256_sorted_relative_shard_names_and_raw_file_digests",
+                    "digest_verified": (
+                        all(entry["digest_matches"] is True for entry in entries)
+                        if all(entry["declared_sha256"] for entry in entries) else None
+                    ),
+                })
+                legacy_registry_rows.append((
+                    table_name,
+                    entries[0]["relative"] if len(entries) == 1 else f"{len(entries)} shards",
+                    str(root),
+                    row_count,
+                    sum(entry["bytes"] for entry in entries),
+                    digest,
+                    "offline_bq_json_gz_shards",
+                ))
+                table_registry_rows.append((
+                    table_name, row_count, declared_count, len(entries),
+                    sum(entry["bytes"] for entry in entries), digest,
+                    "sha256_sorted_relative_shard_names_and_raw_file_digests",
+                ))
+                for entry in entries:
+                    shard_id = hashlib.sha256(f"{table_name}\0{entry['relative']}".encode("utf-8")).hexdigest()
+                    shard_registry_rows.append((
+                        shard_id, table_name, entry["relative"], str(entry["path"]),
+                        entry["row_count"], entry["declared_count"], entry["bytes"],
+                        entry["sha256"], entry["declared_sha256"], entry["digest_matches"],
+                        entry["category"],
+                    ))
+
+            con.executemany(
+                "INSERT OR REPLACE INTO bq_offline_manifest_registry "
+                "(table_name,file_name,file_path,row_count,file_bytes,sha256,category) VALUES (?,?,?,?,?,?,?)",
+                legacy_registry_rows,
+            )
+            con.executemany(
+                "INSERT OR REPLACE INTO bq_offline_shard_registry "
+                "(shard_id,table_name,file_name,file_path,row_count,declared_row_count,file_bytes,sha256,declared_sha256,digest_matches,category) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                shard_registry_rows,
+            )
+            con.executemany(
+                "INSERT OR REPLACE INTO bq_offline_table_registry "
+                "(table_name,row_count,declared_row_count,file_count,file_bytes,sha256,digest_kind) VALUES (?,?,?,?,?,?,?)",
+                table_registry_rows,
+            )
+
+            if load_views and eval_path.is_file():
+                try:
+                    eval_posix = eval_path.resolve().as_posix().replace("'", "''")
+                    limit = f" LIMIT {int(max_eval_rows)}" if max_eval_rows is not None and max_eval_rows > 0 else ""
+                    con.execute(
+                        f"CREATE OR REPLACE VIEW bq_eval_space_373k AS SELECT * FROM read_json_auto('{eval_posix}'){limit}"
+                    )
+                    row = con.execute("SELECT count(1) FROM bq_eval_space_373k").fetchone()
+                    eval_space_row_count = int(row[0]) if row else 0
+                    eval_space_view_created = True
+                except Exception as exc:
+                    views_failed.append({"table": "bq_eval_space_373k", "error": str(exc)[:300]})
+        finally:
+            con.close()
+
+    declared_total = (
+        int(manifest_data.get("total_rows"))
+        if isinstance(manifest_data, dict) and manifest_data.get("total_rows") is not None
+        else (declared_row_sum if declared_rows_complete else None)
+    )
+    measured_total: Optional[int] = total_rows if all_counted else None
+    expected_match = (
+        None if expected_total_rows is None or measured_total is None
+        else measured_total == int(expected_total_rows)
+    )
+    status = "NATIVE_BQ_OFFLINE_TABLES_LOADED_WITH_ERRORS" if (views_failed or integrity_failures) else "NATIVE_BQ_OFFLINE_TABLES_LOADED"
+    base.update({
+        "status": status,
+        "manifest_total_rows": measured_total,
+        "declared_total_rows": declared_total,
+        "declared_total_files": int(manifest_data.get("total_files", len(shard_files))) if isinstance(manifest_data, dict) else len(shard_files),
+        "expected_total_rows_match": expected_match,
+        "full_823019_rows_verified": (
+            bool(expected_match and not views_failed and not integrity_failures)
+            if expected_total_rows == PKG150_BQ_EXPECTED_TOTAL_ROWS and measured_total is not None
+            else (None if expected_total_rows != PKG150_BQ_EXPECTED_TOTAL_ROWS else False)
+        ),
+        "table_counts": {row["table_name"]: row["row_count"] for row in table_reports},
+        "table_digests": {row["table_name"]: row["sha256"] for row in table_reports},
+        "tables": table_reports,
+        "views_created_count": len(views_created),
+        "views_failed_count": len(views_failed),
+        "views_created": views_created,
+        "views_failed": views_failed,
+        "integrity_failures": integrity_failures,
+        "eval_space_view_created": eval_space_view_created,
+        "eval_space_row_count": eval_space_row_count,
+        "duckpgq_loaded": duckpgq_loaded,
+        "writer_lock_path": str(lock_path),
+        "writer_lock_released": not lock_path.exists(),
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+    })
+    return base
+
+
 def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
     memory_dir: Optional[Path | str] = None,
     *,
@@ -5940,6 +6305,9 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
     neo4j_password: Optional[str] = None,
     load_views: bool = True,
     max_eval_rows: Optional[int] = None,
+    offline_writer: bool = True,
+    expected_total_rows: Optional[int] = None,
+    lock_timeout_seconds: float = 30.0,
 ) -> Dict[str, Any]:
     """Deterministic Native BigQuery Offline Table Replacement loader for DuckDB/DuckPGQ & Neo4j.
 
@@ -5958,10 +6326,12 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
         if manifest_path is not None
         else (ROOT_DIR / "data" / "knowledge" / "sui_mainnet_offline_bq_vector_seed_manifest.json")
     )
+    staging_bq_root = ROOT_DIR / "artifacts" / "staging" / "bq_exports"
+    legacy_bq_root = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery"
     safe_backup_root = (
         Path(backup_root)
         if backup_root is not None
-        else (ROOT_DIR / "data" / "cloud_results_backup" / "bigquery")
+        else (staging_bq_root if staging_bq_root.is_dir() else legacy_bq_root)
     )
     safe_corpus_eval = (
         Path(corpus_eval_path)
@@ -5973,6 +6343,24 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
         if duckdb_path is not None
         else (safe_mem / "shadow_pgq.duckdb")
     )
+
+    if any(safe_backup_root.rglob("*.json.gz")):
+        return load_bq_json_gz_shards_locked_offline_writer(
+            memory_dir=safe_mem,
+            shard_root=safe_backup_root,
+            duckdb_path=safe_duckdb,
+            manifest_path=manifest_path,
+            corpus_eval_path=safe_corpus_eval,
+            load_views=load_views,
+            max_eval_rows=max_eval_rows,
+            expected_total_rows=(
+                expected_total_rows
+                if expected_total_rows is not None
+                else (PKG150_BQ_EXPECTED_TOTAL_ROWS if safe_backup_root == staging_bq_root else None)
+            ),
+            offline_writer=offline_writer,
+            lock_timeout_seconds=lock_timeout_seconds,
+        )
 
     try:
         import duckdb
@@ -5996,7 +6384,7 @@ def load_native_bq_offline_tables_into_duckpgq_and_neo4j(
 
     # PKG-148 Track 05: strict read-only hot path for shadow_pgq.duckdb
     # (SHADOW_DUCKPGQ_READ_ONLY=1 skips every DuckDB write; the Neo4j part still runs).
-    duckpgq_read_only_active = _duckpgq_read_only_mode()
+    duckpgq_read_only_active = _duckpgq_read_only_mode() or not offline_writer
     if has_duckdb and not duckpgq_read_only_active:
         safe_duckdb.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(safe_duckdb))

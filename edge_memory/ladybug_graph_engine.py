@@ -62,6 +62,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 LADYBUG_VECTOR_DIM_CPG = 64
 LADYBUG_VECTOR_DIM_SEMANTIC = 1536
+LADYBUG_EXTENSIONS: tuple[str, ...] = ("vector", "fts", "algo", "json")
 CANONICAL_DATALOG_EDGES: tuple[str, ...] = (
     "WRITES_SHARED",
     "READS_FEED",
@@ -236,6 +237,45 @@ def import_ladybug_module() -> tuple[Any, str]:
         except ImportError:
             continue
     raise ImportError("Neither 'ladybug' (0.24.0+) nor 'real_ladybug' is installed.")
+
+
+def _extension_unavailable(exc: Exception) -> str:
+    reason = " ".join(str(exc).split())[:220]
+    return f"unavailable:{type(exc).__name__}:{reason}"
+
+
+def _validated_graph_identifier(value: str, *, kind: str = "identifier") -> str:
+    text = str(value).strip()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", text):
+        raise ValueError(f"invalid Ladybug graph {kind}: {value!r}")
+    return text
+
+
+def map_pkg149_node_type(record: Dict[str, Any]) -> Optional[str]:
+    """Resolve explicit PKG-149 source labels without collapsing distinct schemas.
+
+    ``CanonicalFunction`` is a source contract, not a Ladybug table.  Movy
+    provenance selects ``MovyFunctionNode``; all other canonical compiler or
+    Tree-Sitter inputs select ``FunctionNode``.  The two defect tables remain
+    intentionally distinct and the legacy ``DomainPattern`` label is rejected.
+    """
+    raw = str(
+        record.get("node_type")
+        or record.get("canonical_node_type")
+        or record.get("schema_type")
+        or ""
+    ).strip()
+    if raw == "DomainPattern":
+        raise ValueError("DomainPattern is not a PKG-149 table; use DomainPatternNode")
+    if raw in {"DefectClass30", "DefectClassNode", "DomainPatternNode"}:
+        return raw
+    if raw != "CanonicalFunction":
+        return None
+    provenance = " ".join(
+        str(record.get(key) or "")
+        for key in ("source_tool", "source_framework", "framework", "origin", "engine")
+    ).lower()
+    return "MovyFunctionNode" if "movy" in provenance else "FunctionNode"
 
 
 def _normalize_vec(vec: Optional[Sequence[float]], dim: int) -> List[float]:
@@ -774,6 +814,167 @@ class LadybugGraphEngine:
             with contextlib.suppress(Exception):
                 res.close()
         return rows
+
+    def load_ladybug_extensions(
+        self, extensions: Sequence[str] = LADYBUG_EXTENSIONS
+    ) -> Dict[str, str]:
+        """LOAD preinstalled extensions; never INSTALL from a runtime/read-only path."""
+        statuses: Dict[str, str] = {}
+        for extension in extensions:
+            name = str(extension).strip().lower()
+            if name not in LADYBUG_EXTENSIONS:
+                raise ValueError(f"unsupported Ladybug extension: {extension}")
+            try:
+                self._exec(f"LOAD {name};")
+                statuses[name] = "loaded"
+            except Exception as exc:
+                statuses[name] = _extension_unavailable(exc)
+        self._extension_status = dict(statuses)
+        if "vector" in statuses:
+            self._vector_ext_loaded = statuses["vector"] == "loaded"
+        if "fts" in statuses:
+            self._fts_ext_loaded = statuses["fts"] == "loaded"
+        return statuses
+
+    def preinstall_extensions(
+        self, extensions: Sequence[str] = LADYBUG_EXTENSIONS
+    ) -> Dict[str, str]:
+        """Explicit deployment-only INSTALL+LOAD helper (never called by queries)."""
+        statuses: Dict[str, str] = {}
+        for extension in extensions:
+            name = str(extension).strip().lower()
+            if name not in LADYBUG_EXTENSIONS:
+                raise ValueError(f"unsupported Ladybug extension: {extension}")
+            if self.read_only:
+                statuses[name] = "unavailable:read_only_preinstall_forbidden"
+                continue
+            try:
+                self._exec(f"INSTALL {name};")
+                self._exec(f"LOAD {name};")
+                statuses[name] = "loaded"
+            except Exception as exc:
+                statuses[name] = _extension_unavailable(exc)
+        self._extension_status = dict(statuses)
+        if "vector" in statuses:
+            self._vector_ext_loaded = statuses["vector"] == "loaded"
+        if "fts" in statuses:
+            self._fts_ext_loaded = statuses["fts"] == "loaded"
+        return statuses
+
+    def project_graph(
+        self,
+        graph_name: str = "shadow_cpg_calls",
+        *,
+        node_tables: Sequence[str] = ("CpgNode",),
+        rel_tables: Sequence[str] = ("CPG_CALLS",),
+    ) -> Dict[str, Any]:
+        """Create an in-memory PROJECT_GRAPH for algo, including read-only connections."""
+        extensions = self.load_ladybug_extensions(("algo",))
+        if extensions["algo"] != "loaded":
+            return {
+                "status": "UNCHECKED",
+                "reason": extensions["algo"],
+                "extensions": extensions,
+                "result_count": None,
+            }
+        name = _validated_graph_identifier(graph_name, kind="projected graph name")
+        nodes = [_validated_graph_identifier(v, kind="node table") for v in node_tables]
+        rels = [_validated_graph_identifier(v, kind="relationship table") for v in rel_tables]
+        if not nodes or not rels:
+            raise ValueError("PROJECT_GRAPH requires at least one node and relationship table")
+        try:
+            self._exec(f"PROJECT GRAPH {name} ({', '.join(nodes + rels)});")
+            status = "PROJECTED"
+        except Exception as exc:
+            if "already" not in str(exc).lower() or "exist" not in str(exc).lower():
+                return {
+                    "status": "UNCHECKED",
+                    "reason": _extension_unavailable(exc),
+                    "extensions": extensions,
+                    "result_count": None,
+                }
+            status = "ALREADY_PROJECTED"
+        return {
+            "status": status,
+            "graph_name": name,
+            "node_tables": nodes,
+            "rel_tables": rels,
+            "extensions": extensions,
+        }
+
+    def run_graph_algorithm(
+        self,
+        algorithm: str,
+        *,
+        graph_name: str = "shadow_cpg_calls",
+        node_tables: Sequence[str] = ("CpgNode",),
+        rel_tables: Sequence[str] = ("CPG_CALLS",),
+        id_column: str = "cpg_id",
+        limit: int = 100,
+    ) -> Dict[str, Any]:
+        """Run PageRank, WCC or SCC on a projected graph with honest UNCHECKED status."""
+        normalized = str(algorithm).strip().lower().replace("-", "_")
+        specs = {
+            "pagerank": ("PAGE_RANK", "rank"),
+            "page_rank": ("PAGE_RANK", "rank"),
+            "wcc": ("WEAKLY_CONNECTED_COMPONENTS", "group_id"),
+            "weakly_connected_components": ("WEAKLY_CONNECTED_COMPONENTS", "group_id"),
+            "scc": ("STRONGLY_CONNECTED_COMPONENTS", "group_id"),
+            "strongly_connected_components": ("STRONGLY_CONNECTED_COMPONENTS", "group_id"),
+        }
+        if normalized not in specs:
+            raise ValueError(f"unsupported Ladybug graph algorithm: {algorithm}")
+        function_name, value_name = specs[normalized]
+        projected = self.project_graph(
+            graph_name, node_tables=node_tables, rel_tables=rel_tables
+        )
+        if projected.get("status") not in {"PROJECTED", "ALREADY_PROJECTED"}:
+            return {
+                "status": "UNCHECKED",
+                "algorithm": function_name,
+                "results": [],
+                "result_count": None,
+                "projection": projected,
+            }
+        column = _validated_graph_identifier(id_column, kind="node id column")
+        try:
+            rows = self._exec(
+                f"CALL {function_name}('{graph_name}') "
+                f"RETURN node.{column}, {value_name} "
+                f"ORDER BY {value_name} DESC LIMIT $lim",
+                {"lim": max(1, int(limit))},
+            )
+        except Exception as exc:
+            return {
+                "status": "UNCHECKED",
+                "algorithm": function_name,
+                "results": [],
+                "result_count": None,
+                "reason": _extension_unavailable(exc),
+                "projection": projected,
+            }
+        results = []
+        for row in rows:
+            value = row[1]
+            if value_name == "rank" and value is not None:
+                value = float(value)
+            elif value is not None:
+                value = int(value)
+            results.append({"node_id": row[0], value_name: value})
+        return {
+            "status": "OK",
+            "algorithm": function_name,
+            "results": results,
+            "result_count": len(results),
+            "projection": projected,
+        }
+
+    def query_cpg_graph_algorithms(self, *, limit: int = 100) -> Dict[str, Any]:
+        """Convenience helper for the canonical CPG_CALLS PageRank/WCC/SCC projection."""
+        return {
+            name: self.run_graph_algorithm(name, limit=limit)
+            for name in ("PageRank", "WCC", "SCC")
+        }
 
     def ensure_v27_schema(self) -> None:
         """Idempotently create the full v27.0 4-Maps, Dual-Graph & 8+5 edge schema.
@@ -1557,18 +1758,14 @@ class LadybugGraphEngine:
         return self.mark_stale_on_upgrade(old_digest, new_digest, upgraded_at)
 
     def ensure_vector_indexes(self) -> Dict[str, str]:
-        """Attempt to install/load NaviX vector extension and create HNSW indexes."""
-        if self.read_only:
-            return {"status": "SKIPPED_READ_ONLY"}
-        try:
-            self._exec("INSTALL vector;")
-            self._exec("LOAD vector;")
-            self._vector_ext_loaded = True
-        except Exception as exc:
-            self._vector_ext_loaded = False
-            msg = f"VECTOR_EXTENSION_UNAVAILABLE:{type(exc).__name__}:{str(exc)[:160]}"
+        """LOAD the preinstalled vector extension and create HNSW indexes on writers."""
+        extensions = self.load_ladybug_extensions(("vector",))
+        if extensions["vector"] != "loaded":
+            msg = f"VECTOR_EXTENSION_UNAVAILABLE:{extensions['vector']}"
             self._vector_index_status = {"status": msg}
             return dict(self._vector_index_status)
+        if self.read_only:
+            return {"status": "SKIPPED_READ_ONLY", **extensions}
 
         statuses: Dict[str, str] = {"status": "VECTOR_EXTENSION_LOADED"}
         for table, idx_name, col in (
@@ -1609,6 +1806,7 @@ class LadybugGraphEngine:
     ) -> Dict[str, Any]:
         """Hybrid vector similarity search via NaviX HNSW or honest exact-cosine fallback."""
         qvec = _normalize_vec(query_vec_64, LADYBUG_VECTOR_DIM_CPG)
+        extensions = self.load_ladybug_extensions(("vector",))
         if self._vector_ext_loaded:
             try:
                 rows = self._exec(
@@ -1633,6 +1831,17 @@ class LadybugGraphEngine:
                 return {"vector_backend": "navix_hnsw", "results": hits[:top_k]}
             except Exception:
                 pass
+
+        if extensions["vector"] == "loaded":
+            native = self.query_array_cosine_similarity(
+                qvec, top_k=top_k, protocol_filter=protocol_filter, _load_extension=False
+            )
+            if native.get("status") == "OK":
+                return {
+                    "vector_backend": "ladybug_array_cosine_similarity",
+                    "results": native["results"],
+                    "extensions": extensions,
+                }
 
         # Honest exact cosine fallback over persisted FLOAT[64] vectors
         if protocol_filter:
@@ -1659,6 +1868,66 @@ class LadybugGraphEngine:
             )
         scored.sort(key=lambda item: item["score"], reverse=True)
         return {"vector_backend": "exact_cosine_fallback", "results": scored[:top_k]}
+
+    def query_array_cosine_similarity(
+        self,
+        query_vec_64: Sequence[float],
+        *,
+        top_k: int = 10,
+        protocol_filter: Optional[str] = None,
+        _load_extension: bool = True,
+    ) -> Dict[str, Any]:
+        """Run native ARRAY_COSINE_SIMILARITY without confusing unavailable with zero hits."""
+        qvec = _normalize_vec(query_vec_64, LADYBUG_VECTOR_DIM_CPG)
+        extensions = (
+            self.load_ladybug_extensions(("vector",))
+            if _load_extension
+            else {"vector": "loaded" if self._vector_ext_loaded else "unavailable:not_loaded"}
+        )
+        if extensions["vector"] != "loaded":
+            return {
+                "status": "UNCHECKED",
+                "backend": "ladybug_array_cosine_similarity",
+                "results": [],
+                "result_count": None,
+                "reason": extensions["vector"],
+            }
+        where = "WHERE lower(c.protocol) = lower($prot)" if protocol_filter else ""
+        params: Dict[str, Any] = {"qvec": qvec, "k": max(1, int(top_k))}
+        if protocol_filter:
+            params["prot"] = protocol_filter
+        try:
+            rows = self._exec(
+                "MATCH (c:CpgNode) " + where + " "
+                "RETURN c.cpg_id, c.protocol, c.module_id, c.function_name, "
+                "ARRAY_COSINE_SIMILARITY(c.cpg_vec_64, $qvec) AS similarity "
+                "ORDER BY similarity DESC LIMIT $k",
+                params,
+            )
+        except Exception as exc:
+            return {
+                "status": "UNCHECKED",
+                "backend": "ladybug_array_cosine_similarity",
+                "results": [],
+                "result_count": None,
+                "reason": _extension_unavailable(exc),
+            }
+        results = [
+            {
+                "cpg_id": row[0],
+                "protocol": row[1],
+                "module_id": row[2],
+                "function_name": row[3],
+                "score": None if row[4] is None else float(row[4]),
+            }
+            for row in rows
+        ]
+        return {
+            "status": "OK",
+            "backend": "ladybug_array_cosine_similarity",
+            "results": results,
+            "result_count": len(results),
+        }
 
     def query_wcoj_oracle_shared_cycles(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Multi-hop WCOJ query uniting oracle feeds, shared-object writes & economic flows."""
@@ -1701,8 +1970,15 @@ class LadybugGraphEngine:
 
     def _ensure_fts_bm25_indexes(self) -> Dict[str, str]:
         """Load Ladybug FTS and create lexical indexes, or report UNCHECKED."""
+        extensions = self.load_ladybug_extensions(("fts",))
+        if extensions["fts"] != "loaded":
+            self._fts_index_status = {
+                "status": "UNCHECKED",
+                "reason": f"FTS_EXTENSION_UNAVAILABLE:{extensions['fts']}",
+            }
+            return dict(self._fts_index_status)
         if self.read_only:
-            return {"status": "UNCHECKED", "reason": "READ_ONLY"}
+            return {"status": "UNCHECKED", "reason": "READ_ONLY", **extensions}
         # Ladybug 0.24.0 on Windows blocks inside CREATE_FTS_INDEX even for a
         # one-row raw table.  Neither set_query_timeout nor interrupt() can
         # safely cancel that native call.  Fail closed instead of hanging the
@@ -1715,17 +1991,10 @@ class LadybugGraphEngine:
             }
             return dict(self._fts_index_status)
         if self._fts_ext_loaded:
-            return dict(self._fts_index_status)
-        try:
-            self._exec("INSTALL fts;")
-            self._exec("LOAD fts;")
-            self._fts_ext_loaded = True
-        except Exception as exc:
-            self._fts_ext_loaded = False
-            self._fts_index_status = {
-                "status": "UNCHECKED",
-                "reason": f"FTS_EXTENSION_UNAVAILABLE:{type(exc).__name__}:{str(exc)[:180]}",
-            }
+            if self._fts_index_status:
+                return dict(self._fts_index_status)
+        else:
+            self._fts_index_status = {"status": "UNCHECKED", "reason": "FTS_NOT_LOADED"}
             return dict(self._fts_index_status)
 
         statuses: Dict[str, str] = {"status": "FTS_EXTENSION_LOADED"}
@@ -1778,7 +2047,11 @@ class LadybugGraphEngine:
         index_name, return_fields, id_field = specs[table]
         statuses = self._ensure_fts_bm25_indexes()
         index_status = statuses.get(index_name, "")
-        if not self._fts_ext_loaded or index_status.startswith("ERROR"):
+        if (
+            not self._fts_ext_loaded
+            or statuses.get("status") != "FTS_EXTENSION_LOADED"
+            or index_status.startswith("ERROR")
+        ):
             return {
                 "status": "UNCHECKED",
                 "backend": "ladybug_fts_bm25",
@@ -2687,6 +2960,9 @@ class LadybugGraphEngine:
 
     @staticmethod
     def _knowledge_node_type(record: Dict[str, Any], store_name: str) -> str:
+        explicit = map_pkg149_node_type(record)
+        if explicit is not None:
+            return explicit
         keys = set(record)
         if {"episode_id", "topology_hash", "invariant_id"} & keys and "verdict" in keys:
             return "SophiaEpisode"
@@ -2822,6 +3098,49 @@ class LadybugGraphEngine:
                 [record], source_path=source_path, source_revision=source_revision
             )[0]
         specs: Dict[str, Tuple[str, str, Tuple[str, ...], Dict[str, Tuple[str, ...]]]] = {
+            "FunctionNode": (
+                "id", "FN",
+                ("id", "function_id", "node_id", "cpg_id"),
+                {
+                    "package_id": ("package_id", "protocol", "protocol_name"),
+                    "module_name": ("module_name", "module_id", "module"),
+                    "function_name": ("function_name", "function", "name"),
+                    "visibility": ("visibility",),
+                    "is_entry": ("is_entry", "entry"),
+                },
+            ),
+            "MovyFunctionNode": (
+                "id", "MVF",
+                ("id", "function_id", "node_id", "cpg_id"),
+                {
+                    "module_id": ("module_id",),
+                    "package_id": ("package_id", "protocol", "protocol_name"),
+                    "module_name": ("module_name", "module_id", "module"),
+                    "function_name": ("function_name", "function", "name"),
+                    "visibility": ("visibility",),
+                    "is_entry": ("is_entry", "entry"),
+                    "takes_mut_state": ("takes_mut_state",),
+                },
+            ),
+            "DefectClass30": (
+                "class_id", "DC30",
+                ("class_id", "id"),
+                {
+                    "primary_channel": ("primary_channel", "channel"),
+                    "causal_role": ("causal_role", "role"),
+                },
+            ),
+            "DefectClassNode": (
+                "id", "DCN",
+                ("id", "class_id"),
+                {
+                    "class_id": ("class_id",),
+                    "name": ("name", "title"),
+                    "primary_channel": ("primary_channel", "channel"),
+                    "causal_role": ("causal_role", "role"),
+                    "description": ("description", "summary"),
+                },
+            ),
             "DomainPatternNode": (
                 "pattern_id", "DOM",
                 ("pattern_id", "finding_id", "record_id", "doc_id", "node_id", "module_key", "telemetry_id", "id"),
@@ -2963,7 +3282,7 @@ class LadybugGraphEngine:
                 value = None if value is None else float(value)
             elif column in {"patched_false_positive_count", "tokens_saved_estimate", "hit_count", "consecutive_contradictions"}:
                 value = None if value is None else int(value)
-            elif column in {"phase6_gate_passed", "negative_cache"}:
+            elif column in {"phase6_gate_passed", "negative_cache", "is_entry", "takes_mut_state"}:
                 value = _optional_bool(value)
             else:
                 value = None if value is None else str(value)
@@ -4670,3 +4989,21 @@ class LadybugGraphEngine:
             "counts": global_counts,
             "cpg_projection_arrow_path": str(target),
         }
+
+
+def preinstall_ladybug_extensions(
+    db_path: Path | str,
+    *,
+    extensions: Sequence[str] = LADYBUG_EXTENSIONS,
+    buffer_pool_mb: int = 256,
+    max_num_threads: int = 1,
+) -> Dict[str, str]:
+    """Deployment entry point for preinstalling extensions before runtime LOAD-only use."""
+    with LadybugGraphEngine(
+        db_path,
+        buffer_pool_mb=buffer_pool_mb,
+        max_num_threads=max_num_threads,
+        read_only=False,
+        ensure_schema=False,
+    ) as engine:
+        return engine.preinstall_extensions(extensions)
