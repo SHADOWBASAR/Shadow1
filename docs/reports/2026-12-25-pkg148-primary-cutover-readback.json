@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "task_id": "PKG-148",
+  "observed_at_utc": "2026-12-25T02:09:05.210Z",
+  "source": {
+    "final_commit": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "previous_commits": [
+      "c4257affa298d4c3ef506889ea5d4c37a56406be",
+      "d402e4deaa90d337fb99635cb9306672ce901606"
+    ],
+    "branch": "feat/movy-01-06-integration",
+    "remotes": [
+      "origin",
+      "gitlab"
+    ]
+  },
+  "primary": {
+    "host": "172.191.172.47",
+    "guest_head": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "prepare": "PREPARE_OK",
+    "cutover": "CUTOVER_OK",
+    "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+    "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+    "units": [
+      "shadow-rust-controller",
+      "shadow-prometheus-exporter",
+      "shadow-leontief-ucb-loop",
+      "shadow-movy-orchestrator",
+      "shadow-formal-worker",
+      "shadow-static-decompile-loop"
+    ],
+    "listeners": [
+      ":9002",
+      ":9006",
+      ":9101"
+    ],
+    "controller_pid": 259250,
+    "controller_process_hash_matches_binary": true,
+    "movy_active": 5,
+    "movy_defunct": 0,
+    "reader": {
+      "observed_at_utc": "2026-12-25T02:04:35Z",
+      "snapshot_sha256": "c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56",
+      "checkpoint_seq": 341905794,
+      "candidate_count": 12,
+      "prepended": 12,
+      "sequences_differ": true,
+      "improved_boosted_targets": 178,
+      "boosted_target_count": 180,
+      "mean_boosted_rank_delta": 224.8111,
+      "exploitation_selections": 810,
+      "distinct_exploitation_targets": 15
+    },
+    "sqlite_readback": {
+      "observed_at_utc": "2026-12-25T02:06:28.699820Z",
+      "generation_id": "d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707",
+      "write_seq": 11,
+      "checkpoint_seq": 341905794,
+      "status": "SUCCESS",
+      "reward_policy": "zero",
+      "receipts_verified": 1,
+      "assignment_count": 12,
+      "primal_rel_l1": 1.1967591263271268e-16,
+      "primal_rel_linf": 3.0253577421035516e-15,
+      "adjoint_rel_l1": 1.15713829140597e-17,
+      "adjoint_rel_linf": 2.220446049250313e-16,
+      "receipts": [
+        {
+          "reader_id": "pkg148-live-planner-a",
+          "total_steps": 790,
+          "exploration_pulls": 770,
+          "verified": 1
+        },
+        {
+          "reader_id": "pkg148-live-planner-b",
+          "total_steps": 1580,
+          "exploration_pulls": 0,
+          "verified": 1
+        }
+      ],
+      "priors_json_sbf_generation_matches": true
+    }
+  },
+  "verification": {
+    "python": "62 passed, 5 skipped",
+    "rust_pkg148_live_feedback": "37/37",
+    "rust_pkg148_leontief_ucb": "16/16",
+    "coderabbit": "findings=0",
+    "protection_guard": "expected_bound_local_crates=28; ok=true"
+  },
+  "vm2": {
+    "name": "shadow-vm2-replacement",
+    "ip": "20.83.33.78",
+    "subscription_id": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
+    "resource_group": "shads",
+    "provisioning_state": "Failed",
+    "provisioning_code": "ProvisioningState/failed/VMStoppedToWarnSubscription",
+    "power_state": "PowerState/stopped",
+    "start_attempt": "az vm start",
+    "start_error": "ReadOnlyDisabledSubscription",
+    "bypass_attempted": false,
+    "non_fuzz_deployed": false
+  },
+  "open_acceptance": {
+    "e2_independent_signoff": false,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "ladybug_production_parity_over_100k_nodes": false,
+    "protocol_replay_and_dependency_closures": false,
+    "vm2_non_fuzz": false,
+    "worker_graphql_429_observed": true,
+    "note": "Primary Writer->Reader->Effect is proven for the reported generations. This is not an E2/E3 or full-loop acceptance."
+  }
+}
