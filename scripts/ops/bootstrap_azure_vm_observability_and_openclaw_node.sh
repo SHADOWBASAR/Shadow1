@@ -111,6 +111,8 @@ Environment=PYTH_HERMES_URL=https://hermes.pyth.network
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 EnvironmentFile=-/etc/shadow-audit/shadow-env
 ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
+KillMode=control-group
+TimeoutStopSec=30
 Restart=on-failure
 RestartSec=10
 
