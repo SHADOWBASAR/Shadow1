@@ -590,8 +590,36 @@ def _blend_jetson_priors_arrow(
     if base_tbl is None:
         return {"status": "base_arrow_missing_or_invalid", "kind": base_kind, "path": str(base_path)}
 
+    def generation_identity(table: Any) -> Optional[Tuple[str, int]]:
+        metadata = table.schema.metadata or {}
+        try:
+            snapshot = metadata[b"snapshot_sha256"].decode("ascii").strip().lower()
+            checkpoint = int(metadata[b"checkpoint_seq"].decode("ascii").strip())
+        except (KeyError, UnicodeDecodeError, ValueError, TypeError):
+            return None
+        if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot) or checkpoint <= 0:
+            return None
+        return snapshot, checkpoint
+
+    base_generation = generation_identity(base_tbl)
     jetson_path = ipc_dir / DEFAULT_JETSON_PRIORS
     jetson_tbl, jetson_kind = _read_arrow_any(jetson_path)
+    jetson_generation = generation_identity(jetson_tbl) if jetson_tbl is not None else None
+    if jetson_tbl is not None and jetson_tbl.num_rows > 0 and (
+        base_generation is None or jetson_generation != base_generation
+    ):
+        # Never blend an auxiliary generation into the local Arrow while
+        # retaining the local snapshot label. Leave both existing files
+        # untouched; the Rust controller applies the same source-selection
+        # rule before any prior merge.
+        return {
+            "status": "GENERATION_MISMATCH_SKIPPED",
+            "base_generation": base_generation,
+            "jetson_generation": jetson_generation,
+            "jetson_source_kind": jetson_kind,
+            "blended_rows": 0,
+            "base_arrow_unchanged": True,
+        }
     blended_rows = 0
     if jetson_tbl is not None and jetson_tbl.num_rows > 0:
         # Build lookup from Jetson rows keyed by lowercase protocol_slug

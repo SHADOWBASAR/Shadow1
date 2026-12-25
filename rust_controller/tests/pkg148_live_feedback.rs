@@ -1085,7 +1085,7 @@ fn mismatched_jetson_generation_is_excluded_before_prior_merge() {
     let same = generation_binding(&SNAPSHOT.to_ascii_uppercase(), CHECKPOINT);
     let other = generation_binding(OTHER_SNAPSHOT, CHECKPOINT);
     assert!(jetson_generation_can_merge(Some(&local), &same));
-    assert!(jetson_generation_can_merge(None, &other));
+    assert!(!jetson_generation_can_merge(None, &other));
     assert!(!jetson_generation_can_merge(Some(&local), &other));
     assert!(!jetson_generation_can_merge(
         Some(&local),

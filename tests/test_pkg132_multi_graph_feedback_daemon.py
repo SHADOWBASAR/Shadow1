@@ -22,12 +22,26 @@ import pyarrow.ipc as pa_ipc
 
 from scripts.ops.shadow_multi_graph_feedback_daemon import (
     _atomic_write_arrow_file,
+    _blend_jetson_priors_arrow,
     _read_arrow_any,
     run_feedback_cycle,
 )
 
 
-def _make_sample_priors_table(proto: str, x_val: float, y_val: float, prior_val: float) -> pa.Table:
+def _make_sample_priors_table(
+    proto: str,
+    x_val: float,
+    y_val: float,
+    prior_val: float,
+    *,
+    snapshot_sha256: str | None = None,
+    checkpoint_seq: int | None = None,
+) -> pa.Table:
+    metadata = {}
+    if snapshot_sha256 is not None:
+        metadata[b"snapshot_sha256"] = snapshot_sha256.encode("ascii")
+    if checkpoint_seq is not None:
+        metadata[b"checkpoint_seq"] = str(checkpoint_seq).encode("ascii")
     schema = pa.schema(
         [
             ("doc_package_key", pa.string()),
@@ -44,7 +58,8 @@ def _make_sample_priors_table(proto: str, x_val: float, y_val: float, prior_val:
             ("protocol_slug", pa.string()),
             ("imported_at", pa.string()),
             ("imported_at_unix", pa.int64()),
-        ]
+        ],
+        metadata=metadata,
     )
     return pa.table(
         {
@@ -65,6 +80,41 @@ def _make_sample_priors_table(proto: str, x_val: float, y_val: float, prior_val:
         },
         schema=schema,
     )
+
+
+def test_jetson_blend_requires_matching_generation_and_preserves_base_on_mismatch(tmp_path: Path) -> None:
+    memory_dir = tmp_path / "memory"
+    ipc_dir = tmp_path / "ipc"
+    jetson_dir = ipc_dir / "jetson"
+    memory_dir.mkdir()
+    jetson_dir.mkdir(parents=True)
+    snapshot = "a" * 64
+    base = _make_sample_priors_table(
+        "navi-prime", 1.0, 2.0, 0.2, snapshot_sha256=snapshot, checkpoint_seq=341905794
+    )
+    matching = _make_sample_priors_table(
+        "navi-prime", 2.0, 4.0, 0.4, snapshot_sha256=snapshot, checkpoint_seq=341905794
+    )
+    mismatch = _make_sample_priors_table(
+        "navi-prime", 9.0, 9.0, 0.9, snapshot_sha256="b" * 64, checkpoint_seq=341905794
+    )
+    base_path = ipc_dir / "leontief_atlas_priors.arrow"
+    _atomic_write_arrow_file(base_path, base)
+    jetson_path = jetson_dir / "leontief_atlas_priors.arrow"
+    _atomic_write_arrow_file(jetson_path, matching)
+    result = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+    assert result["status"] == "BLENDED_ARROW_IPC_V2"
+    blended, _ = _read_arrow_any(base_path)
+    assert blended is not None
+    assert blended.column("bounded_e1_prior")[0].as_py() == 0.25
+
+    _atomic_write_arrow_file(base_path, base)
+    _atomic_write_arrow_file(jetson_path, mismatch)
+    before = base_path.read_bytes()
+    rejected = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+    assert rejected["status"] == "GENERATION_MISMATCH_SKIPPED"
+    assert rejected["blended_rows"] == 0
+    assert base_path.read_bytes() == before
 
 
 def test_run_feedback_cycle_writes_all_real_stores(tmp_path: Path, monkeypatch) -> None:

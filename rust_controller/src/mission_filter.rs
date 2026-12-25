@@ -2782,13 +2782,14 @@ pub fn load_leontief_atlas_priors_and_generation(
 /// Leontief prior merge. A different content generation is rejected BEFORE
 /// the merge: the local, independently verified generation remains the only
 /// steering source instead of ever being relabelled as a mixed generation.
-/// With no local generation, the verified Jetson generation is the sole
-/// candidate and may be used on its own.
+/// With no complete local generation, the auxiliary source is excluded too:
+/// the live writer binds to the local envelope, so a Jetson-only fallback
+/// would not have a matching writer generation.
 pub fn jetson_generation_can_merge(
     local_generation: Option<&crate::scheduler_mmode::QueueGeneration>,
     jetson_generation: &crate::scheduler_mmode::QueueGeneration,
 ) -> bool {
-    local_generation.map_or(true, |local| {
+    local_generation.map_or(false, |local| {
         local.checkpoint_seq == jetson_generation.checkpoint_seq
             && local
                 .snapshot_sha256
