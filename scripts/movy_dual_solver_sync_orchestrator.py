@@ -13,6 +13,7 @@ Compliant with:
 - Project/dataset bindings loaded dynamically from config/gcp-targets.json (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch).
 """
 
+import contextlib
 import os
 import re
 import signal
@@ -85,8 +86,47 @@ def resolve_move_targets_dir() -> str:
 
 
 MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
-SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
-MOVY_ANALYSIS_SQLITE = str(resolve_memory_store_path("movy_analysis.sqlite3", WORKSPACE_DIR))
+
+
+def _resolve_graph_sqlite_path(
+    resolved_path: str,
+    repo_relative_path: str,
+    persistent_path: str,
+) -> str:
+    """Prefer configured/module repo data and persistent prod data over stale releases."""
+    repo_roots = []
+    env_repo = (os.environ.get("SHADOW_REPO_ROOT") or "").strip()
+    if env_repo:
+        repo_roots.append(Path(env_repo))
+    repo_roots.append(_CANDIDATE_WORKSPACE)
+    candidates = [root / repo_relative_path for root in repo_roots]
+    candidates.extend((Path(persistent_path), Path(resolved_path)))
+    seen = set()
+    for candidate in candidates:
+        key = os.path.normcase(os.path.abspath(str(candidate)))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if candidate.is_file():
+                return str(candidate)
+        except OSError:
+            continue
+    # On VMs a missing DB must be reported at the clean persistent location,
+    # not below a timestamped staging checkout. Local fallback stays unchanged.
+    return persistent_path if IS_VM else resolved_path
+
+
+SHADOW_UNIFIED_SQLITE = _resolve_graph_sqlite_path(
+    os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3"),
+    "data/movy_runs/shadow_unified_graph.sqlite3",
+    "/srv/shadow/prod/movy_runs/shadow_unified_graph.sqlite3",
+)
+MOVY_ANALYSIS_SQLITE = _resolve_graph_sqlite_path(
+    str(resolve_memory_store_path("movy_analysis.sqlite3", WORKSPACE_DIR)),
+    "data/memory/movy_analysis.sqlite3",
+    "/srv/shadow/prod/data/movy_analysis.sqlite3",
+)
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
 SOLVER_RACER_PY = (
     os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py")
@@ -2540,6 +2580,11 @@ def _adopt_legacy_export_generation(db_path: str) -> bool:
         ):
             raise ValueError("legacy export DB has a non-orchestrator generation name")
 
+        # PKG-152: legacy pre-registry generations carry the same writer-side index
+        # gap; adoption applies the same additive, digest-neutral materialization
+        # before its full validation.
+        _materialize_export_reader_contract_indexes(db_path)
+
         from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
         facts = read_repo_info_graph_facts(db_path)
@@ -3228,6 +3273,123 @@ def _prune_rotated_movy_export_dbs(
             continue
 
 
+def _has_single_column_index(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    """Return whether any existing index already covers exactly (table, column)."""
+    for index_row in conn.execute(f"PRAGMA index_list({table})").fetchall():
+        index_name = str(index_row[1]).replace("'", "''")
+        columns = [row[2] for row in conn.execute(f"PRAGMA index_info('{index_name}')").fetchall()]
+        if len(columns) == 1 and columns[0] == column:
+            return True
+    return False
+
+
+def _materialize_export_reader_contract_indexes(db_path: str) -> bool:
+    """Materialize the reader-contract single-column indexes on one completed export DB.
+
+    PKG-152 root cause of the evidenced EXPORT_VALIDATION_FAILED
+    "function_call: missing indexed columns lhs_id/rhs_id" (PKG-148B VM2 readback,
+    docs/reports/2026-12-25-pkg148b-vm2-nonfuzz-readback.*): knowdit-repo-model 0.6.0
+    declares #[sea_orm(indexed)] on function_call.{lhs_id,rhs_id},
+    contract_functions.{contract_id,function_id} and move_struct.contract_id, but
+    RepoDatabase::init_schema() executes only Schema::create_table_from_entity (tables
+    + FK constraints -- sea-orm emits NO CREATE INDEX for indexed columns) plus four
+    hand-built COMPOUND indexes.  Every real `movy analysis export-repo-info`
+    generation therefore lacks exactly the single-column indexes required by the
+    export reader contract (scripts/ops/movy_repo_info_graph_adapter.py
+    INDEXED_COLUMNS), so an Exit-0 export could never be validated, certificated, or
+    rotated.
+
+    This runs only on the orchestrator-owned generation that the export worker has
+    already completed (dedicated analysis dir + orchestrator generation name proven by
+    the caller; the dumper rejects existing sqlite files, so no concurrent writer
+    exists).  DDL is strictly additive and idempotent: CREATE INDEX IF NOT EXISTS for
+    exactly the reader-contract index set, mirroring what sea-orm's
+    create_index_from_entity would have emitted for the models' declared indexes.  No
+    row is read or written, so the adapter's canonical selected-row generation digest
+    is unchanged (proven by tests/test_pkg152_export_reader_schema.py).  Anything
+    unexpected (absent/symlinked file, non-sqlite content, missing table/column,
+    unavailable adapter contract) skips WITHOUT raising: the subsequent adapter
+    validation remains the single fail-closed authority and reports the exact
+    contract violation.  Returns True iff the complete reader-contract index set was
+    ensured on every contract table.
+    """
+    if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+        return False
+    try:
+        from contextlib import closing
+
+        from scripts.ops.movy_repo_info_graph_adapter import INDEXED_COLUMNS, SCHEMA_COLUMNS
+
+        ensured_all = True
+        # isolation_level=None: pure autocommit -- every CREATE INDEX commits on its
+        # own, and a mid-way failure leaves only already-committed additive indexes.
+        with closing(sqlite3.connect(db_path, timeout=10.0, isolation_level=None)) as conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            for table, columns in sorted(INDEXED_COLUMNS.items()):
+                present = {
+                    row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+                }
+                required_columns = set(SCHEMA_COLUMNS.get(table, {}))
+                if not required_columns or not required_columns.issubset(present):
+                    # Missing table or column: the adapter reports the exact violation.
+                    ensured_all = False
+                    continue
+                for column in sorted(columns):
+                    if _has_single_column_index(conn, table, column):
+                        continue
+                    conn.execute(
+                        f"CREATE INDEX IF NOT EXISTS ix_{table}_{column}"
+                        f" ON {table} ({column})"
+                    )
+        return ensured_all
+    except (OSError, sqlite3.Error, ImportError) as exc:
+        log(
+            "[EXPORT_INDEX_MATERIALIZE] Skipped; the adapter validation stays the "
+            f"fail-closed authority: {db_path!r} error={exc}"
+        )
+        return False
+
+
+def _ensure_movy_export_indexes(db_path: str) -> list[str]:
+    """Ensure only the five graph-reader indexes on existing export columns.
+
+    Missing tables/columns are skipped without creating schema or rows. The
+    adapter remains the authoritative fail-closed validation after this helper.
+    Returns the ensured index names, including indexes that already existed.
+    """
+    if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+        raise ValueError("export DB is absent or not a regular file")
+    index_specs = (
+        ("idx_shadow_function_call_lhs_id", "function_call", "lhs_id"),
+        ("idx_shadow_function_call_rhs_id", "function_call", "rhs_id"),
+        ("idx_shadow_move_struct_contract_id", "move_struct", "contract_id"),
+        ("idx_shadow_contract_functions_contract_id", "contract_functions", "contract_id"),
+        ("idx_shadow_contract_functions_function_id", "contract_functions", "function_id"),
+    )
+    ensured = []
+    db_uri = Path(db_path).absolute().as_uri() + "?mode=rw"
+    with contextlib.closing(sqlite3.connect(db_uri, uri=True, timeout=5)) as conn:
+        try:
+            with contextlib.closing(conn.execute("BEGIN")):
+                pass
+            for index_name, table, column in index_specs:
+                with contextlib.closing(conn.execute(f"PRAGMA table_info({table})")) as cursor:
+                    columns = {row[1] for row in cursor.fetchall()}
+                if column not in columns:
+                    continue
+                if not _has_single_column_index(conn, table, column):
+                    with contextlib.closing(conn.execute(
+                        f"CREATE INDEX IF NOT EXISTS {index_name} ON {table}({column})"
+                    )):
+                        pass
+                ensured.append(index_name)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return ensured
+
+
 def _finalize_successful_movy_export(target: str, cmd_argv: Sequence[str]) -> bool:
     """Validate the exact completed export before rotating any of its older generations.
 
@@ -3267,6 +3429,12 @@ def _finalize_successful_movy_export(target: str, cmd_argv: Sequence[str]) -> bo
             os.path.basename(db_path),
         ):
             raise ValueError("export DB has a non-orchestrator generation name")
+
+        # PKG-152: bring the worker-completed, orchestrator-owned generation up to the
+        # reader contract's declared single-column index set before validation --
+        # additive, idempotent, row- and digest-neutral; the adapter read below stays
+        # the single fail-closed validation authority.
+        _materialize_export_reader_contract_indexes(db_path)
 
         from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
