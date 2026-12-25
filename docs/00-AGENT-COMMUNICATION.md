@@ -2179,3 +2179,13 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 - C1 `7b759530e8e9cc9bbe70d3bd05a428a50089d5ea` (SSOT/Doku ohne AST) und C2 `4690f49f536d81069d1b66eb6e4fd171a837ce31` (sauberer AST-Rebuild) sind committed; Index-Parität `revision_check_passed=true`, `changed_since_anchor=[]`, `dirty_now=[]`.
 - Fast-forward-Merge auf `feat/movy-01-06-integration` Exit 0; GitHub/GitLab Remote jeweils `4690f49f536d81069d1b66eb6e4fd171a837ce31`. GitHub-CI `51065702258` und `51065702229` jeweils completed/success.
 - Fremde Dirty-Dateien im Hauptcheckout bleiben erhalten. Kein VM-Deploy, kein DB-/Graph-/Gateway-Write, keine Mainnet-Transaktion; **E2=0, E3=0, full_loop_accepted=false**. Nächster Schritt nur mit neuem disjunktem Claim und frischem Azure-Gast-Readback.
+
+### C-20261225-PKG148B-SSOT-01 — PKG-148B Azure-/VM2-SSOT und AST
+
+- Zeitpunkt: 25.12.2026, 15:05 CET (Europe/Berlin).
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, `shadow-indexer`, `shadow-knowledge-engineer` und `shadow-evidence-reviewer`.
+- Eingangsrevision: `6f2f38e0f773fdfd1315b4ef63cce799e9c038b4`; produktiver Primary-Code `a70949acd427530a5dd67ba3aba969b9186e97db`. Arbeitskarten: `0bcc106b-dd8e-478b-bbfa-b2f9675dd054`, `eff9bc54-12db-425e-bab4-091aab94c912`, `71f5e49c-f675-4fcf-a88c-de926bbd04a2`. Owner-Auftrag: ausschließliche Ausführung durch OpenClaw.
+- Disjunkte Writer: `shadow-knowledge-engineer` nur `config/environments.json`, `config/azure-targets.json` und den neuen PKG-148B-SSOT-Bericht. `shadow-indexer` nur `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/openclaw_queue.json`, `docs/memory/LATEST_STATUS_AND_NEXT_STEP.md`, `docs/00-PROGRESS.md` und `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` (vorhandener Generator, kein externer Export). Coordinator integriert erst nach Diff-/Testprüfung.
+- Live-Fakten: Primary `172.191.172.47` produktiv auf `a70949ac`; neue Secondary `20.121.136.17` per SSH bestätigt und im kontrollierten Aufbau. Alte Secondary `20.83.33.78` bleibt `ReadOnlyDisabledSubscription`; `20.91.202.61` ist gestoppt. Keine historischen Belege löschen oder abgeschlossene Pakete herabstufen.
+- Grenzen: keine produktiven DB-/Graph-Resets, keine Mainnet-Transaktionen, keine Gateway-/ACL-/Credential-Änderungen, keine Secrets im Repo, keine parallelen Edits durch Antigravity. Source-/SSOT-Stand, VM-Laufzeit und E1/E2/E3 getrennt ausweisen; `E3=0`, `full_loop_accepted=false`.
+- Abnahme: JSON-/Schema-/Navigations-/Index-Validatoren, `git diff --check`, `gitops_guard.py check-protection` mit 28 Crates plus `pub mod monitor;`, unabhängige Evidence-Prüfung und erst danach Commit/Fast-forward/Push.

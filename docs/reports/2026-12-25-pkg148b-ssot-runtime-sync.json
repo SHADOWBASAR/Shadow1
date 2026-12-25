@@ -1,0 +1,281 @@
+{
+  "schema_version": "pkg148b-ssot-runtime-sync-v1",
+  "task_id": "PKG148B-SSOT-DOCS-20261225",
+  "package": "PKG-148B",
+  "generated_at_utc": "2026-12-25T13:55:42Z",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "base_head": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
+    "primary_source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "previous_attempt": "HTTP 401 at old provider before work began; no work or changes reused"
+  },
+  "write_scope": [
+    "config/environments.json",
+    "config/azure-targets.json",
+    "docs/reports/2026-12-25-pkg148b-ssot-runtime-sync.md",
+    "docs/reports/2026-12-25-pkg148b-ssot-runtime-sync.json"
+  ],
+  "sources": [
+    {
+      "path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
+      "markdown": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
+      "observed_at_utc": "2026-12-25T02:09:05.210Z",
+      "used_for": "Primary revision, cutover, hashes, units, listeners, live UCB, SQLite receipts, source tests and open acceptance"
+    },
+    {
+      "path": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",
+      "markdown": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.md",
+      "observed_at_utc": "2026-12-25T03:01:45.667Z",
+      "used_for": "Ladybug migration evidence and missing historical >100k production parity"
+    },
+    {
+      "path": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1",
+      "observed_at_utc": "2026-12-25T13:47:00Z",
+      "used_for": "Azure power/provisioning states and new Secondary SSH/host facts",
+      "independent_azure_or_ssh_readback_by_this_task": false
+    }
+  ],
+  "primary": {
+    "host": "172.191.172.47",
+    "azure_resource": "vm2",
+    "resource_group": "shad2333",
+    "subscription_id": "40b755f7-9d78-42f0-aff7-fd39635569ae",
+    "power_state": "running",
+    "provisioning_state": "Succeeded",
+    "guest_head": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "active_release_target": "/opt/shadow/current -> /srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
+    "prepare": "PREPARE_OK",
+    "cutover": "CUTOVER_OK",
+    "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+    "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+    "controller_pid": 259250,
+    "controller_process_hash_matches_binary": true,
+    "movy_active": 5,
+    "movy_defunct": 0,
+    "units": [
+      "shadow-rust-controller",
+      "shadow-prometheus-exporter",
+      "shadow-leontief-ucb-loop",
+      "shadow-movy-orchestrator",
+      "shadow-formal-worker",
+      "shadow-static-decompile-loop"
+    ],
+    "listeners": [
+      ":9002",
+      ":9006",
+      ":9101"
+    ],
+    "reader": {
+      "observed_at_utc": "2026-12-25T02:04:35Z",
+      "snapshot_sha256": "c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56",
+      "checkpoint_seq": 341905794,
+      "candidate_count": 12,
+      "prepended": 12,
+      "sequences_differ": true,
+      "improved_boosted_targets": 178,
+      "boosted_target_count": 180,
+      "mean_boosted_rank_delta": 224.8111,
+      "exploitation_selections": 810,
+      "distinct_exploitation_targets": 15
+    },
+    "sqlite_readback": {
+      "observed_at_utc": "2026-12-25T02:06:28.699820Z",
+      "generation_id": "d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707",
+      "write_seq": 11,
+      "checkpoint_seq": 341905794,
+      "status": "SUCCESS",
+      "reward_policy": "zero",
+      "receipts_verified": 1,
+      "assignment_count": 12,
+      "primal_rel_l1": 1.1967591263271268e-16,
+      "primal_rel_linf": 3.0253577421035516e-15,
+      "adjoint_rel_l1": 1.15713829140597e-17,
+      "adjoint_rel_linf": 2.220446049250313e-16,
+      "receipts": [
+        {
+          "reader_id": "pkg148-live-planner-a",
+          "total_steps": 790,
+          "exploration_pulls": 770,
+          "verified": 1
+        },
+        {
+          "reader_id": "pkg148-live-planner-b",
+          "total_steps": 1580,
+          "exploration_pulls": 0,
+          "verified": 1
+        }
+      ],
+      "priors_json_sbf_generation_matches": true
+    },
+    "source_verification_not_rerun_by_this_task": {
+      "python": "62 passed, 5 skipped",
+      "rust_pkg148_live_feedback": "37/37",
+      "rust_pkg148_leontief_ucb": "16/16",
+      "coderabbit": "findings=0",
+      "protection_guard": "expected_bound_local_crates=28; ok=true"
+    }
+  },
+  "previous_heavy_verifier": {
+    "public_ip": "20.83.33.78",
+    "name": "shadow-vm2-replacement",
+    "resource_group": "shads",
+    "subscription_id": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
+    "power_state": "deallocated",
+    "provisioning_state": "Succeeded",
+    "start_attempt": "az vm start",
+    "start_error": "ReadOnlyDisabledSubscription",
+    "bypass_attempted": false,
+    "non_fuzz_deployed": false,
+    "non_fuzz_accepted": false,
+    "historical_inventory_preserved": true
+  },
+  "previous_primary": {
+    "public_ip": "20.91.202.61",
+    "power_state": "stopped",
+    "provisioning_state": "Failed",
+    "historical": true,
+    "cutover_performed_there": false
+  },
+  "secondary_bootstrap": {
+    "public_ip": "20.121.136.17",
+    "hostname": "shadowvm2",
+    "ssh_user": "azureuser",
+    "ssh_key_name": "shadowvm2_key.pem",
+    "ssh_verified": true,
+    "vcpus": 8,
+    "memory_gib": 64,
+    "os": "Ubuntu 24.04",
+    "root_disk_gb": 123,
+    "shadow_installation_present": false,
+    "bootstrap_status": "COORDINATOR_BOOTSTRAP_IN_PROGRESS",
+    "azure_resource_confirmed": false,
+    "azure_resource_name": null,
+    "resource_group": null,
+    "subscription_id": null,
+    "unrecognized_subscription_id_prefix": "61167f2b",
+    "azure_subscription_recognized_in_az_login": false,
+    "runtime_accepted": false,
+    "non_fuzz_accepted": false,
+    "note": "No Azure resource, resource group or full subscription ID invented; key contents not read or stored"
+  },
+  "ladybug_parity": {
+    "source_report": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",
+    "production_parity_over_100k_nodes": false,
+    "full_suite_source_evidence": {
+      "result": "40 passed",
+      "exit_code": 0,
+      "rerun_by_this_task": false
+    },
+    "scratch_generalprobe": {
+      "production_db_opened_or_modified": false,
+      "status_runs": [
+        "MIGRATED_L2_W1_W10_OK",
+        "MIGRATED_L2_W1_W10_OK"
+      ],
+      "l2_targets_total": 55105,
+      "second_l2_keys_new": 0,
+      "second_l2_keys_existing": 55105,
+      "l2_duplicates_within_source": 61,
+      "receipt_id": "5c1e33a90b8ec139154742472b29cc442e261e005c6863a17a57466eedf38201",
+      "receipt_seq": 2,
+      "reader_mode": "READER_RECEIPT_VERIFIED",
+      "exported_rows": 55105
+    },
+    "local_archive_clone": {
+      "status": "MIGRATED_PARITY_OK",
+      "node_parity": true,
+      "rel_parity": true,
+      "nodes_total": 3634,
+      "relationships_total": 286,
+      "source_sha256_before_after": "d8a494979e15cb379a0a73f0b07637c19ae958419af91b1c0e4ff74a269e9bd9",
+      "production_db_opened_or_modified": false
+    },
+    "current_l2_exports": {
+      "rows_read_by_pyarrow_stream": 54964,
+      "kuzu_and_lbug_arrow_byte_identical": true,
+      "historical_over_100k_cpg_production_parity": false
+    },
+    "primary_missing_sources": [
+      "authorized historical >100k Kuzu snapshot",
+      "kuzu_cpg_projection.arrow",
+      "lbug_l2_migration_receipt.json"
+    ]
+  },
+  "evidence": {
+    "e1": "Primary guest evidence is bound to reported generations; Owner Azure/Secondary observations remain explicitly attributed and are not independent readback by this task",
+    "e2": 0,
+    "e2_independent_signoff": false,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "primary_writer_reader_effect_reported_generations": true,
+    "ladybug_production_parity_over_100k_nodes": false,
+    "protocol_replay_and_dependency_closures": false,
+    "vm2_non_fuzz": false,
+    "worker_graphql_429_observed": true,
+    "mainnet_transactions": 0
+  },
+  "open_facts": [
+    "Coordinator bootstrap of 20.121.136.17 is in progress; no SHADOW installation or runtime/non-fuzz acceptance exists yet",
+    "Azure resource, resource group and full subscription for shadowvm2 are unconfirmed; owner-reported prefix 61167f2b was not recognized in az login",
+    "Authorized historical >100k Ladybug/Kuzu production source and production migration receipt remain missing",
+    "All nine VM2 non-fuzz subcommands and their Reader/Next-Decision effects remain open; previous VM2 is deallocated and start failed ReadOnlyDisabledSubscription",
+    "Protocol replay and dependency/edition closures remain open",
+    "Independent E2 signoff is absent; E2=0, E3=0 and full_loop_accepted=false",
+    "Worker GraphQL 429 aborts remain an open runtime issue"
+  ],
+  "validation": {
+    "python_executable": "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe",
+    "python_dont_write_bytecode": true,
+    "json_tool_environments": {
+      "command": "python -m json.tool config/environments.json",
+      "exit_code": 0
+    },
+    "json_tool_azure_targets": {
+      "command": "python -m json.tool config/azure-targets.json",
+      "exit_code": 0
+    },
+    "semantic_assertions": {
+      "exit_code": 0,
+      "result": "SEMANTIC_ASSERTIONS_OK primary/source/live-ucb/secondary/acceptance"
+    },
+    "protection_guard": {
+      "command": "python scripts/release/gitops_guard.py check-protection",
+      "exit_code": 0,
+      "errors": [],
+      "expected_bound_local_crates": 28,
+      "ok": true
+    },
+    "canonical_5json": {
+      "command": "python scripts/ci/validate_5_main_jsons.py --use-cli",
+      "exit_code": 0,
+      "ok": true,
+      "checked_count": 5,
+      "scheduler_schema_draft_2020_12": true,
+      "check_jsonschema_cli": "SKIPPED",
+      "errors": []
+    },
+    "git_diff_check": {
+      "command": "git diff --check -- config/environments.json config/azure-targets.json",
+      "exit_code": 0
+    },
+    "new_files_whitespace_and_eof": {"exit_code": 0, "result": "NEW_FILES_WHITESPACE_EOF_OK", "markdown_lines": 104, "json_lines": 281, "json_tool_report_exit_code": 0},
+    "diff_stat": {
+      "tracked": "2 files changed, 260 insertions(+), 43 deletions(-)",
+      "including_new_files": "4 files changed, 645 insertions(+), 43 deletions(-)"
+    }
+  },
+  "protections": {
+    "files_outside_write_scope_modified_by_this_task": false,
+    "commit_or_push": false,
+    "vm_db_graph_mutations": false,
+    "database_or_graph_resets_or_deletes": false,
+    "mainnet_transactions": 0,
+    "gateway_acl_credential_changes": false,
+    "kill": false,
+    "historical_entries_preserved": true,
+    "foreign_dirty_files_preserved": true,
+    "bound_local_crates_count": 28,
+    "monitor_module_preserved": true
+  }
+}

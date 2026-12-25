@@ -1,19 +1,137 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-24",
-  "status": "PKG148_SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN_AZURE_ONLY",
-  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
+  "verified_on": "2026-12-25",
+  "status": "PKG148B_PRIMARY_CUTOVER_OK_SECONDARY_BOOTSTRAP_IN_PROGRESS",
+  "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
+  "ssot_worktree_base_head": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
   "runtime_health": {
-    "verified_on": "2026-12-24",
-    "observed_at_utc": "2026-12-24T02:04:00Z",
-    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
-    "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz/1 defunct; load 7.83/8; 13.5GB used/50.8GB available; Pyth 8/11; Neo4j 763 nodes/426 relationships; hydration 6; gRPC :9002/:9006",
-    "heavy_verifier": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one/0 defunct; load 1.73/8; 4.8GB used/59.5GB available; Pyth 0/1; Neo4j 3060 nodes/635 relationships; hydration 0; gRPC :9002/:9006; all nine permitted non-fuzz subcommands not yet accepted",
-    "graph_and_feedback": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain open; Neo4j reader counts are not Cognee acceptance",
-    "replacement_task": "PKG-148 final Ladybug suite/review/commit/push/CI, dual-Azure deployment and runtime feedback verification in progress; no E2/E3 or full-loop promotion",
-    "note": "Additive health readback; process names, listeners and reader counts do not imply runtime, E2/E3, Cognee or full-loop acceptance"
+    "verified_on": "2026-12-25",
+    "observed_at_utc": "2026-12-25T13:47:00Z",
+    "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "primary": "172.191.172.47 HEAD a70949acd427530a5dd67ba3aba969b9186e97db; PREPARE_OK/CUTOVER_OK; controller c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf; Movy 2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3; six units active; listeners :9002/:9006/:9101; generation-bound Writer->Reader->Effect proven for reported generations",
+    "heavy_verifier": "20.83.33.78 shadow-vm2-replacement deallocated/Succeeded; az vm start rejected ReadOnlyDisabledSubscription; no bypass; all nine permitted non-fuzz subcommands remain undeployed/unaccepted",
+    "secondary_bootstrap": "azureuser@20.121.136.17 hostname shadowvm2; SSH shadowvm2_key.pem confirmed; 8 vCPU/64 GiB Ubuntu 24.04; 123G root; no SHADOW installation; coordinator bootstrap in progress; Azure resource and full subscription unconfirmed",
+    "previous_primary": "20.91.202.61 stopped/Failed; historical, no cutover performed there",
+    "graph_and_feedback": "Primary Writer->Reader->Effect is proven only for the reported generations; historical >100k Ladybug production parity and protocol replay/dependency closures remain open; VM2 non-fuzz remains open; Neo4j reader counts are not Cognee acceptance",
+    "replacement_task": "PKG-148B coordinator bootstrap of 20.121.136.17; no runtime, non-fuzz, E2/E3 or full-loop promotion from host/SSH facts",
+    "note": "Primary guest facts come from the PKG-148 cutover report at 02:09 UTC. Azure power/provisioning and new Secondary facts are owner-supplied PKG-148B observations at 13:47 UTC; this SSOT task performed no independent VM, SSH or Azure mutation/readback.",
+    "primary_pkg148": {
+      "observed_at_utc": "2026-12-25T02:09:05.210Z",
+      "source_report": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
+      "host": "172.191.172.47",
+      "guest_head": "a70949acd427530a5dd67ba3aba969b9186e97db",
+      "prepare": "PREPARE_OK",
+      "cutover": "CUTOVER_OK",
+      "active_release_target": "/opt/shadow/current -> /srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
+      "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+      "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+      "units": [
+        "shadow-rust-controller",
+        "shadow-prometheus-exporter",
+        "shadow-leontief-ucb-loop",
+        "shadow-movy-orchestrator",
+        "shadow-formal-worker",
+        "shadow-static-decompile-loop"
+      ],
+      "listeners": [":9002", ":9006", ":9101"],
+      "controller_pid": 259250,
+      "controller_process_hash_matches_binary": true,
+      "movy_active": 5,
+      "movy_defunct": 0,
+      "reader": {
+        "observed_at_utc": "2026-12-25T02:04:35Z",
+        "snapshot_sha256": "c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56",
+        "checkpoint_seq": 341905794,
+        "candidate_count": 12,
+        "prepended": 12,
+        "sequences_differ": true,
+        "improved_boosted_targets": 178,
+        "boosted_target_count": 180,
+        "mean_boosted_rank_delta": 224.8111,
+        "exploitation_selections": 810,
+        "distinct_exploitation_targets": 15
+      },
+      "sqlite_readback": {
+        "observed_at_utc": "2026-12-25T02:06:28.699820Z",
+        "generation_id": "d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707",
+        "write_seq": 11,
+        "checkpoint_seq": 341905794,
+        "status": "SUCCESS",
+        "reward_policy": "zero",
+        "receipts_verified": 1,
+        "assignment_count": 12,
+        "primal_rel_l1": 1.1967591263271268e-16,
+        "primal_rel_linf": 3.0253577421035516e-15,
+        "adjoint_rel_l1": 1.15713829140597e-17,
+        "adjoint_rel_linf": 2.220446049250313e-16,
+        "receipts": [
+          {
+            "reader_id": "pkg148-live-planner-a",
+            "total_steps": 790,
+            "exploration_pulls": 770,
+            "verified": 1
+          },
+          {
+            "reader_id": "pkg148-live-planner-b",
+            "total_steps": 1580,
+            "exploration_pulls": 0,
+            "verified": 1
+          }
+        ],
+        "priors_json_sbf_generation_matches": true
+      },
+      "verification": {
+        "python": "62 passed, 5 skipped",
+        "rust_pkg148_live_feedback": "37/37",
+        "rust_pkg148_leontief_ucb": "16/16",
+        "coderabbit": "findings=0",
+        "protection_guard": "expected_bound_local_crates=28; ok=true"
+      }
+    },
+    "owner_live_readback": {
+      "observed_at_utc": "2026-12-25T13:47:00Z",
+      "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1",
+      "independent_azure_readback_by_this_task": false,
+      "primary": {
+        "public_ip": "172.191.172.47",
+        "name": "vm2",
+        "resource_group": "shad2333",
+        "subscription_id": "40b755f7-9d78-42f0-aff7-fd39635569ae",
+        "power_state": "running",
+        "provisioning_state": "Succeeded"
+      },
+      "previous_heavy_verifier": {
+        "public_ip": "20.83.33.78",
+        "name": "shadow-vm2-replacement",
+        "resource_group": "shads",
+        "subscription_id": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
+        "power_state": "deallocated",
+        "provisioning_state": "Succeeded",
+        "start_attempt": "az vm start",
+        "start_error": "ReadOnlyDisabledSubscription",
+        "bypass_attempted": false
+      },
+      "previous_primary": {
+        "public_ip": "20.91.202.61",
+        "power_state": "stopped",
+        "provisioning_state": "Failed"
+      }
+    }
   },
-  "active_note": "PKG-148 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived. Source revision is bound; deployment acceptance remains open.",
+  "acceptance": {
+    "e1": "Primary guest Writer->Reader->Effect evidence is limited to the reported generations; PKG-148B Azure power/provisioning and Secondary SSH/host facts are owner-supplied observations, not independent runtime acceptance",
+    "e2": 0,
+    "e2_independent_signoff": false,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "primary_writer_reader_effect_reported_generations": true,
+    "ladybug_production_parity_over_100k_nodes": false,
+    "protocol_replay_and_dependency_closures": false,
+    "vm2_non_fuzz": false,
+    "secondary_runtime_accepted": false,
+    "mainnet_transactions": 0
+  },
+  "active_note": "PKG-148B transitional Azure topology: Primary vm2/shadow-azure-primary 172.191.172.47 (RG shad2333, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae) runs a70949acd427530a5dd67ba3aba969b9186e97db and is running/Succeeded; previous Heavy Verifier shadow-vm2-replacement 20.83.33.78 (RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73) is deallocated/Succeeded with start error ReadOnlyDisabledSubscription; previous Primary 20.91.202.61 is stopped/Failed and historical. New Secondary azureuser@20.121.136.17 (hostname shadowvm2) has confirmed SSH/host facts but no SHADOW installation or confirmed Azure resource; coordinator bootstrap is in progress. All GCP runtime is historical; 40.90.237.97 and 20.55.83.42 remain archived. >100k parity, VM2 non-fuzz, E2/E3 and full-loop acceptance remain open.",
   "cloud_provider": "azure",
   "artifact_sync": {
     "storage_account": "stshadow22220783ba",
@@ -60,12 +178,15 @@
       }
     ],
     "max_movy_workers": 6,
-    "verified_commit": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+    "verified_commit": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "observed_head_pkg148_2026_12_25T02_09Z": "a70949acd427530a5dd67ba3aba969b9186e97db",
     "observed_head_pkg148_2026_12_24T02_04Z": "22f4fa7d",
     "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
-    "controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
-    "movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
-    "previous_primary": "shadow-azure-primary 20.91.202.61 (SSH banner timeout; historical, no cutover performed there)"
+    "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+    "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+    "power_state": "running",
+    "provisioning_state": "Succeeded",
+    "previous_primary": "shadow-azure-primary 20.91.202.61 (stopped/Failed; historical, no cutover performed there)"
   },
   "heavy_verifier_vm": {
     "name": "shadow-vm2-replacement",
@@ -81,10 +202,41 @@
     "node_role": "azure_heavy_verifier",
     "max_movy_fuzz_workers": 0,
     "non_fuzz_movy_enabled": true,
+    "non_fuzz_deployed": false,
+    "non_fuzz_acceptance": "OPEN",
+    "power_state": "deallocated",
+    "provisioning_state": "Succeeded",
+    "start_attempt": "az vm start",
+    "start_error": "ReadOnlyDisabledSubscription",
+    "bypass_attempted": false,
     "observed_head_pkg148_2026_12_24T02_04Z": "46516c41",
     "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
     "data_disk_gb": 256,
     "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; historical records preserved"
+  },
+  "secondary_bootstrap_vm": {
+    "hostname": "shadowvm2",
+    "public_ip": "20.121.136.17",
+    "ssh_user": "azureuser",
+    "ssh_key_name": "shadowvm2_key.pem",
+    "ssh_verified": true,
+    "vcpus": 8,
+    "memory_gib": 64,
+    "os": "Ubuntu 24.04",
+    "root_disk_gb": 123,
+    "shadow_installation_present": false,
+    "bootstrap_status": "COORDINATOR_BOOTSTRAP_IN_PROGRESS",
+    "azure_resource_confirmed": false,
+    "azure_resource_name": null,
+    "resource_group": null,
+    "subscription_id": null,
+    "unrecognized_subscription_id_prefix": "61167f2b",
+    "azure_subscription_recognized_in_az_login": false,
+    "runtime_acceptance": false,
+    "non_fuzz_acceptance": false,
+    "observed_at_utc": "2026-12-25T13:47:00Z",
+    "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1",
+    "note": "No Azure resource name, resource group or full subscription ID is inferred. The 61167f2b prefix was not recognized in the owner az login; SSH/host facts do not prove SHADOW deployment or non-fuzz acceptance."
   },
   "edge_and_lan_nodes": {
     "jetson_orin": "or@192.168.178.36",
@@ -97,7 +249,7 @@
   ],
   "isolation_layers": {
     "layer_a_ref_readonly": "/srv/shadow/ref",
-    "layer_b_stage_nvme": "/srv/shadow/staging/pkg147_deploy_22f4fa7d/Shadow1_22f4fa7d",
+    "layer_b_stage_nvme": "/srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
     "layer_c_active_release": "/opt/shadow/current",
     "data_root": "/srv/shadow/prod",
     "expansion_root": "/mnt/shadow-expansion",
@@ -116,6 +268,15 @@
     "sui-fork-9006.service",
     "neo4j.service"
   ],
+  "pkg148_primary_verified_active_units": [
+    "shadow-rust-controller",
+    "shadow-prometheus-exporter",
+    "shadow-leontief-ucb-loop",
+    "shadow-movy-orchestrator",
+    "shadow-formal-worker",
+    "shadow-static-decompile-loop"
+  ],
+  "pkg148_primary_verified_listeners": [":9002", ":9006", ":9101"],
   "memory_and_ai_fabric": {
     "active_coordination_memory": "native OpenClaw Memory and native Workboard",
     "cognee_backend_status": "Migrated Cognee plugin/Neo4j on Ubuntu healthy; no unreviewed backend switch; separate roundtrip/consumer/rollback acceptance open",

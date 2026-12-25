@@ -1,11 +1,52 @@
 {
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-24T02:17:00Z",
-  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
+  "generated_at_utc": "2026-12-25T14:41:05Z",
+  "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
     "status": "running"
+  },
+  "pkg_148_roadmap": {
+    "updated_at_utc": "2026-12-25T14:41:05Z",
+    "consolidation_note": "PKG-148, PKG-148B, PKG-148C and PKG-148D form ONE continuous roadmap; this queue is the single consolidated SSOT for the OpenClaw takeover (owner order 2026-12-25). Scattered plan states are linked here, not duplicated.",
+    "master_cards": {
+      "PKG-148": "eff9bc54-12db-425e-bab4-091aab94c912",
+      "PKG-148B": "71f5e49c-f675-4fcf-a88c-de926bbd04a2",
+      "PKG-148C": "a6ee35a2-e830-4d93-af8f-acdc35a08fad",
+      "PKG-148D": "bac0380d-524e-4959-912e-68f62a932117"
+    },
+    "specialist_track_cards": {
+      "PKG-148D-T1_ladybugdb_superset": "47231d92-c9a0-48d2-abc6-6ebc9da555d9",
+      "PKG-148D-T2_rust8mod_python_cutover": "29c1578f-d419-4662-b2a7-1b308e0dd4e3",
+      "PKG-148D-T3_leontief_5guards_event_reset_ucb": "a97bf2d2-dd43-4040-9bc1-5b970d228f40",
+      "PKG-148D-T4_vm1_movy429_vm2_shadowvm2_nonfuzz": "c4d87981-e6b4-420b-b128-50d1769b9f9c",
+      "PKG-148D-T5_multi_graph_sync_knowdit_otlp": "9f060da5-49fb-4ed8-8c64-d04ff35254b2",
+      "PKG-148D-T6_ssot_mermaid_index_gates": "eaf2357e-f1b1-4034-96a8-17f6af1b9d65"
+    },
+    "track_status_2026_12_25": {
+      "T1_T5": "todo; disjoint production-code claims (rust_controller, edge_memory, src, scripts, tests) belong to their track owners and stay untouched by T6",
+      "T6": "applied by shadow-indexer (roadmap, models/topology fix, full Mermaid, 18 additive gap-matrix rows, AST rebuild); no production-code write"
+    },
+    "models": {
+      "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
+      "specialists": "azure-nuejkk/FW-GLM-5.3"
+    },
+    "topology": {
+      "primary_vm1": "172.191.172.47 shadow-azure-primary (Standard_E8bds_v6, 8 vCPU/64 GiB, guest a70949ac, Multi-Role Movy Offline-Warm-Mode, OOM-hardened)",
+      "secondary_vm2": "20.121.136.17 shadowvm2 (Standard_E8nds_v6, 8 vCPU/62 GiB/123 GB, key shadowvm2_key.pem, SSH_EXIT=0, base bootstrap done, Rust/Movy/Python builds running; deployment and 9 non-fuzz subcommands OPEN, 0 sui fuzz)",
+      "edge_gpu": "Jetson Orin 192.168.178.36 (CUDA 13.2 cuSPARSE FP64, Mode 0)",
+      "previous_heavy_20_83_33_78": "deallocated/disabled historical reference, not an active target (az vm start rejected ReadOnlyDisabledSubscription; no bypass)",
+      "previous_primary_20_91_202_61": "stopped/Failed historical",
+      "gcp": "HISTORICAL_ONLY"
+    },
+    "roadmap_documents": {
+      "architecture_gap_matrix": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.md",
+      "framework_function_map_full_mermaid": "docs/reports/2026-12-24-pkg148-framework-function-map.md",
+      "gap_supplement_source": "C:/Users/User/.gemini/antigravity/brain/75874a49-d105-4ef7-a962-42322acb806b/scratch/openclaw_architecture_gap_supplement.md",
+      "pkg148b_runtime_report": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
+      "state_pointer": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25"
+    }
   },
   "memory_backend": {
     "active_for_this_integration": "native OpenClaw workboard and MEMORY.md",
@@ -14,24 +55,32 @@
     "note": "Native OpenClaw Memory/Workboard remains active. Migrated Cognee plugin/Neo4j on Ubuntu is healthy, but no unreviewed backend switch is allowed and Neo4j reader counts are not Cognee acceptance"
   },
   "agent_model_policy": {
-    "coordinator": "azure-fvghghgfhg/FW-Kimi-K3.1-Pro",
-    "specialists": "azure-fvghghgfhg/FW-GLM-5.3",
+    "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
+    "specialists": "azure-nuejkk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
   "current_task": {
-    "id": "PKG-148",
-    "state": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+    "id": "PKG-148D",
+    "task_id": "PKG148D-T6-SSOT-MERMAID-INDEX-GATES-20261225",
+    "state": "PKG_148D_CONSOLIDATION_TRACK_06_APPLIED_PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_DEPLOYMENT_OPEN",
+    "stage": "STAGE-28F-PKG-148D-SSOT-CONSOLIDATION",
+    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_148_roadmap",
+    "pkg_148b_runtime_state": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN (the retained PKG-148B fields below remain the live runtime truth)",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "base_commit": "92a676315d2381f561f59a7a18a404b909fe327e",
-    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
-    "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
-    "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
-    "commit_push_ci": "IN_PROGRESS"
+    "base_commit": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
+    "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
+    "primary_cutover": "PREPARE_OK/CUTOVER_OK; generation-bound Writer->Reader->Effect reported",
+    "secondary_base_bootstrap": "EXIT_0",
+    "secondary_builds": "Rust/Movy/Python RUNNING; terminal exits and hashes OPEN",
+    "secondary_deployment": "OPEN",
+    "vm2_non_fuzz": "OPEN",
+    "ladybug_production_parity_over_100k_nodes": "OPEN",
+    "commit_push_ci": "Primary final source/cutover is reported; this SSOT/AST task performs no commit, push or new CI readback"
   },
-  "status_report_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
-  "status_json_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
+  "status_report_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
+  "status_json_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
   "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
   "integrated_scopes": [
@@ -46,7 +95,9 @@
     "Cognee ECL, Move/Movy06 and all graph/framework mappings (GLM-5.3 DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json)",
     "PKG-148 architecture gap matrix: 144 capabilities",
     "PKG-148 framework function map: 25 Rust modules, 14 Python modules, 105 call edges and 21 dataflows",
-    "PKG-148 Leontief/UCB, async I/O, Move AST and VM2 non-fuzz supervision source changes; final Ladybug suite/review and runtime acceptance remain open"
+    "PKG-148 Leontief/UCB, async I/O, Move AST and VM2 non-fuzz supervision source changes; final Ladybug suite/review and runtime acceptance remain open",
+    "PKG-148 Primary cutover on a70949ac with verified hashes, six units and generation-bound live UCB/SQLite effect",
+    "PKG-148B new Secondary shadowvm2 base Exit0; Rust/Movy/Python builds running; deployment/non-fuzz and >100k parity remain open"
   ],
   "test_summary": {
     "pkg148": {
@@ -80,44 +131,338 @@
     "pkg136": "4/4",
     "ucb": "17/17 + bin1/1",
     "cargo_check": "exit0",
-    "protection": "28 crates exit0"
+    "protection": "28 crates exit0",
+    "pkg148_primary_cutover_source_evidence": {
+      "python": "62 passed, 5 skipped",
+      "rust_pkg148_live_feedback": "37/37",
+      "rust_pkg148_leontief_ucb": "16/16",
+      "coderabbit": "findings=0",
+      "protection_guard": "expected_bound_local_crates=28; ok=true",
+      "rerun_by_this_task": false
+    }
   },
   "vm_status": {
-    "observed_at_utc": "2026-12-24T02:04:00Z",
-    "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz/1 defunct; load 7.83/8; 13.5GB used/50.8GB available; Pyth 8/11; Neo4j 763/426; hydration 6; gRPC :9002/:9006",
-    "heavy": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one/0 defunct; load 1.73/8; 4.8GB used/59.5GB available; Pyth 0/1; Neo4j 3060/635; hydration 0; gRPC :9002/:9006",
-    "common_gaps": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain open; process names are not acceptance"
+    "observed_at_utc": "2026-12-25T13:59:00Z",
+    "primary_observed_at_utc": "2026-12-25T02:09:05.210Z",
+    "primary": "172.191.172.47 HEAD a70949acd427530a5dd67ba3aba969b9186e97db; PREPARE_OK/CUTOVER_OK; controller c20ee72c...; Movy 2591bf1d...; six units active; :9002/:9006/:9101; generation-bound live UCB and SQLite receipts verified",
+    "secondary": "20.121.136.17 shadowvm2; SSH confirmed; 8 vCPU/64 GiB Ubuntu 24.04; base Exit0; reported 503G /srv/shadow + 433G /mnt/shadow-expansion; Rust 1.100.1/Python 3.12; Rust/Movy/Python builds RUNNING; deployment/non-fuzz OPEN",
+    "previous_heavy": "20.83.33.78 deallocated/Succeeded; az vm start rejected ReadOnlyDisabledSubscription; no bypass; not an active target",
+    "previous_primary": "20.91.202.61 stopped/Failed; historical",
+    "gcp": "historical only",
+    "common_gaps": "Secondary terminal builds/deployment/non-fuzz, historical >100k Ladybug parity, protocol replay/dependency closures, GraphQL 429 and full Writer->Reader->Effect beyond reported Primary generations remain open"
   },
   "blockers": [
-    "Ladybug suite and independent review are PASS; final commit/push and CI remain open",
-    "Dual-Azure deployment of the final revision with backup/rollback and complete Rust/Python binaries/services is not accepted",
-    "cpg_ast_facts=0, kuzu_dg_edges=0 and full graph before/after Writer->Reader->Effect evidence remain open",
-    "Primary has 1 defunct child and Pyth 8/11; VM2 has Pyth 0/1 and hydration 0",
-    "Only one VM2 sui fuzz-one process observed; all nine permitted non-fuzz subcommands still require individual reader/effect acceptance",
-    "Knowdit SKIPPED_NO_NEO4J_PASSWORD; no credential bypass",
-    "Protocol replay with full dependency/edition hydration and coupled :9002/:9006 controls remains open",
-    "Independent E2/E3 signoffs remain open; E2=0 accepted, E3=0, full_loop_accepted=false",
-    "Historical read-only exports/migration, Cognee backend review, Elastic readback and SonarQube are separate open gates"
+    "Collect terminal exit codes, source revision and binary hashes for the running Rust, Movy and Python builds on shadowvm2; do not mark them complete while running.",
+    "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+    "Deploy and accept every permitted VM2 non-fuzz Movy subcommand individually on the new Secondary.",
+    "Obtain an authorized historical >100k Ladybug/Kuzu production snapshot and prove production parity.",
+    "Complete protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
+    "Close remaining runtime/graph gaps beyond the reported Primary generations, including GraphQL 429 worker aborts and full graph before/after reader effects.",
+    "Obtain independent E2 and E3 signoffs separately under the restoration evidence contract.",
+    "Keep historical exports/migration, Cognee backend review, Elastic publication/readback and SonarQube final-revision quality gate as separate integration gates."
   ],
   "next_actions": [
-    "Ladybug suite and independent final review are PASS; commit, push and read all configured CI on the final SHA",
-    "Deploy to both Azure VMs with preimage/backup, tested rollback, full Rust/Python binaries/services and guest/hash/unit/listener/effect readback",
-    "Prove graph before/after readers and same-generation Writer->Reader->Effect; resolve cpg_ast_facts=0, kuzu_dg_edges=0 and hydration asymmetry",
-    "Accept sui trace-tx, sui fuzz-one, sui test, sui build-deploy, sui replay-seed, sui static-analysis, analysis type-graph, analysis call-graph and analysis export-repo-info on VM2 while preserving zero sui fuzz and zero mainnet transactions",
-    "Complete protocol replay with dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006",
-    "Obtain independent E2 and E3 signoffs separately under the restoration evidence contract",
-    "Run historical read-only exports/migration only as a separately approved package; no cloud import or old-finding promotion in PKG-148",
-    "Review migrated Cognee/Neo4j separately with roundtrip/consumer/rollback evidence; keep native OpenClaw Memory/Workboard active until accepted",
-    "Run Elastic publication/consumer readback and SonarQube final-revision quality gate as separate checks"
+    "Collect terminal exit codes, source revision and binary hashes for the running Rust, Movy and Python builds on shadowvm2; do not mark them complete while running.",
+    "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+    "Deploy and accept every permitted VM2 non-fuzz Movy subcommand individually on the new Secondary.",
+    "Obtain an authorized historical >100k Ladybug/Kuzu production snapshot and prove production parity.",
+    "Complete protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
+    "Close remaining runtime/graph gaps beyond the reported Primary generations, including GraphQL 429 worker aborts and full graph before/after reader effects.",
+    "Obtain independent E2 and E3 signoffs separately under the restoration evidence contract.",
+    "Keep historical exports/migration, Cognee backend review, Elastic publication/readback and SonarQube final-revision quality gate as separate integration gates."
   ],
   "runtime_acceptance": {
+    "status": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN",
+    "E1": "Primary cutover and generation-bound runtime evidence from the cited reports; Secondary SSH/base/build facts are owner-supplied and not independent runtime acceptance",
     "E2": 0,
+    "E2_independent_signoff": "OPEN",
     "E2_requirement": "2-Witness Technical Proof + Patched Control, Bayes >= 0.9346",
     "E3": 0,
+    "E3_independent_signoff": "OPEN",
     "E3_requirement": "Mainnet PARALLAX Replay > $100 + Zero-Loss Control",
     "full_loop_accepted": false,
-    "status": "SOURCE_TESTS_PARTIAL_RUNTIME_ACCEPTANCE_OPEN",
+    "primary_writer_reader_effect_reported_generations": true,
+    "full_writer_reader_effect_accepted": false,
+    "secondary_runtime_accepted": false,
+    "ladybug_production_parity_over_100k_nodes": false,
+    "protocol_replay_and_dependency_closures": false,
+    "vm2_non_fuzz": false,
+    "runtime_or_acceptance_from_ast_index": false,
+    "mainnet_transactions": 0,
     "runtime_acceptance_from_process_names": false,
     "writer_reader_effect_accepted": false
+  },
+  "ladybug_parity_report_path": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.md",
+  "ladybug_parity_json_path": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",
+  "previous_pkg148_status_report_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
+  "previous_pkg148_status_json_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
+  "active_topology": {
+    "primary": {
+      "host": "172.191.172.47",
+      "guest_head": "a70949acd427530a5dd67ba3aba969b9186e97db",
+      "prepare": "PREPARE_OK",
+      "cutover": "CUTOVER_OK",
+      "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+      "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+      "units": [
+        "shadow-rust-controller",
+        "shadow-prometheus-exporter",
+        "shadow-leontief-ucb-loop",
+        "shadow-movy-orchestrator",
+        "shadow-formal-worker",
+        "shadow-static-decompile-loop"
+      ],
+      "listeners": [
+        ":9002",
+        ":9006",
+        ":9101"
+      ],
+      "controller_pid": 259250,
+      "controller_process_hash_matches_binary": true,
+      "movy_active": 5,
+      "movy_defunct": 0,
+      "reader": {
+        "observed_at_utc": "2026-12-25T02:04:35Z",
+        "snapshot_sha256": "c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56",
+        "checkpoint_seq": 341905794,
+        "candidate_count": 12,
+        "prepended": 12,
+        "sequences_differ": true,
+        "improved_boosted_targets": 178,
+        "boosted_target_count": 180,
+        "mean_boosted_rank_delta": 224.8111,
+        "exploitation_selections": 810,
+        "distinct_exploitation_targets": 15
+      },
+      "sqlite_readback": {
+        "observed_at_utc": "2026-12-25T02:06:28.699820Z",
+        "generation_id": "d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707",
+        "write_seq": 11,
+        "checkpoint_seq": 341905794,
+        "status": "SUCCESS",
+        "reward_policy": "zero",
+        "receipts_verified": 1,
+        "assignment_count": 12,
+        "primal_rel_l1": 1.1967591263271268e-16,
+        "primal_rel_linf": 3.0253577421035516e-15,
+        "adjoint_rel_l1": 1.15713829140597e-17,
+        "adjoint_rel_linf": 2.220446049250313e-16,
+        "receipts": [
+          {
+            "reader_id": "pkg148-live-planner-a",
+            "total_steps": 790,
+            "exploration_pulls": 770,
+            "verified": 1
+          },
+          {
+            "reader_id": "pkg148-live-planner-b",
+            "total_steps": 1580,
+            "exploration_pulls": 0,
+            "verified": 1
+          }
+        ],
+        "priors_json_sbf_generation_matches": true
+      },
+      "azure_resource": "vm2",
+      "guest_hostname": "shadow-azure-primary",
+      "power_state": "running",
+      "provisioning_state": "Succeeded",
+      "active_release_target": "/opt/shadow/current -> /srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
+      "observed_at_utc": "2026-12-25T02:09:05.210Z",
+      "evidence_source": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
+      "writer_reader_effect_scope": "PROVEN_FOR_REPORTED_GENERATIONS_ONLY"
+    },
+    "secondary_bootstrap": {
+      "public_ip": "20.121.136.17",
+      "hostname": "shadowvm2",
+      "ssh_user": "azureuser",
+      "ssh_verified": true,
+      "vcpus": 8,
+      "memory_gib": 64,
+      "os": "Ubuntu 24.04",
+      "azure_resource_confirmed": false,
+      "base_bootstrap": {
+        "status": "EXIT_0",
+        "exit_code": 0,
+        "reported_disk_readback": {
+          "/srv/shadow": "503G",
+          "/mnt/shadow-expansion": "433G"
+        },
+        "rust_version": "1.100.1",
+        "python_version": "3.12"
+      },
+      "builds": {
+        "rust": "RUNNING",
+        "movy": "RUNNING",
+        "python": "RUNNING",
+        "terminal_exit_codes": "OPEN",
+        "binary_hashes": "OPEN"
+      },
+      "deployment_status": "OPEN_BUILDS_RUNNING_DEPLOYMENT_NOT_ACCEPTED",
+      "runtime_accepted": false,
+      "non_fuzz_accepted": false,
+      "observed_at_utc": "2026-12-25T13:59:00Z",
+      "evidence_source": "Owner-Auftrag PKG148B-INDEX-SSOT-20261225, 2026-12-25 14:59 GMT+1",
+      "independent_vm_or_ssh_readback_by_this_task": false,
+      "note": "SSH, host, base bootstrap and running builds are not a completed SHADOW deployment, service readback, non-fuzz acceptance or Writer->Reader->Effect proof.",
+      "non_fuzz_deployment_status": "OPEN"
+    },
+    "previous_heavy_verifier": {
+      "name": "shadow-vm2-replacement",
+      "public_ip": "20.83.33.78",
+      "power_state": "deallocated",
+      "provisioning_state": "Succeeded",
+      "start_attempt": "az vm start",
+      "start_error": "ReadOnlyDisabledSubscription",
+      "bypass_attempted": false,
+      "non_fuzz_deployed": false,
+      "non_fuzz_accepted": false,
+      "active_deployment_target": false,
+      "observed_at_utc": "2026-12-25T13:47:00Z",
+      "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1; earlier cutover report recorded stopped/Failed",
+      "note": "Newer owner power/provisioning observation supersedes only the earlier power snapshot; ReadOnlyDisabledSubscription and non-fuzz gap remain."
+    },
+    "previous_primary": {
+      "public_ip": "20.91.202.61",
+      "power_state": "stopped",
+      "provisioning_state": "Failed",
+      "historical": true,
+      "active_deployment_target": false
+    },
+    "gcp": "HISTORICAL_ONLY_NO_ACTIVE_RUNTIME_OR_DEPLOYMENT_TARGET"
+  },
+  "ladybug_parity": {
+    "source_report": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",
+    "production_parity_over_100k_nodes": false,
+    "scratch_generalprobe": {
+      "status": "MIGRATED_L2_W1_W10_OK twice; production DB not opened or modified",
+      "l2_targets_total": 55105,
+      "second_l2_keys_new": 0,
+      "second_l2_keys_existing": 55105,
+      "receipt_id": "5c1e33a90b8ec139154742472b29cc442e261e005c6863a17a57466eedf38201",
+      "reader_mode": "READER_RECEIPT_VERIFIED",
+      "exported_rows": 55105
+    },
+    "local_archive_clone": {
+      "nodes_total": 3634,
+      "relationships_total": 286,
+      "node_parity": true,
+      "rel_parity": true
+    },
+    "current_l2_exports": {
+      "rows_read_by_pyarrow_stream": 54964,
+      "kuzu_and_lbug_arrow_byte_identical": true,
+      "note": "Current L2 export rows are not historical >100k CPG production parity."
+    },
+    "authorized_historical_over_100k_source": "OPEN_NOT_PRESENT_ON_PRIMARY_OR_CHECKED_LOCAL_ARCHIVE",
+    "production_migration_receipt": "OPEN_MISSING_ON_PRIMARY",
+    "next_required": "Obtain a proven historical >100k snapshot from an authorized offline archive or reactivated VM2, then repeat isolated migration and only afterwards a single-writer production migration with read-only receipt and export readback."
+  },
+  "open_todos": [
+    {
+      "id": "PKG148B-T01",
+      "status": "RUNNING",
+      "task": "Collect terminal exit codes, source revision and binary hashes for the running Rust, Movy and Python builds on shadowvm2; do not mark them complete while running.",
+      "acceptance": "Each build has a terminal exit code and revision/hash readback; no running build is promoted."
+    },
+    {
+      "id": "PKG148B-T02",
+      "status": "OPEN",
+      "task": "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+      "acceptance": "Guest HEAD, binary hashes, units, listeners and same-generation Writer->Reader->Effect are read back; SSH/base/build facts alone are insufficient."
+    },
+    {
+      "id": "PKG148B-T03",
+      "status": "OPEN",
+      "task": "Deploy and accept every permitted VM2 non-fuzz Movy subcommand individually on the new Secondary.",
+      "commands": [
+        "sui trace-tx",
+        "sui fuzz-one",
+        "sui test",
+        "sui build-deploy",
+        "sui replay-seed",
+        "sui static-analysis",
+        "analysis type-graph",
+        "analysis call-graph",
+        "analysis export-repo-info"
+      ],
+      "acceptance": "Per-command exit/output plus persisted reader and next-decision effect; build-deploy remains local/offline with zero mainnet transactions."
+    },
+    {
+      "id": "PKG148B-T04",
+      "status": "OPEN",
+      "task": "Obtain an authorized historical >100k Ladybug/Kuzu production snapshot and prove production parity.",
+      "acceptance": "Repeat isolated migration with provenance and parity; only then run a separate single-writer production migration with read-only receipt and export readback."
+    },
+    {
+      "id": "PKG148B-T05",
+      "status": "OPEN",
+      "task": "Complete protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
+      "acceptance": "Reproducible digest/checkpoint, non-vacuous execution, patched-negative control and persisted replay receipts."
+    },
+    {
+      "id": "PKG148B-T06",
+      "status": "OPEN",
+      "task": "Close remaining runtime/graph gaps beyond the reported Primary generations, including GraphQL 429 worker aborts and full graph before/after reader effects.",
+      "acceptance": "Generation-bound before/after receipts and reader/next-decision effects; no process-name-only or index-only acceptance."
+    },
+    {
+      "id": "PKG148B-T07",
+      "status": "OPEN",
+      "task": "Obtain independent E2 and E3 signoffs separately under the restoration evidence contract.",
+      "acceptance": "E2 requires two-witness technical proof, patched control and Bayes >= 0.9346; E3 requires mainnet PARALLAX replay > $100 and zero-loss control. Until then E2=0, E3=0 and full_loop_accepted=false."
+    },
+    {
+      "id": "PKG148B-T08",
+      "status": "OPEN",
+      "task": "Keep historical exports/migration, Cognee backend review, Elastic publication/readback and SonarQube final-revision quality gate as separate integration gates.",
+      "acceptance": "Each gate has its own provenance, consumer/readback and rollback evidence; no automatic cloud/corpus import or unreviewed backend switch."
+    }
+  ],
+  "ast_index": {
+    "path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "generator_command": "python scripts/indexing/build_worktree_ast_and_wiring_index.py --rebuild --no-codex-export",
+    "generator_exit_code": 0,
+    "rebuilt_at_utc": "2026-12-25T14:41:05Z",
+    "rebuilt_by": "PKG-148D-T6 (shadow-indexer); dirty-worktree rebuild with exact SHA binding because Tracks 01-05 were unfinished",
+    "source_revision": {
+      "commit": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
+      "worktree_dirty": true,
+      "binding_note": "Index bound to worktree base 6f2f38e0 with uncommitted Tracks T1-T5 source changes present (e.g. src/sui_audit_workflow/neo4j_auth.py); counts reflect that dirty state"
+    },
+    "counts": {
+      "rust_controller_src_modules": 28,
+      "bound_local_crates": 35,
+      "bound_in_rust_controller_crates": 28,
+      "movy_workspace_crates": 10,
+      "movy_pub_fns": 491,
+      "sui_prover_workspace_crates": 5,
+      "sui_prover_pub_fns": 1495,
+      "python_sui_audit_workflow_modules": 30,
+      "python_edge_memory_modules": 13,
+      "python_quality_atlas_modules": 9,
+      "python_research_pilot_dirs": 4,
+      "python_research_pilot_modules": 13,
+      "active_referenced_scripts": 83,
+      "unreferenced_auxiliary_scripts_do_not_extend": 5,
+      "symbols_catalog_entries": 7386,
+      "call_edges_entries": 110,
+      "dataflow_and_schemas_entries": 21,
+      "blast_radius_view_entries": 13,
+      "codex_symbols_exported": 7382,
+      "schemas_exported": 10
+    },
+    "external_codex_export": false,
+    "runtime_e2_e3_promotion_from_index": false,
+    "note": "Worktree source index only; dirty anchor and symbol/caller counts are not Primary guest provenance or runtime/E2/E3 acceptance. codex_symbols_exported/schemas_exported are generator stdout counts; no external export file was written (--no-codex-export)."
+  },
+  "protections": {
+    "commit_or_push_by_this_task": false,
+    "vm_db_graph_gateway_credential_acl_mutations": false,
+    "external_codex_export": false,
+    "cloud_import": false,
+    "database_or_graph_resets": false,
+    "foreign_dirty_diffs_preserved": true,
+    "historical_packages_and_evidence_preserved": true
   }
 }

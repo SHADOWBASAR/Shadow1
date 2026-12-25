@@ -1,6 +1,50 @@
 # SHADOW: Letzter Stand und nächster Schritt
 
-## Aktueller OpenClaw-Einstieg – PKG-148, 24.12.2026
+## Aktueller OpenClaw-Einstieg PKG-148B 2026-12-25
+
+**Status:** `PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN`. Aktive Stage: `STAGE-28E-PKG-148B-SECONDARY-BOOTSTRAP`; `active_pkg=PKG-148`, `active_work_order=PKG-148B`, `completed_through_pkg=PKG-147`. **E2=0 mit unabhängigem Signoff offen, E3=0, `full_loop_accepted=false`.**
+
+**Revisionen sauber trennen:** Der produktive Primary läuft auf `a70949acd427530a5dd67ba3aba969b9186e97db`. Der isolierte SSOT-/AST-Worktree hat die Eingangsbasis `6f2f38e0f773fdfd1315b4ef63cce799e9c038b4`. Die AST-Indexrevision bezeichnet diesen Worktree-Git-Anker und Dirty-State, **nicht** den Primary-Gast und keine Runtime-/E2-/E3-Abnahme.
+
+### Belegter Primary-Cutover
+
+- [Primary-Cutover-Readback](../reports/2026-12-25-pkg148-primary-cutover-readback.md) / [JSON](../reports/2026-12-25-pkg148-primary-cutover-readback.json), beobachtet `2026-12-25T02:09:05.210Z`: `172.191.172.47`, `PREPARE_OK`, `CUTOVER_OK`, `/opt/shadow/current` → `/srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1`.
+- Controller SHA-256 `c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf`; Movy SHA-256 `2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3`; Prozesshash des Controllers entspricht dem Binary; 5 aktive Movy-Prozesse, 0 defunct.
+- Sechs aktive Units: `shadow-rust-controller`, `shadow-prometheus-exporter`, `shadow-leontief-ucb-loop`, `shadow-movy-orchestrator`, `shadow-formal-worker`, `shadow-static-decompile-loop`; Listener `:9002`, `:9006`, `:9101`.
+- **Live-UCB:** Snapshot `c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56`, Checkpoint `341905794`, 12/12 Kandidaten prepended, `sequences_differ=true`, 178/180 verbesserte Boosted Targets, mittleres Rank-Delta `224.8111`, 810 Exploitation-Selektionen auf 15 Targets.
+- **SQLite/Receipts:** Generation `d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707`, `write_seq=11`, `SUCCESS`, `reward_policy=zero`, 12 Assignments und verifizierte Planner-Receipts. Writer→Reader→Effect ist damit **nur für die berichteten Generationen** belegt, nicht als E2-/E3-/Full-Loop-Abnahme.
+- Quellbeleg, von diesem Indexlauf nicht erneut ausgeführt: Python 62 passed/5 skipped, Rust `pkg148_live_feedback` 37/37 und `pkg148_leontief_ucb` 16/16, CodeRabbit `findings=0`, Protection-Guard 28 Crates `ok=true`.
+
+### Aktive Topologie und Secondary-Baustelle
+
+| Ziel | Aktueller ehrlicher Stand |
+|---|---|
+| **Primary `172.191.172.47`** | Produktiv auf `a70949ac`; Cutover, Hashes, sechs Units und generationengebundene Live-Wirkung gemäß Quellbericht. |
+| **Neuer Secondary `20.121.136.17` / `shadowvm2`** | SSH bestätigt; 8 vCPU, 64 GiB, Ubuntu 24.04. Basis-Readback **Exit 0** mit gemeldeten `503G` für `/srv/shadow` und `433G` für `/mnt/shadow-expansion`; Rust `1.100.1`, Python `3.12`. **Rust-, Movy- und Python-Builds laufen.** Deployment, terminale Build-Exits/Hashes, Services, Non-Fuzz und Writer→Reader→Effect bleiben **offen**. |
+| Bisherige Heavy-VM `20.83.33.78` | Deallokiert/Succeeded nach neuerer Owner-Angabe; `az vm start` weiterhin mit `ReadOnlyDisabledSubscription` abgelehnt, kein Bypass, kein aktives Deployziel. Der ältere Cutoverbericht hatte stopped/Failed erfasst; diese historische Beobachtung bleibt erhalten. |
+| Frühere Primary `20.91.202.61` | `stopped/Failed`, historisch, kein aktives Deployziel. |
+| GCP | Ausschließlich historische Referenzen und Belege, kein aktives Runtime-/Deployziel. |
+
+Die Secondary-Angaben stammen aus dem Owner-Auftrag `PKG148B-INDEX-SSOT-20261225` vom 25.12.2026 14:59 GMT+1. Dieser Dokumentationslauf hat weder SSH noch VM/Azure erneut ausgelesen oder verändert. Aus laufenden Builds wird keine fertige Installation abgeleitet.
+
+### Ladybug-Parität und offene Gates
+
+Die [Ladybug-Vorprüfung](../reports/2026-12-25-pkg148-ladybug-parity-precheck.md) / [JSON](../reports/2026-12-25-pkg148-ladybug-parity-precheck.json) belegt Migrationsmechanik, aber **keine historische >100k-Produktionsparität**: isolierte Generalprobe mit 55.105 Zielknoten und verifiziertem Reader-Receipt, lokaler Klon nur 3.634 Knoten/286 Kanten, aktuelle byteidentische L2-Exporte 54.964 Zeilen. Autorisierte historische >100k-Quelle und produktives Migrations-Receipt fehlen weiterhin.
+
+### Nächste ausführbare Züge
+
+1. Die laufenden Rust-/Movy-/Python-Builds auf `shadowvm2` zu einem terminalen Ergebnis kommen lassen; Exitcode, Source-Revision und Binary-Hashes je Build zurücklesen.
+2. Erst danach den neuen Secondary mit Preimage/Backup, getestetem Rollback und akzeptierter Revision deployen; Gast-HEAD, Units, Listener und generationsgebundene Writer→Reader→Effect-Wirkung nachweisen.
+3. Alle neun zulässigen Non-Fuzz-Kommandos einzeln mit Ausgabe und Reader-/Next-Decision-Wirkung abnehmen: `sui trace-tx`, `sui fuzz-one`, `sui test`, `sui build-deploy`, `sui replay-seed`, `sui static-analysis`, `analysis type-graph`, `analysis call-graph`, `analysis export-repo-info`; `build-deploy` nur lokal/offline, keine Mainnet-Transaktion.
+4. Autorisierte historische >100k-Snapshotquelle beschaffen, isolierte Migration wiederholen und erst danach einen separaten Single-Writer-Produktionslauf mit Read-only-Receipt und Export-Readback durchführen.
+5. Protokoll-Replay mit vollständiger Dependency-/Edition-Hydration und gekoppelten `:9002/:9006`-Kontrollen sowie die übrigen Graph-Vorher/Nachher-Reader belegen; GraphQL-429-Workerabbrüche offen behandeln.
+6. Unabhängige E2-/E3-Signoffs getrennt einholen. Historische Exporte/Migration, Cognee-Backend, Elastic-Publikation/-Readback und SonarQube-Quality-Gate bleiben separate Gates ohne automatischen Cloud-/Korpusimport oder ungeprüften Backendwechsel.
+
+Der maschinenlesbare aktive Zustand liegt unter `docs/progress.json#/pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25`; die TODOs zusätzlich in `docs/openclaw_queue.json`. Dieser Auftrag erzeugt den AST-Index mit dem vorhandenen Generator ohne externen Codex-Export, führt aber keinen Commit/Push und keine VM-/DB-/Graph-/Gateway-/Credential-/ACL-Mutation aus. Historische Pakete und Belege bleiben unverändert erhalten.
+
+---
+
+## Historischer OpenClaw-Einstieg – PKG-148, 24.12.2026
 
 **Source-Revision:** `e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e` auf `feat/openclaw-sync`. Ladybug-Lauf und unabhängige Endreview sind abgeschlossen. **Status:** `SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN`; akzeptiert **E2=0**, **E3=0**, `full_loop_accepted=false`. Die neue kanonische Einstiegs- und TODO-Karte ist [PKG-148 Runtime SSOT und TODO](../reports/2026-12-24-pkg148-runtime-and-todo.md#pkg-148-runtime-ssot-und-todo), maschinenlesbar als [JSON](../reports/2026-12-24-pkg148-runtime-and-todo.json).
 
