@@ -1374,6 +1374,10 @@ pub struct ExecutionEvent {
     pub spec_provenance: String,
     #[serde(default)]
     pub instructions_executed: u64,
+    /// Adapter-reported verified targets for the selected prover arm. Other arms
+    /// and dry runs emit zero; non-vacuity stays separate and no count comes from a binary probe.
+    #[serde(default)]
+    pub verified_targets: u32,
     pub duration_ms: u64,
     pub witness_present: bool,
     pub counterexample: Option<String>,
@@ -1382,6 +1386,78 @@ pub struct ExecutionEvent {
     pub is_exploration: bool,
     pub timestamp: String,
     pub raw_output_sha256: String,
+}
+
+/// Binds adapter-reported target counts only to the arm that actually ran the prover.
+pub fn execution_event_verified_targets(
+    arm: ToolArm,
+    telemetry: Option<&shadow_adapter_sui_prover::SuiProverTelemetry>,
+) -> u32 {
+    if arm == ToolArm::SuiMoveProver {
+        telemetry.map_or(0, |report| report.verified_targets)
+    } else {
+        0
+    }
+}
+
+/// Reopens a previously unavailable prover arm only after an executable
+/// `--version` probe succeeded. Failed probes preserve cooldown and lockout.
+pub fn apply_sui_prover_probe_recovery(
+    bandit: &mut shadow_rust_controller::scheduler::Ucb1Bandit,
+    probe: &Result<
+        shadow_rust_controller::framework_adapters::SuiProverReadiness,
+        shadow_adapter_sui_prover::AdapterExecutionStatus,
+    >,
+) -> bool {
+    let arm = ToolArm::SuiMoveProver;
+    let needs_recovery = bandit.is_arm_unavailable(arm)
+        || !bandit
+            .adapter_health
+            .is_eligible(arm, bandit.total_steps);
+    if !needs_recovery || probe.is_err() {
+        return false;
+    }
+    bandit.adapter_health.record_success(arm);
+    bandit.mark_arm_available(arm);
+    true
+}
+
+/// Uses structured prover telemetry for non-vacuity instead of rejecting
+/// truthful output containing words such as `non-vacuous` or `0 vacuous`.
+pub fn is_non_vacuous_verified_execution(
+    arm: ToolArm,
+    formal_verdict: FormalVerdict,
+    spec_provenance: &str,
+    raw_output: &str,
+    prover_telemetry: Option<&shadow_adapter_sui_prover::SuiProverTelemetry>,
+) -> bool {
+    if formal_verdict != FormalVerdict::Verified
+        || !matches!(
+            spec_provenance,
+            "TARGET_BOUND_COMPANION_SPEC" | "BYTECODE_GROUNDED_SMT2"
+        )
+    {
+        return false;
+    }
+    if arm == ToolArm::SuiMoveProver {
+        prover_telemetry.is_some_and(|report| report.is_non_vacuous_proof())
+    } else {
+        !raw_output.to_ascii_lowercase().contains("vacuous")
+    }
+}
+
+/// Missing prover telemetry is unchecked and therefore fail-closed. For an
+/// actual prover run, only the adapter's structured vacuity flag is decisive.
+pub fn has_vacuous_requires_for_execution(
+    arm: ToolArm,
+    raw_output: &str,
+    prover_telemetry: Option<&shadow_adapter_sui_prover::SuiProverTelemetry>,
+) -> bool {
+    if arm == ToolArm::SuiMoveProver {
+        prover_telemetry.map_or(true, |report| report.vacuous_requires_check)
+    } else {
+        raw_output.to_ascii_lowercase().contains("vacuous")
+    }
 }
 
 #[derive(clap::Args, Debug, Clone, Default)]
@@ -1815,6 +1891,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 if !cvlm_available {
                     bandit.mark_arm_unavailable(shadow_rust_controller::scheduler::ToolArm::CertoraCvlm);
+                }
+                let prover_arm = ToolArm::SuiMoveProver;
+                let prover_needs_recovery = bandit.is_arm_unavailable(prover_arm)
+                    || !bandit
+                        .adapter_health
+                        .is_eligible(prover_arm, bandit.total_steps);
+                if prover_needs_recovery {
+                    let probe = shadow_rust_controller::framework_adapters::UnifiedFrameworkController::probe_sui_prover_readiness()
+                        .await;
+                    match &probe {
+                        Ok(readiness) => println!(
+                            "[SuiProverReadiness] executable={} version={}",
+                            readiness.binary_path, readiness.version
+                        ),
+                        Err(error) => eprintln!(
+                            "[SuiProverReadiness] probe failed; persisted arm health unchanged: {:?}",
+                            error
+                        ),
+                    }
+                    if apply_sui_prover_probe_recovery(&mut bandit, &probe) {
+                        println!(
+                            "[BanditPersistence] Sui_Move_Prover health reset after successful executable probe"
+                        );
+                    }
                 }
             }
             let initial_persisted_fb = storage_router.load_persisted_feedback_state();
@@ -3803,6 +3903,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let dyn_spec_dir_ref = dyn_spec_dir.as_deref();
                 let mut parallax_slice_report: Option<shadow_rust_controller::parallax_fork::ParallaxReplayReport> = None;
                 let mut prover_slice_report: Option<shadow_rust_controller::prover_smt::ProverVerificationReport> = None;
+                let mut sui_prover_telemetry: Option<shadow_adapter_sui_prover::SuiProverTelemetry> = None;
                 let mut precomputed_co_verifier: Option<(String, String, bool, String)> = None;
 
                 if dry_run {
@@ -3951,6 +4052,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             match VmExecutionBridge::run_sui_prover_cli_with_options(pkg_path, dyn_spec_dir_ref, &prover_opts).await {
                                 Ok(res) => {
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
+                                    let (telemetry, _, _, _) =
+                                        shadow_adapter_sui_prover::SuiProverAdapter::parse_prover_output(
+                                            res.exit_code, &res.stdout, &res.stderr,
+                                        );
+                                    sui_prover_telemetry = Some(telemetry);
                                     let (proc_rc, verdict, prod_witness, ce_note, mut prov) =
                                         classify_sui_prover_execution(res.exit_code, &res.stdout, &res.stderr);
                                     // PKG-148: the target-bound companion check reads the
@@ -5186,6 +5292,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     formal_verdict: formal_verdict.as_str().to_string(),
                     spec_provenance: spec_provenance.clone(),
                     instructions_executed,
+                    verified_targets: execution_event_verified_targets(
+                        selected_arm,
+                        sui_prover_telemetry.as_ref(),
+                    ),
                     duration_ms,
                     witness_present,
                     counterexample: counterexample.clone(),
@@ -5738,8 +5848,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .max(parallax_obs_count)
                             .max(measured_metrics.paths_explored as usize)
                     };
-                    let vacuous_detected = raw_output.to_ascii_lowercase().contains("vacuous")
-                        || spec_provenance == "MODEL_TEMPLATE_UNGROUNDED";
+                    let vacuous_detected = has_vacuous_requires_for_execution(
+                        selected_arm,
+                        &raw_output,
+                        sui_prover_telemetry.as_ref(),
+                    ) || spec_provenance == "MODEL_TEMPLATE_UNGROUNDED";
                     let is_hot_potato_flash = flash_venue_opt.is_some()
                         || active_seed.ptb_commands.iter().any(|c| c.contains("flash") || c.contains("repay"));
                     let measured_entry_abort_rate = if measured_metrics.paths_explored > 0 {
@@ -5747,7 +5860,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    let measured_boogie_vcs = if selected_arm == ToolArm::SuiMoveProver || sec_tool_lc.contains("prover") {
+                    let measured_boogie_vcs = if selected_arm == ToolArm::SuiMoveProver {
+                        sui_prover_telemetry
+                            .as_ref()
+                            .map(|report| report.boogie_vc_count as usize)
+                    } else if sec_tool_lc.contains("prover") {
                         Some(
                             raw_output
                                 .lines()
@@ -6875,12 +6992,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let sophia_mk_hash = sophia_mk_for_bandit.compute_hash();
                 let is_first_refutation = !refuted_mission_keys.contains(&sophia_mk_hash)
                     && !persisted_fb.refuted_topologies.contains(&sophia_mk_hash);
-                let non_vacuous_proof_verified = formal_verdict == FormalVerdict::Verified
-                    && !raw_output.to_ascii_lowercase().contains("vacuous")
-                    && matches!(
-                        spec_provenance.as_str(),
-                        "TARGET_BOUND_COMPANION_SPEC" | "BYTECODE_GROUNDED_SMT2"
-                    );
+                let non_vacuous_proof_verified = is_non_vacuous_verified_execution(
+                    selected_arm,
+                    formal_verdict,
+                    &spec_provenance,
+                    &raw_output,
+                    sui_prover_telemetry.as_ref(),
+                );
                 let current_unique_edges = measured_metrics.validated_unique_edges;
                 // Movy eval.jsonl code_fb_edges_hit is package/worker-wide (`resolved_ctx.target_name`),
                 // so key Movy high-water by `(worker_target, package_digest)` to prevent cross-function
@@ -6967,7 +7085,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let final_reward = bandit_decision.reward;
                 exec_event.reward = final_reward;
                 println!(
-                    "[ExecutionEvent] Recorded: arm={}, status={}, process_exit={}, verdict={}, provenance={}, duration={}ms, witness={}, paths={}, instr={}, cov={:.4}, reward={:.4}",
+                    "[ExecutionEvent] Recorded: arm={}, status={}, process_exit={}, verdict={}, provenance={}, duration={}ms, witness={}, verified_targets={}, paths={}, instr={}, cov={:.4}, reward={:.4}",
                     exec_event.arm,
                     exec_event.execution_status,
                     exec_event.process_exit_code,
@@ -6975,6 +7093,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     exec_event.spec_provenance,
                     exec_event.duration_ms,
                     exec_event.witness_present,
+                    exec_event.verified_targets,
                     paths_explored,
                     exec_event.instructions_executed,
                     exec_event.coverage_estimate,
@@ -9029,11 +9148,11 @@ pub fn extract_measured_execution_metrics(
             }
         }
         ToolArm::SuiMoveProver => {
-            let spec_checks = raw_output
-                .lines()
-                .filter(|l| l.contains('✅') || l.contains('❌'))
-                .count() as u64;
-            metrics.paths_explored = spec_checks;
+            let (telemetry, _, _, _) =
+                shadow_adapter_sui_prover::SuiProverAdapter::parse_prover_output(
+                    0, raw_output, "",
+                );
+            metrics.paths_explored = u64::from(telemetry.annotated_specs_count);
             metrics.coverage_estimate = 0.0;
         }
         ToolArm::Z3Cvc5Smt => {

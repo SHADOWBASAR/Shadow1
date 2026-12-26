@@ -20,7 +20,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use shadow_adapter_decompiler::{AstUpgradeDiffReport, RevelaDecompilerAdapter};
 use shadow_adapter_rust_fuzz::{FuzzAdapterStatus, RustFuzzRunner, RustFuzzTargetConfig};
@@ -136,6 +136,15 @@ pub struct FrameworkExecutionOutput {
     pub target_knowledge_store: KnowledgeStoreClass,
     pub state_divergence_detected: bool,
     pub execution_timestamp: String,
+}
+
+/// Successful execution of `sui-prover --version` on a resolved binary.
+/// This is a readiness probe only: it neither proves a specification nor
+/// contributes `verified_targets` or any E2/E3 evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuiProverReadiness {
+    pub binary_path: String,
+    pub version: String,
 }
 
 /// Dispatches requests to the appropriate framework and parses results into NormalizedResult.
@@ -577,6 +586,115 @@ impl UnifiedFrameworkController {
     /// Checks `sui-prover` binary readiness via `shadow_adapter_sui_prover::SuiProverAdapter`.
     pub fn check_sui_prover_available(binary_path: &str) -> Result<(), ProverAdapterStatus> {
         SuiProverAdapter::new(binary_path).check_binary_available()
+    }
+
+    /// Resolves the same canonical, environment, PATH and extended toolchain
+    /// candidates used by the execution bridge. Filesystem discovery is kept
+    /// synchronous so async callers can run it on the blocking pool.
+    fn sui_prover_readiness_candidates() -> Vec<PathBuf> {
+        let mut raw_candidates = Vec::new();
+        if let Ok(configured) = std::env::var("SHADOW_SUI_PROVER_BIN") {
+            if !configured.trim().is_empty() {
+                raw_candidates.push(configured.trim().to_string());
+            }
+        }
+        if let Some(resolved) = crate::prover_smt::resolve_sui_prover_binary() {
+            raw_candidates.push(resolved);
+        }
+        for candidate in
+            crate::vm_execution_bridge::VmExecutionBridge::resolve_sui_prover_extended_candidates()
+        {
+            raw_candidates.push(candidate.display().to_string());
+        }
+        raw_candidates.push("sui-prover".to_string());
+
+        let mut resolved_candidates = Vec::new();
+        for candidate in raw_candidates {
+            if let Some(path) = SuiProverAdapter::new(candidate).resolve_binary() {
+                if !resolved_candidates.contains(&path) {
+                    resolved_candidates.push(path);
+                }
+            }
+        }
+        resolved_candidates
+    }
+
+    /// Executes a bounded version probe on one already resolved binary.
+    /// Environment (including wrapper-provided `PROVER_PATH`/`Z3_EXE`) is
+    /// inherited unchanged; no global process environment is mutated.
+    pub async fn probe_sui_prover_version(
+        binary_path: &Path,
+    ) -> Result<SuiProverReadiness, ProverAdapterStatus> {
+        let mut command = tokio::process::Command::new(binary_path);
+        command
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let output = match tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            command.output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => {
+                return Err(ProverAdapterStatus::ToolUnavailable(format!(
+                    "sui-prover version probe could not execute {}: {error}",
+                    binary_path.display()
+                )))
+            }
+            Err(_) => return Err(ProverAdapterStatus::VerificationTimeout),
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !output.status.success() {
+            let detail = if stderr.is_empty() { stdout } else { stderr };
+            return Err(ProverAdapterStatus::CompilationFailed(format!(
+                "sui-prover version probe exited with {}: {}",
+                output.status,
+                detail.chars().take(500).collect::<String>()
+            )));
+        }
+        let version = if stdout.is_empty() { stderr } else { stdout };
+        if version.is_empty() {
+            return Err(ProverAdapterStatus::ToolUnavailable(format!(
+                "sui-prover version probe returned no version for {}",
+                binary_path.display()
+            )));
+        }
+        Ok(SuiProverReadiness {
+            binary_path: binary_path.display().to_string(),
+            version,
+        })
+    }
+
+    /// Finds and executes the first operational installed prover. A failed
+    /// probe never resets scheduler health and never fabricates a formal run.
+    pub async fn probe_sui_prover_readiness() -> Result<SuiProverReadiness, ProverAdapterStatus> {
+        let candidates = tokio::task::spawn_blocking(Self::sui_prover_readiness_candidates)
+            .await
+            .map_err(|error| {
+                ProverAdapterStatus::ToolUnavailable(format!(
+                    "sui-prover discovery task failed: {error}"
+                ))
+            })?;
+        if candidates.is_empty() {
+            return Err(ProverAdapterStatus::ToolUnavailable(
+                "sui-prover binary not found in canonical, PATH or extended candidates".to_string(),
+            ));
+        }
+        let mut last_error = None;
+        for candidate in candidates {
+            match Self::probe_sui_prover_version(&candidate).await {
+                Ok(readiness) => return Ok(readiness),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or_else(|| {
+            ProverAdapterStatus::ToolUnavailable(
+                "sui-prover readiness probe did not find an operational binary".to_string(),
+            )
+        }))
     }
 
     /// Evaluates whether a `SuiProverTelemetry` report represents a non-vacuous formal proof.

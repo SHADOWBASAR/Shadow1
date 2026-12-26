@@ -272,9 +272,10 @@ def test_movescanner_detector_subcommand_and_real_v6_findings(
     assert result["mode"] == "movescanner_native_v6"
     assert result["detector_attempted"] is True
     assert result["findings_count"] == 1
-    assert commands[0][1] == "detector"
-    assert commands[0][-1] == "-n"
-    assert "detector" not in commands[0][2:]
+    assert commands[0][-2:] == ["-n", "detector"]
+    assert commands[0].index("-p") < commands[0].index("detector")
+    assert "--scan" not in commands[0]
+    assert "--package" not in commands[0]
 
 
 def test_movescanner_detector_valid_empty_findings_is_a_real_zero(
@@ -296,6 +297,44 @@ def test_movescanner_detector_valid_empty_findings_is_a_real_zero(
     assert result["status"] == "OK"
     assert result["detector_attempted"] is True
     assert result["findings_count"] == 0
+
+
+@pytest.mark.parametrize(
+    ("rc", "stdout", "expected_status"),
+    [
+        (2, '{"findings": []}', "DETECTOR_RC_2"),
+        (0, "not-json", "DETECTOR_PARSE_ERROR"),
+        (0, '{"findings": []} trailing-garbage', "DETECTOR_PARSE_ERROR"),
+        (0, "", "DETECTOR_PARSE_ERROR"),
+    ],
+)
+def test_movescanner_exit_parse_and_empty_success_are_never_ok(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rc: int,
+    stdout: str,
+    expected_status: str,
+) -> None:
+    target = tmp_path / "demo"
+    _bytecode(target / "bytecode_modules" / "pool.mv", 6)
+    monkeypatch.setattr(loop, "IR_WORK_DIR", tmp_path / "irs")
+    monkeypatch.setattr(loop, "IR_TYPES", [])
+    monkeypatch.setattr(loop, "run_safe", lambda *args, **kwargs: {
+        "rc": rc,
+        "stdout": stdout,
+        "stderr": "usage" if rc == 2 else "",
+        "out_len": len(stdout),
+        "err_tail": "usage" if rc == 2 else "",
+    })
+
+    result = loop.run_movescanner_6ir(target)
+
+    assert result["status"] == expected_status
+    assert result["status"] != "OK"
+    assert result["technical_error"] is True
+    assert result["findings_count"] is None
+    assert result["findings"] == []
+    assert result["error"]
 
 
 def test_movescanner_v7_uses_honest_sui_disassembly_fallback(
@@ -349,6 +388,37 @@ def test_movescanner_v7_fallback_failure_is_explicit(
     assert result["technical_error"] is True
     assert result["findings_count"] is None
     assert "SUI_DISASSEMBLE_RC_2" in result["error"]
+
+
+@pytest.mark.parametrize("stdout", ["", "Fail to deserialize"])
+def test_movescanner_v7_fallback_rejects_empty_or_invalid_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stdout: str
+) -> None:
+    target = tmp_path / "cetus_clmm"
+    _bytecode(target / "bytecode_modules" / "pool.mv", 7)
+    monkeypatch.setattr(loop, "IR_WORK_DIR", tmp_path / "irs")
+    monkeypatch.setattr(
+        loop,
+        "disassemble_standalone_mv",
+        lambda path, timeout=20: {
+            "ok": True,
+            "rc": 0,
+            "stdout": stdout,
+            "version": 7,
+            "err": "",
+        },
+    )
+
+    result = loop.run_movescanner_6ir(target)
+
+    assert result["status"] == "UNSUPPORTED_BYTECODE_V7"
+    assert result["fallback"]["status"] == "ERROR"
+    assert result["fallback"]["files"] == 0
+    assert result["fallback"]["bytes"] == 0
+    assert result["technical_error"] is True
+    assert result["findings_count"] is None
+    assert "EMPTY_OR_INVALID_DISASSEMBLY" in result["error"]
+    assert not list(Path(result["output_dir"]).rglob("*.asm"))
 
 
 def test_cetus_decompile_and_ingest_have_no_default_40_file_cap(

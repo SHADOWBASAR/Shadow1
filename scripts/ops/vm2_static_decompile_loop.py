@@ -243,7 +243,9 @@ def disassemble_standalone_mv(mv_path: Path, timeout: int = 20) -> dict[str, Any
     look up the module name inside `build/<pkg>/bytecode_modules/` and fails for
     pre-fetched on-chain bytecode. Copying the `.mv` to a clean temp dir without any
     ancestor `Move.toml` forces the standalone `CompiledModule::deserialize_with_defaults`
-    + `Disassembler::from_module` branch, which handles both v6 and v7 bytecode.
+    + `Disassembler::from_module` branch.  The caller still validates stdout and
+    records the real return code; bytecode v7 success is never inferred from the
+    header or from a zero exit status alone.
     """
     valid, ver = inspect_mv_header(mv_path)
     if not valid:
@@ -878,13 +880,13 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
     det_graph_out = out_dir / "detector_graph.json"
     detector_command = [
         MOVESCANNER_BIN,
-        "detector",
         "-p",
         str(bc_dir),
         "-o",
         str(det_out),
         "--skip-build",
         "-n",
+        "detector",
     ]
     try:
         det = run_safe(detector_command, timeout=45)
@@ -931,13 +933,13 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
     for ir in IR_TYPES:
         command = [
             MOVESCANNER_BIN,
-            "printer",
             "-p",
             str(bc_dir),
             "--skip-build",
             "-n",
             "-i",
             ir,
+            "printer",
         ]
         ir_dir = out_dir / "printer" / ir
         try:
@@ -1125,18 +1127,23 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
                 "version": version,
                 "err": f"{type(exc).__name__}: {exc}",
             }
+        payload = str(disassembled.get("stdout") or "")
+        disassembly_ok = bool(disassembled.get("ok"))
+        valid_output = disassembly_ok and is_valid_disasm_text(payload)
+        error = _bounded_skry_error(disassembled.get("err"))
+        if disassembly_ok and not valid_output:
+            error = "EMPTY_OR_INVALID_DISASSEMBLY"
         record: dict[str, Any] = {
             "file": mv.name,
             "bytecode_version": version,
             "rc": disassembled.get("rc"),
-            "status": "OK" if disassembled.get("ok") else "ERROR",
-            "error": _bounded_skry_error(disassembled.get("err")),
+            "status": "OK" if valid_output else "ERROR",
+            "error": error,
             "bytes": 0,
         }
-        if disassembled.get("ok"):
+        if valid_output:
             fallback_dir.mkdir(parents=True, exist_ok=True)
             destination = fallback_dir / f"{mv.stem}.mv.asm"
-            payload = str(disassembled.get("stdout") or "")
             destination.write_text(payload, encoding="utf-8")
             record["path"] = str(destination)
             record["bytes"] = destination.stat().st_size
@@ -1146,11 +1153,15 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
 
     errors = list(native.get("errors") or [])
     errors.extend(f"{item['file']}:{item['error']}" for item in invalid)
-    errors.extend(
-        f"{item['file']}:SUI_DISASSEMBLE_RC_{item['rc']}:{item['error']}"
-        for item in fallback_results
-        if item["status"] != "OK"
-    )
+    for item in fallback_results:
+        if item["status"] == "OK":
+            continue
+        reason = (
+            f"SUI_DISASSEMBLE_RC_{item['rc']}"
+            if item.get("rc") != 0
+            else "SUI_DISASSEMBLE_INVALID_OUTPUT"
+        )
+        errors.append(f"{item['file']}:{reason}:{item['error']}")
     fallback_status = "NOT_REQUESTED"
     if unsupported:
         fallback_status = "OK" if all(item["status"] == "OK" for item in fallback_results) else "ERROR"

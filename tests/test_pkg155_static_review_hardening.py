@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import json
 import os
+import sys
 import time
 import weakref
 from contextlib import contextmanager
@@ -288,6 +290,52 @@ def test_enqueue_database_helper_remains_fail_closed(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.parametrize("scanner_status", ["DETECTOR_RC_2", "DETECTOR_PARSE_ERROR", "SKIPPED_LIMIT"])
+def test_gate_movescanner_failures_are_never_top_level_ok(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scanner_status: str
+) -> None:
+    _install_process_target_fakes(monkeypatch)
+    monkeypatch.setattr(loop, "run_movescanner_6ir", lambda target: {
+        "status": scanner_status,
+        "mode": "movescanner_native_v6",
+        "native_status": scanner_status,
+        "detector_rc": 2 if scanner_status == "DETECTOR_RC_2" else 0,
+        "detector_attempted": scanner_status != "SKIPPED_LIMIT",
+        "detector_status": scanner_status,
+        "findings": [],
+        "findings_count": None,
+        "graph_nodes": None,
+        "graph_edges": None,
+        "irs": {},
+        "fallback": {"status": "NOT_REQUESTED"},
+        "bytecode": {"total": 1},
+        "technical_error": True,
+        "error": "synthetic scanner gate failure",
+    })
+    monkeypatch.setattr(loop, "enqueue_high_findings", lambda *args, **kwargs: 0)
+    target = tmp_path / "demo"
+    target.mkdir()
+    monkeypatch.setattr(loop, "TARGETS_DIR", tmp_path)
+    for name in ("STATUS_PATH", "HEARTBEAT_PATH", "GATE_STATUS_PATH", "SKEW_REPORT_PATH"):
+        monkeypatch.setattr(loop, name, tmp_path / f"{name.lower()}.json")
+    monkeypatch.setattr(loop, "load_skry_rule_inventory", lambda: {
+        "rule_count": 1,
+        "rules_status": "OK",
+        "list_rules_rc": 0,
+        "rules_error": "",
+        "gate_status": "OK",
+    })
+    monkeypatch.setattr(sys, "argv", ["vm2_static_decompile_loop.py", "--once"])
+
+    loop.main()
+
+    gate = json.loads(loop.GATE_STATUS_PATH.read_text(encoding="utf-8"))
+    assert gate["status"] == "DEGRADED"
+    assert gate["movescanner_status"] == scanner_status
+    assert gate["movescanner_findings"] is None
+    assert gate["movescanner_error"]
+
+
 def test_movescanner_resolves_relative_bytecode_dir_for_every_subprocess(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -303,7 +351,7 @@ def test_movescanner_resolves_relative_bytecode_dir_for_every_subprocess(
         commands.append(cmd)
         return {
             "rc": 0,
-            "stdout": '{"findings": []}' if cmd[1] == "detector" else "",
+            "stdout": '{"findings": []}' if cmd[-1] == "detector" else "",
             "stderr": "",
             "err_tail": "",
         }
@@ -317,6 +365,9 @@ def test_movescanner_resolves_relative_bytecode_dir_for_every_subprocess(
     assert len(commands) == 1 + len(loop.IR_TYPES)
     expected_bc_dir = bytecode.parent.resolve()
     for command in commands:
+        assert command[-1] in {"detector", "printer"}
+        assert "--scan" not in command
+        assert "--package" not in command
         actual_bc_dir = Path(command[command.index("-p") + 1])
         assert actual_bc_dir.is_absolute()
         assert actual_bc_dir == expected_bc_dir
