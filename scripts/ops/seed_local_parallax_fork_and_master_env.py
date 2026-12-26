@@ -8,7 +8,7 @@ The default invocation performs three bounded operations:
    http://127.0.0.1:9002. GetObject can warm the fork's rpc_store; this script never
    submits or simulates a transaction and never calls a public RPC endpoint.
 2. Select the largest stable, non-empty env.bin below
-   /srv/shadow/prod/data/movy_runs/*/output_latest and atomically stage it to the
+   /srv/shadow/prod/movy_runs/*/output_latest and atomically stage it to the
    persistent and shared-memory master paths without shrinking either destination.
 3. Verify real source diffs and invoke stage_patched_control_package.py for six
    allowlisted targets. Missing patched_src directories are explicit skips, not
@@ -50,11 +50,14 @@ from scripts.ops.install_and_sync_sui_protocols import (
     CANONICAL_17_SUI_PROTOCOLS,
     resolve_protocol_slug,
 )
+from src.sui_audit_workflow.azure_paths import (
+    resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
+)
 
 
 DEFAULT_RPC_ENDPOINT = "http://127.0.0.1:9002"
 DEFAULT_IPC_ROOT = Path("/srv/shadow/prod/ipc")
-DEFAULT_RUNS_ROOT = Path("/srv/shadow/prod/data/movy_runs")
+DEFAULT_RUNS_ROOT = Path("/srv/shadow/prod/movy_runs")
 DEFAULT_MASTER_ENV = Path("/srv/shadow/prod/hydrated_master_snapshot/env.bin")
 DEFAULT_SHM_ENV = Path("/dev/shm/shadow/master_env.bin")
 DEFAULT_MOVE_TARGETS_ROOT = Path("/srv/shadow/ref/move_targets")
@@ -1141,7 +1144,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dry-run", action="store_true", help="Read and plan only; no network or writes.")
     parser.add_argument("--rpc-endpoint", default=DEFAULT_RPC_ENDPOINT)
     parser.add_argument("--ipc-root", type=Path, default=DEFAULT_IPC_ROOT)
-    parser.add_argument("--runs-root", type=Path, default=DEFAULT_RUNS_ROOT)
+    parser.add_argument(
+        "--runs-root",
+        type=Path,
+        default=Path(_resolve_shared_movy_runs_dir(_REPO_ROOT)),
+        help="Movy runs root (SHADOW_MOVY_RUNS_DIR; production default: /srv/shadow/prod/movy_runs).",
+    )
     parser.add_argument("--master-env", type=Path, default=DEFAULT_MASTER_ENV)
     parser.add_argument("--shm-env", type=Path, default=DEFAULT_SHM_ENV)
     parser.add_argument("--move-targets-root", type=Path, default=DEFAULT_MOVE_TARGETS_ROOT)

@@ -43,7 +43,19 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt pytest-cov PyYAML
+          python -m pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt pytest-cov PyYAML
+
+      - name: Run Ladybug tests in an isolated process
+        run: |
+          set -euo pipefail
+          # Separate Python invocations keep both pybind11 backends out of one process.
+          python -c "import ladybug; assert ladybug.__version__.startswith('0.24.')"
+          python -c "import kuzu; assert kuzu.__version__ == '0.11.3'"
+          python -m pytest \
+            tests/test_pkg136_ladybug_and_event_reset_ucb.py \
+            tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py \
+            tests/test_pkg150_ladybug_ast_bq.py \
+            --junitxml=artifacts/test-results/ladybug.xml
 
       - name: Run offline Python, graph, scheduler, and MCP tests
         run: |
@@ -57,6 +69,7 @@ jobs:
             tests/test_edge_recovery.py \
             tests/test_campaign_evidence.py \
             tests/test_ci_junit_collection.py \
+            tests/test_pkg155_ci_dependencies.py \
             tests/test_framework_source_index.py \
             tests/test_property_spec.py \
             tests/test_mcp_cognee_feedback.py \
@@ -95,8 +108,6 @@ jobs:
             tests/test_pkg132_vm2_static_parsers.py \
             tests/test_pkg133_movy_full_subcommand_pipeline.py \
             tests/test_pkg134_azure_auth_singleton.py \
-            tests/test_pkg136_ladybug_and_event_reset_ucb.py \
-            tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py \
             tests/test_pkg138_phase1_schema_ci_and_research.py \
             tests/test_pkg139_phase3_rust_uv_and_ladybug_cutover.py \
             tests/test_pkg14_autonomous_non_triplet_multi_pool_invariants.py \
@@ -104,7 +115,6 @@ jobs:
             tests/test_pkg148_leontief_ucb.py \
             tests/test_pkg148_live_feedback.py \
             tests/test_pkg148b_track05_multigraph_lbug_guards.py \
-            tests/test_pkg150_ladybug_ast_bq.py \
             tests/test_pkg150_unified_math_prob.py \
             tests/test_pkg151_formal_ptb_boost.py \
             tests/test_pkg151_parallel_decompile_ts.py \

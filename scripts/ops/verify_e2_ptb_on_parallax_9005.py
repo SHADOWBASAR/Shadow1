@@ -393,6 +393,14 @@ class MoveFunctionAbi:
     published_at: str = ""
     struct_module_map: tuple[tuple[str, str], ...] = ()
     struct_abilities: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # Defining address aliases captured from `use` declarations and Move.toml.
+    # The legacy struct_module_map remains module-only for existing readers.
+    struct_package_map: tuple[tuple[str, str], ...] = ()
+    module_package_map: tuple[tuple[str, str], ...] = ()
+    struct_name_map: tuple[tuple[str, str], ...] = ()
+    address_aliases: tuple[tuple[str, str], ...] = ()
+    # Appended for positional-constructor compatibility with older readers.
+    module_name_map: tuple[tuple[str, str], ...] = ()
 
     @property
     def tx_context_stripped_count(self) -> int:
@@ -755,6 +763,7 @@ def parse_move_module_abi(
     source_path: str = "",
     package_name: str = "",
     published_at: str = "",
+    address_aliases: Mapping[str, str] | None = None,
 ) -> list[MoveFunctionAbi]:
     """Linearly parse all Move functions in a `.move` file without backtracking regexes.
 
@@ -771,6 +780,15 @@ def parse_move_module_abi(
     cur_mod_name = ""
     cur_mod_test_only = False
     cur_struct_mods: dict[str, str] = {}
+    cur_struct_packages: dict[str, str] = {}
+    cur_module_packages: dict[str, str] = {}
+    cur_module_names: dict[str, str] = {}
+    cur_struct_names: dict[str, str] = {}
+    normalized_address_aliases = {
+        str(alias).strip(): str(address).strip()
+        for alias, address in (address_aliases or {}).items()
+        if str(alias).strip() and str(address).strip()
+    }
     struct_abilities_by_module: dict[str, dict[str, tuple[str, ...]]] = {}
     brace_depth = 0
     module_brace_depth: int | None = None
@@ -801,6 +819,10 @@ def parse_move_module_abi(
                 cur_mod_name = ""
                 cur_mod_test_only = False
                 cur_struct_mods = {}
+                cur_struct_packages = {}
+                cur_module_packages = {}
+                cur_module_names = {}
+                cur_struct_names = {}
                 module_brace_depth = None
             pending_attrs.clear()
             pending_mods.clear()
@@ -818,6 +840,10 @@ def parse_move_module_abi(
             cur_mod_name = tokens[idx + 3][0]
             cur_mod_test_only = _attr_is_test_only(pending_attrs)
             cur_struct_mods = {}
+            cur_struct_packages = {}
+            cur_module_packages = {}
+            cur_module_names = {}
+            cur_struct_names = {}
             pending_attrs.clear()
             pending_mods.clear()
             idx += 4
@@ -940,6 +966,11 @@ def parse_move_module_abi(
                     package_name=package_name,
                     published_at=published_at,
                     struct_module_map=tuple(sorted(cur_struct_mods.items())),
+                    struct_package_map=tuple(sorted(cur_struct_packages.items())),
+                    module_package_map=tuple(sorted(cur_module_packages.items())),
+                    module_name_map=tuple(sorted(cur_module_names.items())),
+                    struct_name_map=tuple(sorted(cur_struct_names.items())),
+                    address_aliases=tuple(sorted(normalized_address_aliases.items())),
                 )
             )
             # Advance token index past function body
@@ -951,7 +982,8 @@ def parse_move_module_abi(
         if tok == "struct" and idx + 1 < n:
             s_name = tokens[idx + 1][0]
             if s_name and cur_mod_name and s_name[0].isupper():
-                cur_struct_mods[s_name] = cur_mod_name.lower()
+                cur_struct_mods[s_name] = cur_mod_name
+                cur_struct_names[s_name] = s_name
                 abilities: list[str] = []
                 angle_depth = 0
                 in_has_clause = False
@@ -980,32 +1012,67 @@ def parse_move_module_abi(
             continue
 
         if tok == "use":
-            # Parse up to `;` for `use pkg::mod::Struct` or `use pkg::mod::{A, B}`
+            # Parse `use pkg::mod`, `use pkg::mod::Struct` and grouped imports.
+            # Keep the address alias alongside the legacy module-only map so type
+            # unification can distinguish identical module::Struct names from
+            # different defining packages.
             semi = idx + 1
             while semi < n and tokens[semi][0] != ";":
                 semi += 1
             use_toks = [tokens[k][0] for k in range(idx + 1, semi)]
+            if len(use_toks) >= 3 and use_toks[1] == "::" and "::" not in use_toks[2:]:
+                imp_addr = use_toks[0]
+                imp_mod = use_toks[2]
+                alias = imp_mod
+                if len(use_toks) >= 5 and use_toks[3] == "as":
+                    alias = use_toks[4]
+                if alias:
+                    cur_module_packages[alias] = imp_addr
+                    cur_module_names[alias] = imp_mod
             if len(use_toks) >= 5 and use_toks[1] == "::" and use_toks[3] == "::":
-                imp_mod = use_toks[2].lower()
+                imp_addr = use_toks[0]
+                imp_mod = use_toks[2]
                 if use_toks[4] == "{":
                     k = 5
                     while k < len(use_toks) and use_toks[k] != "}":
                         item_tok = use_toks[k]
-                        if item_tok == "as" and k + 1 < len(use_toks):
-                            alias_tok = use_toks[k + 1]
-                            if alias_tok and alias_tok[0].isupper():
-                                cur_struct_mods[alias_tok] = imp_mod
-                            k += 2
+                        if item_tok == ",":
+                            k += 1
                             continue
-                        if item_tok not in (",", "Self") and item_tok and item_tok[0].isupper():
-                            cur_struct_mods[item_tok] = imp_mod
+                        if item_tok == "Self":
+                            module_alias = imp_mod
+                            consumed = 1
+                            if k + 2 < len(use_toks) and use_toks[k + 1] == "as":
+                                module_alias = use_toks[k + 2]
+                                consumed = 3
+                            cur_module_packages[module_alias] = imp_addr
+                            cur_module_names[module_alias] = imp_mod
+                            k += consumed
+                            continue
+                        if item_tok and item_tok[0].isupper():
+                            struct_alias = item_tok
+                            consumed = 1
+                            if k + 2 < len(use_toks) and use_toks[k + 1] == "as":
+                                struct_alias = use_toks[k + 2]
+                                consumed = 3
+                            cur_struct_mods[struct_alias] = imp_mod
+                            cur_struct_packages[struct_alias] = imp_addr
+                            cur_struct_names[struct_alias] = item_tok
+                            k += consumed
+                            continue
                         k += 1
                 else:
-                    sym = use_toks[4]
+                    original_sym = use_toks[4]
+                    sym = original_sym
                     if len(use_toks) >= 7 and use_toks[5] == "as":
                         sym = use_toks[6]
-                    if sym and sym[0].isupper():
+                    if original_sym == "Self":
+                        cur_module_packages[sym] = imp_addr
+                        cur_module_names[sym] = imp_mod
+                    elif sym and sym[0].isupper():
                         cur_struct_mods[sym] = imp_mod
+                        cur_struct_packages[sym] = imp_addr
+                        cur_struct_names[sym] = original_sym
             pending_attrs.clear()
             pending_mods.clear()
             idx = semi + 1 if semi < n else n
@@ -1063,7 +1130,7 @@ def parse_move_toml_published_at(toml_path: Path) -> dict[str, Any]:
                 published_at = "0x" + decode_sui_address_32(v).hex()
         elif section == "addresses":
             if _is_valid_sui_hex(v) and not _is_zero_sui_address(v):
-                addresses[k.lower()] = "0x" + decode_sui_address_32(v).hex()
+                addresses[k] = "0x" + decode_sui_address_32(v).hex()
     return {
         "package_name": pkg_name,
         "published_at": published_at,
@@ -1182,6 +1249,8 @@ class MoveAbiIndex:
         preferred_module: str = "",
         preferred_package: str = "",
         consumer_struct_map: Mapping[str, str] | None = None,
+        exclude_module: str = "",
+        exclude_function: str = "",
     ) -> tuple[MoveFunctionAbi, int | None] | None:
         """Find a `public`/`entry` producer returning module-exact `required_type` (directly or in a tuple).
 
@@ -1221,6 +1290,12 @@ class MoveAbiIndex:
         for bucket in candidate_lists:
             for fn in bucket:
                 if not fn.is_callable_from_ptb or fn.is_test_only or not fn.return_types:
+                    continue
+                if (
+                    exclude_function
+                    and fn.function_name.lower() == exclude_function.lower()
+                    and (not exclude_module or fn.module_name.lower() == exclude_module.lower())
+                ):
                     continue
                 sig_key = (fn.module_addr.lower(), fn.module_name.lower(), fn.function_name.lower())
                 if sig_key in visited:
@@ -1389,6 +1464,7 @@ def scan_move_targets_abi(move_targets_dirs: Sequence[Path] | None = None) -> Mo
                     source_path=str(fpath),
                     package_name=str(pkg_meta.get("package_name") or ""),
                     published_at=str(pkg_meta.get("published_at") or ""),
+                    address_aliases=pkg_meta.get("addresses") or {},
                 )
                 for fn in fns:
                     index.add_function(fn)
@@ -2815,6 +2891,7 @@ class E2Candidate:
     witness_bcs_hex: str | None = None
     witness_solver: str | None = None
     source: str = "ipc_validation_queue"
+    job_ids: list[str] = field(default_factory=list)
 
 
 _NOISE_MODULES_FOR_QUEUE: frozenset[str] = frozenset(
@@ -2828,14 +2905,44 @@ def _is_noise_queue_target(module: str, function: str) -> bool:
     return mod_l in _NOISE_MODULES_FOR_QUEUE or "string_tools" in mod_l or fn_l.endswith("_for_testing")
 
 
+def _parse_job_ids_arg(raw: str) -> tuple[str, ...]:
+    """Parse a comma-separated, case-sensitive exact job-ID filter."""
+    parts = [part.strip() for part in str(raw or "").split(",")]
+    if not parts or any(not part for part in parts):
+        raise argparse.ArgumentTypeError("--job-ids requires non-empty comma-separated job IDs")
+    return tuple(dict.fromkeys(parts))
+
+
+def _candidate_job_ids(candidate: E2Candidate) -> list[str]:
+    """Return every queue job represented by a possibly deduplicated candidate."""
+    values = candidate.job_ids or [candidate.job_id]
+    return list(dict.fromkeys(str(value) for value in values if str(value)))
+
+
 def load_e2_candidates_readonly(
     db_path: Path,
     *,
     max_extra_sat_witnesses: int = 64,
     include_pending_e1: bool = True,
     max_queue_candidates: int = 128,
+    job_ids: Sequence[str] | None = None,
 ) -> tuple[list[E2Candidate], dict[str, int]]:
     """Load unique VERIFIED_E2 + pending/untested E1 candidates + grounded SAT witnesses strictly read-only."""
+    requested_job_ids = (
+        None
+        if job_ids is None
+        else tuple(dict.fromkeys(str(value).strip() for value in job_ids if str(value).strip()))
+    )
+    queue_job_filter = ""
+    queue_params: list[str] = []
+    if requested_job_ids is not None:
+        if requested_job_ids:
+            placeholders = ",".join("?" for _ in requested_job_ids)
+            queue_job_filter = f" AND job_id IN ({placeholders})"
+            queue_params.extend(requested_job_ids)
+        else:
+            queue_job_filter = " AND 0"
+
     resolved = validate_safe_path(db_path, must_exist=True)
     uri = f"file:{resolved.as_posix()}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
@@ -2862,26 +2969,30 @@ def load_e2_candidates_readonly(
                        target_function, package_digest, checkpoint, primary_tool,
                        secondary_tool, bayes_confidence, status
                 FROM ipc_validation_queue
-                WHERE status IN ('PENDING', 'CLAIMED', 'VERIFIED_E2')
+                WHERE (status IN ('PENDING', 'CLAIMED', 'VERIFIED_E2')
                    {tier_or}
-                   {unproven_or}
+                   {unproven_or})
+                   {queue_job_filter}
                 ORDER BY
                     CASE {tier_case}
                          WHEN status IN ('PENDING', 'CLAIMED') THEN 1
                          ELSE 2 END ASC,
                     queue_id ASC
-                """
+                """,
+                queue_params,
             ).fetchall()
         else:
             e2_rows = conn.execute(
-                """
+                f"""
                 SELECT queue_id, job_id, property_id, target_protocol, target_module,
                        target_function, package_digest, checkpoint, primary_tool,
                        secondary_tool, bayes_confidence, status
                 FROM ipc_validation_queue
-                WHERE status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3')
+                WHERE (status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3'))
+                  {queue_job_filter}
                 ORDER BY queue_id ASC
-                """
+                """,
+                queue_params,
             ).fetchall()
 
         sat_rows = conn.execute(
@@ -2913,6 +3024,9 @@ def load_e2_candidates_readonly(
         )
         if key in dedup:
             dedup[key].queue_ids.append(int(row["queue_id"]))
+            row_job_id = str(row["job_id"])
+            if row_job_id not in dedup[key].job_ids:
+                dedup[key].job_ids.append(row_job_id)
             continue
         matched_sat = sat_by_prop.get(str(row["property_id"])) or sat_by_fn.get(
             (str(row["target_module"]), str(row["target_function"]))
@@ -2939,6 +3053,7 @@ def load_e2_candidates_readonly(
             witness_bcs_hex=witness_hex,
             witness_solver=witness_solver,
             source="ipc_validation_queue",
+            job_ids=[str(row["job_id"])],
         )
 
     ordered_queue = sorted(
@@ -2957,6 +3072,8 @@ def load_e2_candidates_readonly(
     for srow in sat_rows:
         if added_sat >= max_extra_sat_witnesses:
             break
+        if requested_job_ids is not None and str(srow["witness_id"]) not in requested_job_ids:
+            continue
         pair = (str(srow["target_module"]), str(srow["target_function"]))
         if pair in seen_targets:
             continue
@@ -2978,6 +3095,7 @@ def load_e2_candidates_readonly(
                 witness_bcs_hex=bytes(wb).hex() if isinstance(wb, (bytes, bytearray)) and wb else None,
                 witness_solver=str(srow["solver_family"]),
                 source="ipc_smt_witnesses",
+                job_ids=[str(srow["witness_id"])],
             )
         )
         added_sat += 1
@@ -3629,14 +3747,14 @@ def find_hydrated_shared_object(
             got_struct = str(obj.get("struct_name") or "")
             if _struct_types_module_match(want_mod, want_struct, got_mod, got_struct) and (
                 _object_matches_package_id(obj, preferred_package_id)
-            ) and _defining_addr_ok(obj):
+            ) and _defining_addr_ok(obj) and _object_generics_match(obj, param_type_str):
                 return obj
     for obj in hydrated_objects:
         got_mod = str(obj.get("module_name") or "").lower()
         got_struct = str(obj.get("struct_name") or "")
         if _struct_types_module_match(want_mod, want_struct, got_mod, got_struct) and (
             _defining_addr_ok(obj)
-        ):
+        ) and _object_generics_match(obj, param_type_str):
             return obj
     # 2. Fallback for well-known singleton/protocol shared objects imported without explicit `use`
     #    (never matches Pool across conflicting modules such as clob_v2::Pool vs clob::Pool!)
@@ -3662,17 +3780,21 @@ def find_hydrated_shared_object(
             for obj in hydrated_objects:
                 if str(obj.get("struct_name") or "") == want_struct and _object_matches_package_id(
                     obj, preferred_package_id
-                ) and _defining_addr_ok(obj):
+                ) and _defining_addr_ok(obj) and _object_generics_match(obj, param_type_str):
                     return obj
         for obj in hydrated_objects:
-            if str(obj.get("struct_name") or "") == want_struct and _defining_addr_ok(obj):
+            if (
+                str(obj.get("struct_name") or "") == want_struct
+                and _defining_addr_ok(obj)
+                and _object_generics_match(obj, param_type_str)
+            ):
                 return obj
     # 3. Same-package Pool fallback (e.g. helper module referencing `&mut Pool` of the same package)
     if want_struct == "Pool" and preferred_package_id:
         for obj in hydrated_objects:
             if str(obj.get("struct_name") or "") == "Pool" and _object_matches_package_id(
                 obj, preferred_package_id
-            ) and _defining_addr_ok(obj):
+            ) and _defining_addr_ok(obj) and _object_generics_match(obj, param_type_str):
                 return obj
     return None
 
@@ -3706,12 +3828,17 @@ class _PtbInputBuilder:
         self, object_id: str, version: int, digest_b58: str
     ) -> PtbArgument:
         norm = "0x" + decode_sui_address_32(object_id).hex()
+        if int(version) <= 0:
+            raise ValueError("INVALID_OBJECT_VERSION: owned object version must be positive")
+        digest_bytes = decode_base58_digest_32(str(digest_b58))
+        if len(digest_bytes) != 32 or not any(digest_bytes):
+            raise ValueError("INVALID_OBJECT_DIGEST: owned object digest is missing or zero")
         if norm in self._imm_or_owned_index:
             idx = self._imm_or_owned_index[norm]
             return PtbArgument("input", idx)
         idx = len(self.inputs)
         self.inputs.append(
-            CallArgImmOrOwnedObject(norm, max(1, int(version)), str(digest_b58))
+            CallArgImmOrOwnedObject(norm, int(version), str(digest_b58))
         )
         self._imm_or_owned_index[norm] = idx
         return PtbArgument("input", idx)
@@ -3720,6 +3847,18 @@ class _PtbInputBuilder:
         idx = len(self.inputs)
         self.inputs.append(CallArgPure(raw_bytes))
         return PtbArgument("input", idx)
+
+    def snapshot(self) -> tuple[list[CallArg], dict[str, int], dict[str, int]]:
+        return list(self.inputs), dict(self._shared_index), dict(self._imm_or_owned_index)
+
+    def restore(
+        self,
+        snapshot: tuple[list[CallArg], dict[str, int], dict[str, int]],
+    ) -> None:
+        inputs, shared_index, imm_or_owned_index = snapshot
+        self.inputs[:] = inputs
+        self._shared_index = dict(shared_index)
+        self._imm_or_owned_index = dict(imm_or_owned_index)
 
 
 def _encode_pure_value_for_move_type(
@@ -3781,6 +3920,167 @@ def _encode_pure_value_for_move_type(
 def _shared_ver(resolved_objects: Mapping[str, Mapping[str, Any]], label: str) -> int:
     info = resolved_objects.get(label, {})
     return max(1, int(info.get("initial_shared_version") or info.get("version") or 1))
+
+
+def _object_generics_match(obj: Mapping[str, Any], expected_type: str) -> bool:
+    """Require concrete generic arguments to agree when object metadata declares them.
+
+    A bare ``Pool``/``Coin`` label is not evidence for ``Pool<X, Y>``/``Coin<T>``.
+    This prevents a hydrated object with the right struct name but the wrong coin
+    types from being silently reused in a synthesized PTB.
+    """
+    expected = expected_type.strip()
+    while expected.startswith("&"):
+        expected = expected[1:].strip()
+    if expected.startswith("mut "):
+        expected = expected[4:].strip()
+    if "<" not in expected:
+        return True
+    expected_start = expected.find("<")
+    expected_end = _find_matching_delim(expected, expected_start, "<", ">")
+    if expected_end < 0:
+        return False
+    expected_args = _split_top_level_balanced(
+        expected[expected_start + 1 : expected_end], ","
+    )
+    actual_values = [
+        str(obj.get(key) or "").strip()
+        for key in ("object_type", "type_tag", "struct_name")
+        if str(obj.get(key) or "").strip()
+    ]
+    if not actual_values:
+        return False
+
+    def _norm(value: str) -> str:
+        return "".join(value.split()).lower().replace(
+            "0x0000000000000000000000000000000000000000000000000000000000000002::",
+            "0x2::",
+        )
+
+    for actual in actual_values:
+        start = actual.find("<")
+        if start < 0:
+            continue
+        end = _find_matching_delim(actual, start, "<", ">")
+        if end < 0:
+            continue
+        actual_args = _split_top_level_balanced(actual[start + 1 : end], ",")
+        if len(actual_args) == len(expected_args) and all(
+            _norm(left) == _norm(right)
+            for left, right in zip(actual_args, expected_args)
+        ):
+            return True
+    return False
+
+
+def _resolved_object_type_match(
+    obj: Mapping[str, Any],
+    param_type: str,
+    *,
+    label: str = "",
+    preferred_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+    preferred_package_id: str = "",
+) -> bool:
+    """Match an explicitly supplied object without guessing its Move type."""
+    want_mod, want_struct = _extract_qualified_struct_name(
+        param_type,
+        default_module=preferred_module,
+        struct_module_map=struct_module_map,
+    )
+    if not want_struct:
+        return False
+    actual_type = str(obj.get("object_type") or obj.get("type_tag") or "").strip()
+    if actual_type:
+        got_mod, got_struct = _extract_qualified_struct_name(actual_type)
+        if not _struct_types_module_match(want_mod, want_struct, got_mod, got_struct):
+            return False
+        defining_addr = _qualified_type_defining_addr(param_type)
+        if defining_addr is not None and not _object_matches_package_id(
+            obj, "0x" + defining_addr.hex()
+        ):
+            return False
+        if preferred_package_id and not _object_matches_package_id(obj, preferred_package_id):
+            actual_package = actual_type.split("::", 1)[0].strip()
+            framework_object = (
+                want_mod.lower() in {"coin", "balance", "clock", "suisystemstate"}
+                and _is_valid_sui_hex(actual_package)
+                and decode_sui_address_32(actual_package) == decode_sui_address_32("0x2")
+            )
+            if not framework_object:
+                return False
+    else:
+        got_struct = str(obj.get("struct_name") or "").strip()
+        got_mod = str(obj.get("module_name") or "").strip()
+        if got_struct and not _struct_types_module_match(
+            want_mod, want_struct, got_mod, got_struct
+        ):
+            return False
+        if not got_struct and want_struct.lower() not in label.lower():
+            return False
+        if "<" in param_type:
+            # Generic identity cannot be established from a label alone.
+            return False
+    return _object_generics_match(obj, param_type)
+
+
+def _find_resolved_object_for_param(
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    param_type: str,
+    *,
+    preferred_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+    preferred_package_id: str = "",
+) -> tuple[str, Mapping[str, Any]] | None:
+    for label, obj in resolved_objects.items():
+        if not isinstance(obj, Mapping) or obj.get("found") is False:
+            continue
+        object_id = str(obj.get("object_id") or obj.get("id") or "").strip()
+        if not _is_valid_sui_hex(object_id) or _is_zero_sui_address(object_id):
+            continue
+        if _resolved_object_type_match(
+            obj,
+            param_type,
+            label=str(label),
+            preferred_module=preferred_module,
+            struct_module_map=struct_module_map,
+            preferred_package_id=preferred_package_id,
+        ):
+            return str(label), obj
+    return None
+
+
+def _object_argument_from_metadata(
+    builder: _PtbInputBuilder,
+    obj: Mapping[str, Any],
+    *,
+    mutable: bool,
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    object_cache: dict[str, dict[str, Any]] | None = None,
+) -> PtbArgument:
+    """Build a real ObjectArg, optionally refreshing version/digest from a local fork."""
+    object_id = str(obj.get("object_id") or obj.get("id") or "").strip()
+    norm = "0x" + decode_sui_address_32(object_id).hex()
+    live: Mapping[str, Any] = obj
+    if grpc_client is not None:
+        cache = object_cache if object_cache is not None else {}
+        if norm not in cache:
+            cache[norm] = grpc_client.get_object(norm)
+        live_readback = cache[norm]
+        if not live_readback.get("found"):
+            raise ValueError("ONCHAIN_OBJECT_NOT_FOUND")
+        merged = dict(obj)
+        merged.update(live_readback)
+        live = merged
+    initial_shared = int(live.get("initial_shared_version") or 0)
+    explicitly_owned = live.get("is_consensus_shared") is False
+    if initial_shared > 0 and not explicitly_owned:
+        return builder.add_shared(norm, initial_shared, mutable=mutable)
+    version = int(live.get("version") or 0)
+    digest = str(live.get("digest") or "").strip()
+    if version <= 0 or not digest:
+        raise ValueError("INVALID_OBJECT_METADATA: owned version/digest required")
+    return builder.add_imm_or_owned(norm, version, digest)
 
 
 def _object_type_arguments_match(object_type_text: str, expected: Sequence[str]) -> bool:
@@ -4256,13 +4556,55 @@ def _synthesize_arg_for_param(
     object_cache: dict[str, dict[str, Any]] | None = None,
 ) -> PtbArgument:
     """Map one non-TxContext Move parameter to a real PTB Argument (SplitCoins, coin/balance::zero, SharedObject, or Pure)."""
+    concrete_param_type = _substitute_type_params(param.type_str, type_param_map or {})
     want_mod, base = _extract_qualified_struct_name(
-        param.type_str,
+        concrete_param_type,
         default_module=owner_module,
         struct_module_map=struct_module_map,
     )
     base_l = base.lower()
-    type_l = param.type_str.lower()
+    type_l = concrete_param_type.lower()
+
+    def _explicit_object_arg() -> PtbArgument | None:
+        match = _find_resolved_object_for_param(
+            resolved_objects,
+            concrete_param_type,
+            preferred_module=owner_module,
+            struct_module_map=struct_module_map,
+            preferred_package_id=preferred_package_id,
+        )
+        if match is None:
+            return None
+        _label, obj = match
+        try:
+            return _object_argument_from_metadata(
+                builder,
+                obj,
+                mutable=param.is_mut_ref,
+                grpc_client=grpc_client,
+                object_cache=object_cache,
+            )
+        except (TypeError, ValueError) as exc:
+            if missing_onchain_objects is not None:
+                missing_onchain_objects.append(
+                    {
+                        "reason": "invalid_onchain_object_metadata",
+                        "function": f"{owner_module}::{owner_function}" if owner_function else owner_module,
+                        "param_index": param_index,
+                        "param_name": param.name,
+                        "param_type": param.type_str,
+                        "resolved_param_type": concrete_param_type,
+                        "is_mut_ref": param.is_mut_ref,
+                        "struct_name": base,
+                        "proven_missing": True,
+                        "detail": str(exc),
+                    }
+                )
+            return builder.add_pure(
+                _encode_pure_value_for_move_type(
+                    "vector<u8>", witness_bytes, patched_control=patched_control
+                )
+            )
 
     if produced_by_cmd0:
         if (want_mod, base) in produced_by_cmd0:
@@ -4283,10 +4625,19 @@ def _synthesize_arg_for_param(
             mutable=param.is_mut_ref,
         )
 
+    concrete_coin_tag = _resolve_concrete_coin_type_tag(
+        _extract_generic_inner_type(concrete_param_type), type_param_map
+    )
+    is_sui_coin = base_l == "coin" and _is_sui_type_tag(concrete_coin_tag)
+    if base_l != "balance" and not is_sui_coin:
+        explicit_arg = _explicit_object_arg()
+        if explicit_arg is not None:
+            return explicit_arg
+
     # Prefer real hydrated on-chain SharedObjects from movy_objects*.json / :9005 GetObject
     hydrated_match = find_hydrated_shared_object(
         hydrated_shared_objects,
-        param.type_str,
+        concrete_param_type,
         preferred_module=owner_module,
         struct_module_map=struct_module_map,
         preferred_package_id=preferred_package_id,
@@ -4317,8 +4668,7 @@ def _synthesize_arg_for_param(
             mutable=param.is_mut_ref,
         )
     if base_l in ("coin", "balance"):
-        inner_raw = _extract_generic_inner_type(param.type_str)
-        coin_tag = _resolve_concrete_coin_type_tag(inner_raw, type_param_map)
+        coin_tag = concrete_coin_tag
         if base_l == "coin" and _is_sui_type_tag(coin_tag):
             if not param.is_ref and commands is not None:
                 amt_mist = 0 if patched_control else DEFAULT_SPLIT_COIN_AMOUNT_MIST
@@ -4341,15 +4691,15 @@ def _synthesize_arg_for_param(
                 )
             )
             return PtbArgument("result", zero_cmd_idx)
-    if _is_primitive_or_vector_move_type(param.type_str):
+    if _is_primitive_or_vector_move_type(concrete_param_type):
         return builder.add_pure(
             _encode_pure_value_for_move_type(
-                param.type_str, witness_bytes, patched_control=patched_control
+                concrete_param_type, witness_bytes, patched_control=patched_control
             )
         )
     # Resolve live CallArg::Object (SharedObject / ImmOrOwnedObject) from sui_mainnet_live_registry.json
     reg_match = find_live_registry_object(
-        param.type_str,
+        concrete_param_type,
         preferred_module=owner_module,
         struct_module_map=struct_module_map,
         preferred_package_id=preferred_package_id,
@@ -4384,12 +4734,35 @@ def _synthesize_arg_for_param(
                     ver = live_ver
                 if live_digest:
                     digest = live_digest
-        if is_shared:
-            return builder.add_shared(reg_oid, init_ver, mutable=param.is_mut_ref)
-        else:
+        try:
+            if is_shared:
+                if init_ver <= 0:
+                    raise ValueError("INVALID_OBJECT_METADATA: shared initial version required")
+                return builder.add_shared(reg_oid, init_ver, mutable=param.is_mut_ref)
             return builder.add_imm_or_owned(reg_oid, ver, digest)
+        except (TypeError, ValueError) as exc:
+            if missing_onchain_objects is not None:
+                missing_onchain_objects.append(
+                    {
+                        "reason": "invalid_onchain_object_metadata",
+                        "function": f"{owner_module}::{owner_function}" if owner_function else owner_module,
+                        "param_index": param_index,
+                        "param_name": param.name,
+                        "param_type": param.type_str,
+                        "resolved_param_type": concrete_param_type,
+                        "is_mut_ref": param.is_mut_ref,
+                        "struct_name": base,
+                        "proven_missing": True,
+                        "detail": str(exc),
+                    }
+                )
+            return builder.add_pure(
+                _encode_pure_value_for_move_type(
+                    "vector<u8>", witness_bytes, patched_control=patched_control
+                )
+            )
     # Never pass CallArg::Pure for Move object/reference parameters (prevents InvalidUsageOfPureArg)
-    if (param.is_ref or "::" in param.type_str or (base and base[0].isupper())) and missing_onchain_objects is not None:
+    if (param.is_ref or "::" in concrete_param_type or (base and base[0].isupper())) and missing_onchain_objects is not None:
         missing_onchain_objects.append(
             {
                 "reason": "missing_onchain_object_for_param",
@@ -4401,7 +4774,7 @@ def _synthesize_arg_for_param(
                 "struct_name": base,
                 "proven_missing": _object_explicitly_missing(
                     resolved_objects,
-                    param.type_str,
+                    concrete_param_type,
                     preferred_module=owner_module,
                     struct_module_map=struct_module_map,
                     preferred_package_id=preferred_package_id,
@@ -4444,11 +4817,50 @@ def _default_type_args_for_fn(fn_abi: MoveFunctionAbi) -> tuple[str, ...]:
     return tuple(defaults[i % len(defaults)] for i in range(n_tp))
 
 
+def _infer_type_args_for_fn(
+    fn_abi: MoveFunctionAbi,
+    *,
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    hydrated_shared_objects: Sequence[Mapping[str, Any]],
+) -> tuple[str, ...]:
+    """Infer generic arguments from concrete object types before using defaults."""
+    defaults = _default_type_args_for_fn(fn_abi)
+    if not fn_abi.type_params:
+        return defaults
+    bindings: dict[str, str] = {}
+    candidates = list(resolved_objects.values()) + list(hydrated_shared_objects)
+    fn_context = _move_type_context(fn_abi)
+    for param in fn_abi.explicit_ptb_params:
+        if not fn_abi.type_params or "<" not in param.type_str:
+            continue
+        for obj in candidates:
+            if not isinstance(obj, Mapping) or obj.get("found") is False:
+                continue
+            actual_type = str(obj.get("object_type") or obj.get("type_tag") or "").strip()
+            if not actual_type:
+                continue
+            trial = dict(bindings)
+            if _move_type_unify(
+                param.type_str,
+                actual_type,
+                type_params=fn_abi.type_params,
+                bindings=trial,
+                **fn_context,
+            ):
+                bindings = trial
+                break
+    return tuple(
+        bindings.get(name, defaults[idx]) for idx, name in enumerate(fn_abi.type_params)
+    )
+
+
 def _find_unresolvable_non_shared_param(
     fn_abi: MoveFunctionAbi,
     *,
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
     preferred_package_id: str = "",
+    resolved_objects: Mapping[str, Mapping[str, Any]] | None = None,
+    type_param_map: Mapping[str, str] | None = None,
 ) -> MoveParam | None:
     """Return the first non-TxContext parameter that requires an upstream MoveCall producer."""
     known_shared_or_coin = {
@@ -4462,17 +4874,26 @@ def _find_unresolvable_non_shared_param(
     }
     fn_smap = dict(fn_abi.struct_module_map) if fn_abi.struct_module_map else None
     for p in fn_abi.explicit_ptb_params:
-        if _is_primitive_or_vector_move_type(p.type_str):
+        concrete_type = _substitute_type_params(p.type_str, type_param_map or {})
+        if _is_primitive_or_vector_move_type(concrete_type):
             continue
-        base = _extract_struct_base_name(p.type_str).lower()
+        base = _extract_struct_base_name(concrete_type).lower()
         if base in known_shared_or_coin:
             continue
         if base == "balance" and not p.is_ref:
             continue
+        if _find_resolved_object_for_param(
+            resolved_objects or {},
+            concrete_type,
+            preferred_module=fn_abi.module_name,
+            struct_module_map=fn_smap,
+            preferred_package_id=preferred_package_id,
+        ) is not None:
+            continue
         if (
             find_hydrated_shared_object(
                 hydrated_shared_objects,
-                p.type_str,
+                concrete_type,
                 preferred_module=fn_abi.module_name,
                 struct_module_map=fn_smap,
                 preferred_package_id=preferred_package_id,
@@ -4481,6 +4902,461 @@ def _find_unresolvable_non_shared_param(
         ):
             continue
         return p
+    return None
+
+
+def _strip_move_reference(type_str: str) -> str:
+    cleaned = str(type_str or "").strip()
+    while cleaned.startswith("&"):
+        cleaned = cleaned[1:].strip()
+    if cleaned.startswith("mut ") or cleaned.startswith("mut\t"):
+        cleaned = cleaned[3:].strip()
+    return cleaned
+
+
+def _canonical_move_address(raw: str, address_aliases: Mapping[str, str] | None) -> str:
+    """Resolve a Move address alias without conflating unresolved and concrete IDs."""
+    def _normalized(value: str) -> str:
+        normalized = "0x" + decode_sui_address_32(value).hex()
+        if normalized == "0x" + "00" * 31 + "02":
+            return "0x2"
+        if normalized == "0x" + "00" * 31 + "01":
+            return "0x1"
+        return normalized
+
+    value = str(raw or "").strip()
+    if not value:
+        return ""
+    if _is_valid_sui_hex(value):
+        return _normalized(value)
+    aliases = {str(k).strip(): str(v).strip() for k, v in (address_aliases or {}).items()}
+    builtin = {"sui": "0x2", "std": "0x1", "move_stdlib": "0x1"}
+    seen: set[str] = set()
+    current = value
+    while current and current not in seen:
+        key = current.strip()
+        seen.add(key)
+        if _is_valid_sui_hex(current):
+            return _normalized(current)
+        nxt = aliases.get(key) or builtin.get(key)
+        if nxt is None:
+            break
+        current = str(nxt).strip()
+    return "@" + value
+
+
+def _move_type_context(
+    fn: MoveFunctionAbi, *, default_package: str = ""
+) -> dict[str, Any]:
+    """Build the import/address context needed to canonicalize one ABI signature."""
+    aliases = dict(fn.address_aliases)
+    module_addr = _canonical_move_address(fn.module_addr, aliases)
+    if default_package:
+        package = default_package
+    elif module_addr and not module_addr.startswith("@"):
+        package = fn.module_addr
+    elif (
+        fn.module_addr
+        and fn.published_at
+        and fn.package_name
+        and fn.module_addr.casefold() == fn.package_name.casefold()
+    ):
+        # Package metadata may use different casing from its conventional
+        # module alias; this exception does not apply to explicit Move aliases.
+        package = fn.published_at
+    elif fn.module_addr:
+        # Never replace an unresolved defining address with an upgraded
+        # published-at package: those identities are intentionally distinct.
+        package = fn.module_addr
+    else:
+        package = fn.published_at
+    return {
+        "default_module": fn.module_name,
+        "default_package": package,
+        "struct_module_map": dict(fn.struct_module_map),
+        "struct_package_map": dict(fn.struct_package_map),
+        "module_package_map": dict(fn.module_package_map),
+        "module_name_map": dict(fn.module_name_map),
+        "struct_name_map": dict(fn.struct_name_map),
+        "address_aliases": aliases,
+    }
+
+
+def _canonical_move_head(
+    type_str: str,
+    *,
+    default_module: str = "",
+    default_package: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+    struct_package_map: Mapping[str, str] | None = None,
+    module_package_map: Mapping[str, str] | None = None,
+    module_name_map: Mapping[str, str] | None = None,
+    struct_name_map: Mapping[str, str] | None = None,
+    address_aliases: Mapping[str, str] | None = None,
+) -> str:
+    """Return canonical ``address::module::Struct`` (or a primitive) for a type head."""
+    cleaned = _strip_move_reference(type_str)
+    head = cleaned.split("<", 1)[0].strip()
+    if not head:
+        return ""
+    if head in _PRIMITIVE_TYPE_TAGS or head == "vector":
+        return head
+    parts = [part.strip() for part in head.split("::") if part.strip()]
+    struct_packages = struct_package_map or {}
+    module_packages = module_package_map or {}
+    module_names = module_name_map or {}
+    struct_modules = struct_module_map or {}
+    framework_packages = {
+        "balance": "0x2",
+        "clock": "0x2",
+        "coin": "0x2",
+        "object": "0x2",
+        "sui": "0x2",
+        "tx_context": "0x2",
+    }
+    if len(parts) >= 3:
+        raw_package, module, struct_name = parts[-3], parts[-2], parts[-1]
+    elif len(parts) == 2:
+        module_alias, struct_name = parts[0], parts[1]
+        module = module_names.get(module_alias, module_alias)
+        raw_package = module_packages.get(module_alias) or ""
+        if not raw_package:
+            raw_package = framework_packages.get(module) or ""
+        if not raw_package and module == default_module:
+            raw_package = default_package
+    elif len(parts) == 1:
+        alias = parts[0]
+        struct_name = (struct_name_map or {}).get(alias, alias)
+        module = struct_modules.get(alias, default_module)
+        raw_package = (
+            struct_packages.get(alias)
+            or module_packages.get(module)
+            or framework_packages.get(module)
+            or default_package
+        )
+    else:
+        return ""
+    package = _canonical_move_address(raw_package, address_aliases) or "?"
+    return f"{package}::{module}::{struct_name}"
+
+
+def _canonical_move_type(type_str: str, **context: Any) -> str:
+    """Canonicalize nested Move types, including imported coin/address aliases."""
+    cleaned = _strip_move_reference(type_str)
+    head = _canonical_move_head(cleaned, **context)
+    if not head:
+        return ""
+    start = cleaned.find("<")
+    if start < 0:
+        return head
+    end = _find_matching_delim(cleaned, start, "<", ">")
+    if end < 0 or cleaned[end + 1 :].strip():
+        return ""
+    args = _split_top_level_balanced(cleaned[start + 1 : end], ",")
+    canonical_args = [_canonical_move_type(arg, **context) for arg in args]
+    if not canonical_args or any(not arg for arg in canonical_args):
+        return ""
+    return f"{head}<{', '.join(canonical_args)}>"
+
+
+def _canonical_move_type_is_concrete(type_str: str) -> bool:
+    return bool(type_str) and "?::" not in type_str and "@" not in type_str
+
+
+def _move_type_unify(
+    pattern: str,
+    concrete: str,
+    *,
+    type_params: Sequence[str],
+    bindings: dict[str, str],
+    default_module: str,
+    default_package: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+    struct_package_map: Mapping[str, str] | None = None,
+    module_package_map: Mapping[str, str] | None = None,
+    module_name_map: Mapping[str, str] | None = None,
+    struct_name_map: Mapping[str, str] | None = None,
+    address_aliases: Mapping[str, str] | None = None,
+    concrete_context: Mapping[str, Any] | None = None,
+) -> bool:
+    """Unify Move types after resolving imports, aliases and defining package IDs."""
+    p = _strip_move_reference(pattern)
+    c = _strip_move_reference(concrete)
+    pattern_context = {
+        "default_module": default_module,
+        "default_package": default_package,
+        "struct_module_map": struct_module_map,
+        "struct_package_map": struct_package_map,
+        "module_package_map": module_package_map,
+        "module_name_map": module_name_map,
+        "struct_name_map": struct_name_map,
+        "address_aliases": address_aliases,
+    }
+    c_context = dict(concrete_context or pattern_context)
+    if p in type_params:
+        bound = _canonical_move_type(c, **c_context)
+        if not bound:
+            return False
+        previous = bindings.get(p)
+        if previous is not None and previous != bound:
+            return False
+        bindings[p] = bound
+        return True
+    p_head = _canonical_move_head(p, **pattern_context)
+    c_head = _canonical_move_head(c, **c_context)
+    if not p_head or not c_head or p_head != c_head:
+        return False
+    p_start = p.find("<")
+    c_start = c.find("<")
+    if (p_start < 0) != (c_start < 0):
+        return False
+    if p_start < 0:
+        return True
+    p_end = _find_matching_delim(p, p_start, "<", ">")
+    c_end = _find_matching_delim(c, c_start, "<", ">")
+    if p_end < 0 or c_end < 0:
+        return False
+    p_args = _split_top_level_balanced(p[p_start + 1 : p_end], ",")
+    c_args = _split_top_level_balanced(c[c_start + 1 : c_end], ",")
+    if len(p_args) != len(c_args):
+        return False
+    for p_arg, c_arg in zip(p_args, c_args):
+        if not _move_type_unify(
+            p_arg,
+            c_arg,
+            type_params=type_params,
+            bindings=bindings,
+            concrete_context=c_context,
+            **pattern_context,
+        ):
+            return False
+    return True
+
+
+def _result_argument(command_index: int, return_index: int, return_count: int) -> PtbArgument:
+    return (
+        PtbArgument("result", command_index)
+        if return_count == 1
+        else PtbArgument("nested_result", command_index, return_index)
+    )
+
+
+def _build_flash_loan_repay_command(
+    *,
+    pkg_id: str,
+    producer_fn: MoveFunctionAbi,
+    producer_command_index: int,
+    producer_type_map: Mapping[str, str],
+    target_fn: MoveFunctionAbi,
+    target_command_index: int,
+    target_type_map: Mapping[str, str],
+    abi_index: MoveAbiIndex,
+    builder: _PtbInputBuilder,
+    commands: list[PtbCommand],
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    witness_bytes: bytes,
+    patched_control: bool,
+    hydrated_shared_objects: Sequence[Mapping[str, Any]],
+    missing_onchain_objects: list[dict[str, Any]],
+    grpc_client: LocalParallaxGrpcClient | None,
+    package_object_cache: dict[str, dict[str, Any]] | None,
+) -> tuple[MoveCallCommand, dict[str, Any]] | None:
+    """Link ``flash_loan -> target -> repay`` only through real ABI signatures.
+
+    The target must return a value accepted by the repay function and the flash
+    loan receipt/hot-potato must still be available. No function name or result
+    digest is fabricated when that contract is absent.
+    """
+    producer_name = producer_fn.function_name.lower()
+    target_name = target_fn.function_name.lower()
+    if "flash" not in producer_name or "repay" in target_name:
+        return None
+    producer_returns = tuple(
+        _substitute_type_params(r, producer_type_map) for r in producer_fn.return_types
+    )
+    target_returns = tuple(
+        _substitute_type_params(r, target_type_map) for r in target_fn.return_types
+    )
+    if not producer_returns or not target_returns:
+        return None
+    available: list[dict[str, Any]] = []
+    for idx, return_type in enumerate(producer_returns):
+        if not _return_value_consumed(
+            commands, producer_command_index, idx, len(producer_returns)
+        ):
+            available.append(
+                {
+                    "arg": _result_argument(producer_command_index, idx, len(producer_returns)),
+                    "type": return_type,
+                    "source": "producer",
+                    "return_index": idx,
+                    "context": _move_type_context(producer_fn),
+                }
+            )
+    for idx, return_type in enumerate(target_returns):
+        available.append(
+            {
+                "arg": _result_argument(target_command_index, idx, len(target_returns)),
+                "type": return_type,
+                "source": "target",
+                "return_index": idx,
+                "context": _move_type_context(target_fn),
+            }
+        )
+    if not any(
+        item["source"] == "producer" and _return_type_is_hot_potato(str(item["type"]))
+        for item in available
+    ):
+        return None
+
+    for repay_fn in abi_index.functions:
+        repay_name = repay_fn.function_name.lower()
+        if (
+            "repay" not in repay_name
+            or not repay_fn.is_callable_from_ptb
+            or repay_fn.is_test_only
+            or repay_fn.return_types
+            or not repay_fn.explicit_ptb_params
+        ):
+            continue
+        if repay_fn.module_name == target_fn.module_name and repay_fn.function_name == target_fn.function_name:
+            continue
+        same_family = _abi_functions_share_upgrade_family(repay_fn, target_fn, abi_index)
+        repay_pkg = pkg_id if same_family else (repay_fn.published_at or repay_fn.module_addr)
+        if not repay_pkg:
+            continue
+        repay_pkg_source = "consumer_resolved_upgrade_family" if same_family else "repay_published_at"
+        signature_source = "abi_index_default"
+        resolved_repay_fn = repay_fn
+        if grpc_client is not None:
+            repay_candidate = E2Candidate(
+                queue_ids=[], job_id="repay", property_id="repay",
+                target_protocol=repay_fn.package_name or repay_fn.module_addr or repay_fn.module_name,
+                target_module=repay_fn.module_name, target_function=repay_fn.function_name,
+                package_digest=repay_pkg, checkpoint=0, primary_tool="abi", secondary_tool="",
+                bayes_confidence=0.0,
+            )
+            try:
+                repay_pkg, repay_pkg_source = resolve_onchain_package_id(
+                    repay_candidate, abi_index=abi_index, abi_fn=repay_fn,
+                    grpc_client=grpc_client, object_cache=package_object_cache,
+                    target_module=repay_fn.module_name, target_function=repay_fn.function_name,
+                )
+            except (TypeError, ValueError):
+                continue
+            if repay_pkg_source.endswith("_bytecode_mismatch"):
+                continue
+        # Resolve the exact call package and ABI *before* unification. Parameter
+        # positions and generic bindings from another published version are not
+        # transferable to this signature.
+        resolved_repay_fn, signature_source = _select_signature_matched_fn(
+            abi_index, repay_fn, repay_pkg
+        )
+        if (
+            resolved_repay_fn.function_name != repay_fn.function_name
+            or not resolved_repay_fn.is_callable_from_ptb
+            or resolved_repay_fn.is_test_only
+            or resolved_repay_fn.return_types
+            or not resolved_repay_fn.explicit_ptb_params
+        ):
+            continue
+
+        bindings: dict[str, str] = {}
+        selected: dict[int, int] = {}
+        used_available: set[int] = set()
+        repay_context = _move_type_context(resolved_repay_fn)
+        for p_idx, param in enumerate(resolved_repay_fn.explicit_ptb_params):
+            if param.is_ref:
+                continue
+            for avail_idx, item in enumerate(available):
+                if avail_idx in used_available:
+                    continue
+                trial = dict(bindings)
+                if _move_type_unify(
+                    param.type_str,
+                    str(item["type"]),
+                    type_params=resolved_repay_fn.type_params,
+                    bindings=trial,
+                    concrete_context=item["context"],
+                    **repay_context,
+                ):
+                    bindings = trial
+                    selected[p_idx] = avail_idx
+                    used_available.add(avail_idx)
+                    break
+        # A complete link consumes every target return and every still-live
+        # producer receipt/hot potato. No generic may fall back to a coin default.
+        target_available = {
+            idx for idx, item in enumerate(available) if item["source"] == "target"
+        }
+        producer_hot_potatoes = {
+            idx
+            for idx, item in enumerate(available)
+            if item["source"] == "producer"
+            and _return_type_is_hot_potato(str(item["type"]))
+        }
+        if (
+            not target_available.issubset(used_available)
+            or not producer_hot_potatoes
+            or not producer_hot_potatoes.issubset(used_available)
+            or any(
+                name not in bindings
+                or not _canonical_move_type_is_concrete(bindings[name])
+                for name in resolved_repay_fn.type_params
+            )
+        ):
+            continue
+        repay_type_args = tuple(bindings[name] for name in resolved_repay_fn.type_params)
+        repay_type_map = dict(zip(resolved_repay_fn.type_params, repay_type_args))
+        args: list[PtbArgument] = []
+        builder_snapshot = builder.snapshot()
+        commands_snapshot = list(commands)
+        missing_snapshot = list(missing_onchain_objects)
+        try:
+            for p_idx, param in enumerate(resolved_repay_fn.explicit_ptb_params):
+                if p_idx in selected:
+                    args.append(available[selected[p_idx]]["arg"])
+                    continue
+                args.append(
+                    _synthesize_arg_for_param(
+                        param, builder=builder, resolved_objects=resolved_objects,
+                        witness_bytes=witness_bytes, patched_control=patched_control,
+                        hydrated_shared_objects=hydrated_shared_objects,
+                        owner_module=resolved_repay_fn.module_name,
+                        owner_function=resolved_repay_fn.function_name,
+                        struct_module_map=(
+                            dict(resolved_repay_fn.struct_module_map)
+                            if resolved_repay_fn.struct_module_map else None
+                        ),
+                        commands=commands, type_param_map=repay_type_map,
+                        preferred_package_id=repay_pkg, param_index=p_idx,
+                        missing_onchain_objects=missing_onchain_objects,
+                        grpc_client=grpc_client, object_cache=package_object_cache,
+                    )
+                )
+            command = MoveCallCommand(
+                package_id=repay_pkg, module=resolved_repay_fn.module_name,
+                function=resolved_repay_fn.function_name, type_arguments=repay_type_args,
+                arguments=tuple(args),
+            )
+            if len(missing_onchain_objects) != len(missing_snapshot):
+                raise ValueError("INCOMPLETE_REPAY_OBJECT_RESOLUTION")
+            validate_ptb_command_linkage([*commands, command], builder.inputs)
+        except (TypeError, ValueError):
+            builder.restore(builder_snapshot)
+            commands[:] = commands_snapshot
+            missing_onchain_objects[:] = missing_snapshot
+            continue
+        return command, {
+            "repay": resolved_repay_fn.format_signature(),
+            "repay_package_id": repay_pkg,
+            "repay_package_resolution_source": repay_pkg_source,
+            "repay_signature_source": signature_source,
+            "repay_consumed_results": [
+                available[idx]["arg"].describe() for idx in sorted(used_available)
+            ],
+            "repay_bindings": dict(sorted(bindings.items())),
+        }
     return None
 
 
@@ -4518,12 +5394,20 @@ def _build_abi_guided_commands(
     tx_ctx_stripped = resolved_fn.tx_context_stripped_count
     multistep_flow: dict[str, Any] | None = None
     consumer_smap = dict(resolved_fn.struct_module_map) if resolved_fn.struct_module_map else None
+    consumer_type_args = _infer_type_args_for_fn(
+        resolved_fn,
+        resolved_objects=resolved_objects,
+        hydrated_shared_objects=hydrated_shared_objects,
+    )
+    consumer_type_map = dict(zip(resolved_fn.type_params, consumer_type_args))
 
     # Check if resolved_fn needs a produced argument (HotPotato / Receipt / PriceInfo / UpdateRequest)
     needed_param = _find_unresolvable_non_shared_param(
         resolved_fn,
         hydrated_shared_objects=hydrated_shared_objects,
         preferred_package_id=pkg_id,
+        resolved_objects=resolved_objects,
+        type_param_map=consumer_type_map,
     )
     producer_match = (
         abi_index.find_producer_for_type(
@@ -4531,12 +5415,50 @@ def _build_abi_guided_commands(
             preferred_module=resolved_fn.module_name,
             preferred_package=resolved_fn.module_addr or resolved_fn.package_name,
             consumer_struct_map=consumer_smap,
+            exclude_module=resolved_fn.module_name,
+            exclude_function=resolved_fn.function_name,
         )
         if needed_param is not None
         else None
     )
+    flash_coin_producer = False
+    if producer_match is None:
+        # Coin<T> is normally served by SplitCoins/coin::zero. Prefer a real
+        # flash-loan producer only when its ABI also returns a receipt/hot potato;
+        # ordinary coin consumers retain the legacy gas/zero path.
+        for candidate_param in resolved_fn.explicit_ptb_params:
+            if candidate_param.is_ref or _extract_struct_base_name(candidate_param.type_str).lower() != "coin":
+                continue
+            candidate_match = abi_index.find_producer_for_type(
+                candidate_param.type_str,
+                preferred_module=resolved_fn.module_name,
+                preferred_package=resolved_fn.module_addr or resolved_fn.package_name,
+                consumer_struct_map=consumer_smap,
+                exclude_module=resolved_fn.module_name,
+                exclude_function=resolved_fn.function_name,
+            )
+            if candidate_match is None:
+                continue
+            candidate_producer, _candidate_sub_idx = candidate_match
+            if (
+                "flash" in candidate_producer.function_name.lower()
+                and any(_return_type_is_hot_potato(r) for r in candidate_producer.return_types)
+            ):
+                needed_param = candidate_param
+                producer_match = candidate_match
+                flash_coin_producer = True
+                break
 
     produced_map: dict[tuple[str, str], PtbArgument] = {}
+    producer_command_index: int | None = None
+    producer_fn_used: MoveFunctionAbi | None = None
+    producer_type_map: dict[str, str] = {}
+    producer_builder_snapshot = builder.snapshot()
+    producer_commands_snapshot = list(commands)
+    producer_missing_snapshot = list(missing_onchain_objects)
+    producer_tx_ctx_snapshot = tx_ctx_stripped
+    flash_loan_fallback_reason: str | None = None
+    discarded_flash_diagnostics: list[dict[str, Any]] = []
     if producer_match is not None and needed_param is not None:
         prod_fn, sub_idx = producer_match
         if prod_fn.function_name != resolved_fn.function_name:
@@ -4601,7 +5523,11 @@ def _build_abi_guided_commands(
                         producer_signature_source = "kept_producer_type_contract"
             tx_ctx_stripped += prod_fn.tx_context_stripped_count
             prod_smap = dict(prod_fn.struct_module_map) if prod_fn.struct_module_map else prod_smap
-            prod_type_args = _default_type_args_for_fn(prod_fn)
+            prod_type_args = _infer_type_args_for_fn(
+                prod_fn,
+                resolved_objects=resolved_objects,
+                hydrated_shared_objects=hydrated_shared_objects,
+            )
             prod_type_map = dict(zip(prod_fn.type_params, prod_type_args))
             prod_args = tuple(
                 _synthesize_arg_for_param(
@@ -4625,6 +5551,9 @@ def _build_abi_guided_commands(
                 for p_idx, p in enumerate(prod_fn.explicit_ptb_params)
             )
             prod_cmd_idx = len(commands)
+            producer_command_index = prod_cmd_idx
+            producer_fn_used = prod_fn
+            producer_type_map = prod_type_map
             commands.append(
                 MoveCallCommand(
                     package_id=prod_pkg,
@@ -4665,30 +5594,32 @@ def _build_abi_guided_commands(
                 ),
             }
 
-    consumer_type_args = _default_type_args_for_fn(resolved_fn)
     consumer_type_map = dict(zip(resolved_fn.type_params, consumer_type_args))
-    consumer_args = tuple(
-        _synthesize_arg_for_param(
-            p,
-            builder=builder,
-            resolved_objects=resolved_objects,
-            witness_bytes=witness_bytes,
-            patched_control=patched_control,
-            produced_by_cmd0=produced_map,
-            hydrated_shared_objects=hydrated_shared_objects,
-            owner_module=resolved_fn.module_name,
-            owner_function=resolved_fn.function_name,
-            struct_module_map=consumer_smap,
-            commands=commands,
-            type_param_map=consumer_type_map,
-            preferred_package_id=pkg_id,
-            param_index=p_idx,
-            missing_onchain_objects=missing_onchain_objects,
-            grpc_client=grpc_client,
-            object_cache=package_object_cache,
+    def _build_consumer_args() -> tuple[PtbArgument, ...]:
+        return tuple(
+            _synthesize_arg_for_param(
+                p,
+                builder=builder,
+                resolved_objects=resolved_objects,
+                witness_bytes=witness_bytes,
+                patched_control=patched_control,
+                produced_by_cmd0=produced_map,
+                hydrated_shared_objects=hydrated_shared_objects,
+                owner_module=resolved_fn.module_name,
+                owner_function=resolved_fn.function_name,
+                struct_module_map=consumer_smap,
+                commands=commands,
+                type_param_map=consumer_type_map,
+                preferred_package_id=pkg_id,
+                param_index=p_idx,
+                missing_onchain_objects=missing_onchain_objects,
+                grpc_client=grpc_client,
+                object_cache=package_object_cache,
+            )
+            for p_idx, p in enumerate(resolved_fn.explicit_ptb_params)
         )
-        for p_idx, p in enumerate(resolved_fn.explicit_ptb_params)
-    )
+
+    consumer_args = _build_consumer_args()
     commands.append(
         MoveCallCommand(
             package_id=pkg_id,
@@ -4698,8 +5629,93 @@ def _build_abi_guided_commands(
             arguments=consumer_args,
         )
     )
+    target_command_index = len(commands) - 1
+    repay_link: tuple[MoveCallCommand, dict[str, Any]] | None = None
+    if producer_fn_used is not None and producer_command_index is not None:
+        repay_link = _build_flash_loan_repay_command(
+            pkg_id=pkg_id,
+            producer_fn=producer_fn_used,
+            producer_command_index=producer_command_index,
+            producer_type_map=producer_type_map,
+            target_fn=resolved_fn,
+            target_command_index=target_command_index,
+            target_type_map=consumer_type_map,
+            abi_index=abi_index,
+            builder=builder,
+            commands=commands,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=patched_control,
+            hydrated_shared_objects=hydrated_shared_objects,
+            missing_onchain_objects=missing_onchain_objects,
+            grpc_client=grpc_client,
+            package_object_cache=package_object_cache,
+        )
+        if repay_link is not None:
+            repay_command, repay_meta = repay_link
+            commands.append(repay_command)
+            if multistep_flow is not None:
+                multistep_flow.update(repay_meta)
+                multistep_flow["repay_command_index"] = len(commands) - 1
+    if (
+        flash_coin_producer
+        and producer_fn_used is not None
+        and repay_link is None
+    ):
+        # The flash producer was only an opportunistic alternative to the normal
+        # Coin<T> path. Without a complete repay chain none of its inputs,
+        # commands, missing-object diagnostics or hot-potato returns may leak
+        # into the final PTB; rebuild the legacy SplitCoins consumer atomically.
+        # Retain diagnostics for the discarded speculative attempt, but never
+        # confuse them with unconsumed results in the actual Coin fallback PTB.
+        for return_index, return_type in enumerate(producer_fn_used.return_types):
+            specialized_type = _substitute_type_params(return_type, producer_type_map)
+            if not _return_type_is_hot_potato(specialized_type):
+                continue
+            abilities = _return_type_abilities(
+                producer_fn_used, specialized_type, abi_index
+            )
+            if _return_type_has_drop(specialized_type, abilities):
+                continue
+            discarded_flash_diagnostics.append(
+                {
+                    "reason": "discarded_unconsumed_non_drop_return",
+                    "function": (
+                        f"{producer_fn_used.module_name}::"
+                        f"{producer_fn_used.function_name}"
+                    ),
+                    "command_index": producer_command_index,
+                    "return_index": return_index,
+                    "return_type": specialized_type,
+                    "struct_name": _extract_struct_base_name(specialized_type),
+                    "abilities": sorted(abilities) if abilities is not None else None,
+                    "transferable": False,
+                    "discarded_producer": True,
+                }
+            )
+        builder.restore(producer_builder_snapshot)
+        commands[:] = producer_commands_snapshot
+        missing_onchain_objects[:] = producer_missing_snapshot
+        tx_ctx_stripped = producer_tx_ctx_snapshot
+        produced_map.clear()
+        producer_command_index = None
+        producer_fn_used = None
+        producer_type_map = {}
+        multistep_flow = None
+        flash_loan_fallback_reason = "repay_chain_unresolved"
+        consumer_args = _build_consumer_args()
+        commands.append(
+            MoveCallCommand(
+                package_id=pkg_id,
+                module=resolved_fn.module_name,
+                function=resolved_fn.function_name,
+                type_arguments=consumer_type_args,
+                arguments=consumer_args,
+            )
+        )
+        target_command_index = len(commands) - 1
     if multistep_flow is not None:
-        multistep_flow["consumer_command_index"] = len(commands) - 1
+        multistep_flow["consumer_command_index"] = target_command_index
         multistep_flow["consumer_package_id"] = pkg_id
         validate_ptb_command_linkage(
             commands, builder.inputs, multistep_flow=multistep_flow
@@ -4717,14 +5733,33 @@ def _build_abi_guided_commands(
             for return_type in resolved_fn.return_types
         ),
     )
-    unconsumed_non_drop_return = _handle_unconsumed_non_drop_returns(
+    unconsumed_non_drop_return: list[dict[str, Any]] = []
+    if producer_fn_used is not None and producer_command_index is not None:
+        specialized_producer_fn = replace(
+            producer_fn_used,
+            return_types=tuple(
+                _substitute_type_params(return_type, producer_type_map)
+                for return_type in producer_fn_used.return_types
+            ),
+        )
+        unconsumed_non_drop_return.extend(
+            _handle_unconsumed_non_drop_returns(
+                inputs=builder.inputs,
+                commands=commands,
+                command_index=producer_command_index,
+                fn=specialized_producer_fn,
+                abi_index=abi_index,
+                sender=sender,
+            )
+        )
+    unconsumed_non_drop_return.extend(_handle_unconsumed_non_drop_returns(
         inputs=builder.inputs,
         commands=commands,
-        command_index=len(commands) - 1,
+        command_index=target_command_index,
         fn=specialized_return_fn,
         abi_index=abi_index,
         sender=sender,
-    )
+    ))
 
     plan_meta = {
         "abi_matched": True,
@@ -4735,6 +5770,8 @@ def _build_abi_guided_commands(
         "multistep_flow": multistep_flow,
         "missing_onchain_object_for_param": missing_onchain_objects,
         "unconsumed_non_drop_return": unconsumed_non_drop_return,
+        "discarded_flash_loan_diagnostics": discarded_flash_diagnostics,
+        "flash_loan_fallback_reason": flash_loan_fallback_reason,
         "command_count": len(commands),
         "template": template,
     }
@@ -5550,6 +6587,7 @@ def verify_candidates_on_parallax(
     max_extra_sat: int = 64,
     include_pending_e1: bool = True,
     max_queue_candidates: int = 128,
+    job_ids: Sequence[str] | None = None,
     readonly: bool = True,
     client: LocalParallaxGrpcClient | None = None,
     patched_client: LocalParallaxGrpcClient | None = None,
@@ -5599,6 +6637,7 @@ def verify_candidates_on_parallax(
         max_extra_sat_witnesses=max_extra_sat,
         include_pending_e1=include_pending_e1,
         max_queue_candidates=max_queue_candidates,
+        job_ids=job_ids,
     )
     effective_abi = abi_index if abi_index is not None else scan_move_targets_abi(move_targets_dirs)
 
@@ -5670,6 +6709,7 @@ def verify_candidates_on_parallax(
                 {
                     "queue_ids": list(cand.queue_ids),
                     "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
                     "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
                     "skip_reason": "INVALID_TYPED_WITNESS",
                     "detail": str(exc),
@@ -5681,6 +6721,7 @@ def verify_candidates_on_parallax(
                 {
                     "queue_ids": list(cand.queue_ids),
                     "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
                     "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
                     "skip_reason": "PTB_BUILD_VALIDATION_ERROR",
                     "detail": f"{type(exc).__name__}: {exc}",
@@ -5708,6 +6749,7 @@ def verify_candidates_on_parallax(
                 {
                     "queue_ids": list(cand.queue_ids),
                     "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
                     "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
                     "skip_reason": preflight["skip_reason"],
                     "detail": preflight["detail"],
@@ -5870,6 +6912,7 @@ def verify_candidates_on_parallax(
         rec: dict[str, Any] = {
             "queue_ids": cand.queue_ids,
             "job_id": cand.job_id,
+            "processed_job_ids": _candidate_job_ids(cand),
             "source": cand.source,
             "property_id": cand.property_id,
             "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
@@ -5924,6 +6967,11 @@ def verify_candidates_on_parallax(
         "debug_enabled": debug,
         "readonly": readonly,
         "db_rows_updated": db_rows_updated,
+        "processed_job_ids": list(dict.fromkeys(
+            job_id
+            for candidate in candidates
+            for job_id in _candidate_job_ids(candidate)
+        )),
         "abi_scan": {
             "scanned_dirs": effective_abi.scanned_dirs,
             "scanned_files_count": effective_abi.scanned_files_count,
@@ -6004,6 +7052,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Maximum deduplicated ipc_validation_queue candidates to evaluate (default: 128).",
     )
     parser.add_argument(
+        "--job-ids",
+        type=_parse_job_ids_arg,
+        default=None,
+        metavar="J1,J2,...",
+        help="Only process exact, case-sensitive queue job IDs (comma-separated).",
+    )
+    parser.add_argument(
         "--include-pending-e1",
         action=argparse.BooleanOptionalAction,
         default=True,
@@ -6051,6 +7106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_extra_sat=args.max_extra_sat,
         include_pending_e1=bool(args.include_pending_e1),
         max_queue_candidates=args.max_queue_candidates,
+        job_ids=args.job_ids,
         readonly=bool(args.readonly),
         move_targets_dirs=args.move_targets_dir,
         ipc_dir=args.ipc_dir,

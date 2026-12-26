@@ -78,7 +78,7 @@ try:
    ops_procs.append({"pid":int(parts[0]),"cpu_percent":float(parts[1]),"mem_percent":float(parts[2]),"rss_bytes":int(parts[3])*1024,"comm":parts[4]})
 except Exception:pass
 out["ops_agent_processes"]=ops_procs
-cp_info={"movy_l0_l9_status":None,"movy_control_count":0,"kuzu_read_outcomes":{},"cross_protocol_ptb_count":0,"hydration_receipts_present":0,"hydration_receipts_with_objects":0}
+cp_info={"movy_l0_l9_status":None,"movy_control_count":0,"kuzu_read_outcomes":{},"cross_protocol_ptb_count":0,"hydration_receipts_present":0,"hydration_receipts_with_objects":0,"hydration_receipts_valid":0,"hydration_receipts_invalid":0,"hydration_receipt_paths":[],"active_hydration_receipts_present":0,"active_hydration_receipts_valid":0,"active_hydration_receipts_invalid":0,"active_hydration_receipt_paths":[],"historical_hydration_receipts_present":0,"historical_hydration_receipts_valid":0,"historical_hydration_receipts_invalid":0,"historical_hydration_receipt_paths":[],"active_workers_with_hydration_receipt":0,"active_workers_missing_hydration_receipt":0}
 for spath in ["/mnt/disks/shadow-data/Shadow1/data/memory/movy_l0_l9_status.json","/mnt/disks/shadow-data/movy_engine/movy_l0_l9_status.json"]:
  p=Path(spath)
  if p.exists():
@@ -99,17 +99,75 @@ if shm_dir.exists():
  seeds_dir=shm_dir/"seeds"
  if seeds_dir.exists():
   cp_info["cross_protocol_ptb_count"]=len(list(seeds_dir.glob("cross_protocol_ptb_*.json")))
+runs_root=Path(os.environ.get("SHADOW_MOVY_RUNS_DIR","").strip() or "/srv/shadow/prod/movy_runs")
+out["movy_runs_dir"]=str(runs_root)
+active_receipt_paths=set()
 for worker in workers:
  wdir=worker.get("output_dir")
- if not wdir:continue
- rpath=Path(wdir)/"grpc_hydration_receipt.json"
- if rpath.exists():
-  cp_info["hydration_receipts_present"]+=1
-  try:
-   rdata=json.loads(rpath.read_text(encoding="utf-8"))
-   if isinstance(rdata.get("hydrated_objects"),list) and len(rdata["hydrated_objects"])>0:
-    cp_info["hydration_receipts_with_objects"]+=1
-  except Exception:pass
+ if not wdir:
+  cp_info["active_workers_missing_hydration_receipt"]+=1
+  continue
+ try:rpath=(Path(wdir)/"grpc_hydration_receipt.json").resolve()
+ except (OSError,RuntimeError,ValueError):
+  cp_info["active_workers_missing_hydration_receipt"]+=1
+  continue
+ active_receipt_paths.add(rpath)
+ if rpath.is_file():cp_info["active_workers_with_hydration_receipt"]+=1
+ else:cp_info["active_workers_missing_hydration_receipt"]+=1
+historical_receipt_paths=set()
+if runs_root.is_dir():
+ resolved_root=runs_root.resolve()
+ for pattern in ("*/output_latest/grpc_hydration_receipt.json","*/grpc_hydration_receipt.json"):
+  for candidate in runs_root.glob(pattern):
+   try:
+    resolved=candidate.resolve()
+    if resolved.is_relative_to(resolved_root) and resolved not in active_receipt_paths:historical_receipt_paths.add(resolved)
+   except (OSError,RuntimeError,ValueError):continue
+receipt_paths=active_receipt_paths|historical_receipt_paths
+expected_cp_raw=(os.environ.get("SHADOW_MOVY_CHECKPOINT") or os.environ.get("SHADOW_MAINNET_CHECKPOINT") or "").strip()
+try:expected_cp=int(expected_cp_raw) if expected_cp_raw else None
+except ValueError:expected_cp=-1
+for rpath in sorted(receipt_paths,key=lambda p:str(p)):
+ if not rpath.is_file():continue
+ is_active=rpath in active_receipt_paths
+ cp_info["hydration_receipts_present"]+=1
+ cp_info["hydration_receipt_paths"].append(str(rpath))
+ if is_active:
+  cp_info["active_hydration_receipts_present"]+=1
+  cp_info["active_hydration_receipt_paths"].append(str(rpath))
+ else:
+  cp_info["historical_hydration_receipts_present"]+=1
+  cp_info["historical_hydration_receipt_paths"].append(str(rpath))
+ valid=False;has_objects=False
+ try:
+  if rpath.stat().st_size>16*1024*1024:raise ValueError("receipt_too_large")
+  rdata=json.loads(rpath.read_text(encoding="utf-8"))
+  if not isinstance(rdata,dict):raise ValueError("receipt_not_object")
+  checkpoint=int(rdata.get("checkpoint"));rpc_url=str(rdata.get("rpc_url") or "").strip()
+  objects=rdata.get("hydrated_objects")
+  if not rpc_url or not isinstance(objects,list) or not objects:raise ValueError("missing_hydrated_objects")
+  if expected_cp is not None and checkpoint!=expected_cp:raise ValueError("checkpoint_mismatch")
+  entries=[]
+  for item in objects:
+   if not isinstance(item,dict):raise ValueError("malformed_hydrated_object")
+   object_id=str(item.get("object_id") or "").strip();digest=str(item.get("digest") or "").strip();version=int(item.get("version"))
+   if not object_id or not digest or version<0:raise ValueError("incomplete_hydrated_object")
+   entries.append((object_id,version,digest))
+  entries.sort();hasher=hashlib.sha256();hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode())
+  for object_id,version,digest in entries:hasher.update(f"{object_id}|{version}|{digest}\n".encode())
+  claimed=str(rdata.get("hydration_digest_sha256") or "").strip().lower()
+  if len(claimed)!=64 or claimed!=hasher.hexdigest():raise ValueError("hydration_digest_mismatch")
+  valid=True;has_objects=True
+ except Exception:pass
+ if has_objects:cp_info["hydration_receipts_with_objects"]+=1
+ if valid:
+  cp_info["hydration_receipts_valid"]+=1
+  if is_active:cp_info["active_hydration_receipts_valid"]+=1
+  else:cp_info["historical_hydration_receipts_valid"]+=1
+ else:
+  cp_info["hydration_receipts_invalid"]+=1
+  if is_active:cp_info["active_hydration_receipts_invalid"]+=1
+  else:cp_info["historical_hydration_receipts_invalid"]+=1
 out["consumer_pipeline"]=cp_info
 diag={"kuzu_buffer_pool_oom_recent":False,"ops_agent_billing_permission_denied_recent":False}
 try:
@@ -286,8 +344,22 @@ def evaluate_snapshot_health(data: dict, otel_cpu_warn_pct: float = 25.0) -> dic
         alerts.append("cpg_vector_node_missing")
 
     workers = data.get("movy_workers") or []
-    if len(workers) > 0 and int(cp.get("hydration_receipts_present") or 0) == 0:
+    active_present = int(cp.get(
+        "active_hydration_receipts_present",
+        cp.get("hydration_receipts_present") or 0,
+    ) or 0)
+    active_missing_raw = cp.get("active_workers_missing_hydration_receipt")
+    if active_missing_raw is None:
+        active_missing = len(workers) if workers and active_present == 0 else 0
+    else:
+        try:
+            active_missing = int(active_missing_raw)
+        except (TypeError, ValueError):
+            active_missing = len(workers)
+    if workers and active_missing > 0:
         alerts.append("missing_hydration_receipt")
+    if int(cp.get("hydration_receipts_invalid") or 0) > 0:
+        alerts.append("invalid_hydration_receipt")
 
     if data.get("metrics_error"):
         alerts.append("exporter_9101_unavailable")
@@ -301,6 +373,11 @@ def evaluate_snapshot_health(data: dict, otel_cpu_warn_pct: float = 25.0) -> dic
             "otelopscol_cpu_percent": otel_cpu,
             "movy_workers_count": len(workers),
             "hydration_receipts_present": int(cp.get("hydration_receipts_present") or 0),
+            "hydration_receipts_valid": int(cp.get("hydration_receipts_valid") or 0),
+            "hydration_receipts_invalid": int(cp.get("hydration_receipts_invalid") or 0),
+            "active_hydration_receipts_present": active_present,
+            "active_workers_missing_hydration_receipt": active_missing,
+            "historical_hydration_receipts_present": int(cp.get("historical_hydration_receipts_present") or 0),
         },
     }
 

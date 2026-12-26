@@ -20,18 +20,20 @@ import os
 import platform
 import re
 import sys
+import tempfile
 import threading
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Iterator, Optional, Sequence
 
 from edge_memory.ladybug_graph_engine import LadybugGraphEngine
 from scripts.indexing.move_tree_sitter_probe import (
     MoveTreeSitterUnavailable,
     build_language as _probe_build_language,
     build_parser,
+    grammar_candidates,
     load_grammar_library,
     tree_sitter_runtime_version,
 )
@@ -117,6 +119,22 @@ class ModuleSpan:
     end: int
     line: int
     functions: tuple[FunctionSpan, ...]
+
+
+@dataclass(frozen=True)
+class _SourceSnapshot:
+    source: Path
+    relative: str
+    digest: str
+    path: Path
+
+
+class MoveTreeSitterParseError(MoveTreeSitterUnavailable):
+    """Raised when a real parser returns no tree or a tree with ERROR nodes."""
+
+
+class MoveTreeSitterSourceChanged(MoveTreeSitterUnavailable):
+    """Raised when a source no longer matches its validated disk snapshot."""
 
 
 def _utc_now() -> str:
@@ -229,18 +247,9 @@ def build_language(tree_sitter_module: Any, pointer: int) -> tuple[Any, str, lis
     )
 
 
-def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[str, Any]]:
-    """Load move.so only after arch validation, then validate ABI/version before parsing."""
-    selected = Path(
-        grammar_path
-        or os.environ.get("SHADOW_TREE_SITTER_MOVE_SO")
-        or DEFAULT_MOVE_GRAMMAR
-    ).resolve()
+def _load_move_parser_candidate(selected: Path, tree_sitter: Any) -> tuple[Any, dict[str, Any]]:
+    """Load and validate one concrete grammar candidate."""
     architecture = validate_grammar_architecture(selected)
-    try:
-        import tree_sitter
-    except ImportError as exc:
-        raise MoveTreeSitterUnavailable("tree_sitter Python module is unavailable") from exc
     pointer, load_info = load_grammar_library(selected)
     language, construction, notes = build_language(tree_sitter, pointer)
     abi_value = getattr(language, "abi_version", None)
@@ -282,6 +291,63 @@ def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[
         "language_construction": construction,
         "language_notes": notes,
     }
+
+
+def load_move_parser(grammar_path: Path | str | None = None) -> tuple[Any, dict[str, Any]]:
+    """Load the first fully validated Move grammar, never a silent fallback.
+
+    Explicit paths remain authoritative.  Otherwise the same environment,
+    worktree and configured candidates as the PKG148 probe are tried, but
+    with the PKG151 raw-pointer ABI15 constructor.  Every rejected candidate
+    remains visible in the returned/raised diagnostics.
+    """
+    try:
+        import tree_sitter
+    except ImportError as exc:
+        raise MoveTreeSitterUnavailable("tree_sitter Python module is unavailable") from exc
+
+    explicit = grammar_path is not None
+    if explicit:
+        selected = Path(grammar_path).resolve()  # type: ignore[arg-type]
+        candidates = [{
+            "path": str(selected),
+            "exists": selected.is_file(),
+            "source_hint": "explicit grammar path",
+        }]
+    else:
+        candidates = grammar_candidates(Path(__file__).resolve().parents[1])
+    checked: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for original in candidates:
+        candidate = dict(original)
+        selected = Path(str(candidate["path"])).resolve()
+        candidate["path"] = str(selected)
+        try:
+            if not selected.is_file():
+                raise MoveTreeSitterUnavailable(f"grammar path does not exist: {selected}")
+            parser, info = _load_move_parser_candidate(selected, tree_sitter)
+            candidate["load_verified"] = True
+            candidate["compatibility_verified"] = True
+            checked.append(candidate)
+            info["grammar_candidates_checked"] = checked + [
+                dict(item) for item in candidates[len(checked):]
+            ]
+            info["grammar_rejection_reasons"] = list(errors)
+            info["grammar_fallback_used"] = bool(errors)
+            return parser, info
+        except Exception as exc:
+            reason = f"{selected}: {type(exc).__name__}: {' '.join(str(exc).split())[:500]}"
+            candidate["load_error"] = reason
+            checked.append(candidate)
+            errors.append(reason)
+            if explicit:
+                break
+    error = MoveTreeSitterUnavailable(
+        "no usable Move grammar candidate; " + "; ".join(errors)
+    )
+    error.grammar_candidates_checked = checked
+    error.grammar_rejection_reasons = errors
+    raise error
 
 
 def _mask_comments_and_strings(text: str) -> str:
@@ -586,6 +652,76 @@ def _ingest_tree_nodes(
     return stats
 
 
+def _tree_error_node_count(root: Any) -> int:
+    count = 0
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if str(getattr(node, "type", "")) == "ERROR" or bool(getattr(node, "is_error", False)):
+            count += 1
+        children = getattr(node, "children", None)
+        if children is None:
+            children = getattr(node, "named_children", [])
+        stack.extend(list(children))
+    return count
+
+
+def _parse_validated_tree(parser: Any, raw: bytes, relative: str) -> Any:
+    try:
+        tree = parser.parse(raw)
+    except Exception as exc:
+        raise MoveTreeSitterParseError(
+            f"Tree-sitter parse raised for {relative}: {type(exc).__name__}: {exc}"
+        ) from exc
+    root = getattr(tree, "root_node", None)
+    if root is None:
+        raise MoveTreeSitterParseError(f"Tree-sitter returned no root node for {relative}")
+    error_nodes = _tree_error_node_count(root)
+    if bool(getattr(root, "has_error", False)) or error_nodes:
+        raise MoveTreeSitterParseError(
+            f"Tree-sitter parse contains {error_nodes} ERROR node(s) in {relative}"
+        )
+    return tree
+
+
+def _sha256_source(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@contextmanager
+def _preflight_source_snapshots(
+    files: Sequence[Path],
+    root: Path,
+    parser: Any,
+    snapshot_parent: Path,
+) -> Iterator[list[_SourceSnapshot]]:
+    """Validate every source while retaining only one tree and byte string.
+
+    Immutable source bytes live in a private temporary directory. Syntax
+    trees are discarded after each validation and reconstructed from one
+    snapshot at a time after the writer lock has been acquired.
+    """
+    snapshot_parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="move_ingest_preflight_", dir=snapshot_parent) as temp_dir:
+        snapshot_root = Path(temp_dir)
+        snapshots: list[_SourceSnapshot] = []
+        for index, source in enumerate(files):
+            relative = source.relative_to(root).as_posix()
+            raw = source.read_bytes()
+            source_sha = hashlib.sha256(raw).hexdigest()
+            snapshot_path = snapshot_root / f"{index:08d}.move"
+            snapshot_path.write_bytes(raw)
+            if parser is not None:
+                _parse_validated_tree(parser, raw, relative)
+            snapshots.append(_SourceSnapshot(source, relative, source_sha, snapshot_path))
+            del raw
+        yield snapshots
+
+
 def ingest_move_sources(
     source_root: Path | str,
     db_path: Path | str,
@@ -595,7 +731,7 @@ def ingest_move_sources(
     target: Optional[str] = None,
     grounded_evidence_path: Path | str | None = None,
     require_tree_sitter: bool = False,
-    max_files: int = 200,
+    max_files: int | None = None,
     max_nodes_per_file: int = 5000,
     source_tool: str = "TreeSitterMove",
 ) -> dict[str, Any]:
@@ -603,7 +739,8 @@ def ingest_move_sources(
     root = Path(source_root).resolve()
     database = Path(db_path).resolve()
     target_name = str(target or root.name)
-    files = sorted(root.rglob("*.move"))[:max(1, int(max_files))]
+    all_files = sorted(root.rglob("*.move"))
+    files = all_files if max_files is None else all_files[:max(0, int(max_files))]
     parser = None
     parser_info: dict[str, Any]
     backend = "tree_sitter_move"
@@ -620,6 +757,9 @@ def ingest_move_sources(
         }
     stats: dict[str, Any] = {
         "files_seen": len(files),
+        "files_total": len(all_files),
+        "files_deferred": len(all_files) - len(files),
+        "tree_sitter_files_parsed": 0,
         "files_ingested": 0,
         "modules_merged": 0,
         "functions_merged": 0,
@@ -643,15 +783,36 @@ def ingest_move_sources(
             "syntax_only_no_fabricated_semantics": True,
         }
     lock_root = Path(ipc_root) if ipc_root is not None else Path(os.environ.get("SHADOW_IPC_ROOT") or DEFAULT_IPC_ROOT)
-    with ladybug_writer_lock(lock_root, timeout_secs=30.0) as lock_acquired:
+    # Complete the full parse/validation pass before entering the writer lock.
+    # Only disk snapshots and small metadata survive that pass.
+    with _preflight_source_snapshots(files, root, parser, lock_root) as snapshots, ladybug_writer_lock(
+        lock_root, timeout_secs=30.0
+    ) as lock_acquired:
         if not lock_acquired:
             raise MoveTreeSitterUnavailable("Ladybug writer lock could not be acquired")
+        if parser is not None:
+            stats["tree_sitter_files_parsed"] = len(snapshots)
+        # Never let an older preflight snapshot overwrite a newer source
+        # generation. This check finishes before Ladybug is opened or written.
+        for snapshot in snapshots:
+            try:
+                current_sha = _sha256_source(snapshot.source)
+            except OSError as exc:
+                raise MoveTreeSitterSourceChanged(
+                    f"Move source became unreadable after preflight: {snapshot.relative}"
+                ) from exc
+            if current_sha != snapshot.digest:
+                raise MoveTreeSitterSourceChanged(
+                    f"Move source changed after preflight: {snapshot.relative} "
+                    f"(expected {snapshot.digest}, got {current_sha})"
+                )
         with LadybugGraphEngine(database, read_only=False, ensure_schema=True, max_num_threads=1) as engine:
-            for source in files:
-                raw = source.read_bytes()
+            for snapshot in snapshots:
+                raw = snapshot.path.read_bytes()
                 text = raw.decode("utf-8", errors="replace")
-                source_sha = hashlib.sha256(raw).hexdigest()
-                relative = source.relative_to(root).as_posix()
+                source_sha = snapshot.digest
+                relative = snapshot.relative
+                tree = _parse_validated_tree(parser, raw, relative) if parser is not None else None
                 modules = parse_move_structure(text)
                 canonical_spans: dict[tuple[int, int], str] = {}
                 for module in modules:
@@ -733,8 +894,7 @@ def ingest_move_sources(
                         stats["ast_child_edges_merged"] += 1
                         stats["cfg_blocks_merged"] += 1
                         stats["functions_merged"] += 1
-                if parser is not None:
-                    tree = parser.parse(raw)
+                if tree is not None:
                     tree_stats = _ingest_tree_nodes(
                         engine,
                         tree.root_node,
@@ -748,6 +908,8 @@ def ingest_move_sources(
                         stats[key] += tree_stats[key]
                     stats["truncated_files"] += int(bool(tree_stats["truncated"]))
                 stats["files_ingested"] += 1
+                # Keep at most one file's tree, bytes and spans alive.
+                del tree, raw, text, modules, canonical_spans
             if grounded_evidence_path is not None:
                 evidence = json.loads(Path(grounded_evidence_path).read_text(encoding="utf-8"))
                 grounded_stats = ingest_grounded_evidence(engine, evidence)
@@ -778,7 +940,7 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--grounded-evidence", type=Path, default=None, help="Compiler/IR/Skry/MoveScanner JSON; syntax JSON is rejected")
     parser.add_argument("--require-tree-sitter", action="store_true")
     parser.add_argument("--probe-only", action="store_true", help="Validate grammar and print metadata without opening Ladybug")
-    parser.add_argument("--max-files", type=int, default=200)
+    parser.add_argument("--max-files", type=int, default=None)
     parser.add_argument("--max-nodes-per-file", type=int, default=5000)
     return parser
 

@@ -78,6 +78,9 @@ REVELA_BIN = "/usr/local/bin/revela"
 SUI_BIN = "/usr/local/bin/sui"
 SKRY_BIN = "/usr/local/bin/skry"
 MOVESCANNER_BIN = "/usr/local/bin/move-scanner"
+MOVESCANNER_MAX_BYTECODE_VERSION = 6
+MOVESCANNER_RUN_RETENTION_COUNT = 4
+MOVESCANNER_RUN_MIN_AGE_SECONDS = 24 * 60 * 60
 
 MOVE_MAGIC_BYTES = b"\xa1\x1c\xeb\x0b"
 IR_TYPES = ["sb", "cm", "cfg", "du", "fs", "cg"]
@@ -353,6 +356,11 @@ def materialize_disassembled_sources(
 
 
 def parse_skry_json_output(raw_stdout: str) -> list[dict[str, Any]]:
+    items, _error = _parse_skry_json_output_checked(raw_stdout)
+    return items
+
+
+def _parse_skry_json_output_checked(raw_stdout: str) -> tuple[list[dict[str, Any]], str | None]:
     """Parse Skry `-o json` stdout, stripping any non-JSON preamble (e.g. AST dump).
 
     Supports all Skry output schemas:
@@ -360,7 +368,7 @@ def parse_skry_json_output(raw_stdout: str) -> list[dict[str, Any]]:
     - top-level JSON list of finding dicts
     """
     if not raw_stdout or not raw_stdout.strip():
-        return []
+        return [], "EMPTY_SKRY_JSON_OUTPUT"
 
     decoder = json.JSONDecoder()
     candidates: list[int] = []
@@ -379,20 +387,22 @@ def parse_skry_json_output(raw_stdout: str) -> list[dict[str, Any]]:
 
     for pos in reversed(candidates):
         try:
-            obj, _ = decoder.raw_decode(raw_stdout[pos:])
+            obj, end = decoder.raw_decode(raw_stdout[pos:])
         except json.JSONDecodeError:
             continue
+        if raw_stdout[pos + end:].strip():
+            continue
         if isinstance(obj, list):
-            return [x for x in obj if isinstance(x, dict)]
+            return [x for x in obj if isinstance(x, dict)], None
         if isinstance(obj, dict):
             for key in SKRY_LIST_KEYS:
                 val = obj.get(key)
                 if isinstance(val, list):
-                    return [x for x in val if isinstance(x, dict)]
+                    return [x for x in val if isinstance(x, dict)], None
             # Valid Skry JSON wrapper with 0 items
             if "total" in obj:
-                return []
-    return []
+                return [], None
+    return [], "NO_VALID_SKRY_JSON_DOCUMENT"
 
 
 def normalize_finding(raw: dict[str, Any], target_name: str, source_dir_label: str = "") -> dict[str, Any]:
@@ -435,7 +445,7 @@ def normalize_finding(raw: dict[str, Any], target_name: str, source_dir_label: s
 
 def decompile_target_mvs(
     tdir: Path,
-    max_per_cycle: int = 40,
+    max_per_cycle: int | None = None,
     ipc_revela_root: Path | None = None,
     ipc_disasm_root: Path | None = None,
 ) -> dict[str, Any]:
@@ -454,7 +464,8 @@ def decompile_target_mvs(
     invalid_magic = 0
     fns_by_mod: dict[str, set[str]] = {}
 
-    for mv in mv_files[:max_per_cycle]:
+    selected_mv_files = mv_files if max_per_cycle is None else mv_files[:max(0, int(max_per_cycle))]
+    for mv in selected_mv_files:
         valid, ver = inspect_mv_header(mv)
         if not valid:
             invalid_magic += 1
@@ -516,6 +527,8 @@ def decompile_target_mvs(
 
     return {
         "mv_total": len(mv_files),
+        "mv_processed": len(selected_mv_files),
+        "mv_deferred": len(mv_files) - len(selected_mv_files),
         "revela_ok": revela_ok,
         "disasm_v7_fallback": disasm_v7,
         "disasm_v7": disasm_v7,
@@ -584,7 +597,12 @@ def run_skry_target(
     ipc_disasm_source_root: Path | None = None,
     rule_inventory: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run Skry on sources/Revela and, when needed, bytecode-derived Move stubs."""
+    """Run Skry fail-closed on sources/Revela and bytecode-derived Move stubs.
+
+    Only rc=0 and rc=1 with a complete JSON document are successful scans.
+    Skry uses rc=1 for findings; parser, spawn, timeout and every other exit
+    code remain technical failures even when stdout happens to contain JSON.
+    """
     env = dict(os.environ)
     env["SKRY_NO_LLM"] = "1"
     env["SKRY_SKIP_LLM"] = "1"
@@ -624,53 +642,117 @@ def run_skry_target(
     if not scan_dirs:
         return {
             "rc": -3,
+            "status": "NO_MOVE_SOURCES",
             "findings": [],
             "out_len": 0,
             "err_tail": "NO_MOVE_SOURCES",
+            "error": "NO_MOVE_SOURCES",
             "scanned_dirs": [],
+            "runs": [],
             "fallback_status": "NO_MOVE_SOURCES",
             "disassembled_source": disassembled,
         }
 
     seen: set[tuple[str, str, str, str]] = set()
     findings: list[dict[str, Any]] = []
-    last_rc = 0
     total_out = 0
     err_tails: list[str] = []
+    runs: list[dict[str, Any]] = []
+    technical_errors: list[dict[str, Any]] = []
 
     for label, sdir in scan_dirs:
-        # Omit -da by default to avoid multi-MB AST dumps, while parser still strips any preamble
-        command = [SKRY_BIN, str(sdir), "-o", "json"]
-        # The deployed wrapper supports --skip-tests.  Older wrappers can
-        # explicitly advertise skip_tests_supported=False in their inventory.
+        # -da is required for the Datalog/AST evidence chain.  The JSON parser
+        # removes its non-JSON preamble without confusing it with scan output.
+        command = [SKRY_BIN, str(sdir), "-da", "-o", "json"]
+        # Keep the explicit legacy-wrapper escape hatch for old direct callers.
+        # Production inventory always advertises support and therefore always
+        # emits --skip-tests.
         if skip_tests:
             command.append("--skip-tests")
         for rule_name in sorted(suppressed_rules):
             command.extend(["--suppress-rule", rule_name])
-        r = run_safe(command, timeout=timeout, env=env)
-        last_rc = r["rc"]
-        total_out += r["out_len"]
+        try:
+            r = run_safe(command, timeout=timeout, env=env)
+        except Exception as exc:  # defensive: run_safe normally converts spawn errors
+            r = {
+                "rc": -2,
+                "stdout": "",
+                "stderr": f"{type(exc).__name__}: {exc}",
+                "out_len": 0,
+                "err_tail": f"{type(exc).__name__}: {exc}",
+            }
+        rc = int(r.get("rc", -2))
+        total_out += int(r.get("out_len") or len(str(r.get("stdout") or "")))
         error_tail = _bounded_skry_error(r.get("err_tail") or r.get("stderr"))
         if error_tail:
             err_tails.append(f"{label}:{error_tail[:120]}")
-        # Parse stdout regardless of non-zero return code (Skry returns rc=1 when violations exist!)
-        raw_items = parse_skry_json_output(r["stdout"])
-        for item in raw_items:
-            norm = normalize_finding(item, tdir.name, label)
-            if _is_llm_rule_name(norm["rule"]) or norm["rule"] in suppressed_rules:
-                continue
-            key = (norm["rule"], norm["module"], norm["function"], str(norm.get("line") or ""))
-            if key in seen:
-                continue
-            seen.add(key)
-            findings.append(norm)
+        raw_items: list[dict[str, Any]] = []
+        parse_error: str | None = None
+        run_status = "OK"
+        run_error = ""
+        if rc == -1:
+            run_status = "TIMEOUT"
+            run_error = error_tail or "SKRY_TIMEOUT"
+        elif rc < 0:
+            run_status = "SPAWN_ERROR"
+            run_error = error_tail or f"SKRY_SPAWN_RC_{rc}"
+        elif rc not in (0, 1):
+            run_status = f"RC_{rc}"
+            run_error = error_tail or f"SKRY_UNSUPPORTED_RC_{rc}"
+        else:
+            raw_items, parse_error = _parse_skry_json_output_checked(str(r.get("stdout") or ""))
+            if parse_error is not None:
+                run_status = "PARSE_ERROR"
+                run_error = parse_error
+                raw_items = []
+
+        accepted_before = len(findings)
+        if run_status == "OK":
+            for item in raw_items:
+                norm = normalize_finding(item, tdir.name, label)
+                if _is_llm_rule_name(norm["rule"]) or norm["rule"] in suppressed_rules:
+                    continue
+                key = (norm["rule"], norm["module"], norm["function"], str(norm.get("line") or ""))
+                if key in seen:
+                    continue
+                seen.add(key)
+                findings.append(norm)
+        else:
+            technical_errors.append({
+                "source_dir": label,
+                "status": run_status,
+                "rc": rc,
+                "error": run_error,
+            })
+            err_tails.append(f"{label}:{run_status}:{_bounded_skry_error(run_error, limit=120)}")
+        runs.append({
+            "source_dir": label,
+            "rc": rc,
+            "status": run_status,
+            "json_valid": rc in (0, 1) and parse_error is None and run_status == "OK",
+            "findings_count": len(findings) - accepted_before,
+            "out_len": int(r.get("out_len") or 0),
+            "error": run_error,
+        })
+
+    status = technical_errors[0]["status"] if technical_errors else "OK"
+    result_rc = (
+        int(technical_errors[0]["rc"])
+        if technical_errors
+        else (1 if any(run["rc"] == 1 for run in runs) else 0)
+    )
+    combined_error = " | ".join(err_tails)
 
     return {
-        "rc": last_rc,
+        "rc": result_rc,
+        "status": status,
+        "outcome": "ERROR" if technical_errors else ("FINDINGS" if findings else "NO_FINDINGS"),
         "findings": findings,
         "out_len": total_out,
-        "err_tail": _bounded_skry_error(" | ".join(err_tails)),
+        "err_tail": _bounded_skry_error(combined_error),
+        "error": _bounded_skry_error(combined_error) if technical_errors else "",
         "scanned_dirs": [lbl for lbl, _ in scan_dirs],
+        "runs": runs,
         "fallback_status": (
             "DISASSEMBLED_SOURCE_FALLBACK"
             if any(label == "disassembled_source" for label, _ in scan_dirs)
@@ -773,67 +855,361 @@ def load_skry_rule_inventory() -> dict[str, Any]:
     return inventory
 
 
-def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
-    bc_dir = tdir / "bytecode_modules"
-    if not bc_dir.exists() or not any(bc_dir.glob("*.mv")):
-        return {"detector_rc": -3, "irs": {}, "findings": [], "graph_nodes": 0, "graph_edges": 0}
-    out_dir = IR_WORK_DIR / tdir.name
-    out_dir.mkdir(parents=True, exist_ok=True)
+def _movescanner_findings_payload(raw: Any, target_name: str) -> list[dict[str, Any]]:
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        items = None
+        for key in ("findings", "results", "vulnerabilities", "violations"):
+            if key in raw:
+                items = raw[key]
+                break
+        if items is None:
+            raise ValueError("MoveScanner detector JSON has no findings array")
+    else:
+        raise ValueError("MoveScanner detector JSON must be an object or array")
+    if not isinstance(items, list):
+        raise ValueError("MoveScanner detector findings must be an array")
+    return [normalize_finding(item, target_name, "movescanner") for item in items if isinstance(item, dict)]
+
+
+def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str, Any]:
     det_out = out_dir / "detector.json"
     det_graph_out = out_dir / "detector_graph.json"
-    det = run_safe(
-        [MOVESCANNER_BIN, "-p", str(bc_dir), "-o", str(det_out), "--skip-build", "-n", "detector"],
-        timeout=45,
-    )
+    detector_command = [
+        MOVESCANNER_BIN,
+        "detector",
+        "-p",
+        str(bc_dir),
+        "-o",
+        str(det_out),
+        "--skip-build",
+        "-n",
+    ]
+    try:
+        det = run_safe(detector_command, timeout=45)
+    except Exception as exc:
+        det = {"rc": -2, "stdout": "", "stderr": str(exc), "err_tail": str(exc)}
+    detector_rc = int(det.get("rc", -2))
+    detector_status = "OK"
+    errors: list[str] = []
     findings: list[dict[str, Any]] = []
-    if det_out.exists():
+    findings_count: int | None = None
+    if detector_rc != 0:
+        detector_status = f"DETECTOR_RC_{detector_rc}"
+        errors.append(f"{detector_status}:{det.get('err_tail') or det.get('stderr') or 'no diagnostic'}")
+    else:
         try:
-            raw = json.loads(det_out.read_text(encoding="utf-8", errors="ignore"))
-            if isinstance(raw, list):
-                findings = [normalize_finding(x, tdir.name, "movescanner") for x in raw if isinstance(x, dict)]
-            elif isinstance(raw, dict):
-                arr = (
-                    raw.get("findings")
-                    or raw.get("results")
-                    or raw.get("vulnerabilities")
-                    or raw.get("violations")
-                    or []
-                )
-                findings = [normalize_finding(x, tdir.name, "movescanner") for x in arr if isinstance(x, dict)]
-        except Exception:
-            pass
+            if det_out.is_file():
+                raw = json.loads(det_out.read_text(encoding="utf-8", errors="strict"))
+            elif str(det.get("stdout") or "").strip():
+                raw = json.loads(str(det["stdout"]))
+            else:
+                raise ValueError("MoveScanner detector produced no JSON output")
+            findings = _movescanner_findings_payload(raw, tdir.name)
+            findings_count = len(findings)
+        except Exception as exc:
+            detector_status = "DETECTOR_PARSE_ERROR"
+            errors.append(f"{detector_status}:{type(exc).__name__}:{exc}")
 
-    graph_nodes = 0
-    graph_edges = 0
-    if det_graph_out.exists():
+    graph_nodes: int | None = None
+    graph_edges: int | None = None
+    if det_graph_out.is_file():
         try:
-            g = json.loads(det_graph_out.read_text(encoding="utf-8", errors="ignore"))
-            if isinstance(g, dict):
-                graph_nodes = len(g.get("nodes") or [])
-                graph_edges = len(g.get("edges") or [])
-        except Exception:
-            pass
+            graph = json.loads(det_graph_out.read_text(encoding="utf-8", errors="strict"))
+            if not isinstance(graph, dict) or "nodes" not in graph or "edges" not in graph:
+                raise ValueError("graph JSON requires nodes and edges")
+            nodes, edges = graph["nodes"], graph["edges"]
+            graph_nodes = len(nodes) if isinstance(nodes, (list, dict)) else int(nodes)
+            graph_edges = len(edges) if isinstance(edges, (list, dict)) else int(edges)
+        except Exception as exc:
+            errors.append(f"GRAPH_PARSE_ERROR:{type(exc).__name__}:{exc}")
+            if detector_status == "OK":
+                detector_status = "GRAPH_PARSE_ERROR"
 
     irs: dict[str, dict[str, Any]] = {}
     for ir in IR_TYPES:
-        rr = run_safe(
-            [MOVESCANNER_BIN, "-p", str(bc_dir), "--skip-build", "-n", "-i", ir, "printer"],
-            timeout=30,
-            cwd=str(out_dir),
-        )
+        command = [
+            MOVESCANNER_BIN,
+            "printer",
+            "-p",
+            str(bc_dir),
+            "--skip-build",
+            "-n",
+            "-i",
+            ir,
+        ]
         ir_dir = out_dir / "printer" / ir
+        try:
+            rr = run_safe(command, timeout=30, cwd=str(out_dir))
+        except Exception as exc:
+            rr = {"rc": -2, "err_tail": str(exc)}
+        rc = int(rr.get("rc", -2))
         ir_files = list(ir_dir.glob("*")) if ir_dir.exists() else []
         irs[ir] = {
-            "rc": rr["rc"],
+            "rc": rc,
+            "status": "OK" if rc == 0 else f"RC_{rc}",
             "files": len(ir_files),
             "bytes": sum(f.stat().st_size for f in ir_files if f.is_file()),
+            "error": _bounded_skry_error(rr.get("err_tail")) if rc != 0 else "",
         }
+        if rc != 0:
+            errors.append(f"IR_{ir}_RC_{rc}:{rr.get('err_tail') or 'no diagnostic'}")
+    if detector_status == "OK" and any(item["rc"] != 0 for item in irs.values()):
+        detector_status = "IR_ERROR"
     return {
-        "detector_rc": det["rc"],
+        "detector_rc": detector_rc,
+        "detector_attempted": True,
+        "detector_status": detector_status,
+        "detector_command": detector_command,
         "findings": findings,
+        "findings_count": findings_count,
         "irs": irs,
         "graph_nodes": graph_nodes,
         "graph_edges": graph_edges,
+        "errors": errors,
+    }
+
+
+def _prune_movescanner_run_dirs(
+    run_root: Path,
+    *,
+    current_run: Path,
+    keep: int,
+    min_age_seconds: float,
+) -> dict[str, Any]:
+    """Prune only old, direct ``run_*`` children owned by this target.
+
+    The current run and the newest ``keep`` runs always remain available for
+    diagnostics.  Non-directories, symlinks and every non-``run_*`` entry are
+    left untouched.  A minimum age avoids removing recent work merely because
+    several targets finish in quick succession.
+    """
+    report: dict[str, Any] = {
+        "status": "OK",
+        "keep": max(1, int(keep)),
+        "min_age_seconds": max(0.0, float(min_age_seconds)),
+        "removed": [],
+        "retained": [],
+        "skipped": [],
+        "errors": [],
+    }
+    try:
+        root_resolved = run_root.resolve()
+        current_resolved = current_run.resolve()
+        candidates: list[tuple[float, str, Path]] = []
+        for candidate in run_root.iterdir():
+            if re.fullmatch(r"run_[A-Za-z0-9_]+", candidate.name) is None:
+                continue
+            try:
+                if candidate.is_symlink() or not candidate.is_dir():
+                    report["skipped"].append(candidate.name)
+                    continue
+                resolved = candidate.resolve()
+                if resolved.parent != root_resolved:
+                    report["skipped"].append(candidate.name)
+                    continue
+                mtime = candidate.stat(follow_symlinks=False).st_mtime
+                candidates.append((mtime, candidate.name, candidate))
+            except OSError as exc:
+                report["errors"].append({
+                    "path": candidate.name,
+                    "error": f"{type(exc).__name__}: {_bounded_skry_error(exc)}",
+                })
+
+        candidates.sort(reverse=True)
+        now = time.time()
+        retained_count = max(1, int(keep))
+        minimum_age = max(0.0, float(min_age_seconds))
+        for index, (mtime, _name, candidate) in enumerate(candidates):
+            if candidate.resolve() == current_resolved or index < retained_count:
+                report["retained"].append(candidate.name)
+                continue
+            if now - mtime < minimum_age:
+                report["retained"].append(candidate.name)
+                continue
+            try:
+                shutil.rmtree(candidate)
+                report["removed"].append(candidate.name)
+            except FileNotFoundError:
+                report["skipped"].append(candidate.name)
+            except OSError as exc:
+                report["errors"].append({
+                    "path": candidate.name,
+                    "error": f"{type(exc).__name__}: {_bounded_skry_error(exc)}",
+                })
+    except OSError as exc:
+        report["errors"].append({
+            "path": run_root.name,
+            "error": f"{type(exc).__name__}: {_bounded_skry_error(exc)}",
+        })
+    if report["errors"]:
+        report["status"] = "PARTIAL"
+    return report
+
+
+def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
+    """Run native MoveScanner on v6 and honest Sui disassembly on v7+.
+
+    MoveScanner's v6 deserializer cannot consume the v7 bytecode produced by
+    Sui 1.85.2.  Such modules are never reported as a successful zero-finding
+    scan: native findings stay unknown and the real disassembly fallback is
+    persisted with per-module return codes and byte counts.
+    """
+    bc_dir = (tdir / "bytecode_modules").resolve()
+    mv_files = sorted(bc_dir.glob("*.mv")) if bc_dir.exists() else []
+    if not mv_files:
+        return {
+            "status": "SKIPPED_NO_BYTECODE",
+            "mode": "not_applicable",
+            "detector_rc": None,
+            "detector_attempted": False,
+            "detector_status": "NOT_RUN_NO_BYTECODE",
+            "findings": [],
+            "findings_count": None,
+            "irs": {},
+            "graph_nodes": None,
+            "graph_edges": None,
+            "fallback": {"status": "NOT_REQUESTED", "files": 0, "bytes": 0, "results": []},
+            "error": "",
+        }
+
+    supported: list[Path] = []
+    unsupported: list[tuple[Path, int]] = []
+    invalid: list[dict[str, Any]] = []
+    for mv in mv_files:
+        valid, version = inspect_mv_header(mv)
+        if not valid:
+            invalid.append({"file": mv.name, "error": "INVALID_MAGIC"})
+        elif version <= MOVESCANNER_MAX_BYTECODE_VERSION:
+            supported.append(mv)
+        else:
+            unsupported.append((mv, version))
+
+    run_root = IR_WORK_DIR / tdir.name
+    run_root.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(tempfile.mkdtemp(prefix="run_", dir=run_root))
+    native: dict[str, Any] = {
+        "detector_rc": None,
+        "detector_attempted": False,
+        "detector_status": "NOT_RUN_UNSUPPORTED_BYTECODE_V7" if unsupported else "NOT_RUN_NO_SUPPORTED_BYTECODE",
+        "findings": [],
+        "findings_count": None,
+        "irs": {},
+        "graph_nodes": None,
+        "graph_edges": None,
+        "errors": [],
+    }
+    if supported:
+        if unsupported:
+            with tempfile.TemporaryDirectory(prefix="shadow_ms_v6_") as isolated:
+                isolated_dir = Path(isolated).resolve()
+                for mv in supported:
+                    shutil.copy2(mv, isolated_dir / mv.name)
+                native = _run_movescanner_native(tdir, isolated_dir, out_dir)
+        else:
+            native = _run_movescanner_native(tdir, bc_dir, out_dir)
+
+    fallback_dir = out_dir / "sui_disassemble_v7_fallback"
+    fallback_results: list[dict[str, Any]] = []
+    fallback_files = 0
+    fallback_bytes = 0
+    for mv, version in unsupported:
+        try:
+            disassembled = disassemble_standalone_mv(mv, timeout=30)
+        except Exception as exc:
+            disassembled = {
+                "ok": False,
+                "rc": -2,
+                "stdout": "",
+                "version": version,
+                "err": f"{type(exc).__name__}: {exc}",
+            }
+        record: dict[str, Any] = {
+            "file": mv.name,
+            "bytecode_version": version,
+            "rc": disassembled.get("rc"),
+            "status": "OK" if disassembled.get("ok") else "ERROR",
+            "error": _bounded_skry_error(disassembled.get("err")),
+            "bytes": 0,
+        }
+        if disassembled.get("ok"):
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+            destination = fallback_dir / f"{mv.stem}.mv.asm"
+            payload = str(disassembled.get("stdout") or "")
+            destination.write_text(payload, encoding="utf-8")
+            record["path"] = str(destination)
+            record["bytes"] = destination.stat().st_size
+            fallback_files += 1
+            fallback_bytes += int(record["bytes"])
+        fallback_results.append(record)
+
+    errors = list(native.get("errors") or [])
+    errors.extend(f"{item['file']}:{item['error']}" for item in invalid)
+    errors.extend(
+        f"{item['file']}:SUI_DISASSEMBLE_RC_{item['rc']}:{item['error']}"
+        for item in fallback_results
+        if item["status"] != "OK"
+    )
+    fallback_status = "NOT_REQUESTED"
+    if unsupported:
+        fallback_status = "OK" if all(item["status"] == "OK" for item in fallback_results) else "ERROR"
+    native_status = str(native.get("detector_status") or "NOT_RUN")
+    if unsupported:
+        first_version = unsupported[0][1]
+        status = f"UNSUPPORTED_BYTECODE_V{first_version}"
+        mode = "sui_disassemble_v7_fallback"
+    elif invalid:
+        status = "INVALID_BYTECODE"
+        mode = "movescanner_native_v6" if supported else "unavailable"
+    elif native_status != "OK":
+        status = native_status
+        mode = "movescanner_native_v6"
+    else:
+        status = "OK"
+        mode = "movescanner_native_v6"
+    technical_error = bool(invalid) or native_status not in {
+        "OK",
+        "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+        "NOT_RUN_NO_SUPPORTED_BYTECODE",
+    } or fallback_status == "ERROR"
+    retention = _prune_movescanner_run_dirs(
+        run_root,
+        current_run=out_dir,
+        keep=MOVESCANNER_RUN_RETENTION_COUNT,
+        min_age_seconds=MOVESCANNER_RUN_MIN_AGE_SECONDS,
+    )
+    return {
+        "status": status,
+        "mode": mode,
+        "native_status": native_status,
+        "detector_rc": native.get("detector_rc"),
+        "detector_attempted": bool(native.get("detector_attempted")),
+        "detector_status": native_status,
+        "detector_command": native.get("detector_command"),
+        "output_dir": str(out_dir),
+        "retention": retention,
+        "findings": native.get("findings") or [],
+        "findings_count": native.get("findings_count"),
+        "irs": native.get("irs") or {},
+        "graph_nodes": native.get("graph_nodes"),
+        "graph_edges": native.get("graph_edges"),
+        "bytecode": {
+            "total": len(mv_files),
+            "native_v6": len(supported),
+            "unsupported": [{"file": mv.name, "version": version} for mv, version in unsupported],
+            "invalid": invalid,
+            "sui_contract": "Sui 1.85.2 bytecode v7; MoveScanner native maximum v6",
+        },
+        "fallback": {
+            "status": fallback_status,
+            "mode": "sui_disassemble_v7_fallback" if unsupported else None,
+            "files": fallback_files,
+            "bytes": fallback_bytes,
+            "results": fallback_results,
+        },
+        "technical_error": technical_error,
+        "error": _bounded_skry_error(" | ".join(errors)),
     }
 
 
@@ -866,15 +1242,22 @@ def enqueue_high_findings(
     - `net_delta_usd = 0.0`
     """
     target_db = db_path or IPC_DB_PATH
-    if not items or not target_db.exists():
+    enqueueable = [item for item in items if is_enqueueable_finding(item)]
+    if not enqueueable:
         return 0
+    if not target_db.exists():
+        raise FileNotFoundError(f"validation queue database is missing: {target_db}")
     now_ms = int(time.time() * 1000)
     inserted = 0
+    con: sqlite3.Connection | None = None
     try:
         con = sqlite3.connect(str(target_db), timeout=10.0)
-        for it in items[:50]:
-            if not is_enqueueable_finding(it):
-                continue
+        con.execute("PRAGMA busy_timeout=10000")
+        journal_mode = str(con.execute("PRAGMA journal_mode=WAL").fetchone()[0]).lower()
+        if journal_mode != "wal":
+            raise RuntimeError(f"validation queue requires SQLite WAL, got {journal_mode}")
+        con.execute("PRAGMA synchronous=NORMAL")
+        for it in enqueueable:
             rule = str(it.get("rule") or it.get("detector") or it.get("name") or it.get("id") or "static_finding")
             mod = str(it.get("module") or "unknown")
             fn = str(it.get("function") or "unknown")
@@ -907,9 +1290,13 @@ def enqueue_high_findings(
             )
             inserted += cur.rowcount
         con.commit()
-        con.close()
-    except Exception as e:
-        print(f"[static_decompile_loop] enqueue error: {e}", flush=True)
+    except Exception:
+        if con is not None:
+            con.rollback()
+        raise
+    finally:
+        if con is not None:
+            con.close()
     return inserted
 
 
@@ -986,7 +1373,7 @@ def write_static_kuzu_facts(
                 "relation_hint": "UPGRADES->V2,DIFFS->Bytecode",
             }
         )
-    if ms_res.get("graph_edges", 0) > 0:
+    if (ms_res.get("graph_edges") or 0) > 0:
         pid = f"PAT_MSGRAPH_{target_name.upper()}"[:120]
         new_records.append(
             {
@@ -1120,7 +1507,8 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     )
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
-    max_files = max(1, int(os.environ.get("SHADOW_TREE_SITTER_INGEST_MAX_FILES", "40")))
+    configured_max_files = os.environ.get("SHADOW_TREE_SITTER_INGEST_MAX_FILES")
+    max_files = int(configured_max_files) if configured_max_files else None
     from edge_memory.tree_sitter_move_ingest import ingest_move_sources
 
     # Lock only each short write batch. Decompilation, parsing and sleep intervals
@@ -1138,6 +1526,7 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
                 target=tdir.name,
                 max_files=max_files,
                 source_tool="TreeSitterMove",
+                require_tree_sitter=True,
             )
             result["source_label"] = label
             results.append(result)
@@ -1149,11 +1538,16 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
             })
     if not results and not errors:
         return {"status": "SKIPPED_NO_MOVE_SOURCES", "results": [], "errors": []}
+    unexpected_results = [result for result in results if result.get("status") != "OK_TREE_SITTER"]
     return {
-        "status": "ERROR" if errors else "OK",
+        "status": "ERROR" if errors or unexpected_results else "OK",
         "results": results,
         "errors": errors,
         "db_path": str(database),
+        "files_ingested": sum(int(result.get("stats", {}).get("files_ingested") or 0) for result in results),
+        "ast_nodes_merged": sum(int(result.get("stats", {}).get("ast_nodes_merged") or 0) for result in results),
+        "ast_child_edges_merged": sum(int(result.get("stats", {}).get("ast_child_edges_merged") or 0) for result in results),
+        "unexpected_results": unexpected_results,
         "syntax_only_no_fabricated_semantics": True,
     }
 
@@ -1197,26 +1591,64 @@ def _static_worker_count() -> int:
 
 def process_target(tdir: Path) -> dict[str, Any]:
     """Run all static tools for one target; only Ladybug is file-locked."""
-    dec = decompile_target_mvs(tdir, max_per_cycle=40)
+    dec = decompile_target_mvs(tdir)
     skews = compute_w2_version_skew(tdir, dec.pop("fns_by_mod", {}))
     skry_res = run_skry_target(tdir)
     tree_sitter_res = run_tree_sitter_ingest_cycle(tdir)
     ms_res = run_movescanner_6ir(tdir)
+    enqueued = {"Skry": 0, "MoveScanner": 0, "W2VersionSkew": 0}
+    enqueue_errors: list[dict[str, str]] = []
     with _STATIC_IO_LOCK:
-        enq_skry = enqueue_high_findings(tdir.name, skry_res.get("findings", []), "Skry")
-        enq_ms = enqueue_high_findings(tdir.name, ms_res.get("findings", []), "MoveScanner")
-        enq_skew = enqueue_high_findings(tdir.name, skews, "W2VersionSkew")
+        for source_tool, items in (
+            ("Skry", skry_res.get("findings", [])),
+            ("MoveScanner", ms_res.get("findings", [])),
+            ("W2VersionSkew", skews),
+        ):
+            try:
+                enqueued[source_tool] = enqueue_high_findings(tdir.name, items, source_tool)
+            except Exception as exc:
+                # Earlier calls have already committed.  Preserve their counts,
+                # expose this failure and still emit the remaining target
+                # diagnostics instead of aborting the whole parallel batch.
+                enqueue_errors.append({
+                    "source_tool": source_tool,
+                    "error_type": type(exc).__name__,
+                    "error": _bounded_skry_error(" ".join(str(exc).split())[:300]),
+                })
         static_facts = write_static_kuzu_facts(tdir.name, skry_res.get("findings", []), ms_res, skews)
+    enq_skry = enqueued["Skry"]
+    enq_ms = enqueued["MoveScanner"]
+    enq_skew = enqueued["W2VersionSkew"]
     enq_total = enq_skry + enq_ms + enq_skew
     skry_edges_count = count_skry_edges(static_facts)
     knowdit_st = maybe_run_knowdit_neo4j(tdir)
     inventory = _SKRY_RULE_INVENTORY
+    skry_status = str(skry_res.get("status") or ("OK" if skry_res.get("rc") in (0, 1) else "ERROR"))
+    skry_gate_status = inventory.get("gate_status") or "OK"
+    if skry_gate_status == "OK":
+        skry_gate_status = skry_status
+    ms_status = str(ms_res.get("status") or ("OK" if ms_res.get("detector_rc") == 0 else "ERROR"))
+    ms_findings_count = (
+        ms_res["findings_count"]
+        if "findings_count" in ms_res
+        else len(ms_res.get("findings") or [])
+    )
+    cycle_status = "OK"
+    if enqueue_errors:
+        cycle_status = "ERROR"
+    elif (
+        skry_gate_status != "OK"
+        or tree_sitter_res.get("status") not in {"OK", "SKIPPED_NO_MOVE_SOURCES"}
+        or ms_status not in {"OK", "SKIPPED_NO_BYTECODE"}
+    ):
+        cycle_status = "DEGRADED"
     return {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "node": "vm2-azure_heavy_verifier",
         "version": "v26.0",
         "cycle": 0,
         "target": tdir.name,
+        "status": cycle_status,
         "decompile": dec,
         "revela_ok": dec["revela_ok"],
         "disasm_v7": dec["disasm_v7"],
@@ -1225,6 +1657,9 @@ def process_target(tdir: Path) -> dict[str, Any]:
         "skry_findings": len(skry_res.get("findings", [])),
         "skry": {
             "rc": skry_res["rc"],
+            "status": skry_status,
+            "outcome": skry_res.get("outcome"),
+            "gate_status": skry_gate_status,
             "rule_count": inventory.get("rule_count", 0),
             "rules_status": inventory.get("rules_status", "UNKNOWN"),
             "list_rules_rc": inventory.get("list_rules_rc", -2),
@@ -1233,18 +1668,34 @@ def process_target(tdir: Path) -> dict[str, Any]:
             "enqueued_high": enq_skry,
             "scanned_dirs": skry_res.get("scanned_dirs", []),
             "err_tail": _bounded_skry_error(skry_res.get("err_tail")),
+            "error": _bounded_skry_error(skry_res.get("error")),
+            "runs": skry_res.get("runs", []),
             "suppressed_rules": skry_res.get("suppressed_rules", []),
+            "skip_tests": skry_res.get("skip_tests"),
         },
         "move_scanner": {
+            "status": ms_status,
+            "mode": ms_res.get("mode"),
+            "output_dir": ms_res.get("output_dir"),
+            "retention": ms_res.get("retention"),
+            "native_status": ms_res.get("native_status"),
             "detector_rc": ms_res["detector_rc"],
-            "findings_count": len(ms_res.get("findings", [])),
+            "detector_attempted": ms_res.get("detector_attempted"),
+            "detector_status": ms_res.get("detector_status"),
+            "findings_count": ms_findings_count,
             "enqueued_high": enq_ms,
             "graph_nodes": ms_res.get("graph_nodes", 0),
             "graph_edges": ms_res.get("graph_edges", 0),
             "irs": ms_res["irs"],
+            "fallback": ms_res.get("fallback"),
+            "bytecode": ms_res.get("bytecode"),
+            "technical_error": ms_res.get("technical_error"),
+            "error": _bounded_skry_error(ms_res.get("error")),
         },
         "enqueued_skew": enq_skew,
         "enqueued_total": enq_total,
+        "enqueue_status": "ERROR" if enqueue_errors else "OK",
+        "enqueue_errors": enqueue_errors,
         "static_kuzu_facts_count": len(static_facts),
         "skry_edges_count": skry_edges_count,
         "arrow_writer": "delegated_to_shadow_multi_graph_feedback_daemon",
@@ -1319,13 +1770,23 @@ def _main_impl() -> None:
                         "skry_rules_status": skry_inventory["rules_status"],
                         "skry_list_rules_rc": skry_inventory["list_rules_rc"],
                         "skry_rules_error": skry_inventory["rules_error"],
-                        "skry_status": skry_inventory["gate_status"],
+                        "skry_status": res["skry"]["gate_status"],
+                        "skry_outcome": res["skry"].get("outcome"),
+                        "status": res["status"],
                         "skry_findings": res["skry_findings"],
                         "skry_edges_count": res["skry_edges_count"],
                         "skry_err_tail": res["skry"]["err_tail"],
                         "movescanner_findings": res["move_scanner"]["findings_count"],
+                        "movescanner_status": res["move_scanner"]["status"],
+                        "movescanner_mode": res["move_scanner"]["mode"],
+                        "movescanner_error": res["move_scanner"]["error"],
+                        "movescanner_fallback": res["move_scanner"].get("fallback"),
+                        "movescanner_output_dir": res["move_scanner"].get("output_dir"),
+                        "movescanner_retention": res["move_scanner"].get("retention"),
                         "movescanner_irs_ok": sum(1 for v in ms_res["irs"].values() if v.get("rc") == 0),
                         "enqueued_total": res["enqueued_total"],
+                        "enqueue_status": res["enqueue_status"],
+                        "enqueue_errors": res["enqueue_errors"],
                         "revela_ok": dec["revela_ok"],
                         "disasm_v7": dec["disasm_v7"],
                         "tree_sitter_status": tree_sitter_res["status"],
@@ -1339,7 +1800,7 @@ def _main_impl() -> None:
 
             emit_json_event(
                 "cycle",
-                "OK" if tree_sitter_res["status"] != "ERROR" else "DEGRADED",
+                res["status"],
                 cycle=idx,
                 target=tdir.name,
                 rev=dec["revela_ok"],
@@ -1352,7 +1813,12 @@ def _main_impl() -> None:
                 skry_list_rc=skry_inventory["list_rules_rc"],
                 skry_err=skry_inventory["rules_error"] or res["skry"]["err_tail"],
                 ms_f=res["move_scanner"]["findings_count"],
+                ms_status=res["move_scanner"]["status"],
+                ms_mode=res["move_scanner"]["mode"],
+                ms_error=res["move_scanner"]["error"],
                 enq=res["enqueued_total"],
+                enqueue_status=res["enqueue_status"],
+                enqueue_errors=len(res["enqueue_errors"]),
                 knowdit=res["knowdit_neo4j"],
             )
 

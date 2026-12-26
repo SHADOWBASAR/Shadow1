@@ -47,6 +47,7 @@ from sui_audit_workflow.azure_paths import (  # noqa: E402
     resolve_data_root,
     resolve_memory_store_path,
     resolve_move_targets_dir as _resolve_shared_move_targets_dir,
+    resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
     resolve_repo_root,
 )
 from sui_audit_workflow.neo4j_auth import neo4j_driver_auth  # noqa: E402
@@ -85,7 +86,8 @@ def resolve_move_targets_dir() -> str:
     return _resolve_shared_move_targets_dir(WORKSPACE_DIR)
 
 
-MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
+DEFAULT_MOVY_RUNS_DIR = "/srv/shadow/prod/movy_runs"
+MOVY_RUNS = _resolve_shared_movy_runs_dir(WORKSPACE_DIR)
 
 
 def _resolve_graph_sqlite_path(
@@ -5526,7 +5528,7 @@ def _main():
         if not lock_acquired:
             print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
             return
-        engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
+        engine = LadybugGraphEngine(db_path, max_num_threads=2)
         try:
             before = engine.count_summary()
             ingest_stats = engine.ingest_movy_repo_graph(
@@ -5559,7 +5561,7 @@ def _main():
         if not lock_acquired:
             print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
             return
-        engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
+        engine = LadybugGraphEngine(db_path, max_num_threads=2)
         try:
             before = engine.count_summary()
             ingest_stats = engine.ingest_movy_repo_graph(
@@ -6402,16 +6404,21 @@ def collect_grpc_hydration_receipts_status(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_ipc = ipc_dir or SHM_IPC
     candidates: dict[str, Path] = {}
-    if eff_runs and os.path.isdir(eff_runs):
+    runs_root = Path(eff_runs).resolve() if eff_runs else None
+    if runs_root is not None and runs_root.is_dir():
         for pat in (
-            os.path.join(eff_runs, "*", "output_latest", "grpc_hydration_receipt.json"),
-            os.path.join(eff_runs, "*", "grpc_hydration_receipt.json"),
+            "*/output_latest/grpc_hydration_receipt.json",
+            "*/grpc_hydration_receipt.json",
         ):
-            for hit in sorted(glob.glob(pat)):
-                p = Path(hit)
-                rel_parts = p.relative_to(eff_runs).parts
+            for p in sorted(runs_root.glob(pat)):
+                try:
+                    resolved = p.resolve(strict=True)
+                    rel_parts = resolved.relative_to(runs_root).parts
+                except (OSError, ValueError):
+                    # Never follow a receipt symlink outside the configured root.
+                    continue
                 label = rel_parts[0] if rel_parts else p.parent.name
-                candidates.setdefault(label, p)
+                candidates.setdefault(label, resolved)
     ipc_receipt = Path(eff_ipc) / "grpc_hydration_receipt.json" if eff_ipc else None
     if ipc_receipt is not None and ipc_receipt.is_file():
         candidates.setdefault("_ipc_root", ipc_receipt)
@@ -6429,6 +6436,7 @@ def collect_grpc_hydration_receipts_status(
 
     receipts_found = len(targets_status)
     return {
+        "movy_runs_dir": str(runs_root) if runs_root is not None else "",
         "receipts_found": receipts_found,
         "valid_count": valid_count,
         "invalid_count": invalid_count,

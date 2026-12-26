@@ -814,6 +814,7 @@ class KuzuL2Graph:
         self.schema_errors: List[str] = []
         self.last_populate_errors: List[str] = []
         self.last_query_errors: Dict[str, str] = {}
+        self.last_close_error: Optional[str] = None
         self.graphnosis_engine: Optional[Any] = graphnosis_engine
         self.last_upgrade_cascades: List[Dict[str, Any]] = []
         if kuzu is not None and open_on_init:
@@ -827,10 +828,28 @@ class KuzuL2Graph:
         self._init_db(read_only=read_only)
         return self.is_ready
 
+    def checkpoint(self) -> None:
+        """Flush a writable graph before its native handles are released."""
+        if self.conn is None or self.read_only:
+            return
+        result = self.conn.execute("CHECKPOINT;")
+        if result is not None and hasattr(result, "close"):
+            result.close()
+
     def close(self) -> None:
         conn = getattr(self, "conn", None)
         db = getattr(self, "db", None)
         lock_cm = getattr(self, "_writer_lock_cm", None)
+        read_only = bool(getattr(self, "read_only", False))
+        self.last_close_error = None
+        if conn is not None and not read_only:
+            try:
+                self.checkpoint()
+            except Exception as exc:
+                # Closing must still release the native handles and writer
+                # lock.  Staging publication checks this error and refuses
+                # to replace the last known-good database.
+                self.last_close_error = str(exc)
         self.conn = None
         self.db = None
         self._writer_lock_cm = None
@@ -5067,9 +5086,9 @@ class MovyOfflineEngine:
 
         staging_graph = KuzuL2Graph(db_path=staging_path, graphnosis_engine=graphnosis_engine)
         try:
-            if staging_graph.ensure_open(read_only=False):
-                if not getattr(staging_graph, "read_only", False):
-                    staging_graph.populate(packages)
+            staging_open = staging_graph.ensure_open(read_only=False)
+            if staging_open and not getattr(staging_graph, "read_only", False):
+                staging_graph.populate(packages)
                 staging_graph.validate_schema()
                 k_nodes, k_edges = staging_graph.get_counts()
                 k_edge_breakdown = staging_graph.get_edge_breakdown()
@@ -5077,8 +5096,55 @@ class MovyOfflineEngine:
                 k_schema_errors = list(staging_graph.schema_errors)
                 k_populate_errors = list(staging_graph.last_populate_errors)
                 w_queries_results = staging_graph.run_queries_w1_w10()
+                if k_schema_valid:
+                    try:
+                        # Kuzu normally checkpoints on close, but the staging
+                        # contract must not depend on that implementation
+                        # detail before removing the WAL and swapping files.
+                        staging_graph.checkpoint()
+                    except Exception as exc:
+                        k_schema_valid = False
+                        k_schema_errors.append(f"Staging checkpoint failed: {exc}")
+            else:
+                fallback_ro = bool(getattr(staging_graph, "read_only", False))
+                k_schema_errors = list(staging_graph.schema_errors) or [
+                    (
+                        "Staging writer unavailable: read-only fallback is not publishable"
+                        if fallback_ro
+                        else "Staging graph unavailable during writable open"
+                    )
+                ]
+                w_queries_results = {
+                    "query_errors": {
+                        "_database": (
+                            "staging writer read-only fallback"
+                            if fallback_ro
+                            else "staging graph unavailable"
+                        )
+                    }
+                }
         finally:
             staging_graph.close()
+
+        close_error = getattr(staging_graph, "last_close_error", None)
+        if close_error and k_schema_valid:
+            k_schema_valid = False
+            k_schema_errors.append(f"Staging close/checkpoint failed: {close_error}")
+
+        if not k_schema_valid:
+            if not w_queries_results.get("query_errors"):
+                w_queries_results["query_errors"] = {
+                    "_database": "staging schema/checkpoint unavailable"
+                }
+            return (
+                k_nodes,
+                k_edges,
+                k_edge_breakdown,
+                False,
+                k_schema_errors,
+                k_populate_errors,
+                w_queries_results,
+            )
 
         # Remove any stale staging/target .wal cleanly ONLY while closed, then atomically swap
         if k_schema_valid and os.path.exists(staging_path):
@@ -5570,6 +5636,11 @@ class MovyOfflineEngine:
         self.kuzu_graph.close()
 
         query_errors = dict(w_queries_results.get("query_errors", {}))
+        if not k_schema_valid or query_errors:
+            details = list(k_schema_errors) + list(k_populate_errors)
+            details.extend(f"{key}: {value}" for key, value in query_errors.items())
+            reason = "; ".join(str(item) for item in details if str(item)) or "unknown staging failure"
+            raise ValueError(f"Kuzu staging publication unavailable: {reason}")
         w_query_items = {
             k: v
             for k, v in w_queries_results.items()
@@ -5590,8 +5661,15 @@ class MovyOfflineEngine:
 
         # Gate B: Cross-reference filter (explicitly flagged same_source_echo=True, independent_witnesses=False)
         with KuzuL2Graph(db_path=self.kuzu_db_path) as gate_graph:
-            if not gate_graph.ensure_open(read_only=True):
-                raise ValueError("Gate B graph unavailable after staging swap")
+            if not gate_graph.ensure_open(read_only=True) or not gate_graph.schema_valid:
+                detail = "; ".join(gate_graph.schema_errors) or "read-only open/schema validation failed"
+                raise ValueError(f"Gate B graph unavailable after staging swap: {detail}")
+            published_counts = gate_graph.get_counts()
+            if published_counts != (k_nodes, k_edges):
+                raise ValueError(
+                    "Gate B graph changed during staging swap: "
+                    f"staged={(k_nodes, k_edges)} published={published_counts}"
+                )
             gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
                 w_queries_results,
                 all_arithmetic_findings,

@@ -48,7 +48,9 @@ Binary format invariant:
     a temp file via `pyarrow.ipc.new_file` / `new_stream`, verified with
     `pyarrow.ipc.open_file` / `open_stream`, and atomically replaced with
     `os.replace()`.
-  - JSON telemetry goes exclusively to `<ipc_dir>/multi_graph_feedback_status.json`.
+  - Daemon telemetry goes to `<ipc_dir>/multi_graph_feedback_status.json`;
+    canonical PTB receipts go to `<ipc_dir>/receipts/ptb_verifier/`.
+    Neither is ever written to an `.arrow` path.
 """
 
 from __future__ import annotations
@@ -60,6 +62,7 @@ import math
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -88,6 +91,45 @@ DEFAULT_IPC_DIR = "/srv/shadow/prod/ipc"
 DEFAULT_JETSON_PRIORS = "jetson/leontief_atlas_priors.arrow"
 DEFAULT_CATALOG_REL = Path("data") / "knowledge" / "advanced_domain_catalog.json"
 DEFAULT_METTA_REL = Path("edge_memory") / "move_rules.metta"
+PTB_VERIFIER_SCRIPT = REPO_ROOT / "scripts" / "ops" / "verify_e2_ptb_on_parallax_9005.py"
+PTB_VERIFIER_REPORT_SCHEMA = "pkg64.parallax_e2_abi_verification.v3"
+PTB_RETRY_BASE_SECS = 1.0
+PTB_RETRY_MAX_SECS = 60.0
+
+# Exact producer aliases accepted for queue-triggered orthogonal PTB checks.
+# Activity alone never changes evidence tier; only the canonical verifier's
+# own NormalizedExecutionResult/Gate-B/Gate-C writeback may do so.
+_PTB_TRIGGER_TOOL_ALIASES = {
+    "skry": "Skry",
+    "skrydatalog": "Skry",
+    "skrydatalogcpg": "Skry",
+    "skrytreesitter": "Skry",
+    "movescanner": "MoveScanner",
+    "movescannertemplates": "MoveScanner",
+    "revela": "Revela",
+    "reveladecompile": "Revela",
+    "reveladecompiler": "Revela",
+    "revelasui": "Revela",
+    "revelasuidecompiler": "Revela",
+    "triplesmt": "Triple-SMT",
+    "z3cvc5": "Triple-SMT",
+    "z3cvc5smt": "Triple-SMT",
+    "cvc5z3": "Triple-SMT",
+    "cvc5z3smt": "Triple-SMT",
+    "suiprover": "sui-prover",
+    "suimoveprover": "sui-prover",
+    "asymptoticsuiprover": "sui-prover",
+    "movy": "Movy",
+    "movyfuzzer": "Movy",
+    "movyconcolic": "Movy",
+    "movycrash": "Movy",
+    "movystaticanalysis": "Movy",
+}
+
+
+def _canonical_ptb_trigger_tool(raw_tool: object) -> Optional[str]:
+    token = "".join(ch for ch in str(raw_tool or "").lower() if ch.isalnum())
+    return _PTB_TRIGGER_TOOL_ALIASES.get(token)
 
 
 def _resolve_private_lock_path(ipc_dir: Optional[Path] = None) -> str:
@@ -1526,13 +1568,109 @@ def _write_pkg148_bus_fail_closed_generation(
     return result
 
 
-def _resolve_pkg148_live_inputs(memory_dir: Path, ipc_dir: Path) -> Tuple[Optional[Path], Path]:
-    """Resolve live inputs exactly like the established chain (read-only)."""
-    priors_candidates = [
-        ipc_dir / "leontief_atlas_priors.json",
-        memory_dir / "leontief_atlas_priors.json",
-    ]
-    priors_path = next((p for p in priors_candidates if p.is_file()), None)
+def _resolve_pkg148_live_inputs(
+    memory_dir: Path,
+    ipc_dir: Path,
+    *,
+    expected_generation: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[Path], Path]:
+    """Resolve the current planner inputs without reviving an IPC compatibility copy.
+
+    PKG-155 writes the single JSON compatibility envelope to persistent memory
+    when ``mirror_json_compat_to_ipc=False``.  An older IPC envelope is retained
+    as evidence, but must not shadow that current memory generation.  When the
+    recompute result is available, bind the selection to its exact snapshot and
+    checkpoint; no match is a missing live input and therefore follows the
+    established fail-closed SKIPPED path.
+    """
+    memory_priors = memory_dir / "leontief_atlas_priors.json"
+    ipc_priors = ipc_dir / "leontief_atlas_priors.json"
+
+    def read_generation(path: Path) -> Optional[Dict[str, Any]]:
+        envelope = _read_json_safe(path)
+        if not isinstance(envelope, dict):
+            return None
+        snapshot = str(envelope.get("snapshot_sha256") or "").strip().lower()
+        checkpoint = envelope.get("checkpoint_seq")
+        if (
+            len(snapshot) != 64
+            or any(ch not in "0123456789abcdef" for ch in snapshot)
+            or not isinstance(checkpoint, int)
+            or isinstance(checkpoint, bool)
+        ):
+            return None
+        return envelope
+
+    # A present memory envelope is the canonical compatibility input.  Never
+    # fall through to a retained IPC envelope when memory is unreadable or
+    # fails the expected-generation check: that would revive IPC generation A
+    # after memory generation B.  With no recompute result, a newer numerical
+    # IPC checkpoint is likewise ambiguous and therefore fails closed.
+    if expected_generation is None:
+        if memory_priors.exists():
+            memory_envelope = read_generation(memory_priors)
+            if memory_envelope is None:
+                priors_path = None
+            else:
+                ipc_envelope = read_generation(ipc_priors) if ipc_priors.is_file() else None
+                if (
+                    ipc_envelope is not None
+                    and int(ipc_envelope["checkpoint_seq"])
+                    > int(memory_envelope["checkpoint_seq"])
+                ):
+                    priors_path = None
+                else:
+                    priors_path = memory_priors
+        else:
+            # Legacy installations may have only the IPC compatibility copy.
+            # It remains usable only when its own generation is well formed.
+            priors_path = ipc_priors if read_generation(ipc_priors) is not None else None
+        dual_graph_path = memory_dir / "dual_graph_state.json"
+        return priors_path, dual_graph_path
+
+    priors_path: Optional[Path] = None
+    if str(expected_generation.get("status")) == "PRIORS_UPDATED":
+        expected_snapshot = str(
+            expected_generation.get("snapshot_sha256") or ""
+        ).strip().lower()
+        expected_checkpoint = expected_generation.get("checkpoint_seq")
+        expected_generation_id = str(expected_generation.get("generation_id") or "").strip()
+        if (
+            len(expected_snapshot) == 64
+            and all(ch in "0123456789abcdef" for ch in expected_snapshot)
+            and isinstance(expected_checkpoint, int)
+            and not isinstance(expected_checkpoint, bool)
+        ):
+            if expected_generation.get("ipc_json_compat_written") is False:
+                declared = expected_generation.get("json_compat_path")
+                declared_path = Path(str(declared)) if declared else memory_priors
+                try:
+                    declared_is_memory = declared_path.resolve() == memory_priors.resolve()
+                except OSError:
+                    declared_is_memory = False
+                candidates = [memory_priors] if declared_is_memory else []
+            elif memory_priors.exists():
+                candidates = [memory_priors]
+            else:
+                candidates = [memory_priors, ipc_priors]
+            for candidate in candidates:
+                envelope = read_generation(candidate)
+                if envelope is None:
+                    continue
+                candidate_snapshot = str(
+                    envelope.get("snapshot_sha256") or ""
+                ).strip().lower()
+                candidate_generation_id = str(envelope.get("generation_id") or "").strip()
+                if (
+                    candidate_snapshot == expected_snapshot
+                    and envelope.get("checkpoint_seq") == expected_checkpoint
+                    and (
+                        not expected_generation_id
+                        or candidate_generation_id == expected_generation_id
+                    )
+                ):
+                    priors_path = candidate
+                    break
     dual_graph_path = memory_dir / "dual_graph_state.json"
     return priors_path, dual_graph_path
 
@@ -1578,7 +1716,12 @@ def _ensure_pkg148_bus_fail_closed_generation(
         return {"bus_write_error": f"{type(ensure_exc).__name__}: {ensure_exc}"}
 
 
-def _run_pkg148_live_writer_step(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
+def _run_pkg148_live_writer_step(
+    memory_dir: Path,
+    ipc_dir: Path,
+    *,
+    expected_generation: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """PKG-148 live Leontief-UCB1 next-audit-assignment writer step (fail-closed).
 
     Resolution mirrors the established consumer chain: the live priors JSON
@@ -1603,7 +1746,11 @@ def _run_pkg148_live_writer_step(memory_dir: Path, ipc_dir: Path) -> Dict[str, A
       result is ERROR with receipts.verified=false.
     """
     bus_path = Path(ipc_dir) / PKG148_BUS_SQLITE_FILENAME
-    priors_path, dual_graph_path = _resolve_pkg148_live_inputs(memory_dir, ipc_dir)
+    priors_path, dual_graph_path = _resolve_pkg148_live_inputs(
+        memory_dir,
+        ipc_dir,
+        expected_generation=expected_generation,
+    )
 
     try:
         from research.quality_atlas.release_learning import plan_next_audit_assignments
@@ -1798,7 +1945,12 @@ def _run_feedback_cycle_pre_writer_steps(
     # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2 (Rule 30: strictly DuckPGQ Read-Only)
     try:
         results["leontief_recompute"] = sumg.recompute_leontief_priors_from_graph(
-            memory_dir, dg_nodes, dg_edges, ipc_dir=ipc_dir, duckpgq_readonly=True
+            memory_dir,
+            dg_nodes,
+            dg_edges,
+            ipc_dir=ipc_dir,
+            duckpgq_readonly=True,
+            mirror_json_compat_to_ipc=False,
         )
     except Exception as exc:
         results["leontief_recompute"] = {"status": "WARN", "error": str(exc)}
@@ -1848,6 +2000,9 @@ def _wait_for_validation_queue_change(
     journal_mode = "missing"
     reason = "interval"
     new_job_ids: List[str] = []
+    new_entries: List[Dict[str, Any]] = []
+    ptb_candidate_job_ids: List[str] = []
+    ptb_trigger_tools: List[str] = []
     truncated = False
     last_error: Optional[str] = None
 
@@ -1904,6 +2059,10 @@ def _wait_for_validation_queue_change(
                 id_column = next((name for name in ("job_id", "queue_id", "id") if name in columns), None)
                 if id_column is None:
                     raise ValueError("ipc_validation_queue has no supported exact id column")
+                tool_column = next(
+                    (name for name in ("primary_tool", "tool", "analyzer") if name in columns),
+                    None,
+                )
                 journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
                 if not bool(cursor_state.get("initialized")):
                     max_rowid = int(con.execute(
@@ -1921,8 +2080,9 @@ def _wait_for_validation_queue_change(
 
                 current_version = int(con.execute("PRAGMA data_version").fetchone()[0])
                 if needs_query or data_version is None or current_version != data_version:
+                    tool_select = f", {tool_column}" if tool_column is not None else ""
                     rows = con.execute(
-                        f"SELECT rowid, {id_column} FROM ipc_validation_queue "
+                        f"SELECT rowid, {id_column}{tool_select} FROM ipc_validation_queue "
                         "WHERE rowid > ? ORDER BY rowid LIMIT ?",
                         (int(cursor_state.get("cursor_rowid", 0)), id_limit + 1),
                     ).fetchall()
@@ -1932,6 +2092,22 @@ def _wait_for_validation_queue_change(
                         batch = rows[:id_limit]
                         truncated = len(rows) > id_limit
                         new_job_ids = [str(row[1]) for row in batch]
+                        new_entries = []
+                        ptb_candidate_job_ids = []
+                        canonical_tools = set()
+                        for row in batch:
+                            raw_tool = str(row[2] or "") if tool_column is not None else ""
+                            canonical_tool = _canonical_ptb_trigger_tool(raw_tool)
+                            job_id = str(row[1])
+                            new_entries.append({
+                                "job_id": job_id,
+                                "primary_tool": raw_tool,
+                                "ptb_trigger": canonical_tool is not None,
+                            })
+                            if canonical_tool is not None:
+                                ptb_candidate_job_ids.append(job_id)
+                                canonical_tools.add(canonical_tool)
+                        ptb_trigger_tools = sorted(canonical_tools)
                         cursor_state["cursor_rowid"] = int(batch[-1][0])
                         cursor_state["trigger_generation"] = int(
                             cursor_state.get("trigger_generation", 0)
@@ -1955,6 +2131,11 @@ def _wait_for_validation_queue_change(
         "reason": reason,
         "bus_path": str(bus_path),
         "new_job_ids": new_job_ids,
+        "new_entries": new_entries,
+        "enqueue_count": len(new_job_ids),
+        "ptb_candidate_job_ids": ptb_candidate_job_ids,
+        "ptb_enqueue_count": len(ptb_candidate_job_ids),
+        "ptb_trigger_tools": ptb_trigger_tools,
         "trigger_generation": int(cursor_state.get("trigger_generation", 0)),
         "cursor_rowid": int(cursor_state.get("cursor_rowid", 0)),
         "truncated": bool(truncated),
@@ -1969,6 +2150,365 @@ def _wait_for_validation_queue_change(
     return result
 
 
+def _ordered_ptb_job_ids(values: object) -> List[str]:
+    """Return non-empty unique job ids in their triggering order."""
+    if values is None or isinstance(values, (str, bytes)):
+        return []
+    try:
+        iterator = iter(values)  # type: ignore[arg-type]
+    except TypeError:
+        return []
+    ordered: List[str] = []
+    seen = set()
+    for raw in iterator:
+        if raw is None:
+            continue
+        job_id = str(raw).strip()
+        if job_id and job_id not in seen:
+            ordered.append(job_id)
+            seen.add(job_id)
+    return ordered
+
+
+def _prepare_ptb_verifier_trigger(
+    observation: Dict[str, Any],
+    retry_candidates: Dict[str, Dict[str, Any]],
+    *,
+    now_monotonic: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Merge fresh candidates and due retries without touching the WAL cursor.
+
+    ``retry_candidates`` is deliberately independent of the observation
+    cursor state.  A candidate stays in this map across arbitrary newer WAL
+    observations until a valid verifier report confirms its job id.
+    """
+    now = time.monotonic() if now_monotonic is None else float(now_monotonic)
+    entries = {
+        str(entry.get("job_id") or "").strip(): entry
+        for entry in (observation.get("new_entries") or [])
+        if isinstance(entry, dict)
+    }
+    for job_id in _ordered_ptb_job_ids(observation.get("ptb_candidate_job_ids")):
+        entry = entries.get(job_id) or {}
+        if job_id not in retry_candidates:
+            retry_candidates[job_id] = {
+                "job_id": job_id,
+                "primary_tool": str(entry.get("primary_tool") or ""),
+                "attempt_count": 0,
+                "next_retry_monotonic": now,
+                "retry_blocked": False,
+            }
+        elif entry.get("primary_tool"):
+            retry_candidates[job_id]["primary_tool"] = str(entry["primary_tool"])
+
+    due_job_ids = [
+        job_id
+        for job_id, state in retry_candidates.items()
+        if not bool(state.get("retry_blocked"))
+        and float(state.get("next_retry_monotonic", now)) <= now
+    ]
+    trigger = dict(observation)
+    trigger["ptb_candidate_job_ids"] = due_job_ids
+    trigger["ptb_enqueue_count"] = len(due_job_ids)
+    trigger["ptb_trigger_tools"] = sorted({
+        canonical
+        for job_id in due_job_ids
+        for canonical in [_canonical_ptb_trigger_tool(
+            (retry_candidates.get(job_id) or {}).get("primary_tool")
+        )]
+        if canonical is not None
+    })
+    trigger["retry_job_ids"] = [
+        job_id for job_id in due_job_ids
+        if int((retry_candidates.get(job_id) or {}).get("attempt_count", 0) or 0) > 0
+    ]
+    trigger["retry_attempts"] = {
+        job_id: int((retry_candidates.get(job_id) or {}).get("attempt_count", 0) or 0) + 1
+        for job_id in due_job_ids
+    }
+    trigger["pending_ptb_job_ids"] = list(retry_candidates)
+    trigger["pending_ptb_count"] = len(retry_candidates)
+    return trigger
+
+
+def _record_ptb_verifier_outcome(
+    retry_candidates: Dict[str, Dict[str, Any]],
+    trigger: Dict[str, Any],
+    result: Dict[str, Any],
+    *,
+    now_monotonic: Optional[float] = None,
+    base_backoff_secs: float = PTB_RETRY_BASE_SECS,
+    max_backoff_secs: float = PTB_RETRY_MAX_SECS,
+) -> Dict[str, Any]:
+    """Remove only confirmed ids and schedule all other retry-safe ids.
+
+    Backoff is capped, but attempts are not: an unprocessed candidate is
+    never silently discarded.  A timeout without a valid report is blocked
+    for reconciliation instead of blindly repeating potentially committed
+    effects.  A valid partial timeout report makes only its missing ids
+    retry-safe; ids explicitly reported as processed are removed first.
+    """
+    now = time.monotonic() if now_monotonic is None else float(now_monotonic)
+    base = max(0.05, float(base_backoff_secs))
+    cap = max(base, float(max_backoff_secs))
+    requested = _ordered_ptb_job_ids(trigger.get("ptb_candidate_job_ids"))
+    confirmed_set = set(_ordered_ptb_job_ids(result.get("confirmed_job_ids")))
+    confirmed = [job_id for job_id in requested if job_id in confirmed_set]
+    for job_id in confirmed:
+        retry_candidates.pop(job_id, None)
+
+    retry_job_ids: List[str] = []
+    blocked_job_ids: List[str] = []
+    retry_delays: Dict[str, float] = {}
+    for job_id in requested:
+        if job_id in confirmed_set:
+            continue
+        state = retry_candidates.setdefault(job_id, {
+            "job_id": job_id,
+            "primary_tool": "",
+            "attempt_count": 0,
+        })
+        attempt_count = int(state.get("attempt_count", 0) or 0) + 1
+        state["attempt_count"] = attempt_count
+        state["last_status"] = str(result.get("status") or "ERROR")
+        state["last_report_path"] = str(result.get("report_path") or "")
+        if str(result.get("status")) == "TIMEOUT" and not bool(result.get("retry_safe")):
+            state["retry_blocked"] = True
+            state["next_retry_monotonic"] = None
+            blocked_job_ids.append(job_id)
+            continue
+        delay = min(cap, base * (2 ** min(20, max(0, attempt_count - 1))))
+        state["retry_blocked"] = False
+        state["next_retry_monotonic"] = now + delay
+        retry_job_ids.append(job_id)
+        retry_delays[job_id] = delay
+
+    tracking = {
+        "confirmed_job_ids": confirmed,
+        "retry_job_ids": retry_job_ids,
+        "blocked_job_ids": blocked_job_ids,
+        "retry_delays_secs": retry_delays,
+        "pending_ptb_job_ids": list(retry_candidates),
+        "pending_ptb_count": len(retry_candidates),
+    }
+    result["retry_tracking"] = tracking
+    return tracking
+
+
+def _run_ptb_verifier_feedback(
+    ipc_dir: Path,
+    trigger: Dict[str, Any],
+    *,
+    timeout_secs: float = 900.0,
+    verifier_script: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Run the canonical local-fork PTB verifier for one WAL queue event.
+
+    The verifier is a child process, never a service launcher.  Its own CLI
+    defaults select the distinct local PARALLAX forks and its existing
+    Gate-B/Gate-C writeback remains the only path that may change queue
+    evidence.  This adapter merely reports the real process exit code and a
+    validated JSON receipt; queue activity itself promotes nothing.
+    """
+    started = time.perf_counter()
+    bus_path = ipc_dir / PKG148_BUS_SQLITE_FILENAME
+    job_ids = _ordered_ptb_job_ids(trigger.get("ptb_candidate_job_ids"))
+    generation = int(trigger.get("trigger_generation", 0) or 0)
+    cursor_rowid = int(trigger.get("cursor_rowid", 0) or 0)
+    report_path = (
+        ipc_dir / "receipts" / "ptb_verifier"
+        / f"wal_trigger_{generation:06d}_{cursor_rowid:012d}_{time.time_ns()}.json"
+    )
+    result: Dict[str, Any] = {
+        "status": "NOT_TRIGGERED",
+        "execution_status": "Unknown",
+        "ok": True,
+        "exit_code": None,
+        "trigger_generation": generation,
+        "cursor_rowid": cursor_rowid,
+        "job_ids": job_ids,
+        "processed_job_ids": [],
+        "confirmed_job_ids": [],
+        "missing_job_ids": list(job_ids),
+        "processing_confirmed": False,
+        "retry_required": bool(job_ids),
+        "retry_safe": True,
+        "producer_tools": list(trigger.get("ptb_trigger_tools") or []),
+        "db_path": str(bus_path),
+        "report_path": str(report_path),
+        "activity_evidence_promotion": False,
+        "atlas_promotion": False,
+        "evidence_writeback": "canonical_ptb_verifier_only",
+        "full_loop_accepted": False,
+    }
+    if not job_ids:
+        result["elapsed_secs"] = round(time.perf_counter() - started, 6)
+        return result
+
+    script = Path(verifier_script) if verifier_script is not None else Path(PTB_VERIFIER_SCRIPT)
+    result["verifier_script"] = str(script)
+    if not script.is_file():
+        result.update({
+            "status": "TOOL_UNAVAILABLE",
+            "execution_status": "Unsupported",
+            "ok": False,
+            "exit_code": 127,
+            "error": f"PTB verifier script missing: {script}",
+            "elapsed_secs": round(time.perf_counter() - started, 6),
+        })
+        return result
+
+    command = [
+        sys.executable,
+        str(script),
+        "--db-path", str(bus_path),
+        "--ipc-dir", str(ipc_dir),
+        "--json-out", str(report_path),
+        "--job-ids", ",".join(job_ids),
+    ]
+    timeout = min(86400.0, max(0.05, float(timeout_secs)))
+    result["timeout_secs"] = timeout
+
+    def tail(value: object, limit: int = 4000) -> str:
+        if value is None:
+            return ""
+        raw = value.decode("utf-8", errors="replace") if isinstance(value, bytes) else str(value)
+        return raw[-limit:]
+
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+        result["exit_code"] = int(completed.returncode)
+        if tail(completed.stdout):
+            result["stdout_tail"] = tail(completed.stdout)
+        if tail(completed.stderr):
+            result["stderr_tail"] = tail(completed.stderr)
+    except subprocess.TimeoutExpired as exc:
+        result.update({
+            "status": "TIMEOUT",
+            "execution_status": "Timeout",
+            "ok": False,
+            "exit_code": 124,
+            "retry_safe": False,
+            "error": f"PTB verifier exceeded {timeout:.3f}s",
+        })
+        if tail(exc.stdout):
+            result["stdout_tail"] = tail(exc.stdout)
+        if tail(exc.stderr):
+            result["stderr_tail"] = tail(exc.stderr)
+    except OSError as exc:
+        unavailable = isinstance(exc, FileNotFoundError)
+        result.update({
+            "status": "TOOL_UNAVAILABLE" if unavailable else "ERROR",
+            "execution_status": "Unsupported" if unavailable else "Failed",
+            "ok": False,
+            "exit_code": 127 if unavailable else 1,
+            "error": f"{type(exc).__name__}: {exc}",
+        })
+
+    report_valid = False
+    if result.get("exit_code") == 0 or report_path.is_file():
+        try:
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+            summary = payload.get("summary") if isinstance(payload, dict) else None
+            receipts = payload.get("receipts") if isinstance(payload, dict) else None
+            raw_processed_job_ids = (
+                payload.get("processed_job_ids") if isinstance(payload, dict) else None
+            )
+            if (
+                not isinstance(payload, dict)
+                or payload.get("schema_version") != PTB_VERIFIER_REPORT_SCHEMA
+                or not isinstance(summary, dict)
+                or not isinstance(receipts, list)
+                or not isinstance(raw_processed_job_ids, list)
+                or any(
+                    not isinstance(value, str) or not value.strip()
+                    for value in raw_processed_job_ids
+                )
+            ):
+                raise ValueError("unexpected PTB verifier receipt schema")
+            processed_job_ids = _ordered_ptb_job_ids(raw_processed_job_ids)
+            if len(processed_job_ids) != len(raw_processed_job_ids):
+                raise ValueError("duplicate processed_job_ids in PTB verifier receipt")
+            unexpected_job_ids = [
+                job_id for job_id in processed_job_ids if job_id not in set(job_ids)
+            ]
+            if unexpected_job_ids:
+                raise ValueError(
+                    "unexpected processed_job_ids in PTB verifier receipt: "
+                    + ",".join(unexpected_job_ids)
+                )
+            receipt_summary = {
+                key: int(summary.get(key, 0) or 0)
+                for key in (
+                    "total_simulated",
+                    "skipped_preflight_count",
+                    "execution_success_count",
+                    "distinct_patched_state_count",
+                    "e2_eligible_count",
+                    "e3_eligible_count",
+                )
+            }
+            verifier_readonly = bool(payload.get("readonly", True))
+            db_rows_updated = int(payload.get("db_rows_updated", 0) or 0)
+            synthetic_fixture = bool(payload.get("synthetic_fixture", False))
+            processed_set = set(processed_job_ids)
+            confirmed_job_ids = [job_id for job_id in job_ids if job_id in processed_set]
+            missing_job_ids = [job_id for job_id in job_ids if job_id not in processed_set]
+            result["processed_job_ids"] = processed_job_ids
+            result["confirmed_job_ids"] = confirmed_job_ids
+            result["missing_job_ids"] = missing_job_ids
+            result["processing_confirmed"] = bool(job_ids) and not missing_job_ids
+            result["retry_required"] = bool(missing_job_ids)
+            result["receipt_summary"] = receipt_summary
+            result["verifier_readonly"] = verifier_readonly
+            result["db_rows_updated"] = db_rows_updated
+            result["synthetic_fixture"] = synthetic_fixture
+            if int(result.get("exit_code", 1) or 0) == 124:
+                # Only the valid report makes missing timeout ids safe to
+                # retry.  Confirmed ids are never run a second time.
+                result["retry_safe"] = True
+            # A receipt is valid only after EVERY adapter conversion succeeded.
+            # In particular, a ValueError from summary.total_simulated or
+            # db_rows_updated must remain INVALID_REPORT/ok=False.
+            report_valid = True
+        except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            report_error = f"invalid PTB verifier receipt: {type(exc).__name__}: {exc}"
+            result["report_error"] = report_error
+            if result.get("exit_code") == 0:
+                result["error"] = report_error
+
+    exit_code = int(result.get("exit_code", 1) or 0)
+    if exit_code == 0 and report_valid and not result.get("missing_job_ids"):
+        result.update({"status": "COMPLETED", "execution_status": "Completed", "ok": True})
+    elif exit_code == 0:
+        # The child really exited zero; an invalid receipt is an adapter
+        # failure, not a fabricated property verdict or a different process
+        # execution status.
+        if report_valid and result.get("missing_job_ids"):
+            result["error"] = (
+                "invalid PTB verifier receipt: missing processed_job_ids: "
+                + ",".join(result["missing_job_ids"])
+            )
+        result.update({"status": "INVALID_REPORT", "execution_status": "Completed", "ok": False})
+    elif exit_code == 124:
+        result.update({"status": "TIMEOUT", "execution_status": "Timeout", "ok": False})
+    elif exit_code == 127:
+        result.update({"status": "TOOL_UNAVAILABLE", "execution_status": "Unsupported", "ok": False})
+    else:
+        result.update({"status": "ERROR", "execution_status": "Failed", "ok": False})
+    result["elapsed_secs"] = round(time.perf_counter() - started, 6)
+    return result
+
+
 def run_feedback_cycle(
     memory_dir: Path,
     ipc_dir: Path,
@@ -1976,6 +2516,7 @@ def run_feedback_cycle(
     *,
     skip_recompute_if_locked: bool = False,
     validation_queue_trigger: Optional[Dict[str, Any]] = None,
+    ptb_verifier_feedback: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Execute one complete, non-destructive multi-graph feedback cycle."""
     t0 = time.perf_counter()
@@ -1998,6 +2539,8 @@ def run_feedback_cycle(
             "trigger_generation": 0,
         }),
     }
+    if ptb_verifier_feedback is not None:
+        results["ptb_verifier"] = dict(ptb_verifier_feedback)
     graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
     results["graph_sources"] = graph_sources_to_json(graph_sources)
     results["source_backend"] = graph_sources["source_backend"]
@@ -2056,7 +2599,11 @@ def run_feedback_cycle(
     #    own fail-closed error-class generation so a stale SUCCESS generation
     #    is never consumable)
     try:
-        results["leontief_ucb1_writer"] = _run_pkg148_live_writer_step(memory_dir, ipc_dir)
+        results["leontief_ucb1_writer"] = _run_pkg148_live_writer_step(
+            memory_dir,
+            ipc_dir,
+            expected_generation=results.get("leontief_recompute"),
+        )
     except Exception as exc:
         # Additional fail-closed catch (PKG-148 CR3 task 4): even an
         # unexpected step failure must not leave a consumable SUCCESS behind.
@@ -2096,6 +2643,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=float(os.environ.get("SHADOW_VALIDATION_QUEUE_POLL_SECS", "0.25")),
         help="Bounded read-only SQLite WAL poll interval (clamped to 0.05..2.0 seconds).",
     )
+    parser.add_argument(
+        "--ptb-verifier-timeout-secs",
+        type=float,
+        default=float(os.environ.get("SHADOW_PTB_VERIFIER_TIMEOUT_SECS", "900")),
+        help="Bounded runtime of the canonical local-fork PTB verifier child process.",
+    )
+    parser.add_argument(
+        "--ptb-retry-base-secs",
+        type=float,
+        default=float(os.environ.get("SHADOW_PTB_RETRY_BASE_SECS", str(PTB_RETRY_BASE_SECS))),
+        help="Initial retry delay for unconfirmed PTB job ids (exponential, capped).",
+    )
+    parser.add_argument(
+        "--ptb-retry-max-secs",
+        type=float,
+        default=float(os.environ.get("SHADOW_PTB_RETRY_MAX_SECS", str(PTB_RETRY_MAX_SECS))),
+        help="Maximum PTB retry delay; candidates are retained until processing is confirmed.",
+    )
     parser.add_argument("--lock-path", default=os.environ.get("SHADOW_FEEDBACK_LOCK_PATH", ""))
     parser.add_argument("--once", action="store_true", help="Run a single feedback cycle and exit.")
     args = parser.parse_args(argv)
@@ -2108,6 +2673,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     cycle = 0
     validation_trigger_state: Dict[str, Any] = {}
+    ptb_retry_candidates: Dict[str, Dict[str, Any]] = {}
     pending_trigger = _wait_for_validation_queue_change(
         ipc_dir / PKG148_BUS_SQLITE_FILENAME,
         validation_trigger_state,
@@ -2125,12 +2691,53 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if args.once:
                     return 0
             else:
+                ptb_feedback: Optional[Dict[str, Any]] = None
                 try:
+                    verifier_trigger = _prepare_ptb_verifier_trigger(
+                        pending_trigger,
+                        ptb_retry_candidates,
+                    )
+                    if int(verifier_trigger.get("ptb_enqueue_count", 0) or 0) > 0:
+                        try:
+                            ptb_feedback = _run_ptb_verifier_feedback(
+                                ipc_dir,
+                                verifier_trigger,
+                                timeout_secs=args.ptb_verifier_timeout_secs,
+                            )
+                        except Exception as verifier_exc:  # noqa: BLE001 - retain and retry
+                            ptb_feedback = {
+                                "status": "ERROR",
+                                "execution_status": "Failed",
+                                "ok": False,
+                                "exit_code": 1,
+                                "job_ids": list(verifier_trigger.get("ptb_candidate_job_ids") or []),
+                                "confirmed_job_ids": [],
+                                "error": f"{type(verifier_exc).__name__}: {verifier_exc}",
+                                "retry_safe": True,
+                            }
+                        _record_ptb_verifier_outcome(
+                            ptb_retry_candidates,
+                            verifier_trigger,
+                            ptb_feedback,
+                            base_backoff_secs=args.ptb_retry_base_secs,
+                            max_backoff_secs=args.ptb_retry_max_secs,
+                        )
+                        print(json.dumps({
+                            "event": "ptb_verifier_feedback",
+                            "status": ptb_feedback.get("status"),
+                            "exit_code": ptb_feedback.get("exit_code"),
+                            "job_ids": list(ptb_feedback.get("job_ids") or []),
+                            "producer_tools": list(ptb_feedback.get("producer_tools") or []),
+                            "report_path": ptb_feedback.get("report_path"),
+                            "retry_tracking": ptb_feedback.get("retry_tracking"),
+                            "activity_evidence_promotion": False,
+                        }), flush=True)
                     res = run_feedback_cycle(
                         memory_dir,
                         ipc_dir,
                         catalog_path=cat_path,
-                        validation_queue_trigger=pending_trigger,
+                        validation_queue_trigger=verifier_trigger,
+                        ptb_verifier_feedback=ptb_feedback,
                     )
                     print(
                         json.dumps(
@@ -2151,6 +2758,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 ).get("generation_id"),
                                 "validation_queue_trigger_generation": pending_trigger.get("trigger_generation", 0),
                                 "validation_queue_new_job_ids": list(pending_trigger.get("new_job_ids") or []),
+                                "ptb_verifier_status": (ptb_feedback or {}).get("status"),
+                                "ptb_verifier_exit_code": (ptb_feedback or {}).get("exit_code"),
                                 "leontief_ucb1_receipts_verified": (
                                     (res.get("leontief_ucb1_writer") or {}).get("receipts") or {}
                                 ).get("verified"),
@@ -2168,7 +2777,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         # (pre-writer error caught + bus invalidated with an
                         # ERROR generation) keeps the non-zero exit code an
                         # unhandled cycle exception had before.
-                        return 1 if str(res.get("status")) == "ERROR" else 0
+                        cycle_failed = str(res.get("status")) == "ERROR"
+                        verifier_failed = ptb_feedback is not None and not bool(ptb_feedback.get("ok"))
+                        return 1 if cycle_failed or verifier_failed else 0
                 except Exception as exc:
                     print(f"[MULTI-GRAPH-FEEDBACK] ERROR cycle={cycle}: {exc}", file=sys.stderr, flush=True)
                     traceback.print_exc()
@@ -2176,10 +2787,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         return 1
         if args.once:
             return 0
+        wait_timeout = float(max(10, int(args.interval_secs)))
+        retry_deadlines = [
+            float(state["next_retry_monotonic"])
+            for state in ptb_retry_candidates.values()
+            if not bool(state.get("retry_blocked"))
+            and state.get("next_retry_monotonic") is not None
+        ]
+        if retry_deadlines:
+            wait_timeout = min(
+                wait_timeout,
+                max(0.0, min(retry_deadlines) - time.monotonic()),
+            )
         pending_trigger = _wait_for_validation_queue_change(
             ipc_dir / PKG148_BUS_SQLITE_FILENAME,
             validation_trigger_state,
-            timeout_secs=max(10, int(args.interval_secs)),
+            timeout_secs=wait_timeout,
             poll_interval_secs=args.queue_poll_secs,
         )
         if pending_trigger.get("reason") == "new_validation_queue_entries":

@@ -216,6 +216,56 @@ def check_seeding_coverage(
     }
 
 
+def _fork_version_guard(
+    info_9002: Mapping[str, Any], info_9006: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Require both live attestations to describe the same checkpoint/epoch."""
+    def _positive_checkpoint(value: Any) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned and cleaned.isascii() and cleaned.isdigit():
+                parsed = int(cleaned, 10)
+                return parsed if parsed > 0 else None
+        return None
+
+    checkpoint_9002 = _positive_checkpoint(info_9002.get("checkpoint_height"))
+    checkpoint_9006 = _positive_checkpoint(info_9006.get("checkpoint_height"))
+    epoch_9002 = info_9002.get("epoch")
+    epoch_9006 = info_9006.get("epoch")
+
+    checkpoint_match = (
+        checkpoint_9002 is not None
+        and checkpoint_9006 is not None
+        and checkpoint_9002 == checkpoint_9006
+    )
+    epoch_match = (
+        epoch_9002 == epoch_9006
+        if epoch_9002 is not None and epoch_9006 is not None
+        else True
+    )
+    compatible = bool(checkpoint_match and epoch_match)
+    if compatible:
+        reason = "FORK_VERSION_CHECKED"
+    elif not checkpoint_match:
+        reason = "CHECKPOINT_MISMATCH_OR_MISSING"
+    else:
+        reason = "EPOCH_MISMATCH"
+    return {
+        "compatible": compatible,
+        "checkpoint_match": bool(checkpoint_match),
+        "epoch_match": bool(epoch_match),
+        "checkpoint_9002": checkpoint_9002,
+        "checkpoint_9006": checkpoint_9006,
+        "epoch_9002": epoch_9002,
+        "epoch_9006": epoch_9006,
+        "reason": reason,
+    }
+
+
 def attest_parallax_control_pair(
     unpatched_client: Any,
     patched_client: Any,
@@ -240,6 +290,10 @@ def attest_parallax_control_pair(
         info_9006 = patched_client.get_service_info()
     except Exception as exc:
         info_9006 = {"error": f"{type(exc).__name__}: {exc}"}
+    version_guard = _fork_version_guard(info_9002, info_9006)
+    distinct_patched_state = bool(
+        proof.get("distinct_patched_state") and version_guard["compatible"]
+    )
 
     seeding = (
         check_seeding_coverage(unpatched_client, patched_client, object_ids)
@@ -252,16 +306,29 @@ def attest_parallax_control_pair(
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "endpoint_9002": proof.get("endpoint_9002"),
         "endpoint_9006": proof.get("endpoint_9006"),
-        "checkpoint_9002": info_9002.get("checkpoint_height"),
-        "checkpoint_9006": info_9006.get("checkpoint_height"),
+        "checkpoint_9002": version_guard["checkpoint_9002"],
+        "checkpoint_9006": version_guard["checkpoint_9006"],
         "target_pkg_id": proof.get("target_pkg_id"),
         "digest_9002": proof.get("digest_9002"),
         "digest_9006": proof.get("digest_9006"),
         "expected_patch_digest": expected_patch_digest,
         "magic_0xa11ceb0b_ok": bool(proof.get("magic_0xa11ceb0b_ok")),
-        "distinct_patched_state": bool(proof.get("distinct_patched_state")),
-        "status": "PROVEN_DISTINCT_BYTECODE" if proof.get("distinct_patched_state") else "UNPROVEN_NO_DISTINCT_STATE",
-        "reason": proof.get("reason"),
+        "distinct_patched_state": distinct_patched_state,
+        "status": (
+            "PROVEN_DISTINCT_BYTECODE"
+            if distinct_patched_state
+            else "UNPROVEN_VERSION_MISMATCH"
+            if proof.get("distinct_patched_state") and not version_guard["compatible"]
+            else "UNPROVEN_NO_DISTINCT_STATE"
+        ),
+        "reason": (
+            proof.get("reason")
+            if distinct_patched_state or not proof.get("distinct_patched_state")
+            else version_guard["reason"]
+        ),
+        "version_guard": version_guard,
+        "execution_scope": "local_grpc_get_object_only",
+        "mainnet_transaction_count": 0,
         "compiled_patch": dict(compiled_patch_info) if compiled_patch_info is not None else None,
         "seeding_coverage": seeding,
     }

@@ -8800,6 +8800,7 @@ def recompute_leontief_priors_from_graph(
     knowdit_facts_path: Optional[Path | str] = None,
     max_function_rows: Optional[int] = None,
     duckpgq_readonly: bool = False,
+    mirror_json_compat_to_ipc: bool = True,
 ) -> Dict[str, Any]:
     """Proactive 7-Solver Function-Granular Leontief (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW,
     CSR-Max-Plus, Three-Factor Hebbian, Cellular Sheaf + THF + Fixed-Share Hedge + RedHerring Barrier) -> Canonical SBF/Arrow."""
@@ -9468,10 +9469,20 @@ def recompute_leontief_priors_from_graph(
         "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
     }
 
+    # PKG-155: Arrow/SBF remain the binary hot-path contract in BOTH mirrors.
+    # The legacy PKG-148 planner still needs one JSON compatibility envelope;
+    # the daemon keeps that single copy in persistent memory instead of
+    # redundantly rewriting an identical second copy into IPC on every cycle.
+    # Default behaviour stays byte-for-byte compatible for existing callers.
+    json_compat_path = (
+        None if mirror_json_compat_to_ipc else safe_mem / "leontief_atlas_priors.json"
+    )
+
     t_arr0 = time.perf_counter()
     enc_res = write_canonical_leontief_sbf_and_arrow(
         priors,
         target_dirs=target_dirs,
+        json_compat_path=json_compat_path,
         checkpoint_seq=checkpoint_seq,
         snapshot_sha256=snapshot_sha256,
         imported_at=imported_at_iso,
@@ -9526,6 +9537,7 @@ def recompute_leontief_priors_from_graph(
         "status": "PRIORS_UPDATED",
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": checkpoint_seq,
+        "generation_id": enc_res.get("generation_id"),
         "spectral_radius_hat": round(eff_rho, 8),
         "condition_number": round(cond_num, 4),
         "cond_warn_e1": cond_warn_e1,
@@ -9563,7 +9575,14 @@ def recompute_leontief_priors_from_graph(
         "ipc_sbf_path": str(resolved_ipc_dir / "leontief_atlas_priors.sbf"),
         "ipc_arrow_path": str(resolved_ipc_dir / "leontief_atlas_priors.arrow"),
         "ipc_json_path": str(resolved_ipc_dir / "leontief_atlas_priors.json"),
+        "ipc_json_compat_written": bool(
+            mirror_json_compat_to_ipc or resolved_ipc_dir.resolve() == safe_mem
+        ),
         "json_path": str(json_out),
+        "json_compat_path": enc_res.get("json_compat_path"),
+        "json_compat_write_count": (
+            2 if mirror_json_compat_to_ipc and resolved_ipc_dir.resolve() != safe_mem else 1
+        ),
         "arrow_path": str(arrow_out) if enc_res.get("arrow_path") else None,
         "sbf_path": str(safe_mem / "leontief_atlas_priors.sbf"),
         "streaming_telemetry": telem,

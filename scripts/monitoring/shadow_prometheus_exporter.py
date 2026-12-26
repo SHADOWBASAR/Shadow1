@@ -52,6 +52,9 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.monitoring.shadow_dataflow_analytics import LEGACY_ESTIMATED_STREAM, build_live_dataflow_snapshot
+from src.sui_audit_workflow.azure_paths import (
+    resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
+)
 from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
 _ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
 IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
@@ -92,14 +95,8 @@ def _resolve_vm_shadow_dir(base_dir: str) -> str:
 VM_SHADOW_DIR = _resolve_vm_shadow_dir(BASE_DIR)
 
 def _resolve_runs_dir() -> str:
-    """Resolve the Movy runs root without conflating SHADOW_DATA_ROOT with the base dir."""
-    env_dir = os.environ.get("SHADOW_MOVY_RUNS_DIR")
-    if env_dir:
-        return env_dir
-    for cand in ("/srv/shadow/prod/movy_runs", "/srv/shadow/movy_runs"):
-        if os.path.isdir(cand):
-            return cand
-    return os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs")
+    """Use the canonical SHADOW_MOVY_RUNS_DIR -> production/local resolution."""
+    return _resolve_shared_movy_runs_dir(REPO_ROOT)
 
 
 RUNS_DIR = _resolve_runs_dir()

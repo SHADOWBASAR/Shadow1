@@ -63,6 +63,11 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 LADYBUG_VECTOR_DIM_CPG = 64
 LADYBUG_VECTOR_DIM_SEMANTIC = 1536
 LADYBUG_EXTENSIONS: tuple[str, ...] = ("vector", "fts", "algo", "json")
+DEFAULT_LBUG_BUFFER_POOL_MB = 4096
+MIN_LBUG_BUFFER_POOL_MB = 4096
+MAX_LBUG_BUFFER_POOL_MB = 8192
+LBUG_RECOVERY_MAX_ATTEMPTS = 3
+LBUG_RECOVERY_RETRY_DELAY_SEC = 0.25
 CANONICAL_DATALOG_EDGES: tuple[str, ...] = (
     "WRITES_SHARED",
     "READS_FEED",
@@ -217,6 +222,40 @@ MIGRATION_RECEIPT_DIGEST_EXCLUDED_FIELDS: tuple[str, ...] = (
 # where the migration actually writes them.
 DEDICATED_CPG_STORE_FILENAME = "ladybug_cpg_v27.lbug"
 L2_MIGRATION_NODE_TABLES: tuple[str, ...] = ("L2WTargetNode", "MigrationReceiptNode")
+
+
+def resolve_ladybug_buffer_pool_mb(buffer_pool_mb: int | None = None) -> int:
+    """Resolve the Ladybug buffer pool without changing explicit probe/test sizes.
+
+    Production writers default to 4 GiB. ``SHADOW_LBUG_BUFFER_POOL_MB`` may
+    select a value in the bounded 4..8 GiB range; malformed or out-of-range
+    values fail closed instead of silently reproducing the buffer-pool OOM.
+    Explicit positive values remain available for small read-only probes and
+    isolated tests.
+    """
+    if buffer_pool_mb is not None:
+        resolved = int(buffer_pool_mb)
+        if resolved <= 0:
+            raise ValueError("Ladybug buffer_pool_mb must be positive")
+        return resolved
+    raw = os.environ.get("SHADOW_LBUG_BUFFER_POOL_MB", "").strip()
+    if not raw:
+        return DEFAULT_LBUG_BUFFER_POOL_MB
+    try:
+        resolved = int(raw)
+    except ValueError as exc:
+        raise ValueError("SHADOW_LBUG_BUFFER_POOL_MB must be an integer") from exc
+    if not MIN_LBUG_BUFFER_POOL_MB <= resolved <= MAX_LBUG_BUFFER_POOL_MB:
+        raise ValueError(
+            f"SHADOW_LBUG_BUFFER_POOL_MB must be between {MIN_LBUG_BUFFER_POOL_MB} "
+            f"and {MAX_LBUG_BUFFER_POOL_MB} MiB"
+        )
+    return resolved
+
+
+def _is_checkpoint_recovery_pending(exc: BaseException) -> bool:
+    message = str(exc).lower()
+    return "recovery" in message and "pending" in message
 
 
 def import_ladybug_module() -> tuple[Any, str]:
@@ -752,7 +791,7 @@ class LadybugGraphEngine:
         self,
         db_path: Path | str,
         *,
-        buffer_pool_mb: int = 256,
+        buffer_pool_mb: int | None = None,
         max_num_threads: int = 4,
         read_only: bool = False,
         ensure_schema: bool = True,
@@ -767,8 +806,12 @@ class LadybugGraphEngine:
         self._fts_ext_loaded = False
         self._fts_index_status: Dict[str, str] = {}
         self._table_columns_cache: Dict[str, set[str]] = {}
+        self.db = None
+        self.conn = None
+        self.recovery_open_attempts = 0
+        self.recovery_retries = 0
 
-        self.requested_buffer_pool_mb = int(buffer_pool_mb)
+        self.requested_buffer_pool_mb = resolve_ladybug_buffer_pool_mb(buffer_pool_mb)
         # Ladybug 0.24 needs additional metadata headroom for the 37-table
         # superset on the second write.  Keep read-only/small probes unchanged,
         # but never let a writer fail at 64 MiB merely because schema grew.
@@ -783,26 +826,63 @@ class LadybugGraphEngine:
         }
         if self.read_only:
             kwargs["read_only"] = True
-        try:
-            self.db = self.lb_mod.Database(str(self.db_path), **kwargs)
-        except TypeError:
-            self.db = self.lb_mod.Database(str(self.db_path))
-        self.conn = self.lb_mod.Connection(self.db)
-
-        if ensure_schema and not self.read_only:
-            self.ensure_v27_schema()
+        for attempt in range(LBUG_RECOVERY_MAX_ATTEMPTS):
+            self.recovery_open_attempts = attempt + 1
+            try:
+                try:
+                    self.db = self.lb_mod.Database(str(self.db_path), **kwargs)
+                except TypeError:
+                    self.db = self.lb_mod.Database(str(self.db_path))
+                self.conn = self.lb_mod.Connection(self.db)
+                if ensure_schema and not self.read_only:
+                    self.ensure_v27_schema()
+                break
+            except Exception as exc:
+                # A failed writer open/schema pass must not leak a native RW
+                # handle into the next supervisor cycle or recovery attempt.
+                self._close_native_handles()
+                if (
+                    _is_checkpoint_recovery_pending(exc)
+                    and attempt + 1 < LBUG_RECOVERY_MAX_ATTEMPTS
+                ):
+                    self.recovery_retries += 1
+                    time.sleep(LBUG_RECOVERY_RETRY_DELAY_SEC)
+                    continue
+                raise
 
     def close(self) -> None:
-        with contextlib.suppress(Exception):
-            self.conn.close()
-        with contextlib.suppress(Exception):
-            self.db.close()
+        conn = self.conn
+        if conn is not None and not self.read_only:
+            # Flush committed pages before releasing the only writer handle.
+            # Cleanup remains best-effort; the next open still has bounded
+            # recovery-pending retries and never falls back to a second writer.
+            with contextlib.suppress(Exception):
+                result = conn.execute("CHECKPOINT;")
+                if result is not None and hasattr(result, "close"):
+                    result.close()
+        self._close_native_handles()
+
+    def _close_native_handles(self) -> None:
+        conn = self.conn
+        db = self.db
+        self.conn = None
+        self.db = None
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+        if db is not None:
+            with contextlib.suppress(Exception):
+                db.close()
 
     def __enter__(self) -> "LadybugGraphEngine":
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
+
+    def __del__(self) -> None:
+        with contextlib.suppress(Exception):
+            self.close()
 
     def _exec(self, query: str, params: Optional[Dict[str, Any]] = None) -> List[List[Any]]:
         res = self.conn.execute(query, parameters=params) if params else self.conn.execute(query)

@@ -1462,42 +1462,93 @@ def _default_kuzu_l1_db_path() -> str:
     return str(Path(__file__).resolve().parent.parent / "data" / "memory" / "kuzu_db")
 
 
+def _read_kuzu_table_catalog(conn: Any) -> Dict[str, str]:
+    """Read ``SHOW_TABLES`` without assuming one native result implementation.
+
+    Kuzu's native and subprocess-proxy results expose the same columns, but
+    Ladybug/legacy adapters may omit the id/comment columns or use a
+    ``table_name``/``table_type`` spelling.  Returning an empty catalog on a
+    probe error is intentional: callers must classify that as ``unknown``
+    rather than turning an unreadable schema into a successful empty graph.
+    """
+    if conn is None:
+        return {}
+    result = None
+    tables: Dict[str, str] = {}
+    try:
+        result = conn.execute("CALL SHOW_TABLES() RETURN *;")
+        columns = (
+            [str(value).strip().lower() for value in result.get_column_names()]
+            if hasattr(result, "get_column_names")
+            else []
+        )
+
+        def _column_index(*names: str) -> Optional[int]:
+            for name in names:
+                if name in columns:
+                    return columns.index(name)
+            return None
+
+        name_idx = _column_index("name", "table_name", "table name")
+        type_idx = _column_index("type", "table_type", "table type")
+        while result.has_next():
+            row = result.get_next()
+            if isinstance(row, dict):
+                raw_name = next(
+                    (row.get(key) for key in ("name", "table_name", "table name") if key in row),
+                    None,
+                )
+                raw_type = next(
+                    (row.get(key) for key in ("type", "table_type", "table type") if key in row),
+                    "",
+                )
+            else:
+                values = list(row) if isinstance(row, (list, tuple)) else [row]
+                # Kuzu 0.11/Ladybug 0.24 use [id, name, type, ...].  The
+                # fallback is deliberately conservative for name-only adapters.
+                ni = 1 if name_idx is None and len(values) > 1 else name_idx
+                ti = 2 if type_idx is None and len(values) > 2 else type_idx
+                raw_name = values[ni] if ni is not None and len(values) > ni else (values[0] if values else None)
+                raw_type = values[ti] if ti is not None and len(values) > ti else ""
+            name = str(raw_name or "").strip()
+            if name:
+                tables[name] = str(raw_type or "").strip().upper()
+    except Exception:
+        return {}
+    finally:
+        if result is not None and hasattr(result, "close"):
+            try:
+                result.close()
+            except Exception:
+                pass
+    return tables
+
+
 def detect_kuzu_schema_tag(conn: Any) -> str:
-    """Introspect Kùzu catalog via `CALL SHOW_TABLES() RETURN *;` and classify schema.
+    """Classify only a complete, readable Kuzu/Ladybug graph schema.
 
     Returns:
       - `"l2_movy"`: Movy L2 graph (`Function`, `SharedObject`, `Package`, `Oracle`)
       - `"l1_cpg"`: CPG & Dual-Graph L1 (`FunctionNode`, `ProtocolNode`, `DualGraphNode`, `MissionTripletNode`)
       - `"unknown"`: empty, unrecognized, or unreadable catalog
     """
-    if conn is None:
-        return "unknown"
-    res = None
-    try:
-        res = conn.execute("CALL SHOW_TABLES() RETURN *;")
-        cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
-        name_idx = cols.index("name") if "name" in cols else 1
-        table_names: set[str] = set()
-        while res.has_next():
-            row = res.get_next()
-            if len(row) > name_idx:
-                table_names.add(str(row[name_idx]))
-            elif row:
-                table_names.add(str(row[0]))
-    except Exception:
-        return "unknown"
-    finally:
-        if res is not None and hasattr(res, "close"):
-            try:
-                res.close()
-            except Exception:
-                pass
-
+    catalog = _read_kuzu_table_catalog(conn)
+    # Match names case-insensitively across native/proxy/Ladybug adapters,
+    # while retaining the table type whenever the backend exposes it.
+    table_names = {name.lower(): kind for name, kind in catalog.items()}
     l2_anchors = {"Function", "SharedObject", "Package", "Oracle"}
     l1_anchors = {"FunctionNode", "ProtocolNode", "DualGraphNode", "MissionTripletNode"}
-    if l2_anchors.issubset(table_names):
+
+    def _complete(anchors: set[str]) -> bool:
+        for anchor in anchors:
+            kind = table_names.get(anchor.lower())
+            if kind is None or (kind and kind != "NODE"):
+                return False
+        return True
+
+    if _complete(l2_anchors):
         return "l2_movy"
-    if l1_anchors.intersection(table_names):
+    if _complete(l1_anchors):
         return "l1_cpg"
     return "unknown"
 
@@ -1694,12 +1745,18 @@ class KuzuCpgEngine:
             return
         existing = self._list_tables_unlocked()
         created_any = False
+
+        def _execute_and_close(statement: str) -> None:
+            result = self.conn.execute(statement)
+            if result is not None and hasattr(result, "close"):
+                result.close()
+
         for stmt in schemas:
             tbl = self._extract_ddl_table_name(stmt)
             if tbl and tbl in existing:
                 continue
             try:
-                self.conn.execute(stmt)
+                _execute_and_close(stmt)
                 if tbl:
                     existing.add(tbl)
                 created_any = True
@@ -1707,8 +1764,8 @@ class KuzuCpgEngine:
                 err_l = str(e).lower()
                 if "buffer manager exception" in err_l or "buffer pool is full" in err_l:
                     try:
-                        self.conn.execute("CHECKPOINT;")
-                        self.conn.execute(stmt)
+                        _execute_and_close("CHECKPOINT;")
+                        _execute_and_close(stmt)
                         if tbl:
                             existing.add(tbl)
                         created_any = True
@@ -1720,7 +1777,7 @@ class KuzuCpgEngine:
                     print(f"[Kùzu {label} Warning]: {e}")
         if created_any:
             try:
-                self.conn.execute("CHECKPOINT;")
+                _execute_and_close("CHECKPOINT;")
             except Exception:
                 pass
 
@@ -4388,29 +4445,7 @@ class KuzuCpgEngine:
         return written
 
     def _list_tables_unlocked(self) -> set[str]:
-        if self.conn is None:
-            return set()
-        names: set[str] = set()
-        res = None
-        try:
-            res = self.conn.execute("CALL SHOW_TABLES() RETURN *;")
-            cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
-            name_idx = cols.index("name") if "name" in cols else 1
-            while res.has_next():
-                row = res.get_next()
-                if len(row) > name_idx:
-                    names.add(str(row[name_idx]))
-                elif row:
-                    names.add(str(row[0]))
-        except Exception:
-            pass
-        finally:
-            if res is not None and hasattr(res, "close"):
-                try:
-                    res.close()
-                except Exception:
-                    pass
-        return names
+        return set(_read_kuzu_table_catalog(self.conn))
 
     def _ensure_cpg_vector_table_unlocked(self) -> Dict[str, Any]:
         """Idempotently create/migrate `CpgVectorNode` even on legacy pre-existing `kuzu_cpg.db` (`PKG-22B`)."""
@@ -4488,9 +4523,13 @@ class KuzuCpgEngine:
         last_err: Optional[str] = None
         for schema_mode, ddl in ddl_candidates:
             try:
-                self.conn.execute(ddl)
+                result = self.conn.execute(ddl)
+                if result is not None and hasattr(result, "close"):
+                    result.close()
                 try:
-                    self.conn.execute("CHECKPOINT;")
+                    checkpoint = self.conn.execute("CHECKPOINT;")
+                    if checkpoint is not None and hasattr(checkpoint, "close"):
+                        checkpoint.close()
                 except Exception:
                     pass
                 return {"present": True, "schema_mode": schema_mode, "migrated": True}
