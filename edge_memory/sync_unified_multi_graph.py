@@ -1880,7 +1880,7 @@ class ArcadeDbMultiModelBridge:
 
 _TCP_CIRCUIT_BREAKER_CACHE: Dict[Tuple[str, int], Tuple[bool, float]] = {}
 _TCP_CIRCUIT_BREAKER_LOCK = threading.Lock()
-_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.41", "10.42.0.61"})
+_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.41", "192.168.178.61", "10.42.0.61"})
 
 
 def reset_tcp_circuit_breaker_cache() -> None:
@@ -4895,7 +4895,7 @@ store_path = pathlib.Path(sys.argv[1])
 if not store_path.is_file():
     print(json.dumps({"status": "MISSING", "reason": "cpg_store_missing:" + str(store_path)}))
     raise SystemExit(0)
-db = mod.Database(str(store_path), read_only=True, buffer_pool_size=64 * 1024 * 1024, max_num_threads=1)
+db = mod.Database(str(store_path), read_only=True, buffer_pool_size=1024 * 1024 * 1024, max_num_threads=1)
 conn = mod.Connection(db)
 labels = {}
 edges_total = None
@@ -5560,7 +5560,7 @@ lb_path = pathlib.Path(sys.argv[1])
 legacy_path = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
 legacy_rows = []
 if legacy_path and legacy_path != lb_path and legacy_path.exists():
-    legacy_db = mod.Database(str(legacy_path), read_only=True, buffer_pool_size=64 * 1024 * 1024, max_num_threads=1)
+    legacy_db = mod.Database(str(legacy_path), read_only=True, buffer_pool_size=1024 * 1024 * 1024, max_num_threads=1)
     legacy_conn = mod.Connection(legacy_db)
     try:
         table_res = legacy_conn.execute("CALL SHOW_TABLES() RETURN *")
