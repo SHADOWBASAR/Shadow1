@@ -299,6 +299,35 @@ def test_movescanner_detector_valid_empty_findings_is_a_real_zero(
     assert result["findings_count"] == 0
 
 
+
+def test_movescanner_valid_graph_only_is_a_real_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "demo"
+    _bytecode(target / "bytecode_modules" / "pool.mv", 6)
+    monkeypatch.setattr(loop, "IR_WORK_DIR", tmp_path / "irs")
+    monkeypatch.setattr(loop, "IR_TYPES", [])
+
+    def fake_run_safe(cmd, timeout=45, env=None, cwd=None):
+        output = Path(cmd[cmd.index("-o") + 1])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.with_name(output.stem + "_graph.json").write_text(
+            json.dumps({"nodes": [{"type": "Module", "id": "pool"}], "edges": []}),
+            encoding="utf-8",
+        )
+        return {"rc": 0, "stdout": "", "stderr": "", "out_len": 0, "err_tail": ""}
+
+    monkeypatch.setattr(loop, "run_safe", fake_run_safe)
+    result = loop.run_movescanner_6ir(target)
+    assert result["status"] == "OK"
+    assert result["detector_status"] == "OK"
+    assert result["detector_output_mode"] == "graph_only"
+    assert result["graph_valid"] is True
+    assert result["findings_count"] == 0
+    assert result["graph_nodes"] == 1
+    assert result["graph_edges"] == 0
+
+
 @pytest.mark.parametrize(
     ("rc", "stdout", "expected_status"),
     [

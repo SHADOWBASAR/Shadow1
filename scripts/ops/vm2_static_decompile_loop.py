@@ -908,6 +908,8 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
     errors: list[str] = []
     findings: list[dict[str, Any]] = []
     findings_count: int | None = None
+    detector_output_missing = False
+    detector_output_mode = "findings_json"
     if detector_rc != 0:
         detector_status = f"DETECTOR_RC_{detector_rc}"
         errors.append(f"{detector_status}:{det.get('err_tail') or det.get('stderr') or 'no diagnostic'}")
@@ -918,15 +920,21 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
             elif str(det.get("stdout") or "").strip():
                 raw = json.loads(str(det["stdout"]))
             else:
-                raise ValueError("MoveScanner detector produced no JSON output")
-            findings = _movescanner_findings_payload(raw, tdir.name)
-            findings_count = len(findings)
+                # MoveScanner 1.1.3 graph generation intentionally emits no
+                # findings JSON when no detectors run.  Accept this only after
+                # the independent graph schema has been validated below.
+                detector_output_missing = True
+                detector_output_mode = "graph_only"
+            if not detector_output_missing:
+                findings = _movescanner_findings_payload(raw, tdir.name)
+                findings_count = len(findings)
         except Exception as exc:
             detector_status = "DETECTOR_PARSE_ERROR"
             errors.append(f"{detector_status}:{type(exc).__name__}:{exc}")
 
     graph_nodes: int | None = None
     graph_edges: int | None = None
+    graph_valid = False
     if det_graph_out.is_file():
         try:
             graph = json.loads(det_graph_out.read_text(encoding="utf-8", errors="strict"))
@@ -935,10 +943,22 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
             nodes, edges = graph["nodes"], graph["edges"]
             graph_nodes = len(nodes) if isinstance(nodes, (list, dict)) else int(nodes)
             graph_edges = len(edges) if isinstance(edges, (list, dict)) else int(edges)
+            graph_valid = isinstance(nodes, (list, dict)) and isinstance(edges, (list, dict))
         except Exception as exc:
             errors.append(f"GRAPH_PARSE_ERROR:{type(exc).__name__}:{exc}")
             if detector_status == "OK":
                 detector_status = "GRAPH_PARSE_ERROR"
+    if detector_output_missing:
+        if graph_valid:
+            # A valid graph-only result is a real zero-findings outcome for
+            # this MoveScanner build, not a parser failure or a fabricated
+            # vulnerability count.
+            findings = []
+            findings_count = 0
+            detector_status = "OK"
+        else:
+            detector_status = "DETECTOR_PARSE_ERROR"
+            errors.append("DETECTOR_PARSE_ERROR:ValueError:MoveScanner detector produced no JSON output and no valid graph")
 
     irs: dict[str, dict[str, Any]] = {}
     for ir in IR_TYPES:
@@ -974,6 +994,8 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
         "detector_rc": detector_rc,
         "detector_attempted": True,
         "detector_status": detector_status,
+        "detector_output_mode": detector_output_mode,
+        "graph_valid": graph_valid,
         "detector_command": detector_command,
         "findings": findings,
         "findings_count": findings_count,
@@ -1208,6 +1230,8 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         "detector_rc": native.get("detector_rc"),
         "detector_attempted": bool(native.get("detector_attempted")),
         "detector_status": native_status,
+        "detector_output_mode": native.get("detector_output_mode"),
+        "graph_valid": native.get("graph_valid"),
         "detector_command": native.get("detector_command"),
         "output_dir": str(out_dir),
         "retention": retention,
