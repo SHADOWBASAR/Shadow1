@@ -1,8 +1,12 @@
 {
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-25T16:06:54Z",
+  "updated_at": "2026-12-26T02:45:00Z",
   "verified_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
-  "active_pkg": "PKG-149",
+  "active_pkg": "PKG-154",
+  "pkg154_source_revision": "9e9b6c15c28041b55689bad42ac714f238996137",
+  "pkg154_status": "SOURCE_PUSHED_REVIEW_PASS_CI_PYTHON_FAILURE_CLEAN_INDEX_SUCCESS",
+  "pkg154_ci": {"run": 51885697616, "status": "failure", "clean_index_run": 51885697623, "clean_index_status": "success"},
+  "pkg154_report": "docs/reports/2026-12-26-pkg154-final-handoff.md",
   "openclaw_takeover_2026_12_22": {
     "source_baseline": "27336f97de2a271ed0f68443ba980331e0e21a4d",
     "source_status": "SSOT_RECONCILED_AND_INTEGRATED",

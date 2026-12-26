@@ -1,0 +1,63 @@
+# PKG-154 — finaler Source- und Übergabebericht
+
+**Datum:** 2026-12-26 (UTC 02:45)
+**Branch:** `feat/openclaw-sync`
+**Source-Commit:** `9e9b6c15c28041b55689bad42ac714f238996137`
+**Commit-Titel:** `feat(pkg154): unify combinations, component tests, ci/sonar gate and arm fixes`
+**Remote-Readback:** `origin/feat/openclaw-sync` zeigt exakt auf denselben SHA.
+
+## Umfang und Umsetzung
+
+Der Commit enthält exakt 29 Allowlist-Dateien (28 geänderte tracked Dateien und den neuen PKG-154-Komponententest). Scratch-/Temp-Artefakte wurden nicht aufgenommen. Die sechs disjunkten Tracks sind integriert:
+
+- CI/Sonar-Preflight ist fail-closed bei fehlender Konfiguration.
+- Movy-/Non-Fuzz-Flags, Triple-SMT mit Bitwuzla-Telemetrie und Legacy-`race_smt2`-Kompatibilität sind verdrahtet; Bitwuzla-only erzeugt keine Z3/cvc5-Evidenz, SHM-Witnesses oder E2-Hochstufung.
+- Atlas projiziert reale Outcomes ohne stillen Fallback; `NoWitness`, `NO-WITNESS` und `CalibrationOnly` werden auch bei täuschendem E2-/Verified-Feld ausgeschlossen.
+- Ladybug-Readback ist read-only und fail-closed; Lock-Retries und `failed_closed_concurrent_writer` werden bis in die finale Summary propagiert.
+- Leontief-/Event-Feedback, Rust-Arme und Telemetrie sind mit Regressionstests abgesichert.
+- Alle aktiven Revela-`.mv`-Pfade verwenden `--bytecode-file`; Knowdit-Fallback verlangt exaktes Schema, RFC-3339-Frische sowie erwartete Generations-/Digest-Gleichheit.
+
+## Nachweise
+
+| Prüfung | Ergebnis |
+|---|---|
+| PKG-154-Komponententest inkl. finaler Ladybug-Summary | **29 passed** |
+| Fokussierte Atlas-/Revela-Verträge | **45 passed, 1 skipped** |
+| Revela-Bridge/Hydration/Matrix | **31 passed** |
+| Solver + PKG-153/154 nach Legacy-/Triple-Fix | **41 passed** |
+| Vollständige Dual-Solver-/Formal-Suiten | **16 passed** |
+| Ladybug-/PKG-154-Regression | **41 passed, 1 skipped** |
+| Rust `cargo test --tests --locked --offline -j2` | **Exit 0** |
+| Rust `cargo check --tests --locked --offline -j2` | **Exit 0** |
+| Capability-Trace-Validator | **Exit 0** |
+| `gitops_guard.py check-protection` / `check-staged` | **Exit 0; 28 lokale Crates + `pub mod monitor;`** |
+| Sonar Secrets auf dem staged Scope | **0 Befunde, Exit 0** |
+| Unabhängige Abschlussreview `01243bb2-eb84-45de-9acf-ac31845c075e` | **PASS, keine Restblocker** |
+
+Die breite lokale CI-Dateiliste wurde zusätzlich ausgeführt: Vier Dateien konnten wegen fehlender Host-Abhängigkeiten (`mcp`, `yaml`, `opentelemetry.sdk`) nicht gesammelt werden. In den übrigen 59 Dateien wurden **598 passed, 20 failed, 8 skipped, 5 deselected, 23 subtests passed** gemeldet. Die vier darunter befindlichen Solver-/Parallelfehler wurden anschließend real behoben und sind in den oben genannten fokussierten Suiten grün; die übrigen Fehler betreffen unveränderte Pfade bzw. fehlende optionale Host-Abhängigkeiten und werden nicht als PKG-154-Abnahme verdeckt. Der PowerShell-Wrapper dieses breiten Laufs maskierte den pytest-Exitcode; daher wird daraus kein grüner Gesamt-Exit abgeleitet.
+
+GitHub CI `51885697616` ist inzwischen **failure** (`666 passed, 12 failed, 9 skipped, 5 deselected`); der Clean Index Gate `51885697623` ist **success**. Ein gezielter Detached-Parent-Vergleich mit `134f2370` über dieselben zwölf CI-Ziele ergab PKG-153B `7 failed, 6 passed` versus PKG-154 `6 failed, 7 passed`; kein neuer Fehler in dieser Vergleichsmenge, und der Leontief-Fehler ist behoben. Die verbleibenden CI-Fehler sind als Basis-/Umgebungs- und Altvertragsprobleme separat offen, nicht als grüne PKG-154-Abnahme.
+
+CodeRabbit wurde lokal zweimal gestartet. Der erste Lauf scheiterte an einem WebSocket-Abbruch; der zweite Lauf war beim Erstellen dieses Berichts noch im Review-Heartbeat. Ein CodeRabbit-PASS wird nicht behauptet.
+
+## Laufzeit- und Evidenzgrenze
+
+- **Kein PKG-154-Deployment** auf VM1, VM2 oder Jetson; keine PKG-154-Prozesshashes oder Reader-Receipts.
+- Produktive VM-Belege bleiben PKG-153B zugeordnet und werden nicht auf diesen Source-Commit übertragen.
+- **E2=0, E3=0, full_loop_accepted=false**; keine wirtschaftliche Abnahme.
+- **0 Mainnet-Transaktionen**, keine DB-/Graph-/Korpus-Resets, keine Gateway-/ACL-/Credential-Änderungen.
+- `_blend_jetson_priors_arrow()` blieb unverändert; F-27/F-28 blieben erhalten.
+
+## Nächster kontrollierter Schritt
+
+Ein separater Rollout benötigt Backup/Rollback, Kapazitätscheck, betroffenen Service-Scope sowie Gast-/Prozesshash-/Reader-Readback. Die abgeschlossenen GitHub-Läufe sind `51885697616` (CI failure, Python-Alt-/Umgebungsfehler) und `51885697623` (Clean Index success). Fehlende lokale Python-Abhängigkeiten und die verbleibenden breiten Altfehler sind separat von der PKG-154-Source-Abnahme zu behandeln.
+
+```mermaid
+flowchart LR
+  SRC["PKG-154 Source 9e9b6c15"] --> TEST["Fokussierte Tests + Rust + F-27"]
+  TEST --> REVIEW["Unabhängige Review PASS"]
+  REVIEW --> PUSH["origin/feat/openclaw-sync"]
+  PUSH --> CI["Clean Index PASS; CI Python failure dokumentiert"]
+  PUSH -.-> DEPLOY["VM-Rollout: separat, noch nicht ausgeführt"]
+  DEPLOY -.-> E2["E2/E3 weiterhin 0; kein Full-Loop-Signoff"]
+```

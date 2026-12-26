@@ -2180,6 +2180,15 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 - Fast-forward-Merge auf `feat/movy-01-06-integration` Exit 0; GitHub/GitLab Remote jeweils `4690f49f536d81069d1b66eb6e4fd171a837ce31`. GitHub-CI `51065702258` und `51065702229` jeweils completed/success.
 - Fremde Dirty-Dateien im Hauptcheckout bleiben erhalten. Kein VM-Deploy, kein DB-/Graph-/Gateway-Write, keine Mainnet-Transaktion; **E2=0, E3=0, full_loop_accepted=false**. Nächster Schritt nur mit neuem disjunktem Claim und frischem Azure-Gast-Readback.
 
+
+### C-20261226-PKG154-SSOT-01 — PKG-154 Source-/SSOT-Übergabe
+
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, Lead-Entwicklung, Reviewer und nächster disjunkter VM-Writer.
+- Claim: `PKG154-SSOT-20261226`; ein Writer nur für `config/environments.json`, `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json` (nur aktueller Zeiger, kuratierte Belege unverändert), `docs/reports/2026-12-26-pkg154-final-handoff.md` und diesen Kommunikationsblock.
+- Source-Commit `9e9b6c15c28041b55689bad42ac714f238996137` ist auf `origin/feat/openclaw-sync` zurückgelesen. Unabhängige Review `01243bb2-eb84-45de-9acf-ac31845c075e`: PASS.
+- Kein PKG-154-VM-Deployment, keine DB-/Graph-/Gateway-/Credential-/ACL-Mutation, keine Mainnet-Transaktion. VM-Laufzeit und E1/E2/E3 bleiben getrennt; `E2=0`, `E3=0`, `full_loop_accepted=false`.
+- Nächster Schritt nur mit Backup/Rollback, Kapazitätscheck und Gast-/Prozesshash-/Reader-Readback; keine Hochstufung aus CI, Prozess- oder Boardlabels.
+
 ### C-20261225-PKG148B-SSOT-01 — PKG-148B Azure-/VM2-SSOT und AST
 
 - Zeitpunkt: 25.12.2026, 15:05 CET (Europe/Berlin).

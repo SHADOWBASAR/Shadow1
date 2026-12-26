@@ -156,9 +156,9 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-148",
-      "active_work_order": "PKG-148B",
-      "completed_through_pkg": "PKG-147"
+      "active_pkg": "PKG-154",
+      "active_work_order": "PKG-154-DEPLOY-PENDING",
+      "completed_through_pkg": "PKG-153"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "HISTORICAL_REFERENCE project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; not the active Azure runtime)",
@@ -353,8 +353,21 @@
     "latest_status_and_next_step": "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
     "openclaw_queue": "docs/openclaw_queue.json"
   },
-  "active_pkg": "PKG-148",
+  "active_pkg": "PKG-154",
   "version": "v27.3",
+  "pkg154_current_2026_12_26": {
+    "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
+    "status": "SOURCE_COMMIT_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
+    "source_revision": "9e9b6c15c28041b55689bad42ac714f238996137",
+    "remote": "origin/feat/openclaw-sync",
+    "report": "docs/reports/2026-12-26-pkg154-final-handoff.md",
+    "workboard": "e8138d1c-efcb-44ff-9fa9-5bf2e36d7b92",
+    "review": "01243bb2-eb84-45de-9acf-ac31845c075e PASS",
+    "ci": "51885697616 failure (666 passed/12 failed); 51885697623 Clean Index success; parent comparison shows no new failure in the compared set",
+    "tests": "29 PKG-154 components; 45+1 Atlas/Revela; 31 Revela/Hydration; 41 Solver; 16 Dual/Formal; Rust tests/check Exit 0; Sonar secrets 0",
+    "deployment": "NOT_DEPLOYED; no PKG-154 guest/process-hash/reader receipt",
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false; 0 mainnet transactions; F-27/F-28 preserved"
+  },
   "pkg148b_current_2026_12_25": {
     "task_id": "PKG148B-INDEX-SSOT-20261225",
     "stage": "STAGE-28E-PKG-148B-SECONDARY-BOOTSTRAP",
@@ -651,5 +664,5 @@
       "historical_packages_and_evidence_preserved": true
     }
   },
-  "active_work_order": "PKG-148B"
+  "active_work_order": "PKG-154-DEPLOY-PENDING"
 }
