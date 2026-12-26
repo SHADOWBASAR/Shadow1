@@ -1326,14 +1326,14 @@ def build_domain_knowledge_csr_graph(
     }
 
 
-def _compute_snapshot_sha256(
+def _compute_legacy_unbound_snapshot_sha256(
     checkpoint_seq: int,
     row_offsets: np.ndarray,
     col_indices: np.ndarray,
     values: np.ndarray,
     node_keys: Sequence[Tuple[str, str, str]],
 ) -> str:
-    """Compute non-zero deterministic SHA-256 over snapshot topology & checkpoint (passes check_snapshot.py)."""
+    """Legacy offline diagnostics only; never a delivery-authorized generation."""
     h = hashlib.sha256()
     h.update(f"cp={int(checkpoint_seq)}\n".encode("utf-8"))
     h.update(np.ascontiguousarray(row_offsets, dtype=np.int32).tobytes())
@@ -1343,6 +1343,95 @@ def _compute_snapshot_sha256(
         h.update(f"{doc_k}|{dig}|{mod_fn}\n".encode("utf-8"))
     digest = h.hexdigest()
     return digest if int(digest, 16) != 0 else ("1" + digest[1:])
+
+
+def validate_canonical_leontief_generation(identity: Mapping[str, Any]) -> Dict[str, Any]:
+    """Validate the generation envelope of the canonical VM Arrow export."""
+    from research.quality_atlas.release_learning import compute_leontief_generation_id
+
+    if not isinstance(identity, Mapping):
+        raise ValueError("canonical generation must be a mapping")
+    snapshot = str(identity.get("snapshot_sha256") or "").strip().lower()
+    if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot):
+        raise ValueError("canonical export snapshot_sha256 must be 64 hex characters")
+    raw_checkpoint = identity.get("checkpoint_seq")
+    if isinstance(raw_checkpoint, bool):
+        raise ValueError("canonical export checkpoint_seq must be a positive integer")
+    try:
+        checkpoint = int(raw_checkpoint)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("canonical export checkpoint_seq must be a positive integer") from exc
+    if checkpoint <= 0 or str(raw_checkpoint).strip() != str(checkpoint):
+        raise ValueError("canonical export checkpoint_seq must be a positive integer")
+    generation_id = str(identity.get("generation_id") or "").strip()
+    expected_generation = compute_leontief_generation_id(snapshot, checkpoint)
+    if generation_id != expected_generation:
+        raise ValueError(
+            "canonical export generation_id does not match its snapshot_sha256/checkpoint_seq"
+        )
+    validated = {
+        "snapshot_sha256": snapshot,
+        "checkpoint_seq": checkpoint,
+        "generation_id": expected_generation,
+    }
+    if identity.get("canonical_export_path") is not None:
+        validated["canonical_export_path"] = str(identity["canonical_export_path"])
+    if identity.get("canonical_export_sha256") is not None:
+        validated["canonical_export_sha256"] = str(identity["canonical_export_sha256"])
+    return validated
+
+
+def read_canonical_leontief_generation(canonical_export: Path | str) -> Dict[str, Any]:
+    """Read generation identity from the same canonical Arrow file consumed on the VMs.
+
+    ``kuzu_l2_summary.json:corpus_sha256`` is corpus provenance, not this export
+    generation. Likewise a hash of the Jetson result can never substitute for the
+    canonical VM envelope. The complete canonical Arrow file is therefore required.
+    """
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    path = _sanitize_path(canonical_export, must_exist=True)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"canonical export must be a regular Arrow file: {path}")
+    raw = path.read_bytes()
+    if not raw:
+        raise ValueError(f"canonical export is empty: {path}")
+    try:
+        table = pa_ipc.open_file(pa.BufferReader(raw)).read_all()
+    except Exception as exc:
+        raise ValueError(f"canonical export is not Arrow IPC file v2: {path}") from exc
+    if table.num_rows <= 0:
+        raise ValueError("canonical export contains no prior rows")
+    metadata = table.schema.metadata or {}
+
+    def meta_text(key: bytes) -> str:
+        try:
+            return metadata[key].decode("ascii").strip()
+        except (KeyError, UnicodeDecodeError) as exc:
+            raise ValueError(f"canonical export metadata missing/invalid: {key.decode()}") from exc
+
+    identity = validate_canonical_leontief_generation({
+        "snapshot_sha256": meta_text(b"snapshot_sha256"),
+        "checkpoint_seq": meta_text(b"checkpoint_seq"),
+        "generation_id": meta_text(b"generation_id"),
+    })
+    for column in ("snapshot_sha256", "checkpoint_seq"):
+        if column not in table.column_names:
+            raise ValueError(f"canonical export is missing required column {column}")
+    if any(
+        str(value or "").strip().lower() != identity["snapshot_sha256"]
+        for value in table.column("snapshot_sha256").to_pylist()
+    ):
+        raise ValueError("canonical export row/envelope snapshot mismatch")
+    if any(
+        value is None or isinstance(value, bool) or int(value) != identity["checkpoint_seq"]
+        for value in table.column("checkpoint_seq").to_pylist()
+    ):
+        raise ValueError("canonical export row/envelope checkpoint mismatch")
+    identity["canonical_export_path"] = str(path)
+    identity["canonical_export_sha256"] = hashlib.sha256(raw).hexdigest()
+    return identity
 
 
 def run_jetson_leontief_pipeline(
@@ -1357,11 +1446,25 @@ def run_jetson_leontief_pipeline(
     *,
     use_domain_graph: bool = False,
     max_domain_nodes: int = 529,
-    checkpoint_seq: int = 341_905_794,
+    checkpoint_seq: int | None = None,
+    canonical_export: Path | str | None = None,
 ) -> Dict[str, Any]:
     """Execute end-to-end Leontief + NVIDIA Warp Domain-Gap Sheaf GPU worker on Jetson or CPU fallback."""
     eff_out = output_dir if output_dir is not None else _DEFAULT_OUTPUT_DIR
     out_dir = _sanitize_path(eff_out)
+    canonical_source = canonical_export or os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip()
+    canonical = read_canonical_leontief_generation(canonical_source) if canonical_source else None
+    if canonical is not None:
+        if (out_dir / "leontief_atlas_priors.arrow").resolve() == Path(
+            canonical["canonical_export_path"]
+        ).resolve():
+            raise ValueError("canonical export and Jetson output Arrow must be different files")
+        if checkpoint_seq is not None:
+            if isinstance(checkpoint_seq, bool) or int(checkpoint_seq) != canonical["checkpoint_seq"]:
+                raise ValueError("checkpoint_seq does not match the canonical export generation")
+        checkpoint_seq = canonical["checkpoint_seq"]
+    elif checkpoint_seq is None:
+        checkpoint_seq = 341_905_794
     out_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
 
     if use_domain_graph:
@@ -1491,10 +1594,21 @@ def run_jetson_leontief_pipeline(
         write_canonical_leontief_sbf_and_arrow,
     )
 
-    snapshot_sha256 = _compute_snapshot_sha256(
-        checkpoint_seq, row_offsets, col_indices, values, node_tuples
-    )
-    env_generation_id = compute_leontief_generation_id(snapshot_sha256, int(checkpoint_seq))
+    if canonical is None:
+        snapshot_sha256 = _compute_legacy_unbound_snapshot_sha256(
+            checkpoint_seq, row_offsets, col_indices, values, node_tuples
+        )
+        env_generation_id = compute_leontief_generation_id(snapshot_sha256, int(checkpoint_seq))
+        generation_identity_source = "jetson_local_legacy_unbound"
+        canonical_export_path = None
+        canonical_export_sha256 = None
+    else:
+        snapshot_sha256 = canonical["snapshot_sha256"]
+        env_generation_id = canonical["generation_id"]
+        generation_identity_source = "canonical_vm_export_arrow"
+        canonical_export_path = canonical["canonical_export_path"]
+        canonical_export_sha256 = canonical["canonical_export_sha256"]
+    canonical_generation_bound = canonical is not None
 
     x_arr = np.asarray(chosen["x"], dtype=np.float64)
     y_arr = np.asarray(chosen["y"], dtype=np.float64)
@@ -1564,6 +1678,10 @@ def run_jetson_leontief_pipeline(
         "checkpoint_seq": int(checkpoint_seq),
         "snapshot_sha256": snapshot_sha256,
         "generation_id": env_generation_id,
+        "canonical_generation_bound": canonical_generation_bound,
+        "canonical_export_path": canonical_export_path,
+        "canonical_export_sha256": canonical_export_sha256,
+        "generation_identity_source": generation_identity_source,
         "solver_backend": chosen["backend"],
         "solver_tier": tier_info["tier"],
         "solver_tier_reason": tier_info["reason"],
@@ -1596,6 +1714,9 @@ def run_jetson_leontief_pipeline(
                     "schema_version": 1,
                     "snapshot_sha256": snapshot_sha256,
                     "checkpoint_seq": int(checkpoint_seq),
+                    "generation_id": env_generation_id,
+                    "canonical_generation_bound": canonical_generation_bound,
+                    "canonical_export_sha256": canonical_export_sha256,
                     "solver_backend": chosen["backend"],
                     "warp_used": warp_coboundary["warp_used"],
                     "warp_version": warp_coboundary["warp_version"],
@@ -1622,6 +1743,9 @@ def run_jetson_leontief_pipeline(
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": int(checkpoint_seq),
         "generation_id": env_generation_id,
+        "canonical_generation_bound": canonical_generation_bound,
+        "canonical_export_sha256": canonical_export_sha256,
+        "generation_identity_source": generation_identity_source,
         "solver_tier": tier_info["tier"],
         "primal_time_ms": chosen["primal_time_ms"],
         "adjoint_time_ms": chosen["adjoint_time_ms"],
@@ -1655,6 +1779,10 @@ def run_jetson_leontief_pipeline(
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": int(checkpoint_seq),
         "generation_id": env_generation_id,
+        "canonical_generation_bound": canonical_generation_bound,
+        "canonical_export_path": canonical_export_path,
+        "canonical_export_sha256": canonical_export_sha256,
+        "generation_identity_source": generation_identity_source,
         "solver_tier": tier_info["tier"],
         "row_count": len(priors),
         "domain_gap_count": len(domain_gap_hypotheses),
@@ -1676,10 +1804,25 @@ def main():
     parser.add_argument("--benchmark", action="store_true", help="Run both GPU and CPU to benchmark speedup")
     parser.add_argument("--domain-graph", action="store_true", help="Solve full function-granular domain-knowledge CSR graph")
     parser.add_argument("--max-domain-nodes", type=int, default=529, help="Max nodes in domain CSR graph")
-    parser.add_argument("--checkpoint-seq", type=int, default=341_905_794, help="Sui checkpoint sequence")
+    parser.add_argument(
+        "--canonical-export",
+        default=os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip(),
+        help="Canonical VM leontief_atlas_priors.arrow supplying the generation identity",
+    )
+    parser.add_argument(
+        "--checkpoint-seq",
+        type=int,
+        default=None,
+        help="Optional checkpoint assertion; the canonical export remains authoritative",
+    )
     parser.add_argument("--json", action="store_true", help="Output summary in JSON format")
 
     args = parser.parse_args()
+    if not args.canonical_export:
+        parser.error(
+            "--canonical-export (or SHADOW_LEONTIEF_CANONICAL_EXPORT) is required; "
+            "no Jetson-local generation fallback is permitted"
+        )
     res = run_jetson_leontief_pipeline(
         output_dir=args.output_dir,
         alpha=args.alpha,
@@ -1690,6 +1833,7 @@ def main():
         use_domain_graph=args.domain_graph,
         max_domain_nodes=args.max_domain_nodes,
         checkpoint_seq=args.checkpoint_seq,
+        canonical_export=args.canonical_export,
     )
     if args.json:
         print(json.dumps(res, indent=2))

@@ -24,7 +24,7 @@ import sys
 import tarfile
 import tempfile
 import time
-from typing import Any
+from typing import Any, Mapping
 
 import pyarrow.ipc as ipc
 
@@ -44,6 +44,13 @@ GCP_TARGETS = {
 DEFAULT_CHECKPOINT = 341905794
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from scripts.ops.run_jetson_cuda_leontief_worker import (
+    read_canonical_leontief_generation,
+    validate_canonical_leontief_generation,
+)
+
 DEFAULT_RECEIPT_OUT = REPO_ROOT / "artifacts" / "pkg84_89_receipts" / "pkg85_jetson_cross_node_receipt.json"
 
 SBF_MAGIC = b"SHADOW_SBF_V1\x00\x00\x00"
@@ -114,9 +121,28 @@ def _passes_five_guards(row: dict[str, Any]) -> bool:
 
 def validate_staged_jetson_artifacts(
     stage_dir: Path,
-    expected_checkpoint: int = DEFAULT_CHECKPOINT,
+    expected_checkpoint: int | None = None,
+    canonical_generation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate pulled Jetson artifacts offline/atomically and return receipt metadata."""
+    canonical = (
+        validate_canonical_leontief_generation(canonical_generation)
+        if canonical_generation is not None
+        else None
+    )
+    requested_checkpoint = expected_checkpoint
+    if canonical is not None:
+        expected_checkpoint = canonical["checkpoint_seq"]
+        expected_snapshot = canonical["snapshot_sha256"]
+        expected_generation_id = canonical["generation_id"]
+        if requested_checkpoint is not None and int(requested_checkpoint) != expected_checkpoint:
+            raise ValueError("Checkpoint mismatch with canonical export")
+    else:
+        # Legacy offline validation only. The production CLI below always
+        # requires canonical_generation and never emits this unbound receipt.
+        expected_checkpoint = requested_checkpoint or DEFAULT_CHECKPOINT
+        expected_snapshot = None
+        expected_generation_id = None
     resolved_dir = stage_dir.resolve()
     hashes: dict[str, str] = {}
     sizes: dict[str, int] = {}
@@ -159,6 +185,11 @@ def validate_staged_jetson_artifacts(
     hyp_cp = int(hyp.get("checkpoint_seq") or 0)
     if hyp_cp != expected_checkpoint:
         raise ValueError(f"Checkpoint mismatch in domain_gap_hypotheses.json: {hyp_cp} != {expected_checkpoint}")
+    if canonical is not None and (
+        str(hyp.get("snapshot_sha256") or "").strip().lower() != expected_snapshot
+        or str(hyp.get("generation_id") or "").strip() != expected_generation_id
+    ):
+        raise ValueError("Generation mismatch in domain_gap_hypotheses.json")
     guards_obj = hyp.get("guards") if isinstance(hyp.get("guards"), dict) else {}
     all_guards_ok = bool(hyp.get("all_guards_passed") or guards_obj.get("all_guards_passed"))
     if not all_guards_ok or not hyp.get("all_8_operators_executed"):
@@ -178,6 +209,37 @@ def validate_staged_jetson_artifacts(
     if (metadata.get(b"snapshot_sha256") != snapshot.encode()
             or priors_doc.get("snapshot_sha256") != snapshot):
         raise ValueError("Snapshot mismatch across Arrow/SBF/JSON")
+    if canonical is not None and snapshot != expected_snapshot:
+        raise ValueError("Snapshot mismatch with canonical export")
+    if canonical is not None and (
+        metadata.get(b"generation_id") != expected_generation_id.encode("ascii")
+        or priors_doc.get("generation_id") != expected_generation_id
+    ):
+        raise ValueError("Generation mismatch across Arrow/JSON/canonical export")
+    if canonical is not None and (
+        "snapshot_sha256" not in arrow_table.column_names
+        or "checkpoint_seq" not in arrow_table.column_names
+    ):
+        raise ValueError("Jetson Arrow is missing generation columns")
+    if canonical is not None and any(
+        str(value or "").strip().lower() != expected_snapshot
+        for value in arrow_table.column("snapshot_sha256").to_pylist()
+    ):
+        raise ValueError("Generation mismatch in Arrow snapshot rows")
+    if canonical is not None and any(
+        value is None or isinstance(value, bool) or int(value) != expected_checkpoint
+        for value in arrow_table.column("checkpoint_seq").to_pylist()
+    ):
+        raise ValueError("Generation mismatch in Arrow checkpoint rows")
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f"Invalid Jetson prior row {index}")
+        if canonical is not None and (
+            str(row.get("snapshot_sha256") or "").strip().lower() != expected_snapshot
+            or row.get("checkpoint_seq") != expected_checkpoint
+            or str(row.get("generation_id") or "").strip() != expected_generation_id
+        ):
+            raise ValueError(f"Generation mismatch in priors JSON row {index}")
     if not (arrow_table.num_rows == sbf_rec_cnt == len(rows)):
         raise ValueError("Row count mismatch across Arrow/SBF/JSON")
     valid_rows = [r for r in rows if isinstance(r, dict) and _passes_five_guards(r)]
@@ -193,7 +255,14 @@ def validate_staged_jetson_artifacts(
     now_dt = datetime.now(timezone.utc)
     generation = int(now_dt.timestamp())
     return {
-        "schema_version": "pkg85-jetson-delivery-receipt-v1",
+        "schema_version": (
+            "pkg157-jetson-delivery-receipt-v2"
+            if canonical is not None
+            else "pkg85-jetson-delivery-receipt-v1"
+        ),
+        "canonical_generation_bound": canonical is not None,
+        "canonical_export_sha256": (canonical or {}).get("canonical_export_sha256"),
+        "snapshot_sha256": snapshot,
         "source_host": DEFAULT_JETSON_HOST,
         "checkpoint": expected_checkpoint,
         "checkpoint_seq": expected_checkpoint,
@@ -202,7 +271,11 @@ def validate_staged_jetson_artifacts(
         "arrow_rows": int(arrow_table.num_rows),
         "valid_guard_rows": len(valid_rows),
         "generation": generation,
-        "generation_id": f"gen-{expected_checkpoint}-{hashes['leontief_atlas_priors.arrow'][:12]}",
+        "generation_id": (
+            expected_generation_id
+            if canonical is not None
+            else f"gen-{expected_checkpoint}-{hashes['leontief_atlas_priors.arrow'][:12]}"
+        ),
         "arrow_sha256": hashes["leontief_atlas_priors.arrow"],
         "sbf_sha256": hashes["leontief_atlas_priors.sbf"],
         "priors_json_sha256": hashes["leontief_atlas_priors.json"],
@@ -440,7 +513,12 @@ def _verify_remote_sha_output(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Atomic Jetson->Azure/GCP Leontief & Domain-Gap cross-node sync")
-    parser.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--checkpoint", type=int, default=None)
+    parser.add_argument(
+        "--canonical-export",
+        default=os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip(),
+        help="Canonical VM leontief_atlas_priors.arrow required for delivery authorization",
+    )
     parser.add_argument("--jetson-host", default=DEFAULT_JETSON_HOST)
     parser.add_argument("--azure-host", default="both")
     parser.add_argument("--azure-ssh-key", default=os.environ.get("SHADOW_AZURE_SSH_KEY") or None)
@@ -458,16 +536,26 @@ def main(argv: list[str] | None = None) -> int:
         default=str(DEFAULT_RECEIPT_OUT),
     )
     args = parser.parse_args(argv)
+    if not args.canonical_export:
+        parser.error(
+            "--canonical-export (or SHADOW_LEONTIEF_CANONICAL_EXPORT) is required; "
+            "unbound Jetson artifacts are not deliverable"
+        )
 
     jetson_host = _resolve_allowed_jetson_host(str(args.jetson_host))
     azure_host = _resolve_allowed_azure_host(str(args.azure_host))
     gcp_instance = _resolve_allowed_gcp_instance(str(args.gcp_instance))
     out_path = _resolve_allowed_receipt_out(str(args.receipt_out) if args.receipt_out is not None else None)
+    canonical_generation = read_canonical_leontief_generation(args.canonical_export)
 
     with tempfile.TemporaryDirectory(prefix="pkg85_jetson_") as tmp_str:
         stage_dir = Path(tmp_str)
         pull_from_jetson(stage_dir, jetson_host=jetson_host)
-        receipt = validate_staged_jetson_artifacts(stage_dir, expected_checkpoint=args.checkpoint)
+        receipt = validate_staged_jetson_artifacts(
+            stage_dir,
+            expected_checkpoint=args.checkpoint,
+            canonical_generation=canonical_generation,
+        )
         receipt_path = write_receipt_atomically(stage_dir, receipt)
         tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
         build_atomic_bundle_tar(stage_dir, tar_path)

@@ -1,0 +1,237 @@
+"""PKG-157 canonical VM-export generation handoff for Jetson priors."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+import pyarrow.ipc as pa_ipc
+import pytest
+
+from research.quality_atlas.release_learning import (
+    compute_leontief_generation_id,
+    write_canonical_leontief_sbf_and_arrow,
+)
+from scripts.ops.run_jetson_cuda_leontief_worker import (
+    main as worker_main,
+    read_canonical_leontief_generation,
+    run_jetson_leontief_pipeline,
+)
+from scripts.ops.shadow_multi_graph_feedback_daemon import (
+    _atomic_write_arrow_file,
+    _blend_jetson_priors_arrow,
+    _read_arrow_any,
+)
+from scripts.ops.sync_jetson_leontief_cross_node import (
+    main as sync_main,
+    sha256_file,
+    validate_staged_jetson_artifacts,
+)
+
+
+CHECKPOINT = 341_905_794
+SNAPSHOT = hashlib.sha256(b"pkg157-canonical-vm-export-fixture").hexdigest()
+OTHER_SNAPSHOT = hashlib.sha256(b"pkg157-other-vm-export-fixture").hexdigest()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_writer_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SHADOW_LEONTIEF_WRITER_LOCK_ROOT", str(tmp_path / ".locks"))
+
+
+def _write_canonical_export(
+    root: Path,
+    *,
+    snapshot: str = SNAPSHOT,
+    x: float = 1.0,
+    y: float = 2.0,
+    prior: float = 0.2,
+) -> dict[str, object]:
+    root.mkdir(parents=True, exist_ok=True)
+    generation_id = compute_leontief_generation_id(snapshot, CHECKPOINT)
+    row = {
+        "target_key": "navi-prime::pool::swap",
+        "doc_package_key": "navi-prime",
+        "move_package_digest": "0x" + "1" * 64,
+        "module_fn": "pool::swap",
+        "primal_effort": x,
+        "adjoint_leverage": y,
+        "e1_prior_raw": prior,
+        "spectral_radius_hat": 0.5,
+        "kappa_cond": 2.0,
+        "checkpoint_seq": CHECKPOINT,
+        "generation_id": generation_id,
+        "imported_at": "2026-12-26T00:00:00+00:00",
+        "imported_at_unix": 1_800_000_000,
+    }
+    write_canonical_leontief_sbf_and_arrow(
+        [row],
+        arrow_path=root / "leontief_atlas_priors.arrow",
+        sbf_path=root / "leontief_atlas_priors.sbf",
+        json_compat_path=root / "leontief_atlas_priors.json",
+        checkpoint_seq=CHECKPOINT,
+        snapshot_sha256=snapshot,
+        generation_id=generation_id,
+        imported_at="2026-12-26T00:00:00+00:00",
+    )
+    return read_canonical_leontief_generation(root / "leontief_atlas_priors.arrow")
+
+
+def _write_domain_gap_receipt_input(stage: Path, generation: dict[str, object]) -> None:
+    (stage / "domain_gap_hypotheses.json").write_text(
+        json.dumps({
+            "checkpoint_seq": generation["checkpoint_seq"],
+            "snapshot_sha256": generation["snapshot_sha256"],
+            "generation_id": generation["generation_id"],
+            "node_count": 17,
+            "nnz": 32,
+            "all_8_operators_executed": True,
+            "all_guards_passed": True,
+            "mrr_comparison": {"combined_8op": 0.986957},
+        }),
+        encoding="utf-8",
+    )
+
+
+def _write_delivery_receipt(
+    jetson_dir: Path,
+    canonical: dict[str, object],
+) -> None:
+    jetson_dir.mkdir(parents=True, exist_ok=True)
+    arrow = jetson_dir / "leontief_atlas_priors.arrow"
+    (jetson_dir / "jetson_delivery_receipt.json").write_text(
+        json.dumps({
+            "schema_version": "pkg157-jetson-delivery-receipt-v2",
+            "canonical_generation_bound": True,
+            "canonical_export_sha256": canonical["canonical_export_sha256"],
+            "snapshot_sha256": canonical["snapshot_sha256"],
+            "checkpoint_seq": canonical["checkpoint_seq"],
+            "generation_id": canonical["generation_id"],
+            "arrow_sha256": sha256_file(arrow),
+        }),
+        encoding="utf-8",
+    )
+
+
+def test_worker_and_delivery_inherit_canonical_vm_generation(tmp_path: Path) -> None:
+    canonical = _write_canonical_export(tmp_path / "canonical")
+    stage = tmp_path / "stage"
+
+    result = run_jetson_leontief_pipeline(
+        output_dir=stage,
+        max_iters=100,
+        force_cpu=True,
+        checkpoint_seq=CHECKPOINT,
+        canonical_export=Path(str(canonical["canonical_export_path"])),
+    )
+
+    assert result["snapshot_sha256"] == SNAPSHOT
+    assert result["checkpoint_seq"] == CHECKPOINT
+    assert result["generation_id"] == canonical["generation_id"]
+    assert result["generation_identity_source"] == "canonical_vm_export_arrow"
+    priors_doc = json.loads((stage / "leontief_atlas_priors.json").read_text(encoding="utf-8"))
+    assert priors_doc["snapshot_sha256"] == SNAPSHOT
+    assert priors_doc["generation_id"] == canonical["generation_id"]
+    assert all(row["generation_id"] == canonical["generation_id"] for row in priors_doc["priors"])
+
+    _write_domain_gap_receipt_input(stage, canonical)
+    receipt = validate_staged_jetson_artifacts(stage, canonical_generation=canonical)
+    assert receipt["schema_version"] == "pkg157-jetson-delivery-receipt-v2"
+    assert receipt["canonical_generation_bound"] is True
+    assert receipt["snapshot_sha256"] == SNAPSHOT
+    assert receipt["generation_id"] == canonical["generation_id"]
+    assert receipt["canonical_export_sha256"] == canonical["canonical_export_sha256"]
+    assert receipt["mrr_combined_8op"] == 0.986957
+
+
+def test_missing_or_inconsistent_generation_is_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SHADOW_LEONTIEF_CANONICAL_EXPORT", raising=False)
+    monkeypatch.setattr(sys, "argv", ["jetson-worker", "--output-dir", str(tmp_path / "missing")])
+    with pytest.raises(SystemExit) as worker_exit:
+        worker_main()
+    assert worker_exit.value.code == 2
+    assert not (tmp_path / "missing").exists()
+    monkeypatch.setattr(sys, "argv", ["jetson-sync"])
+    with pytest.raises(SystemExit) as sync_exit:
+        sync_main()
+    assert sync_exit.value.code == 2
+
+    canonical = _write_canonical_export(tmp_path / "canonical")
+    other = _write_canonical_export(tmp_path / "other", snapshot=OTHER_SNAPSHOT)
+    stage = tmp_path / "stage"
+    run_jetson_leontief_pipeline(
+        output_dir=stage,
+        max_iters=100,
+        force_cpu=True,
+        canonical_export=Path(str(canonical["canonical_export_path"])),
+    )
+    _write_domain_gap_receipt_input(stage, canonical)
+    with pytest.raises(ValueError, match="Generation mismatch"):
+        validate_staged_jetson_artifacts(stage, canonical_generation=other)
+    legacy_receipt = validate_staged_jetson_artifacts(stage)
+    assert legacy_receipt["schema_version"] == "pkg85-jetson-delivery-receipt-v1"
+    assert legacy_receipt["canonical_generation_bound"] is False
+
+    arrow_path = Path(str(canonical["canonical_export_path"]))
+    with arrow_path.open("rb") as stream:
+        table = pa_ipc.open_file(stream).read_all()
+    metadata = dict(table.schema.metadata or {})
+    metadata[b"generation_id"] = b"gen-invalid"
+    invalid_path = tmp_path / "invalid-canonical.arrow"
+    _atomic_write_arrow_file(invalid_path, table.replace_schema_metadata(metadata))
+    with pytest.raises(ValueError, match="generation_id does not match"):
+        read_canonical_leontief_generation(invalid_path)
+
+
+def test_blend_requires_exact_arrow_receipt_and_base_generation(tmp_path: Path) -> None:
+    canonical = _write_canonical_export(tmp_path / "canonical", prior=0.1)
+    jetson_source = tmp_path / "jetson-source"
+    _write_canonical_export(jetson_source, x=2.0, y=4.0, prior=0.2)
+    memory_dir = tmp_path / "memory"
+    ipc_dir = tmp_path / "ipc"
+    jetson_dir = ipc_dir / "jetson"
+    memory_dir.mkdir()
+    jetson_dir.mkdir(parents=True)
+    base_path = ipc_dir / "leontief_atlas_priors.arrow"
+    jetson_path = jetson_dir / "leontief_atlas_priors.arrow"
+
+    base_table, _ = _read_arrow_any(Path(str(canonical["canonical_export_path"])))
+    jetson_table, _ = _read_arrow_any(jetson_source / "leontief_atlas_priors.arrow")
+    assert base_table is not None and jetson_table is not None
+    _atomic_write_arrow_file(base_path, base_table)
+    _atomic_write_arrow_file(jetson_path, jetson_table)
+    _write_delivery_receipt(jetson_dir, canonical)
+
+    blended = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+    assert blended["status"] == "BLENDED_ARROW_IPC_V2"
+    assert blended["blended_rows"] == 1
+    assert blended["delivery_receipt_verified"] is True
+    verified, _ = _read_arrow_any(base_path)
+    assert verified is not None
+    assert verified.column("bounded_e1_prior")[0].as_py() == 0.125
+
+    _atomic_write_arrow_file(base_path, base_table)
+    (jetson_dir / "jetson_delivery_receipt.json").unlink()
+    before_missing_receipt = base_path.read_bytes()
+    missing_receipt = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+    assert missing_receipt["status"] == "GENERATION_MISMATCH_SKIPPED"
+    assert missing_receipt["blended_rows"] == 0
+    assert base_path.read_bytes() == before_missing_receipt
+
+    other = _write_canonical_export(
+        tmp_path / "other", snapshot=OTHER_SNAPSHOT, x=9.0, y=9.0, prior=0.9
+    )
+    other_table, _ = _read_arrow_any(Path(str(other["canonical_export_path"])))
+    assert other_table is not None
+    _atomic_write_arrow_file(jetson_path, other_table)
+    _write_delivery_receipt(jetson_dir, other)
+    before_mismatch = base_path.read_bytes()
+    mismatch = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+    assert mismatch["status"] == "GENERATION_MISMATCH_SKIPPED"
+    assert mismatch["blended_rows"] == 0
+    assert mismatch["base_arrow_unchanged"] is True
+    assert base_path.read_bytes() == before_mismatch

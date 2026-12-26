@@ -864,23 +864,89 @@ def _blend_jetson_priors_arrow(
     if base_tbl is None:
         return {"status": "base_arrow_missing_or_invalid", "kind": base_kind, "path": str(base_path)}
 
-    def generation_identity(table: Any) -> Optional[Tuple[str, int]]:
+    from research.quality_atlas.release_learning import compute_leontief_generation_id
+
+    def generation_identity(table: Any) -> Optional[Tuple[str, int, Optional[str]]]:
+        if table is None:
+            return None
         metadata = table.schema.metadata or {}
         try:
             snapshot = metadata[b"snapshot_sha256"].decode("ascii").strip().lower()
             checkpoint = int(metadata[b"checkpoint_seq"].decode("ascii").strip())
+            raw_generation_id = metadata.get(b"generation_id")
+            generation_id = (
+                raw_generation_id.decode("ascii").strip()
+                if raw_generation_id is not None
+                else None
+            )
         except (KeyError, UnicodeDecodeError, ValueError, TypeError):
             return None
         if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot) or checkpoint <= 0:
             return None
-        return snapshot, checkpoint
+        if (
+            generation_id is not None
+            and generation_id != compute_leontief_generation_id(snapshot, checkpoint)
+        ):
+            return None
+        return snapshot, checkpoint, generation_id
 
     base_generation = generation_identity(base_tbl)
     jetson_path = ipc_dir / DEFAULT_JETSON_PRIORS
+    jetson_sha_before = (
+        hashlib.sha256(jetson_path.read_bytes()).hexdigest() if jetson_path.is_file() else None
+    )
     jetson_tbl, jetson_kind = _read_arrow_any(jetson_path)
+    jetson_sha_after = (
+        hashlib.sha256(jetson_path.read_bytes()).hexdigest() if jetson_path.is_file() else None
+    )
     jetson_generation = generation_identity(jetson_tbl) if jetson_tbl is not None else None
+    delivery_generation: Optional[Tuple[str, int, str]] = None
+    delivery_arrow_sha256: Optional[str] = None
+    delivery_receipt_path = jetson_path.parent / "jetson_delivery_receipt.json"
+    try:
+        receipt = json.loads(delivery_receipt_path.read_text(encoding="utf-8"))
+        if (
+            receipt.get("schema_version") != "pkg157-jetson-delivery-receipt-v2"
+            or receipt.get("canonical_generation_bound") is not True
+        ):
+            raise ValueError("not a canonical-generation-bound Jetson receipt")
+        delivery_snapshot = str(receipt.get("snapshot_sha256") or "").strip().lower()
+        raw_delivery_checkpoint = receipt.get("checkpoint_seq")
+        if isinstance(raw_delivery_checkpoint, bool):
+            raise ValueError("boolean checkpoint")
+        delivery_checkpoint = int(raw_delivery_checkpoint)
+        delivery_generation_id = str(receipt.get("generation_id") or "").strip()
+        if delivery_generation_id != compute_leontief_generation_id(
+            delivery_snapshot, delivery_checkpoint
+        ):
+            raise ValueError("receipt generation identity mismatch")
+        canonical_export_sha256 = str(receipt.get("canonical_export_sha256") or "").strip().lower()
+        if len(canonical_export_sha256) != 64 or any(
+            ch not in "0123456789abcdef" for ch in canonical_export_sha256
+        ):
+            raise ValueError("canonical export provenance missing")
+        delivery_generation = (delivery_snapshot, delivery_checkpoint, delivery_generation_id)
+        delivery_arrow_sha256 = str(receipt.get("arrow_sha256") or "").strip().lower()
+    except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError):
+        delivery_generation = None
+        delivery_arrow_sha256 = None
+    canonical_generation_required = bool(
+        (base_generation is not None and base_generation[2] is not None)
+        or (jetson_generation is not None and jetson_generation[2] is not None)
+    )
+    delivery_mismatch = canonical_generation_required and (
+        jetson_generation != base_generation
+        or delivery_generation != base_generation
+        or delivery_arrow_sha256 is None
+        or jetson_sha_before is None
+        or jetson_sha_before != jetson_sha_after
+        or delivery_arrow_sha256 != jetson_sha_after
+    )
     if jetson_tbl is not None and jetson_tbl.num_rows > 0 and (
-        base_generation is None or jetson_generation != base_generation
+        base_generation is None
+        or jetson_generation is None
+        or jetson_generation[:2] != base_generation[:2]
+        or delivery_mismatch
     ):
         # Never blend an auxiliary generation into the local Arrow while
         # retaining the local snapshot label. Leave both existing files
@@ -888,8 +954,12 @@ def _blend_jetson_priors_arrow(
         # rule before any prior merge.
         return {
             "status": "GENERATION_MISMATCH_SKIPPED",
-            "base_generation": base_generation,
-            "jetson_generation": jetson_generation,
+            "base_generation": base_generation[:2] if base_generation is not None else None,
+            "jetson_generation": jetson_generation[:2] if jetson_generation is not None else None,
+            "delivery_generation": delivery_generation[:2] if delivery_generation is not None else None,
+            "base_generation_id": base_generation[2] if base_generation is not None else None,
+            "jetson_generation_id": jetson_generation[2] if jetson_generation is not None else None,
+            "delivery_receipt_verified": False,
             "jetson_source_kind": jetson_kind,
             "blended_rows": 0,
             "base_arrow_unchanged": True,
@@ -962,6 +1032,12 @@ def _blend_jetson_priors_arrow(
         "status": "BLENDED_ARROW_IPC_V2" if blended_rows > 0 else "VERIFIED_ARROW_IPC_V2",
         "jetson_source_kind": jetson_kind,
         "blended_rows": blended_rows,
+        "generation_id": base_generation[2] if base_generation is not None else None,
+        "delivery_receipt_verified": bool(
+            canonical_generation_required
+            and jetson_tbl is not None
+            and jetson_tbl.num_rows > 0
+        ),
         "ipc_arrow": ipc_info,
         "mem_arrow": mem_info,
     }
