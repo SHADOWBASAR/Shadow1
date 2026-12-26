@@ -89,6 +89,7 @@ from src.sui_audit_workflow.unified_math_prob_core import run_unified_math_prob_
 DEFAULT_MEMORY_DIR = "/srv/shadow/prod/data/memory"
 DEFAULT_IPC_DIR = "/srv/shadow/prod/ipc"
 DEFAULT_JETSON_PRIORS = "jetson/leontief_atlas_priors.arrow"
+DEFAULT_JETSON_CANONICAL_EXPORT = "jetson/canonical_vm_leontief_atlas_priors.arrow"
 DEFAULT_CATALOG_REL = Path("data") / "knowledge" / "advanced_domain_catalog.json"
 DEFAULT_METTA_REL = Path("edge_memory") / "move_rules.metta"
 PTB_VERIFIER_SCRIPT = REPO_ROOT / "scripts" / "ops" / "verify_e2_ptb_on_parallax_9005.py"
@@ -881,7 +882,11 @@ def _arrow_generation_identity(table: Any) -> Optional[Tuple[str, int, Optional[
     return snapshot, checkpoint, generation_id
 
 
-def _jetson_generation_window_state(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
+def _jetson_generation_window_state(
+    memory_dir: Path,
+    ipc_dir: Path,
+    canonical_export_path: Optional[Path] = None,
+) -> Dict[str, Any]:
     """Describe the one-generation Jetson handoff window without mutating files.
 
     A canonical base that has not yet completed a verified Jetson blend is held
@@ -892,6 +897,7 @@ def _jetson_generation_window_state(memory_dir: Path, ipc_dir: Path) -> Dict[str
     """
     jetson_path = ipc_dir / DEFAULT_JETSON_PRIORS
     receipt_path = jetson_path.parent / "jetson_delivery_receipt.json"
+    receipt = None
     handoff_present = False
     if receipt_path.is_file():
         try:
@@ -926,18 +932,30 @@ def _jetson_generation_window_state(memory_dir: Path, ipc_dir: Path) -> Dict[str
             "delivery_receipt_present": receipt_path.is_file(),
         }
 
+    jetson_tbl, _ = _read_arrow_any(jetson_path)
+    jetson_generation = _arrow_generation_identity(jetson_tbl)
+    canonical_generation_id = (
+        jetson_generation[2]
+        if jetson_generation is not None and jetson_generation[2] is not None
+        else base_generation[2]
+    )
+    divergent_base = (
+        jetson_generation is not None and jetson_generation != base_generation
+    )
     metadata = base_tbl.schema.metadata or {}
     completed_generation = metadata.get(_JETSON_WINDOW_BLEND_GENERATION)
     if (
         metadata.get(b"jetson_generation_window_schema") == _JETSON_WINDOW_SCHEMA
         and completed_generation is not None
-        and completed_generation.decode("ascii", "ignore").strip() == base_generation[2]
+        and completed_generation.decode("ascii", "ignore").strip() == canonical_generation_id
     ):
         return {
             "status": "BLEND_COMPLETE_RECOMPUTE_ALLOWED",
             "hold_base": False,
             "base_generation_id": base_generation[2],
             "base_snapshot_sha256": base_generation[0],
+            "jetson_generation_id": canonical_generation_id,
+            "divergent_base": divergent_base,
             "delivery_receipt_present": receipt_path.is_file(),
         }
     return {
@@ -945,6 +963,9 @@ def _jetson_generation_window_state(memory_dir: Path, ipc_dir: Path) -> Dict[str
         "hold_base": True,
         "base_generation_id": base_generation[2],
         "base_snapshot_sha256": base_generation[0],
+        "jetson_generation_id": canonical_generation_id,
+        "divergent_base": divergent_base,
+        "canonical_handoff_present": canonical_export_path is not None,
         "delivery_receipt_present": receipt_path.is_file(),
     }
 
@@ -953,9 +974,12 @@ def _run_leontief_recompute_with_jetson_window(
     memory_dir: Path,
     ipc_dir: Path,
     recompute: Callable[[], Dict[str, Any]],
+    canonical_export_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Hold an unblended base stable, then release one fresh VM generation."""
-    window = _jetson_generation_window_state(memory_dir, ipc_dir)
+    window = _jetson_generation_window_state(
+        memory_dir, ipc_dir, canonical_export_path=canonical_export_path
+    )
     if window.get("hold_base") is True:
         return {
             "status": "JETSON_GENERATION_WINDOW_HELD",
@@ -979,6 +1003,7 @@ def _blend_jetson_priors_arrow(
     memory_dir: Path,
     ipc_dir: Path,
     blend_weight: float = 0.25,
+    canonical_export_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Blend fresh Jetson CUDA 13.2 priors into `leontief_atlas_priors.arrow` safely.
 
@@ -1050,13 +1075,74 @@ def _blend_jetson_priors_arrow(
         delivery_arrow_sha256 = None
         delivery_receipt_sha256 = None
         canonical_export_sha256 = None
+    jetson_metadata = jetson_tbl.schema.metadata if jetson_tbl is not None else {}
+    jetson_bound = bool(
+        (jetson_metadata or {}).get(b"canonical_generation_bound", b"").strip().lower()
+        == b"true"
+    )
+    jetson_canonical_export_sha256 = (
+        (jetson_metadata or {}).get(b"canonical_export_sha256", b"")
+        .decode("ascii", "ignore")
+        .strip()
+        .lower()
+    )
+
+    # A live VM base may advance after the immutable export was taken.  Such a
+    # divergent base is eligible only through an explicit, independently read
+    # canonical anchor.  Without that anchor the historical exact-generation
+    # guard remains unchanged (including all legacy and negative-test paths).
+    canonical_anchor_generation: Optional[Tuple[str, int, str]] = None
+    canonical_anchor_sha256: Optional[str] = None
+    canonical_anchor_error: Optional[str] = None
+    if canonical_export_path is not None:
+        try:
+            from scripts.ops.run_jetson_cuda_leontief_worker import (
+                read_canonical_leontief_generation,
+            )
+
+            anchor = read_canonical_leontief_generation(canonical_export_path)
+            canonical_anchor_generation = (
+                str(anchor["snapshot_sha256"]),
+                int(anchor["checkpoint_seq"]),
+                str(anchor["generation_id"]),
+            )
+            canonical_anchor_sha256 = str(anchor["canonical_export_sha256"])
+        except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
+            canonical_anchor_error = str(exc)
+
     canonical_generation_required = bool(
         (base_generation is not None and base_generation[2] is not None)
         or (jetson_generation is not None and jetson_generation[2] is not None)
     )
+    divergent_handoff = bool(
+        canonical_generation_required
+        and base_generation is not None
+        and jetson_generation is not None
+        and delivery_generation is not None
+        and canonical_export_path is not None
+        and canonical_anchor_generation == delivery_generation
+        and canonical_anchor_sha256 == canonical_export_sha256
+        and jetson_generation == delivery_generation
+        and base_generation[1] == jetson_generation[1]
+        and jetson_bound
+        and jetson_canonical_export_sha256 == canonical_export_sha256
+    )
+    base_generation_mismatch = bool(
+        base_generation is None
+        or jetson_generation is None
+        or base_generation[1] != jetson_generation[1]
+        or (
+            base_generation == jetson_generation
+            and canonical_export_sha256 != base_sha_after
+        )
+        or (
+            base_generation != jetson_generation
+            and not divergent_handoff
+        )
+    )
     delivery_mismatch = canonical_generation_required and (
-        jetson_generation != base_generation
-        or delivery_generation != base_generation
+        delivery_generation != jetson_generation
+        or base_generation_mismatch
         or delivery_arrow_sha256 is None
         or delivery_receipt_sha256 is None
         or jetson_sha_before is None
@@ -1064,14 +1150,17 @@ def _blend_jetson_priors_arrow(
         or delivery_arrow_sha256 != jetson_sha_after
         or base_sha_before is None
         or base_sha_before != base_sha_after
-        or canonical_export_sha256 != base_sha_after
     )
-    if jetson_tbl is not None and jetson_tbl.num_rows > 0 and (
+    generation_mismatch = bool(
         base_generation is None
         or jetson_generation is None
-        or jetson_generation[:2] != base_generation[:2]
+        or (
+            jetson_generation[:2] != base_generation[:2]
+            and not divergent_handoff
+        )
         or delivery_mismatch
-    ):
+    )
+    if jetson_tbl is not None and jetson_tbl.num_rows > 0 and generation_mismatch:
         # Never blend an auxiliary generation into the local Arrow while
         # retaining the local snapshot label. Leave both existing files
         # untouched; the Rust controller applies the same source-selection
@@ -1087,6 +1176,13 @@ def _blend_jetson_priors_arrow(
             "receipt_canonical_export_sha256": canonical_export_sha256,
             "base_canonical_export_sha256": base_sha_after,
             "jetson_source_kind": jetson_kind,
+            "divergent_base": (
+                base_generation is not None
+                and jetson_generation is not None
+                and base_generation != jetson_generation
+            ),
+            "canonical_handoff_verified": divergent_handoff,
+            "canonical_handoff_error": canonical_anchor_error,
             "blended_rows": 0,
             "base_arrow_unchanged": True,
         }
@@ -1152,8 +1248,11 @@ def _blend_jetson_priors_arrow(
 
     window_completed = bool(
         canonical_generation_required
+        and not generation_mismatch
         and base_generation is not None
         and base_generation[2] is not None
+        and jetson_generation is not None
+        and jetson_generation[2] is not None
         and jetson_tbl is not None
         and jetson_tbl.num_rows > 0
     )
@@ -1170,10 +1269,19 @@ def _blend_jetson_priors_arrow(
             current_receipt_sha = hashlib.sha256(delivery_receipt_path.read_bytes()).hexdigest()
         except OSError:
             current_receipt_sha = None
+        current_canonical_sha = (
+            hashlib.sha256(canonical_export_path.read_bytes()).hexdigest()
+            if canonical_export_path is not None and canonical_export_path.is_file()
+            else None
+        )
         if (
             current_base_sha != base_sha_after
             or current_jetson_sha != jetson_sha_after
             or current_receipt_sha != delivery_receipt_sha256
+            or (
+                canonical_export_path is not None
+                and current_canonical_sha != canonical_anchor_sha256
+            )
         ):
             return {
                 "status": "GENERATION_MISMATCH_SKIPPED",
@@ -1185,9 +1293,10 @@ def _blend_jetson_priors_arrow(
         metadata = dict(out_tbl.schema.metadata or {})
         metadata.update({
             b"jetson_generation_window_schema": _JETSON_WINDOW_SCHEMA,
-            _JETSON_WINDOW_BLEND_GENERATION: str(base_generation[2]).encode("ascii"),
-            _JETSON_WINDOW_EXPORT_SHA256: str(base_sha_after).encode("ascii"),
+            _JETSON_WINDOW_BLEND_GENERATION: str(jetson_generation[2]).encode("ascii"),
+            _JETSON_WINDOW_EXPORT_SHA256: str(canonical_export_sha256).encode("ascii"),
             _JETSON_WINDOW_RECEIPT_SHA256: str(delivery_receipt_sha256).encode("ascii"),
+            b"jetson_blend_base_generation_id": str(base_generation[2]).encode("ascii"),
         })
         out_tbl = out_tbl.replace_schema_metadata(metadata)
 
@@ -1200,9 +1309,17 @@ def _blend_jetson_priors_arrow(
         "jetson_source_kind": jetson_kind,
         "blended_rows": blended_rows,
         "generation_id": base_generation[2] if base_generation is not None else None,
+        "base_generation_id": base_generation[2] if base_generation is not None else None,
+        "jetson_generation_id": jetson_generation[2] if jetson_generation is not None else None,
+        "divergent_base": (
+            base_generation is not None
+            and jetson_generation is not None
+            and base_generation != jetson_generation
+        ),
+        "canonical_handoff_verified": divergent_handoff,
         "delivery_receipt_verified": window_completed,
         "generation_window_completed": window_completed,
-        "canonical_export_sha256": base_sha_after if window_completed else None,
+        "canonical_export_sha256": canonical_export_sha256 if window_completed else None,
         "ipc_arrow": ipc_info,
         "mem_arrow": mem_info,
     }
@@ -2187,6 +2304,12 @@ def _run_feedback_cycle_pre_writer_steps(
     # PKG-157 A1b: once a canonical Jetson handoff exists, an unblended VM base
     # remains byte-stable until the exact same export generation is blended.
     # A successful blend stamps its generation and releases the next recompute.
+    canonical_handoff = ipc_dir / DEFAULT_JETSON_CANONICAL_EXPORT
+    canonical_kwargs = (
+        {"canonical_export_path": canonical_handoff}
+        if canonical_handoff.is_file()
+        else {}
+    )
     try:
         results["leontief_recompute"] = _run_leontief_recompute_with_jetson_window(
             memory_dir,
@@ -2199,6 +2322,7 @@ def _run_feedback_cycle_pre_writer_steps(
                 duckpgq_readonly=True,
                 mirror_json_compat_to_ipc=False,
             ),
+            **canonical_kwargs,
         )
         results["jetson_generation_window"] = results["leontief_recompute"].get(
             "jetson_generation_window"
@@ -2217,7 +2341,9 @@ def _run_feedback_cycle_pre_writer_steps(
 
     # 7. Blend fresh Jetson CUDA 13.2 priors & verify valid Arrow IPC v2 before atomic replace
     try:
-        results["leontief_arrow_blend"] = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
+        results["leontief_arrow_blend"] = _blend_jetson_priors_arrow(
+            memory_dir, ipc_dir, **canonical_kwargs
+        )
     except Exception as exc:
         results["leontief_arrow_blend"] = {"status": "ERROR", "error": str(exc)}
 

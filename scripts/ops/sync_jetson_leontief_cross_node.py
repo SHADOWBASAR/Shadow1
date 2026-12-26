@@ -60,6 +60,7 @@ ARTIFACT_FILES = (
     "leontief_atlas_priors.json",
     "domain_gap_hypotheses.json",
 )
+CANONICAL_ARTIFACT_FILE = "canonical_vm_leontief_atlas_priors.arrow"
 
 
 def _resolve_allowed_jetson_host(raw: str) -> str:
@@ -362,11 +363,18 @@ def _read_jetson_hashes(host: str) -> dict[str, str]:
     return hashes
 
 
-def build_atomic_bundle_tar(stage_dir: Path, tar_path: Path) -> None:
+def build_atomic_bundle_tar(
+    stage_dir: Path,
+    tar_path: Path,
+    canonical_export: Path | None = None,
+) -> None:
     with tarfile.open(tar_path, "w:gz") as tf:
         for fname in (*ARTIFACT_FILES, "jetson_delivery_receipt.json"):
             fpath = stage_dir / fname
             tf.add(fpath, arcname=fname)
+        if canonical_export is not None:
+            # Keep the immutable VM generation anchor separate from the live base.
+            tf.add(canonical_export, arcname=CANONICAL_ARTIFACT_FILE)
 
 
 def _remote_install_script() -> str:
@@ -392,8 +400,18 @@ def _remote_install_script() -> str:
         "  mv -f \"$f\" \"$IPC_ROOT/jetson/.${base}.tmp.$$\"; "
         "  mv -f \"$IPC_ROOT/jetson/.${base}.tmp.$$\" \"$IPC_ROOT/jetson/${base}\"; "
         "done; "
+        "if [ -f \"$TMPD/canonical_vm_leontief_atlas_priors.arrow\" ]; then "
+        "  base=canonical_vm_leontief_atlas_priors.arrow; f=\"$TMPD/$base\"; "
+        "  if [ -f \"$IPC_ROOT/jetson/$base\" ]; then cp -a \"$IPC_ROOT/jetson/$base\" \"$HIST/ipc/$base\"; fi; "
+        "  if [ -f \"/srv/shadow/prod/data/memory/jetson_latest/$base\" ]; then cp -a \"/srv/shadow/prod/data/memory/jetson_latest/$base\" \"$HIST/memory/$base\"; fi; "
+        "  cp -f \"$f\" \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\"; "
+        "  mv -f \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\" \"/srv/shadow/prod/data/memory/jetson_latest/${base}\"; "
+        "  mv -f \"$f\" \"$IPC_ROOT/jetson/.${base}.tmp.$$\"; "
+        "  mv -f \"$IPC_ROOT/jetson/.${base}.tmp.$$\" \"$IPC_ROOT/jetson/${base}\"; "
+        "fi; "
         "rm -rf \"$TMPD\"; "
         "echo JETSON_BACKUP=$HIST; "
+        "if [ -f \"$IPC_ROOT/jetson/canonical_vm_leontief_atlas_priors.arrow\" ]; then sha256sum \"$IPC_ROOT/jetson/canonical_vm_leontief_atlas_priors.arrow\"; fi; "
         "sha256sum \"$IPC_ROOT/jetson/leontief_atlas_priors.arrow\" \"$IPC_ROOT/jetson/leontief_atlas_priors.sbf\" \"$IPC_ROOT/jetson/leontief_atlas_priors.json\" \"$IPC_ROOT/jetson/domain_gap_hypotheses.json\" \"$IPC_ROOT/jetson/jetson_delivery_receipt.json\""
     )
 
@@ -577,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         receipt_path = write_receipt_atomically(stage_dir, receipt)
         tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
-        build_atomic_bundle_tar(stage_dir, tar_path)
+        build_atomic_bundle_tar(stage_dir, tar_path, Path(args.canonical_export))
 
         local_mem_dir = REPO_ROOT / "data" / "memory"
         local_mem_dir.mkdir(parents=True, exist_ok=True)
@@ -590,6 +608,7 @@ def main(argv: list[str] | None = None) -> int:
             "leontief_atlas_priors.json": receipt["priors_json_sha256"],
             "domain_gap_hypotheses.json": receipt["hypotheses_sha256"],
             "jetson_delivery_receipt.json": sha256_file(receipt_path),
+            CANONICAL_ARTIFACT_FILE: canonical_generation["canonical_export_sha256"],
         }
 
         deliveries: dict[str, Any] = {}

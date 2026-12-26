@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import tarfile
 
 import pyarrow as pa
 import pyarrow.ipc as pa_ipc
@@ -28,6 +29,9 @@ from scripts.ops.shadow_multi_graph_feedback_daemon import (
     _run_leontief_recompute_with_jetson_window,
 )
 from scripts.ops.sync_jetson_leontief_cross_node import (
+    ARTIFACT_FILES,
+    CANONICAL_ARTIFACT_FILE,
+    build_atomic_bundle_tar,
     main as sync_main,
     sha256_file,
     validate_staged_jetson_artifacts,
@@ -439,3 +443,113 @@ def test_sync_rejects_changed_canonical_bytes_without_touching_stage(
             stage, canonical_generation=changed_canonical
         )
     assert staged_arrow.read_bytes() == before
+
+
+
+def test_explicit_canonical_handoff_allows_divergent_live_base_without_data_loss(
+    tmp_path: Path,
+) -> None:
+    """A newer live base may blend only through the separate canonical anchor."""
+    canonical = _write_canonical_export(tmp_path / "canonical", prior=0.1)
+    live = _write_canonical_export(
+        tmp_path / "live-base", snapshot=OTHER_SNAPSHOT, x=3.0, y=6.0, prior=0.15
+    )
+    jetson_source = _write_canonical_export(
+        tmp_path / "jetson-source", x=2.0, y=4.0, prior=0.2
+    )
+    memory_dir = tmp_path / "memory"
+    ipc_dir = tmp_path / "ipc"
+    jetson_dir = ipc_dir / "jetson"
+    memory_dir.mkdir()
+    jetson_dir.mkdir(parents=True)
+    base_path = ipc_dir / "leontief_atlas_priors.arrow"
+    jetson_path = jetson_dir / "leontief_atlas_priors.arrow"
+    canonical_path = Path(str(canonical["canonical_export_path"]))
+
+    live_table, _ = _read_arrow_any(Path(str(live["canonical_export_path"])))
+    jetson_table, _ = _read_arrow_any(
+        Path(str(jetson_source["canonical_export_path"]))
+    )
+    assert live_table is not None and jetson_table is not None
+    _atomic_write_arrow_file(base_path, live_table)
+    jetson_metadata = dict(jetson_table.schema.metadata or {})
+    jetson_metadata.update({
+        b"canonical_generation_bound": b"true",
+        b"canonical_export_sha256": str(canonical["canonical_export_sha256"]).encode("ascii"),
+    })
+    _atomic_write_arrow_file(
+        jetson_path, jetson_table.replace_schema_metadata(jetson_metadata)
+    )
+    _write_delivery_receipt(jetson_dir, canonical)
+
+    def forbidden_recompute() -> dict[str, object]:
+        raise AssertionError("divergent base must wait for the verified blend")
+
+    held = _run_leontief_recompute_with_jetson_window(
+        memory_dir,
+        ipc_dir,
+        forbidden_recompute,
+        canonical_export_path=canonical_path,
+    )
+    assert held["status"] == "JETSON_GENERATION_WINDOW_HELD"
+
+    # A different anchor is not interchangeable with the receipt's anchor.
+    before_rejected = base_path.read_bytes()
+    rejected = _blend_jetson_priors_arrow(
+        memory_dir,
+        ipc_dir,
+        canonical_export_path=Path(str(live["canonical_export_path"])),
+    )
+    assert rejected["status"] == "GENERATION_MISMATCH_SKIPPED"
+    assert rejected["blended_rows"] == 0
+    assert base_path.read_bytes() == before_rejected
+
+    blended = _blend_jetson_priors_arrow(
+        memory_dir, ipc_dir, canonical_export_path=canonical_path
+    )
+    assert blended["status"] == "BLENDED_ARROW_IPC_V2"
+    assert blended["blended_rows"] == 1
+    assert blended["delivery_receipt_verified"] is True
+    assert blended["canonical_handoff_verified"] is True
+    assert blended["divergent_base"] is True
+    assert blended["generation_id"] == live["generation_id"]
+    assert blended["jetson_generation_id"] == canonical["generation_id"]
+    verified, _ = _read_arrow_any(base_path)
+    assert verified is not None
+    assert verified.num_rows == live_table.num_rows
+    assert verified.column("bounded_e1_prior")[0].as_py() == 0.1625
+    assert verified.schema.metadata[b"jetson_blended_generation_id"].decode() == canonical[
+        "generation_id"
+    ]
+
+    def publish_next() -> dict[str, object]:
+        return {
+            "status": "PRIORS_UPDATED",
+            "snapshot_sha256": live["snapshot_sha256"],
+            "checkpoint_seq": live["checkpoint_seq"],
+            "generation_id": live["generation_id"],
+        }
+
+    released = _run_leontief_recompute_with_jetson_window(
+        memory_dir,
+        ipc_dir,
+        publish_next,
+        canonical_export_path=canonical_path,
+    )
+    assert released["status"] == "PRIORS_UPDATED"
+
+
+def test_sync_bundle_carries_separate_canonical_anchor(tmp_path: Path) -> None:
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    for name in (*ARTIFACT_FILES, "jetson_delivery_receipt.json"):
+        (stage / name).write_bytes(name.encode("utf-8"))
+    canonical = tmp_path / "canonical.arrow"
+    canonical.write_bytes(b"canonical-arrow-anchor")
+    bundle = tmp_path / "bundle.tgz"
+    build_atomic_bundle_tar(stage, bundle, canonical)
+    with tarfile.open(bundle, "r:gz") as archive:
+        names = set(archive.getnames())
+        assert CANONICAL_ARTIFACT_FILE in names
+        assert archive.extractfile(CANONICAL_ARTIFACT_FILE).read() == canonical.read_bytes()
+        assert "leontief_atlas_priors.arrow" in names
