@@ -657,7 +657,11 @@ def test_vm2_revela_empty_and_cached_whitespace_outputs_are_not_success(
             lambda *args, **kwargs: {"rc": 0, "stdout": " \n\t", "stderr": "", "out_len": 30, "err_tail": ""},
         )
         monkeypatch.setattr(loop, "disassemble_standalone_mv", lambda *_args, **_kwargs: {"ok": False, "stdout": ""})
-        result = loop.decompile_target_mvs(target)
+        result = loop.decompile_target_mvs(
+            target,
+            ipc_revela_root=tmp_path / "ipc_revela",
+            ipc_disasm_root=tmp_path / "ipc_disasm",
+        )
         assert result["revela_ok"] == 0
         assert result["failed"] == 1
         assert not (target / "revela_decompiled" / "pool.move").exists() or cached

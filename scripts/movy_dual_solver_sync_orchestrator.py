@@ -1569,10 +1569,21 @@ def _movy_worker_anchor_variants(cmd_argv: Sequence[str]) -> tuple[tuple, ...]:
     return tuple(variants)
 
 
+def _movy_process_anchor_variants(process: dict) -> tuple[tuple, ...]:
+    """Read variants without changing the legacy native process schema."""
+    stored = process.get("anchor_variants")
+    if stored is not None:
+        return tuple(stored)
+    argv = process.get("argv")
+    if argv:
+        return _movy_worker_anchor_variants(argv)
+    anchor = process.get("anchor")
+    return (anchor,) if anchor is not None else tuple()
+
+
 def _movy_process_anchor_matches(process: dict, target_variants: tuple[tuple, ...]) -> bool:
     """Match either native stage or its supervising shell to one pool item."""
-    process_variants = process.get("anchor_variants") or (process.get("anchor"),)
-    return bool(set(process_variants).intersection(target_variants))
+    return bool(set(_movy_process_anchor_variants(process)).intersection(target_variants))
 
 
 def _active_movy_worker_count(processes: dict) -> int:
@@ -1582,12 +1593,12 @@ def _active_movy_worker_count(processes: dict) -> int:
     for process in processes.values():
         if process.get("wrapper"):
             wrapper_count += 1
-            wrapper_variants.update(process.get("anchor_variants") or (process.get("anchor"),))
+            wrapper_variants.update(_movy_process_anchor_variants(process))
     native_count = sum(
         1
         for process in processes.values()
         if not process.get("wrapper")
-        and not set(process.get("anchor_variants") or (process.get("anchor"),)).issubset(wrapper_variants)
+        and not set(_movy_process_anchor_variants(process)).issubset(wrapper_variants)
     )
     return wrapper_count + native_count
 
@@ -1639,7 +1650,6 @@ def _native_movy_processes(lines):
                 "status": "RUNNING",
                 "output_dir": _movy_output_dir(argv),
                 "anchor": _movy_worker_anchor(argv),
-                "anchor_variants": _movy_worker_anchor_variants(argv),
                 # PKG-148 CR2: the exact start argv is kept so a restarted supervisor
                 # can ADOPT a RUNNING export worker (previous incarnation) with its
                 # actual generation instead of spawning a duplicate export.

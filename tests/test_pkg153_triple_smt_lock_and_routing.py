@@ -22,6 +22,7 @@ from src.sui_audit_workflow.unified_math_prob_core import (
 def test_bitwuzla_optional_race_keeps_legacy_tuple_and_adds_third_result(tmp_path, monkeypatch):
     binary = tmp_path / "bitwuzla"
     binary.write_text("fixture", encoding="utf-8")
+    binary.chmod(0o755)
     monkeypatch.setattr(racer, "BITWUZLA_BIN", str(binary))
     calls = []
 
@@ -57,6 +58,7 @@ def test_grounded_race_emits_full_formula_sha256_and_bitwuzla_metadata(tmp_path,
     )
     binary = tmp_path / "bitwuzla"
     binary.write_text("fixture", encoding="utf-8")
+    binary.chmod(0o755)
     monkeypatch.setattr(racer, "BITWUZLA_BIN", str(binary))
     result = {
         "status": "SAT", "elapsed_ms": 1.0, "returncode": 0,

@@ -188,6 +188,8 @@ def test_w11_wrapper_preserves_supervisor_identity_and_output_prereqs(orch, monk
     for pid in (4242, 4243, 4343):
         assert orch._movy_process_anchor_matches(processes[pid], variants)
     assert processes[4242]["anchor"] == orch._movy_worker_anchor(argv)
+    legacy_anchor = orch._movy_worker_anchor(native_argv)
+    assert orch._movy_process_anchor_matches({"anchor": legacy_anchor}, variants)
     gap_processes = orch._native_movy_processes([wrapper_line])
     assert orch._active_movy_worker_count(gap_processes) == 1
     assert orch._movy_process_anchor_matches(gap_processes[4343], variants)

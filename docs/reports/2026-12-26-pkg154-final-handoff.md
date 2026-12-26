@@ -29,7 +29,7 @@ Die nachgelagerte Review hat die tatsächlich installierte CLI geprüft und die 
 - Leontief-Prior-Publisher und Feedback-Attach verwenden eine gemeinsame Writer-Sperre. W11 nutzt `shlex.join` und einen einzigen `Discovery && Normaltest`-Pool-Befehl mit stufensensitiven Supervisor-Ankern und deduplizierter Worker-Zählung; W10 bleibt deklarativ ohne erfundenen PTB-Pfad.
 - ProverSmtRunner akzeptiert nur mindestens einen erfolgreichen Revela-Lauf mit nichtleerem stdout; Spawn-, Nicht-Zero-, Leer- und Cap-Fallback-Fälle schlagen fehl.
 
-Die finale unabhängige Review `fa0791e6-48f0-4876-941c-51713144c440` ist **PASS ohne Restblocker**. CodeRabbit auf dem finalen Restfix-Diff meldet **findings=0**. Die erweiterte Gesamtmatrix umfasst **220 passed, 1 skipped**; ProverSmtRunner/Revela jeweils **6/6**, vollständige Rust-Tests **Exit 0** und Static-Decompile **120 passed**.
+Die finale unabhängige Review `fa0791e6-48f0-4876-941c-51713144c440` ist **PASS ohne Restblocker**. CodeRabbit auf dem finalen Restfix-Diff meldet **findings=0**. Die finale Gesamtmatrix inklusive Supervisor umfasst **317 passed, 1 skipped**; ProverSmtRunner/Revela jeweils **6/6**, vollständige Rust-Tests **Exit 0** und Static-Decompile **120 passed**. Die letzte Legacy-/Anchor-Review `05f08fb7-e724-4e0a-9532-32eea3d5ed2e` ist ebenfalls **PASS**, CodeRabbit nach dem Legacy-Fix weiterhin **findings=0**.
 
 ## Nachweise
 
