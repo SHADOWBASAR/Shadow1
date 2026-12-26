@@ -15,7 +15,20 @@ Der Commit enthält exakt 29 Allowlist-Dateien (28 geänderte tracked Dateien un
 - Atlas projiziert reale Outcomes ohne stillen Fallback; `NoWitness`, `NO-WITNESS` und `CalibrationOnly` werden auch bei täuschendem E2-/Verified-Feld ausgeschlossen.
 - Ladybug-Readback ist read-only und fail-closed; Lock-Retries und `failed_closed_concurrent_writer` werden bis in die finale Summary propagiert.
 - Leontief-/Event-Feedback, Rust-Arme und Telemetrie sind mit Regressionstests abgesichert.
-- Alle aktiven Revela-`.mv`-Pfade verwenden `--bytecode-file`; Knowdit-Fallback verlangt exaktes Schema, RFC-3339-Frische sowie erwartete Generations-/Digest-Gleichheit.
+- Alle aktiven Revela-`.mv`-Pfade verwenden `--bytecode`; Knowdit-Fallback verlangt exaktes Schema, RFC-3339-Frische sowie erwartete Generations-/Digest-Gleichheit.
+
+## Review-Härtung nach dem Source-Commit
+
+Die nachgelagerte Review hat die tatsächlich installierte CLI geprüft und die Source-Verträge weiter gehärtet:
+
+- VM1 und VM2 liefern mit `revela 1.0.0 --help` ausschließlich `-b/--bytecode <FILES>`; alle aktiven Pfade verwenden daher jetzt `--bytecode`, nicht `--bytecode-file`. Leere und whitespace-only Ausgaben werden in allen Revela-Pfaden abgelehnt.
+- Atlas akzeptiert E2/E3 nur aus deklarierten Feldwerten und schließt Kalibrierungs-/Mock-Flags sowie NoWitness aus; JSONL wird mit Outcome-Limit gestreamt.
+- Economic-Sentinelwerte bleiben bei `ON MATCH` erhalten, Economic-Fehler bleiben Subfehler ohne Verlust des Dual-Graph-Ergebnisses, und Ladybug-Publikation stoppt bei Schreibsperre ohne Ersatz der letzten vollständigen Generation.
+- Seed-Provenienz verwendet ausschließlich explizite Wurzel-/Eintragsmetadaten mit UND-Vorrang für aktuelle Vorkommen; nur `NOT_FOUND` ist `missing`.
+- Leontief-Prior-Publisher und Feedback-Attach verwenden eine gemeinsame Writer-Sperre. W11 nutzt `shlex.join` und einen einzigen `Discovery && Normaltest`-Pool-Befehl mit stufensensitiven Supervisor-Ankern und deduplizierter Worker-Zählung; W10 bleibt deklarativ ohne erfundenen PTB-Pfad.
+- ProverSmtRunner akzeptiert nur mindestens einen erfolgreichen Revela-Lauf mit nichtleerem stdout; Spawn-, Nicht-Zero-, Leer- und Cap-Fallback-Fälle schlagen fehl.
+
+Die finale unabhängige Review `fa0791e6-48f0-4876-941c-51713144c440` ist **PASS ohne Restblocker**. CodeRabbit auf dem finalen Restfix-Diff meldet **findings=0**. Die erweiterte Gesamtmatrix umfasst **220 passed, 1 skipped**; ProverSmtRunner/Revela jeweils **6/6**, vollständige Rust-Tests **Exit 0** und Static-Decompile **120 passed**.
 
 ## Nachweise
 
@@ -38,7 +51,7 @@ Die breite lokale CI-Dateiliste wurde zusätzlich ausgeführt: Vier Dateien konn
 
 GitHub CI `51885697616` ist inzwischen **failure** (`666 passed, 12 failed, 9 skipped, 5 deselected`); der Clean Index Gate `51885697623` ist **success**. Ein gezielter Detached-Parent-Vergleich mit `134f2370` über dieselben zwölf CI-Ziele ergab PKG-153B `7 failed, 6 passed` versus PKG-154 `6 failed, 7 passed`; kein neuer Fehler in dieser Vergleichsmenge, und der Leontief-Fehler ist behoben. Die verbleibenden CI-Fehler sind als Basis-/Umgebungs- und Altvertragsprobleme separat offen, nicht als grüne PKG-154-Abnahme.
 
-CodeRabbit wurde lokal zweimal gestartet. Der erste Lauf scheiterte an einem WebSocket-Abbruch; der zweite Lauf war beim Erstellen dieses Berichts noch im Review-Heartbeat. Ein CodeRabbit-PASS wird nicht behauptet.
+CodeRabbit wurde zunächst mit einem WebSocket-Abbruch und anschließend mit vollständigem Review ausgeführt. Der finale Restfix-Lauf meldet **findings=0**. Die unabhängige Review `fa0791e6-48f0-4876-941c-51713144c440` bestätigt ebenfalls **PASS ohne Restblocker**.
 
 ## Laufzeit- und Evidenzgrenze
 

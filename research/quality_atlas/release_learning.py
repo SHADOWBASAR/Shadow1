@@ -22,10 +22,22 @@ import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
 
 
 CHANNELS = ("editorial readiness", "documentation integration", "release timing")
 DEFAULT_ARROW_PRIORS_PATH = Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc")) / "leontief_atlas_priors.arrow"
+
+
+def leontief_prior_writer_lock_path() -> Path:
+    """Return the shared lock for every Leontief prior publisher."""
+    configured = (
+        os.environ.get("SHADOW_LEONTIEF_WRITER_LOCK_ROOT")
+        or os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+    )
+    root = Path(configured).expanduser() if configured else DEFAULT_ARROW_PRIORS_PATH.parent
+    return root.resolve() / ".locks" / "leontief_priors.writer.lock"
 
 
 class InputError(ValueError):
@@ -739,11 +751,6 @@ def write_canonical_leontief_sbf_and_arrow(
         arrow_targets.append(DEFAULT_ARROW_PRIORS_PATH)
         sbf_targets.append(default_dir / "leontief_atlas_priors.sbf")
 
-    for ap in arrow_targets:
-        _atomic_write_bytes(ap, arrow_bytes)
-    for sp in sbf_targets:
-        _atomic_write_bytes(sp, sbf_bytes)
-
     json_payload_dict: dict[str, Any] = {
         "schema_version": 1,
         "snapshot_sha256": snap_sha,
@@ -774,9 +781,15 @@ def write_canonical_leontief_sbf_and_arrow(
             allow_nan=False,
             separators=(",", ":"),
         ).encode("utf-8")
-        for jp in json_targets:
-            _atomic_write_bytes(jp, json_bytes)
-        json_target_str = str(json_targets[0])
+    with acquire_edge_writer_lock(leontief_prior_writer_lock_path(), timeout_seconds=30.0):
+        for ap in arrow_targets:
+            _atomic_write_bytes(ap, arrow_bytes)
+        for sp in sbf_targets:
+            _atomic_write_bytes(sp, sbf_bytes)
+        if json_targets:
+            for jp in json_targets:
+                _atomic_write_bytes(jp, json_bytes)
+            json_target_str = str(json_targets[0])
 
     return {
         "arrow_path": str(arrow_targets[0]) if arrow_targets else None,

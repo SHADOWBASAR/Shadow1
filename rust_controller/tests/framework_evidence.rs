@@ -155,12 +155,12 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
     };
     assert!(!UnifiedFrameworkController::is_non_vacuous_prover_telemetry(&vacuous));
 
-    // 2. RevelaDecompilerAdapter contract (--bytecode-file <FILE>, magic 0xA11CEB0B, SHA-256)
+    // 2. RevelaDecompilerAdapter contract (--bytecode <FILE>, magic 0xA11CEB0B, SHA-256)
     let revela_args = UnifiedFrameworkController::build_revela_adapter_args(
         "revela",
         Path::new("build/cetus/pool.mv"),
     );
-    assert_eq!(revela_args, vec!["--bytecode-file", "build/cetus/pool.mv"]);
+    assert_eq!(revela_args, vec!["--bytecode", "build/cetus/pool.mv"]);
     assert!(RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[0xa1, 0x1c, 0xeb, 0x0b, 0x06]));
     assert!(!RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[0xde, 0xad, 0xc0, 0xde]));
 

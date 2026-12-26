@@ -1482,7 +1482,29 @@ def compute_blake3(data: str) -> str:
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def _movy_is_shell_wrapper(cmd_argv: Sequence[str]) -> bool:
+    return (
+        len(cmd_argv) >= 3
+        and posixpath.basename(str(cmd_argv[0])) in {"sh", "bash", "dash"}
+        and str(cmd_argv[1]) == "-c"
+    )
+
+
+def _movy_shell_stage_argv(cmd_argv: Sequence[str], stage: str = "first") -> list[str]:
+    """Return one real Movy stage from a supervised `/bin/sh -c` wrapper."""
+    if _movy_is_shell_wrapper(cmd_argv):
+        inner = str(cmd_argv[2])
+        stages = inner.split("&&")
+        selected = stages[0] if stage == "first" else stages[-1]
+        try:
+            return shlex.split(selected.strip())
+        except ValueError:
+            return []
+    return [str(tok) for tok in cmd_argv]
+
+
 def _movy_output_dir(argv):
+    argv = _movy_shell_stage_argv(argv, "last")
     for i, arg in enumerate(argv[1:], 1):
         if arg in ("-o", "--output") and i + 1 < len(argv):
             return posixpath.normpath(argv[i + 1])
@@ -1494,6 +1516,7 @@ def _movy_output_dir(argv):
 def _movy_cli_subcommand(cmd_argv: Sequence[str]) -> str:
     """Extract the Movy CLI subcommand from a movy argv: "fuzz", "fuzz-one", "test",
     "build-deploy", "replay-seed", "static-analysis", "trace-tx", or "analysis"."""
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "first")
     if len(cmd_argv) >= 3 and cmd_argv[1] == "sui":
         return str(cmd_argv[2])
     if len(cmd_argv) >= 2 and cmd_argv[1] == "analysis":
@@ -1520,6 +1543,7 @@ def _movy_worker_anchor(cmd_argv: Sequence[str]) -> tuple:
     database URLs and all other inputs must not collapse onto one running PID when several
     configured targets use the same subcommand.
     """
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "last")
     sub_path: list[str] = []
     for tok in cmd_argv[1:]:
         if tok.startswith("-"):
@@ -1527,6 +1551,45 @@ def _movy_worker_anchor(cmd_argv: Sequence[str]) -> tuple:
         sub_path.append(str(tok))
     arguments = tuple(str(tok) for tok in cmd_argv[len(sub_path) + 1 :])
     return (tuple(sub_path), arguments)
+
+
+def _movy_worker_anchor_variants(cmd_argv: Sequence[str]) -> tuple[tuple, ...]:
+    """Return every native stage identity belonging to one configured worker."""
+    if not _movy_is_shell_wrapper(cmd_argv):
+        return (_movy_worker_anchor(cmd_argv),)
+    inner = str(cmd_argv[2])
+    variants: list[tuple] = []
+    for stage in inner.split("&&"):
+        try:
+            anchor = _movy_worker_anchor(shlex.split(stage.strip()))
+        except ValueError:
+            continue
+        if anchor not in variants:
+            variants.append(anchor)
+    return tuple(variants)
+
+
+def _movy_process_anchor_matches(process: dict, target_variants: tuple[tuple, ...]) -> bool:
+    """Match either native stage or its supervising shell to one pool item."""
+    process_variants = process.get("anchor_variants") or (process.get("anchor"),)
+    return bool(set(process_variants).intersection(target_variants))
+
+
+def _active_movy_worker_count(processes: dict) -> int:
+    """Count a shell and its native child once, never as two workers."""
+    wrapper_variants = set()
+    wrapper_count = 0
+    for process in processes.values():
+        if process.get("wrapper"):
+            wrapper_count += 1
+            wrapper_variants.update(process.get("anchor_variants") or (process.get("anchor"),))
+    native_count = sum(
+        1
+        for process in processes.values()
+        if not process.get("wrapper")
+        and not set(process.get("anchor_variants") or (process.get("anchor"),)).issubset(wrapper_variants)
+    )
+    return wrapper_count + native_count
 
 
 def _native_movy_processes(lines):
@@ -1539,6 +1602,23 @@ def _native_movy_processes(lines):
             continue
         try:
             argv = shlex.split(parts[5])
+            if _movy_is_shell_wrapper(argv):
+                if _movy_cli_subcommand(argv) != "test":
+                    continue
+                pid = int(parts[0])
+                processes[pid] = {
+                    "pid": pid,
+                    "cpu": float(parts[2]),
+                    "mem": float(parts[3]),
+                    "etime": parts[4],
+                    "status": "RUNNING",
+                    "output_dir": _movy_output_dir(argv),
+                    "anchor": _movy_worker_anchor(argv),
+                    "anchor_variants": _movy_worker_anchor_variants(argv),
+                    "argv": [str(tok) for tok in argv],
+                    "wrapper": True,
+                }
+                continue
             if len(argv) < 2 or posixpath.basename(argv[0]) != "movy":
                 continue
             sub1 = argv[1]
@@ -1559,6 +1639,7 @@ def _native_movy_processes(lines):
                 "status": "RUNNING",
                 "output_dir": _movy_output_dir(argv),
                 "anchor": _movy_worker_anchor(argv),
+                "anchor_variants": _movy_worker_anchor_variants(argv),
                 # PKG-148 CR2: the exact start argv is kept so a restarted supervisor
                 # can ADOPT a RUNNING export worker (previous incarnation) with its
                 # actual generation instead of spawning a duplicate export.
@@ -2148,6 +2229,10 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
     PKG-148: every injected flag is gated against the Movy v0.0.4 CLI surface of the target
     subcommand (replay-seed/trace-tx/analysis accept none; --pyth-vaa-prefix is fuzz-only)."""
     raw_argv = shlex.split(cmd_str)
+    if _movy_is_shell_wrapper(raw_argv):
+        # Preserve the exact two-stage command; injecting flags after the
+        # shell string would corrupt its Discovery && Normaltest contract.
+        return raw_argv
     cmd_argv: list[str] = []
     skip_next = False
     for idx, tok in enumerate(raw_argv):
@@ -2431,6 +2516,7 @@ _MOVY_INJECTABLE_FLAG_SUBCOMMANDS: dict[str, frozenset[str]] = {
 
 def _movy_flag_values(cmd_argv: Sequence[str], flags: tuple[str, ...]) -> list[str]:
     """Collect the values following any of `flags` in a movy argv (supports --flag value and --flag=value)."""
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "last")
     values: list[str] = []
     idx = 1
     while idx < len(cmd_argv):
@@ -3746,6 +3832,7 @@ def build_extended_movy_role_commands(
     object_mapping: str | None = None,
     test_ty: str | None = None,
     local_target: str = "suilend",
+    defect_cluster: str | None = None,
 ) -> dict[str, str]:
     """Build exact CLI-compliant commands for all 9 extended Movy non-fuzz subcommands.
 
@@ -3777,12 +3864,20 @@ def build_extended_movy_role_commands(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_targets = move_targets_dir or resolve_move_targets_dir()
     eff_ipc = ipc_dir or SHM_IPC
+    object_mapping = object_mapping or os.environ.get("SHADOW_MOVY_OBJECT_MAPPING") or None
+    test_ty = test_ty or os.environ.get("SHADOW_MOVY_TEST_TY") or None
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
     eff_inc_fns = os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
     inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
     fuzz_one_onchains = eff_inc_fns.split("::", 1)[0] if eff_inc_fns else f"{base_onchains},{PYTH_PRICE_PACKAGE_ID}"
     fuzz_one_objects = "" if eff_inc_fns else f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
     fuzz_one_seed = "1" if eff_inc_fns else str(MAINNET_LATEST_CHECKPOINT)
+    cluster_name = str(defect_cluster or os.environ.get("SHADOW_DEFECT_CLUSTER", "")).strip()
+    cluster_profile = None
+    if cluster_name:
+        from src.sui_audit_workflow.unified_math_prob_core import defect_cluster_flag_profile
+
+        cluster_profile = defect_cluster_flag_profile(cluster_name)
 
     commands: dict[str, str] = {}
 
@@ -3836,16 +3931,55 @@ def build_extended_movy_role_commands(
             st_extra += f"--object-mapping {object_mapping} "
         if test_ty:
             st_extra += f"--test-ty {test_ty} "
-        commands["sui_test"] = (
+        test_prefix = (
             f"/usr/local/bin/movy sui test -r {eff_rpc} "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
             f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
             f"--install-dir {shlex.quote(os.path.join(MOVY_BUILD_ROOT, 'movy_sui_test'))} "
-            f"{st_extra}"
+        )
+        test_suffix = (
             f"--unpublished-dependencies "
             f"--machine-output {shlex.quote(os.path.join(st_out, 'test_report.json'))} "
             f"--lcov {shlex.quote(os.path.join(st_out, 'test.info'))}"
         )
+        test_flags = set((cluster_profile or {}).get("movy_test_flags", []))
+        if "--only-init" in test_flags:
+            # W11 is a two-stage contract: discovery first, then a normal
+            # report-producing test only when a real mapping is supplied.
+            def _w11_command(report_stage: bool) -> str:
+                args = [
+                    "/usr/local/bin/movy", "sui", "test", "-r", eff_rpc,
+                    "--checkpoint", str(MAINNET_LATEST_CHECKPOINT),
+                    "--epoch", str(MAINNET_LATEST_EPOCH),
+                    "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
+                    "-l", local_pkg_dir,
+                    "--install-dir", os.path.join(MOVY_BUILD_ROOT, "movy_sui_test"),
+                ]
+                if test_ty:
+                    args.extend(["--test-ty", test_ty])
+                if report_stage:
+                    if object_mapping:
+                        args.extend(["--object-mapping", object_mapping])
+                    args.extend([
+                        "--unpublished-dependencies",
+                        "--machine-output", os.path.join(st_out, "test_report.json"),
+                        "--lcov", os.path.join(st_out, "test.info"),
+                    ])
+                else:
+                    args.extend(["--only-init", "--unpublished-dependencies"])
+                return shlex.join(args)
+
+            discovery_command = _w11_command(False)
+            if object_mapping:
+                normal_command = _w11_command(True)
+                # Keep both stages in ONE pool item: the report-producing
+                # command runs only after a successful discovery exit.
+                commands["sui_test"] = f"/bin/sh -c {shlex.quote(discovery_command + ' && ' + normal_command)}"
+            else:
+                commands["sui_test"] = discovery_command
+                log(f"[DEFECT_PROFILE] {cluster_name}: discovery only; real --object-mapping is required for the report-producing test")
+        else:
+            commands["sui_test"] = f"{test_prefix}{st_extra}{test_suffix}"
         commands["sui_build_deploy"] = (
             # No -r: SuiBuildDeployArgs has no rpc flag (it resolves via the public Sui GraphQL).
             f"/usr/local/bin/movy sui build-deploy "
@@ -3909,6 +4043,9 @@ def build_azure_heavy_non_fuzz_movy_commands(
     move_targets_dir: str | None = None,
     ipc_dir: str | None = None,
     lcov_dir: str | None = None,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    defect_cluster: str | None = None,
 ) -> dict[str, str]:
     """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2-replacement`, `20.83.33.78`, centralus):
     Strictly `0x movy sui fuzz` (fuzz stays role-separated on the GCP primary), while keeping ALL
@@ -3926,6 +4063,9 @@ def build_azure_heavy_non_fuzz_movy_commands(
         ipc_dir=ipc_dir,
         lcov_dir=lcov_dir,
         include_extended_roles=True,
+        object_mapping=object_mapping,
+        test_ty=test_ty,
+        defect_cluster=defect_cluster,
     )
     filtered: dict[str, str] = {}
     seen_texts: set[str] = set()
@@ -3977,6 +4117,9 @@ def build_multi_role_movy_commands(
     lcov_dir: str | None = None,
     typed_bug_abort: bool = False,
     include_extended_roles: bool = False,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    defect_cluster: str | None = None,
 ) -> dict[str, str]:
     """Construct multi-role Movy command fleet:
     - 6x `movy sui fuzz`: Offline/fork execution with oracles, flash-wrappers, pyth-vaa-prefix, and include-functions.
@@ -4040,6 +4183,9 @@ def build_multi_role_movy_commands(
         movy_runs_dir=eff_runs,
         move_targets_dir=move_targets_dir,
         ipc_dir=eff_ipc,
+        object_mapping=object_mapping,
+        test_ty=test_ty,
+        defect_cluster=defect_cluster,
     )
 
     # 2. Two TreeTracer / Concolic Replay-Seed Roles (PKG-148: only with a REAL seed file and
@@ -4442,7 +4588,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     # reserved argv, or a foreign process from a previous supervisor incarnation) is
     # withheld from graph writers for this whole pass.
     _refresh_inflight_export_generations(lines)
-    active_count = len(movy_processes)
+    active_count = _active_movy_worker_count(movy_processes)
     now_ts = time.time()
 
     node_role = resolve_shadow_node_role()
@@ -4493,7 +4639,12 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         # `replay-seed`, `fuzz-one`, `trace-tx`, `test`, `build-deploy`, `call-graph`, `type-graph`)
         # alongside Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
-        non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(lcov_dir=lcov_dir_env)
+        non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(
+            lcov_dir=lcov_dir_env,
+            object_mapping=os.environ.get("SHADOW_MOVY_OBJECT_MAPPING"),
+            test_ty=os.environ.get("SHADOW_MOVY_TEST_TY"),
+            defect_cluster=os.environ.get("SHADOW_DEFECT_CLUSTER"),
+        )
         if node_role != "azure_heavy_verifier":
             # Every role honors MOVY_FUZZ_PROCS=0 with a bounded non-fuzz cycle.
             # Replay/trace builders require real seed/env/digest inputs, and the
@@ -4625,7 +4776,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         else:
             cmd_argv = configured_argv
         output_dir = _movy_output_dir(cmd_argv)
-        target_anchor = _movy_worker_anchor(cmd_argv)
+        target_anchor_variants = _movy_worker_anchor_variants(cmd_argv)
         # PKG-148 CR2 (supervisor restart): an ``analysis export-repo-info`` worker is
         # identified by its STABLE package identity instead of its exact argv -- every
         # generation embeds a fresh timestamp, so an anchor match can never find a
@@ -4648,7 +4799,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             else:
                 # No -o anchor (replay-seed/trace-tx/fuzz-one/test): match by subcommand + value
                 # anchors so a RUNNING worker is never respawned as a duplicate.
-                process_matched = process.get("anchor") == target_anchor
+                process_matched = _movy_process_anchor_matches(process, target_anchor_variants)
             if process_matched:
                 pid = int(process["pid"])
                 if target_export_key is not None and isinstance(process.get("argv"), list):
@@ -10520,13 +10671,13 @@ def forward_movy_candidates_to_orthogonal_frameworks(
         for idx, mv_path in enumerate(mv_files[:10]):
             try:
                 proc_rev = subprocess.run(
-                    [revela_bin, "--bytecode-file", mv_path],
+                    [revela_bin, "--bytecode", mv_path],
                     capture_output=True,
                     text=True,
                     timeout=10,
                 )
                 last_rc = proc_rev.returncode
-                if proc_rev.returncode == 0:
+                if proc_rev.returncode == 0 and proc_rev.stdout.strip():
                     decompiled_ok += 1
                     if proc_rev.stdout:
                         if len(decompiled_previews) < 3:
@@ -10536,7 +10687,11 @@ def forward_movy_candidates_to_orthogonal_frameworks(
                             persisted_move_files.append(str(saved))
                 else:
                     decompiled_failed += 1
-                    last_err = (proc_rev.stderr or proc_rev.stdout or "")[:300]
+                    last_err = (
+                        (proc_rev.stderr or proc_rev.stdout or "")[:300]
+                        if proc_rev.returncode != 0
+                        else "revela produced empty stdout"
+                    )
             except Exception as rev_exc:
                 decompiled_failed += 1
                 last_err = str(rev_exc)[:300]
@@ -12585,7 +12740,7 @@ def _persist_revela_decompiled_move(
     decompiled_text: str,
     idx: int,
 ) -> Path | None:
-    """Persist `revela --bytecode-file` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
+    """Persist `revela --bytecode` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
     if not decompiled_text or not decompiled_text.strip():
         return None
     raw_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(mv_path).stem).strip("._") or f"module_{idx}"

@@ -2851,7 +2851,16 @@ def sync_all_stores(
 
 
 def _quality_atlas_outcome_is_eligible(item: dict[str, Any]) -> bool:
-    """Accept only verified E2/E3 findings, never activity or static hints."""
+    """Accept only explicitly verified E2/E3 findings, never activity or hints."""
+    # Calibration/mock flags are authoritative vetoes, even when an E2 field
+    # or an overall_verified flag is also present.
+    if (
+        is_calibration_finding_record(item)
+        or item.get("calibration_only") is True
+        or item.get("is_calibration") is True
+        or item.get("simulated_or_mock") is True
+    ):
+        return False
     text = " ".join(
         str(item.get(key) or "")
         for key in (
@@ -2871,14 +2880,24 @@ def _quality_atlas_outcome_is_eligible(item: dict[str, Any]) -> bool:
     )
     if any(token in text for token in blocked):
         return False
-    if any(token in text for token in ("E2", "E3")):
-        return True
+
+    # Positive evidence is accepted only from exact, declared field values.
+    # In particular, a hash/provenance string containing "e2" is not evidence.
+    positive_values = {
+        "E2", "E2_TECHNICAL", "E2_WITNESS", "E2_VERIFIED", "VERIFIED_E2",
+        "E2_TECHNICAL_WITNESS", "E3", "E3_VERIFIED", "VERIFIED_E3", "E3_ECONOMIC",
+    }
+    for key in ("evidence_tier", "evidence_class", "verdict", "formal_verdict", "status", "execution_status"):
+        raw = item.get(key)
+        if not isinstance(raw, str):
+            continue
+        token = re.sub(r"[^A-Z0-9]+", "_", raw.strip().upper())
+        if token in positive_values:
+            return True
     return bool(
         item.get("is_e2_technical_witness") is True
         or item.get("e2_technical_verified") is True
-        or item.get("overall_verified") is True
-        or item.get("is_true_positive") is True
-        or item.get("verified") is True
+        or item.get("is_e3_verified") is True
     )
 
 
@@ -2901,46 +2920,59 @@ def _load_quality_atlas_outcomes(memory_dir: Path, ipc_dir: Path) -> tuple[list[
     errors: list[str] = []
     filtered_outcomes = 0
     seen: set[str] = set()
+
+    def consume(payload: Any) -> bool:
+        nonlocal filtered_outcomes
+        if isinstance(payload, dict):
+            nested = next(
+                (
+                    payload.get(key)
+                    for key in ("findings", "witnesses", "outcomes", "results", "records")
+                    if isinstance(payload.get(key), list)
+                ),
+                None,
+            )
+            items = nested if nested is not None else [payload]
+        elif isinstance(payload, list):
+            items = payload
+        else:
+            return False
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if not _quality_atlas_outcome_is_eligible(item):
+                filtered_outcomes += 1
+                continue
+            marker = json.dumps(item, sort_keys=True, default=str)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            records.append(dict(item))
+            if len(records) >= 5000:
+                return True
+        return False
+
     for path in candidates:
         if not path.is_file():
             continue
         try:
             if path.suffix == ".jsonl":
-                payloads = [
-                    json.loads(line)
-                    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
-                    if line.strip()
-                ]
+                # Stream JSONL so the outcome cap bounds both memory and work.
+                with path.open("r", encoding="utf-8", errors="replace") as handle:
+                    for line_number, line in enumerate(handle, start=1):
+                        if not line.strip():
+                            continue
+                        try:
+                            payload = json.loads(line)
+                        except json.JSONDecodeError as exc:
+                            errors.append(f"{path.name}:{line_number}:JSONDecodeError:{str(exc)[:180]}")
+                            continue
+                        if consume(payload):
+                            return records, errors, filtered_outcomes
             else:
-                payloads = [json.loads(path.read_text(encoding="utf-8", errors="replace"))]
-            for payload in payloads:
-                if isinstance(payload, dict):
-                    nested = next(
-                        (
-                            payload.get(key)
-                            for key in ("findings", "witnesses", "outcomes", "results", "records")
-                            if isinstance(payload.get(key), list)
-                        ),
-                        None,
-                    )
-                    items = nested if nested is not None else [payload]
-                elif isinstance(payload, list):
-                    items = payload
-                else:
-                    continue
-                for item in items:
-                    if not isinstance(item, dict):
-                        continue
-                    if not _quality_atlas_outcome_is_eligible(item):
-                        filtered_outcomes += 1
-                        continue
-                    marker = json.dumps(item, sort_keys=True, default=str)
-                    if marker in seen:
-                        continue
-                    seen.add(marker)
-                    records.append(dict(item))
-                    if len(records) >= 5000:
-                        return records, errors, filtered_outcomes
+                payload = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+                if consume(payload):
+                    return records, errors, filtered_outcomes
         except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError) as exc:
             errors.append(f"{path.name}:{type(exc).__name__}:{str(exc)[:180]}")
     return records, errors, filtered_outcomes
@@ -5336,7 +5368,9 @@ with ladybug_writer_lock(pathlib.Path(sys.argv[2]), timeout_secs=30.0) as lock_a
         for row in rows:
             if row["kind"] == "economic_node":
                 conn.execute(
-                    "MERGE (e:EconomicNode {econ_id: $eid}) SET e.econ_kind = $kind, e.protocol = $protocol, e.oracle_family = '', e.tvl_usd = -1.0, e.sink_distance = -1, e.imported_at = $ts",
+                    "MERGE (e:EconomicNode {econ_id: $eid}) "
+                    "ON CREATE SET e.econ_kind = $kind, e.protocol = $protocol, e.oracle_family = '', e.tvl_usd = -1.0, e.sink_distance = -1, e.imported_at = $ts "
+                    "ON MATCH SET e.econ_kind = $kind, e.protocol = $protocol, e.imported_at = $ts",
                     {"eid": row["c1"], "kind": row["c2"], "protocol": row["c3"], "ts": row["c4"]},
                 ).close()
         for row in rows:
@@ -5667,7 +5701,15 @@ sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
             "streaming_telemetry": telem,
         }
         if materialize_economic_flows:
-            result["economic_flows"] = materialize_ladybug_economic_defect_flows(safe_mem)
+            try:
+                result["economic_flows"] = materialize_ladybug_economic_defect_flows(safe_mem)
+            except Exception as economic_exc:
+                # Economic enrichment is a sub-result; it must not erase the
+                # already reopened Dual-Graph writer/reader evidence.
+                result["economic_flows"] = {
+                    "status": "ERROR",
+                    "error": f"{type(economic_exc).__name__}:{str(economic_exc)[:240]}",
+                }
         return result
     except Exception as exc:
         return {"status": "ERROR", "error": str(exc)}

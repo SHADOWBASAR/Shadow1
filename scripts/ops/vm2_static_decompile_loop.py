@@ -3,7 +3,7 @@
 
 - Validates Move bytecode magic header (0xA11CEB0B little-endian: b"\\xa1\\x1c\\xeb\\x0b")
   and reads the bytecode version byte (v6 vs v7).
-- Batch-decompiles Move v6 .mv modules with `revela --bytecode-file` into BOTH
+- Batch-decompiles Move v6 .mv modules with `revela --bytecode` into BOTH
   `<target>/revela_decompiled/` and `/srv/shadow/prod/ipc/revela_decompiled/<target>/`.
 - Disassembles Move v7 (and any `revela` UNKNOWN_VERSION/failure) .mv modules natively
   by copying the standalone `.mv` to an isolated temp directory (no parent Move.toml)
@@ -468,12 +468,13 @@ def decompile_target_mvs(
 
         # Fast-path cached valid Revela output
         if out_rev.exists() and out_rev.stat().st_size > 20:
-            if not ipc_rev.exists() or ipc_rev.stat().st_size != out_rev.stat().st_size:
-                shutil.copy2(out_rev, ipc_rev)
             txt = out_rev.read_text(encoding="utf-8", errors="ignore")
-            revela_ok += 1
-            fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(txt))
-            continue
+            if txt.strip():
+                if not ipc_rev.exists() or ipc_rev.stat().st_size != out_rev.stat().st_size:
+                    shutil.copy2(out_rev, ipc_rev)
+                revela_ok += 1
+                fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(txt))
+                continue
 
         # Fast-path cached valid disassembly output (reject old error messages!)
         if out_dis.exists() and out_dis.stat().st_size > 40:
@@ -488,9 +489,10 @@ def decompile_target_mvs(
         # Move v6 -> try Revela first; Move v7+ -> direct standalone disassembly
         if ver <= 6:
             # Revela receives an absolute existing .mv path, also when tdir is relative.
-            r = run_safe([REVELA_BIN, "--bytecode-file", str(mv.resolve())], timeout=15)
+            r = run_safe([REVELA_BIN, "--bytecode", str(mv.resolve())], timeout=15)
             rev_ok = (
                 r["rc"] == 0
+                and bool(r["stdout"].strip())
                 and r["out_len"] > 20
                 and "UNKNOWN_VERSION" not in r["stderr"]
                 and "panicked at " not in r["stderr"]

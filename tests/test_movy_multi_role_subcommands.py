@@ -118,6 +118,84 @@ def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch, monkeypatch, 
     assert bd_argv[bd_argv.index("--lcov") + 1].strip("'") == str(tmp_path / "movy_runs" / "movy_build_deploy" / "output_latest" / "build_deploy.info")
 
 
+def test_w11_profile_builds_discovery_and_mapping_stages(orch, monkeypatch, tmp_path):
+    _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
+    monkeypatch.setenv("SHADOW_DEFECT_CLUSTER", "W11")
+    kwargs = dict(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
+    )
+    with_mapping = orch.build_extended_movy_role_commands(
+        object_mapping="suilend::lending_market::LendingMarket/0xabc", **kwargs
+    )
+    assert "sui_test" in with_mapping
+    sequenced = with_mapping["sui_test"]
+    assert sequenced.startswith("/bin/sh -c ")
+    discovery, normal = sequenced.split(" && ", 1)
+    assert "--only-init" in discovery
+    assert "--object-mapping" not in discovery
+    assert "--machine-output" not in discovery
+    assert "--object-mapping suilend::lending_market::LendingMarket/0xabc" in normal
+    assert "--machine-output" in normal
+    assert "--only-init" not in normal
+    without_mapping = orch.build_extended_movy_role_commands(**kwargs)
+    assert "sui_test" in without_mapping
+    assert " && " not in without_mapping["sui_test"]
+    assert "--only-init" in without_mapping["sui_test"]
+    assert "--machine-output" not in without_mapping["sui_test"]
+    generic_ty = "0x2::coin::Coin<0x2::sui::SUI>"
+    wrapped = orch.build_multi_role_movy_commands(
+        object_mapping="suilend::lending_market::LendingMarket/0xabc",
+        test_ty=generic_ty,
+        defect_cluster="W11",
+        include_extended_roles=True,
+        **kwargs,
+    )
+    assert " && " in wrapped["sui_test"]
+    assert "--object-mapping suilend::lending_market::LendingMarket/0xabc" in wrapped["sui_test"]
+    inner = shlex.split(wrapped["sui_test"])[2]
+    _discovery, normal = inner.split(" && ", 1)
+    assert generic_ty in shlex.split(normal)
+
+
+def test_w11_wrapper_preserves_supervisor_identity_and_output_prereqs(orch, monkeypatch, tmp_path):
+    _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
+    monkeypatch.setenv("SHADOW_DEFECT_CLUSTER", "W11")
+    command = orch.build_extended_movy_role_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
+        object_mapping="suilend::lending_market::LendingMarket/0xabc",
+    )["sui_test"]
+    argv = shlex.split(command)
+    assert orch._movy_cli_subcommand(argv) == "test"
+    assert orch.build_worker_launch_argv("sui_test", command) == argv
+    inner = argv[2]
+    discovery, normal = inner.split(" && ", 1)
+    native_argv = shlex.split(normal)
+    assert orch._movy_worker_anchor(argv) == orch._movy_worker_anchor(native_argv)
+    native_line = f"4242 1 0.1 0.2 00:10 {normal}"
+    discovery_line = f"4243 1 0.1 0.2 00:10 {discovery}"
+    wrapper_line = f"4343 1 0.1 0.2 00:10 {command}"
+    processes = orch._native_movy_processes([native_line, discovery_line, wrapper_line])
+    assert len(processes) == 3
+    assert orch._active_movy_worker_count(processes) == 1
+    variants = orch._movy_worker_anchor_variants(argv)
+    assert len(variants) == 2
+    for pid in (4242, 4243, 4343):
+        assert orch._movy_process_anchor_matches(processes[pid], variants)
+    assert processes[4242]["anchor"] == orch._movy_worker_anchor(argv)
+    gap_processes = orch._native_movy_processes([wrapper_line])
+    assert orch._active_movy_worker_count(gap_processes) == 1
+    assert orch._movy_process_anchor_matches(gap_processes[4343], variants)
+    assert orch._missing_movy_worker_prereqs(argv) == []
+    orch._ensure_movy_worker_output_parent_dirs(argv)
+    assert (tmp_path / "movy_runs" / "movy_sui_test" / "output_latest").is_dir()
+
+
 def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(orch, monkeypatch, tmp_path):
     _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
     base = orch.build_multi_role_movy_commands(

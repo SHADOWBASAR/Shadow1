@@ -200,6 +200,46 @@ def _extract_catalog_ids(payload: Any) -> tuple[list[str], int]:
     return sorted(found), rejected
 
 
+def _catalog_entry_flags(payload: Any) -> dict[str, tuple[bool, bool]]:
+    """Read explicit per-entry historical/optional metadata without losing IDs."""
+    flags: dict[str, tuple[bool, bool]] = {}
+
+    def walk(node: Any) -> None:
+        if isinstance(node, Mapping):
+            historical = bool(node.get("historical") is True or node.get("historical_only") is True)
+            optional = bool(node.get("optional") is True)
+            ids: list[str] = []
+            for key in ("object_id", "package_id", "published_package_id"):
+                value = node.get(key)
+                if isinstance(value, str):
+                    try:
+                        ids.append(_normalize_object_id(value))
+                    except (TypeError, ValueError):
+                        pass
+            for key in ("addresses", "object_ids"):
+                values = node.get(key)
+                if isinstance(values, list):
+                    for value in values:
+                        if isinstance(value, str):
+                            try:
+                                ids.append(_normalize_object_id(value))
+                            except (TypeError, ValueError):
+                                pass
+            for object_id in ids:
+                # Unmarked occurrences are current/required and reset flags;
+                # only entries that are historical/optional everywhere retain them.
+                old_h, old_o = flags.get(object_id, (True, True))
+                flags[object_id] = (old_h and historical, old_o and optional)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(payload)
+    return flags
+
+
 def _discover_catalog_paths(
     ipc_root: Path, runs_root: Path, explicit: Sequence[Path]
 ) -> tuple[list[Path], list[Path]]:
@@ -238,14 +278,32 @@ def build_warmup_catalog(
     skips: list[str] = []
     sources: list[dict[str, Any]] = []
 
-    def register(raw: object, kind: str, source: str, protocol: str = "") -> None:
+    def register(
+        raw: object,
+        kind: str,
+        source: str,
+        protocol: str = "",
+        *,
+        historical: bool = False,
+        optional: bool = False,
+    ) -> None:
         object_id = _normalize_object_id(raw)
         entry = entries.setdefault(
             object_id,
-            {"object_id": object_id, "kinds": set(), "protocols": set(), "sources": set()},
+            {
+                "object_id": object_id,
+                "kinds": set(),
+                "protocols": set(),
+                "sources": set(),
+                "historical": True,
+                "optional": True,
+            },
         )
         entry["kinds"].add(kind)
         entry["sources"].add(source)
+        # Any current/canonical source wins over a historical alias.
+        entry["historical"] = bool(entry["historical"] and historical)
+        entry["optional"] = bool(entry["optional"] and optional)
         if protocol:
             entry["protocols"].add(protocol)
 
@@ -309,8 +367,24 @@ def build_warmup_catalog(
             source_report["error"] = _error_text(exc)
             blockers.append(f"catalog_invalid:{path}:{_bounded(exc, 160)}")
             continue
+        payload_flags = payload if isinstance(payload, Mapping) else {}
+        entry_flags = _catalog_entry_flags(payload)
+        # Only explicit payload metadata can make an object historical or
+        # optional.  A path named archive/backup/snapshot is not evidence.
+        historical_source = bool(
+            payload_flags.get("historical") is True
+            or payload_flags.get("historical_only") is True
+        )
+        optional_source = bool(payload_flags.get("optional") is True)
         for object_id in object_ids:
-            register(object_id, "hydration_catalog", str(path))
+            entry_historical, entry_optional = entry_flags.get(object_id, (False, False))
+            register(
+                object_id,
+                "hydration_catalog",
+                str(path),
+                historical=historical_source or entry_historical,
+                optional=optional_source or entry_optional,
+            )
         source_report.update(
             {"status": "verified", "valid_id_count": len(object_ids), "rejected_id_count": rejected}
         )
@@ -321,6 +395,8 @@ def build_warmup_catalog(
             "kinds": sorted(entry["kinds"]),
             "protocols": sorted(entry["protocols"]),
             "sources": sorted(entry["sources"]),
+            "historical": bool(entry["historical"]),
+            "optional": bool(entry["optional"]),
         }
         for object_id, entry in sorted(entries.items())
     ]
@@ -403,14 +479,10 @@ def warm_rpc_store(
                 sleeper(delay)
                 continue
             grpc_code = str(response.get("grpc_code") or "").upper()
-            has_error = (
-                bool(response.get("grpc_error"))
-                or response.get("grpc_ok") is False
-                or rate_limited
-                or deadline_exceeded
-                or grpc_code not in {"", "OK", "NOT_FOUND"}
-            )
-            final_status = "error" if has_error else "missing"
+            not_found = grpc_code == "NOT_FOUND"
+            # Only an explicit NOT_FOUND is a missing object.  Empty/OK
+            # responses and every transport/error marker remain failures.
+            final_status = "missing" if not_found else "error"
             break
         if final_status == "warmed":
             found_count += 1
@@ -427,6 +499,8 @@ def warm_rpc_store(
                 "deadline_exceeded_retries": retries_deadline,
                 "kinds": sorted(str(kind) for kind in entry.get("kinds", ())),
                 "protocols": sorted(str(protocol) for protocol in entry.get("protocols", ())),
+                "historical": bool(entry.get("historical")),
+                "optional": bool(entry.get("optional")),
                 "grpc_code": response.get("grpc_code"),
                 "error": _bounded(response.get("grpc_error") or response.get("error"), 240)
                 if final_status == "error"
@@ -728,7 +802,13 @@ def _reclassify_historical_not_at_checkpoint(
             continue
         kinds = set(str(kind) for kind in item.get("kinds", ()))
         protocols = set(str(protocol) for protocol in item.get("protocols", ()))
-        if kinds != {"hydration_catalog"} or protocols:
+        if (
+            kinds != {"hydration_catalog"}
+            or protocols
+            or not (item.get("historical") is True or item.get("optional") is True)
+        ):
+            # Current catalog objects are required, never reclassified as
+            # historical merely because they have no protocol label.
             continue
         item["status"] = "skipped_not_at_checkpoint"
         object_id = str(item["object_id"])

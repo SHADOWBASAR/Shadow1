@@ -699,7 +699,7 @@ impl ProverSmtRunner {
 
     /// Construct canonical Revela file arguments for an existing `.mv` path.
     pub fn build_revela_decompile_args(bytecode_file: &Path) -> Vec<String> {
-        vec!["--bytecode-file".to_string(), bytecode_file.display().to_string()]
+        vec!["--bytecode".to_string(), bytecode_file.display().to_string()]
     }
 
     fn extract_structs_from_move_text(
@@ -891,6 +891,8 @@ impl ProverSmtRunner {
         let mut discovered_structs = Vec::new();
         let mut discovered_caps = Vec::new();
         let mut module_count = 0;
+        let mut revela_attempted = false;
+        let mut revela_nonempty_output = false;
 
         let revela_bin = if tokio::fs::try_exists(&self.config.revela_path).await.unwrap_or(false) {
             self.config.revela_path.as_str()
@@ -907,6 +909,7 @@ impl ProverSmtRunner {
         // Case A: Single .mv bytecode file
         if is_file && path_buf.extension().map_or(false, |ext| ext == "mv") {
             module_count = 1;
+            revela_attempted = true;
             let args = Self::build_revela_decompile_args(&path_buf);
             if let Ok(out) = tokio::process::Command::new(revela_bin)
                 .args(&args)
@@ -916,6 +919,9 @@ impl ProverSmtRunner {
             {
                 if out.status.success() {
                     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                    if !stdout.trim().is_empty() {
+                        revela_nonempty_output = true;
+                    }
                     Self::extract_structs_from_move_text(
                         &stdout,
                         None,
@@ -970,10 +976,14 @@ impl ProverSmtRunner {
                 .unwrap_or_default();
                 for mv in mv_files {
                     module_count += 1;
+                    revela_attempted = true;
                     let args = Self::build_revela_decompile_args(&mv);
                     if let Ok(out) = tokio::process::Command::new(revela_bin).args(&args).output().await {
                         if out.status.success() {
                             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                            if !stdout.trim().is_empty() {
+                                revela_nonempty_output = true;
+                            }
                             Self::extract_structs_from_move_text(
                                 &stdout,
                                 None,
@@ -984,6 +994,13 @@ impl ProverSmtRunner {
                     }
                 }
             }
+        }
+
+        if revela_attempted && !revela_nonempty_output {
+            return Err(format!(
+                "revela_no_nonempty_output: all Revela invocations failed or produced empty stdout in {}",
+                package_address_or_path
+            ));
         }
 
         if module_count == 0 && discovered_structs.is_empty() {
@@ -1044,7 +1061,7 @@ mod tests {
     #[test]
     fn build_revela_decompile_args_always_passes_bytecode_flag() {
         let args = ProverSmtRunner::build_revela_decompile_args(Path::new("/tmp/pool.mv"));
-        assert_eq!(args, vec!["--bytecode-file".to_string(), "/tmp/pool.mv".to_string()]);
+        assert_eq!(args, vec!["--bytecode".to_string(), "/tmp/pool.mv".to_string()]);
     }
 
     #[test]
@@ -1061,6 +1078,109 @@ module cetusclmm::pool {
         assert!(structs.contains(&"cetusclmm::pool::AdminCap".to_string()));
         assert!(structs.contains(&"cetusclmm::pool::Pool".to_string()));
         assert_eq!(caps, vec!["cetusclmm::pool::AdminCap".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn decompile_package_rejects_empty_revela_stdout() {
+        let dir = std::env::temp_dir().join(format!(
+            "shadow_prover_revela_empty_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mv = dir.join("pool.mv");
+        std::fs::write(&mv, [0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00]).unwrap();
+        #[cfg(windows)]
+        let script = {
+            let path = dir.join("empty_revela.cmd");
+            std::fs::write(&path, "@echo off\r\nexit /b 0\r\n").unwrap();
+            path
+        };
+        #[cfg(unix)]
+        let script = {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.join("empty_revela.sh");
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+            path
+        };
+        let mut config = ProverSmtConfig::default();
+        config.revela_path = script.to_string_lossy().to_string();
+        let runner = ProverSmtRunner::new(config);
+        let error = runner
+            .decompile_package(&mv.to_string_lossy())
+            .await
+            .expect_err("empty Revela output must fail closed");
+        assert!(error.contains("revela_no_nonempty_output"), "{error}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn decompile_package_rejects_failed_revela_and_cap_fallback() {
+        let root = std::env::temp_dir().join(format!(
+            "shadow_prover_revela_failed_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        #[cfg(windows)]
+        let script = {
+            let path = root.join("failed_revela.cmd");
+            std::fs::write(&path, "@echo off\r\nexit /b 1\r\n").unwrap();
+            path
+        };
+        #[cfg(unix)]
+        let script = {
+            use std::os::unix::fs::PermissionsExt;
+            let path = root.join("failed_revela.sh");
+            std::fs::write(&path, "#!/bin/sh\nexit 1\n").unwrap();
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+            path
+        };
+        for directory_case in [false, true] {
+            let target = root.join(if directory_case { "directory" } else { "single" });
+            std::fs::create_dir_all(&target).unwrap();
+            let mv = target.join("pool.mv");
+            let mut bytes = vec![0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00];
+            bytes.extend_from_slice(b"AdminCap");
+            std::fs::write(&mv, bytes).unwrap();
+            let mut config = ProverSmtConfig::default();
+            config.revela_path = script.to_string_lossy().to_string();
+            let runner = ProverSmtRunner::new(config);
+            let target_arg = if directory_case {
+                target.to_string_lossy().to_string()
+            } else {
+                mv.to_string_lossy().to_string()
+            };
+            let error = runner
+                .decompile_package(&target_arg)
+                .await
+                .expect_err("failed Revela and raw Cap tokens must not produce Ok");
+            assert!(error.contains("revela_no_nonempty_output"), "{error}");
+        }
+        let mv = root.join("spawn.mv");
+        let mut bytes = vec![0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00];
+        bytes.extend_from_slice(b"AdminCap");
+        std::fs::write(&mv, bytes).unwrap();
+        let mut config = ProverSmtConfig::default();
+        config.revela_path = root.to_string_lossy().to_string();
+        let runner = ProverSmtRunner::new(config);
+        let error = runner
+            .decompile_package(&mv.to_string_lossy())
+            .await
+            .expect_err("spawn failure must not produce Ok");
+        assert!(error.contains("revela_no_nonempty_output"), "{error}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[tokio::test]

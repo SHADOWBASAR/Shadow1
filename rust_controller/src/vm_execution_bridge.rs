@@ -9623,7 +9623,7 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Executes Revela with `--bytecode-file <FILE>` and reuses the adapter's source parser.
+    /// Executes Revela with `--bytecode <FILE>` and reuses the adapter's source parser.
     async fn decompile_revela_module_with_details(
         binary_path: &str,
         bytecode_file: &Path,
@@ -9691,12 +9691,19 @@ impl VmExecutionBridge {
         let exit_code = output.status.code().unwrap_or(-1);
         if exit_code != 0 {
             return Err(DecompilerStatus::DecompilationFailed(format!(
-                "revela --bytecode-file {} exited with {}: {}",
+                "revela --bytecode {} exited with {}: {}",
                 bytecode_file.display(),
                 exit_code,
                 if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() }
             )));
         }
+        if stdout.trim().is_empty() {
+            return Err(DecompilerStatus::DecompilationFailed(format!(
+                "revela --bytecode {} produced empty stdout",
+                bytecode_file.display()
+            )));
+        }
+
         let fallback_name = bytecode_file
             .file_stem()
             .and_then(|s| s.to_str())
@@ -9715,7 +9722,7 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Decompiles Move `.mv` bytecode using Revela's `--bytecode-file <FILE>` input form
+    /// Decompiles Move `.mv` bytecode using Revela's `--bytecode <FILE>` input form
     /// across all discovered `.mv` modules of the target package (up to `max_modules`), checking `0xA11CEB0B` magic,
     /// recording per-module path, bytecode SHA-256, extracted signatures/structs, and exit status (`F4`).
     pub async fn decompile_bytecode_revela_with_limit(
@@ -9866,7 +9873,7 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Decompiles Move `.mv` bytecode using Revela (`--bytecode-file <FILE>`) across all discovered modules (default limit 40).
+    /// Decompiles Move `.mv` bytecode using Revela (`--bytecode <FILE>`) across all discovered modules (default limit 40).
     pub async fn decompile_bytecode_revela(
         bytecode_or_pkg_path: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
@@ -9989,7 +9996,7 @@ mod tests {
             let path = dir.join("fake_revela.cmd");
             std::fs::write(
                 &path,
-                "@echo off\r\nif \"%~1\"==\"--bytecode-file\" if exist \"%~2\" (\r\n  echo module 0x1::pool;\r\n  echo public fun swap\r\n  exit /b 0\r\n)\r\nexit /b 2\r\n",
+                "@echo off\r\nif \"%~1\"==\"--bytecode\" if exist \"%~2\" (\r\n  echo module 0x1::pool;\r\n  echo public fun swap\r\n  exit /b 0\r\n)\r\nexit /b 2\r\n",
             )
             .unwrap();
             path
@@ -10000,7 +10007,7 @@ mod tests {
             let path = dir.join("fake_revela.sh");
             std::fs::write(
                 &path,
-                "#!/bin/sh\nif [ \"$1\" = \"--bytecode-file\" ] && [ -f \"$2\" ]; then\n  printf 'module 0x1::pool;\\npublic fun swap\\n'\n  exit 0\nfi\nexit 2\n",
+                "#!/bin/sh\nif [ \"$1\" = \"--bytecode\" ] && [ -f \"$2\" ]; then\n  printf 'module 0x1::pool;\\npublic fun swap\\n'\n  exit 0\nfi\nexit 2\n",
             )
             .unwrap();
             let mut permissions = std::fs::metadata(&path).unwrap().permissions();
@@ -10013,10 +10020,52 @@ mod tests {
             &mv,
         )
         .await
-        .expect("fake Revela must accept --bytecode-file with an existing .mv path");
+        .expect("fake Revela must accept --bytecode with an existing .mv path");
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.artifact.module_name, "pool");
         assert_eq!(result.artifact.function_signatures, vec!["public fun swap"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn revela_module_runner_rejects_empty_stdout() {
+        let dir = std::env::temp_dir().join(format!(
+            "shadow_pkg154_revela_empty_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mv = dir.join("pool.mv");
+        std::fs::write(&mv, [0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00]).unwrap();
+        #[cfg(windows)]
+        let script = {
+            let path = dir.join("empty_revela.cmd");
+            std::fs::write(&path, "@echo off\r\nexit /b 0\r\n").unwrap();
+            path
+        };
+        #[cfg(unix)]
+        let script = {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.join("empty_revela.sh");
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+            path
+        };
+        let error = VmExecutionBridge::decompile_revela_module_with_details(
+            &script.to_string_lossy(),
+            &mv,
+        )
+        .await
+        .expect_err("empty Revela stdout must not become a successful module");
+        match error {
+            DecompilerStatus::DecompilationFailed(message) => assert!(message.contains("empty stdout")),
+            other => panic!("unexpected empty-output status: {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

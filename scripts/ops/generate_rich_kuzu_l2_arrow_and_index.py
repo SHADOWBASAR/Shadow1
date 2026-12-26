@@ -873,13 +873,19 @@ def main() -> int:
     parser.add_argument("--mirror-dir", type=pathlib.Path, default=None, help="Optional secondary mirror directory")
     args = parser.parse_args()
 
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    if args.mirror_dir:
-        args.mirror_dir.mkdir(parents=True, exist_ok=True)
-
     print(f"[1/4] Extracting functions and generating aliases across 17 protocols...")
     arrow_rows, index_payload, summary_payload = build_rich_l2_dataset(args.cpg_db)
     print(f"      Extracted {len(arrow_rows)} Arrow rows, {len(index_payload['by_target'])} targets in index.")
+
+    # A concurrent writer means no consistent read-only graph snapshot.  Do
+    # not replace the last complete generation with a static COMPLETE mirror.
+    if summary_payload.get("graph_read_fallback") == "failed_closed_concurrent_writer":
+        print("[BLOCKED] Refusing L2 publication: concurrent Ladybug writer; last complete generation preserved.", file=sys.stderr)
+        return 2
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    if args.mirror_dir:
+        args.mirror_dir.mkdir(parents=True, exist_ok=True)
 
     arrow_out = args.out_dir / "kuzu_l2_w1_w10.arrow"
     lbug_arrow_out = args.out_dir / "lbug_l2_w1_w10.arrow"

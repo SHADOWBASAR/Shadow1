@@ -1061,7 +1061,9 @@ def defect_cluster_flag_profile(cluster_or_path: str) -> dict[str, Any]:
 
     ``movy_flags`` is restricted to the fuzz/env CLI surface.  In particular,
     ``--object-mapping`` belongs only to ``movy test`` and the two Parallax PTB
-    strategies are synthesizer inputs, not Movy CLI flags.
+    strategies are synthesizer inputs, not Movy CLI flags.  No executable
+    PTB strategy contract currently exists for these tokens; they remain
+    declarative hints rather than an implied replay/PTB execution.
     """
     raw = str(cluster_or_path).strip().upper().replace("\\", "/")
     token = raw.rsplit("/", 1)[-1]
@@ -1081,6 +1083,7 @@ def defect_cluster_flag_profile(cluster_or_path: str) -> dict[str, Any]:
         "movy_flags": movy_flags,
         "movy_test_flags": movy_test_flags,
         "parallax_ptb_synthesizer_flags": parallax_flags,
+        "parallax_ptb_synthesizer_status": "DECLARATIVE_ONLY_NO_EXECUTION_CONTRACT",
         "sui_prover_flags": sui_prover_flags,
         "flag_matrix": {
             "movy": list(movy_flags),

@@ -690,6 +690,22 @@ def _attach_leontief_math_feedback_arrow(
     math_summary: Dict[str, Any],
     recompute_summary: Dict[str, Any],
 ) -> Dict[str, Any]:
+    """Serialize generation readback, validation and replacement with all prior writers."""
+    from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+    from research.quality_atlas.release_learning import leontief_prior_writer_lock_path
+
+    with acquire_edge_writer_lock(leontief_prior_writer_lock_path(), timeout_seconds=30.0):
+        return _attach_leontief_math_feedback_arrow_unlocked(
+            memory_dir, ipc_dir, math_summary, recompute_summary
+        )
+
+
+def _attach_leontief_math_feedback_arrow_unlocked(
+    memory_dir: Path,
+    ipc_dir: Path,
+    math_summary: Dict[str, Any],
+    recompute_summary: Dict[str, Any],
+) -> Dict[str, Any]:
     """Attach SPA/adjoint telemetry without changing the frozen prior columns.
 
     The canonical Rust consumer relies on the existing column order and the

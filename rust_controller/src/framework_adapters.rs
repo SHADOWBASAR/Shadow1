@@ -585,10 +585,10 @@ impl UnifiedFrameworkController {
     }
 
     /// Builds Revela's file-input form. `-b/--bytecode` expects bytecode content,
-    /// while `.mv` paths must be passed via `-f/--bytecode-file`.
+    /// while `.mv` paths must be passed via `-b/--bytecode`.
     pub fn build_revela_adapter_args(_binary_path: &str, bytecode_file: &Path) -> Vec<String> {
         vec![
-            "--bytecode-file".to_string(),
+            "--bytecode".to_string(),
             bytecode_file.display().to_string(),
         ]
     }
@@ -1792,7 +1792,7 @@ mod tests {
             "revela",
             Path::new("build/cetus/pool.mv"),
         );
-        assert_eq!(args, vec!["--bytecode-file", "build/cetus/pool.mv"]);
+        assert_eq!(args, vec!["--bytecode", "build/cetus/pool.mv"]);
         assert!(!args.contains(&"-b".to_string()));
     }
 

@@ -329,7 +329,7 @@ def test_framework_matrix_flags_and_adk_live_vs_isolated(
         build_nonlinear_verification_plan,
     )
 
-    assert FRAMEWORK_EXECUTION_MATRIX["revela_decompiler"].default_cli_flags == ["--bytecode-file"]
+    assert FRAMEWORK_EXECUTION_MATRIX["revela_decompiler"].default_cli_flags == ["--bytecode"]
     movy_flags = FRAMEWORK_EXECUTION_MATRIX["movy_sovereign_core"].default_cli_flags
     assert "--max-depth" not in movy_flags
     assert "--package-id" not in movy_flags
@@ -337,7 +337,7 @@ def test_framework_matrix_flags_and_adk_live_vs_isolated(
     plan = build_nonlinear_verification_plan("NAVI_Prime")
     revela_cmd = plan["nonlinear_stages"][0]["command"]
     movy_cmd = plan["nonlinear_stages"][2]["command"]
-    assert revela_cmd.startswith("revela --bytecode-file ")
+    assert revela_cmd.startswith("revela --bytecode ")
     assert "--disassemble" not in revela_cmd and "--package " not in revela_cmd
     assert movy_cmd.startswith("movy sui fuzz ")
     assert "--onchains " in movy_cmd and "--objects " in movy_cmd

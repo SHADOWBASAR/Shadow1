@@ -834,10 +834,13 @@ LAST_THIRD_SOLVER: dict | None = None
 
 def _bitwuzla_binary_available() -> bool:
     """Return whether the configured third solver can really be executed."""
-    return bool(
-        BITWUZLA_BIN
-        and (os.path.isfile(BITWUZLA_BIN) or shutil.which(BITWUZLA_BIN))
-    )
+    if not BITWUZLA_BIN:
+        return False
+    if os.path.isfile(BITWUZLA_BIN):
+        # POSIX requires an actual executable bit; Windows has no equivalent
+        # POSIX mode bit, so retain the existing file-based behavior there.
+        return os.name == "nt" or os.access(BITWUZLA_BIN, os.X_OK)
+    return bool(shutil.which(BITWUZLA_BIN))
 
 
 def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = True) -> tuple[dict, dict, dict | None]:

@@ -321,9 +321,32 @@ def test_gap_m8_real_revela_prover_and_skry_execution_and_fail_closed(
     assert res_live["skry_datalog"]["status"] == "EXECUTED"
     assert res_live["skry_datalog"]["skry_binary_executed"] is True
     assert res_live["skry_datalog"]["violations_found"] == 2
-    assert any(c[:2] == ["/usr/local/bin/revela", "--bytecode-file"] for c in calls)
+    assert any(c[:2] == ["/usr/local/bin/revela", "--bytecode"] for c in calls)
     assert any(c[:3] == ["/usr/local/bin/sui-prover", "-v", "-p"] for c in calls)
     assert any(c == ["/usr/local/bin/skry", str(pkg_dir)] for c in calls)
+
+
+def test_gap_m8_empty_revela_stdout_is_not_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import scripts.movy_dual_solver_sync_orchestrator as orch
+
+    pkg_dir = tmp_path / "demo_pkg"
+    (pkg_dir / "build").mkdir(parents=True)
+    (pkg_dir / "Move.toml").write_text('[package]\nname = "demo"\n', encoding="utf-8")
+    (pkg_dir / "build" / "vault.mv").write_bytes(b"\xa1\x1c\xeb\x0b" + b"\x00" * 16)
+    monkeypatch.setattr(orch, "_find_tool_bin", lambda name, win_rel=None: f"/usr/local/bin/{name}")
+    monkeypatch.setattr(
+        orch.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=" \n\t", stderr=""),
+    )
+    result = orch.forward_movy_candidates_to_orthogonal_frameworks(
+        str(pkg_dir), run_cli=True, skip_kuzu_ingest=True
+    )
+    assert result["revela_decompiler"]["status"] == "CLI_ERROR"
+    assert result["revela_decompiler"]["decompiled_ok"] == 0
+    assert result["revela_decompiler"]["decompiled_failed"] == 1
 
 
 def test_adk_rust_controller_runner_and_bandit_scheduler_harmonization(

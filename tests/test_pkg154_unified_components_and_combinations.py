@@ -109,6 +109,7 @@ def test_defect_cluster_profiles_have_zero_invalid_movy_flags(cluster: str) -> N
     # Test-only object mapping and PTB synthesizer tokens must not leak into fuzz.
     assert "--object-mapping" not in profile["movy_flags"]
     assert not set(profile["parallax_ptb_synthesizer_flags"]) & valid_flags
+    assert profile["parallax_ptb_synthesizer_status"] == "DECLARATIVE_ONLY_NO_EXECUTION_CONTRACT"
 
 
 @pytest.mark.parametrize(
@@ -142,6 +143,7 @@ def test_default_triple_race_keeps_bitwuzla_only_sat_out_of_evidence(
     )
     bitwuzla = tmp_path / "bitwuzla"
     bitwuzla.write_text("offline fixture", encoding="utf-8")
+    bitwuzla.chmod(0o755)
     monkeypatch.setattr(racer, "BITWUZLA_BIN", str(bitwuzla))
     monkeypatch.setattr(racer, "LOG_PATH", str(tmp_path / "racer.log"))
     monkeypatch.setattr(racer, "_probe_solver_version", lambda _path: "bitwuzla-test")
@@ -203,6 +205,19 @@ def test_default_triple_race_keeps_bitwuzla_only_sat_out_of_evidence(
     assert row["witness_hex"] == []
     assert row["evidence_solver_families"] == []
     assert metrics["recent_witness_races"] == []
+
+
+def test_bitwuzla_posix_availability_requires_execute_permission(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candidate = tmp_path / "bitwuzla"
+    candidate.write_text("not executable", encoding="utf-8")
+    monkeypatch.setattr(racer, "BITWUZLA_BIN", str(candidate))
+    monkeypatch.setattr(racer.os, "name", "posix")
+    monkeypatch.setattr(racer.os, "access", lambda _path, _mode: False)
+    assert racer._bitwuzla_binary_available() is False
+    monkeypatch.setattr(racer.os, "access", lambda _path, _mode: True)
+    assert racer._bitwuzla_binary_available() is True
 
 
 def test_ladybug_lock_retries_fail_closed_without_raw_db_snapshot(tmp_path, monkeypatch):
@@ -287,6 +302,79 @@ def test_generator_lock_failure_status_reaches_graph_summary(
     assert summary["graph_read_fallback"] == "failed_closed_concurrent_writer"
 
 
+def test_generator_lock_failure_does_not_publish_static_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    previous = out / "kuzu_l2_summary.json"
+    previous.write_text('{"status":"ok","generation":"last-complete"}', encoding="utf-8")
+    monkeypatch.setattr(
+        generator,
+        "build_rich_l2_dataset",
+        lambda _path: ([], {"by_target": {}}, {"graph_read_fallback": "failed_closed_concurrent_writer"}),
+    )
+    monkeypatch.setattr(
+        generator.sys,
+        "argv",
+        ["generate_rich_l2.py", "--cpg-db", str(tmp_path / "locked.lbug"), "--out-dir", str(out)],
+    )
+    assert generator.main() == 2
+    assert previous.read_text(encoding="utf-8") == '{"status":"ok","generation":"last-complete"}'
+    assert not (out / "kuzu_l2_w1_w10.arrow").exists()
+
+
+def test_economic_failure_preserves_reopened_dual_graph_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import struct
+    import importlib
+    import subprocess
+
+    original_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name: object() if name in {"ladybug", "real_ladybug"} else original_find_spec(name),
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=0, stdout=struct.pack("<IIII", 1, 7, 3, 30), stderr=b""
+        ),
+    )
+    monkeypatch.setattr(sync_graph, "record_ipc_stream_telemetry_row", lambda *args, **kwargs: {})
+    def _raise_corpus_error(_path):
+        raise ValueError("corrupt economic corpus")
+    monkeypatch.setattr(sync_graph, "materialize_ladybug_economic_defect_flows", _raise_corpus_error)
+    result = sync_graph.sync_ladybug_store(tmp_path, [], [], [], materialize_economic_flows=True)
+    assert result["status"] == "EMBEDDED_SYNCED", result
+    assert result["counts"]["dual_graph_nodes"] == 7
+    assert result["economic_flows"]["status"] == "ERROR"
+
+
+def test_economic_merge_preserves_enrichment_sentinel_fields() -> None:
+    source = inspect.getsource(sync_graph.materialize_ladybug_economic_defect_flows)
+    assert "ON CREATE SET e.econ_kind = $kind" in source
+    assert "ON MATCH SET e.econ_kind = $kind, e.protocol = $protocol, e.imported_at = $ts" in source
+    assert "ON MATCH SET e.econ_kind = $kind, e.protocol = $protocol, e.oracle_family = ''" not in source
+
+
+def test_atlas_jsonl_stream_stops_at_outcome_cap(tmp_path: Path) -> None:
+    memory = tmp_path / "memory"
+    ipc = tmp_path / "ipc"
+    memory.mkdir()
+    ipc.mkdir()
+    rows = [json.dumps({"finding_id": f"E2-{idx}", "evidence_tier": "E2_TECHNICAL"}) for idx in range(5001)]
+    rows.append("{not-json")
+    (memory / "verified_findings_ledger.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    records, errors, filtered = sync_graph._load_quality_atlas_outcomes(memory, ipc)
+    assert len(records) == 5000
+    assert errors == []
+    assert filtered == 0
+
+
 def test_atlas_publish_uses_real_projection_with_ok_status_and_no_fallback(
     tmp_path: Path,
 ) -> None:
@@ -342,6 +430,9 @@ def test_atlas_filters_unverified_and_calibration_outcomes(tmp_path: Path) -> No
         {"finding_id": "NO-WITNESS-DASH", "status": "NO-WITNESS", "evidence_tier": "E2_TECHNICAL", "overall_verified": True, "target_module": "pool"},
         {"finding_id": "CAL", "status": "CalibrationOnly", "evidence_tier": "E2_TECHNICAL", "overall_verified": True, "target_module": "pool"},
         {"finding_id": "STATIC", "status": "E1_STATIC", "overall_verified": True, "target_module": "pool"},
+        {"finding_id": "E1-HASH", "evidence_tier": "E1", "provenance": "sha256:ae2f", "overall_verified": True, "target_module": "pool"},
+        {"finding_id": "CAL-FLAG", "evidence_tier": "E2_TECHNICAL", "is_calibration": True, "target_module": "pool"},
+        {"finding_id": "MOCK-FLAG", "evidence_tier": "E2_TECHNICAL", "simulated_or_mock": True, "target_module": "pool"},
         {
             "finding_id": "E2-OK",
             "evidence_tier": "E2_TECHNICAL",
@@ -359,9 +450,32 @@ def test_atlas_filters_unverified_and_calibration_outcomes(tmp_path: Path) -> No
     cube = json.loads((ipc / "evidence_cube.json").read_text(encoding="utf-8"))
     assert atlas["status"] == "ok"
     assert atlas["outcome_count"] == 1
-    assert atlas["filtered_outcome_count"] == 4
+    assert atlas["filtered_outcome_count"] == 7
     assert atlas["atlas_nodes_count"] >= 3
     assert cube["changes_count"] == 1
+
+
+def test_prior_attach_uses_shared_writer_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = {}
+    lock_path = tmp_path / "leontief_priors.writer.lock"
+    def _lock(path, timeout_seconds):
+        seen["path"] = path
+        seen["timeout"] = timeout_seconds
+        return nullcontext()
+    import edge_memory.kuzu_cpg_engine as engine
+    import research.quality_atlas.release_learning as release
+    monkeypatch.setattr(engine, "acquire_edge_writer_lock", _lock)
+    monkeypatch.setattr(release, "leontief_prior_writer_lock_path", lambda: lock_path)
+    monkeypatch.setattr(
+        daemon,
+        "_attach_leontief_math_feedback_arrow_unlocked",
+        lambda *_args: {"status": "ARROW_MATH_FEEDBACK_ATTACHED"},
+    )
+    result = daemon._attach_leontief_math_feedback_arrow(tmp_path, tmp_path, {}, {})
+    assert result["status"] == "ARROW_MATH_FEEDBACK_ATTACHED"
+    assert seen == {"path": lock_path, "timeout": 30.0}
 
 
 def _leontief_p0_case():
@@ -493,10 +607,60 @@ def test_revela_receives_absolute_existing_bytecode_path(
     assert result["revela_ok"] == 1
     assert len(calls) == 1
     command = calls[0]
-    supplied = Path(command[command.index("--bytecode-file") + 1])
+    supplied = Path(command[command.index("--bytecode") + 1])
     assert supplied.is_absolute()
     assert supplied.resolve() == mv.resolve()
     assert supplied.is_file()
+
+
+def test_framework_matrix_revela_empty_stdout_is_not_executed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.sui_audit_workflow import framework_execution_matrix as matrix
+    from src.sui_audit_workflow.real_framework_runner import RealFrameworkRunner
+
+    mv = tmp_path / "pool.mv"
+    mv.write_bytes(b"\xa1\x1c\xeb\x0b\x06\x00\x00\x00")
+    fake = tmp_path / "revela"
+    fake.write_text("fixture", encoding="utf-8")
+    monkeypatch.setattr(matrix, "resolve_protocol_mv_bytecode", lambda *args, **kwargs: mv)
+    monkeypatch.setattr(
+        RealFrameworkRunner,
+        "inspect_all_frameworks",
+        lambda _self: {"revela": {"binary_available": True, "binary_path": str(fake)}},
+    )
+    monkeypatch.setattr(
+        matrix.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=" \n\t", stderr=""),
+    )
+    result = matrix.execute_nonlinear_verification_plan("NAVI_Prime", execute_live_commands=True)
+    assert result["stage_results"][0]["status"] == "EmptyOutput"
+
+
+def test_vm2_revela_empty_and_cached_whitespace_outputs_are_not_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.ops import vm2_static_decompile_loop as loop
+
+    for cached in (False, True):
+        target = tmp_path / f"target-{cached}"
+        bytecode = target / "bytecode_modules"
+        bytecode.mkdir(parents=True)
+        (bytecode / "pool.mv").write_bytes(loop.MOVE_MAGIC_BYTES + bytes([6, 0, 0, 0]))
+        if cached:
+            (target / "revela_decompiled").mkdir(parents=True)
+            (target / "revela_decompiled" / "pool.move").write_text(" \n" * 15, encoding="utf-8")
+        monkeypatch.setattr(
+            loop,
+            "run_safe",
+            lambda *args, **kwargs: {"rc": 0, "stdout": " \n\t", "stderr": "", "out_len": 30, "err_tail": ""},
+        )
+        monkeypatch.setattr(loop, "disassemble_standalone_mv", lambda *_args, **_kwargs: {"ok": False, "stdout": ""})
+        result = loop.decompile_target_mvs(target)
+        assert result["revela_ok"] == 0
+        assert result["failed"] == 1
+        assert not (target / "revela_decompiled" / "pool.move").exists() or cached
 
 
 def test_knowdit_missing_deployed_script_uses_in_tree_fallback_without_network(
@@ -652,6 +816,7 @@ def test_seed_historical_filter_skips_only_catalog_absences_after_live_proof() -
     pyth_id = seeder._normalize_object_id(raw_pyth)
     historical_id = "0x" + "a" * 64
     live_missing_id = "0x" + "b" * 64
+    current_catalog_id = "0x" + "c" * 64
     results = [
         {
             "object_id": seeder._normalize_object_id(raw),
@@ -687,6 +852,7 @@ def test_seed_historical_filter_skips_only_catalog_absences_after_live_proof() -
             "status": "missing",
             "kinds": ["hydration_catalog"],
             "protocols": [],
+            "historical": True,
         },
         {
             "object_id": live_missing_id,
@@ -694,22 +860,132 @@ def test_seed_historical_filter_skips_only_catalog_absences_after_live_proof() -
             "kinds": ["canonical_shared_object"],
             "protocols": ["cetus"],
         },
+        {
+            "object_id": current_catalog_id,
+            "status": "missing",
+            "kinds": ["hydration_catalog"],
+            "protocols": [],
+            "historical": False,
+        },
     ])
     warmup = {
         "status": "blocked",
-        "missing_count": 2,
+        "missing_count": 3,
         "error_count": 0,
         "results": results,
     }
     master = {"status": "ok", "destinations": [{"verified": True}]}
     skips, blockers = seeder._reclassify_historical_not_at_checkpoint(warmup, master)
     assert skips == [f"warmup_object_not_at_checkpoint:{historical_id}"]
-    assert blockers == ["warmup_objects_missing:1"]
+    assert blockers == ["warmup_objects_missing:2"]
     assert next(item for item in results if item["object_id"] == historical_id)["status"] == "skipped_not_at_checkpoint"
     assert next(item for item in results if item["object_id"] == live_missing_id)["status"] == "missing"
+    assert next(item for item in results if item["object_id"] == current_catalog_id)["status"] == "missing"
     assert warmup["skipped_not_at_checkpoint_count"] == 1
-    assert warmup["missing_count"] == 1
+    assert warmup["missing_count"] == 2
     assert warmup["status"] == "blocked"
+
+
+def test_warm_rpc_store_treats_only_not_found_as_missing() -> None:
+    object_id = "0x" + "d" * 64
+    client = SimpleNamespace(
+        get_object=lambda _object_id: {
+            "found": False,
+            "grpc_code": "NOT_FOUND",
+            "grpc_ok": False,
+            "grpc_error": "NOT_FOUND: object absent",
+        }
+    )
+    result = seeder.warm_rpc_store(
+        client,
+        [{"object_id": object_id, "kinds": ["hydration_catalog"], "protocols": []}],
+        max_retries=0,
+    )
+    assert result["missing_count"] == 1
+    assert result["error_count"] == 0
+    assert result["results"][0]["status"] == "missing"
+
+
+def test_warm_rpc_store_rejects_empty_ok_and_transport_responses() -> None:
+    object_id = "0x" + "e" * 64
+    for response in (
+        {"found": False},
+        {"found": False, "grpc_code": "OK", "grpc_ok": True},
+        {"found": False, "grpc_code": "UNAVAILABLE", "grpc_ok": False, "grpc_error": "transport down"},
+    ):
+        client = SimpleNamespace(get_object=lambda _object_id, response=response: response)
+        result = seeder.warm_rpc_store(
+            client,
+            [{"object_id": object_id, "kinds": ["hydration_catalog"], "protocols": []}],
+            max_retries=0,
+        )
+        assert result["missing_count"] == 0
+        assert result["error_count"] == 1
+        assert result["results"][0]["status"] == "error"
+
+
+def test_parallax_error_normalization_preserves_not_found_code() -> None:
+    from scripts.ops.verify_e2_ptb_on_parallax_9005 import _grpc_error_fields
+
+    class _Code:
+        name = "NOT_FOUND"
+
+    class _Error:
+        def code(self):
+            return _Code()
+
+        def details(self):
+            return "object absent"
+
+    parsed = _grpc_error_fields(_Error())
+    assert parsed["grpc_code"] == "NOT_FOUND"
+    assert parsed["grpc_ok"] is False
+
+
+def test_warmup_catalog_does_not_infer_historical_from_archive_path(tmp_path: Path) -> None:
+    ipc = tmp_path / "ipc"
+    archive = ipc / "archive"
+    archive.mkdir(parents=True)
+    object_id = "0x" + "f" * 64
+    catalog_path = archive / "shared_objects_catalog.json"
+    catalog_path.write_text(json.dumps({"object_id": object_id}), encoding="utf-8")
+    catalog, _report, blockers, _skips = seeder.build_warmup_catalog(
+        ipc_root=ipc,
+        runs_root=tmp_path / "runs",
+        explicit_catalogs=[catalog_path],
+    )
+    assert blockers == []
+    entry = next(item for item in catalog if item["object_id"] == object_id)
+    assert entry["historical"] is False
+    assert entry["optional"] is False
+
+
+def test_warmup_catalog_preserves_explicit_per_entry_optional_flag(tmp_path: Path) -> None:
+    ipc = tmp_path / "ipc"
+    ipc.mkdir()
+    object_id = "0x" + "a" * 64
+    optional_only_id = "0x" + "b" * 64
+    catalog_path = ipc / "shared_objects_catalog.json"
+    catalog_path.write_text(
+        json.dumps({"objects": [
+            {"object_id": object_id, "optional": True},
+            {"object_id": object_id},
+            {"object_id": optional_only_id, "optional": True},
+        ]}),
+        encoding="utf-8",
+    )
+    catalog, _report, blockers, _skips = seeder.build_warmup_catalog(
+        ipc_root=ipc,
+        runs_root=tmp_path / "runs",
+        explicit_catalogs=[catalog_path],
+    )
+    assert blockers == []
+    entry = next(item for item in catalog if item["object_id"] == object_id)
+    assert entry["optional"] is False
+    assert entry["historical"] is False
+    optional_entry = next(item for item in catalog if item["object_id"] == optional_only_id)
+    assert optional_entry["optional"] is True
+    assert optional_entry["historical"] is False
 
 
 def test_non_fuzz_rotation_prioritizes_unattempted_and_yields_quarantined(
