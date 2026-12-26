@@ -5336,7 +5336,7 @@ def _build_flash_loan_repay_command(
                         ),
                         commands=commands, type_param_map=repay_type_map,
                         preferred_package_id=(
-                            defining_pkg_id if same_family else (repay_fn.published_at or repay_pkg)
+                            defining_pkg_id if same_family else repay_pkg
                         ),
                         param_index=p_idx,
                         missing_onchain_objects=missing_onchain_objects,
@@ -5478,7 +5478,6 @@ def _build_abi_guided_commands(
                 prod_fn, resolved_fn, abi_index
             )
             prod_pkg = pkg_id if same_package_linkage else (prod_fn.published_at or pkg_id)
-            prod_object_pkg = defining_pkg_id if same_package_linkage else (prod_fn.published_at or defining_pkg_id)
             prod_pkg_source = (
                 "consumer_resolved_upgrade_family"
                 if same_package_linkage
@@ -5533,6 +5532,9 @@ def _build_abi_guided_commands(
                         prod_fn = sig_prod_fn
                     else:
                         producer_signature_source = "kept_producer_type_contract"
+            # Foreign object types belong to the final on-chain-resolved ABI package,
+            # not to a potentially newer published_at source annotation.
+            prod_object_pkg = defining_pkg_id if same_package_linkage else prod_pkg
             tx_ctx_stripped += prod_fn.tx_context_stripped_count
             prod_smap = dict(prod_fn.struct_module_map) if prod_fn.struct_module_map else prod_smap
             prod_type_args = _infer_type_args_for_fn(
@@ -6061,18 +6063,9 @@ def _build_control_object_view(
     if _is_valid_sui_hex(control_pkg_id):
         norm_pkg = "0x" + decode_sui_address_32(control_pkg_id).hex()
         _read(norm_pkg)
-    control_hydrated: list[Mapping[str, Any]] = []
-    for item in hydrated_shared_objects:
-        oid = str(item.get("object_id") or "")
-        if not _is_valid_sui_hex(oid):
-            control_hydrated.append(dict(item))
-            continue
-        norm_oid = "0x" + decode_sui_address_32(oid).hex()
-        live = _read(norm_oid, item)
-        merged = dict(item)
-        merged.update(live)
-        control_hydrated.append(merged)
-    return control_resolved, cache, control_hydrated
+    # Hydrated objects are refreshed lazily only when an argument actually uses
+    # them; unused registry entries must not block the whole verification run.
+    return control_resolved, cache, list(hydrated_shared_objects)
 
 
 def _resolve_upgrade_package_for_control(
@@ -6096,6 +6089,67 @@ def _resolve_upgrade_package_for_control(
     return str(binding["package_id"])
 
 
+class ControlObjectReferenceError(ValueError):
+    """The control PTB would reference metadata from the wrong fork."""
+
+
+def _validate_control_object_references(
+    inputs: Sequence[Any],
+    patched_grpc_client: LocalParallaxGrpcClient | None,
+    *,
+    strict: bool,
+    object_cache: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Bind every control object reference to the fork that will simulate it."""
+    if patched_grpc_client is None:
+        return {"ok": True, "checked_count": 0, "skipped_count": 0, "mode": "offline"}
+    cache = object_cache if object_cache is not None else {}
+    required = bool(strict or isinstance(patched_grpc_client, LocalParallaxGrpcClient))
+    checked = 0
+    skipped = 0
+    for arg in inputs:
+        is_owned = isinstance(arg, CallArgImmOrOwnedObject)
+        is_shared = isinstance(arg, CallArgSharedObject)
+        if not (is_owned or is_shared):
+            continue
+        norm_oid = "0x" + decode_sui_address_32(arg.object_id).hex()
+        if _is_zero_sui_address(norm_oid):
+            raise ControlObjectReferenceError(
+                "CONTROL_MISSING_ONCHAIN_OBJECT_FOR_PARAM:" + norm_oid
+            )
+        live = cache.get(norm_oid)
+        if live is None:
+            live = patched_grpc_client.get_object(norm_oid)
+            if live.get("found"):
+                cache[norm_oid] = live
+        if not live.get("found"):
+            if required:
+                raise ControlObjectReferenceError("CONTROL_OBJECT_READ_FAILED:" + norm_oid)
+            skipped += 1
+            continue
+        if is_owned:
+            live_version = live.get("version")
+            live_digest = str(live.get("digest") or "")
+            if live_version is None or not live_digest:
+                if required:
+                    raise ControlObjectReferenceError("CONTROL_OBJECT_METADATA_MISMATCH:" + norm_oid)
+                skipped += 1
+                continue
+            if int(live_version) != int(arg.version) or live_digest != str(arg.digest_b58):
+                raise ControlObjectReferenceError("CONTROL_OBJECT_METADATA_MISMATCH:" + norm_oid)
+        else:
+            live_initial = int(live.get("initial_shared_version") or 0)
+            if live_initial <= 0:
+                if required:
+                    raise ControlObjectReferenceError("CONTROL_OBJECT_METADATA_MISMATCH:" + norm_oid)
+                skipped += 1
+                continue
+            if live_initial != int(arg.initial_shared_version):
+                raise ControlObjectReferenceError("CONTROL_OBJECT_METADATA_MISMATCH:" + norm_oid)
+        checked += 1
+    return {"ok": True, "checked_count": checked, "skipped_count": skipped, "mode": "live"}
+
+
 def build_candidate_and_control_ptbs(
     candidate: E2Candidate,
     *,
@@ -6113,6 +6167,7 @@ def build_candidate_and_control_ptbs(
         dict[str, dict[str, Any]],
         list[Mapping[str, Any]],
     ] | None = None,
+    control_reference_cache: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[bytes, bytes, dict[str, Any]]:
     """Build (candidate_tx_bcs, patched_control_tx_bcs, build_meta) with ABI & Multi-Step PTB support."""
     abi_fn = (
@@ -6239,6 +6294,16 @@ def build_candidate_and_control_ptbs(
             hydrated_shared_objects=control_hydrated_shared_objects,
         )
 
+    control_reference_check = _validate_control_object_references(
+        ctrl_inputs,
+        patched_grpc_client,
+        strict=upgrade_control,
+        object_cache=(
+            control_package_object_cache
+            if upgrade_control
+            else control_reference_cache
+        ),
+    )
     cand_bcs = build_unsigned_transaction_data_v1(
         inputs=cand_inputs, commands=cand_cmds, sender=sender
     )
@@ -6264,6 +6329,7 @@ def build_candidate_and_control_ptbs(
         "control_unconsumed_non_drop_return": ctrl_plan.get("unconsumed_non_drop_return", []),
         "control_multistep_flow": ctrl_plan.get("multistep_flow"),
         "control_commands": [c.to_debug_dict(i) for i, c in enumerate(ctrl_cmds)],
+        "control_object_reference_check": control_reference_check,
         "unconsumed_non_drop_return": cand_plan.get("unconsumed_non_drop_return", []),
         "command_count": len(cand_cmds),
         "commands": [c.to_debug_dict(i) for i, c in enumerate(cand_cmds)],
@@ -6614,6 +6680,9 @@ def _writeback_queue_outcomes(
                 updated += 1
 
         for sk in skipped_preflight:
+            if sk.get("retryable"):
+                # Transient fork/read failures must remain eligible for the next run.
+                continue
             qids = [int(q) for q in (sk.get("queue_ids") or []) if int(q) > 0]
             for qid in qids:
                 sets = ["status = 'UNPROVEN'"]
@@ -7049,20 +7118,38 @@ def verify_candidates_on_parallax(
     sui_price_usd = live_sui_usd if live_sui_usd is not None else 2.15
 
     shared_control_object_view = None
+    shared_control_object_error: str | None = None
     if patched_pkg_id or upgrade_cap_id:
         # Build the common patched-fork view once per verification run.
-        shared_control_object_view = _build_control_object_view(
-            resolved_objects,
-            hydrated_shared_objects,
-            package_object_cache,
-            effective_patched_client,
-            "",
-        )
+        try:
+            shared_control_object_view = _build_control_object_view(
+                resolved_objects,
+                hydrated_shared_objects,
+                package_object_cache,
+                effective_patched_client,
+                "",
+            )
+        except ValueError as exc:
+            shared_control_object_error = str(exc)
 
     receipts: list[dict[str, Any]] = []
     skipped_preflight: list[dict[str, Any]] = []
     patch_attestation_cache: dict[str, dict[str, Any]] = {}
+    control_reference_cache: dict[str, dict[str, Any]] = {}
     for cand in candidates:
+        if shared_control_object_error is not None:
+            skipped_preflight.append(
+                {
+                    "queue_ids": list(cand.queue_ids),
+                    "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": "CONTROL_OBJECT_READ_FAILED",
+                    "detail": shared_control_object_error,
+                    "retryable": True,
+                }
+            )
+            continue
         try:
             cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
                 cand,
@@ -7076,7 +7163,30 @@ def verify_candidates_on_parallax(
                 upgrade_cap_id=upgrade_cap_id,
                 patched_grpc_client=effective_patched_client,
                 control_object_view=shared_control_object_view,
+                control_reference_cache=control_reference_cache,
             )
+        except ControlObjectReferenceError as exc:
+            skipped_preflight.append(
+                {
+                    "queue_ids": list(cand.queue_ids),
+                    "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": (
+                        "CONTROL_OBJECT_METADATA_MISMATCH"
+                        if "METADATA_MISMATCH" in str(exc)
+                        else "CONTROL_MISSING_ONCHAIN_OBJECT_FOR_PARAM"
+                        if "MISSING_ONCHAIN_OBJECT_FOR_PARAM" in str(exc)
+                        else "CONTROL_OBJECT_READ_FAILED"
+                    ),
+                    "detail": str(exc),
+                    "retryable": (
+                        "READ_FAILED" in str(exc)
+                        and "MISSING_ONCHAIN_OBJECT_FOR_PARAM" not in str(exc)
+                    ),
+                }
+            )
+            continue
         except WitnessValidationError as exc:
             skipped_preflight.append(
                 {
@@ -7096,8 +7206,13 @@ def verify_candidates_on_parallax(
                     "job_id": cand.job_id,
                     "processed_job_ids": _candidate_job_ids(cand),
                     "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
-                    "skip_reason": "PTB_BUILD_VALIDATION_ERROR",
+                    "skip_reason": (
+                        "CONTROL_OBJECT_READ_FAILED"
+                        if str(exc).startswith("CONTROL_OBJECT_READ_FAILED")
+                        else "PTB_BUILD_VALIDATION_ERROR"
+                    ),
                     "detail": f"{type(exc).__name__}: {exc}",
+                    "retryable": str(exc).startswith("CONTROL_OBJECT_READ_FAILED"),
                 }
             )
             continue
@@ -7394,21 +7509,32 @@ def verify_candidates_on_parallax(
         k: {key: val for key, val in v.items() if key not in ("contents", "package_modules")}
         for k, v in resolved_objects.items()
     }
+    retryable_job_ids = list(dict.fromkeys(
+        job_id
+        for skipped in skipped_preflight
+        if skipped.get("retryable")
+        for job_id in (skipped.get("processed_job_ids") or [])
+    ))
+    retryable_job_id_set = set(retryable_job_ids)
+    processed_job_ids = [
+        job_id
+        for candidate in candidates
+        for job_id in _candidate_job_ids(candidate)
+        if job_id not in retryable_job_id_set
+    ]
     return {
         "schema_version": "pkg64.parallax_e2_abi_verification.v3",
         "endpoint": valid_endpoint,
         "unpatched_rpc": valid_endpoint,
         "patched_rpc": getattr(effective_patched_client, "endpoint", None),
         "candidate_fork_guard": candidate_fork_guard,
+        "control_object_view_error": shared_control_object_error,
         "sender": sender,
         "debug_enabled": debug,
         "readonly": readonly,
         "db_rows_updated": db_rows_updated,
-        "processed_job_ids": list(dict.fromkeys(
-            job_id
-            for candidate in candidates
-            for job_id in _candidate_job_ids(candidate)
-        )),
+        "processed_job_ids": list(dict.fromkeys(processed_job_ids)),
+        "retryable_job_ids": retryable_job_ids,
         "abi_scan": {
             "scanned_dirs": effective_abi.scanned_dirs,
             "scanned_files_count": effective_abi.scanned_files_count,
@@ -7425,6 +7551,7 @@ def verify_candidates_on_parallax(
         "summary": {
             "total_simulated": len(receipts),
             "skipped_preflight_count": len(skipped_preflight),
+            "retryable_preflight_count": sum(1 for skipped in skipped_preflight if skipped.get("retryable")),
             "execution_success_count": sum(1 for r in receipts if r["execution_status"] == "SUCCESS"),
             "distinct_patched_state_count": sum(
                 1 for r in receipts if (r.get("patched_control") or {}).get("distinct_patched_state")

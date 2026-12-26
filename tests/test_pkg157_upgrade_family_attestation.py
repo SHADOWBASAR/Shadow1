@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+import sqlite3
 
 import pytest
 
@@ -486,3 +487,210 @@ def test_failed_cap_read_does_not_poison_later_retry(monkeypatch: pytest.MonkeyP
     )
     assert meta["patched_control_package_id"] == PATCHED
     assert client.calls.count(CAP) == 2
+
+
+def test_same_id_owned_object_metadata_mismatch_is_rejected() -> None:
+    arg = verifier.CallArgImmOrOwnedObject(ORIGINAL, 10, "digest-A")
+    client = _MapReadClient({
+        ORIGINAL: {"found": True, "object_id": ORIGINAL, "version": 11, "digest": "digest-B"}
+    })
+    with pytest.raises(verifier.ControlObjectReferenceError, match="CONTROL_OBJECT_METADATA_MISMATCH"):
+        verifier._validate_control_object_references(
+            [arg], client, strict=False, object_cache={}
+        )
+
+
+def test_same_id_owned_object_metadata_match_is_accepted() -> None:
+    arg = verifier.CallArgImmOrOwnedObject(ORIGINAL, 10, "digest-A")
+    client = _MapReadClient({
+        ORIGINAL: {"found": True, "object_id": ORIGINAL, "version": 10, "digest": "digest-A"}
+    })
+    result = verifier._validate_control_object_references(
+        [arg], client, strict=False, object_cache={}
+    )
+    assert result["ok"] is True and result["checked_count"] == 1
+
+
+def test_hydrated_objects_are_not_read_eagerly() -> None:
+    client = _MapReadClient({})
+    verifier._build_control_object_view(
+        {}, ({"object_id": ORIGINAL, "found": True},), {}, client, ""
+    )
+    assert client.calls == []
+
+
+def test_foreign_producer_and_repay_use_resolved_object_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    q1 = ORIGINAL
+    q2 = PATCHED
+    pool_id = "0x" + "d4" * 32
+    struct_map = (("Pool", "pool"), ("Coin", "coin"), ("Receipt", "flash_loan"))
+    def fn(module: str, name: str, package: str, params=(), returns=()) -> verifier.MoveFunctionAbi:
+        return verifier.MoveFunctionAbi(
+            module_addr=package, module_name=module, function_name=name,
+            visibility="public", is_callable_from_ptb=True, is_test_only=False,
+            type_params=("T",), params=tuple(params), explicit_ptb_params=tuple(params),
+            return_types=tuple(returns), published_at=package,
+            struct_module_map=struct_map,
+            struct_abilities=(("Receipt", ()),),
+        )
+    producer = fn(
+        "flash_loan", "flash_loan", q2,
+        params=(
+            verifier.MoveParam("pool", "&mut Pool<T>", True, True, False),
+            verifier.MoveParam("amount", "u64", False, False, False),
+        ),
+        returns=("Coin<T>", "Receipt<T>"),
+    )
+    target = fn(
+        "swap", "target", q1,
+        params=(
+            verifier.MoveParam("coin", "Coin<T>", False, False, False),
+            verifier.MoveParam("receipt", "Receipt<T>", False, False, False),
+        ),
+        returns=("Coin<T>",),
+    )
+    repay = fn(
+        "flash_loan", "repay", q2,
+        params=(
+            verifier.MoveParam("pool", "&mut Pool<T>", True, True, False),
+            verifier.MoveParam("coin", "Coin<T>", False, False, False),
+            verifier.MoveParam("receipt", "Receipt<T>", False, False, False),
+        ),
+    )
+    index = verifier.MoveAbiIndex()
+    for item in (producer, target, repay):
+        index.add_function(item)
+    objects = {
+        "pool": {
+            "found": True, "object_id": pool_id,
+            "object_type": f"{q1}::pool::Pool<{verifier.SUI_COIN_TYPE_TAG}>",
+            "initial_shared_version": 77, "is_consensus_shared": True,
+        }
+    }
+    monkeypatch.setattr(
+        verifier, "resolve_onchain_package_id", lambda *args, **kwargs: (q1, "resolved_test")
+    )
+    seen: list[tuple[str, str]] = []
+    original_synth = verifier._synthesize_arg_for_param
+    def capture(param, **kwargs):
+        seen.append((str(kwargs.get("owner_module")), str(kwargs.get("preferred_package_id"))))
+        return original_synth(param, **kwargs)
+    monkeypatch.setattr(verifier, "_synthesize_arg_for_param", capture)
+    _, commands, plan = verifier._build_abi_guided_commands(
+        pkg_id=q1,
+        target_fn=target,
+        abi_index=index,
+        resolved_objects=objects,
+        witness_bytes=b"\x07" * 8,
+        patched_control=True,
+        grpc_client=_MapReadClient({pool_id: objects["pool"]}),
+        package_object_cache={},
+    )
+    assert plan["missing_onchain_object_for_param"] == []
+    move_calls = [c for c in commands if isinstance(c, verifier.MoveCallCommand)]
+    assert move_calls and move_calls[0].function == "flash_loan"
+    foreign_ids = [pkg for module, pkg in seen if module == "flash_loan"]
+    assert foreign_ids and all(pkg == q1 for pkg in foreign_ids)
+
+
+def test_foreign_repay_uses_resolved_object_package(monkeypatch: pytest.MonkeyPatch) -> None:
+    q1 = ORIGINAL
+    q2 = PATCHED
+    pool_id = "0x" + "d4" * 32
+    struct_map = (("Pool", "pool"), ("Coin", "coin"), ("Receipt", "flash_loan"))
+    def fn(module: str, name: str, package: str, params=(), returns=()) -> verifier.MoveFunctionAbi:
+        return verifier.MoveFunctionAbi(
+            module_addr=package, module_name=module, function_name=name,
+            visibility="public", is_callable_from_ptb=True, is_test_only=False,
+            type_params=("T",), params=tuple(params), explicit_ptb_params=tuple(params),
+            return_types=tuple(returns), published_at=package,
+            struct_module_map=struct_map, struct_abilities=(("Receipt", ()),),
+        )
+    producer = fn("flash_loan", "flash_loan", q2, returns=("Coin<T>", "Receipt<T>"))
+    target = fn("swap", "target", q1, returns=("Coin<T>",))
+    repay = fn(
+        "flash_loan", "repay", q2,
+        params=(
+            verifier.MoveParam("pool", "&mut Pool<T>", True, True, False),
+            verifier.MoveParam("coin", "Coin<T>", False, False, False),
+            verifier.MoveParam("receipt", "Receipt<T>", False, False, False),
+        ),
+    )
+    index = verifier.MoveAbiIndex()
+    for item in (producer, target, repay):
+        index.add_function(item)
+    objects = {
+        "pool": {
+            "found": True, "object_id": pool_id,
+            "object_type": f"{q1}::pool::Pool<{verifier.SUI_COIN_TYPE_TAG}>",
+            "initial_shared_version": 77, "is_consensus_shared": True,
+        }
+    }
+    monkeypatch.setattr(verifier, "resolve_onchain_package_id", lambda *args, **kwargs: (q1, "resolved_test"))
+    seen: list[str] = []
+    original_synth = verifier._synthesize_arg_for_param
+    def capture(param, **kwargs):
+        seen.append(str(kwargs.get("preferred_package_id")))
+        return original_synth(param, **kwargs)
+    monkeypatch.setattr(verifier, "_synthesize_arg_for_param", capture)
+    commands = [
+        verifier.MoveCallCommand(package_id=q1, module="flash_loan", function="flash_loan"),
+        verifier.MoveCallCommand(
+            package_id=q1,
+            module="swap",
+            function="target",
+            arguments=(
+                verifier.PtbArgument("nested_result", 0, 0),
+            ),
+        ),
+    ]
+    result = verifier._build_flash_loan_repay_command(
+        pkg_id=q1,
+        object_package_id=q1,
+        producer_fn=producer,
+        producer_command_index=0,
+        producer_type_map={"T": verifier.SUI_COIN_TYPE_TAG},
+        target_fn=target,
+        target_command_index=1,
+        target_type_map={"T": verifier.SUI_COIN_TYPE_TAG},
+        abi_index=index,
+        builder=verifier._PtbInputBuilder(),
+        commands=commands,
+        resolved_objects=objects,
+        witness_bytes=b"\x07" * 8,
+        patched_control=True,
+        hydrated_shared_objects=(),
+        missing_onchain_objects=[],
+        grpc_client=_MapReadClient({pool_id: objects["pool"]}),
+        package_object_cache={},
+    )
+    assert result is not None
+    assert result[0].package_id == q1
+    assert seen and all(pkg == q1 for pkg in seen)
+
+
+def test_retryable_control_read_failure_preserves_queue_for_next_run(tmp_path) -> None:
+    db = tmp_path / "queue.sqlite3"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE ipc_validation_queue ("
+        "queue_id INTEGER PRIMARY KEY, status TEXT, evidence_tier TEXT, "
+        "patched_control TEXT, patched_control_executed INTEGER, net_delta_usd REAL, "
+        "secondary_tool TEXT, secondary_family TEXT, primary_family TEXT, "
+        "witness_families_mask INTEGER, non_vacuous_verified INTEGER, bayes_confidence REAL)"
+    )
+    conn.execute(
+        "INSERT INTO ipc_validation_queue VALUES (1, 'PENDING', 'E1', 'NOT_RUN', 0, 0.0, 'z3', 'smt', 'movy', 1, 1, 0.99)"
+    )
+    conn.commit()
+    conn.close()
+    skipped = [{"queue_ids": [1], "skip_reason": "CONTROL_OBJECT_READ_FAILED", "retryable": True}]
+    assert verifier._writeback_queue_outcomes(db, [], skipped) == 0
+    conn = sqlite3.connect(db)
+    row = conn.execute("SELECT status, evidence_tier, patched_control FROM ipc_validation_queue WHERE queue_id=1").fetchone()
+    assert row == ("PENDING", "E1", "NOT_RUN")
+    skipped[0]["retryable"] = False
+    assert verifier._writeback_queue_outcomes(db, [], skipped) == 1
+    row = conn.execute("SELECT status, evidence_tier, patched_control FROM ipc_validation_queue WHERE queue_id=1").fetchone()
+    conn.close()
+    assert row == ("UNPROVEN", "NONE", "ERROR")
