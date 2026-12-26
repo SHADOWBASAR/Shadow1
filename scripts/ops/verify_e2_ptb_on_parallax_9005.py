@@ -5148,6 +5148,7 @@ def _result_argument(command_index: int, return_index: int, return_count: int) -
 def _build_flash_loan_repay_command(
     *,
     pkg_id: str,
+    object_package_id: str | None = None,
     producer_fn: MoveFunctionAbi,
     producer_command_index: int,
     producer_type_map: Mapping[str, str],
@@ -5171,6 +5172,7 @@ def _build_flash_loan_repay_command(
     loan receipt/hot-potato must still be available. No function name or result
     digest is fabricated when that contract is absent.
     """
+    defining_pkg_id = object_package_id or pkg_id
     producer_name = producer_fn.function_name.lower()
     target_name = target_fn.function_name.lower()
     if "flash" not in producer_name or "repay" in target_name:
@@ -5333,7 +5335,10 @@ def _build_flash_loan_repay_command(
                             if resolved_repay_fn.struct_module_map else None
                         ),
                         commands=commands, type_param_map=repay_type_map,
-                        preferred_package_id=repay_pkg, param_index=p_idx,
+                        preferred_package_id=(
+                            defining_pkg_id if same_family else (repay_fn.published_at or repay_pkg)
+                        ),
+                        param_index=p_idx,
                         missing_onchain_objects=missing_onchain_objects,
                         grpc_client=grpc_client, object_cache=package_object_cache,
                     )
@@ -5367,6 +5372,7 @@ def _build_flash_loan_repay_command(
 def _build_abi_guided_commands(
     *,
     pkg_id: str,
+    object_package_id: str | None = None,
     target_fn: MoveFunctionAbi,
     abi_index: MoveAbiIndex,
     resolved_objects: Mapping[str, Mapping[str, Any]],
@@ -5378,6 +5384,7 @@ def _build_abi_guided_commands(
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
 ) -> tuple[list[CallArg], list[PtbCommand], dict[str, Any]]:
     """Build 1-step or multi-step PTB commands (SplitCoins, coin/balance::zero, Producer->Consumer)."""
+    defining_pkg_id = object_package_id or pkg_id
     resolved_fn = target_fn
     remapped_from: str | None = None
     if not target_fn.is_callable_from_ptb:
@@ -5409,7 +5416,7 @@ def _build_abi_guided_commands(
     needed_param = _find_unresolvable_non_shared_param(
         resolved_fn,
         hydrated_shared_objects=hydrated_shared_objects,
-        preferred_package_id=pkg_id,
+        preferred_package_id=defining_pkg_id,
         resolved_objects=resolved_objects,
         type_param_map=consumer_type_map,
     )
@@ -5471,6 +5478,7 @@ def _build_abi_guided_commands(
                 prod_fn, resolved_fn, abi_index
             )
             prod_pkg = pkg_id if same_package_linkage else (prod_fn.published_at or pkg_id)
+            prod_object_pkg = defining_pkg_id if same_package_linkage else (prod_fn.published_at or defining_pkg_id)
             prod_pkg_source = (
                 "consumer_resolved_upgrade_family"
                 if same_package_linkage
@@ -5546,7 +5554,7 @@ def _build_abi_guided_commands(
                     struct_module_map=prod_smap,
                     commands=commands,
                     type_param_map=prod_type_map,
-                    preferred_package_id=prod_pkg,
+                    preferred_package_id=prod_object_pkg,
                     param_index=p_idx,
                     missing_onchain_objects=missing_onchain_objects,
                     grpc_client=grpc_client,
@@ -5614,7 +5622,7 @@ def _build_abi_guided_commands(
                 struct_module_map=consumer_smap,
                 commands=commands,
                 type_param_map=consumer_type_map,
-                preferred_package_id=pkg_id,
+                preferred_package_id=defining_pkg_id,
                 param_index=p_idx,
                 missing_onchain_objects=missing_onchain_objects,
                 grpc_client=grpc_client,
@@ -5638,6 +5646,7 @@ def _build_abi_guided_commands(
     if producer_fn_used is not None and producer_command_index is not None:
         repay_link = _build_flash_loan_repay_command(
             pkg_id=pkg_id,
+            object_package_id=defining_pkg_id,
             producer_fn=producer_fn_used,
             producer_command_index=producer_command_index,
             producer_type_map=producer_type_map,
@@ -5786,12 +5795,14 @@ def _build_builtin_multistep_fallback(
     candidate: E2Candidate,
     *,
     pkg_id: str,
+    object_package_id: str | None = None,
     resolved_objects: Mapping[str, Mapping[str, Any]],
     witness_bytes: bytes,
     patched_control: bool,
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[list[CallArg], list[MoveCallCommand], dict[str, Any]]:
     """Deterministic fallback templates when Move sources are absent locally, preserving 2-step PTB & TxContext stripping."""
+    defining_pkg_id = object_package_id or pkg_id
     clock_ver = _shared_ver(resolved_objects, "clock_0x6")
     pyth_state_ver = _shared_ver(resolved_objects, "pyth_state")
     pyth_sui_ver = _shared_ver(resolved_objects, "pyth_sui_usd")
@@ -5815,7 +5826,7 @@ def _build_builtin_multistep_fallback(
                 "0x2::sui::SUI",
                 "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
             ),
-            preferred_package_id=pkg_id,
+            preferred_package_id=defining_pkg_id,
         )
         if pool_object is None:
             missing_onchain_objects.append(
@@ -5831,7 +5842,7 @@ def _build_builtin_multistep_fallback(
                         resolved_objects,
                         "&mut Pool<A, B>",
                         preferred_module="pool",
-                        preferred_package_id=pkg_id,
+                        preferred_package_id=defining_pkg_id,
                     ),
                 }
             )
@@ -6008,6 +6019,83 @@ def _build_builtin_multistep_fallback(
     }
 
 
+def _build_control_object_view(
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    hydrated_shared_objects: Sequence[Mapping[str, Any]],
+    package_object_cache: Mapping[str, Mapping[str, Any]] | None,
+    patched_grpc_client: LocalParallaxGrpcClient | None,
+    control_pkg_id: str = "",
+    *,
+    control_cache: dict[str, dict[str, Any]] | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[Mapping[str, Any]]]:
+    """Resolve control metadata once per run, failing before PTB serialization on bad reads."""
+    if patched_grpc_client is None:
+        return (
+            dict(resolved_objects),
+            dict(package_object_cache or {}) if control_cache is None else control_cache,
+            list(hydrated_shared_objects),
+        )
+    control_resolved: dict[str, dict[str, Any]] = {}
+    cache = control_cache if control_cache is not None else {}
+    probe_ids = default_onchain_probe_ids()
+
+    def _read(norm_oid: str, original: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        if norm_oid in cache:
+            return cache[norm_oid]
+        live = patched_grpc_client.get_object(norm_oid)
+        if not live.get("found"):
+            # Never replace valid original metadata with a fabricated version=1.
+            if original is None or original.get("found", True):
+                raise ValueError("CONTROL_OBJECT_READ_FAILED:" + norm_oid)
+            live = dict(original)
+        cache[norm_oid] = live
+        return live
+
+    for label, original in resolved_objects.items():
+        oid = str(original.get("object_id") or probe_ids.get(label) or "")
+        if _is_valid_sui_hex(oid):
+            norm_oid = "0x" + decode_sui_address_32(oid).hex()
+            control_resolved[label] = _read(norm_oid, original)
+        else:
+            control_resolved[label] = dict(original)
+    if _is_valid_sui_hex(control_pkg_id):
+        norm_pkg = "0x" + decode_sui_address_32(control_pkg_id).hex()
+        _read(norm_pkg)
+    control_hydrated: list[Mapping[str, Any]] = []
+    for item in hydrated_shared_objects:
+        oid = str(item.get("object_id") or "")
+        if not _is_valid_sui_hex(oid):
+            control_hydrated.append(dict(item))
+            continue
+        norm_oid = "0x" + decode_sui_address_32(oid).hex()
+        live = _read(norm_oid, item)
+        merged = dict(item)
+        merged.update(live)
+        control_hydrated.append(merged)
+    return control_resolved, cache, control_hydrated
+
+
+def _resolve_upgrade_package_for_control(
+    upgrade_cap_id: str,
+    patched_grpc_client: LocalParallaxGrpcClient | None,
+    control_cache: dict[str, dict[str, Any]],
+) -> str:
+    """Resolve an UpgradeCap once per run and fail before either PTB is serialized."""
+    if patched_grpc_client is None or not _is_valid_sui_hex(upgrade_cap_id):
+        raise ValueError("CONTROL_UPGRADE_CAP_READ_FAILED:" + str(upgrade_cap_id))
+    norm_cap = "0x" + decode_sui_address_32(upgrade_cap_id).hex()
+    cap_obj = control_cache.get(norm_cap)
+    if cap_obj is None:
+        cap_obj = patched_grpc_client.get_object(norm_cap)
+    binding = _decode_upgrade_cap_binding(cap_obj, norm_cap)
+    if not binding.get("valid") or not binding.get("package_id"):
+        # A transient NOT_FOUND/TIMEOUT must not poison later candidates.
+        control_cache.pop(norm_cap, None)
+        raise ValueError("CONTROL_UPGRADE_CAP_READ_FAILED:" + norm_cap)
+    control_cache[norm_cap] = cap_obj
+    return str(binding["package_id"])
+
+
 def build_candidate_and_control_ptbs(
     candidate: E2Candidate,
     *,
@@ -6017,6 +6105,14 @@ def build_candidate_and_control_ptbs(
     grpc_client: LocalParallaxGrpcClient | None = None,
     package_object_cache: dict[str, dict[str, Any]] | None = None,
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
+    patched_pkg_id: str | None = None,
+    upgrade_cap_id: str | None = None,
+    patched_grpc_client: LocalParallaxGrpcClient | None = None,
+    control_object_view: tuple[
+        dict[str, dict[str, Any]],
+        dict[str, dict[str, Any]],
+        list[Mapping[str, Any]],
+    ] | None = None,
 ) -> tuple[bytes, bytes, dict[str, Any]]:
     """Build (candidate_tx_bcs, patched_control_tx_bcs, build_meta) with ABI & Multi-Step PTB support."""
     abi_fn = (
@@ -6043,6 +6139,19 @@ def build_candidate_and_control_ptbs(
             effective_fn.function_name if effective_fn is not None else candidate.target_function
         ),
     )
+    control_pkg_id = pkg_id
+    control_cache_for_cap = control_object_view[1] if control_object_view is not None else {}
+    if patched_pkg_id:
+        if not _is_valid_sui_hex(patched_pkg_id):
+            raise ValueError("INVALID_PATCHED_PACKAGE_ID")
+        control_pkg_id = "0x" + decode_sui_address_32(patched_pkg_id).hex()
+    elif upgrade_cap_id:
+        control_pkg_id = _resolve_upgrade_package_for_control(
+            upgrade_cap_id,
+            patched_grpc_client,
+            control_cache_for_cap,
+        )
+
     try:
         witness_hex = str(candidate.witness_bcs_hex or "").strip()
         if witness_hex.lower().startswith("0x"):
@@ -6051,6 +6160,39 @@ def build_candidate_and_control_ptbs(
     except ValueError as exc:
         raise WitnessValidationError("INVALID_WITNESS_ENCODING: witness_bcs_hex is not valid hex") from exc
     witness_bytes = prepare_ptb_witness(raw_witness)
+    upgrade_control = bool(patched_pkg_id or upgrade_cap_id)
+    if not upgrade_control:
+        # Legacy Same-ID behavior: use the original client and metadata.
+        control_grpc_client = grpc_client
+        control_resolved_objects = dict(resolved_objects)
+        control_package_object_cache = package_object_cache
+        control_hydrated_shared_objects = hydrated_shared_objects
+    else:
+        control_grpc_client = patched_grpc_client or grpc_client
+        if control_object_view is None:
+            control_object_view = _build_control_object_view(
+                resolved_objects,
+                hydrated_shared_objects,
+                package_object_cache,
+                patched_grpc_client,
+                control_pkg_id,
+                control_cache=control_cache_for_cap,
+            )
+        elif patched_grpc_client is not None and _is_valid_sui_hex(control_pkg_id):
+            # Add only the candidate-specific package to the run-wide cache.
+            _build_control_object_view(
+                {},
+                (),
+                control_object_view[1],
+                patched_grpc_client,
+                control_pkg_id,
+                control_cache=control_object_view[1],
+            )
+        (
+            control_resolved_objects,
+            control_package_object_cache,
+            control_hydrated_shared_objects,
+        ) = control_object_view
 
     if abi_fn is not None and abi_index is not None:
         cand_inputs, cand_cmds, cand_plan = _build_abi_guided_commands(
@@ -6065,16 +6207,17 @@ def build_candidate_and_control_ptbs(
             package_object_cache=package_object_cache,
             sender=sender,
         )
-        ctrl_inputs, ctrl_cmds, _ = _build_abi_guided_commands(
-            pkg_id=pkg_id,
+        ctrl_inputs, ctrl_cmds, ctrl_plan = _build_abi_guided_commands(
+            pkg_id=control_pkg_id,
+            object_package_id=pkg_id,
             target_fn=abi_fn,
             abi_index=abi_index,
-            resolved_objects=resolved_objects,
+            resolved_objects=control_resolved_objects,
             witness_bytes=witness_bytes,
             patched_control=True,
-            hydrated_shared_objects=hydrated_shared_objects,
-            grpc_client=grpc_client,
-            package_object_cache=package_object_cache,
+            hydrated_shared_objects=control_hydrated_shared_objects,
+            grpc_client=control_grpc_client,
+            package_object_cache=control_package_object_cache,
             sender=sender,
         )
     else:
@@ -6086,13 +6229,14 @@ def build_candidate_and_control_ptbs(
             patched_control=False,
             hydrated_shared_objects=hydrated_shared_objects,
         )
-        ctrl_inputs, ctrl_cmds, _ = _build_builtin_multistep_fallback(
+        ctrl_inputs, ctrl_cmds, ctrl_plan = _build_builtin_multistep_fallback(
             candidate,
-            pkg_id=pkg_id,
-            resolved_objects=resolved_objects,
+            pkg_id=control_pkg_id,
+            object_package_id=pkg_id,
+            resolved_objects=control_resolved_objects,
             witness_bytes=witness_bytes,
             patched_control=True,
-            hydrated_shared_objects=hydrated_shared_objects,
+            hydrated_shared_objects=control_hydrated_shared_objects,
         )
 
     cand_bcs = build_unsigned_transaction_data_v1(
@@ -6105,6 +6249,10 @@ def build_candidate_and_control_ptbs(
         "template": cand_plan["template"],
         "resolved_package_id": pkg_id,
         "published_package_id": pkg_id,
+        "patched_control_package_id": control_pkg_id,
+        "patched_control_package_ids": [
+            getattr(command, "package_id", None) for command in ctrl_cmds
+        ],
         "package_resolution_source": pkg_source,
         "abi_matched": cand_plan["abi_matched"],
         "resolved_move_signature": cand_plan["resolved_move_signature"],
@@ -6112,6 +6260,10 @@ def build_candidate_and_control_ptbs(
         "tx_context_stripped_count": cand_plan["tx_context_stripped_count"],
         "multistep_flow": cand_plan["multistep_flow"],
         "missing_onchain_object_for_param": cand_plan.get("missing_onchain_object_for_param", []),
+        "control_missing_onchain_object_for_param": ctrl_plan.get("missing_onchain_object_for_param", []),
+        "control_unconsumed_non_drop_return": ctrl_plan.get("unconsumed_non_drop_return", []),
+        "control_multistep_flow": ctrl_plan.get("multistep_flow"),
+        "control_commands": [c.to_debug_dict(i) for i, c in enumerate(ctrl_cmds)],
         "unconsumed_non_drop_return": cand_plan.get("unconsumed_non_drop_return", []),
         "command_count": len(cand_cmds),
         "commands": [c.to_debug_dict(i) for i, c in enumerate(cand_cmds)],
@@ -6517,29 +6669,136 @@ def _compute_live_object_digest_and_magic(obj: Mapping[str, Any]) -> tuple[str |
     return None, False, False
 
 
+def _live_fork_version_guard(unpatched_client: Any, patched_client: Any) -> dict[str, Any]:
+    """Require both live forks to describe the same checkpoint and epoch."""
+    try:
+        info2 = unpatched_client.get_service_info()
+    except Exception as exc:
+        info2 = {"error": f"{type(exc).__name__}: {exc}"}
+    try:
+        info6 = patched_client.get_service_info()
+    except Exception as exc:
+        info6 = {"error": f"{type(exc).__name__}: {exc}"}
+
+    def _checkpoint(info: Mapping[str, Any]) -> int | None:
+        value = info.get("checkpoint_height")
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+            parsed = int(value.strip(), 10)
+            return parsed if parsed > 0 else None
+        return None
+
+    checkpoint2 = _checkpoint(info2)
+    checkpoint6 = _checkpoint(info6)
+    epoch2 = info2.get("epoch")
+    epoch6 = info6.get("epoch")
+    checkpoint_match = checkpoint2 is not None and checkpoint2 == checkpoint6
+    epoch_match = epoch2 == epoch6 if epoch2 is not None and epoch6 is not None else True
+    compatible = bool(checkpoint_match and epoch_match)
+    return {
+        "compatible": compatible,
+        "checkpoint_match": bool(checkpoint_match),
+        "epoch_match": bool(epoch_match),
+        "checkpoint_9002": checkpoint2,
+        "checkpoint_9006": checkpoint6,
+        "epoch_9002": epoch2,
+        "epoch_9006": epoch6,
+        "reason": "FORK_VERSION_CHECKED" if compatible else "CHECKPOINT_MISMATCH_OR_MISSING" if not checkpoint_match else "EPOCH_MISMATCH",
+    }
+
+
+def _candidate_patched_state_allowed(attestation: Mapping[str, Any], fork_guard: Mapping[str, Any]) -> bool:
+    """E2/E3 gate: never inherit a standalone local-checkpoint exception."""
+    return bool(attestation.get("distinct_patched_state") and fork_guard.get("compatible"))
+
+
+def _decode_upgrade_cap_binding(obj: Mapping[str, Any], cap_id: str) -> dict[str, Any]:
+    """Decode the BCS UpgradeCap payload without trusting caller-supplied metadata."""
+    result: dict[str, Any] = {
+        "valid": False,
+        "cap_id": cap_id,
+        "package_id": None,
+        "package_version": None,
+        "object_version": obj.get("version"),
+        "reason": "UPGRADE_CAP_NOT_FOUND",
+    }
+    if not obj.get("found"):
+        return result
+    raw_type = str(obj.get("object_type") or "")
+    type_parts = raw_type.split("::")
+    normalized_type = ""
+    if len(type_parts) == 3 and type_parts[1] == "package" and type_parts[2] == "UpgradeCap":
+        try:
+            normalized_type = f"0x{decode_sui_address_32(type_parts[0]).hex()}::package::UpgradeCap"
+        except Exception:
+            normalized_type = ""
+    expected_type = f"{SUI_FRAMEWORK_PACKAGE_ID}::package::UpgradeCap"
+    if normalized_type != expected_type:
+        result["reason"] = "INVALID_UPGRADE_CAP_TYPE"
+        return result
+    raw = obj.get("contents")
+    if not isinstance(raw, (bytes, bytearray)) or len(raw) < 73:
+        result["reason"] = "INVALID_UPGRADE_CAP_BCS"
+        return result
+    raw = bytes(raw)
+    embedded_cap = "0x" + raw[:32].hex()
+    package_id = "0x" + raw[32:64].hex()
+    package_version = int.from_bytes(raw[64:72], "little")
+    if embedded_cap != cap_id or not _is_valid_sui_hex(package_id) or package_version < 1:
+        result["reason"] = "UPGRADE_CAP_BINDING_DECODE_MISMATCH"
+        return result
+    result.update({
+        "valid": True,
+        "package_id": package_id,
+        "package_version": package_version,
+        "reason": "UPGRADE_CAP_BINDING_OK",
+    })
+    return result
+
+
 def verify_live_patched_control_digest(
     unpatched_client: Any,
     patched_client: Any,
     target_pkg_id: str,
     expected_patch_digest: str | None = None,
+    patched_pkg_id: str | None = None,
+    upgrade_cap_id: str | None = None,
+    allow_local_checkpoint_advance: bool = False,
+    max_local_checkpoint_delta: int = 16,
 ) -> dict[str, Any]:
-    """Fail-closed cryptographic runtime attestation comparing live gRPC GetObject on :9002 vs :9006.
+    """Fail-closed live digest attestation, including a real Sui upgrade family.
 
-    Returns `distinct_patched_state=True` ONLY when:
-    - `endpoint_9002` and `endpoint_9006` are both present and distinct,
-    - live `:9006` returns a valid object/package digest that genuinely differs from live `:9002`,
-    - if the target is a Move package, all returned modules carry valid `0xA11CEB0B` magic, and
-    - if `expected_patch_digest` is provided, live `:9006` digest matches it verbatim.
+    The legacy same-package comparison is unchanged. When an upgrade produces a
+    new package ID, the same UpgradeCap must bind the old and new package IDs on
+    the respective forks and both package and object versions must increase.
     """
     ep_9002 = getattr(unpatched_client, "endpoint", None)
     ep_9006 = getattr(patched_client, "endpoint", None)
     norm_target = ""
+    norm_patched = ""
+    norm_cap = ""
     if _is_valid_sui_hex(target_pkg_id):
         norm_target = "0x" + decode_sui_address_32(target_pkg_id).hex()
+    if patched_pkg_id and _is_valid_sui_hex(patched_pkg_id):
+        norm_patched = "0x" + decode_sui_address_32(patched_pkg_id).hex()
+    if upgrade_cap_id and _is_valid_sui_hex(upgrade_cap_id):
+        norm_cap = "0x" + decode_sui_address_32(upgrade_cap_id).hex()
     result: dict[str, Any] = {
         "endpoint_9002": ep_9002,
         "endpoint_9006": ep_9006,
         "target_pkg_id": norm_target or str(target_pkg_id or ""),
+        "patched_pkg_id": norm_patched or norm_target,
+        "upgrade_cap_id": norm_cap or None,
+        "upgrade_family_verified": False,
+        "package_version_9002": None,
+        "package_version_9006": None,
+        "cap_version_9002": None,
+        "cap_version_9006": None,
+        "version_guard": None,
+        "package_bytecode_verified": False,
         "digest_9002": None,
         "digest_9006": None,
         "magic_0xa11ceb0b_ok": False,
@@ -6552,21 +6811,106 @@ def verify_live_patched_control_digest(
     if not norm_target:
         result["reason"] = "INVALID_TARGET_PACKAGE_ID"
         return result
+    if patched_pkg_id and not norm_patched:
+        result["reason"] = "INVALID_PATCHED_PACKAGE_ID"
+        return result
+    if upgrade_cap_id and not norm_cap:
+        result["reason"] = "INVALID_UPGRADE_CAP_ID"
+        return result
+    if norm_patched and norm_patched != norm_target and not norm_cap:
+        result["reason"] = "UPGRADE_CAP_REQUIRED_FOR_DISTINCT_PACKAGE"
+        return result
+    version_guard = _live_fork_version_guard(unpatched_client, patched_client)
+    result["version_guard"] = version_guard
+    checkpoint2 = version_guard.get("checkpoint_9002")
+    checkpoint6 = version_guard.get("checkpoint_9006")
+    checkpoint_delta = (
+        int(checkpoint6) - int(checkpoint2)
+        if checkpoint2 is not None and checkpoint6 is not None
+        else None
+    )
+    version_guard["checkpoint_delta"] = checkpoint_delta
+    version_guard["local_checkpoint_advance_verified"] = False
+    if not version_guard["compatible"]:
+        allowed_advance = bool(
+            allow_local_checkpoint_advance
+            and norm_cap
+            and version_guard.get("epoch_match")
+            and checkpoint_delta is not None
+            and 0 < checkpoint_delta <= max(0, int(max_local_checkpoint_delta))
+        )
+        if not allowed_advance:
+            result["reason"] = version_guard["reason"]
+            return result
+
+    if norm_cap:
+        cap2 = _decode_upgrade_cap_binding(unpatched_client.get_object(norm_cap), norm_cap)
+        cap6 = _decode_upgrade_cap_binding(patched_client.get_object(norm_cap), norm_cap)
+        result["cap_version_9002"] = cap2.get("object_version")
+        result["cap_version_9006"] = cap6.get("object_version")
+        result["package_version_9002"] = cap2.get("package_version")
+        result["package_version_9006"] = cap6.get("package_version")
+        if not cap2.get("valid") or not cap6.get("valid"):
+            result["reason"] = "UPGRADE_CAP_READBACK_FAILED"
+            return result
+        if cap2.get("package_id") != norm_target:
+            result["reason"] = "UNPATCHED_UPGRADE_CAP_PACKAGE_MISMATCH"
+            return result
+        if not norm_patched:
+            norm_patched = str(cap6.get("package_id") or "")
+            result["patched_pkg_id"] = norm_patched
+        if cap6.get("package_id") != norm_patched:
+            result["reason"] = "PATCHED_UPGRADE_CAP_PACKAGE_MISMATCH"
+            return result
+        if norm_patched == norm_target:
+            result["reason"] = "UPGRADE_FAMILY_NOT_DIVERGENT"
+            return result
+        try:
+            versions_increase = (
+                int(cap6.get("package_version")) > int(cap2.get("package_version"))
+                and int(cap6.get("object_version")) > int(cap2.get("object_version"))
+            )
+        except (TypeError, ValueError):
+            versions_increase = False
+        if not versions_increase:
+            result["reason"] = "UPGRADE_FAMILY_VERSION_NOT_INCREASING"
+            return result
+        result["upgrade_family_verified"] = True
+        if not version_guard["compatible"]:
+            version_guard["compatible"] = True
+            version_guard["reason"] = "LOCAL_UPGRADE_CHECKPOINT_ADVANCE_VERIFIED"
+            version_guard["local_checkpoint_advance_verified"] = True
+
+    if not norm_patched:
+        norm_patched = norm_target
+        result["patched_pkg_id"] = norm_patched
 
     o2 = unpatched_client.get_object(norm_target)
-    o6 = patched_client.get_object(norm_target)
-    d2, _, is_pkg_2 = _compute_live_object_digest_and_magic(o2)
+    o6 = patched_client.get_object(norm_patched)
+    d2, magic_ok_2, is_pkg_2 = _compute_live_object_digest_and_magic(o2)
     d6, magic_ok_6, is_pkg_6 = _compute_live_object_digest_and_magic(o6)
     result["digest_9002"] = d2
     result["digest_9006"] = d6
-    result["magic_0xa11ceb0b_ok"] = bool(magic_ok_6)
+    package_readback = bool(
+        norm_cap
+        or is_pkg_2
+        or is_pkg_6
+        or str(o2.get("object_type") or "") == "package"
+        or str(o6.get("object_type") or "") == "package"
+    )
+    result["magic_0xa11ceb0b_ok"] = bool(magic_ok_6 and (not package_readback or magic_ok_2))
 
     if d2 is None or d6 is None:
         result["reason"] = "UNPATCHED_OBJECT_NOT_FOUND" if d2 is None else "PATCHED_OBJECT_NOT_FOUND"
         return result
-    if (is_pkg_2 or is_pkg_6) and not magic_ok_6:
-        result["reason"] = "INVALID_MOVE_MAGIC_0xA11CEB0B"
-        return result
+    if package_readback:
+        if not (is_pkg_2 and is_pkg_6):
+            result["reason"] = "PACKAGE_BYTECODE_NOT_RETURNED"
+            return result
+        if not (magic_ok_2 and magic_ok_6):
+            result["reason"] = "INVALID_MOVE_MAGIC_0xA11CEB0B"
+            return result
+        result["package_bytecode_verified"] = True
     if d2 == d6:
         result["reason"] = "IDENTICAL_LIVE_DIGEST"
         return result
@@ -6577,7 +6921,11 @@ def verify_live_patched_control_digest(
             return result
 
     result["distinct_patched_state"] = True
-    result["reason"] = "LIVE_GRPC_DIGEST_DIVERGENT"
+    result["reason"] = (
+        "LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT"
+        if result["upgrade_family_verified"]
+        else "LIVE_GRPC_DIGEST_DIVERGENT"
+    )
     return result
 
 
@@ -6600,6 +6948,8 @@ def verify_candidates_on_parallax(
     ipc_dir: Path | None = None,
     debug: bool = False,
     expected_patch_digest: str | None = None,
+    patched_pkg_id: str | None = None,
+    upgrade_cap_id: str | None = None,
 ) -> dict[str, Any]:
     """Run E1/E2 + SAT witness verification against local PARALLAX forks."""
     raw_unpatched = unpatched_rpc or endpoint or resolve_default_endpoint()
@@ -6635,6 +6985,10 @@ def verify_candidates_on_parallax(
     else:
         raw_patched = os.environ.get("SHADOW_PATCHED_RPC", DEFAULT_PATCHED_RPC)
         effective_patched_client = LocalParallaxGrpcClient(validate_local_endpoint(raw_patched))
+
+    # E2/E3 never accepts a checkpoint mismatch, even when a standalone local
+    # upgrade attestation explicitly permits a bounded checkpoint advance.
+    candidate_fork_guard = _live_fork_version_guard(grpc_client, effective_patched_client)
 
     candidates, db_stats = load_e2_candidates_readonly(
         db_path,
@@ -6694,6 +7048,17 @@ def verify_candidates_on_parallax(
             pass
     sui_price_usd = live_sui_usd if live_sui_usd is not None else 2.15
 
+    shared_control_object_view = None
+    if patched_pkg_id or upgrade_cap_id:
+        # Build the common patched-fork view once per verification run.
+        shared_control_object_view = _build_control_object_view(
+            resolved_objects,
+            hydrated_shared_objects,
+            package_object_cache,
+            effective_patched_client,
+            "",
+        )
+
     receipts: list[dict[str, Any]] = []
     skipped_preflight: list[dict[str, Any]] = []
     patch_attestation_cache: dict[str, dict[str, Any]] = {}
@@ -6707,6 +7072,10 @@ def verify_candidates_on_parallax(
                 grpc_client=grpc_client,
                 package_object_cache=package_object_cache,
                 hydrated_shared_objects=hydrated_shared_objects,
+                patched_pkg_id=patched_pkg_id,
+                upgrade_cap_id=upgrade_cap_id,
+                patched_grpc_client=effective_patched_client,
+                control_object_view=shared_control_object_view,
             )
         except WitnessValidationError as exc:
             skipped_preflight.append(
@@ -6760,6 +7129,57 @@ def verify_candidates_on_parallax(
                 }
             )
             continue
+
+        control_pkg_for_candidate = str(build_meta.get("patched_control_package_id") or "")
+        original_pkg_for_candidate = str(build_meta.get("resolved_package_id") or "")
+        control_missing = list(build_meta.get("control_missing_onchain_object_for_param") or [])
+        if control_missing and control_pkg_for_candidate != original_pkg_for_candidate:
+            skipped_preflight.append(
+                {
+                    "queue_ids": list(cand.queue_ids),
+                    "job_id": cand.job_id,
+                    "processed_job_ids": _candidate_job_ids(cand),
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": "CONTROL_MISSING_ONCHAIN_OBJECT_FOR_PARAM",
+                    "detail": json.dumps(control_missing[:4], default=str),
+                }
+            )
+            continue
+        if control_pkg_for_candidate != original_pkg_for_candidate:
+            control_build_meta = dict(build_meta)
+            control_build_meta.update({
+                "resolved_package_id": control_pkg_for_candidate,
+                "package_resolution_source": "patched_upgrade_family",
+                "missing_onchain_object_for_param": control_missing,
+                "unconsumed_non_drop_return": list(build_meta.get("control_unconsumed_non_drop_return") or []),
+                "multistep_flow": build_meta.get("control_multistep_flow"),
+                "commands": list(build_meta.get("control_commands") or []),
+            })
+            control_preflight = validate_candidate_ptb_preflight(
+                cand,
+                abi_fn=abi_fn,
+                resolved_pkg_id=control_pkg_for_candidate,
+                pkg_source="patched_upgrade_family",
+                build_meta=control_build_meta,
+                grpc_client=effective_patched_client,
+                object_cache=(
+                    shared_control_object_view[1]
+                    if shared_control_object_view is not None
+                    else {}
+                ),
+            )
+            if not control_preflight["ok"]:
+                skipped_preflight.append(
+                    {
+                        "queue_ids": list(cand.queue_ids),
+                        "job_id": cand.job_id,
+                        "processed_job_ids": _candidate_job_ids(cand),
+                        "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                        "skip_reason": "CONTROL_" + str(control_preflight["skip_reason"]),
+                        "detail": control_preflight["detail"],
+                    }
+                )
+                continue
         try:
             sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
         except Exception as exc:
@@ -6778,15 +7198,27 @@ def verify_candidates_on_parallax(
         target_pkg_for_attest = str(
             build_meta.get("resolved_package_id") or cand.package_digest or ""
         ).strip()
-        if target_pkg_for_attest not in patch_attestation_cache:
-            patch_attestation_cache[target_pkg_for_attest] = verify_live_patched_control_digest(
+        patched_pkg_for_attest = str(
+            build_meta.get("patched_control_package_id") or patched_pkg_id or ""
+        ).strip()
+        attestation_key = f"{target_pkg_for_attest}|{patched_pkg_for_attest}|{upgrade_cap_id or ''}"
+        if attestation_key not in patch_attestation_cache:
+            patch_attestation_cache[attestation_key] = verify_live_patched_control_digest(
                 grpc_client,
                 effective_patched_client,
                 target_pkg_for_attest,
                 expected_patch_digest=expected_patch_digest,
+                patched_pkg_id=patched_pkg_for_attest,
+                upgrade_cap_id=upgrade_cap_id,
             )
-        patch_attestation = patch_attestation_cache[target_pkg_for_attest]
-        distinct_patched_state = bool(patch_attestation.get("distinct_patched_state", False))
+        patch_attestation = patch_attestation_cache[attestation_key]
+        if not candidate_fork_guard["compatible"]:
+            patch_attestation = dict(patch_attestation)
+            patch_attestation["distinct_patched_state"] = False
+            patch_attestation["e2_gate_reason"] = candidate_fork_guard["reason"]
+        distinct_patched_state = _candidate_patched_state_allowed(
+            patch_attestation, candidate_fork_guard
+        )
 
         cand_grpc_ok = bool(sim_cand.get("grpc_ok", False))
         cand_status = sim_cand.get("execution_status")
@@ -6967,6 +7399,7 @@ def verify_candidates_on_parallax(
         "endpoint": valid_endpoint,
         "unpatched_rpc": valid_endpoint,
         "patched_rpc": getattr(effective_patched_client, "endpoint", None),
+        "candidate_fork_guard": candidate_fork_guard,
         "sender": sender,
         "debug_enabled": debug,
         "readonly": readonly,
@@ -7036,6 +7469,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=str,
         default=DEFAULT_PATCHED_RPC,
         help="Local patched PARALLAX RPC endpoint for control simulation (default: localhost:9006).",
+    )
+    parser.add_argument(
+        "--patched-package-id",
+        default=os.environ.get("SHADOW_PATCHED_PACKAGE_ID"),
+        help="Optional upgraded package ID for the patched fork.",
+    )
+    parser.add_argument(
+        "--upgrade-cap-id",
+        default=os.environ.get("SHADOW_PATCHED_UPGRADE_CAP_ID"),
+        help="UpgradeCap binding for an upgraded patched package.",
     )
     parser.add_argument(
         "--sender",
@@ -7115,6 +7558,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         move_targets_dirs=args.move_targets_dir,
         ipc_dir=args.ipc_dir,
         debug=bool(args.debug),
+        patched_pkg_id=args.patched_package_id,
+        upgrade_cap_id=args.upgrade_cap_id,
     )
     if args.debug:
         for receipt in result["receipts"]:
