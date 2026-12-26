@@ -48,18 +48,6 @@ jobs:
       - name: Run Ladybug tests in an isolated process
         run: |
           set -euo pipefail
-          # Separate Python invocations keep both pybind11 backends out of one process.
-          python -c "import ladybug; assert ladybug.__version__.startswith('0.24.')"
-          python -c "import kuzu; assert kuzu.__version__ == '0.11.3'"
-          python -m pytest \
-            tests/test_pkg136_ladybug_and_event_reset_ucb.py \
-            tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py \
-            tests/test_pkg150_ladybug_ast_bq.py \
-            --junitxml=artifacts/test-results/ladybug.xml
-
-      - name: Run offline Python, graph, scheduler, and MCP tests
-        run: |
-          set -euo pipefail
           python -c "import pytest_cov"
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
@@ -133,6 +121,19 @@ jobs:
             --cov=scripts \
             --cov-report=xml:coverage.xml
           test -s coverage.xml
+          # Separate Python invocations keep both pybind11 backends out of one process.
+          python -c "import ladybug; assert ladybug.__version__.startswith('0.24.')"
+          python -c "import kuzu; assert kuzu.__version__ == '0.11.3'"
+          python -m pytest \
+            tests/test_pkg136_ladybug_and_event_reset_ucb.py \
+            tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py \
+            tests/test_pkg150_ladybug_ast_bq.py \
+            --junitxml=artifacts/test-results/ladybug.xml
+          python scripts/ops/shadow_overwatch_status.py --offline-ci
+
+      - name: Run offline Python, graph, scheduler, and MCP tests
+        run: |
+          set -euo pipefail
           python scripts/ops/shadow_overwatch_status.py --offline-ci
 
       - name: Publish source index and test evidence
