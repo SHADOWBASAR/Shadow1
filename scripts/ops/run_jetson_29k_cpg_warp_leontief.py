@@ -960,6 +960,7 @@ def solve_cpg_gpu_leontief(
     evidence_status: str = "UNPROVEN",
     modulatory_signal_g: float = 0.0,
     woodbury_update_count: int = 1,
+    canonical_export: Optional[pathlib.Path] = None,
     delayed_labels: Optional[Sequence[Mapping[str, Any]]] = None,
     channel_briers: Optional[Mapping[str, Sequence[float]]] = None,
     relevant_targets: Optional[Sequence[str]] = None,
@@ -971,6 +972,14 @@ def solve_cpg_gpu_leontief(
 
     raw_arrow_bytes = cpg_arrow_path.read_bytes()
     snapshot_sha256 = hashlib.sha256(raw_arrow_bytes).hexdigest()
+    canonical_generation = None
+    if canonical_export is not None:
+        from scripts.ops.run_jetson_cuda_leontief_worker import (
+            read_canonical_leontief_generation,
+        )
+
+        canonical_generation = read_canonical_leontief_generation(canonical_export)
+        snapshot_sha256 = str(canonical_generation["snapshot_sha256"])
 
     try:
         with ipc.open_stream(str(cpg_arrow_path)) as reader:
@@ -1533,6 +1542,20 @@ def solve_cpg_gpu_leontief(
         "orientation": "A[target, source]",
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": eff_checkpoint_seq,
+        "generation_id": (
+            canonical_generation["generation_id"]
+            if canonical_generation is not None
+            else f"gen-{eff_checkpoint_seq}-{snapshot_sha256[:12]}"
+        ),
+        "canonical_generation_bound": canonical_generation is not None,
+        "canonical_export_sha256": (
+            canonical_generation.get("canonical_export_sha256")
+            if canonical_generation is not None
+            else None
+        ),
+        "generation_identity_source": (
+            "canonical_vm_export_arrow" if canonical_generation is not None else "jetson_local_legacy_unbound"
+        ),
         "imported_at": imported_at_iso,
         "imported_at_unix": imported_at_unix,
         "describes_code_at": describes_code_at,
@@ -1668,7 +1691,17 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--top-k", type=int, default=64)
     parser.add_argument("--checkpoint-seq", type=int, default=None)
     parser.add_argument("--max-plus-hops", type=int, default=4)
+    parser.add_argument(
+        "--canonical-export",
+        default=os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip(),
+        help="Canonical VM leontief_atlas_priors.arrow supplying the generation identity",
+    )
     args = parser.parse_args(argv)
+    if not args.canonical_export:
+        parser.error(
+            "--canonical-export (or SHADOW_LEONTIEF_CANONICAL_EXPORT) is required; "
+            "no Jetson-local generation fallback is permitted"
+        )
     safe_cpg_arrow = _resolve_allowed_path(resolve_cpg_arrow_path(args.cpg_arrow))
     safe_output = _resolve_allowed_path(resolve_output_path(args.output))
     res = solve_cpg_gpu_leontief(
@@ -1678,6 +1711,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         top_k=args.top_k,
         checkpoint_seq=args.checkpoint_seq,
         max_plus_hops=args.max_plus_hops,
+        canonical_export=pathlib.Path(args.canonical_export),
     )
     print(json.dumps({k: v for k, v in res.items() if k != "hypotheses"}, indent=2))
 

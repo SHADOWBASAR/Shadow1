@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 
+import pyarrow as pa
 import pyarrow.ipc as pa_ipc
 import pytest
 
@@ -14,6 +15,7 @@ from research.quality_atlas.release_learning import (
     compute_leontief_generation_id,
     write_canonical_leontief_sbf_and_arrow,
 )
+from scripts.ops.run_jetson_29k_cpg_warp_leontief import solve_cpg_gpu_leontief
 from scripts.ops.run_jetson_cuda_leontief_worker import (
     main as worker_main,
     read_canonical_leontief_generation,
@@ -145,6 +147,31 @@ def test_worker_and_delivery_inherit_canonical_vm_generation(tmp_path: Path) -> 
     assert receipt["generation_id"] == canonical["generation_id"]
     assert receipt["canonical_export_sha256"] == canonical["canonical_export_sha256"]
     assert receipt["mrr_combined_8op"] == 0.986957
+
+
+def test_cpg_worker_inherits_canonical_generation(tmp_path: Path) -> None:
+    canonical = _write_canonical_export(tmp_path / "canonical")
+    cpg_path = tmp_path / "cpg.arrow"
+    table = pa.table({
+        "target_key": ["navi-prime::pool::swap"],
+        "function_name": ["swap"],
+        "defect_tags": ["oracle"],
+        "vector_boost": [0.1],
+        "cpg_semantic_links": [""],
+    }, metadata={"checkpoint_seq": str(CHECKPOINT)})
+    with pa_ipc.new_file(str(cpg_path), table.schema) as writer:
+        writer.write_table(table)
+    output = tmp_path / "domain_gap_hypotheses.json"
+    result = solve_cpg_gpu_leontief(
+        cpg_path,
+        output,
+        canonical_export=Path(str(canonical["canonical_export_path"])),
+    )
+    assert result["snapshot_sha256"] == SNAPSHOT
+    assert result["generation_id"] == canonical["generation_id"]
+    assert result["canonical_generation_bound"] is True
+    assert result["canonical_export_sha256"] == canonical["canonical_export_sha256"]
+    assert result["generation_identity_source"] == "canonical_vm_export_arrow"
 
 
 def test_missing_or_inconsistent_generation_is_fail_closed(
