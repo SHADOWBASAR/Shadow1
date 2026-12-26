@@ -28,11 +28,13 @@
 """
 from __future__ import annotations
 
+import contextvars
 import gc
 import hashlib
 import json
 import os
 import re
+import signal
 import shutil
 import socket
 import sqlite3
@@ -42,6 +44,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -101,6 +104,14 @@ SKRY_LLM_RULE_NAMES = frozenset({
 })
 _SKRY_RULE_INVENTORY: dict[str, Any] = {"llm_rules": [], "skip_tests_supported": True}
 _STATIC_IO_LOCK = threading.RLock()
+# The direct adapter remains available for embedders and legacy contract tests.
+# The production parallel entrypoint opts into process isolation so native
+# Ladybug/Tree-sitter allocations can never accumulate in this long-lived daemon.
+_LADYBUG_INGEST_ISOLATED: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "shadow_static_ladybug_ingest_isolated", default=False
+)
+_LADYBUG_SUBPROCESS_LOCK = threading.Lock()
+_LADYBUG_BATCH_YIELD_SECONDS = 0.15
 
 
 def _is_llm_rule_name(name: str, metadata: str = "") -> bool:
@@ -1504,6 +1515,355 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
     return "OK" if r["rc"] == 0 else f"RC_{r['rc']}"
 
 
+_LADYBUG_READBACK_WORKER = r"""
+import json
+import sys
+from pathlib import Path
+
+from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock
+
+payload = json.loads(sys.stdin.read())
+try:
+    # The read-only probe takes the same short advisory lock as writers.  This
+    # excludes a checkpoint transition without ever upgrading the probe to RW.
+    with ladybug_writer_lock(Path(payload["ipc_root"]), timeout_secs=30.0) as acquired:
+        if not acquired:
+            raise RuntimeError("Ladybug readback lock could not be acquired")
+        with LadybugGraphEngine(
+            Path(payload["db_path"]),
+            read_only=True,
+            ensure_schema=False,
+            buffer_pool_mb=1024,
+            max_num_threads=1,
+        ) as engine:
+            target = str(payload["target"])
+            targeted_queries = {
+                "target_cpg_nodes": "MATCH (c:CpgNode {protocol: $target}) RETURN count(c)",
+                "target_ast_of_function_edges": (
+                    "MATCH (a:AstNode)-[r:AST_OF_FUNCTION]->(c:CpgNode {protocol: $target}) "
+                    "RETURN count(r)"
+                ),
+                "target_cfg_of_function_edges": (
+                    "MATCH (b:CfgBlock)-[r:CFG_OF_FUNCTION]->(c:CpgNode {protocol: $target}) "
+                    "RETURN count(r)"
+                ),
+                "target_ast_child_edges": (
+                    "MATCH (a:AstNode)-[r:AST_CHILD]->(b:AstNode)"
+                    "-[:AST_OF_FUNCTION]->(c:CpgNode {protocol: $target}) RETURN count(r)"
+                ),
+            }
+            counts = {}
+            for key, query in targeted_queries.items():
+                rows = engine._exec(query, {"target": target})
+                counts[key] = int(rows[0][0]) if rows else 0
+            global_queries = {
+                "economic_nodes": "MATCH (n:EconomicNode) RETURN count(n)",
+                "producer_to_propagator_edges": (
+                    "MATCH ()-[r:PRODUCER_TO_PROPAGATOR]->() RETURN count(r)"
+                ),
+                "propagator_to_monetizer_edges": (
+                    "MATCH ()-[r:PROPAGATOR_TO_MONETIZER]->() RETURN count(r)"
+                ),
+            }
+            for key, query in global_queries.items():
+                rows = engine._exec(query)
+                counts[key] = int(rows[0][0]) if rows else 0
+    print(json.dumps({
+        "status": "EMBEDDED_SYNCED",
+        "mode": "read_only_verified",
+        "target": target,
+        "counts": counts,
+        "buffer_pool_mb": 1024,
+        "writer_process_exited_before_open": True,
+    }, sort_keys=True, separators=(",", ":")))
+except Exception as exc:
+    print(json.dumps({
+        "status": "ERROR",
+        "error_type": type(exc).__name__,
+        "error": " ".join(str(exc).split())[:400],
+    }, sort_keys=True, separators=(",", ":")), file=sys.stderr)
+    raise SystemExit(2)
+"""
+
+
+def _bounded_env_float(name: str, default: float, minimum: float, maximum: float) -> float:
+    try:
+        value = float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(maximum, value))
+
+
+def _bounded_env_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        value = default
+    return max(minimum, min(maximum, value))
+
+
+def _worker_environment(env: dict[str, str] | None = None) -> dict[str, str]:
+    resolved = dict(os.environ)
+    if env:
+        resolved.update(env)
+    resolved.update({
+        "PAGER": "cat",
+        "GIT_PAGER": "cat",
+        "GIT_TERMINAL_PROMPT": "0",
+        "CI": "true",
+    })
+    pythonpath = [str(REPO_ROOT), "/opt/shadow/current", "/opt/shadow/current/src"]
+    if resolved.get("PYTHONPATH"):
+        pythonpath.append(str(resolved["PYTHONPATH"]))
+    resolved["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(pythonpath))
+    return resolved
+
+
+def _kill_reaped_process_group(process: subprocess.Popen[str]) -> None:
+    """Kill the worker's whole POSIX process group; always reap the leader."""
+    if os.name == "nt":
+        with suppress(ProcessLookupError):
+            process.kill()
+        return
+    # start_new_session=True makes the child pid the process-group id.  Kill
+    # even when the leader already exited: a grandchild may still hold pipes,
+    # Ladybug FDs or the advisory lock open.
+    with suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _run_reaped_subprocess(
+    cmd: list[str],
+    *,
+    timeout: float,
+    input_text: str | None = None,
+    cwd: str | None = None,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Run a bounded worker and reap it on success, timeout or interruption."""
+    process = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=cwd,
+        env=_worker_environment(env),
+        start_new_session=True,
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0,
+    )
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(input=input_text, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        _kill_reaped_process_group(process)
+        stdout, stderr = process.communicate()
+    except BaseException:
+        _kill_reaped_process_group(process)
+        process.communicate()
+        raise
+    cleaned_stderr = _bounded_skry_error(stderr or "", limit=len(stderr or ""))
+    return {
+        "rc": -1 if timed_out else process.returncode,
+        "stdout": stdout or "",
+        "stderr": cleaned_stderr,
+        "err_tail": cleaned_stderr[-300:],
+        "timed_out": timed_out,
+        "pid": process.pid,
+        "reaped": process.poll() is not None,
+    }
+
+
+def _worker_json_payload(process_result: dict[str, Any], operation: str) -> dict[str, Any]:
+    if process_result.get("timed_out"):
+        raise RuntimeError(f"{operation}_TIMEOUT_REAPED")
+    if process_result.get("rc") != 0:
+        detail = _bounded_skry_error(process_result.get("err_tail") or "NO_STDERR")
+        raise RuntimeError(f"{operation}_RC_{process_result.get('rc')}:{detail}")
+    for line in reversed((process_result.get("stdout") or "").splitlines()):
+        try:
+            payload = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            return payload
+    raise RuntimeError(f"{operation}_INVALID_JSON")
+
+
+def _source_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source_fh:
+        for chunk in iter(lambda: source_fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _link_source_view(source: Path, view: Path) -> bool:
+    """Link one real source into a batch view; return True for hardlink fallback."""
+    try:
+        view.symlink_to(source)
+        return False
+    except (NotImplementedError, OSError):
+        # Windows developer/test hosts may not permit symlinks.  A hardlink
+        # avoids copying and is paired with an explicit before/after digest.
+        os.link(source, view)
+        return True
+
+
+def _run_ladybug_readback(database: Path, ipc_root: Path, target: str) -> dict[str, Any]:
+    request = json.dumps({"db_path": str(database), "ipc_root": str(ipc_root), "target": target})
+    with _LADYBUG_SUBPROCESS_LOCK:
+        process_result = _run_reaped_subprocess(
+            [sys.executable, "-c", _LADYBUG_READBACK_WORKER],
+            input_text=request,
+            timeout=_bounded_env_float("SHADOW_LADYBUG_READBACK_TIMEOUT_SEC", 45.0, 5.0, 120.0),
+            cwd=str(REPO_ROOT),
+        )
+    result = _worker_json_payload(process_result, "LADYBUG_READBACK")
+    if result.get("status") != "EMBEDDED_SYNCED" or result.get("mode") != "read_only_verified":
+        raise RuntimeError("LADYBUG_READBACK_NOT_SYNCED")
+    result["process_reaped"] = bool(process_result.get("reaped"))
+    if not result["process_reaped"]:
+        raise RuntimeError("LADYBUG_READBACK_PROCESS_NOT_REAPED")
+    return result
+
+
+def _run_ladybug_ingest_isolated(
+    source_root: Path,
+    database: Path,
+    *,
+    ipc_root: Path,
+    target: str,
+    max_files: int | None,
+    batch_size: int | None = None,
+) -> dict[str, Any]:
+    """Ingest every selected source in short-lived writer processes.
+
+    A batch view preserves each source's relative path (and therefore stable
+    AST IDs).  Every batch releases both the native DB handle and flock before
+    the next one, giving the economic writer and other readers a real lock gap.
+    """
+    root = source_root.resolve()
+    database = database.resolve()
+    ipc_root = ipc_root.resolve()
+    all_files = sorted(root.rglob("*.move"))
+    selected = all_files if max_files is None else all_files[:max(0, int(max_files))]
+    if not selected:
+        return {
+            "status": "NO_MOVE_SOURCES",
+            "target": target,
+            "source_root": str(root),
+            "db_path": str(database),
+            "stats": {"files_seen": 0, "files_total": len(all_files), "files_deferred": len(all_files)},
+            "syntax_only_no_fabricated_semantics": True,
+        }
+    resolved_batch_size = batch_size or _bounded_env_int("SHADOW_LADYBUG_INGEST_BATCH_SIZE", 4, 1, 32)
+    resolved_batch_size = max(1, min(32, int(resolved_batch_size)))
+    ingest_timeout = _bounded_env_float("SHADOW_LADYBUG_INGEST_TIMEOUT_SEC", 120.0, 10.0, 900.0)
+    batch_payloads: list[dict[str, Any]] = []
+    writer_reaped = 0
+    for offset in range(0, len(selected), resolved_batch_size):
+        batch = selected[offset:offset + resolved_batch_size]
+        with tempfile.TemporaryDirectory(prefix="shadow_ladybug_batch_") as temporary:
+            view_root = Path(temporary)
+            hardlink_digests: dict[Path, str] = {}
+            for source in batch:
+                relative = source.relative_to(root)
+                view = view_root / relative
+                view.parent.mkdir(parents=True, exist_ok=True)
+                if _link_source_view(source, view):
+                    hardlink_digests[source] = _source_digest(source)
+            command = [
+                sys.executable,
+                "-m",
+                "edge_memory.tree_sitter_move_ingest",
+                "--source-root",
+                str(view_root),
+                "--db-path",
+                str(database),
+                "--ipc-root",
+                str(ipc_root),
+                "--target",
+                target,
+                "--source-tool",
+                "TreeSitterMove",
+                "--require-tree-sitter",
+            ]
+            with _LADYBUG_SUBPROCESS_LOCK:
+                process_result = _run_reaped_subprocess(
+                    command,
+                    timeout=ingest_timeout,
+                    cwd=str(REPO_ROOT),
+                )
+            payload = _worker_json_payload(process_result, "LADYBUG_INGEST")
+            for source, before_digest in hardlink_digests.items():
+                if _source_digest(source) != before_digest:
+                    raise RuntimeError(f"LADYBUG_SOURCE_CHANGED:{source.name}")
+        if payload.get("status") != "OK_TREE_SITTER":
+            raise RuntimeError(f"LADYBUG_INGEST_STATUS:{payload.get('status') or 'MISSING'}")
+        if not process_result.get("reaped"):
+            raise RuntimeError("LADYBUG_WRITER_PROCESS_NOT_REAPED")
+        writer_reaped += 1
+        batch_payloads.append(payload)
+        if offset + resolved_batch_size < len(selected):
+            # ladybug_writer_lock retries at 100 ms.  Leave a slightly larger
+            # cooperative gap so another writer can acquire between batches.
+            time.sleep(_LADYBUG_BATCH_YIELD_SECONDS)
+
+    stat_keys = set().union(*(set(payload.get("stats") or {}) for payload in batch_payloads))
+    stats = {
+        key: sum(int((payload.get("stats") or {}).get(key) or 0) for payload in batch_payloads)
+        for key in stat_keys
+    }
+    stats.update({
+        "files_seen": len(selected),
+        "files_total": len(all_files),
+        "files_deferred": len(all_files) - len(selected),
+    })
+    reader = _run_ladybug_readback(database, ipc_root, target)
+    counts = reader.get("counts") or {}
+    expected_edges = {
+        "target_cpg_nodes": "functions_merged",
+        "target_ast_of_function_edges": "functions_merged",
+        "target_cfg_of_function_edges": "functions_merged",
+        "target_ast_child_edges": "ast_child_edges_merged",
+    }
+    for count_key, stat_key in expected_edges.items():
+        if int(stats.get(stat_key) or 0) > 0 and int(counts.get(count_key) or 0) <= 0:
+            raise RuntimeError(f"LADYBUG_READBACK_MISSING:{count_key}")
+    first = batch_payloads[0]
+    return {
+        "status": "OK_TREE_SITTER",
+        "backend": first.get("backend"),
+        "parser": first.get("parser"),
+        "target": target,
+        "source_root": str(root),
+        "db_path": str(database),
+        "stats": stats,
+        "batch_count": len(batch_payloads),
+        "batch_size": resolved_batch_size,
+        "writer_processes_reaped": writer_reaped,
+        "reader_verification": reader,
+        "cpg_store_status": reader["status"],
+        "written_at": batch_payloads[-1].get("written_at"),
+        "syntax_only_no_fabricated_semantics": True,
+        "grounded_evidence_path": None,
+    }
+
+
+@contextmanager
+def _ladybug_ingest_isolation(enabled: bool):
+    token = _LADYBUG_INGEST_ISOLATED.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _LADYBUG_INGEST_ISOLATED.reset(token)
+
+
 def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     """Ingest every available source representation for this target into Ladybug."""
     source_roots = [
@@ -1520,25 +1880,35 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     errors: list[dict[str, str]] = []
     configured_max_files = os.environ.get("SHADOW_TREE_SITTER_INGEST_MAX_FILES")
     max_files = int(configured_max_files) if configured_max_files else None
-    from edge_memory.tree_sitter_move_ingest import ingest_move_sources
-
     # Lock only each short write batch. Decompilation, parsing and sleep intervals
     # never retain an RW Ladybug handle or the process lock.
     for label, root in source_roots:
         if not root.is_dir() or not any(root.rglob("*.move")):
             continue
         try:
-            # ingest_move_sources owns the canonical short write-batch lock.
-            # No RW handle or advisory lock is held across decompile/sleep work.
-            result = ingest_move_sources(
-                root,
-                database,
-                ipc_root=STATUS_PATH.parent,
-                target=tdir.name,
-                max_files=max_files,
-                source_tool="TreeSitterMove",
-                require_tree_sitter=True,
-            )
+            if _LADYBUG_INGEST_ISOLATED.get():
+                result = _run_ladybug_ingest_isolated(
+                    root,
+                    database,
+                    ipc_root=STATUS_PATH.parent,
+                    target=tdir.name,
+                    max_files=max_files,
+                )
+            else:
+                # Backwards-compatible embedded adapter for direct callers.
+                # The daemon's parallel entrypoint always selects the isolated
+                # branch above; no native DB handle is retained in its process.
+                from edge_memory.tree_sitter_move_ingest import ingest_move_sources
+
+                result = ingest_move_sources(
+                    root,
+                    database,
+                    ipc_root=STATUS_PATH.parent,
+                    target=tdir.name,
+                    max_files=max_files,
+                    source_tool="TreeSitterMove",
+                    require_tree_sitter=True,
+                )
             result["source_label"] = label
             results.append(result)
             gc.collect()
@@ -1550,8 +1920,12 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     if not results and not errors:
         return {"status": "SKIPPED_NO_MOVE_SOURCES", "results": [], "errors": []}
     unexpected_results = [result for result in results if result.get("status") != "OK_TREE_SITTER"]
+    reader_verified = not errors and not unexpected_results and bool(results) and all(
+        result.get("cpg_store_status") == "EMBEDDED_SYNCED" for result in results
+    )
     return {
         "status": "ERROR" if errors or unexpected_results else "OK",
+        "cpg_store_status": "EMBEDDED_SYNCED" if reader_verified else ("ERROR" if errors else "NOT_PROBED"),
         "results": results,
         "errors": errors,
         "db_path": str(database),
@@ -1715,15 +2089,28 @@ def process_target(tdir: Path) -> dict[str, Any]:
     }
 
 
-def run_parallel_targets(targets: list[Path], max_workers: int | None = None) -> list[dict[str, Any]]:
-    """Process targets concurrently with bounded workers and stable result order."""
+def _process_target_with_ladybug_isolation(tdir: Path, enabled: bool) -> dict[str, Any]:
+    with _ladybug_ingest_isolation(enabled):
+        return process_target(tdir)
+
+
+def run_parallel_targets(
+    targets: list[Path],
+    max_workers: int | None = None,
+    *,
+    isolate_ladybug: bool = False,
+) -> list[dict[str, Any]]:
+    """Process targets concurrently; production opts into isolated Ladybug workers."""
     ordered_targets = list(targets)
     if not ordered_targets:
         return []
     workers = _static_worker_count() if max_workers is None else max(1, min(32, int(max_workers)))
     results: list[dict[str, Any] | None] = [None] * len(ordered_targets)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(process_target, tdir): index for index, tdir in enumerate(ordered_targets)}
+        futures = {
+            pool.submit(_process_target_with_ladybug_isolation, tdir, isolate_ladybug): index
+            for index, tdir in enumerate(ordered_targets)
+        }
         for future in as_completed(futures):
             results[futures[future]] = future.result()
     return [result for result in results if result is not None]
@@ -1750,7 +2137,7 @@ def _main_impl() -> None:
 
         # Revela/disassembly, Skry and MoveScanner run concurrently across
         # targets.  Only the short Ladybug portion takes the writer lock.
-        batch = run_parallel_targets(targets)
+        batch = run_parallel_targets(targets, isolate_ladybug=True)
         for offset, res in enumerate(batch):
             idx += 1
             tdir = targets[offset]
