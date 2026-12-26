@@ -358,12 +358,12 @@
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
     "status": "SOURCE_COMMIT_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
-    "source_revision": "795f858ac49e917d7dcb47bbca1dac3df581fc7f",
+    "source_revision": "5986d704c755b9b32a6b25c8f1b7b80e3b566103",
     "remote": "origin/feat/openclaw-sync",
     "report": "docs/reports/2026-12-26-pkg154-final-handoff.md",
     "workboard": "e8138d1c-efcb-44ff-9fa9-5bf2e36d7b92",
     "review": "05f08fb7-e724-4e0a-9532-32eea3d5ed2e PASS; CodeRabbit findings=0",
-    "ci": "51896148752 failure (679 passed/12 baseline failures); 51896148718 Clean Index success; previous 51885697616 failure and 51885697623 success; parent comparison shows no new failure in the compared set",
+    "ci": "51896633466 failure (679 passed/12 baseline failures); 51896633326 Clean Index success; previous 51896148752 failure and 51896148718 success; parent comparison shows no new failure in the compared set",
     "tests": "317 passed/1 skipped review matrix; ProverSmtRunner/Revela 6/6; full Rust tests Exit 0; Static 120 passed; Sonar secrets 0",
     "deployment": "NOT_DEPLOYED; no PKG-154 guest/process-hash/reader receipt",
     "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false; 0 mainnet transactions; F-27/F-28 preserved"

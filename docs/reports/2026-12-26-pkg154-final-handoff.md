@@ -7,6 +7,7 @@
 **Remote-Readback:** `origin/feat/openclaw-sync` zeigt exakt auf denselben SHA.
 **Review-Härtungs-Commit:** `d0e5118c7937df939e92ff6f7a57e3d5144d9c24` (22-Dateien-Restfix, remote ebenfalls zurückgelesen).
 **Finaler Supervisor-/CI-Fix:** `795f858ac49e917d7dcb47bbca1dac3df581fc7f` (5 Dateien, remote ebenfalls zurückgelesen).
+**Finale SSOT-Revision:** `5986d704c755b9b32a6b25c8f1b7b80e3b566103` (remote ebenfalls zurückgelesen).
 
 ## Umfang und Umsetzung
 
@@ -65,7 +66,7 @@ CodeRabbit wurde zunächst mit einem WebSocket-Abbruch und anschließend mit vol
 
 ## Nächster kontrollierter Schritt
 
-Ein separater Rollout benötigt Backup/Rollback, Kapazitätscheck, betroffenen Service-Scope sowie Gast-/Prozesshash-/Reader-Readback. Die abgeschlossenen GitHub-Läufe sind `51885697616` (CI failure, Python-Alt-/Umgebungsfehler) und `51885697623` (Clean Index success). Für den finalen Supervisor-/CI-Fix ist `51896148752` mit **679 passed und nur den 12 bereits dokumentierten Alt-/Umgebungsfehlern** abgeschlossen; `51896148718` (Clean Index) ist **success**. Die zuvor neu aufgetretenen Supervisor-, Bitwuzla- und VM2-Fehler sind nicht mehr enthalten. Fehlende lokale Python-Abhängigkeiten und die verbleibenden breiten Altfehler sind separat von der PKG-154-Source-Abnahme zu behandeln.
+Ein separater Rollout benötigt Backup/Rollback, Kapazitätscheck, betroffenen Service-Scope sowie Gast-/Prozesshash-/Reader-Readback. Die abgeschlossenen GitHub-Läufe sind `51885697616` (CI failure, Python-Alt-/Umgebungsfehler) und `51885697623` (Clean Index success). Für die finale SSOT-Revision ist `51896633466` mit **679 passed und nur den 12 bereits dokumentierten Alt-/Umgebungsfehlern** abgeschlossen; `51896633326` (Clean Index) ist **success**. Die zuvor neu aufgetretenen Supervisor-, Bitwuzla- und VM2-Fehler sind nicht mehr enthalten. Fehlende lokale Python-Abhängigkeiten und die verbleibenden breiten Altfehler sind separat von der PKG-154-Source-Abnahme zu behandeln.
 
 ```mermaid
 flowchart LR
