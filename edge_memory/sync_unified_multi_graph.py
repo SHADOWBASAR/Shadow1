@@ -4899,6 +4899,7 @@ db = mod.Database(str(store_path), read_only=True, buffer_pool_size=1024 * 1024 
 conn = mod.Connection(db)
 labels = {}
 edges_total = None
+economic_edges = {}
 try:
     for lbl in sys.argv[2].split(","):
         if not lbl:
@@ -4913,10 +4914,16 @@ try:
             edges_total = int(next(iter(res))[0])
     except Exception:
         edges_total = None
+    for rel_type in ("PRODUCER_TO_PROPAGATOR", "PROPAGATOR_TO_MONETIZER"):
+        try:
+            with conn.execute("MATCH ()-[r:" + rel_type + "]->() RETURN count(r)") as res:
+                economic_edges[rel_type] = int(next(iter(res))[0])
+        except Exception:
+            economic_edges[rel_type] = None
 finally:
     conn.close()
     db.close()
-print(json.dumps({"status": "OK", "labels": labels, "edges_total": edges_total}))
+print(json.dumps({"status": "OK", "labels": labels, "edges_total": edges_total, "economic_edges": economic_edges}))
 '''
 
 
@@ -5067,6 +5074,8 @@ def probe_ladybug_cpg_store_readonly(memory_dir: Path | str) -> Dict[str, Any]:
             "ladybug_cpg_ast_facts": labels.get("AstNode"),
             "ladybug_nodes_total": nodes_total,
             "ladybug_edges_total": payload.get("edges_total"),
+            "producer_to_propagator_edges": (payload.get("economic_edges") or {}).get("PRODUCER_TO_PROPAGATOR"),
+            "propagator_to_monetizer_edges": (payload.get("economic_edges") or {}).get("PROPAGATOR_TO_MONETIZER"),
         },
     }
 
@@ -5122,6 +5131,12 @@ def publish_lbug_store_summary(
     cpg_labels = cpg_counts.get("labels") if isinstance(cpg_counts.get("labels"), dict) else {}
     economic_sync = sync_res.get("economic_flows") if isinstance(sync_res.get("economic_flows"), dict) else {}
     economic_counts = economic_sync.get("counts") if isinstance(economic_sync.get("counts"), dict) else {}
+    # Prefer the independent read-only relation counts over a missing or
+    # transient writer sub-result; None remains missing, never measured_zero.
+    economic_counts = {
+        key: cpg_counts.get(key) if cpg_counts.get(key) is not None else economic_counts.get(key)
+        for key in ("producer_to_propagator_edges", "propagator_to_monetizer_edges")
+    }
     stale_count = _graphnosis_stale_count(safe_mem)
 
     dual_stream_rows = _count_arrow_rows(shm_root / "dual_graph_projection_stream.arrow")
