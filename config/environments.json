@@ -4,7 +4,7 @@
   "active_pkg": "PKG-154",
   "active_work_order": "PKG-154-DEPLOY-PENDING",
   "completed_through_pkg": "PKG-153",
-  "pkg154_source_revision": "d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
+  "pkg154_source_revision": "795f858ac49e917d7dcb47bbca1dac3df581fc7f",
   "pkg154_deployment_status": "NOT_DEPLOYED",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",

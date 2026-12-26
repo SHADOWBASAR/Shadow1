@@ -3,9 +3,9 @@
   "updated_at": "2026-12-26T02:45:00Z",
   "verified_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
   "active_pkg": "PKG-154",
-  "pkg154_source_revision": "d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
-  "pkg154_status": "REVIEW_HARDENING_PUSHED_REVIEW_PASS_CI_IN_PROGRESS",
-  "pkg154_ci": {"run": 51894765212, "status": "in_progress", "clean_index_run": 51894765209, "clean_index_status": "in_progress", "previous_run": 51885697616, "previous_status": "failure"},
+  "pkg154_source_revision": "795f858ac49e917d7dcb47bbca1dac3df581fc7f",
+  "pkg154_status": "SUPERVISOR_CI_FIX_PUSHED_REVIEW_PASS_CI_BASELINE_FAILURE",
+  "pkg154_ci": {"run": 51896148752, "status": "failure", "python_summary": "679 passed, 12 baseline failures, 9 skipped, 5 deselected", "clean_index_run": 51896148718, "clean_index_status": "success", "previous_run": 51885697616, "previous_status": "failure"},
   "pkg154_report": "docs/reports/2026-12-26-pkg154-final-handoff.md",
   "openclaw_takeover_2026_12_22": {
     "source_baseline": "27336f97de2a271ed0f68443ba980331e0e21a4d",
