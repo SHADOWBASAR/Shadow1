@@ -1498,8 +1498,13 @@ def structural_path_analysis(
             for (t, s), w in sorted(per_pair.items())
         ],
         "top_paths": [
-            {"path": [int(v) for v in p], "hops": len(p) - 1, "weight": float(w)}
-            for w, p in top_sorted
+            {
+                "rank": rank,
+                "path": [int(v) for v in p],
+                "hops": len(p) - 1,
+                "weight": float(w),
+            }
+            for rank, (w, p) in enumerate(top_sorted, start=1)
         ],
         "paths_explored": int(explored),
         "truncated": bool(truncated),

@@ -584,9 +584,13 @@ impl UnifiedFrameworkController {
         telemetry.is_non_vacuous_proof()
     }
 
-    /// Delegates authentic `revela -b <FILE>` argument construction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
-    pub fn build_revela_adapter_args(binary_path: &str, bytecode_file: &Path) -> Vec<String> {
-        RevelaDecompilerAdapter::new(binary_path).build_revela_args(bytecode_file)
+    /// Builds Revela's file-input form. `-b/--bytecode` expects bytecode content,
+    /// while `.mv` paths must be passed via `-f/--bytecode-file`.
+    pub fn build_revela_adapter_args(_binary_path: &str, bytecode_file: &Path) -> Vec<String> {
+        vec![
+            "--bytecode-file".to_string(),
+            bytecode_file.display().to_string(),
+        ]
     }
 
     /// Delegates versioned AST upgrade diff extraction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
@@ -1781,6 +1785,16 @@ impl FullForkPtbVerifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_revela_adapter_args_use_bytecode_file_for_mv_paths() {
+        let args = UnifiedFrameworkController::build_revela_adapter_args(
+            "revela",
+            Path::new("build/cetus/pool.mv"),
+        );
+        assert_eq!(args, vec!["--bytecode-file", "build/cetus/pool.mv"]);
+        assert!(!args.contains(&"-b".to_string()));
+    }
 
     #[test]
     fn test_movy_snapshot_store_assert_safe_cli_arguments() {

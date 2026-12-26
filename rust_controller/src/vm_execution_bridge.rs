@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
-use shadow_adapter_decompiler::{DecompilerStatus, RevelaDecompilerAdapter};
+use shadow_adapter_decompiler::{DecompiledModuleResult, DecompilerStatus, RevelaDecompilerAdapter};
 use shadow_adapter_rust_fuzz::{FuzzAdapterStatus, RustFuzzRunner, RustFuzzTargetConfig};
 use shadow_adapter_sui_compiler::{CompilerAdapterStatus, SuiCompilerAdapter};
 use shadow_adapter_sui_prover::{AdapterExecutionStatus as ProverAdapterStatus, SuiProverAdapter};
@@ -3086,10 +3086,8 @@ impl VmExecutionBridge {
             .env("Z3_EXE", &z3_bin)
             .env("BOOGIE_EXE", boogie_exe)
             .stdin(std::process::Stdio::null())
-            .kill_on_drop(true);
-        if install_dir.is_dir() {
-            cmd.current_dir(&install_dir);
-        }
+            .kill_on_drop(true)
+            .current_dir(&abs_resolved_dir);
                 if let Some(ref dotnet) = dotnet_root {
                     cmd.env("DOTNET_ROOT", dotnet);
                 }
@@ -3129,35 +3127,51 @@ impl VmExecutionBridge {
                             .env("Z3_EXE", &z3_bin)
                             .env("BOOGIE_EXE", boogie_exe)
                             .stdin(std::process::Stdio::null())
-                            .kill_on_drop(true);
-                        if install_dir.is_dir() {
-                            retry_cmd.current_dir(&install_dir);
-                        }
+                            .kill_on_drop(true)
+                            .current_dir(&abs_resolved_dir);
                         if let Some(ref dotnet) = dotnet_root {
                             retry_cmd.env("DOTNET_ROOT", dotnet);
                         }
                         if let Some(ref fw) = framework_path {
                             retry_cmd.env("SUI_PROVER_FRAMEWORK_PATH", fw);
                         }
-                        if let Ok(Ok(retry_out)) = tokio::time::timeout(
+                        match tokio::time::timeout(
                             std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
                             retry_cmd.output(),
                         )
                         .await
                         {
-                            let r_stdout = String::from_utf8_lossy(&retry_out.stdout).to_string();
-                            let r_stderr = String::from_utf8_lossy(&retry_out.stderr).to_string();
-                            if !r_stderr.to_lowercase().contains("unexpected argument")
-                                && !r_stdout.to_lowercase().contains("unexpected argument")
-                            {
-                                let tagged_stderr = format!(
-                                    "[SUI_PROVER_UNFILTERED_COMPANION_RETRY requested_modules={} requested_functions={}]\n{}",
-                                    req_mods, req_fns, r_stderr
-                                );
+                            Ok(Ok(retry_out)) => {
+                                let r_stdout = String::from_utf8_lossy(&retry_out.stdout).to_string();
+                                let r_stderr = String::from_utf8_lossy(&retry_out.stderr).to_string();
+                                if !r_stderr.to_lowercase().contains("unexpected argument")
+                                    && !r_stdout.to_lowercase().contains("unexpected argument")
+                                {
+                                    let tagged_stderr = format!(
+                                        "[SUI_PROVER_UNFILTERED_COMPANION_RETRY requested_modules={} requested_functions={}]\n{}",
+                                        req_mods, req_fns, r_stderr
+                                    );
+                                    return Ok(ProcessRunResult {
+                                        exit_code: retry_out.status.code().unwrap_or(-1),
+                                        stdout: r_stdout,
+                                        stderr: tagged_stderr,
+                                        duration_ms: start.elapsed().as_millis() as u64,
+                                    });
+                                }
+                            }
+                            Ok(Err(e)) => {
                                 return Ok(ProcessRunResult {
-                                    exit_code: retry_out.status.code().unwrap_or(-1),
-                                    stdout: r_stdout,
-                                    stderr: tagged_stderr,
+                                    exit_code: 127,
+                                    stdout: String::new(),
+                                    stderr: format!("ToolUnavailable: sui-prover companion retry could not run: {e}"),
+                                    duration_ms: start.elapsed().as_millis() as u64,
+                                });
+                            }
+                            Err(_) => {
+                                return Ok(ProcessRunResult {
+                                    exit_code: 124,
+                                    stdout: String::new(),
+                                    stderr: format!("Timeout: sui-prover companion retry exceeded {}s", timeout_secs),
                                     duration_ms: start.elapsed().as_millis() as u64,
                                 });
                             }
@@ -3173,7 +3187,13 @@ impl VmExecutionBridge {
                         // Move 2024 `sui-prover` rejects when compiling as a `[dependencies]` crate.
                         // Strip `[dependencies]` into a standalone `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]`
                         // package and re-verify so formal Boogie/Z3 verification succeeds cleanly.
-                        let standalone_dir = Self::build_standalone_model_spec_fallback(&abs_resolved_dir, &install_dir);
+                        let fallback_pkg = abs_resolved_dir.clone();
+                        let fallback_install = install_dir.clone();
+                        let standalone_dir = tokio::task::spawn_blocking(move || {
+                            Self::build_standalone_model_spec_fallback(&fallback_pkg, &fallback_install)
+                        })
+                        .await
+                        .map_err(|e| std::io::Error::other(e.to_string()))?;
                         let mut standalone_opts = effective_opts.clone();
                         standalone_opts.functions.clear();
                         standalone_opts.modules.clear();
@@ -3188,33 +3208,49 @@ impl VmExecutionBridge {
                             .env("Z3_EXE", &z3_bin)
                             .env("BOOGIE_EXE", boogie_exe)
                             .stdin(std::process::Stdio::null())
-                            .kill_on_drop(true);
-                        if install_dir.is_dir() {
-                            s_cmd.current_dir(&install_dir);
-                        }
+                            .kill_on_drop(true)
+                            .current_dir(&standalone_dir);
                         if let Some(ref dotnet) = dotnet_root {
                             s_cmd.env("DOTNET_ROOT", dotnet);
                         }
                         if let Some(ref fw) = framework_path {
                             s_cmd.env("SUI_PROVER_FRAMEWORK_PATH", fw);
                         }
-                        if let Ok(Ok(s_out)) = tokio::time::timeout(
+                        match tokio::time::timeout(
                             std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
                             s_cmd.output(),
                         )
                         .await
                         {
-                            let s_stdout = String::from_utf8_lossy(&s_out.stdout).to_string();
-                            let s_stderr = String::from_utf8_lossy(&s_out.stderr).to_string();
-                            return Ok(ProcessRunResult {
-                                exit_code: s_out.status.code().unwrap_or(-1),
-                                stdout: s_stdout,
-                                stderr: format!(
-                                    "[SUI_PROVER_STANDALONE_MODEL_FALLBACK]\n{}",
-                                    s_stderr
-                                ),
-                                duration_ms: start.elapsed().as_millis() as u64,
-                            });
+                            Ok(Ok(s_out)) => {
+                                let s_stdout = String::from_utf8_lossy(&s_out.stdout).to_string();
+                                let s_stderr = String::from_utf8_lossy(&s_out.stderr).to_string();
+                                return Ok(ProcessRunResult {
+                                    exit_code: s_out.status.code().unwrap_or(-1),
+                                    stdout: s_stdout,
+                                    stderr: format!(
+                                        "[SUI_PROVER_STANDALONE_MODEL_FALLBACK]\n{}",
+                                        s_stderr
+                                    ),
+                                    duration_ms: start.elapsed().as_millis() as u64,
+                                });
+                            }
+                            Ok(Err(e)) => {
+                                return Ok(ProcessRunResult {
+                                    exit_code: 127,
+                                    stdout: String::new(),
+                                    stderr: format!("ToolUnavailable: sui-prover standalone fallback could not run: {e}"),
+                                    duration_ms: start.elapsed().as_millis() as u64,
+                                });
+                            }
+                            Err(_) => {
+                                return Ok(ProcessRunResult {
+                                    exit_code: 124,
+                                    stdout: String::new(),
+                                    stderr: format!("Timeout: sui-prover standalone fallback exceeded {}s", timeout_secs),
+                                    duration_ms: start.elapsed().as_millis() as u64,
+                                });
+                            }
                         }
                     } else if !stderr.to_lowercase().contains("unexpected argument")
                         && !stdout.to_lowercase().contains("unexpected argument")
@@ -7234,6 +7270,236 @@ impl VmExecutionBridge {
         candidates.into_iter().find(|p| p.is_file())
     }
 
+    /// Resolves an already published Knowdit facts artifact without opening any project store.
+    pub fn resolve_knowdit_facts_file() -> Option<PathBuf> {
+        if let Ok(explicit) = std::env::var("SHADOW_KNOWDIT_FACTS_JSON") {
+            let candidate = PathBuf::from(explicit.trim());
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        let data_root = PathBuf::from(Self::resolve_shadow_data_root());
+        let mut candidates = vec![
+            data_root.join("ipc").join("knowdit_facts.json"),
+            data_root.join("data").join("shm_ipc").join("knowdit_facts.json"),
+            data_root.join("data").join("memory").join("knowdit_facts.json"),
+            PathBuf::from("/opt/shadow/current/data/shm_ipc/knowdit_facts.json"),
+            PathBuf::from("/srv/shadow/prod/ipc/knowdit_facts.json"),
+            PathBuf::from("/dev/shm/shadow_ipc/knowdit_facts.json"),
+        ];
+        for key in ["SHADOW_IPC_DIR", "SHADOW_IPC_ROOT"] {
+            if let Ok(root) = std::env::var(key) {
+                if !root.trim().is_empty() {
+                    candidates.insert(0, PathBuf::from(root).join("knowdit_facts.json"));
+                }
+            }
+        }
+        if let Some(repo_root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+            candidates.push(repo_root.join("data").join("shm_ipc").join("knowdit_facts.json"));
+        }
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
+    fn knowdit_normalize_facts_token(raw: &str) -> String {
+        raw.chars()
+            .filter(|ch| ch.is_ascii_alphanumeric())
+            .flat_map(|ch| ch.to_lowercase())
+            .collect()
+    }
+
+    fn knowdit_facts_target_matches(value: &serde_json::Value, target_path: &Path) -> bool {
+        let target = Self::knowdit_normalize_facts_token(
+            &target_path.file_name().unwrap_or_default().to_string_lossy(),
+        );
+        if target.is_empty() {
+            return false;
+        }
+        let mut tokens = Vec::new();
+        for key in [
+            "target", "target_name", "project_name", "protocol", "protocol_slug",
+            "source_root", "package_path", "package",
+        ] {
+            if let Some(raw) = value.get(key).and_then(|v| v.as_str()) {
+                tokens.push(raw.to_string());
+            }
+        }
+        if let Some(packages) = value.get("packages").and_then(|v| v.as_array()) {
+            for package in packages {
+                for key in ["protocol", "protocol_slug", "name", "slug", "path", "package"] {
+                    if let Some(raw) = package.get(key).and_then(|v| v.as_str()) {
+                        tokens.push(raw.to_string());
+                    }
+                }
+            }
+        }
+        tokens.into_iter().any(|raw| {
+            let candidate = Self::knowdit_normalize_facts_token(&raw);
+            candidate == target
+                || (candidate.len() >= 4
+                    && target.len() >= 4
+                    && (candidate.starts_with(&target) || target.starts_with(&candidate)))
+        })
+    }
+
+    fn knowdit_facts_revision_valid(
+        value: &serde_json::Value,
+        expected_generation: &str,
+        expected_digest: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> bool {
+        const SCHEMA: &str = "pkg66-knowdit-facts-v1";
+        const MAX_ID_LEN: usize = 256;
+        const MAX_AGE_SECS: i64 = 900;
+        const MAX_FUTURE_SKEW_SECS: i64 = 300;
+
+        let expected_generation = expected_generation.trim();
+        let expected_digest = expected_digest.trim();
+        if expected_generation.is_empty()
+            || expected_digest.is_empty()
+            || expected_generation.len() > MAX_ID_LEN
+            || expected_digest.len() > MAX_ID_LEN
+        {
+            return false;
+        }
+
+        // Both names occur in published artifacts.  If both are present they
+        // must agree; no alternate schema or silently missing schema is valid.
+        let schema = value
+            .get("schema")
+            .or_else(|| value.get("schema_version"))
+            .and_then(|v| v.as_str());
+        if schema != Some(SCHEMA) {
+            return false;
+        }
+        if let (Some(a), Some(b)) = (value.get("schema"), value.get("schema_version")) {
+            if a != b {
+                return false;
+            }
+        }
+
+        // Bind every supplied generation/digest alias to the independently
+        // expected values.  A checkpoint or a nonempty arbitrary string is
+        // not a substitute for the current target generation.
+        let mut generation_seen = false;
+        for key in ["source_generation", "generation", "source_revision"] {
+            if let Some(raw) = value.get(key) {
+                generation_seen = true;
+                if raw.as_str() != Some(expected_generation) {
+                    return false;
+                }
+            }
+        }
+        if !generation_seen {
+            return false;
+        }
+        let mut digest_seen = false;
+        for key in ["package_digest", "move_package_digest", "source_sha256", "corpus_sha256"] {
+            if let Some(raw) = value.get(key) {
+                digest_seen = true;
+                if raw.as_str() != Some(expected_digest) {
+                    return false;
+                }
+            }
+        }
+        if !digest_seen {
+            return false;
+        }
+
+        let generated_raw = ["generated_at", "generated_at_utc", "timestamp"]
+            .iter()
+            .find_map(|key| value.get(*key).and_then(|v| v.as_str()));
+        let Some(generated_raw) = generated_raw else {
+            return false;
+        };
+        let Ok(generated) = chrono::DateTime::parse_from_rfc3339(generated_raw) else {
+            return false;
+        };
+        let age_secs = now
+            .signed_duration_since(generated.with_timezone(&chrono::Utc))
+            .num_seconds();
+        age_secs >= -MAX_FUTURE_SKEW_SECS && age_secs <= MAX_AGE_SECS
+    }
+
+    fn knowdit_existing_facts_stdout(
+        raw: &str,
+        source_path: &Path,
+        target_path: &Path,
+    ) -> Option<String> {
+        let expected_generation = std::env::var("SHADOW_KNOWDIT_EXPECTED_GENERATION").ok()?;
+        let expected_digest = std::env::var("SHADOW_KNOWDIT_EXPECTED_DIGEST").ok()?;
+        let mut value: serde_json::Value = serde_json::from_str(raw).ok()?;
+        if value.get("status")?.as_str()? != "OK" {
+            return None;
+        }
+        if !Self::knowdit_facts_revision_valid(
+            &value,
+            &expected_generation,
+            &expected_digest,
+            chrono::Utc::now(),
+        ) || !Self::knowdit_facts_target_matches(&value, target_path)
+        {
+            return None;
+        }
+        let has_engine_summary = value
+            .get("summary")
+            .and_then(|summary| summary.as_object())
+            .is_some();
+        if !has_engine_summary {
+            let packages = value.get("packages")?.as_array()?;
+            let facts_count = value
+                .get("facts_count")
+                .and_then(|count| count.as_u64())
+                .unwrap_or(0);
+            if packages.is_empty() && facts_count == 0 {
+                return None;
+            }
+            let sum_count = |key: &str| -> usize {
+                packages
+                    .iter()
+                    .filter_map(|package| package.get(key).and_then(|count| count.as_u64()))
+                    .sum::<u64>() as usize
+            };
+            let skry_violations = value
+                .get("skry_violations_total")
+                .and_then(|count| count.as_u64())
+                .unwrap_or(0);
+            value["summary"] = serde_json::json!({
+                "modules_count": sum_count("modules_count"),
+                "functions_count": sum_count("functions_count"),
+                "call_edges_count": 0,
+                "shared_objects_count": 0,
+            });
+            value["live_gate"] = serde_json::json!({
+                "skry": {
+                    "status": "EXISTING_FACTS",
+                    "violations_count": skry_violations,
+                }
+            });
+        }
+        value["mode"] = serde_json::Value::String("EXISTING_FACTS_FALLBACK".to_string());
+        value["facts_source"] = serde_json::Value::String(source_path.display().to_string());
+        serde_json::to_string(&value).ok()
+    }
+
+    async fn knowdit_existing_facts_result(
+        facts_path: Option<&Path>,
+        target_path: &Path,
+        start: std::time::Instant,
+    ) -> Option<ProcessRunResult> {
+        let path = facts_path?;
+        let raw = tokio::fs::read_to_string(path).await.ok()?;
+        let stdout = Self::knowdit_existing_facts_stdout(&raw, path, target_path)?;
+        Some(ProcessRunResult {
+            exit_code: 0,
+            stdout,
+            stderr: format!(
+                "KnowditExistingFactsFallback: using published static facts from {}; no new execution witness is claimed",
+                path.display()
+            ),
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
     /// Resolves a working Python 3 executable for invoking the Knowdit Python engine.
     pub fn resolve_knowdit_python_bin() -> String {
         if let Ok(explicit) = std::env::var("SHADOW_PYTHON_BIN") {
@@ -7326,14 +7592,16 @@ impl VmExecutionBridge {
         let start = std::time::Instant::now();
         let pkg_input = package_path.to_path_buf();
 
-        let (resolved_pkg, engine_args, parser_args, has_compiled_mv, script_opt, py_bin) =
+        let (resolved_pkg, engine_args, engine_fallback_args, parser_args, has_compiled_mv, script_opt, py_bin, facts_path_opt) =
             tokio::task::spawn_blocking(move || {
                 let (resolved, e_args) = Self::build_knowdit_engine_args(&pkg_input, true);
+                let (_, fallback_e_args) = Self::build_knowdit_engine_args(&pkg_input, false);
                 let p_args = Self::build_knowdit_parser_args(&resolved);
                 let has_mv = !Self::discover_move_bytecode_files(&resolved).is_empty();
                 let script = Self::resolve_knowdit_engine_script();
                 let py = Self::resolve_knowdit_python_bin();
-                (resolved, e_args, p_args, has_mv, script, py)
+                let facts = Self::resolve_knowdit_facts_file();
+                (resolved, e_args, fallback_e_args, p_args, has_mv, script, py, facts)
             })
             .await
             .unwrap_or_else(|_| {
@@ -7344,12 +7612,18 @@ impl VmExecutionBridge {
                     "--no-neo4j".to_string(),
                     "--run-live-gate".to_string(),
                 ];
+                let fallback_e_args = vec![
+                    "--package".to_string(),
+                    fallback.display().to_string(),
+                    "--no-neo4j".to_string(),
+                ];
                 let p_args = vec![
                     "--path".to_string(),
                     fallback.display().to_string(),
                     "detector".to_string(),
                 ];
-                (fallback, e_args, p_args, false, None, Self::resolve_knowdit_python_bin())
+                let facts = Self::resolve_knowdit_facts_file();
+                (fallback, e_args, fallback_e_args, p_args, false, None, Self::resolve_knowdit_python_bin(), facts)
             });
 
         let bin_root = Self::resolve_shadow_bin_root();
@@ -7363,11 +7637,28 @@ impl VmExecutionBridge {
                 cmd.arg(script_path)
                     .args(&engine_args)
                     .env("SKRY_NO_LLM", "1")
+                    .stdin(std::process::Stdio::null())
+                    .current_dir(&resolved_pkg)
                     .kill_on_drop(true);
                 match cmd.output().await {
-                    Ok(out) => return Ok(out),
-                    Err(_) => {
-                        // Fall through to native binaries if Python runtime failed to spawn.
+                    Ok(out) if out.status.success() => return Ok(out),
+                    Ok(_) | Err(_) => {
+                        // A missing optional live-gate dependency must not discard the
+                        // source/bytecode facts path. Retry the same real engine without it.
+                        let mut fallback_cmd = tokio::process::Command::new(&py_bin);
+                        fallback_cmd
+                            .arg(script_path)
+                            .args(&engine_fallback_args)
+                            .env("SKRY_NO_LLM", "1")
+                            .stdin(std::process::Stdio::null())
+                            .current_dir(&resolved_pkg)
+                            .kill_on_drop(true);
+                        match fallback_cmd.output().await {
+                            Ok(out) if out.status.success() => return Ok(out),
+                            Ok(_) | Err(_) => {
+                                // Fall through to native binaries or published facts.
+                            }
+                        }
                     }
                 }
             }
@@ -7431,18 +7722,30 @@ impl VmExecutionBridge {
         };
 
         match tokio::time::timeout(std::time::Duration::from_secs(45), fut).await {
-            Ok(Ok(out)) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
-            Ok(Err(e)) => Ok(ProcessRunResult {
-                exit_code: 127,
-                stdout: String::new(),
-                stderr: format!("ToolUnavailable: knowdit could not run: {}", e),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
+            Ok(Ok(out)) => {
+                if out.status.code() == Some(127) {
+                    if let Some(fallback) = Self::knowdit_existing_facts_result(facts_path_opt.as_deref(), &resolved_pkg, start).await {
+                        return Ok(fallback);
+                    }
+                }
+                Ok(ProcessRunResult {
+                    exit_code: out.status.code().unwrap_or(-1),
+                    stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+                    stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                })
+            }
+            Ok(Err(e)) => {
+                if let Some(fallback) = Self::knowdit_existing_facts_result(facts_path_opt.as_deref(), &resolved_pkg, start).await {
+                    return Ok(fallback);
+                }
+                Ok(ProcessRunResult {
+                    exit_code: 127,
+                    stdout: String::new(),
+                    stderr: format!("ToolUnavailable: knowdit could not run: {}", e),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                })
+            }
             Err(_) => Ok(ProcessRunResult {
                 exit_code: 124,
                 stdout: String::new(),
@@ -8812,12 +9115,103 @@ impl VmExecutionBridge {
                         .stdin(std::process::Stdio::null())
                         .kill_on_drop(true)
                         .current_dir(&run_dir);
-                    if let Ok(Ok(retry_out)) =
-                        tokio::time::timeout(std::time::Duration::from_secs(30), retry_cmd.output()).await
+                    match tokio::time::timeout(
+                        std::time::Duration::from_secs(30),
+                        retry_cmd.output(),
+                    )
+                    .await
                     {
-                        raw_code = retry_out.status.code().unwrap_or(-1);
-                        stdout = String::from_utf8_lossy(&retry_out.stdout).to_string();
-                        stderr = String::from_utf8_lossy(&retry_out.stderr).to_string();
+                        Ok(Ok(retry_out)) => {
+                            raw_code = retry_out.status.code().unwrap_or(-1);
+                            stdout = String::from_utf8_lossy(&retry_out.stdout).to_string();
+                            stderr = String::from_utf8_lossy(&retry_out.stderr).to_string();
+                        }
+                        Ok(Err(e)) => {
+                            raw_code = 127;
+                            stdout.clear();
+                            stderr = format!("ToolUnavailable: skry wrapper retry could not run: {e}");
+                        }
+                        Err(_) => {
+                            raw_code = 124;
+                            stdout.clear();
+                            stderr = "Timeout: skry wrapper retry exceeded 30s".to_string();
+                        }
+                    }
+                }
+
+                // If the installed wrapper cannot provide facts, use the resolved real
+                // Python source tree instead of returning an uncontrolled argparse exit 2.
+                let retry_combined_lc = format!("{}\n{}", stdout, stderr).to_ascii_lowercase();
+                if used_wrapper_bin
+                    && raw_code != 0
+                    && raw_code != 124
+                    && (raw_code == 2
+                        || retry_combined_lc.contains("unrecognized arguments")
+                        || retry_combined_lc.contains("unexpected argument")
+                        || retry_combined_lc.contains("no rule files found"))
+                {
+                    if let Some(ref skry_root) = skry_src_opt {
+                        let root_clone = skry_root.clone();
+                        let py_bin = tokio::task::spawn_blocking(move || {
+                            Self::resolve_skry_python_bin(&root_clone)
+                        })
+                        .await
+                        .unwrap_or_else(|_| Self::resolve_knowdit_python_bin());
+                        let mut source_args = Self::build_skry_full_facts_args(
+                            &abs_target,
+                            &facts_dir,
+                            &cap_dir,
+                            edge_filter,
+                        );
+                        let insert_pos = source_args.len().saturating_sub(1);
+                        source_args.splice(
+                            insert_pos..insert_pos,
+                            [
+                                "-o".to_string(),
+                                "json".to_string(),
+                                "-O".to_string(),
+                                run_dir.display().to_string(),
+                            ],
+                        );
+                        let pypath = Self::join_shadow_root(&skry_root.display().to_string(), "src");
+                        let mut source_cmd = tokio::process::Command::new(py_bin);
+                        source_cmd
+                            .args(&source_args)
+                            .env("SKRY_NO_LLM", "1")
+                            .env("SKRY_SKIP_LLM", "1")
+                            .env("SKRY_LLM_MODE", "manual")
+                            .env("PYTHONPATH", pypath)
+                            .stdin(std::process::Stdio::null())
+                            .kill_on_drop(true)
+                            .current_dir(skry_root);
+                        match tokio::time::timeout(
+                            std::time::Duration::from_secs(skry_timeout_secs),
+                            source_cmd.output(),
+                        )
+                        .await
+                        {
+                            Ok(Ok(source_out)) => {
+                                raw_code = source_out.status.code().unwrap_or(-1);
+                                stdout = String::from_utf8_lossy(&source_out.stdout).to_string();
+                                stderr = format!(
+                                    "[SKRY_PYTHON_SOURCE_FALLBACK]\n{}",
+                                    String::from_utf8_lossy(&source_out.stderr)
+                                );
+                            }
+                            Ok(Err(e)) => {
+                                raw_code = 127;
+                                stdout.clear();
+                                stderr = format!("ToolUnavailable: skry Python fallback could not run: {e}");
+                            }
+                            Err(_) => {
+                                raw_code = 124;
+                                stdout.clear();
+                                stderr = format!(
+                                    "Timeout: skry Python fallback exceeded {}s",
+                                    skry_timeout_secs
+                                );
+                            }
+                        }
                     }
                 }
 
@@ -9229,7 +9623,99 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Decompiles Move `.mv` bytecode using `shadow_adapter_decompiler::RevelaDecompilerAdapter` (`revela -b <FILE>`)
+    /// Executes Revela with `--bytecode-file <FILE>` and reuses the adapter's source parser.
+    async fn decompile_revela_module_with_details(
+        binary_path: &str,
+        bytecode_file: &Path,
+    ) -> Result<DecompiledModuleResult, DecompilerStatus> {
+        let start = std::time::Instant::now();
+        let binary_owned = binary_path.to_string();
+        let bin_path = tokio::task::spawn_blocking(move || {
+            RevelaDecompilerAdapter::new(binary_owned).resolve_binary()
+        })
+        .await
+        .map_err(|e| DecompilerStatus::ToolUnavailable(format!("revela resolver join error: {e}")))?
+        .ok_or_else(|| {
+            DecompilerStatus::ToolUnavailable(format!(
+                "revela decompiler binary not found at {binary_path}"
+            ))
+        })?;
+        let bytes = tokio::fs::read(bytecode_file).await.map_err(|e| {
+            DecompilerStatus::DecompilationFailed(format!(
+                "failed reading bytecode file {}: {e}",
+                bytecode_file.display()
+            ))
+        })?;
+        if !RevelaDecompilerAdapter::is_valid_move_magic_bytes(&bytes) {
+            let prefix = if bytes.len() >= 4 {
+                format!("0x{:02x}{:02x}{:02x}{:02x}", bytes[0], bytes[1], bytes[2], bytes[3])
+            } else {
+                format!("len={}", bytes.len())
+            };
+            return Err(DecompilerStatus::DecompilationFailed(format!(
+                "BAD_MAGIC: {} has header {} instead of canonical 0xa11ceb0b Move bytecode magic",
+                bytecode_file.display(), prefix
+            )));
+        }
+        let bytecode_sha256 = RevelaDecompilerAdapter::compute_bytecode_sha256(&bytes);
+        let args = crate::framework_adapters::UnifiedFrameworkController::build_revela_adapter_args(
+            binary_path,
+            bytecode_file,
+        );
+        let output = match tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            tokio::process::Command::new(&bin_path)
+                .args(&args)
+                .stdin(std::process::Stdio::null())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) => output,
+            Ok(Err(e)) => {
+                return Err(DecompilerStatus::ToolUnavailable(format!(
+                    "failed spawning revela at {}: {e}",
+                    bin_path.display()
+                )))
+            }
+            Err(_) => {
+                return Err(DecompilerStatus::DecompilationFailed(format!(
+                    "revela timed out after 30s on {}",
+                    bytecode_file.display()
+                )))
+            }
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let exit_code = output.status.code().unwrap_or(-1);
+        if exit_code != 0 {
+            return Err(DecompilerStatus::DecompilationFailed(format!(
+                "revela --bytecode-file {} exited with {}: {}",
+                bytecode_file.display(),
+                exit_code,
+                if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() }
+            )));
+        }
+        let fallback_name = bytecode_file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("module");
+        let artifact = RevelaDecompilerAdapter::parse_decompiled_source(
+            fallback_name,
+            &bytecode_sha256,
+            &stdout,
+        );
+        Ok(DecompiledModuleResult {
+            module_path: bytecode_file.display().to_string(),
+            artifact,
+            exit_code,
+            stderr,
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
+    /// Decompiles Move `.mv` bytecode using Revela's `--bytecode-file <FILE>` input form
     /// across all discovered `.mv` modules of the target package (up to `max_modules`), checking `0xA11CEB0B` magic,
     /// recording per-module path, bytecode SHA-256, extracted signatures/structs, and exit status (`F4`).
     pub async fn decompile_bytecode_revela_with_limit(
@@ -9245,8 +9731,6 @@ impl VmExecutionBridge {
         } else {
             "revela".to_string()
         };
-        let adapter_probe = RevelaDecompilerAdapter::new(bin.clone());
-
         let eff_limit = max_modules.max(1);
         let target_owned = bytecode_or_pkg_path.to_path_buf();
         let mv_files: Vec<PathBuf> = tokio::task::spawn_blocking(move || {
@@ -9303,17 +9787,7 @@ impl VmExecutionBridge {
         let mut last_nonzero_code = 0i32;
 
         for (idx, mv_path) in mv_files.iter().enumerate() {
-            let mv_owned = mv_path.clone();
-            let bin_owned = bin.clone();
-            let args_preview = adapter_probe.build_revela_args(mv_path);
-            let _ = args_preview;
-
-            let join_res = tokio::task::spawn_blocking(move || {
-                let adapter = RevelaDecompilerAdapter::new(bin_owned);
-                adapter.decompile_module_with_details(&mv_owned)
-            })
-            .await
-            .map_err(|e| std::io::Error::other(e.to_string()))?;
+            let join_res = Self::decompile_revela_module_with_details(&bin, mv_path).await;
 
             match join_res {
                 Ok(mod_res) => {
@@ -9392,7 +9866,7 @@ impl VmExecutionBridge {
         })
     }
 
-    /// Decompiles Move `.mv` bytecode using Revela (`revela -b <FILES>`) across all discovered `.mv` modules (default limit 40).
+    /// Decompiles Move `.mv` bytecode using Revela (`--bytecode-file <FILE>`) across all discovered modules (default limit 40).
     pub async fn decompile_bytecode_revela(
         bytecode_or_pkg_path: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
@@ -9421,6 +9895,130 @@ impl VmExecutionBridge {
 mod tests {
     use super::*;
     use crate::framework_adapters::{MovyNativeOracleKind, MovySnapshotStoreConfig, MovyStaticDetector, MovyTracerConfig};
+
+    #[test]
+    fn knowdit_existing_facts_fallback_exposes_real_package_counts() {
+        let expected_generation = "fixture-generation-1".to_string();
+        let expected_digest = "a".repeat(64);
+        let generated_at = chrono::Utc::now().to_rfc3339();
+        std::env::set_var("SHADOW_KNOWDIT_EXPECTED_GENERATION", &expected_generation);
+        std::env::set_var("SHADOW_KNOWDIT_EXPECTED_DIGEST", &expected_digest);
+        let raw = serde_json::json!({
+            "status": "OK",
+            "schema": "pkg66-knowdit-facts-v1",
+            "schema_version": "pkg66-knowdit-facts-v1",
+            "generated_at": generated_at,
+            "source_generation": expected_generation,
+            "package_digest": expected_digest,
+            "move_package_digest": expected_digest,
+            "facts_count": 3,
+            "skry_violations_total": 2,
+            "packages": [{
+                "protocol": "cetus",
+                "modules_count": 2,
+                "functions_count": 5
+            }]
+        })
+        .to_string();
+        let stdout = VmExecutionBridge::knowdit_existing_facts_stdout(
+            &raw,
+            Path::new("fixture/knowdit_facts.json"),
+            Path::new("cetus"),
+        )
+        .expect("valid published facts must provide a fallback");
+        let summary = KnowditEngineSummary::parse_from_output(&stdout);
+        assert_eq!(summary.status, "OK");
+        assert_eq!(summary.modules_count, 2);
+        assert_eq!(summary.functions_count, 5);
+        assert_eq!(summary.skry_violations_count, 2);
+        assert!(stdout.contains("EXISTING_FACTS_FALLBACK"));
+        let reject = |candidate: &str| {
+            assert!(VmExecutionBridge::knowdit_existing_facts_stdout(
+                candidate,
+                Path::new("fixture/knowdit_facts.json"),
+                Path::new("cetus"),
+            )
+            .is_none());
+        };
+        reject("{\"status\":\"FAILED\"}");
+        reject(&raw.replace("cetus", "other"));
+        reject("{\"status\":\"OK\",\"packages\":[]}");
+        reject(&raw.replace("pkg66-knowdit-facts-v1", "wrong-schema"));
+        reject(&raw.replace(&generated_at, "not-a-timestamp"));
+        reject(&raw.replace(&generated_at, "2020-01-01T00:00:00Z"));
+        reject(&raw.replace(&expected_generation, "other-generation"));
+        reject(&raw.replace(&expected_digest, &"b".repeat(64)));
+
+        let mut missing_schema: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let object = missing_schema.as_object_mut().unwrap();
+        object.remove("schema");
+        object.remove("schema_version");
+        reject(&missing_schema.to_string());
+        let mut missing_generation: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        missing_generation.as_object_mut().unwrap().remove("source_generation");
+        reject(&missing_generation.to_string());
+        let mut missing_digest: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let object = missing_digest.as_object_mut().unwrap();
+        object.remove("package_digest");
+        object.remove("move_package_digest");
+        reject(&missing_digest.to_string());
+
+        std::env::remove_var("SHADOW_KNOWDIT_EXPECTED_GENERATION");
+        reject(&raw);
+        std::env::set_var("SHADOW_KNOWDIT_EXPECTED_GENERATION", &expected_generation);
+        std::env::remove_var("SHADOW_KNOWDIT_EXPECTED_DIGEST");
+        reject(&raw);
+        std::env::remove_var("SHADOW_KNOWDIT_EXPECTED_GENERATION");
+    }
+
+    #[tokio::test]
+    async fn revela_module_runner_passes_mv_path_as_bytecode_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "shadow_pkg154_revela_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mv = dir.join("pool.mv");
+        std::fs::write(&mv, [0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00]).unwrap();
+        #[cfg(windows)]
+        let script = {
+            let path = dir.join("fake_revela.cmd");
+            std::fs::write(
+                &path,
+                "@echo off\r\nif \"%~1\"==\"--bytecode-file\" if exist \"%~2\" (\r\n  echo module 0x1::pool;\r\n  echo public fun swap\r\n  exit /b 0\r\n)\r\nexit /b 2\r\n",
+            )
+            .unwrap();
+            path
+        };
+        #[cfg(unix)]
+        let script = {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.join("fake_revela.sh");
+            std::fs::write(
+                &path,
+                "#!/bin/sh\nif [ \"$1\" = \"--bytecode-file\" ] && [ -f \"$2\" ]; then\n  printf 'module 0x1::pool;\\npublic fun swap\\n'\n  exit 0\nfi\nexit 2\n",
+            )
+            .unwrap();
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+            path
+        };
+        let result = VmExecutionBridge::decompile_revela_module_with_details(
+            &script.to_string_lossy(),
+            &mv,
+        )
+        .await
+        .expect("fake Revela must accept --bytecode-file with an existing .mv path");
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.artifact.module_name, "pool");
+        assert_eq!(result.artifact.function_signatures, vec!["public fun swap"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn skry_exit_one_requires_fresh_invocation_facts() {

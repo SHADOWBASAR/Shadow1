@@ -16,12 +16,20 @@ def workflow():
     return yaml.safe_load(text)
 
 
-def test_sonar_runs_only_on_main_push_with_read_permissions(workflow):
-    assert workflow["on"]["push"]["branches"] == ["main"]
+def test_sonar_runs_on_supported_pushes_and_internal_prs_with_read_permissions(workflow):
+    assert workflow["on"]["push"]["branches"] == [
+        "main",
+        "feat/openclaw-sync",
+        "feat/movy-01-06-integration",
+    ]
     assert "pull_request" in workflow["on"]
     assert "pull_request_target" not in workflow["on"]
     sonar = workflow["jobs"]["sonar"]
-    assert sonar["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert "github.event_name == 'push'" in sonar["if"]
+    assert "refs/heads/main" in sonar["if"]
+    assert "refs/heads/feat/openclaw-sync" in sonar["if"]
+    assert "refs/heads/feat/movy-01-06-integration" in sonar["if"]
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in sonar["if"]
     assert sonar["permissions"] == {"contents": "read"}
     assert 0 < sonar["timeout-minutes"] <= 15
     assert "SONAR_TOKEN" not in str(
@@ -96,8 +104,8 @@ def test_sonar_uses_configured_server_and_waits_for_the_gate(workflow):
 @pytest.mark.parametrize(
     ("url", "token", "labels", "expected_error"),
     [
-        ("", "test-token", "", "SONAR_HOST_URL must point"),
-        ("https://sonar.example.com", "", "", "SONAR_TOKEN is missing"),
+        ("", "test-token", "", "SKIP"),
+        ("https://sonar.example.com", "", "", "SKIP"),
         ("ftp://sonar.example.com", "test-token", "", "must be an HTTP(S) URL"),
         ("https://user:pass@sonar.example.com", "test-token", "", "without credentials"),
         ("https://sonar.example.com?key=value", "test-token", "", "without credentials"),
@@ -120,7 +128,12 @@ def test_sonar_preflight_requires_an_explicit_server_and_lan_runner(
         text=True,
         check=False,
     )
-    if expected_error is None:
+    if expected_error == "SKIP":
+        assert result.returncode == 1, result.stderr
+        assert "::notice::SonarQube scan skipped:" in result.stdout
+        assert not token or token not in result.stdout
+        assert not url or url not in result.stdout
+    elif expected_error is None:
         assert result.returncode == 0, result.stderr
         assert not result.stdout
     else:

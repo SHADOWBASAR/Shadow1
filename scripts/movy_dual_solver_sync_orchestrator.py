@@ -3805,7 +3805,13 @@ def build_extended_movy_role_commands(
     )
 
     # 3. trace-tx with a REAL mainnet digest (never the fabricated legacy default).
-    eff_tx = tx_digest or resolve_movy_trace_tx_digest(ipc_dir=eff_ipc)
+    # An explicit override is validated just like the environment/cache path;
+    # malformed input omits the worker instead of scheduling a crash-loop.
+    if tx_digest is not None:
+        candidate_tx = str(tx_digest).strip()
+        eff_tx = candidate_tx if _TRACE_TX_DIGEST_RE.fullmatch(candidate_tx) else None
+    else:
+        eff_tx = resolve_movy_trace_tx_digest(ipc_dir=eff_ipc)
     if eff_tx:
         commands["sui_trace_tx"] = f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
 
@@ -4481,13 +4487,24 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     )
     if targets is not None:
         monitored_items = list(targets.items())
-    elif node_role == "azure_heavy_verifier":
+    elif node_role == "azure_heavy_verifier" or fuzz_limit == 0:
         # Azure Heavy Verifier runs 0x `movy sui fuzz` processes (preserving existing movy_runs/ on disk)
         # while running non-fuzz Movy analytical/replay/trace tools (`export-repo-info`, `static-analysis`,
         # `replay-seed`, `fuzz-one`, `trace-tx`, `test`, `build-deploy`, `call-graph`, `type-graph`)
         # alongside Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
         non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(lcov_dir=lcov_dir_env)
+        if node_role != "azure_heavy_verifier":
+            # Every role honors MOVY_FUZZ_PROCS=0 with a bounded non-fuzz cycle.
+            # Replay/trace builders require real seed/env/digest inputs, and the
+            # pre-spawn prerequisite gate revalidates them before every launch.
+            non_fuzz_pool = {
+                name: cmd
+                for name, cmd in non_fuzz_pool.items()
+                if _movy_cli_subcommand(shlex.split(cmd)) in {
+                    "static-analysis", "replay-seed", "trace-tx"
+                }
+            }
         # PKG-148: default is the FULL deduplicated non-fuzz fleet (all 9 subcommands, fuzz
         # excluded), not 4 slots; operators can still bound concurrency via SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS.
         max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", str(len(non_fuzz_pool))))
@@ -4495,7 +4512,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         monitored_items = _rotate_non_fuzz_pool_items(
             non_fuzz_pool, effective_non_fuzz_slots, now_ts=now_ts
         )
-        proc_info["_node_role"] = "azure_heavy_verifier"
+        proc_info["_node_role"] = node_role
         proc_info["_non_fuzz_fleet"] = {
             "pool_size": len(non_fuzz_pool),
             "subcommands": sorted({_movy_cli_subcommand(shlex.split(c)) for c in non_fuzz_pool.values()}),
@@ -4503,6 +4520,12 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             "rotation_slots": max(0, effective_non_fuzz_slots),
             "configured_slots": max(0, max_heavy_non_fuzz),
             "active_targets": [target for target, _cmd in monitored_items],
+            "native_fuzz_process_limit": fuzz_limit,
+            "role_scope": (
+                "azure_heavy_verifier"
+                if node_role == "azure_heavy_verifier"
+                else "MOVY_FUZZ_PROCS=0"
+            ),
         }
     elif node_role == "gcp_primary_multirole":
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
@@ -9358,6 +9381,19 @@ def feed_new_findings_to_leontief_priors(
     }
 
 
+def _dual_solver_evidence_winner(race: dict) -> str:
+    """Return only a Z3/cvc5 winner for persisted witness/E2 metadata."""
+    candidates = (("cvc5-1.4.2", "cvc5"), ("z3-4.11.2", "z3"))
+    requested = str(race.get("winner") or "")
+    for versioned, family in candidates:
+        if requested in (versioned, family) and (race.get(family) or {}).get("status") == "SAT":
+            return requested
+    for versioned, family in candidates:
+        if (race.get(family) or {}).get("status") == "SAT":
+            return versioned
+    return "SAT"
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
     """Read strictly grounded cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into
     /dev/shm/shadow_ipc and target solver_witnesses/ dirs. NEVER emits empty MakeMoveVec-only queue seeds."""
@@ -9466,7 +9502,7 @@ def inject_smt_witnesses_into_ipc_and_queues():
             "checkpoint": race["checkpoint"],
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
-            "winner": race.get("winner"),
+            "winner": _dual_solver_evidence_winner(race),
             "witness_u64": witness_u64[:8],
             "witness_hex": witness_hex[:8],
             "magic_numbers": magic_numbers,
@@ -9498,7 +9534,7 @@ def inject_smt_witnesses_into_ipc_and_queues():
                     protocol=str(r.get("target") or "multi_target"),
                     module="smt2_obligation",
                     function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
-                    detector=f"DUAL_SOLVER_{str(r.get('winner') or 'SAT').upper()}",
+                    detector=f"DUAL_SOLVER_{_dual_solver_evidence_winner(r).upper()}",
                     evidence_tier="E2_TECHNICAL",
                     frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
                     summary=f"Grounded Dual-Solver SAT witness for {r.get('predicate') or r.get('obligation')}",
@@ -10484,7 +10520,7 @@ def forward_movy_candidates_to_orthogonal_frameworks(
         for idx, mv_path in enumerate(mv_files[:10]):
             try:
                 proc_rev = subprocess.run(
-                    [revela_bin, "-b", mv_path],
+                    [revela_bin, "--bytecode-file", mv_path],
                     capture_output=True,
                     text=True,
                     timeout=10,
@@ -12549,7 +12585,7 @@ def _persist_revela_decompiled_move(
     decompiled_text: str,
     idx: int,
 ) -> Path | None:
-    """Persist `revela -b` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
+    """Persist `revela --bytecode-file` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
     if not decompiled_text or not decompiled_text.strip():
         return None
     raw_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(mv_path).stem).strip("._") or f"module_{idx}"

@@ -2785,6 +2785,7 @@ def sync_all_stores(
         dg_nodes=dg_nodes_174,
         dg_edges=dg_edges_99,
         patterns=patterns_75,
+        materialize_economic_flows=True,
     )
     if parity_enabled:
         report["arcadedb"] = sync_arcadedb_store(
@@ -2849,6 +2850,102 @@ def sync_all_stores(
     return report
 
 
+def _quality_atlas_outcome_is_eligible(item: dict[str, Any]) -> bool:
+    """Accept only verified E2/E3 findings, never activity or static hints."""
+    text = " ".join(
+        str(item.get(key) or "")
+        for key in (
+            "status", "verdict", "formal_verdict", "evidence_tier", "evidence_class",
+            "evidence", "provenance", "spec_provenance", "execution_status",
+        )
+    ).upper()
+    # Normalize productive spellings such as NoWitness, NO-WITNESS and
+    # CalibrationOnly before applying the veto.  A positive E2/verified
+    # field must never override these terminal non-evidence outcomes.
+    text = re.sub(r"[^A-Z0-9]+", "_", text)
+    blocked = (
+        "CALIBRATION_ONLY", "CALIBRATIONONLY", "MOCK", "SYNTHETIC", "UNPROVEN", "NO_WITNESS", "NOWITNESS",
+        "STATIC_HINT", "STRUCTURAL_HINT", "E1_STATIC", "PENDING", "TIMEOUT",
+        "ERROR", "FAILED", "FALSIFIED", "UNAVAILABLE", "NOT_APPLICABLE",
+        "UNVERIFIED", "UNKNOWN",
+    )
+    if any(token in text for token in blocked):
+        return False
+    if any(token in text for token in ("E2", "E3")):
+        return True
+    return bool(
+        item.get("is_e2_technical_witness") is True
+        or item.get("e2_technical_verified") is True
+        or item.get("overall_verified") is True
+        or item.get("is_true_positive") is True
+        or item.get("verified") is True
+    )
+
+
+def _load_quality_atlas_outcomes(memory_dir: Path, ipc_dir: Path) -> tuple[list[dict[str, Any]], list[str], int]:
+    """Read bounded local execution outcomes for the canonical Atlas projector.
+
+    JSON remains an input/report format here; no cloud or database writes occur.
+    Invalid sources are reported explicitly instead of being hidden by a stub.
+    """
+    candidates = (
+        memory_dir / "verified_findings_ledger.jsonl",
+        memory_dir / "closed_loop_receipts.jsonl",
+        memory_dir / "execution_events.jsonl",
+        ipc_dir / "solver_witnesses.json",
+        ipc_dir / "movy_static_analysis_latest.json",
+        ipc_dir / "closed_loop_receipts.jsonl",
+        ipc_dir / "execution_events.jsonl",
+    )
+    records: list[dict[str, Any]] = []
+    errors: list[str] = []
+    filtered_outcomes = 0
+    seen: set[str] = set()
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            if path.suffix == ".jsonl":
+                payloads = [
+                    json.loads(line)
+                    for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if line.strip()
+                ]
+            else:
+                payloads = [json.loads(path.read_text(encoding="utf-8", errors="replace"))]
+            for payload in payloads:
+                if isinstance(payload, dict):
+                    nested = next(
+                        (
+                            payload.get(key)
+                            for key in ("findings", "witnesses", "outcomes", "results", "records")
+                            if isinstance(payload.get(key), list)
+                        ),
+                        None,
+                    )
+                    items = nested if nested is not None else [payload]
+                elif isinstance(payload, list):
+                    items = payload
+                else:
+                    continue
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    if not _quality_atlas_outcome_is_eligible(item):
+                        filtered_outcomes += 1
+                        continue
+                    marker = json.dumps(item, sort_keys=True, default=str)
+                    if marker in seen:
+                        continue
+                    seen.add(marker)
+                    records.append(dict(item))
+                    if len(records) >= 5000:
+                        return records, errors, filtered_outcomes
+        except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            errors.append(f"{path.name}:{type(exc).__name__}:{str(exc)[:180]}")
+    return records, errors, filtered_outcomes
+
+
 def publish_ipc_cognitive_and_atlas_artifacts(
     memory_dir: Path | str,
     ipc_dir: Optional[Path | str] = None,
@@ -2891,14 +2988,61 @@ def publish_ipc_cognitive_and_atlas_artifacts(
     # 3. quality_atlas_4maps.json & evidence_cube.json
     qa_path = shm_root / "quality_atlas_4maps.json"
     ec_path = shm_root / "evidence_cube.json"
+    outcomes, input_errors, filtered_outcomes = _load_quality_atlas_outcomes(safe_mem, shm_root)
     try:
         from src.sui_audit_workflow.nonlinear_graph_engine import project_quality_atlas_and_evidence_cube
-        proj = project_quality_atlas_and_evidence_cube(memory_dir=str(safe_mem))
-        qa_payload = proj.get("quality_atlas") or proj.get("four_maps") or proj or {"status": "ok", "maps": 4}
-        ec_payload = proj.get("evidence_cube") or {"status": "ok", "axes": ["E1", "E2", "E3"], "summary": proj.get("summary", {})}
-    except Exception:
-        qa_payload = {"schema_version": "4maps_v1", "maps": ["structural", "dynamic", "formal", "economic"], "status": "fallback"}
-        ec_payload = {"schema_version": "evidence_cube_v1", "tiers": ["E1", "E2", "E3"], "status": "fallback"}
+
+        # The canonical projector takes the actual outcome sequence, not a
+        # memory_dir keyword. Empty input is a valid, real empty projection.
+        proj = project_quality_atlas_and_evidence_cube(outcomes)
+        projector_status = str(proj.get("status") or "SUCCESS").strip().upper()
+        projection_status = (
+            "DEGRADED"
+            if input_errors
+            else ("ok" if projector_status in {"OK", "SUCCESS"} else projector_status)
+        )
+        qa_payload = {
+            "schema_version": "4maps_v1",
+            "status": projection_status,
+            "maps": ["structural", "dynamic", "formal", "economic"],
+            "atlas": proj.get("updated_atlas") or {"nodes": [], "edges": []},
+            "atlas_nodes_count": int(proj.get("atlas_nodes_count") or 0),
+            "atlas_edges_count": int(proj.get("atlas_edges_count") or 0),
+            "outcome_count": len(outcomes),
+            "filtered_outcome_count": filtered_outcomes,
+            "input_errors": input_errors,
+        }
+        ec_payload = {
+            "schema_version": "evidence_cube_v1",
+            "status": projection_status,
+            "tiers": ["E1", "E2", "E3"],
+            "cube_projection": proj.get("cube_projection") or {"changes": []},
+            "changes_count": int(proj.get("changes_count") or 0),
+            "problem_count": int(proj.get("problem_count") or 0),
+            "component_count": int(proj.get("component_count") or 0),
+            "release_count": int(proj.get("release_count") or 0),
+            "source_url_count": int(proj.get("source_url_count") or 0),
+            "filtered_outcome_count": filtered_outcomes,
+            "input_errors": input_errors,
+        }
+    except Exception as exc:
+        error = f"{type(exc).__name__}:{str(exc)[:240]}"
+        qa_payload = {
+            "schema_version": "4maps_v1",
+            "maps": ["structural", "dynamic", "formal", "economic"],
+            "status": "ERROR",
+            "error": error,
+            "outcome_count": len(outcomes),
+            "filtered_outcome_count": filtered_outcomes,
+            "input_errors": input_errors,
+        }
+        ec_payload = {
+            "schema_version": "evidence_cube_v1",
+            "tiers": ["E1", "E2", "E3"],
+            "status": "ERROR",
+            "error": error,
+            "input_errors": input_errors,
+        }
     _atomic_write_bytes(qa_path, json.dumps(qa_payload, indent=2, default=str).encode("utf-8"))
     _atomic_write_bytes(ec_path, json.dumps(ec_payload, indent=2, default=str).encode("utf-8"))
     published["quality_atlas_4maps.json"] = qa_path.stat().st_size
@@ -3239,9 +3383,11 @@ def _collect_live_kuzu_projection_ro(kuzu_db_path: Path) -> Optional[Dict[str, A
     """Read-only extraction of live Kuzu node/edge counts, W1..W10 distribution, and target index entries."""
     if not kuzu_db_path.exists():
         return None
-    try:
-        import kuzu  # type: ignore
-    except ImportError:
+    # Reuse the engine's real driver or its configured helper-process
+    # proxy.  A host without a top-level kuzu wheel can still have the
+    # verified Ladybug/Kuzu helper backend used by KuzuCpgEngine.
+    from edge_memory.kuzu_cpg_engine import kuzu  # type: ignore
+    if kuzu is None:
         return None
 
     node_tables = (
@@ -3653,6 +3799,7 @@ def publish_kuzu_shm_fresh_index_and_status(
         _atomic_write_bytes(safe_mem / "kuzu_l2_summary.json", summary_bytes)
 
     refreshed_controls = 0
+    rewritten_controls = 0
     for ctrl_file in sorted(shm_root.glob("movy_control_*.json")):
         try:
             cdata = json.loads(ctrl_file.read_text(encoding="utf-8"))
@@ -3660,7 +3807,10 @@ def publish_kuzu_shm_fresh_index_and_status(
                 cdata["kuzu_read_outcome"] = "FreshIndex"
                 cdata["kuzu_index_complete"] = True
                 cdata["kuzu_corpus_sha256"] = corpus_sha
-                _atomic_write_bytes(ctrl_file, json.dumps(cdata, indent=2).encode("utf-8"))
+                ctrl_bytes = json.dumps(cdata, indent=2).encode("utf-8")
+                if ctrl_file.read_bytes() != ctrl_bytes:
+                    _atomic_write_bytes(ctrl_file, ctrl_bytes)
+                    rewritten_controls += 1
                 refreshed_controls += 1
         except Exception:
             continue
@@ -3676,6 +3826,7 @@ def publish_kuzu_shm_fresh_index_and_status(
         "kuzu_edges": total_edges,
         "w1_w10_counts": w1_w10_counts,
         "refreshed_control_files": refreshed_controls,
+        "rewritten_control_files": rewritten_controls,
     }
 
 
@@ -4936,6 +5087,9 @@ def publish_lbug_store_summary(
     probe_res = cpg_probe if isinstance(cpg_probe, dict) else {}
     dual_counts = sync_res.get("counts") if isinstance(sync_res.get("counts"), dict) else {}
     cpg_counts = probe_res.get("counts") if isinstance(probe_res.get("counts"), dict) else {}
+    cpg_labels = cpg_counts.get("labels") if isinstance(cpg_counts.get("labels"), dict) else {}
+    economic_sync = sync_res.get("economic_flows") if isinstance(sync_res.get("economic_flows"), dict) else {}
+    economic_counts = economic_sync.get("counts") if isinstance(economic_sync.get("counts"), dict) else {}
     stale_count = _graphnosis_stale_count(safe_mem)
 
     dual_stream_rows = _count_arrow_rows(shm_root / "dual_graph_projection_stream.arrow")
@@ -4964,6 +5118,9 @@ def publish_lbug_store_summary(
             "ladybug_dual_graph_nodes": dual_counts.get("dual_graph_nodes"),
             "ladybug_dual_graph_edges": dual_counts.get("dual_graph_edges"),
             "ladybug_defect_classes": dual_counts.get("defect_classes"),
+            "ladybug_economic_nodes": cpg_labels.get("EconomicNode"),
+            "ladybug_producer_to_propagator_edges": economic_counts.get("producer_to_propagator_edges"),
+            "ladybug_propagator_to_monetizer_edges": economic_counts.get("propagator_to_monetizer_edges"),
             "stale_count": stale_count,
             "dual_graph_projection_stream_rows": dual_stream_rows,
             "lbug_l2_w1_w10_rows": l2_rows,
@@ -4980,11 +5137,291 @@ def publish_lbug_store_summary(
     return summary
 
 
+_ECON_CORPUS_INVENTORY_CACHE: Dict[Tuple[str, int, int], Dict[str, Any]] = {}
+
+
+def _canonical_economic_flow_projection(
+    corpus_path: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Build real 30-class economic hypotheses from the local canonical corpora.
+
+    The 373,740-row source has its own defect-class namespace, so rows are not
+    mislabeled as execution proof for the economic A1..F5 taxonomy. Directed
+    edges come from the canonical 489 combo projection; corpus provenance and
+    PENDING/VERIFIED counts remain explicit and no E2/E3 execution is claimed.
+    """
+    if corpus_path is None:
+        source_path = _resolve_multi_root_data_file(
+            "corpus", "function_defect_eval_space_373740.jsonl.gz"
+        ) or (ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz")
+    else:
+        source_path = Path(corpus_path)
+    source_path = source_path.resolve()
+    if not source_path.is_file():
+        return {
+            "status": "CORPUS_MISSING",
+            "path": str(source_path),
+            "nodes": [],
+            "edges": [],
+            "counts": {"economic_class_nodes": 0, "producer_to_propagator_edges": 0, "propagator_to_monetizer_edges": 0},
+        }
+    stat = source_path.stat()
+    cache_key = (str(source_path), int(stat.st_size), int(stat.st_mtime_ns))
+    inventory = _ECON_CORPUS_INVENTORY_CACHE.get(cache_key)
+    if inventory is None:
+        inventory = inventory_373740_function_defect_eval_space(source_path)
+        _ECON_CORPUS_INVENTORY_CACHE.clear()
+        _ECON_CORPUS_INVENTORY_CACHE[cache_key] = inventory
+    if int(inventory.get("source_rows") or 0) <= 0 or int(inventory.get("source_defect_class_count") or 0) != 30:
+        return {
+            "status": "CORPUS_INVALID",
+            "path": str(source_path),
+            "evidence": inventory,
+            "nodes": [],
+            "edges": [],
+            "counts": {"economic_class_nodes": 0, "producer_to_propagator_edges": 0, "propagator_to_monetizer_edges": 0},
+        }
+
+    combos = build_489_multi_defect_combinations()
+    pair_priors: Dict[Tuple[str, str, str], float] = {}
+    for combo in combos:
+        producer = str(combo["class_1_producer"])
+        propagator = str(combo["class_2_propagator"])
+        monetizer = str(combo["class_3_monetizer"])
+        prior = float(combo.get("bounty_quality_score") or 0.0)
+        for rel_type, source, target in (
+            ("PRODUCER_TO_PROPAGATOR", producer, propagator),
+            ("PROPAGATOR_TO_MONETIZER", propagator, monetizer),
+        ):
+            key = (rel_type, source, target)
+            pair_priors[key] = max(prior, pair_priors.get(key, 0.0))
+
+    imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    nodes = [
+        {
+            "econ_id": f"defect_class::{spec.class_id}",
+            "econ_kind": f"DefectClass30:{spec.causal_role}:{spec.primary_channel}",
+            "protocol": "canonical_30_defect_classes",
+            "imported_at": imported_at,
+        }
+        for spec in DEFECT_CLASSES_30
+    ]
+    edges = [
+        {
+            "rel_type": rel_type,
+            "source_id": f"defect_class::{source}",
+            "target_id": f"defect_class::{target}",
+            "weight": float(prior),
+        }
+        for (rel_type, source, target), prior in sorted(pair_priors.items())
+    ]
+    counts = {
+        "economic_class_nodes": len(nodes),
+        "producer_to_propagator_edges": sum(1 for edge in edges if edge["rel_type"] == "PRODUCER_TO_PROPAGATOR"),
+        "propagator_to_monetizer_edges": sum(1 for edge in edges if edge["rel_type"] == "PROPAGATOR_TO_MONETIZER"),
+    }
+    evidence = {
+        "source_path": str(source_path),
+        "source_sha256": inventory.get("source_sha256"),
+        "source_rows": int(inventory.get("source_rows") or 0),
+        "source_defect_class_count": int(inventory.get("source_defect_class_count") or 0),
+        "source_status_counts": dict(inventory.get("source_status_counts") or {}),
+        "canonical_combo_count": len(combos),
+        "assertion_status": "HYPOTHESIZED",
+        "execution_evidence": False,
+        "full_loop_accepted": False,
+        "weight_semantics": "max_canonical_bounty_quality_prior_per_directed_class_pair",
+        "unknown_tvl_sentinel": -1.0,
+    }
+    return {"status": "ok", "nodes": nodes, "edges": edges, "counts": counts, "evidence": evidence}
+
+
+def materialize_ladybug_economic_defect_flows(
+    memory_dir: Path | str,
+    *,
+    corpus_path: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Additively materialize canonical economic class flows in the CPG store."""
+    import importlib.util
+    import subprocess
+
+    has_lb = any(importlib.util.find_spec(candidate) is not None for candidate in ("ladybug", "real_ladybug"))
+    if not has_lb:
+        return {"status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}
+    projection = _canonical_economic_flow_projection(corpus_path)
+    if projection.get("status") != "ok":
+        return projection
+    if not projection["edges"] or min(projection["counts"][key] for key in (
+        "producer_to_propagator_edges", "propagator_to_monetizer_edges"
+    )) <= 0:
+        return {"status": "ERROR", "reason": "canonical_economic_projection_empty", "projection": projection}
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    env_override = str(os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "")).strip()
+    if env_override:
+        cpg_path = Path(env_override).expanduser()
+        if not cpg_path.is_absolute():
+            cpg_path = safe_mem / cpg_path
+        path_source = "env:SHADOW_LADYBUG_CPG_DB_PATH"
+    else:
+        cpg_path = safe_mem / "ladybug_cpg_v27.lbug"
+        path_source = "default"
+    cpg_path = cpg_path.resolve()
+    cpg_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_override = str(os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or "").strip()
+    lock_root = Path(lock_override).expanduser() if lock_override else cpg_path.parent
+    if not lock_root.is_absolute():
+        lock_root = safe_mem / lock_root
+    lock_root = lock_root.resolve()
+
+    try:
+        import pyarrow as pa
+
+        records: List[Dict[str, Any]] = []
+        for node in projection["nodes"]:
+            records.append({
+                "kind": "economic_node",
+                "c1": node["econ_id"],
+                "c2": node["econ_kind"],
+                "c3": node["protocol"],
+                "c4": node["imported_at"],
+                "weight": 0.0,
+            })
+        for edge in projection["edges"]:
+            records.append({
+                "kind": "economic_edge",
+                "c1": edge["source_id"],
+                "c2": edge["target_id"],
+                "c3": edge["rel_type"],
+                "c4": "",
+                "weight": float(edge["weight"]),
+            })
+        table = pa.Table.from_pylist(records, schema=pa.schema([
+            ("kind", pa.string()), ("c1", pa.string()), ("c2", pa.string()),
+            ("c3", pa.string()), ("c4", pa.string()), ("weight", pa.float64()),
+        ]))
+        sink = pa.BufferOutputStream()
+        with pa.ipc.new_stream(sink, table.schema) as writer:
+            writer.write_table(table)
+        arrow_bytes = sink.getvalue().to_pybytes()
+    except Exception as exc:
+        return {"status": "ERROR", "error": f"arrow_serialize_failed:{exc}"}
+
+    worker_code = r'''
+import importlib.util, pathlib, struct, sys
+import pyarrow as pa
+sys.path.insert(0, sys.argv[3])
+from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock
+reader = pa.ipc.open_stream(pa.py_buffer(sys.stdin.buffer.read()))
+rows = reader.read_all().to_pylist()
+mod = None
+for candidate in ("ladybug", "real_ladybug"):
+    if importlib.util.find_spec(candidate):
+        mod = __import__(candidate)
+        break
+if mod is None:
+    sys.stdout.buffer.write(struct.pack("<IIII", 0, 0, 0, 0))
+    raise SystemExit(0)
+path = pathlib.Path(sys.argv[1])
+with ladybug_writer_lock(pathlib.Path(sys.argv[2]), timeout_secs=30.0) as lock_acquired:
+    if not lock_acquired:
+        sys.stdout.buffer.write(struct.pack("<IIII", 2, 0, 0, 0))
+        raise SystemExit(0)
+    db = mod.Database(str(path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
+    conn = mod.Connection(db)
+    try:
+        conn.execute("CREATE NODE TABLE IF NOT EXISTS EconomicNode(econ_id STRING, econ_kind STRING, protocol STRING, oracle_family STRING, tvl_usd DOUBLE, sink_distance INT64, imported_at STRING, PRIMARY KEY(econ_id))").close()
+        conn.execute("CREATE REL TABLE IF NOT EXISTS PRODUCER_TO_PROPAGATOR(FROM EconomicNode TO EconomicNode, weight DOUBLE)").close()
+        conn.execute("CREATE REL TABLE IF NOT EXISTS PROPAGATOR_TO_MONETIZER(FROM EconomicNode TO EconomicNode, weight DOUBLE)").close()
+        for row in rows:
+            if row["kind"] == "economic_node":
+                conn.execute(
+                    "MERGE (e:EconomicNode {econ_id: $eid}) SET e.econ_kind = $kind, e.protocol = $protocol, e.oracle_family = '', e.tvl_usd = -1.0, e.sink_distance = -1, e.imported_at = $ts",
+                    {"eid": row["c1"], "kind": row["c2"], "protocol": row["c3"], "ts": row["c4"]},
+                ).close()
+        for row in rows:
+            if row["kind"] != "economic_edge" or row["c3"] not in ("PRODUCER_TO_PROPAGATOR", "PROPAGATOR_TO_MONETIZER"):
+                continue
+            conn.execute(
+                "MATCH (a:EconomicNode {econ_id: $src}), (b:EconomicNode {econ_id: $dst}) "
+                "MERGE (a)-[r:" + row["c3"] + "]->(b) SET r.weight = $weight",
+                {"src": row["c1"], "dst": row["c2"], "weight": float(row["weight"])},
+            ).close()
+    finally:
+        conn.close()
+        db.close()
+    db2 = mod.Database(str(path), read_only=True, buffer_pool_size=64 * 1024 * 1024, max_num_threads=1)
+    conn2 = mod.Connection(db2)
+    try:
+        with conn2.execute("MATCH (n:EconomicNode) RETURN count(n)") as result:
+            economic_nodes = int(next(iter(result))[0])
+        with conn2.execute("MATCH ()-[r:PRODUCER_TO_PROPAGATOR]->() RETURN count(r)") as result:
+            producer_edges = int(next(iter(result))[0])
+        with conn2.execute("MATCH ()-[r:PROPAGATOR_TO_MONETIZER]->() RETURN count(r)") as result:
+            monetizer_edges = int(next(iter(result))[0])
+    finally:
+        conn2.close()
+        db2.close()
+sys.stdout.buffer.write(struct.pack("<IIII", 1, economic_nodes, producer_edges, monetizer_edges))
+'''
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(cpg_path), str(lock_root), str(ROOT_DIR)],
+            input=arrow_bytes,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if proc.returncode != 0 or len(proc.stdout) < 16:
+            return {
+                "status": "ERROR",
+                "path": str(cpg_path),
+                "returncode": proc.returncode,
+                "stderr": proc.stderr.decode("utf-8", errors="replace")[-500:],
+            }
+        import struct
+
+        ok_flag, economic_nodes, producer_edges, monetizer_edges = struct.unpack("<IIII", proc.stdout[-16:])
+        if not ok_flag:
+            return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
+        if ok_flag == 2:
+            return {"status": "LOCK_UNAVAILABLE", "path": str(cpg_path), "lock_root": str(lock_root)}
+        if min(producer_edges, monetizer_edges) <= 0:
+            return {
+                "status": "ERROR",
+                "reason": "economic_edge_readback_empty",
+                "path": str(cpg_path),
+                "counts": {
+                    "economic_nodes": economic_nodes,
+                    "producer_to_propagator_edges": producer_edges,
+                    "propagator_to_monetizer_edges": monetizer_edges,
+                },
+            }
+        return {
+            "status": "EMBEDDED_SYNCED",
+            "transport": "arrow_ipc_binary_pipe",
+            "isolated_subprocess": True,
+            "path": str(cpg_path),
+            "path_source": path_source,
+            "reopened_read_only": True,
+            "counts": {
+                "economic_nodes": economic_nodes,
+                "producer_to_propagator_edges": producer_edges,
+                "propagator_to_monetizer_edges": monetizer_edges,
+            },
+            "projection_counts": projection["counts"],
+            "evidence": projection["evidence"],
+        }
+    except Exception as exc:
+        return {"status": "ERROR", "path": str(cpg_path), "error": str(exc)}
+
+
 def sync_ladybug_store(
     memory_dir: Path,
     dg_nodes: List[Dict[str, Any]],
     dg_edges: List[Dict[str, Any]],
     patterns: List[Dict[str, Any]],
+    materialize_economic_flows: bool = False,
 ) -> Dict[str, Any]:
     """Persist & reopen canonical Dual-Graph + DefectClasses inside LadybugDB (`real_ladybug`) via Zero-JSON Arrow IPC over stdin pipe.
 
@@ -5219,7 +5656,7 @@ sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
             bytes_transferred=len(arrow_bytes),
             latencies_us=[ser_us, exec_us],
         )
-        return {
+        result = {
             "status": "EMBEDDED_SYNCED",
             "transport": "arrow_ipc_binary_pipe",
             "isolated_subprocess": True,
@@ -5229,6 +5666,9 @@ sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
             "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": def_cnt},
             "streaming_telemetry": telem,
         }
+        if materialize_economic_flows:
+            result["economic_flows"] = materialize_ladybug_economic_defect_flows(safe_mem)
+        return result
     except Exception as exc:
         return {"status": "ERROR", "error": str(exc)}
 

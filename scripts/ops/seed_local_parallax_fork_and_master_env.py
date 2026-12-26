@@ -348,6 +348,15 @@ def _is_rate_limited(response: Mapping[str, Any]) -> bool:
     )
 
 
+def _is_deadline_exceeded(response: Mapping[str, Any]) -> bool:
+    code = str(response.get("grpc_code") or response.get("error_kind") or "").upper()
+    detail = " ".join(
+        str(response.get(key) or "")
+        for key in ("grpc_error", "error_description", "error")
+    ).lower()
+    return code == "DEADLINE_EXCEEDED" or "deadline exceeded" in detail or "deadline_exceeded" in detail
+
+
 def warm_rpc_store(
     client: Any,
     catalog: Sequence[Mapping[str, Any]],
@@ -357,16 +366,18 @@ def warm_rpc_store(
     max_backoff_seconds: float = 8.0,
     sleeper: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Warm objects with bounded exponential backoff for HTTP/gRPC 429 responses."""
+    """Warm objects with bounded retries for 429 and local DEADLINE_EXCEEDED."""
     results: list[dict[str, Any]] = []
     found_count = 0
     missing_count = 0
     error_count = 0
     rate_limit_retries = 0
+    deadline_exceeded_retries = 0
     for entry in catalog:
         object_id = str(entry["object_id"])
         attempts = 0
         retries_429 = 0
+        retries_deadline = 0
         final_status = "error"
         response: Mapping[str, Any] = {}
         for attempt in range(max_retries + 1):
@@ -375,9 +386,19 @@ def warm_rpc_store(
             if response.get("found"):
                 final_status = "warmed"
                 break
-            if _is_rate_limited(response) and attempt < max_retries:
-                retries_429 += 1
-                rate_limit_retries += 1
+            rate_limited = _is_rate_limited(response)
+            deadline_exceeded = _is_deadline_exceeded(response)
+            retry_rate_limit = rate_limited and attempt < max_retries
+            # Two deadline retries at the moderate CLI default are sufficient
+            # for a local fork; 429 retains the existing five-retry budget.
+            retry_deadline = deadline_exceeded and attempt < min(2, max_retries)
+            if retry_rate_limit or retry_deadline:
+                if retry_rate_limit:
+                    retries_429 += 1
+                    rate_limit_retries += 1
+                if retry_deadline:
+                    retries_deadline += 1
+                    deadline_exceeded_retries += 1
                 delay = min(initial_backoff_seconds * (2**attempt), max_backoff_seconds)
                 sleeper(delay)
                 continue
@@ -385,7 +406,8 @@ def warm_rpc_store(
             has_error = (
                 bool(response.get("grpc_error"))
                 or response.get("grpc_ok") is False
-                or _is_rate_limited(response)
+                or rate_limited
+                or deadline_exceeded
                 or grpc_code not in {"", "OK", "NOT_FOUND"}
             )
             final_status = "error" if has_error else "missing"
@@ -402,6 +424,9 @@ def warm_rpc_store(
                 "status": final_status,
                 "attempts": attempts,
                 "rate_limit_retries": retries_429,
+                "deadline_exceeded_retries": retries_deadline,
+                "kinds": sorted(str(kind) for kind in entry.get("kinds", ())),
+                "protocols": sorted(str(protocol) for protocol in entry.get("protocols", ())),
                 "grpc_code": response.get("grpc_code"),
                 "error": _bounded(response.get("grpc_error") or response.get("error"), 240)
                 if final_status == "error"
@@ -414,6 +439,8 @@ def warm_rpc_store(
         "missing_count": missing_count,
         "error_count": error_count,
         "rate_limit_retry_count": rate_limit_retries,
+        "deadline_exceeded_retry_count": deadline_exceeded_retries,
+        "skipped_not_at_checkpoint_count": 0,
         "results": results,
     }
 
@@ -628,6 +655,103 @@ def execute_master_env(args: argparse.Namespace) -> tuple[dict[str, Any], list[s
             skips.append(f"master_env_preserved_larger:{destination}")
     report["status"] = "blocked" if blockers else ("planned" if args.dry_run else "ok")
     return report, blockers, skips
+
+
+def _reclassify_historical_not_at_checkpoint(
+    warmup_report: dict[str, Any], master_env_report: dict[str, Any]
+) -> tuple[list[str], list[str]]:
+    """Skip only catalog-only historical absences after live hydration proof.
+
+    Canonical packages, every canonical Pyth package/shared object and both
+    master-env destinations must be verified first.  Missing live objects are
+    never reclassified, and all other warmup errors remain blocking.
+    """
+    results = warmup_report.get("results")
+    if not isinstance(results, list) or not results:
+        return [], []
+    if not any(isinstance(item, Mapping) and item.get("status") == "missing" for item in results):
+        return [], []
+
+    pyth_metadata = parallax.CANONICAL_17_PROTOCOL_REGISTRY.get("pyth", {})
+    pyth_ids = {
+        _normalize_object_id(raw)
+        for key in ("packages", "shared_objects")
+        for raw in pyth_metadata.get(key, ())
+    }
+    pyth_ids.update(
+        _normalize_object_id(raw)
+        for name, raw in parallax.default_onchain_probe_ids().items()
+        if name.startswith("pyth_")
+    )
+    canonical_package_ids = {
+        _normalize_object_id(raw)
+        for metadata in parallax.CANONICAL_17_PROTOCOL_REGISTRY.values()
+        for raw in metadata.get("packages", ())
+    }
+    live_package_results = [
+        item for item in results
+        if isinstance(item, Mapping) and "canonical_package" in item.get("kinds", ())
+    ]
+    pyth_results = [
+        item for item in results
+        if isinstance(item, Mapping) and str(item.get("object_id")) in pyth_ids
+    ]
+    warmed_package_ids = {
+        str(item.get("object_id")) for item in live_package_results if item.get("status") == "warmed"
+    }
+    warmed_pyth_ids = {
+        str(item.get("object_id")) for item in pyth_results if item.get("status") == "warmed"
+    }
+    live_packages_ok = bool(canonical_package_ids) and warmed_package_ids == canonical_package_ids
+    pyth_ok = bool(pyth_ids) and warmed_pyth_ids == pyth_ids
+    destinations = master_env_report.get("destinations")
+    master_env_ok = (
+        master_env_report.get("status") == "ok"
+        and isinstance(destinations, list)
+        and bool(destinations)
+        and all(isinstance(item, Mapping) and item.get("verified") is True for item in destinations)
+    )
+    policy: dict[str, Any] = {
+        "canonical_live_packages_verified": live_packages_ok,
+        "canonical_pyth_objects_verified": pyth_ok,
+        "master_env_verified": master_env_ok,
+        "applied": False,
+        "reclassified_count": 0,
+    }
+    warmup_report["historical_not_found_policy"] = policy
+    if not (live_packages_ok and pyth_ok and master_env_ok):
+        return [], []
+
+    skips: list[str] = []
+    for item in results:
+        if not isinstance(item, dict) or item.get("status") != "missing":
+            continue
+        kinds = set(str(kind) for kind in item.get("kinds", ()))
+        protocols = set(str(protocol) for protocol in item.get("protocols", ()))
+        if kinds != {"hydration_catalog"} or protocols:
+            continue
+        item["status"] = "skipped_not_at_checkpoint"
+        object_id = str(item["object_id"])
+        skips.append(f"warmup_object_not_at_checkpoint:{object_id}")
+
+    policy["applied"] = bool(skips)
+    policy["reclassified_count"] = len(skips)
+    warmup_report["skipped_not_at_checkpoint_count"] = len(skips)
+    warmup_report["missing_count"] = sum(
+        1 for item in results if isinstance(item, Mapping) and item.get("status") == "missing"
+    )
+    warmup_report["status"] = (
+        "ok"
+        if int(warmup_report.get("error_count") or 0) == 0
+        and int(warmup_report.get("missing_count") or 0) == 0
+        else "blocked"
+    )
+    replacement_blockers: list[str] = []
+    if int(warmup_report.get("missing_count") or 0):
+        replacement_blockers.append(f"warmup_objects_missing:{warmup_report['missing_count']}")
+    if int(warmup_report.get("error_count") or 0):
+        replacement_blockers.append(f"warmup_objects_failed:{warmup_report['error_count']}")
+    return skips, replacement_blockers
 
 
 def _artifact_file_hashes(path: Path) -> dict[str, str]:
@@ -952,7 +1076,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--checkpoint", type=_positive_int, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--min-env-bytes", type=_positive_int, default=DEFAULT_MIN_ENV_BYTES)
-    parser.add_argument("--request-timeout", type=_positive_float, default=5.0)
+    parser.add_argument("--request-timeout", type=_positive_float, default=15.0)
     parser.add_argument("--stager-timeout", type=_positive_float, default=120.0)
     parser.add_argument("--max-retries", type=_nonnegative_int, default=5)
     parser.add_argument("--initial-backoff", type=_positive_float, default=0.5)
@@ -989,6 +1113,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         except Exception as exc:
             report[name] = {"status": "failed", "error": _error_text(exc)}
             blockers.append(f"{name}_unexpected_failure:{_error_text(exc)}")
+    if isinstance(report.get("warmup"), dict) and isinstance(report.get("master_env"), dict):
+        historical_skips, warmup_blockers = _reclassify_historical_not_at_checkpoint(
+            report["warmup"], report["master_env"]
+        )
+        if historical_skips:
+            blockers = [
+                item for item in blockers
+                if not item.startswith(("warmup_objects_missing:", "warmup_objects_failed:"))
+            ]
+            blockers.extend(warmup_blockers)
+            skips.extend(historical_skips)
     report["blockers"] = sorted(dict.fromkeys(blockers))
     report["skips"] = sorted(dict.fromkeys(skips))
     report["status"] = "blocked" if report["blockers"] else "ok"

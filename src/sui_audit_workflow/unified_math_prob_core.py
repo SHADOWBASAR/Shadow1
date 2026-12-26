@@ -1036,28 +1036,33 @@ def run_unified_math_prob_cycle(
 
 
 _DEFECT_CLUSTER_FLAG_MATRIX: dict[str, dict[str, tuple[str, ...]]] = {
-    "A": {"movy": ("--include-functions", "--privilege-functions"), "sui_prover": ("--functions", "--split-paths")},
-    "B": {"movy": ("--include-functions", "--object-mapping"), "sui_prover": ("--functions", "--explain")},
-    "C": {"movy": ("--flash-wrapper", "--include-functions"), "sui_prover": ("--functions", "--use_array_theory")},
-    "D": {"movy": ("--pyth-vaa-prefix", "--privilege-functions"), "sui_prover": ("--functions", "--no-bv-int-encoding")},
-    "E": {"movy": ("--object-mapping", "--flash-wrapper"), "sui_prover": ("--functions", "--split-paths", "--explain")},
-    "F": {"movy": ("--include-functions", "--pyth-vaa-prefix"), "sui_prover": ("--functions", "--use_array_theory", "--explain")},
-    "W1": {"movy": ("--include-functions",), "sui_prover": ("--functions",)},
-    "W2": {"movy": ("--privilege-functions",), "sui_prover": ("--split-paths",)},
-    "W3": {"movy": ("--flash-wrapper",), "sui_prover": ("--explain",)},
-    "W4": {"movy": ("--pyth-vaa-prefix",), "sui_prover": ("--use_array_theory",)},
-    "W5": {"movy": ("--object-mapping",), "sui_prover": ("--no-bv-int-encoding",)},
-    "W6": {"movy": ("--include-functions", "--object-mapping"), "sui_prover": ("--functions", "--split-paths")},
-    "W7": {"movy": ("--privilege-functions", "--flash-wrapper"), "sui_prover": ("--functions", "--explain")},
-    "W8": {"movy": ("--pyth-vaa-prefix", "--include-functions"), "sui_prover": ("--functions", "--use_array_theory")},
-    "W9": {"movy": ("--object-mapping", "--privilege-functions"), "sui_prover": ("--functions", "--no-bv-int-encoding")},
-    "W10": {"movy": ("--flash-wrapper", "--pyth-vaa-prefix"), "sui_prover": ("--functions", "--split-paths", "--explain")},
-    "W11": {"movy": ("--include-functions", "--privilege-functions", "--object-mapping"), "sui_prover": ("--functions", "--use_array_theory", "--no-bv-int-encoding")},
+    "A": {"movy": ("--include-functions", "--privilege-functions"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions", "--split-paths")},
+    "B": {"movy": ("--include-functions", "--include-modules"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions", "--explain")},
+    "C": {"movy": ("--include-functions", "--typed-bug-abort"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("flash_loan_sandwich",), "sui_prover": ("--functions", "--use_array_theory")},
+    "D": {"movy": ("--privilege-functions", "--onchains", "--objects", "--histories"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("pyth_hermes_4step_prefix",), "sui_prover": ("--functions", "--no-bv-int-encoding")},
+    "E": {"movy": ("--include-functions", "--objects", "--typed-bug-abort"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": ("flash_loan_sandwich",), "sui_prover": ("--functions", "--split-paths", "--explain")},
+    "F": {"movy": ("--include-functions", "--onchains", "--objects", "--histories"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("pyth_hermes_4step_prefix",), "sui_prover": ("--functions", "--use_array_theory", "--explain")},
+    "W1": {"movy": ("--include-functions",), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions",)},
+    "W2": {"movy": ("--privilege-functions",), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": (), "sui_prover": ("--split-paths",)},
+    "W3": {"movy": ("--include-functions", "--typed-bug-abort"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("flash_loan_sandwich",), "sui_prover": ("--explain",)},
+    "W4": {"movy": ("--onchains", "--objects", "--histories"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("pyth_hermes_4step_prefix",), "sui_prover": ("--use_array_theory",)},
+    "W5": {"movy": ("--objects", "--include-modules"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": (), "sui_prover": ("--no-bv-int-encoding",)},
+    "W6": {"movy": ("--include-functions", "--include-modules"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions", "--split-paths")},
+    "W7": {"movy": ("--privilege-functions", "--typed-bug-abort"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("flash_loan_sandwich",), "sui_prover": ("--functions", "--explain")},
+    "W8": {"movy": ("--include-functions", "--onchains", "--objects"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("pyth_hermes_4step_prefix",), "sui_prover": ("--functions", "--use_array_theory")},
+    "W9": {"movy": ("--privilege-functions", "--objects"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions", "--no-bv-int-encoding")},
+    "W10": {"movy": ("--include-functions", "--onchains", "--objects", "--histories", "--typed-bug-abort"), "movy_test": ("--machine-output",), "parallax_ptb_synthesizer": ("pyth_hermes_4step_prefix", "flash_loan_sandwich"), "sui_prover": ("--functions", "--split-paths", "--explain")},
+    "W11": {"movy": ("--include-functions", "--privilege-functions", "--include-packages"), "movy_test": ("--only-init", "--object-mapping", "--machine-output"), "parallax_ptb_synthesizer": (), "sui_prover": ("--functions", "--use_array_theory", "--no-bv-int-encoding")},
 }
 
 
 def defect_cluster_flag_profile(cluster_or_path: str) -> dict[str, Any]:
-    """Return the deterministic Movy/sui-prover flag profile for A..F or W1..W11."""
+    """Return CLI-valid Movy flags plus separate test/PTB strategies for A..F or W1..W11.
+
+    ``movy_flags`` is restricted to the fuzz/env CLI surface.  In particular,
+    ``--object-mapping`` belongs only to ``movy test`` and the two Parallax PTB
+    strategies are synthesizer inputs, not Movy CLI flags.
+    """
     raw = str(cluster_or_path).strip().upper().replace("\\", "/")
     token = raw.rsplit("/", 1)[-1]
     if token.startswith("W") and token[1:].isdigit() and 1 <= int(token[1:]) <= 11:
@@ -1067,12 +1072,23 @@ def defect_cluster_flag_profile(cluster_or_path: str) -> dict[str, Any]:
     else:
         raise ValueError(f"unsupported defect cluster: {cluster_or_path!r}")
     profile = _DEFECT_CLUSTER_FLAG_MATRIX[key]
+    movy_flags = list(profile["movy"])
+    movy_test_flags = list(profile["movy_test"])
+    parallax_flags = list(profile["parallax_ptb_synthesizer"])
+    sui_prover_flags = list(profile["sui_prover"])
     return {
         "cluster": key,
-        "movy_flags": list(profile["movy"]),
-        "sui_prover_flags": list(profile["sui_prover"]),
-        "flag_matrix": {"movy": list(profile["movy"]), "sui_prover": list(profile["sui_prover"])},
-        "source": "deterministic_defect_cluster_matrix_v1",
+        "movy_flags": movy_flags,
+        "movy_test_flags": movy_test_flags,
+        "parallax_ptb_synthesizer_flags": parallax_flags,
+        "sui_prover_flags": sui_prover_flags,
+        "flag_matrix": {
+            "movy": list(movy_flags),
+            "movy_test": list(movy_test_flags),
+            "parallax_ptb_synthesizer": list(parallax_flags),
+            "sui_prover": list(sui_prover_flags),
+        },
+        "source": "deterministic_defect_cluster_matrix_v2",
     }
 
 

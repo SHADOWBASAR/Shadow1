@@ -4,6 +4,8 @@ name: CI
   push:
     branches:
       - main
+      - feat/openclaw-sync
+      - feat/movy-01-06-integration
   pull_request:
 
 concurrency:
@@ -85,6 +87,34 @@ jobs:
             tests/test_exporter_summary_fallback_isolation.py \
             tests/test_plan_navigation.py \
             tests/test_egm_verifier_gates_and_evidence.py \
+            tests/test_pkg13_cpg_treesitter_and_movy_analysis.py \
+            tests/test_pkg132_bridge_merge.py \
+            tests/test_pkg132_lanpc_sync_script.py \
+            tests/test_pkg132_multi_graph_feedback_daemon.py \
+            tests/test_pkg132_vm1_ipc_pyth_movy.py \
+            tests/test_pkg132_vm2_static_parsers.py \
+            tests/test_pkg133_movy_full_subcommand_pipeline.py \
+            tests/test_pkg134_azure_auth_singleton.py \
+            tests/test_pkg136_ladybug_and_event_reset_ucb.py \
+            tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py \
+            tests/test_pkg138_phase1_schema_ci_and_research.py \
+            tests/test_pkg139_phase3_rust_uv_and_ladybug_cutover.py \
+            tests/test_pkg14_autonomous_non_triplet_multi_pool_invariants.py \
+            tests/test_pkg140_phase5_maf_otlp_devtest_and_soak.py \
+            tests/test_pkg148_leontief_ucb.py \
+            tests/test_pkg148_live_feedback.py \
+            tests/test_pkg148b_track05_multigraph_lbug_guards.py \
+            tests/test_pkg150_ladybug_ast_bq.py \
+            tests/test_pkg150_unified_math_prob.py \
+            tests/test_pkg151_formal_ptb_boost.py \
+            tests/test_pkg151_parallel_decompile_ts.py \
+            tests/test_pkg152_export_reader_schema.py \
+            tests/test_pkg152_movy_export_schema.py \
+            tests/test_pkg152_ptb_signature_and_drop.py \
+            tests/test_pkg152_ptb_signature_synthesis.py \
+            tests/test_pkg153_triple_smt_lock_and_routing.py \
+            tests/test_pkg153b_ladybug_w1_w10_and_movy_offline.py \
+            tests/test_pkg154_unified_components_and_combinations.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \
@@ -108,7 +138,13 @@ jobs:
 
   sonar:
     name: SonarQube quality gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/feat/openclaw-sync' ||
+          github.ref == 'refs/heads/feat/movy-01-06-integration')) ||
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
     needs: python
     permissions:
       contents: read
@@ -118,6 +154,7 @@ jobs:
 
     steps:
       - name: Verify SonarQube server configuration
+        id: sonar_config
         shell: python
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -128,15 +165,26 @@ jobs:
           import os
           from urllib.parse import urlsplit
 
+          def set_available(value):
+              output_path = os.environ.get("GITHUB_OUTPUT")
+              if output_path:
+                  with open(output_path, "a", encoding="utf-8") as output:
+                      output.write(f"available={value}\n")
+
           def unavailable(reason):
               print(f"::error::SonarQube scan unavailable. {reason}")
               raise SystemExit(1)
 
+          def skip_missing():
+              print("::notice::SonarQube scan skipped: SONAR_HOST_URL or SONAR_TOKEN is missing.")
+              set_available("false")
+              # Supported pushes/internal PRs must never report a green gate
+              # without an actual SonarQube scan and quality-gate result.
+              raise SystemExit(1)
+
           url = os.environ.get("SONAR_HOST_URL", "")
-          if not url:
-              unavailable("SONAR_HOST_URL must point to the existing SonarQube server.")
-          if not os.environ.get("SONAR_TOKEN", "").strip():
-              unavailable("SONAR_TOKEN is missing.")
+          if not url.strip() or not os.environ.get("SONAR_TOKEN", "").strip():
+              skip_missing()
 
           try:
               target = urlsplit(url)
@@ -159,20 +207,24 @@ jobs:
               lan_host = "." not in host or host.endswith((".localhost", ".local", ".lan", ".internal", ".home.arpa"))
           if lan_host and not os.environ.get("SONAR_RUNNER_LABELS", "").strip():
               unavailable("Set SONAR_RUNNER_LABELS to select an existing runner that can reach the LAN server.")
+          set_available("true")
 
       - name: Check out repository with full history
+        if: steps.sonar_config.outputs.available == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Download Python test evidence
+        if: steps.sonar_config.outputs.available == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: source-index-and-python-tests
           path: ${{ runner.temp }}/python-test-evidence
 
       - name: Stage Python coverage report
+        if: steps.sonar_config.outputs.available == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -184,6 +236,7 @@ jobs:
           cp "$report" coverage.xml
 
       - name: Run SonarQube scan and wait for quality gate
+        if: steps.sonar_config.outputs.available == 'true'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

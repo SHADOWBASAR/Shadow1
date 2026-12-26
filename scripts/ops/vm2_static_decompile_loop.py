@@ -3,7 +3,7 @@
 
 - Validates Move bytecode magic header (0xA11CEB0B little-endian: b"\\xa1\\x1c\\xeb\\x0b")
   and reads the bytecode version byte (v6 vs v7).
-- Batch-decompiles Move v6 .mv modules with `revela -b` into BOTH
+- Batch-decompiles Move v6 .mv modules with `revela --bytecode-file` into BOTH
   `<target>/revela_decompiled/` and `/srv/shadow/prod/ipc/revela_decompiled/<target>/`.
 - Disassembles Move v7 (and any `revela` UNKNOWN_VERSION/failure) .mv modules natively
   by copying the standalone `.mv` to an isolated temp directory (no parent Move.toml)
@@ -487,7 +487,8 @@ def decompile_target_mvs(
 
         # Move v6 -> try Revela first; Move v7+ -> direct standalone disassembly
         if ver <= 6:
-            r = run_safe([REVELA_BIN, "-b", str(mv)], timeout=15)
+            # Revela receives an absolute existing .mv path, also when tdir is relative.
+            r = run_safe([REVELA_BIN, "--bytecode-file", str(mv.resolve())], timeout=15)
             rev_ok = (
                 r["rc"] == 0
                 and r["out_len"] > 20
@@ -1053,8 +1054,13 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
     auth_none = os.environ.get("NEO4J_AUTH_NONE") == "1"
     if auth_none and not _is_loopback_bolt_uri(neo_uri):
         return "REJECTED_NEO4J_AUTH_NONE_NON_LOOPBACK"
-    if not KNOWDIT_SCRIPT.exists():
-        return "MISSING_SCRIPT"
+    knowdit_script = KNOWDIT_SCRIPT
+    if not knowdit_script.exists():
+        fallback_script = REPO_ROOT / "external_frameworks" / "knowdit" / "import_to_neo4j.py"
+        if fallback_script.is_file():
+            knowdit_script = fallback_script
+        else:
+            return "MISSING_SCRIPT"
     neo_user = os.environ.get("NEO4J_USER", "neo4j")
     neo_pass = os.environ.get("NEO4J_PASSWORD", "")
     if not auth_none and not neo_pass:
@@ -1069,7 +1075,7 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
     env["NEO4J_USER"] = neo_user
     cmd = [
         sys.executable,
-        str(KNOWDIT_SCRIPT),
+        str(knowdit_script),
         "--project-name",
         tdir.name,
         "--neo4j-uri",
@@ -1093,7 +1099,7 @@ def maybe_run_knowdit_neo4j(tdir: Path) -> str:
         cmd,
         timeout=45,
         env=env,
-        cwd=str(KNOWDIT_SCRIPT.parent),
+        cwd=str(knowdit_script.parent),
     )
     return "OK" if r["rc"] == 0 else f"RC_{r['rc']}"
 

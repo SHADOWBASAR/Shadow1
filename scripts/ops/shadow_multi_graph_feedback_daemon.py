@@ -324,6 +324,7 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
     from sui_audit_workflow.nonlinear_graph_engine import (
         SparseCsrMatrix,
         solve_sparse_leontief_and_adjoint,
+        structural_path_analysis,
     )
 
     # 5-protocol canonical cross-contagion matrix A[target, source] (sub-spectral)
@@ -346,6 +347,13 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
     d = np.array([1.0, 1.0, 1.0, 1.0, 1.0], dtype=np.float64)
     c = np.array([1.0, 1.1, 1.2, 1.3, 1.0], dtype=np.float64)
     leontief_res = solve_sparse_leontief_and_adjoint(a_csr, d, c, alpha=1.0, max_iters=200, tol=1e-9)
+    spa_res = structural_path_analysis(
+        a_csr,
+        alpha=1.0,
+        max_hops=12,
+        max_paths=50_000,
+        top_k_paths=16,
+    )
 
     digest_navi = "d899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"
     id_check = validate_atlas_identity_separation(
@@ -378,10 +386,49 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
         reproducibility_score=0.0,
     )
 
-    x_vec = leontief_res.get("primal_x") if leontief_res.get("primal_x") is not None else leontief_res.get("x")
-    y_vec = leontief_res.get("adjoint_y") if leontief_res.get("adjoint_y") is not None else leontief_res.get("y")
+    x_vec = leontief_res.get("total_effort")
+    if x_vec is None:
+        x_vec = leontief_res.get("primal_x") if leontief_res.get("primal_x") is not None else leontief_res.get("x")
+    y_vec = leontief_res.get("adjoint_sensitivity")
+    if y_vec is None:
+        y_vec = leontief_res.get("adjoint_y") if leontief_res.get("adjoint_y") is not None else leontief_res.get("y")
+    if x_vec is None or y_vec is None:
+        raise ValueError("Sparse-Leontief solver returned no primal/adjoint vector")
+
+    sparse_adjoint_sensitivities = [
+        {
+            "protocol": label,
+            "index": index,
+            "adjoint_sensitivity": float(y_vec[index]),
+        }
+        for index, label in enumerate(labels)
+    ]
+    spa_top_path_ranks: List[Dict[str, Any]] = []
+    for fallback_rank, path_row in enumerate(spa_res.get("top_paths", []), start=1):
+        path_indices = [int(v) for v in path_row.get("path", [])]
+        if not path_indices or any(v < 0 or v >= len(labels) for v in path_indices):
+            raise ValueError(f"SPA returned an out-of-range path: {path_indices!r}")
+        spa_top_path_ranks.append({
+            "rank": int(path_row.get("rank", fallback_rank)),
+            "source": labels[path_indices[0]],
+            "target": labels[path_indices[-1]],
+            "path": [labels[v] for v in path_indices],
+            "path_indices": path_indices,
+            "hops": int(path_row["hops"]),
+            "weight": float(path_row["weight"]),
+        })
+    math_feedback_identity = {
+        "orientation": "A[target, source]",
+        "spa_top_path_ranks": spa_top_path_ranks,
+        "sparse_adjoint_sensitivities": sparse_adjoint_sensitivities,
+        "spa_truncated": bool(spa_res.get("truncated", False)),
+    }
+    math_feedback_id = hashlib.sha256(
+        json.dumps(math_feedback_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
         "labels": labels,
+        "orientation": "A[target, source]",
         "a_target_source": a_dense.tolist(),
         "direct_weights": d.tolist(),
         "cost_vector": c.tolist(),
@@ -389,6 +436,13 @@ def _run_nonlinear_and_4maps(live_signals: Dict[str, Any]) -> Dict[str, Any]:
         "condition_number": float(leontief_res.get("kappa_inf", leontief_res.get("condition_number", leontief_res.get("cond_inf", 0.0)))),
         "primal_effort_sum": round(float(np.sum(x_vec)) if x_vec is not None else 0.0, 6),
         "adjoint_leverage_sum": round(float(np.sum(y_vec)) if y_vec is not None else 0.0, 6),
+        "sparse_adjoint_sensitivities": sparse_adjoint_sensitivities,
+        "spa_top_path_ranks": spa_top_path_ranks,
+        "spa_truncated": bool(spa_res.get("truncated", False)),
+        "spa_paths_explored": int(spa_res.get("paths_explored", 0)),
+        "spa_mass_residual": float(spa_res.get("mass_residual", 0.0)),
+        "spa_tail_bound": float(spa_res.get("tail_bound", 0.0)),
+        "math_feedback_id": math_feedback_id,
         "identity_separation_ok": bool(id_check.get("documents_edge_verified")),
         "accumulation_net_anomalous": float(acc.net_anomalous_extraction),
         "should_escalate": bool(acc.should_escalate_to_argon()),
@@ -571,12 +625,35 @@ def _record_duckdb_feedback_cycle(
                 verified_findings_lines INTEGER NOT NULL,
                 spectral_radius_hat REAL NOT NULL,
                 primal_effort_sum REAL NOT NULL,
-                adjoint_leverage_sum REAL NOT NULL
+                adjoint_leverage_sum REAL NOT NULL,
+                top_spa_paths_json TEXT NOT NULL DEFAULT '[]',
+                sparse_adjoint_sensitivities_json TEXT NOT NULL DEFAULT '[]',
+                spa_truncated INTEGER NOT NULL DEFAULT 0 CHECK(spa_truncated IN (0,1)),
+                math_feedback_id TEXT NOT NULL DEFAULT ''
             ) STRICT
             """
         )
+        # Additive migration for existing WAL feedback stores; no rows are
+        # rewritten and the original seven-column contract remains intact.
+        feedback_columns = {
+            str(row[1]) for row in con.execute("PRAGMA table_info(pgq_feedback_cycles)").fetchall()
+        }
+        for column_name, column_ddl in (
+            ("top_spa_paths_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("sparse_adjoint_sensitivities_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("spa_truncated", "INTEGER NOT NULL DEFAULT 0 CHECK(spa_truncated IN (0,1))"),
+            ("math_feedback_id", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if column_name not in feedback_columns:
+                con.execute(f"ALTER TABLE pgq_feedback_cycles ADD COLUMN {column_name} {column_ddl}")
+        top_spa_paths = list(math_summary.get("spa_top_path_ranks") or [])
+        adjoint_sensitivities = list(math_summary.get("sparse_adjoint_sensitivities") or [])
         con.execute(
-            "INSERT INTO pgq_feedback_cycles VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO pgq_feedback_cycles ("
+            "ts_utc, solver_witnesses, movy_static_findings, verified_findings_lines,"
+            " spectral_radius_hat, primal_effort_sum, adjoint_leverage_sum,"
+            " top_spa_paths_json, sparse_adjoint_sensitivities_json, spa_truncated, math_feedback_id"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 _utc_now_iso(),
                 int(live_signals.get("solver_witnesses_count", 0)),
@@ -585,6 +662,10 @@ def _record_duckdb_feedback_cycle(
                 float(math_summary.get("spectral_radius_hat", 0.0)),
                 float(math_summary.get("primal_effort_sum", 0.0)),
                 float(math_summary.get("adjoint_leverage_sum", 0.0)),
+                json.dumps(top_spa_paths, sort_keys=True, separators=(",", ":")),
+                json.dumps(adjoint_sensitivities, sort_keys=True, separators=(",", ":")),
+                1 if bool(math_summary.get("spa_truncated", False)) else 0,
+                str(math_summary.get("math_feedback_id", "")),
             ),
         )
         con.commit()
@@ -595,7 +676,112 @@ def _record_duckdb_feedback_cycle(
         "status": "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY",
         "sqlite_path": str(sqlite_path),
         "feedback_rows": row_cnt,
+        "top_spa_path_count": len(top_spa_paths),
+        "sparse_adjoint_sensitivity_count": len(adjoint_sensitivities),
+        "spa_truncated": bool(math_summary.get("spa_truncated", False)),
+        "math_feedback_id": str(math_summary.get("math_feedback_id", "")),
         "duckdb_readonly": ro_info,
+    }
+
+
+def _attach_leontief_math_feedback_arrow(
+    memory_dir: Path,
+    ipc_dir: Path,
+    math_summary: Dict[str, Any],
+    recompute_summary: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Attach SPA/adjoint telemetry without changing the frozen prior columns.
+
+    The canonical Rust consumer relies on the existing column order and the
+    snapshot/checkpoint generation identity.  PKG-154 therefore stores the
+    derived path ranks and sparse adjoint vector in Arrow schema metadata,
+    leaving every prior value, column offset and generation field untouched.
+    """
+    if str(recompute_summary.get("status")) != "PRIORS_UPDATED":
+        return {
+            "status": "RECOMPUTE_NOT_PUBLISHED_SKIPPED",
+            "base_arrow_unchanged": True,
+        }
+    expected_snapshot = str(recompute_summary.get("snapshot_sha256", "")).strip().lower()
+    if len(expected_snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in expected_snapshot):
+        return {"status": "GENERATION_IDENTITY_MISSING", "base_arrow_unchanged": True}
+
+    ipc_path = ipc_dir / "leontief_atlas_priors.arrow"
+    mem_path = memory_dir / "leontief_atlas_priors.arrow"
+    base_tbl = None
+    base_kind = "missing"
+    for candidate in (ipc_path, mem_path):
+        candidate_tbl, candidate_kind = _read_arrow_any(candidate)
+        if candidate_tbl is not None:
+            base_tbl, base_kind = candidate_tbl, candidate_kind
+            break
+    if base_tbl is None:
+        return {"status": "BASE_ARROW_MISSING_OR_INVALID", "kind": base_kind, "base_arrow_unchanged": True}
+
+    # Never mix math feedback into an older/different prior generation.
+    for candidate in (ipc_path, mem_path):
+        candidate_tbl, _ = _read_arrow_any(candidate)
+        if candidate_tbl is None:
+            continue
+        metadata = candidate_tbl.schema.metadata or {}
+        raw_snapshot = metadata.get(b"snapshot_sha256", b"")
+        try:
+            candidate_snapshot = raw_snapshot.decode("ascii").strip().lower()
+        except UnicodeDecodeError:
+            candidate_snapshot = ""
+        if candidate_snapshot != expected_snapshot:
+            return {
+                "status": "GENERATION_MISMATCH_SKIPPED",
+                "expected_snapshot_sha256": expected_snapshot,
+                "actual_snapshot_sha256": candidate_snapshot,
+                "base_arrow_unchanged": True,
+            }
+
+    feedback_payload = {
+        "orientation": "A[target, source]",
+        "spa_top_path_ranks": list(math_summary.get("spa_top_path_ranks") or []),
+        "sparse_adjoint_sensitivities": list(math_summary.get("sparse_adjoint_sensitivities") or []),
+        "spa_truncated": bool(math_summary.get("spa_truncated", False)),
+    }
+    canonical_feedback = json.dumps(feedback_payload, sort_keys=True, separators=(",", ":"))
+    feedback_id = hashlib.sha256(canonical_feedback.encode("utf-8")).hexdigest()
+    if feedback_id != str(math_summary.get("math_feedback_id", "")):
+        raise ValueError("math_feedback_id does not match the SPA/adjoint payload")
+
+    metadata = dict(base_tbl.schema.metadata or {})
+    metadata.update({
+        b"math_feedback_schema_version": b"pkg154_t8_v1",
+        b"math_feedback_id": feedback_id.encode("ascii"),
+        b"math_feedback_generation_sha256": expected_snapshot.encode("ascii"),
+        b"math_feedback_orientation": b"A[target, source]",
+        b"spa_top_path_ranks_json": json.dumps(
+            feedback_payload["spa_top_path_ranks"], sort_keys=True, separators=(",", ":")
+        ).encode("utf-8"),
+        b"sparse_adjoint_sensitivities_json": json.dumps(
+            feedback_payload["sparse_adjoint_sensitivities"], sort_keys=True, separators=(",", ":")
+        ).encode("utf-8"),
+        b"spa_truncated": str(feedback_payload["spa_truncated"]).lower().encode("ascii"),
+    })
+    out_tbl = base_tbl.replace_schema_metadata(metadata)
+    ipc_info = _atomic_write_arrow_file(ipc_path, out_tbl)
+    mem_info = _atomic_write_arrow_file(mem_path, out_tbl) if mem_path.resolve() != ipc_path.resolve() else ipc_info
+    for candidate in (ipc_path, mem_path):
+        verified_tbl, _ = _read_arrow_any(candidate)
+        verified_metadata = verified_tbl.schema.metadata if verified_tbl is not None else None
+        if not verified_metadata or verified_metadata.get(b"math_feedback_id") != feedback_id.encode("ascii"):
+            raise ValueError(f"Arrow math-feedback readback failed for {candidate}")
+    return {
+        "status": "ARROW_MATH_FEEDBACK_ATTACHED",
+        "format": "arrow_ipc_file_v2_schema_metadata",
+        "source_kind": base_kind,
+        "math_feedback_id": feedback_id,
+        "generation_sha256": expected_snapshot,
+        "top_spa_path_count": len(feedback_payload["spa_top_path_ranks"]),
+        "sparse_adjoint_sensitivity_count": len(feedback_payload["sparse_adjoint_sensitivities"]),
+        "spa_truncated": feedback_payload["spa_truncated"],
+        "ipc_arrow": ipc_info,
+        "mem_arrow": mem_info,
+        "prior_columns_unchanged": True,
     }
 
 
@@ -1600,6 +1786,15 @@ def _run_feedback_cycle_pre_writer_steps(
         )
     except Exception as exc:
         results["leontief_recompute"] = {"status": "WARN", "error": str(exc)}
+    try:
+        results["leontief_math_feedback_arrow"] = _attach_leontief_math_feedback_arrow(
+            memory_dir,
+            ipc_dir,
+            math_summary,
+            results["leontief_recompute"],
+        )
+    except Exception as exc:
+        results["leontief_math_feedback_arrow"] = {"status": "ERROR", "error": str(exc)}
 
     # 7. Blend fresh Jetson CUDA 13.2 priors & verify valid Arrow IPC v2 before atomic replace
     try:
@@ -1608,12 +1803,163 @@ def _run_feedback_cycle_pre_writer_steps(
         results["leontief_arrow_blend"] = {"status": "ERROR", "error": str(exc)}
 
 
+def _wait_for_validation_queue_change(
+    bus_path: Path,
+    cursor_state: Dict[str, Any],
+    *,
+    timeout_secs: float,
+    poll_interval_secs: float = 0.25,
+    max_new_ids: int = 256,
+) -> Dict[str, Any]:
+    """Wait for newly inserted queue rowids using a read-only WAL poll.
+
+    The first observation of an existing table establishes a high-watermark,
+    so startup backlog is not misreported as a fresh generation.  Later polls
+    use ``PRAGMA data_version`` and return the exact newly inserted job ids.
+    No queue row, status, claim, backlog or lease is ever written.
+    """
+    started = time.monotonic()
+    timeout = max(0.0, float(timeout_secs))
+    deadline = started + timeout
+    poll_secs = min(2.0, max(0.05, float(poll_interval_secs)))
+    id_limit = min(1024, max(1, int(max_new_ids)))
+    cursor_state.setdefault("cursor_rowid", 0)
+    cursor_state.setdefault("trigger_generation", 0)
+    cursor_state.setdefault("initialized", False)
+    con: Optional[sqlite3.Connection] = None
+    data_version: Optional[int] = None
+    needs_query = True
+    journal_mode = "missing"
+    reason = "interval"
+    new_job_ids: List[str] = []
+    truncated = False
+    last_error: Optional[str] = None
+
+    def close_connection() -> None:
+        nonlocal con
+        if con is not None:
+            try:
+                con.close()
+            except sqlite3.Error:
+                pass
+            con = None
+
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if con is None:
+                if not bus_path.is_file():
+                    # A table created after this empty baseline is genuinely
+                    # new to this daemon and may therefore wake the loop.
+                    cursor_state["initialized"] = True
+                    cursor_state["cursor_rowid"] = 0
+                    if remaining <= 0.0:
+                        break
+                    time.sleep(min(poll_secs, remaining))
+                    continue
+                try:
+                    uri = bus_path.resolve().as_uri() + "?mode=ro"
+                    con = sqlite3.connect(uri, uri=True, timeout=0.20)
+                    con.execute("PRAGMA query_only=ON")
+                    con.execute("PRAGMA busy_timeout=200")
+                    needs_query = True
+                    data_version = None
+                except (sqlite3.Error, OSError) as exc:
+                    last_error = f"{type(exc).__name__}: {exc}"
+                    close_connection()
+                    if remaining <= 0.0:
+                        break
+                    time.sleep(min(poll_secs, remaining))
+                    continue
+
+            try:
+                columns = {
+                    str(row[1])
+                    for row in con.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()
+                }
+                if not columns:
+                    cursor_state["initialized"] = True
+                    cursor_state["cursor_rowid"] = 0
+                    close_connection()
+                    if remaining <= 0.0:
+                        break
+                    time.sleep(min(poll_secs, remaining))
+                    continue
+                id_column = next((name for name in ("job_id", "queue_id", "id") if name in columns), None)
+                if id_column is None:
+                    raise ValueError("ipc_validation_queue has no supported exact id column")
+                journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+                if not bool(cursor_state.get("initialized")):
+                    max_rowid = int(con.execute(
+                        "SELECT COALESCE(MAX(rowid), 0) FROM ipc_validation_queue"
+                    ).fetchone()[0])
+                    cursor_state["cursor_rowid"] = max_rowid
+                    cursor_state["initialized"] = True
+                    data_version = int(con.execute("PRAGMA data_version").fetchone()[0])
+                    # Re-read rowid > high-watermark immediately: an insert
+                    # may commit between MAX(rowid) and data_version.
+                    needs_query = True
+                    if timeout == 0.0:
+                        reason = "baseline"
+                        break
+
+                current_version = int(con.execute("PRAGMA data_version").fetchone()[0])
+                if needs_query or data_version is None or current_version != data_version:
+                    rows = con.execute(
+                        f"SELECT rowid, {id_column} FROM ipc_validation_queue "
+                        "WHERE rowid > ? ORDER BY rowid LIMIT ?",
+                        (int(cursor_state.get("cursor_rowid", 0)), id_limit + 1),
+                    ).fetchall()
+                    data_version = current_version
+                    needs_query = False
+                    if rows:
+                        batch = rows[:id_limit]
+                        truncated = len(rows) > id_limit
+                        new_job_ids = [str(row[1]) for row in batch]
+                        cursor_state["cursor_rowid"] = int(batch[-1][0])
+                        cursor_state["trigger_generation"] = int(
+                            cursor_state.get("trigger_generation", 0)
+                        ) + 1
+                        reason = "new_validation_queue_entries"
+                        break
+            except (sqlite3.Error, OSError, ValueError) as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                close_connection()
+                needs_query = True
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                break
+            time.sleep(min(poll_secs, remaining))
+    finally:
+        close_connection()
+
+    cursor_state["journal_mode"] = journal_mode
+    result: Dict[str, Any] = {
+        "reason": reason,
+        "bus_path": str(bus_path),
+        "new_job_ids": new_job_ids,
+        "trigger_generation": int(cursor_state.get("trigger_generation", 0)),
+        "cursor_rowid": int(cursor_state.get("cursor_rowid", 0)),
+        "truncated": bool(truncated),
+        "journal_mode": journal_mode,
+        "read_only": True,
+        "queue_mutations": 0,
+        "poll_interval_secs": poll_secs,
+        "elapsed_secs": round(time.monotonic() - started, 6),
+    }
+    if last_error:
+        result["last_poll_error"] = last_error
+    return result
+
+
 def run_feedback_cycle(
     memory_dir: Path,
     ipc_dir: Path,
     catalog_path: Optional[Path] = None,
     *,
     skip_recompute_if_locked: bool = False,
+    validation_queue_trigger: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Execute one complete, non-destructive multi-graph feedback cycle."""
     t0 = time.perf_counter()
@@ -1630,6 +1976,11 @@ def run_feedback_cycle(
         "memory_dir": str(memory_dir),
         "ipc_dir": str(ipc_dir),
         "node_role": os.environ.get("SHADOW_NODE_ROLE", os.uname().nodename if hasattr(os, "uname") else "local"),
+        "validation_queue_trigger": dict(validation_queue_trigger or {
+            "reason": "manual",
+            "new_job_ids": [],
+            "trigger_generation": 0,
+        }),
     }
     graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
     results["graph_sources"] = graph_sources_to_json(graph_sources)
@@ -1723,6 +2074,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ipc-dir", default=os.environ.get("SHADOW_IPC_DIR", DEFAULT_IPC_DIR))
     parser.add_argument("--catalog-path", default=None)
     parser.add_argument("--interval-secs", type=int, default=int(os.environ.get("SHADOW_FEEDBACK_INTERVAL_SECS", "120")))
+    parser.add_argument(
+        "--queue-poll-secs",
+        type=float,
+        default=float(os.environ.get("SHADOW_VALIDATION_QUEUE_POLL_SECS", "0.25")),
+        help="Bounded read-only SQLite WAL poll interval (clamped to 0.05..2.0 seconds).",
+    )
     parser.add_argument("--lock-path", default=os.environ.get("SHADOW_FEEDBACK_LOCK_PATH", ""))
     parser.add_argument("--once", action="store_true", help="Run a single feedback cycle and exit.")
     args = parser.parse_args(argv)
@@ -1734,6 +2091,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     cat_path = Path(args.catalog_path) if args.catalog_path else None
 
     cycle = 0
+    validation_trigger_state: Dict[str, Any] = {}
+    pending_trigger = _wait_for_validation_queue_change(
+        ipc_dir / PKG148_BUS_SQLITE_FILENAME,
+        validation_trigger_state,
+        timeout_secs=0.0,
+        poll_interval_secs=args.queue_poll_secs,
+    )
     while True:
         cycle += 1
         with acquire_nonblocking_flock(args.lock_path) as got_lock:
@@ -1746,7 +2110,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     return 0
             else:
                 try:
-                    res = run_feedback_cycle(memory_dir, ipc_dir, catalog_path=cat_path)
+                    res = run_feedback_cycle(
+                        memory_dir,
+                        ipc_dir,
+                        catalog_path=cat_path,
+                        validation_queue_trigger=pending_trigger,
+                    )
                     print(
                         json.dumps(
                             {
@@ -1761,6 +2130,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 "arrow_blend": (res.get("leontief_arrow_blend") or {}).get("status"),
                                 "blended_rows": (res.get("leontief_arrow_blend") or {}).get("blended_rows"),
                                 "leontief_ucb1_writer": (res.get("leontief_ucb1_writer") or {}).get("status"),
+                                "leontief_ucb1_generation": (
+                                    (res.get("leontief_ucb1_writer") or {}).get("bus") or {}
+                                ).get("generation_id"),
+                                "validation_queue_trigger_generation": pending_trigger.get("trigger_generation", 0),
+                                "validation_queue_new_job_ids": list(pending_trigger.get("new_job_ids") or []),
                                 "leontief_ucb1_receipts_verified": (
                                     (res.get("leontief_ucb1_writer") or {}).get("receipts") or {}
                                 ).get("verified"),
@@ -1786,7 +2160,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         return 1
         if args.once:
             return 0
-        time.sleep(max(10, int(args.interval_secs)))
+        pending_trigger = _wait_for_validation_queue_change(
+            ipc_dir / PKG148_BUS_SQLITE_FILENAME,
+            validation_trigger_state,
+            timeout_secs=max(10, int(args.interval_secs)),
+            poll_interval_secs=args.queue_poll_secs,
+        )
+        if pending_trigger.get("reason") == "new_validation_queue_entries":
+            print(json.dumps({"event": "validation_queue_wakeup", **pending_trigger}), flush=True)
 
 
 if __name__ == "__main__":

@@ -409,7 +409,7 @@ FRAMEWORK_EXECUTION_MATRIX: dict[str, FrameworkToolSpec] = {
         framework_id="revela_decompiler",
         tool_name="revela",
         binary_path="/usr/local/bin/revela",
-        default_cli_flags=["-b"],
+        default_cli_flags=["--bytecode-file"],
         required_inputs=["PackageId", "CompiledMoveBytecode"],
         output_schema_type="DecompiledMoveAST",
         oracle_hole="Blind to package upgrade semantic diffs and cross-module capability flows.",
@@ -705,7 +705,7 @@ def build_nonlinear_verification_plan(
         {
             "stage": 1,
             "framework": "revela_decompiler",
-            "command": f"revela -b {mv_target}",
+            "command": f"revela --bytecode-file {mv_target}",
             "inputs": {
                 "package_id": profile.package_id,
                 "bytecode_module": mv_target,
@@ -970,7 +970,7 @@ def execute_nonlinear_verification_plan(
                     out_preview = f"Missing .mv bytecode: {mv_path}"
                 else:
                     try:
-                        proc = subprocess.run([str(exe), "-b", str(mv_path)], capture_output=True, text=True, timeout=timeout_seconds)
+                        proc = subprocess.run([str(exe), "--bytecode-file", str(mv_path)], capture_output=True, text=True, timeout=timeout_seconds)
                         status = "ExecutedNative" if proc.returncode == 0 else f"Exited({proc.returncode})"
                         out_preview = (proc.stdout or proc.stderr)[:200]
                     except subprocess.TimeoutExpired:

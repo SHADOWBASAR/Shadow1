@@ -135,7 +135,8 @@ def test_defect_cluster_matrix_covers_all_clusters_and_required_flags():
         assert profile["movy_flags"]
         assert profile["sui_prover_flags"]
     assert "--include-functions" in defect_cluster_flag_profile("A1")["movy_flags"]
-    assert "--pyth-vaa-prefix" in defect_cluster_flag_profile("W10")["movy_flags"]
+    assert "pyth_hermes_4step_prefix" in defect_cluster_flag_profile("W10")["parallax_ptb_synthesizer_flags"]
+    assert "--pyth-vaa-prefix" not in defect_cluster_flag_profile("W10")["movy_flags"]
     assert "--no-bv-int-encoding" in defect_cluster_flag_profile("W11")["sui_prover_flags"]
     with pytest.raises(ValueError):
         defect_cluster_flag_profile("not-a-cluster")

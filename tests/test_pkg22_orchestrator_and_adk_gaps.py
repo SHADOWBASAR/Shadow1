@@ -321,7 +321,7 @@ def test_gap_m8_real_revela_prover_and_skry_execution_and_fail_closed(
     assert res_live["skry_datalog"]["status"] == "EXECUTED"
     assert res_live["skry_datalog"]["skry_binary_executed"] is True
     assert res_live["skry_datalog"]["violations_found"] == 2
-    assert any(c[:2] == ["/usr/local/bin/revela", "-b"] for c in calls)
+    assert any(c[:2] == ["/usr/local/bin/revela", "--bytecode-file"] for c in calls)
     assert any(c[:3] == ["/usr/local/bin/sui-prover", "-v", "-p"] for c in calls)
     assert any(c == ["/usr/local/bin/skry", str(pkg_dir)] for c in calls)
 

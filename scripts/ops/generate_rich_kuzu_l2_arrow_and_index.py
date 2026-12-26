@@ -274,6 +274,7 @@ def _open_ladybug_first_readonly(cpg_db_path: pathlib.Path) -> Dict[str, Any]:
     else:
         candidates = ("ladybug", "real_ladybug", "kuzu")
     ladybug_imported = False
+    lock_retry_delays = (0.4, 0.8, 1.5)
     for module_name in candidates:
         if module_name == "kuzu" and ladybug_imported:
             errors.append("kuzu fallback skipped after Ladybug import (native symbol isolation)")
@@ -285,27 +286,56 @@ def _open_ladybug_first_readonly(cpg_db_path: pathlib.Path) -> Dict[str, Any]:
             continue
         if module_name in ("ladybug", "real_ladybug"):
             ladybug_imported = True
-        db = None
-        conn = None
-        try:
-            db = module.Database(str(cpg_db_path), read_only=True)
-            conn = module.Connection(db)
-            return {
-                "backend": "ladybug" if module_name in ("ladybug", "real_ladybug") else "kuzu_legacy_fallback",
-                "backend_module": module_name,
-                "db": db,
-                "conn": conn,
-                "errors": errors,
-            }
-        except Exception as exc:
-            errors.append(f"{module_name}:{type(exc).__name__}:{str(exc)[:160]}")
-            for resource in (conn, db):
-                close = getattr(resource, "close", None)
-                if callable(close):
-                    try:
-                        close()
-                    except Exception:
-                        pass
+        lock_retries = 0
+        while True:
+            db = None
+            conn = None
+            try:
+                db = module.Database(str(cpg_db_path), read_only=True)
+                conn = module.Connection(db)
+                return {
+                    "backend": "ladybug" if module_name in ("ladybug", "real_ladybug") else "kuzu_legacy_fallback",
+                    "backend_module": module_name,
+                    "db": db,
+                    "conn": conn,
+                    "errors": errors,
+                    "lock_retry_count": lock_retries,
+                    "read_fallback": "read_only_retry" if lock_retries else "direct_read_only",
+                }
+            except Exception as exc:
+                for resource in (conn, db):
+                    close = getattr(resource, "close", None)
+                    if callable(close):
+                        try:
+                            close()
+                        except Exception:
+                            pass
+                detail = str(exc).lower()
+                transient_lock = any(
+                    token in detail
+                    for token in ("lock", "busy", "timed out", "timeout", "temporarily unavailable", "would block")
+                )
+                if transient_lock and lock_retries < len(lock_retry_delays):
+                    delay = lock_retry_delays[lock_retries]
+                    lock_retries += 1
+                    time.sleep(delay)
+                    continue
+                errors.append(f"{module_name}:{type(exc).__name__}:{str(exc)[:160]}")
+                if transient_lock and cpg_db_path.is_file():
+                    # Ladybug 0.24 exposes no native backup/checkpoint API. A raw
+                    # copy during concurrent writing is not a consistent snapshot,
+                    # so never present it as graph-grounded evidence.
+                    errors.append(f"{module_name}:snapshot_unavailable_concurrent_writer")
+                    return {
+                        "backend": "missing",
+                        "backend_module": "",
+                        "db": None,
+                        "conn": None,
+                        "errors": errors,
+                        "lock_retry_count": lock_retries,
+                        "read_fallback": "failed_closed_concurrent_writer",
+                    }
+                break
     return {"backend": "missing", "backend_module": "", "db": None, "conn": None, "errors": errors}
 
 
@@ -342,13 +372,18 @@ def _extract_graph_grounded_l2(cpg_db_path: pathlib.Path | None) -> Dict[str, An
         "backend_module": "",
         "optional_extensions": {},
         "query_errors": [],
+        "lock_retry_count": 0,
+        "read_fallback": "not_opened",
     }
     if cpg_db_path is None or not cpg_db_path.exists():
         return empty
     opened = _open_ladybug_first_readonly(cpg_db_path)
     conn = opened["conn"]
     if conn is None:
-        empty.update({k: opened[k] for k in ("backend", "backend_module", "query_errors")})
+        empty.update({k: opened[k] for k in ("backend", "backend_module") if k in opened})
+        empty["lock_retry_count"] = int(opened.get("lock_retry_count", 0) or 0)
+        empty["read_fallback"] = str(opened.get("read_fallback") or "not_opened")
+        empty["query_errors"] = list(opened.get("errors", []))
         print(f"[WARN] Failed to open CPG graph read-only: {opened['errors']}", file=sys.stderr)
         return empty
 
@@ -357,6 +392,7 @@ def _extract_graph_grounded_l2(cpg_db_path: pathlib.Path | None) -> Dict[str, An
     fact_keys: Set[Tuple[str, str, str, str, str]] = set()
     query_errors = list(opened["errors"])
     backend = str(opened["backend"])
+    snapshot_dir = opened.get("_snapshot_dir")
     try:
         cpg_query = (
             "MATCH (c:CpgNode) "
@@ -467,6 +503,8 @@ def _extract_graph_grounded_l2(cpg_db_path: pathlib.Path | None) -> Dict[str, An
                     close()
                 except Exception:
                     pass
+        if snapshot_dir is not None:
+            snapshot_dir.cleanup()
 
     return {
         "triples": sorted(triples, key=lambda item: tuple(part.lower() for part in item)),
@@ -475,6 +513,8 @@ def _extract_graph_grounded_l2(cpg_db_path: pathlib.Path | None) -> Dict[str, An
         "backend_module": opened["backend_module"],
         "optional_extensions": optional_extensions,
         "query_errors": query_errors,
+        "lock_retry_count": int(opened.get("lock_retry_count", 0)),
+        "read_fallback": str(opened.get("read_fallback") or "direct_read_only"),
     }
 
 
@@ -745,6 +785,8 @@ def build_rich_l2_dataset(
         "graph_grounded_facts": len(graph_projection["facts"]),
         "optional_extensions": graph_projection["optional_extensions"],
         "graph_query_errors": graph_projection["query_errors"],
+        "graph_lock_retry_count": int(graph_projection.get("lock_retry_count", 0)),
+        "graph_read_fallback": str(graph_projection.get("read_fallback") or "not_opened"),
         "schema_valid": True,
         "schema_errors": [],
         "populate_errors_count": 0,

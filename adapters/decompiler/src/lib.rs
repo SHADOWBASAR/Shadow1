@@ -77,16 +77,16 @@ impl RevelaDecompilerAdapter {
     pub fn build_command(&self, bytecode_file: &str, output_dir: &str) -> Vec<String> {
         vec![
             self.binary_path.clone(),
-            "--bytecode".to_string(),
+            "--bytecode-file".to_string(),
             bytecode_file.to_string(),
             "--output".to_string(),
             output_dir.to_string(),
         ]
     }
 
-    /// Builds authentic Verichains `revela` CLI arguments (`-b <FILE>`).
+    /// Builds authentic Verichains `revela` file-input arguments (`--bytecode-file <FILE>`).
     pub fn build_revela_args(&self, bytecode_file: &Path) -> Vec<String> {
-        vec!["-b".to_string(), bytecode_file.display().to_string()]
+        vec!["--bytecode-file".to_string(), bytecode_file.display().to_string()]
     }
 
     /// Resolves `self.binary_path` directly or via `PATH`.
@@ -358,7 +358,7 @@ impl RevelaDecompilerAdapter {
         }
     }
 
-    /// Decompiles a single `.mv` bytecode module via `revela -b <FILE>` after verifying `0xA11CEB0B` magic.
+    /// Decompiles a single `.mv` bytecode module via `revela --bytecode-file <FILE>` after verifying `0xA11CEB0B` magic.
     pub fn decompile_module_with_details(
         &self,
         bytecode_file: &Path,
@@ -454,7 +454,7 @@ impl RevelaDecompilerAdapter {
 
         if exit_code != 0 {
             return Err(DecompilerStatus::DecompilationFailed(format!(
-                "revela -b {} exited with {}: {}",
+                "revela --bytecode-file {} exited with {}: {}",
                 bytecode_file.display(),
                 exit_code,
                 if stderr.trim().is_empty() {
@@ -480,7 +480,7 @@ impl RevelaDecompilerAdapter {
         })
     }
 
-    /// Decompiles a single `.mv` bytecode module via `revela -b <FILE>` into `DecompiledModuleArtifact`.
+    /// Decompiles a single `.mv` bytecode module via `revela --bytecode-file <FILE>` into `DecompiledModuleArtifact`.
     pub fn decompile_module(
         &self,
         bytecode_file: &Path,
@@ -729,13 +729,13 @@ mod tests {
         let adapter = RevelaDecompilerAdapter::new("revela_sui");
         let cmd = adapter.build_command("input.mv", "output/");
         assert_eq!(cmd[0], "revela_sui");
-        assert_eq!(cmd[1], "--bytecode");
+        assert_eq!(cmd[1], "--bytecode-file");
         assert_eq!(cmd[2], "input.mv");
         assert_eq!(cmd[3], "--output");
         assert_eq!(cmd[4], "output/");
 
         let revela_args = adapter.build_revela_args(Path::new("build/pkg/pool.mv"));
-        assert_eq!(revela_args, vec!["-b", "build/pkg/pool.mv"]);
+        assert_eq!(revela_args, vec!["--bytecode-file", "build/pkg/pool.mv"]);
     }
 
     #[test]
@@ -811,8 +811,8 @@ mod tests {
         let script = write_test_script(
             &dir,
             "fake_revela",
-            "if [ \"$1\" = \"-b\" ] && [ -f \"$2\" ]; then printf 'module 0x1::pool;\\npublic struct Pool has key { id: UID }\\npublic fun swap(amount: u64): u64 { amount }\\n'; exit 0; else exit 2; fi",
-            "if \"%1\"==\"-b\" (\r\n  echo module 0x1::pool;\r\n  echo public struct Pool has key { id: UID }\r\n  echo public fun swap^(amount: u64^): u64 { amount }\r\n  exit /b 0\r\n)\r\nexit /b 2",
+            "if [ \"$1\" = \"--bytecode-file\" ] && [ -f \"$2\" ]; then printf 'module 0x1::pool;\\npublic struct Pool has key { id: UID }\\npublic fun swap(amount: u64): u64 { amount }\\n'; exit 0; else exit 2; fi",
+            "if \"%1\"==\"--bytecode-file\" (\r\n  echo module 0x1::pool;\r\n  echo public struct Pool has key { id: UID }\r\n  echo public fun swap^(amount: u64^): u64 { amount }\r\n  exit /b 0\r\n)\r\nexit /b 2",
         );
 
         let adapter = RevelaDecompilerAdapter::new(script.to_string_lossy().to_string());

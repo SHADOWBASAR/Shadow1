@@ -697,9 +697,9 @@ impl ProverSmtRunner {
         }
     }
 
-    /// Construct canonical `revela -b <FILE>` CLI arguments (`revela 1.0.1-alpha` requires `-b/--bytecode`).
+    /// Construct canonical Revela file arguments for an existing `.mv` path.
     pub fn build_revela_decompile_args(bytecode_file: &Path) -> Vec<String> {
-        vec!["-b".to_string(), bytecode_file.display().to_string()]
+        vec!["--bytecode-file".to_string(), bytecode_file.display().to_string()]
     }
 
     fn extract_structs_from_move_text(
@@ -1044,7 +1044,7 @@ mod tests {
     #[test]
     fn build_revela_decompile_args_always_passes_bytecode_flag() {
         let args = ProverSmtRunner::build_revela_decompile_args(Path::new("/tmp/pool.mv"));
-        assert_eq!(args, vec!["-b".to_string(), "/tmp/pool.mv".to_string()]);
+        assert_eq!(args, vec!["--bytecode-file".to_string(), "/tmp/pool.mv".to_string()]);
     }
 
     #[test]

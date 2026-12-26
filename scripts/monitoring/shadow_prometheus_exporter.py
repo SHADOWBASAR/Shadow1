@@ -134,6 +134,11 @@ SOPHIA_DB = os.path.join(VM_SHADOW_DIR, "data", "memory", "asi_arch_memory.db")
 KUZU_DIR = os.path.join(VM_SHADOW_DIR, "data", "memory", "kuzu_db")
 GRAPHNOSIS_GAI = os.path.join(VM_SHADOW_DIR, "data", "memory", "graphnosis.gai")
 EXECUTION_EVENTS_JSONL = os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "execution_events.jsonl")
+EXECUTION_EVENTS_JSONL_PATHS = [
+    EXECUTION_EVENTS_JSONL,
+    os.path.join(VM_SHADOW_DIR, "data", "memory", "execution_events.jsonl"),
+    "/var/log/shadow/execution_events.jsonl",
+]
 UCB1_TELEMETRY_JSONL_PATHS = [
     os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "ucb1_bi_telemetry.jsonl"),
     os.path.join(VM_SHADOW_DIR, "data", "memory", "ucb1_bi_telemetry.jsonl"),
@@ -882,6 +887,89 @@ def _safe_finite_float(val, default=0.0):
         return num if math.isfinite(num) else default
     except (TypeError, ValueError):
         return default
+
+
+def get_arm_execution_metrics(jsonl_paths=None):
+    """Count deduplicated execution attempts, technical errors, and timeouts per arm.
+
+    The controller mirrors execution events to multiple JSONL paths.  Event identity
+    (arm/job/timestamp, with a canonical-JSON fallback) prevents double counting.
+    Timeouts are reported separately from other technical errors; neither category
+    is inferred from discounted UCB1 pulls.
+    """
+    candidates = EXECUTION_EVENTS_JSONL_PATHS if jsonl_paths is None else jsonl_paths
+    events = {}
+    for jpath in candidates:
+        if not jpath or not os.path.isfile(jpath):
+            continue
+        try:
+            with open(jpath, "r", encoding="utf-8", errors="ignore") as event_fh:
+                for line in event_fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = _json_loads(line)
+                    except Exception:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    arm = str(event.get("arm") or event.get("arm_name") or "").strip()
+                    if not arm:
+                        continue
+                    job_id = str(event.get("job_id") or event.get("run_id") or "").strip()
+                    timestamp = str(event.get("timestamp") or event.get("timestamp_utc") or "")
+                    if job_id:
+                        identity = (arm, job_id, timestamp)
+                    else:
+                        identity = (arm, json.dumps(event, sort_keys=True, separators=(",", ":")))
+                    events[identity] = event
+        except (OSError, ValueError, TypeError):
+            continue
+
+    arms = {}
+    for event in events.values():
+        arm = str(event.get("arm") or event.get("arm_name") or "").strip()
+        metrics = arms.setdefault(arm, {"runs": 0, "errors": 0, "timeouts": 0})
+        metrics["runs"] += 1
+        status = str(event.get("execution_status") or "").strip().lower()
+        verdict = str(event.get("formal_verdict") or "").strip().lower()
+        raw_code = event.get("exit_code")
+        if raw_code is None:
+            raw_code = event.get("process_exit_code")
+        try:
+            exit_code = int(raw_code)
+        except (TypeError, ValueError, OverflowError):
+            exit_code = -1
+
+        is_timeout = status == "timeout" or exit_code == 124
+        if is_timeout:
+            metrics["timeouts"] += 1
+            continue
+
+        counterexample_exit = exit_code == 1 and verdict == "counterexamplefound"
+        structural_hint_exit = exit_code == 1 and verdict == "structuralhintonly"
+        movy_finding_exit = (
+            exit_code == 1
+            and arm.lower().startswith("movy")
+            and bool(event.get("witness_present") or event.get("is_e2_technical_witness"))
+        )
+        failed_status = status in {
+            "failed", "error", "toolunavailable", "unsupported",
+            "targetunavailable", "roleblocked", "crashpanic", "crashed",
+        }
+        if (
+            failed_status
+            or verdict == "toolerror"
+            or (
+                exit_code != 0
+                and not counterexample_exit
+                and not structural_hint_exit
+                and not movy_finding_exit
+            )
+        ):
+            metrics["errors"] += 1
+    return arms
 
 
 def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
@@ -2232,13 +2320,26 @@ def get_metrics_text():
     output.append("# TYPE shadow_ucb1_arm_reward_ema gauge")
     output.append("# HELP shadow_ucb1_arm_penalty Cognee/UCB1 penalty offset per arm")
     output.append("# TYPE shadow_ucb1_arm_penalty gauge")
+    output.append("# HELP shadow_ucb1_arm_runs_total Deduplicated execution attempts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_runs_total counter")
+    output.append("# HELP shadow_ucb1_arm_errors_total Technical execution errors excluding timeouts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_errors_total counter")
+    output.append("# HELP shadow_ucb1_arm_timeouts_total Bounded execution timeouts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_timeouts_total counter")
     ucb1_arms = get_ucb1_arm_metrics()
+    arm_executions = get_arm_execution_metrics()
     for arm in sorted(ucb1_arms):
         m = ucb1_arms[arm]
         arm_lbl = _prom_escape_label(arm)
         output.append(f'shadow_ucb1_arm_pulls{{arm="{arm_lbl}"}} {fmt_val(m["pulls"])}')
         output.append(f'shadow_ucb1_arm_reward_ema{{arm="{arm_lbl}"}} {fmt_val(m["reward_ema"])}')
         output.append(f'shadow_ucb1_arm_penalty{{arm="{arm_lbl}"}} {fmt_val(m["penalty"])}')
+    for arm in sorted(arm_executions):
+        arm_lbl = _prom_escape_label(arm)
+        counts = arm_executions[arm]
+        output.append(f'shadow_ucb1_arm_runs_total{{arm="{arm_lbl}"}} {counts["runs"]}')
+        output.append(f'shadow_ucb1_arm_errors_total{{arm="{arm_lbl}"}} {counts["errors"]}')
+        output.append(f'shadow_ucb1_arm_timeouts_total{{arm="{arm_lbl}"}} {counts["timeouts"]}')
 
     output.append("# HELP shadow_gate_rejections_total Gate and Anti-FP rejections by gate and reason")
     output.append("# TYPE shadow_gate_rejections_total counter")

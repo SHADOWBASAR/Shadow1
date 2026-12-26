@@ -485,15 +485,23 @@ KNOWN_TARGETS = (
 )
 
 
-def log(msg: str):
+def _log_with_tag(tag: str, msg: str) -> None:
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    line = f"[{ts}] [DUAL-SOLVER-RACER] {msg}"
+    line = f"[{ts}] [{tag}] {msg}"
     print(line, flush=True)
     try:
         with open(LOG_PATH, "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except Exception:
         pass
+
+
+def log(msg: str):
+    _log_with_tag("DUAL-SOLVER-RACER", msg)
+
+
+def _log_solver_mode(msg: str, triple_enabled: bool) -> None:
+    _log_with_tag("TRIPLE-SOLVER-RACER" if triple_enabled else "DUAL-SOLVER-RACER", msg)
 
 
 def extract_u64_params_from_seed(seed_path: str) -> list[int]:
@@ -824,9 +832,17 @@ def run_solver(cmd: list, solver_name: str) -> dict:
 LAST_THIRD_SOLVER: dict | None = None
 
 
-def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = False) -> tuple[dict, dict, dict | None]:
+def _bitwuzla_binary_available() -> bool:
+    """Return whether the configured third solver can really be executed."""
+    return bool(
+        BITWUZLA_BIN
+        and (os.path.isfile(BITWUZLA_BIN) or shutil.which(BITWUZLA_BIN))
+    )
+
+
+def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = True) -> tuple[dict, dict, dict | None]:
     """Race cvc5/Z3 and optionally Bitwuzla without changing the legacy 2-tuple API."""
-    use_bitwuzla = bool(include_bitwuzla and os.path.isfile(BITWUZLA_BIN))
+    use_bitwuzla = bool(include_bitwuzla and _bitwuzla_binary_available())
     with concurrent.futures.ThreadPoolExecutor(max_workers=3 if use_bitwuzla else 2) as pool:
         f_cvc5 = pool.submit(run_solver, [CVC5_BIN, "--lang=smt2", "--tlimit=5000", smt_path], "cvc5-1.4.2")
         f_z3 = pool.submit(
@@ -845,11 +861,31 @@ def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = False) -> t
     return r_cvc5, r_z3, r_bitwuzla
 
 
-def race_smt2(smt_path: str, include_bitwuzla: bool = False) -> tuple:
+def race_smt2(smt_path: str, include_bitwuzla: bool = True) -> tuple:
     global LAST_THIRD_SOLVER
     r_cvc5, r_z3, r_bitwuzla = _race_smt2_with_optional(smt_path, include_bitwuzla)
     LAST_THIRD_SOLVER = r_bitwuzla
     return r_cvc5, r_z3
+
+
+# Keep the original public function identity so existing callers can replace
+# race_smt2 for deterministic/offline harnesses without changing production
+# solver selection.  The compatibility branch is never used for the normal
+# production function and never turns a Bitwuzla-only result into evidence.
+_DEFAULT_RACE_SMT2 = race_smt2
+_DEFAULT_RACE_SMT2_WITH_OPTIONAL = _race_smt2_with_optional
+
+
+def _race_smt2_for_cycle(smt_path: str, include_bitwuzla: bool = True) -> tuple[dict, dict, dict | None]:
+    # An explicit low-level triple override has precedence; otherwise retain
+    # the long-standing public two-result hook for legacy callers.
+    if (race_smt2 is not _DEFAULT_RACE_SMT2
+            and _race_smt2_with_optional is _DEFAULT_RACE_SMT2_WITH_OPTIONAL):
+        legacy = race_smt2(smt_path)
+        if not isinstance(legacy, (tuple, list)) or len(legacy) != 2:
+            raise ValueError("legacy race_smt2 must return exactly two solver results")
+        return legacy[0], legacy[1], None
+    return _race_smt2_with_optional(smt_path, include_bitwuzla=include_bitwuzla)
 
 
 def race_smt2_triple(smt_path: str) -> tuple[dict, dict, dict | None]:
@@ -1078,6 +1114,23 @@ def select_racer_batch(
     return _pick_round_robin_candidates(stale_due, min(max(4, len(KNOWN_TARGETS)), max_batch), max_per_target=max_per_target or 1)
 
 
+def _is_dual_solver_evidence_race(row: dict) -> bool:
+    """Return only Z3/cvc5-backed race evidence, never Bitwuzla-only SAT."""
+    if not isinstance(row, dict):
+        return False
+    families = row.get("evidence_solver_families")
+    if isinstance(families, (list, tuple, set)):
+        return any(str(family).strip().lower() in {"z3", "cvc5"} for family in families)
+    for key in ("cvc5", "z3"):
+        nested = row.get(key)
+        if isinstance(nested, dict) and str(nested.get("status") or "").upper() == "SAT":
+            return True
+    winner = str(row.get("winner") or row.get("solver") or "").strip().lower()
+    if "bitwuzla" in winner:
+        return False
+    return winner in {"z3", "cvc5", "z3-4.11.2", "cvc5-1.4.2"} or winner.startswith(("z3-", "cvc5-"))
+
+
 def build_balanced_shm_witnesses(
     entries: list[dict],
     max_per_target: int = MAX_WITNESSES_PER_TARGET,
@@ -1218,8 +1271,12 @@ def _empty_grounded_metrics(cvc5_ver: str, z3_ver: str) -> dict:
         "ungrounded_rejected_count": 0,
         "cvc5_wins": 0,
         "z3_wins": 0,
+        "bitwuzla_wins": 0,
+        "bitwuzla_grounded_sat_count": 0,
+        "bitwuzla_races": 0,
         "avg_cvc5_ms": 0.0,
         "avg_z3_ms": 0.0,
+        "avg_bitwuzla_ms": 0.0,
         "recent_races": [],
         "recent_witness_races": [],
     }
@@ -1302,7 +1359,7 @@ def run_grounded_race_cycle(
     movy_runs_dir: str | None = None,
     now_ts: float | None = None,
     workers: int | None = None,
-    include_bitwuzla: bool = False,
+    include_bitwuzla: bool = True,
 ) -> dict:
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
@@ -1321,9 +1378,19 @@ def run_grounded_race_cycle(
     eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
     eff_workers = FORMAL_WORKERS if workers is None else max(1, int(workers))
     metrics["formal_workers"] = eff_workers
-    metrics["triple_smt_enabled"] = bool(include_bitwuzla and os.path.isfile(BITWUZLA_BIN))
+    metrics["triple_smt_requested"] = bool(include_bitwuzla)
+    metrics["triple_smt_enabled"] = bool(include_bitwuzla and _bitwuzla_binary_available())
+    metrics["solver_mode"] = "triple" if metrics["triple_smt_enabled"] else "dual"
+    metrics["bitwuzla_fallback"] = bool(include_bitwuzla and not metrics["triple_smt_enabled"])
+    metrics["bitwuzla_fallback_reason"] = (
+        "binary_unavailable" if metrics["bitwuzla_fallback"] else None
+    )
     if metrics["triple_smt_enabled"]:
         metrics["bitwuzla_version"] = _probe_solver_version(BITWUZLA_BIN)
+    else:
+        metrics["bitwuzla_version"] = (
+            "ToolUnavailable" if metrics["bitwuzla_fallback"] else "disabled"
+        )
     ts_now = time.time() if now_ts is None else now_ts
     transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
@@ -1353,7 +1420,14 @@ def run_grounded_race_cycle(
 
     if not prepared:
         # Keep only strictly grounded witnesses (empty list when no grounded witnesses exist).
-        witness_pool = list(metrics.get("recent_witness_races") or []) + list(metrics.get("recent_races") or [])
+        witness_pool = [
+            row
+            for row in (
+                list(metrics.get("recent_witness_races") or [])
+                + list(metrics.get("recent_races") or [])
+            )
+            if _is_dual_solver_evidence_race(row)
+        ]
         balanced_shm = build_balanced_shm_witnesses(
             witness_pool,
             max_per_target=MAX_WITNESSES_PER_TARGET,
@@ -1369,18 +1443,17 @@ def run_grounded_race_cycle(
             "witnesses_written": len(balanced_shm),
             "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
             "workers": eff_workers,
+            "triple_smt_enabled": metrics["triple_smt_enabled"],
+            "bitwuzla_fallback": metrics["bitwuzla_fallback"],
         }
 
     total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
     total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
-    total_bitwuzla_ms = float(metrics.get("avg_bitwuzla_ms", 0.0)) * int(metrics.get("total_races", 0))
+    total_bitwuzla_ms = float(metrics.get("avg_bitwuzla_ms", 0.0)) * int(metrics.get("bitwuzla_races", 0))
 
     def _race_with_nonzero_guards(item):
         def _run_solver(path: str):
-            if include_bitwuzla:
-                return _race_smt2_with_optional(path, include_bitwuzla=True)
-            r_cvc5, r_z3 = race_smt2(path)
-            return r_cvc5, r_z3, None
+            return _race_smt2_for_cycle(path, include_bitwuzla=include_bitwuzla)
 
         smt_path = item[2]
         guarded_tmp = None
@@ -1418,10 +1491,16 @@ def run_grounded_race_cycle(
         total_z3_ms += r_z3["elapsed_ms"]
         if r_bitwuzla is not None:
             total_bitwuzla_ms += r_bitwuzla["elapsed_ms"]
-            metrics["avg_bitwuzla_ms"] = round(total_bitwuzla_ms / metrics["total_races"], 3)
+            metrics["bitwuzla_races"] = int(metrics.get("bitwuzla_races", 0)) + 1
+            metrics["avg_bitwuzla_ms"] = round(total_bitwuzla_ms / metrics["bitwuzla_races"], 3)
         metrics["avg_cvc5_ms"] = round(total_cvc5_ms / metrics["total_races"], 3)
         metrics["avg_z3_ms"] = round(total_z3_ms / metrics["total_races"], 3)
 
+        # Bitwuzla is an additional telemetry racer.  The persisted witness and
+        # E2/SQLite contract remains deliberately limited to the legacy Z3/cvc5
+        # families; a Bitwuzla-only SAT result must never become downstream evidence.
+        dual_sat = r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"
+        dual_unsat = r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT"
         if r_z3["status"] == "SAT":
             metrics["z3_grounded_sat_count"] = int(metrics.get("z3_grounded_sat_count", 0)) + 1
         if r_cvc5["status"] == "SAT":
@@ -1429,19 +1508,21 @@ def run_grounded_race_cycle(
         if r_bitwuzla is not None and r_bitwuzla["status"] == "SAT":
             metrics["bitwuzla_grounded_sat_count"] = int(metrics.get("bitwuzla_grounded_sat_count", 0)) + 1
 
-        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT" or (r_bitwuzla is not None and r_bitwuzla["status"] == "SAT"):
+        if dual_sat:
             metrics["sat_count"] = int(metrics.get("sat_count", 0)) + 1
             sat_added += 1
-        elif r_cvc5["status"] == "UNSAT" or r_z3["status"] == "UNSAT":
+        elif dual_unsat:
             metrics["unsat_count"] = int(metrics.get("unsat_count", 0)) + 1
 
         solver_times = {"cvc5-1.4.2": r_cvc5["elapsed_ms"], "z3-4.11.2": r_z3["elapsed_ms"]}
-        if r_bitwuzla is not None:
-            solver_times["bitwuzla"] = r_bitwuzla["elapsed_ms"]
         winner = min(solver_times, key=solver_times.get)
-        if winner == "cvc5-1.4.2":
+        telemetry_solver_times = dict(solver_times)
+        if r_bitwuzla is not None:
+            telemetry_solver_times["bitwuzla"] = r_bitwuzla["elapsed_ms"]
+        telemetry_winner = min(telemetry_solver_times, key=telemetry_solver_times.get)
+        if telemetry_winner == "cvc5-1.4.2":
             metrics["cvc5_wins"] = int(metrics.get("cvc5_wins", 0)) + 1
-        elif winner == "z3-4.11.2":
+        elif telemetry_winner == "z3-4.11.2":
             metrics["z3_wins"] = int(metrics.get("z3_wins", 0)) + 1
         else:
             metrics["bitwuzla_wins"] = int(metrics.get("bitwuzla_wins", 0)) + 1
@@ -1449,7 +1530,7 @@ def run_grounded_race_cycle(
         cvc5_nz = [h for h in (r_cvc5.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
         z3_nz = [h for h in (r_z3.get("witness_hex") or []) if is_nonzero_bv_hex(h)]
         bitwuzla_nz = [h for h in ((r_bitwuzla or {}).get("witness_hex") or []) if is_nonzero_bv_hex(h)]
-        witness_hex = cvc5_nz or z3_nz or bitwuzla_nz
+        witness_hex = cvc5_nz or z3_nz
         witness_u64 = [int(h[-16:], 16) for h in witness_hex if int(h[-16:], 16) > 0]
         witness_u256 = [str(int(h[2:], 16)) for h in witness_hex if int(h[2:], 16) > 0]
         magic_numbers = filter_nonzero_magic_numbers(witness_u256 + [str(u) for u in witness_u64] + witness_hex)
@@ -1467,6 +1548,12 @@ def run_grounded_race_cycle(
             "formula_sha256": formula_sha256,
             "smt_hash": formula_sha256[:16],
             "winner": winner,
+            "telemetry_winner": telemetry_winner,
+            "evidence_solver_families": [
+                family
+                for family, result in (("cvc5", r_cvc5), ("z3", r_z3))
+                if result["status"] == "SAT"
+            ],
             "cvc5": {
                 "status": r_cvc5["status"],
                 "elapsed_ms": r_cvc5["elapsed_ms"],
@@ -1477,8 +1564,10 @@ def run_grounded_race_cycle(
             },
             **({
                 "bitwuzla": {
+                    "solver": r_bitwuzla.get("solver", "bitwuzla"),
                     "status": r_bitwuzla["status"],
                     "elapsed_ms": r_bitwuzla["elapsed_ms"],
+                    "witness_hex": bitwuzla_nz,
                 }
             } if r_bitwuzla is not None else {}),
             "witness_hex": witness_hex,
@@ -1493,13 +1582,12 @@ def run_grounded_race_cycle(
         if details.get("package_digest"):
             entry["package_digest"] = details["package_digest"]
 
-        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT" or (r_bitwuzla is not None and r_bitwuzla["status"] == "SAT"):
+        if dual_sat:
             sat_model_values = _extract_model_values_from_race(
                 r_cvc5,
                 r_z3,
                 witness_hex,
-                r_z3.get("witness_int") or r_cvc5.get("witness_int") or (r_bitwuzla or {}).get("witness_int") or [],
-                r_bitwuzla,
+                r_z3.get("witness_int") or r_cvc5.get("witness_int") or [],
             )
             if sat_model_values:
                 transmuted = transmuter.transmute_sat_model_to_movy_seeds(
@@ -1519,20 +1607,27 @@ def run_grounded_race_cycle(
         if len(metrics["recent_races"]) > 120:
             metrics["recent_races"] = metrics["recent_races"][-120:]
 
-        if witness_hex and (r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"):
+        if witness_hex and dual_sat:
             wit_buf = metrics.setdefault("recent_witness_races", [])
             wit_buf.append(entry)
             if len(wit_buf) > 120:
                 metrics["recent_witness_races"] = wit_buf[-120:]
 
-        log(
+        bitwuzla_status = (
+            r_bitwuzla["status"]
+            if r_bitwuzla is not None
+            else ("FALLBACK" if metrics["bitwuzla_fallback"] else "DISABLED")
+        )
+        _log_solver_mode(
             f"Grounded Race #{metrics['total_races']} [{target_hint}@{TARGET_CHECKPOINT}:{pred}] -> "
             f"cvc5={r_cvc5['status']} ({r_cvc5['elapsed_ms']}ms) vs "
-            f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) | winner={winner} | "
-            f"witness_u256={witness_u256[:2]}"
+            f"z3={r_z3['status']} ({r_z3['elapsed_ms']}ms) vs "
+            f"bitwuzla={bitwuzla_status} | winner={winner} | "
+            f"telemetry_winner={telemetry_winner} | witness_u256={witness_u256[:2]}",
+            metrics["triple_smt_enabled"],
         )
 
-        if witness_hex and (r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT"):
+        if witness_hex and dual_sat:
             try:
                 if target_hint not in ("smt_queue", "shm_ipc", "grounded_smt_queue", "multi_target", "unknown"):
                     wit_dir = os.path.join(eff_runs_dir, target_hint, "output_latest", "solver_witnesses")
@@ -1542,7 +1637,14 @@ def run_grounded_race_cycle(
             except Exception as exc:
                 log(f"Warning writing witness output: {exc}")
 
-    witness_pool = list(metrics.get("recent_witness_races") or []) + list(metrics.get("recent_races") or [])
+    witness_pool = [
+        row
+        for row in (
+            list(metrics.get("recent_witness_races") or [])
+            + list(metrics.get("recent_races") or [])
+        )
+        if _is_dual_solver_evidence_race(row)
+    ]
     balanced_shm = build_balanced_shm_witnesses(
         witness_pool,
         max_per_target=MAX_WITNESSES_PER_TARGET,
@@ -1558,6 +1660,8 @@ def run_grounded_race_cycle(
         "witnesses_written": len(balanced_shm),
         "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
         "workers": eff_workers,
+        "triple_smt_enabled": metrics["triple_smt_enabled"],
+        "bitwuzla_fallback": metrics["bitwuzla_fallback"],
     }
 
 
@@ -1568,10 +1672,16 @@ def main():
 
     cvc5_ver = _probe_solver_version(CVC5_BIN)
     z3_ver = _probe_solver_version(Z3_BIN)
-    log(
-        f"Started Grounded Dual-Solver SMT Racer: [{cvc5_ver}] vs [{z3_ver}] "
-        f"(queue={GROUNDED_SMT_QUEUE_DIR}, workers={FORMAL_WORKERS})"
+    triple_at_start = _bitwuzla_binary_available()
+    bitwuzla_ver = _probe_solver_version(BITWUZLA_BIN) if triple_at_start else "ToolUnavailable"
+    _log_solver_mode(
+        f"Started Grounded {'Triple' if triple_at_start else 'Dual'}-Solver SMT Racer: "
+        f"[{cvc5_ver}] vs [{z3_ver}] vs [bitwuzla={bitwuzla_ver}] "
+        f"(queue={GROUNDED_SMT_QUEUE_DIR}, workers={FORMAL_WORKERS})",
+        triple_at_start,
     )
+    if not triple_at_start:
+        log("Bitwuzla binary unavailable; automatic Dual-Solver fallback active (include_bitwuzla=True).")
     if cvc5_ver.startswith("ToolUnavailable") and z3_ver.startswith("ToolUnavailable"):
         log("WARNING: Neither cvc5 nor z3 binary available on host; exiting cleanly (ToolUnavailable).")
         return 127
@@ -1589,8 +1699,12 @@ def main():
                     if isinstance(r, dict) and r.get("grounded") is True
                 ]
                 prev_witness_races = [
-                    r for r in (prev_m.get("recent_witness_races") or grounded_recent)
-                    if isinstance(r, dict) and r.get("grounded") is True and (r.get("witness_hex") or r.get("witness_u64"))
+                    r
+                    for r in (prev_m.get("recent_witness_races") or grounded_recent)
+                    if isinstance(r, dict)
+                    and r.get("grounded") is True
+                    and (r.get("witness_hex") or r.get("witness_u64"))
+                    and _is_dual_solver_evidence_race(r)
                 ]
                 for key in (
                     "total_races",
@@ -1600,8 +1714,12 @@ def main():
                     "cvc5_grounded_sat_count",
                     "cvc5_wins",
                     "z3_wins",
+                    "bitwuzla_wins",
+                    "bitwuzla_grounded_sat_count",
+                    "bitwuzla_races",
                     "avg_cvc5_ms",
                     "avg_z3_ms",
+                    "avg_bitwuzla_ms",
                 ):
                     if key in prev_m:
                         metrics[key] = prev_m[key]

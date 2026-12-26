@@ -193,7 +193,7 @@ fn test_pkg65_knowdit_completed_no_witness_gives_zero_ucb_reward_and_healthy_sta
     let panic_decision = evaluate_bandit_outcome(&panic_input, &mut high_water, &mut health);
     assert_eq!(
         panic_decision.outcome_class,
-        BanditOutcomeClass::TechnicalErrorOrTimeout
+        BanditOutcomeClass::CrashPanic
     );
     assert_eq!(panic_decision.reward, 0.0);
     assert!(panic_decision.health_degraded);

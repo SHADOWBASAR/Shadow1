@@ -64,7 +64,7 @@ class MovyLivenessTests(unittest.TestCase):
         self.assertIsNone(snap)
         value = exporter.get_movy_target_liveness(snap, "/runs", ["a"])["a"]
         self.assertTrue(math.isnan(value))
-        self.assertEqual(exporter.fmt_val(value), "NaN")
+        self.assertEqual(exporter.fmt_val(value), "")
 
     def test_permission_denial_is_unknown(self):
         with patch.object(Path, "iterdir", side_effect=PermissionError("denied")):
@@ -97,7 +97,8 @@ class MovyLivenessTests(unittest.TestCase):
 
     def test_full_metrics_scrape_solver_probe_failure_is_unknown(self):
         text = self.full_scrape(ps_error=OSError("ps unavailable"))
-        self.assertIn("shadow_dual_solver_racer_up NaN\n", text)
+        self.assertNotIn("shadow_dual_solver_racer_up NaN\n", text)
+        self.assertNotIn(" NaN\n", text)
         self.assertIn("shadow_movy_active_processes 0\n", text)
 
     def test_relative_output_uses_worker_cwd(self):

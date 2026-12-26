@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import shlex
 from pathlib import Path
 
 import pytest
@@ -53,15 +55,16 @@ def test_bounded_fuzz_commands_parity_flags_and_14400_default(orch, monkeypatch)
     assert "--typed-bug-abort" in sample
 
 
-def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch):
+def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch, monkeypatch, tmp_path):
+    _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
     cmds = orch.build_extended_movy_role_commands(
         rpc_url="http://127.0.0.1:9002",
-        movy_runs_dir="/tmp/runs",
-        move_targets_dir="/tmp/targets",
-        ipc_dir="/tmp/ipc",
-        tx_digest="DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF",
-        seed_path="/tmp/ipc/seeds/seed0.bin",
-        env_path="/tmp/env.bin",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
+        tx_digest="7k2dVbJ4YmLcRMTs9gqEnfWjGUZaAQoyicvhrNKSXdM",
+        seed_path=str(tmp_path / "ipc" / "seeds" / "seed_1.bin"),
+        env_path=str(tmp_path / "hydrated_master_snapshot" / "env.bin"),
         object_mapping="suilend::lending_market::LendingMarket/0xabc",
         test_ty="suilend::tests::test_borrow:0/0x2::sui::SUI",
     )
@@ -72,27 +75,30 @@ def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch):
 
     sa = cmds["sui_static_analysis"]
     assert "movy sui static-analysis" in sa
-    assert "-o /tmp/runs/movy_static_analysis/output_latest" in sa
+    sa_argv = shlex.split(sa, posix=False)
+    assert sa_argv[sa_argv.index("-o") + 1].strip("'") == str(tmp_path / "movy_runs" / "movy_static_analysis" / "output_latest")
     assert "--include-packages" not in sa
     assert "--time-limit" not in sa
 
     rs = cmds["sui_replay_seed"]
     assert "movy sui replay-seed" in rs
-    assert "--seed /tmp/ipc/seeds/seed0.bin" in rs
-    assert "--env /tmp/env.bin" in rs
+    rs_argv = shlex.split(rs, posix=False)
+    assert rs_argv[rs_argv.index("--seed") + 1].strip("'") == str(tmp_path / "ipc" / "seeds" / "seed_1.bin")
+    assert rs_argv[rs_argv.index("--env") + 1].strip("'") == str(tmp_path / "hydrated_master_snapshot" / "env.bin")
     assert "--trace" in rs
     assert "--seed-dir" not in rs
 
     fo = cmds["sui_fuzz_one"]
     assert "movy sui fuzz-one" in fo
-    assert "--seed /tmp/ipc/seeds/seed0.bin" in fo
+    fo_argv = shlex.split(fo, posix=False)
+    assert fo_argv[fo_argv.index("--seed") + 1] == str(orch.MAINNET_LATEST_CHECKPOINT)
     assert "--trace" in fo
     assert "--locals" not in fo
     assert "--lcov" not in fo
 
     tt = cmds["sui_trace_tx"]
     assert "movy sui trace-tx" in tt
-    assert "--tx DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF" in tt
+    assert "--tx 7k2dVbJ4YmLcRMTs9gqEnfWjGUZaAQoyicvhrNKSXdM" in tt
     assert "--sequence" in tt
     assert "--trace" in tt
     assert " -r " not in tt
@@ -102,16 +108,24 @@ def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch):
     assert "movy sui test" in st
     assert "--object-mapping suilend::lending_market::LendingMarket/0xabc" in st
     assert "--test-ty suilend::tests::test_borrow:0/0x2::sui::SUI" in st
-    assert "--machine-output /tmp/runs/movy_sui_test/output_latest/test_report.json" in st
-    assert "--lcov /tmp/runs/movy_sui_test/output_latest/test.info" in st
+    st_argv = shlex.split(st, posix=False)
+    assert st_argv[st_argv.index("--machine-output") + 1].strip("'") == str(tmp_path / "movy_runs" / "movy_sui_test" / "output_latest" / "test_report.json")
+    assert st_argv[st_argv.index("--lcov") + 1].strip("'") == str(tmp_path / "movy_runs" / "movy_sui_test" / "output_latest" / "test.info")
 
     bd = cmds["sui_build_deploy"]
     assert "movy sui build-deploy" in bd
-    assert "--lcov /tmp/runs/movy_build_deploy/output_latest/build_deploy.info" in bd
+    bd_argv = shlex.split(bd, posix=False)
+    assert bd_argv[bd_argv.index("--lcov") + 1].strip("'") == str(tmp_path / "movy_runs" / "movy_build_deploy" / "output_latest" / "build_deploy.info")
 
 
-def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(orch):
-    base = orch.build_multi_role_movy_commands(rpc_url="http://127.0.0.1:9002")
+def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(orch, monkeypatch, tmp_path):
+    _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
+    base = orch.build_multi_role_movy_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
+    )
     assert len(base) == 10
     assert "--include-packages" not in base["movy_static_analysis"]
     assert "--time-limit" not in base["movy_static_analysis"]
@@ -121,6 +135,9 @@ def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(
 
     ext = orch.build_multi_role_movy_commands(
         rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
         include_extended_roles=True,
     )
     assert len(ext) > 10
@@ -163,9 +180,11 @@ def test_offline_warm_mode_omits_graphql_deployment_and_attaches_objects_and_ora
     assert orch.PYTH_SUI_USD_PRICE_INFO in cetus_cmd
     assert orch.CLOCK_OBJECT_ID in cetus_cmd
 
-    # Cold target (no env.bin) still keeps --graphql-deployment
+    # A local gRPC fork never needs GraphQL deployment; non-affected
+    # targets nevertheless retain their target-scoped histories.
     flowx_cmd = cmds["flowx"]
-    assert "--graphql-deployment" in flowx_cmd
+    assert "--graphql-deployment" not in flowx_cmd
+    assert "--histories" in flowx_cmd
     assert orch.PYTH_SUI_USD_PRICE_INFO in flowx_cmd
     assert orch.CLOCK_OBJECT_ID in flowx_cmd
 
@@ -179,7 +198,56 @@ def test_offline_warm_mode_omits_graphql_deployment_and_attaches_objects_and_ora
         assert triplet in cmds
 
 
-def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
+def _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path):
+    ipc_dir = tmp_path / "ipc"
+    runs_dir = tmp_path / "movy_runs"
+    targets_dir = tmp_path / "move_targets"
+    seeds_dir = ipc_dir / "seeds"
+    seeds_dir.mkdir(parents=True)
+    runs_dir.mkdir(parents=True)
+    for slot in (1, 2):
+        (seeds_dir / f"seed_{slot}.bin").write_text(
+            json.dumps({
+                "sequence": {
+                    "inputs": [{"U64": 7}],
+                    "commands": [{
+                        "Call": {
+                            "module_id": "0x2",
+                            "module_name": "coin",
+                            "function": "split",
+                            "type_arguments": [],
+                            "arguments": [{"Input": 0}],
+                        }
+                    }],
+                },
+                "outcome": None,
+                "magic_number_pool": {},
+                "flash": None,
+                "display": f"multi-role-test-{slot}",
+            }),
+            encoding="utf-8",
+        )
+    snapshot = tmp_path / "hydrated_master_snapshot"
+    snapshot.mkdir()
+    (snapshot / "env.bin").write_bytes(b"E" * 131072)
+    package = targets_dir / "suilend"
+    (package / "bytecode_modules").mkdir(parents=True)
+    (package / "Move.toml").write_text('[package]\nname = "suilend"\n', encoding="utf-8")
+    (package / "bytecode_modules" / "suilend.mv").write_bytes(b"\x00mv")
+    monkeypatch.setattr(orch, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(orch, "SHM_IPC", str(ipc_dir))
+    monkeypatch.setattr(orch, "MOVY_RUNS", str(runs_dir))
+    monkeypatch.setattr(orch, "PARALLAX_RPC", "http://127.0.0.1:9002")
+    monkeypatch.setattr(orch, "resolve_move_targets_dir", lambda: str(targets_dir))
+    monkeypatch.setattr(
+        orch,
+        "resolve_movy_trace_tx_digest",
+        lambda ipc_dir=None: "7k2dVbI4YmLcRMTs9gqEnfWjGUZaAQoyicvhrNKSXdM",
+    )
+    monkeypatch.setattr(orch, "_load_oneshot_state", lambda: {})
+
+
+def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch, tmp_path):
     monkeypatch.delenv("SHADOW_NODE_ROLE", raising=False)
     monkeypatch.delenv("SHADOW_ENABLE_MULTI_ROLE_MOVY", raising=False)
     assert orch.resolve_shadow_node_role() == "legacy"
@@ -193,11 +261,12 @@ def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
     monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
     assert orch.resolve_shadow_node_role() == "azure_heavy_verifier"
 
+    _materialize_non_fuzz_prereqs(orch, monkeypatch, tmp_path)
     heavy_non_fuzz = orch.build_azure_heavy_non_fuzz_movy_commands(
         rpc_url="http://127.0.0.1:9002",
-        movy_runs_dir="/tmp/runs",
-        move_targets_dir="/tmp/targets",
-        ipc_dir="/tmp/ipc",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        move_targets_dir=str(tmp_path / "move_targets"),
+        ipc_dir=str(tmp_path / "ipc"),
     )
     assert len(heavy_non_fuzz) >= 9
     assert all(" sui fuzz " not in f" {cmd} " for cmd in heavy_non_fuzz.values())
@@ -211,8 +280,8 @@ def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
 
     hybrid = orch.build_gcp_secondary_hybrid_commands(
         rpc_url="http://127.0.0.1:9002",
-        movy_runs_dir="/tmp/runs",
-        ipc_dir="/tmp/ipc",
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        ipc_dir=str(tmp_path / "ipc"),
     )
     assert list(hybrid.keys()) == [
         "cetus_clmm",
@@ -221,7 +290,8 @@ def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
         "movy_static_analysis",
     ]
     assert "movy sui fuzz" in hybrid["cetus_clmm"]
-    assert "movy sui replay-seed --trace" in hybrid["treetracer_concolic_slot1"]
+    assert "movy sui replay-seed" in hybrid["treetracer_concolic_slot1"]
+    assert "--trace" in hybrid["treetracer_concolic_slot1"]
     assert "movy sui static-analysis" in hybrid["movy_static_analysis"]
 
 

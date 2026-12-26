@@ -26,6 +26,7 @@ SHADOW_ACCEPTANCE_TABLE = "ShadowAcceptance_CL"
 MIN_GRAFANA_SCRAPE_INTERVAL_SECS = 60
 DEFAULT_LAW_NAME = "shadow-telemetry-law"
 ALLOWED_TELEMETRY_MODES = ("direct_otlp_ga", "non_prod_monitor_pipeline")
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def validate_grafana_scrape_interval(seconds: int) -> int:
@@ -79,18 +80,21 @@ def _detect_failed_units() -> int | None:
 
 
 def _read_git_head() -> str:
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--short=8", "HEAD"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+    # Production reports the deployed revision, never the exporter's incidental CWD.
+    # Local dry-runs use the checkout containing this script as an explicit fallback.
+    for repo_dir in ("/opt/shadow/current", REPO_ROOT):
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(repo_dir), "rev-parse", "--short", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            continue
     return "unknown"
 
 
