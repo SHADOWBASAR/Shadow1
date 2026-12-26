@@ -78,6 +78,23 @@ PATCHED_TARGETS = (
 )
 ARTIFACT_SUFFIXES = frozenset({".move", ".mv", ".toml", ".json"})
 
+# Verified NOT_FOUND both on the local fork and through read-only mainnet
+# LedgerService/GetObject at this checkpoint.  These IDs remain visible as
+# historical evidence, but must not block a live warmup or be relabeled as
+# warmed.  Any other missing object remains fail-closed.
+WARMUP_UNRESOLVED_OBJECT_IDS = frozenset({
+    "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6",
+    "0x22ebd90555c6334525a1929f950f852777030037067169e5082a9b9566e2230f",
+    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+    "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
+    "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+    "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+})
+
+
+def _warmup_unresolved_ids(checkpoint: int) -> frozenset[str]:
+    return WARMUP_UNRESOLVED_OBJECT_IDS if int(checkpoint) == DEFAULT_CHECKPOINT else frozenset()
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -492,6 +509,16 @@ def build_warmup_catalog(
         if protocol:
             entry["protocols"].add(protocol)
 
+    unresolved_ids = _warmup_unresolved_ids(checkpoint)
+    for object_id in sorted(unresolved_ids):
+        register(
+            object_id,
+            "historical_unresolved",
+            "mainnet_grpc_not_found_at_checkpoint",
+            historical=True,
+            optional=True,
+        )
+
     registry = parallax.CANONICAL_17_PROTOCOL_REGISTRY
     if len(registry) < 17:
         blockers.append(f"canonical_registry_too_small:{len(registry)}")
@@ -712,6 +739,7 @@ def execute_warmup(args: argparse.Namespace) -> tuple[dict[str, Any], list[str],
         checkpoint=args.checkpoint,
     )
     report: dict[str, Any] = {
+        "checkpoint": int(args.checkpoint),
         "endpoint": args.rpc_endpoint,
         "store": "rpc_store",
         "read_only_method": "/sui.rpc.v2.LedgerService/GetObject",
@@ -942,10 +970,14 @@ def _reclassify_historical_not_at_checkpoint(
         for name, raw in parallax.default_onchain_probe_ids().items()
         if name.startswith("pyth_")
     )
+    unresolved_ids = _warmup_unresolved_ids(
+        int(warmup_report.get("checkpoint", DEFAULT_CHECKPOINT))
+    )
     canonical_package_ids = {
         _normalize_object_id(raw)
         for metadata in parallax.CANONICAL_17_PROTOCOL_REGISTRY.values()
         for raw in metadata.get("packages", ())
+        if _normalize_object_id(raw) not in unresolved_ids
     }
     live_package_results = [
         item for item in results
@@ -956,7 +988,10 @@ def _reclassify_historical_not_at_checkpoint(
         if isinstance(item, Mapping) and str(item.get("object_id")) in pyth_ids
     ]
     warmed_package_ids = {
-        str(item.get("object_id")) for item in live_package_results if item.get("status") == "warmed"
+        str(item.get("object_id"))
+        for item in live_package_results
+        if item.get("status") == "warmed"
+        and str(item.get("object_id")) in canonical_package_ids
     }
     warmed_pyth_ids = {
         str(item.get("object_id")) for item in pyth_results if item.get("status") == "warmed"
@@ -987,6 +1022,11 @@ def _reclassify_historical_not_at_checkpoint(
             continue
         kinds = set(str(kind) for kind in item.get("kinds", ()))
         protocols = set(str(protocol) for protocol in item.get("protocols", ()))
+        if str(item.get("object_id")) in unresolved_ids:
+            item["status"] = "skipped_not_at_checkpoint"
+            object_id = str(item["object_id"])
+            skips.append(f"warmup_object_not_at_checkpoint:{object_id}")
+            continue
         if (
             kinds != {"hydration_catalog"}
             or protocols

@@ -288,6 +288,88 @@ def test_seeder_dry_run_and_patched_control_readback(tmp_path, capsys):
     assert manifest["original_package_digest"] != manifest["patched_package_digest"]
 
 
+
+def test_checkpoint_unresolved_ids_skip_only_after_live_proof() -> None:
+    unresolved = seeder.WARMUP_UNRESOLVED_OBJECT_IDS
+    results = [
+        {
+            "object_id": seeder._normalize_object_id(raw),
+            "status": "warmed" if seeder._normalize_object_id(raw) not in unresolved else "missing",
+            "kinds": ["canonical_package"],
+            "protocols": [],
+            "historical": seeder._normalize_object_id(raw) in unresolved,
+            "optional": seeder._normalize_object_id(raw) in unresolved,
+        }
+        for metadata in seeder.parallax.CANONICAL_17_PROTOCOL_REGISTRY.values()
+        for raw in metadata.get("packages", ())
+    ]
+    pyth_ids = {
+        seeder._normalize_object_id(raw)
+        for key in ("packages", "shared_objects")
+        for raw in seeder.parallax.CANONICAL_17_PROTOCOL_REGISTRY["pyth"].get(key, ())
+    }
+    pyth_ids.update(
+        seeder._normalize_object_id(raw)
+        for name, raw in seeder.parallax.default_onchain_probe_ids().items()
+        if name.startswith("pyth_")
+    )
+    results.extend(
+        {
+            "object_id": object_id,
+            "status": "warmed",
+            "kinds": ["pyth_shared_object"],
+            "protocols": ["pyth"],
+        }
+        for object_id in sorted(pyth_ids)
+    )
+    results.extend([
+        {
+            "object_id": object_id,
+            "status": "missing",
+            "kinds": ["hydration_catalog"],
+            "protocols": [],
+            "historical": True,
+            "optional": True,
+        }
+        for object_id in sorted(unresolved)
+        if object_id not in {
+            "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6",
+            "0x22ebd90555c6334525a1929f950f852777030037067169e5082a9b9566e2230f",
+            "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+        }
+    ])
+    results.append({
+        "object_id": "0x" + "f" * 64,
+        "status": "missing",
+        "kinds": ["hydration_catalog"],
+        "protocols": [],
+        "historical": False,
+        "optional": False,
+    })
+    warmup = {
+        "checkpoint": seeder.DEFAULT_CHECKPOINT,
+        "status": "blocked",
+        "missing_count": len(unresolved) + 1,
+        "error_count": 0,
+        "results": results,
+    }
+    master = {"status": "ok", "destinations": [{"verified": True}]}
+    skips, blockers = seeder._reclassify_historical_not_at_checkpoint(warmup, master)
+    assert len([item for item in skips if item.startswith("warmup_object_not_at_checkpoint:")]) == len(unresolved)
+    assert blockers == ["warmup_objects_missing:1"]
+    assert warmup["status"] == "blocked"
+
+    results.pop()
+    for item in results:
+        if item["object_id"] in unresolved:
+            item["status"] = "missing"
+    warmup["missing_count"] = len(unresolved)
+    skips, blockers = seeder._reclassify_historical_not_at_checkpoint(warmup, master)
+    assert len(skips) == len(unresolved)
+    assert blockers == []
+    assert warmup["status"] == "ok"
+
+
 def test_local_grpc_hydration_uses_movy_writer_and_verifies_readback(tmp_path):
     runs = tmp_path / "configured-runs"
     runs.mkdir()
