@@ -12,6 +12,7 @@ import pytest
 
 from scripts.ops import shadow_ops_auto_error_watchdog as watchdog
 from scripts.ops import shadow_overwatch_status as overwatch
+from scripts.monitoring import shadow_overwatch_status as monitoring_overwatch
 from sui_audit_workflow import mcp_server
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -298,7 +299,9 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        is_azure = host in ("40.90.237.97", "20.55.83.42", "20.91.202.61", "48.217.232.252")
+        # config/environments.json PRODUCTION_AZURE_PRIMARY is the only active
+        # primary; the former PKG-78 Azure/GCP addresses are historical.
+        is_azure = host == "172.191.172.47"
         return {
             "host": host,
             "port": port,
@@ -318,16 +321,19 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
         },
     )
     json_out = tmp_path / "live_overwatch.json"
-    rc = overwatch.main(["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)])
+    rc = monitoring_overwatch.main(
+        ["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)]
+    )
     assert rc == 0
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["mode"] == "live"
+    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "172.191.172.47"
     assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
     assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
     assert report["live_probes"]["gcp_telemetry"]["node2_heavy"]["ok"] is False
 
     with pytest.raises(ValueError):
-        overwatch._validate_output_path("../escape.json")
+        monitoring_overwatch._validate_output_path("../escape.json")
 
 
 def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -339,9 +345,9 @@ def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatc
             return {"instance": instance, "ok": True, "status": "ONLINE", "metrics_sample_count": 1}
         return {"instance": instance, "ok": False, "status": "UNREACHABLE_OR_COMMAND_FAILED"}
 
-    monkeypatch.setattr(overwatch, "_probe_tcp", lambda host, port, timeout_s: {"reachable": False})
-    monkeypatch.setattr(overwatch, "_probe_gcp_live_telemetry", _fake_gcp_probe)
-    probes = overwatch.collect_live_probes(skip_gcp_telemetry=False)
+    monkeypatch.setattr(monitoring_overwatch, "_probe_tcp", lambda host, port, timeout_s: {"reachable": False})
+    monkeypatch.setattr(monitoring_overwatch, "_probe_gcp_live_telemetry", _fake_gcp_probe)
+    probes = monitoring_overwatch.collect_live_probes(skip_gcp_telemetry=False)
 
     assert calls == [
         ("shadow-spot-recovery", "cs-poc-ztew0bop6s0tpsplajemt7d", "europe-west3-a"),

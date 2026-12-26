@@ -212,7 +212,7 @@ def test_kuzu_cpg_uses_tree_sitter_when_grammar_available(
 
 def test_storage_router_ingest_movy_sqlite_to_kuzu_real_persistence(tmp_path: Path) -> None:
     """F-04: StorageRouter::ingest_movy_sqlite_to_kuzu no longer returns static False; embedded Python persists SQLite into Kùzu & IPC."""
-    sr_path = REPO_ROOT / "rust_controller" / "src" / "storage_router.rs"
+    sr_path = REPO_ROOT / "rust_controller" / "src" / "storage_router" / "mod.rs"
     sr_text = sr_path.read_text(encoding="utf-8")
 
     fn_idx = sr_text.index("pub fn ingest_movy_sqlite_to_kuzu(")

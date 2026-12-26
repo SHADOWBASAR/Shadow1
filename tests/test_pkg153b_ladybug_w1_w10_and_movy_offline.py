@@ -1,6 +1,7 @@
 """PKG-153B isolated regression tests; no production paths or network writes."""
 from __future__ import annotations
 
+import hashlib
 import json
 import shlex
 import sys
@@ -12,6 +13,52 @@ from scripts.ops import shadow_multi_graph_feedback_daemon as daemon
 from scripts.ops import generate_rich_kuzu_l2_arrow_and_index as generator
 from scripts import movy_dual_solver_sync_orchestrator as orchestrator
 from scripts.ops import seed_local_parallax_fork_and_master_env as seeder
+
+
+def _sui_digest(seed: int) -> str:
+    """Deterministic base58 encoding of a non-zero 32-byte fixture digest."""
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    value = int.from_bytes(bytes([seed]) * 32, "big")
+    encoded = ""
+    while value:
+        value, remainder = divmod(value, 58)
+        encoded = alphabet[remainder] + encoded
+    assert len(seeder.parallax.decode_base58_digest_32(encoded)) == 32
+    return encoded
+
+
+def _write_local_hydration_receipt(
+    path: Path,
+    *,
+    checkpoint: int,
+    rpc_url: str,
+    entries: list[dict],
+    hydration_digest: str | None = None,
+) -> None:
+    hasher = hashlib.sha256()
+    hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
+    for entry in sorted(
+        entries, key=lambda item: (item["object_id"], item["version"], item["digest"])
+    ):
+        hasher.update(
+            f"{entry['object_id']}|{entry['version']}|{entry['digest']}\n".encode("utf-8")
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            {
+                "checkpoint": checkpoint,
+                "rpc_url": rpc_url,
+                "source_mode": "LOCAL_GRPC_HYDRATED",
+                "hydrated_count": 1,
+                "requested_count": 1,
+                "hydrated_objects": entries,
+                "hydration_digest_sha256": hydration_digest or hasher.hexdigest(),
+                "timestamp_utc": "2026-12-26T15:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_fact_dedup_key_preserves_distinct_functions_with_shared_pattern():
@@ -239,3 +286,125 @@ def test_seeder_dry_run_and_patched_control_readback(tmp_path, capsys):
     )
     assert manifest["distinct_from_unpatched"] is True
     assert manifest["original_package_digest"] != manifest["patched_package_digest"]
+
+
+def test_local_grpc_hydration_uses_movy_writer_and_verifies_readback(tmp_path):
+    runs = tmp_path / "configured-runs"
+    runs.mkdir()
+    rpc_url = "http://127.0.0.1:9002"
+    checkpoint = 341905794
+    entries = [
+        {
+            "object_id": "0x" + "2" * 64,
+            "version": 9,
+            "digest": _sui_digest(2),
+        },
+        {
+            "object_id": "0x" + "1" * 64,
+            "version": 7,
+            "digest": _sui_digest(1),
+        },
+    ]
+    calls = []
+
+    def writer_fixture(argv, timeout_seconds):
+        calls.append((list(argv), timeout_seconds))
+        assert "--graphql" not in argv
+        assert "--graphql-deployment" in argv
+        output = Path(argv[argv.index("-o") + 1])
+        _write_local_hydration_receipt(
+            output / "grpc_hydration_receipt.json",
+            checkpoint=checkpoint,
+            rpc_url=rpc_url,
+            entries=entries,
+        )
+        return {"returncode": 0}
+
+    result = seeder.run_local_grpc_hydration(
+        runs_root=runs,
+        rpc_endpoint=rpc_url,
+        checkpoint=checkpoint,
+        package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
+        object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
+        command_runner=writer_fixture,
+    )
+    assert result["status"] == "HYDRATED_SUCCESS"
+    assert result["valid"] is True
+    assert result["receipt"]["entry_count"] == 2
+    # One primary object plus one linkage dependency is a valid Movy receipt.
+    assert result["receipt"]["hydrated_count"] == 1
+    assert result["mainnet_transaction_count"] == 0
+    assert len(calls) == 1
+    verdict = seeder.verify_local_grpc_hydration_receipt(
+        runs / "ipc" / "output_latest" / "grpc_hydration_receipt.json",
+        expected_checkpoint=checkpoint,
+        expected_rpc_url=rpc_url,
+    )
+    assert verdict["valid"] is True
+
+
+def test_local_grpc_hydration_rejects_dummy_digest_and_checkpoint_relabel(tmp_path):
+    rpc_url = "http://127.0.0.1:9002"
+    checkpoint = 341905794
+    base_entry = {
+        "object_id": "0x" + "3" * 64,
+        "version": 7,
+        "digest": _sui_digest(3),
+    }
+    for name, entry, written_checkpoint, expected_reason in (
+        (
+            "dummy-digest",
+            {**base_entry, "digest": "synthetic-digest"},
+            checkpoint,
+            "invalid_sui_object_digest",
+        ),
+        ("relabeled", base_entry, checkpoint + 1, "checkpoint_mismatch"),
+    ):
+        runs = tmp_path / name
+        runs.mkdir()
+
+        def writer_fixture(argv, _timeout, *, entry=entry, written_checkpoint=written_checkpoint):
+            output = Path(argv[argv.index("-o") + 1])
+            _write_local_hydration_receipt(
+                output / "grpc_hydration_receipt.json",
+                checkpoint=written_checkpoint,
+                rpc_url=rpc_url,
+                entries=[entry],
+            )
+            return {"returncode": 0}
+
+        result = seeder.run_local_grpc_hydration(
+            runs_root=runs,
+            rpc_endpoint=rpc_url,
+            checkpoint=checkpoint,
+            package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
+            object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
+            command_runner=writer_fixture,
+        )
+        assert result["status"] == "HYDRATION_RECEIPT_INVALID"
+        assert result["valid"] is False
+        assert expected_reason in result["error"]
+
+
+def test_local_grpc_hydration_failures_never_fabricate_success(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    result = seeder.run_local_grpc_hydration(
+        runs_root=runs,
+        rpc_endpoint="http://127.0.0.1:9002",
+        checkpoint=341905794,
+        package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
+        object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
+        command_runner=lambda _argv, _timeout: {"returncode": 1},
+    )
+    assert result["status"] == "HYDRATION_FAILED"
+    assert result["valid"] is False
+    assert not (runs / "ipc" / "output_latest" / "grpc_hydration_receipt.json").exists()
+    with pytest.raises(ValueError, match="non-local PARALLAX"):
+        seeder.build_local_grpc_hydration_command(
+            output_dir=runs / "ipc" / "output_latest",
+            rpc_endpoint="https://fullnode.mainnet.sui.io:443",
+            checkpoint=341905794,
+            package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
+            object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
+        )

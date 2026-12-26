@@ -655,6 +655,76 @@ def test_report_processed_job_ids_cover_deduplicated_receipt(
     assert report["receipts"][0]["queue_ids"] == [1, 2]
 
 
+def test_explicit_trigger_ids_cover_preflight_skips_but_backlog_stays_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "jobs.sqlite3"
+    _job_fixture_db(db_path)
+    monkeypatch.setattr(
+        verifier, "default_onchain_probe_ids",
+        lambda: {"pyth_sui_usd": verifier.PYTH_SUI_USD_PRICE_INFO_OBJECT_ID},
+    )
+    monkeypatch.setattr(verifier, "discover_ipc_dirs", lambda **kwargs: [tmp_path])
+    monkeypatch.setattr(verifier, "load_hydrated_shared_objects", lambda *args, **kwargs: [])
+    monkeypatch.setattr(verifier, "parse_pyth_bcs_149_price_usd", lambda raw: 2.15)
+    monkeypatch.setattr(
+        verifier, "build_candidate_and_control_ptbs",
+        lambda candidate, **kwargs: (
+            b"candidate", b"control",
+            {"resolved_package_id": PACKAGE_ID, "package_resolution_source": "synthetic"},
+        ),
+    )
+    monkeypatch.setattr(
+        verifier, "validate_candidate_ptb_preflight",
+        lambda *args, **kwargs: {
+            "ok": False,
+            "skip_reason": "SYNTHETIC_PREFLIGHT_SKIP",
+            "detail": "processed without simulation or evidence promotion",
+        },
+    )
+
+    explicit = verifier.verify_candidates_on_parallax(
+        db_path=db_path,
+        client=_ReceiptClient("localhost:9002"),
+        patched_client=_ReceiptClient("localhost:9006"),
+        abi_index=_index(),
+        job_ids=("J1", "J2", "J3"),
+        max_queue_candidates=1,
+        max_extra_sat=0,
+        readonly=True,
+    )
+
+    assert explicit["processed_job_ids"] == ["J1", "J2", "J3"]
+    assert explicit["receipts"] == []
+    assert explicit["summary"]["total_simulated"] == 0
+    assert explicit["summary"]["skipped_preflight_count"] == 2
+    assert explicit["summary"]["execution_success_count"] == 0
+    assert explicit["summary"]["e2_eligible_count"] == 0
+    assert explicit["summary"]["e3_eligible_count"] == 0
+    assert [skip["processed_job_ids"] for skip in explicit["skipped_preflight"]] == [
+        ["J1", "J2"], ["J3"],
+    ]
+
+    backlog = verifier.verify_candidates_on_parallax(
+        db_path=db_path,
+        client=_ReceiptClient("localhost:9002"),
+        patched_client=_ReceiptClient("localhost:9006"),
+        abi_index=_index(),
+        job_ids=None,
+        max_queue_candidates=1,
+        max_extra_sat=0,
+        readonly=True,
+    )
+
+    assert backlog["processed_job_ids"] == ["J1", "J2"]
+    assert "J3" not in backlog["processed_job_ids"]
+    assert backlog["receipts"] == []
+    assert backlog["summary"]["skipped_preflight_count"] == 1
+    assert backlog["summary"]["execution_success_count"] == 0
+    assert backlog["summary"]["e2_eligible_count"] == 0
+    assert backlog["summary"]["e3_eligible_count"] == 0
+
+
 class _VersionClient:
     def __init__(self, endpoint: str, module: bytes, checkpoint: Any) -> None:
         self.endpoint = endpoint

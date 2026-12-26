@@ -215,6 +215,14 @@ def test_pkg14_live_cycle_generates_extra_source_oracles_movy_control_and_ground
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Task 2(c) & Task 3: Full cycle invokes CPG + TreeTracer feedback and writes Move Oracles, movy_control_<target>.json, and Grounded .smt2 for all 9 pools."""
+    # The production default reserves 20 GiB for full-corpus CPG ingestion.
+    # This one-package fixture keeps the same fail-closed filesystem probe,
+    # but declares the bounded workload budget instead of depending on the
+    # amount of free space on a particular CI runner.
+    import scripts.shadow_movy_l0_l9_engine as l0l9_module
+
+    monkeypatch.setattr(l0l9_module, "KUZU_CPG_MIN_FREE_BYTES", 64 * 1024 * 1024)
+
     workdir = tmp_path / "movy_engine"
     shm_dir = tmp_path / "shadow_ipc"
     shm_dir.mkdir(parents=True, exist_ok=True)

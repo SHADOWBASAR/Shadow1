@@ -1283,13 +1283,22 @@ def _verify_grpc_hydration_receipt_file(receipt_path: str) -> str:
         checkpoint = int(data.get("checkpoint") or 0)
         rpc_url = str(data.get("rpc_url") or "")
         hydrated_count = int(data.get("hydrated_count") or 0)
+        requested_count = int(data.get("requested_count") or 0)
         hydrated_objects = data.get("hydrated_objects")
         if not isinstance(hydrated_objects, list):
+            return "drift"
+        if str(data.get("source_mode") or "") != "LOCAL_GRPC_HYDRATED":
             return "drift"
         claimed = str(data.get("hydration_digest_sha256") or "").strip().lower()
         if len(claimed) != 64 or not all(c in "0123456789abcdef" for c in claimed) or all(c == "0" for c in claimed):
             return "drift"
-        if hydrated_count <= 0 or len(hydrated_objects) != hydrated_count:
+        # Movy's count covers primary objects; hydrated_objects also includes
+        # linkage dependencies and may therefore be longer.
+        if (
+            hydrated_count <= 0
+            or len(hydrated_objects) < hydrated_count
+            or requested_count < hydrated_count
+        ):
             return "drift"
         recomputed = compute_grpc_hydration_digest_sha256(checkpoint, rpc_url, hydrated_objects)
         return "valid" if claimed == recomputed else "drift"

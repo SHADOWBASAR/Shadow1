@@ -8,6 +8,7 @@ GetObject/GetServiceInfo interface.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -228,8 +229,55 @@ def test_flash_loan_target_repay_consumes_coin_and_receipt_results() -> None:
     )
 
 
-def test_missing_abi_repay_is_unconsumed_and_preflight_skips() -> None:
+def test_missing_abi_repay_uses_atomic_split_coin_fallback_and_passes_preflight() -> None:
     producer, target, _ = _flash_loan_functions(include_repay=False)
+    inputs, commands, meta = verifier._build_abi_guided_commands(
+        pkg_id=PACKAGE_ID,
+        target_fn=target,
+        abi_index=_index(producer, target),
+        resolved_objects=_flash_objects(),
+        witness_bytes=b"\x07" * 8,
+        patched_control=False,
+    )
+    # Without repay the speculative flash-loan chain is not executable. The
+    # builder must discard it atomically and use the ordinary SUI Coin path,
+    # rather than misclassifying the discarded Receipt as a final PTB result.
+    assert [type(command) for command in commands] == [
+        verifier.SplitCoinsCommand,
+        verifier.MoveCallCommand,
+        verifier.TransferObjectsCommand,
+    ]
+    assert commands[0].coin == verifier.PtbArgument("gas_coin")
+    assert commands[1].function == "target"
+    assert commands[1].arguments == (verifier.PtbArgument("nested_result", 0, 0),)
+    assert meta["multistep_flow"] is None
+    assert meta["flash_loan_fallback_reason"] == "repay_chain_unresolved"
+    assert meta["unconsumed_non_drop_return"] == []
+    discarded = meta["discarded_flash_loan_diagnostics"]
+    assert len(discarded) == 1
+    assert discarded[0]["return_type"].startswith("Receipt")
+    assert discarded[0]["reason"] == "discarded_unconsumed_non_drop_return"
+    assert discarded[0]["discarded_producer"] is True
+    assert verifier.is_structural_transaction_data_v1(
+        verifier.build_unsigned_transaction_data_v1(inputs=inputs, commands=commands)
+    )
+    candidate = verifier.E2Candidate(
+        queue_ids=[155], job_id="PKG155", property_id="PROP155",
+        target_protocol="synthetic", target_module="swap", target_function="target",
+        package_digest=PACKAGE_ID, checkpoint=1, primary_tool="abi", secondary_tool="",
+        bayes_confidence=0.0,
+    )
+    result = verifier.validate_candidate_ptb_preflight(
+        candidate, abi_fn=target, resolved_pkg_id=PACKAGE_ID,
+        pkg_source="candidate_digest_verified_bytecode_verified", build_meta=meta,
+    )
+    assert result["ok"] is True
+    assert result["skip_reason"] is None
+
+
+def test_split_coin_fallback_never_hides_unconsumed_target_hot_potato() -> None:
+    producer, target, _ = _flash_loan_functions(include_repay=False)
+    target = replace(target, return_types=("Receipt<T>",))
     _inputs, commands, meta = verifier._build_abi_guided_commands(
         pkg_id=PACKAGE_ID,
         target_fn=target,
@@ -238,12 +286,10 @@ def test_missing_abi_repay_is_unconsumed_and_preflight_skips() -> None:
         witness_bytes=b"\x07" * 8,
         patched_control=False,
     )
-    assert not any(
-        isinstance(command, verifier.MoveCallCommand) and "repay" in command.function
-        for command in commands
-    )
+    assert isinstance(commands[0], verifier.SplitCoinsCommand)
+    assert meta["flash_loan_fallback_reason"] == "repay_chain_unresolved"
     assert any(
-        item["return_type"].startswith("Receipt")
+        item["function"] == "swap::target" and item["return_type"].startswith("Receipt")
         for item in meta["unconsumed_non_drop_return"]
     )
     candidate = verifier.E2Candidate(

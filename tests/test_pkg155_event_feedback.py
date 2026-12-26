@@ -109,9 +109,10 @@ out.parent.mkdir(parents=True, exist_ok=True)
 if os.environ.get("PKG155_FAKE_INVALID") == "1":
     out.write_text("{}", encoding="utf-8")
 else:
+    preflight_skipped = os.environ.get("PKG155_FAKE_PREFLIGHT_SKIP") == "1"
     zero_summary = {
         "total_simulated": 0,
-        "skipped_preflight_count": 0,
+        "skipped_preflight_count": len(args.job_ids) if preflight_skipped else 0,
         "execution_success_count": 0,
         "distinct_patched_state_count": 0,
         "e2_eligible_count": 0,
@@ -123,6 +124,14 @@ else:
         "db_rows_updated": 0,
         "synthetic_fixture": True,
         "receipts": [],
+        "skipped_preflight": [
+            {
+                "job_id": job_id,
+                "processed_job_ids": [job_id],
+                "skip_reason": "SYNTHETIC_PREFLIGHT_SKIP",
+            }
+            for job_id in args.job_ids
+        ] if preflight_skipped else [],
         "summary": zero_summary,
         "processed_job_ids": list(args.job_ids),
         "observed_args": vars(args),
@@ -270,6 +279,38 @@ def test_ptb_verifier_dispatch_preserves_real_exit_codes_and_no_mock_promotion(
     assert timed_out["retry_required"] is True
     assert timed_out["retry_safe"] is False
     assert _queue_rows(db_path) == [("job-skry", "PENDING", "E1")]
+
+
+def test_ptb_verifier_preflight_skip_confirms_processing_without_e2_promotion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ipc_dir = tmp_path / "ipc"
+    db_path = ipc_dir / daemon.PKG148_BUS_SQLITE_FILENAME
+    _create_wal_queue(db_path)
+    trigger = _baseline_and_trigger(db_path, "job-skipped", "Skry")
+    verifier = tmp_path / "verifier_fixture.py"
+    _write_verifier_fixture(verifier)
+    monkeypatch.setenv("PKG155_FAKE_EXIT", "0")
+    monkeypatch.setenv("PKG155_FAKE_PREFLIGHT_SKIP", "1")
+
+    completed = daemon._run_ptb_verifier_feedback(
+        ipc_dir, trigger, timeout_secs=10.0, verifier_script=verifier
+    )
+
+    assert completed["status"] == "COMPLETED"
+    assert completed["processed_job_ids"] == ["job-skipped"]
+    assert completed["confirmed_job_ids"] == ["job-skipped"]
+    assert completed["missing_job_ids"] == []
+    assert completed["retry_required"] is False
+    assert completed["receipt_summary"]["total_simulated"] == 0
+    assert completed["receipt_summary"]["skipped_preflight_count"] == 1
+    assert completed["receipt_summary"]["execution_success_count"] == 0
+    assert completed["receipt_summary"]["e2_eligible_count"] == 0
+    assert completed["receipt_summary"]["e3_eligible_count"] == 0
+    assert completed["activity_evidence_promotion"] is False
+    assert completed["atlas_promotion"] is False
+    assert completed["full_loop_accepted"] is False
+    assert _queue_rows(db_path) == [("job-skipped", "PENDING", "E1")]
 
 
 def test_main_dispatches_ptb_before_feedback_and_propagates_failure(

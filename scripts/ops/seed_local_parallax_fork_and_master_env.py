@@ -157,6 +157,25 @@ def _verify_hydration_receipt_payload(
             return False, "incomplete_hydrated_object"
         entries.append((object_id, version, digest))
     entries.sort()
+    source_mode = payload.get("source_mode")
+    if source_mode is not None and str(source_mode).strip() != "LOCAL_GRPC_HYDRATED":
+        return False, "invalid_hydration_source_mode"
+    if "hydrated_count" in payload:
+        try:
+            hydrated_count = int(payload.get("hydrated_count"))
+        except (TypeError, ValueError):
+            return False, "invalid_hydrated_count"
+        # Movy appends linkage dependencies to hydrated_objects.  The count
+        # field covers primary objects and may therefore be smaller than the
+        # entry list, but it can never exceed it.
+        if hydrated_count <= 0 or hydrated_count > len(entries):
+            return False, "invalid_hydrated_count"
+        try:
+            requested_count = int(payload.get("requested_count"))
+        except (TypeError, ValueError):
+            return False, "invalid_requested_count"
+        if requested_count < hydrated_count:
+            return False, "invalid_requested_count"
     hasher = hashlib.sha256()
     hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
     for object_id, version, digest in entries:
@@ -168,6 +187,169 @@ def _verify_hydration_receipt_payload(
     if expected != actual:
         return False, "hydration_digest_mismatch"
     return True, "verified"
+
+
+def verify_local_grpc_hydration_receipt(
+    receipt_path: Path,
+    *,
+    expected_checkpoint: int,
+    expected_rpc_url: str,
+) -> dict[str, Any]:
+    """Validate a newly generated Movy receipt, including real Sui metadata.
+
+    The canonical SHA-256 check alone proves internal consistency, not that an
+    entry is a Sui object.  New receipts therefore additionally require the
+    exact local RPC label, Movy's gRPC source mode, coherent primary/dependency
+    counts, canonical 32-byte object IDs and non-zero 32-byte object digests.
+    """
+    path = Path(receipt_path)
+    result: dict[str, Any] = {
+        "path": str(path),
+        "present": path.is_file(),
+        "valid": False,
+        "reason": "receipt_missing",
+        "entry_count": 0,
+        "hydrated_count": 0,
+        "requested_count": 0,
+    }
+    if path.is_symlink():
+        result["reason"] = "receipt_symlink_rejected"
+        return result
+    if not path.is_file():
+        return result
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        result["reason"] = f"receipt_corrupt_json:{type(exc).__name__}"
+        return result
+    if not isinstance(payload, Mapping):
+        result["reason"] = "receipt_not_object"
+        return result
+    valid, reason = _verify_hydration_receipt_payload(payload, expected_checkpoint)
+    if not valid:
+        result["reason"] = reason
+        return result
+    if str(payload.get("rpc_url") or "").strip() != expected_rpc_url.strip():
+        result["reason"] = "hydration_rpc_mismatch"
+        return result
+    if str(payload.get("source_mode") or "").strip() != "LOCAL_GRPC_HYDRATED":
+        result["reason"] = "invalid_hydration_source_mode"
+        return result
+    try:
+        hydrated_count = int(payload.get("hydrated_count"))
+        requested_count = int(payload.get("requested_count"))
+    except (TypeError, ValueError):
+        result["reason"] = "missing_hydration_counts"
+        return result
+    entries = payload.get("hydrated_objects")
+    if not isinstance(entries, list):
+        result["reason"] = "empty_hydrated_objects"
+        return result
+    result.update(
+        {
+            "entry_count": len(entries),
+            "hydrated_count": hydrated_count,
+            "requested_count": requested_count,
+        }
+    )
+    if hydrated_count <= 0 or requested_count < hydrated_count or len(entries) < hydrated_count:
+        result["reason"] = "invalid_hydration_counts"
+        return result
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            result["reason"] = "malformed_hydrated_object"
+            return result
+        object_id = str(entry.get("object_id") or "").strip()
+        digest = str(entry.get("digest") or "").strip()
+        try:
+            canonical_id = "0x" + parallax.decode_sui_address_32(object_id).hex()
+        except (TypeError, ValueError):
+            result["reason"] = "invalid_sui_object_id"
+            return result
+        if object_id != canonical_id:
+            result["reason"] = "noncanonical_sui_object_id"
+            return result
+        try:
+            version = int(entry.get("version"))
+        except (TypeError, ValueError):
+            result["reason"] = "invalid_hydrated_object_version"
+            return result
+        if version <= 0:
+            result["reason"] = "invalid_hydrated_object_version"
+            return result
+        if digest.startswith("0x"):
+            result["reason"] = "invalid_sui_object_digest"
+            return result
+        try:
+            digest_bytes = parallax.decode_base58_digest_32(digest)
+        except (TypeError, ValueError):
+            result["reason"] = "invalid_sui_object_digest"
+            return result
+        if len(digest_bytes) != 32 or not any(digest_bytes):
+            result["reason"] = "invalid_sui_object_digest"
+            return result
+    result["reason"] = "verified"
+    result["valid"] = True
+    return result
+
+
+def build_local_grpc_hydration_command(
+    *,
+    output_dir: Path,
+    rpc_endpoint: str,
+    checkpoint: int,
+    package_ids: Sequence[str],
+    object_ids: Sequence[str],
+    movy_binary: str = "/usr/local/bin/movy",
+    time_limit_seconds: int = 1,
+) -> list[str]:
+    """Build a fail-closed local Movy hydration command (no GraphQL fallback)."""
+    parallax.validate_local_endpoint(rpc_endpoint)
+    if int(checkpoint) <= 0:
+        raise ValueError("hydration_checkpoint_must_be_positive")
+    if int(time_limit_seconds) <= 0:
+        raise ValueError("hydration_time_limit_must_be_positive")
+    rpc_url = rpc_endpoint.strip()
+    if "://" not in rpc_url:
+        rpc_url = "http://" + rpc_url
+    packages = list(dict.fromkeys(_normalize_object_id(item) for item in package_ids))
+    objects = list(dict.fromkeys(_normalize_object_id(item) for item in object_ids))
+    if not objects:
+        raise ValueError("hydration_object_catalog_empty")
+    command = [
+        str(movy_binary),
+        "sui",
+        "fuzz",
+        "-r",
+        rpc_url,
+        "-c",
+        str(int(checkpoint)),
+        "--graphql-deployment",
+        "-o",
+        str(Path(output_dir)),
+        "--time-limit",
+        str(int(time_limit_seconds)),
+        "--objects",
+        ",".join(objects),
+    ]
+    if packages:
+        command.extend(
+            [
+                "--onchains",
+                ",".join(packages),
+                "--include-packages",
+                ",".join(packages),
+            ]
+        )
+    command.extend(
+        [
+            "--exclude-packages",
+            "0x1,0x2,0x3",
+            "--exclude-modules",
+            "0x2::object_bag,0x2::kiosk",
+        ]
+    )
+    return command
 
 
 def _extract_catalog_ids(payload: Any) -> tuple[list[str], int]:
@@ -944,6 +1126,144 @@ def _terminate_expired_process(process: subprocess.Popen[str]) -> None:
             return
     else:
         process.kill()
+
+
+def _run_bounded_command(
+    argv: Sequence[str], timeout_seconds: float
+) -> dict[str, Any]:
+    """Run Movy without a shell and terminate its POSIX process group on timeout."""
+    try:
+        process = subprocess.Popen(
+            list(argv),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(_REPO_ROOT),
+            env=_minimal_subprocess_env(),
+            shell=False,
+            start_new_session=os.name == "posix",
+        )
+    except OSError as exc:
+        return {"returncode": 126, "error": _error_text(exc)}
+    try:
+        stdout, stderr = process.communicate(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        _terminate_expired_process(process)
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            else:
+                process.kill()
+            stdout, stderr = process.communicate()
+        return {
+            "returncode": 124,
+            "error": f"hydration_timeout:{timeout_seconds}s",
+            "stdout": _bounded(stdout),
+            "stderr": _bounded(stderr),
+        }
+    result: dict[str, Any] = {"returncode": process.returncode}
+    if process.returncode != 0:
+        result.update(
+            {
+                "error": "movy_hydration_failed",
+                "stdout": _bounded(stdout),
+                "stderr": _bounded(stderr),
+            }
+        )
+    return result
+
+
+def run_local_grpc_hydration(
+    *,
+    runs_root: Path,
+    rpc_endpoint: str,
+    checkpoint: int,
+    package_ids: Sequence[str],
+    object_ids: Sequence[str],
+    movy_binary: str = "/usr/local/bin/movy",
+    time_limit_seconds: int = 1,
+    timeout_seconds: float = 90.0,
+    command_runner: Callable[[Sequence[str], float], Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Generate and verify a real receipt through Movy's Rust writer.
+
+    No Python gRPC package is required: Movy performs LedgerService/GetObject
+    hydration and writes object IDs, versions and digests.  This function never
+    creates a receipt itself and reports every missing/invalid writer output.
+    ``command_runner`` exists for isolated synthetic fixtures only.
+    """
+    root = Path(runs_root).resolve()
+    output_dir = root / "ipc" / "output_latest"
+    receipt_path = output_dir / "grpc_hydration_receipt.json"
+    result: dict[str, Any] = {
+        "status": "HYDRATION_FAILED",
+        "valid": False,
+        "runs_root": str(root),
+        "receipt_path": str(receipt_path),
+        "mainnet_transaction_count": 0,
+        "full_loop_accepted": False,
+    }
+    if not root.is_dir():
+        result["error"] = "movy_runs_root_missing"
+        return result
+    if not _resolved_within(output_dir, root):
+        result["error"] = "hydration_output_outside_runs_root"
+        return result
+    if not math.isfinite(float(timeout_seconds)) or float(timeout_seconds) <= 0:
+        result["error"] = "invalid_hydration_timeout"
+        return result
+    try:
+        command = build_local_grpc_hydration_command(
+            output_dir=output_dir,
+            rpc_endpoint=rpc_endpoint,
+            checkpoint=checkpoint,
+            package_ids=package_ids,
+            object_ids=object_ids,
+            movy_binary=movy_binary,
+            time_limit_seconds=time_limit_seconds,
+        )
+    except (TypeError, ValueError) as exc:
+        result["error"] = _error_text(exc)
+        return result
+    result["command"] = command
+    runner = command_runner or _run_bounded_command
+    if command_runner is None and not Path(movy_binary).is_file():
+        result["status"] = "MOVY_BINARY_UNAVAILABLE"
+        result["error"] = f"movy_binary_not_found:{movy_binary}"
+        return result
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        result["error"] = _error_text(exc)
+        return result
+    try:
+        completed = runner(command, float(timeout_seconds))
+    except Exception as exc:
+        result["error"] = _error_text(exc)
+        return result
+    result["returncode"] = int(completed.get("returncode", 1))
+    if result["returncode"] != 0:
+        result["error"] = str(completed.get("error") or "movy_hydration_failed")
+        return result
+    rpc_url = str(command[command.index("-r") + 1])
+    verdict = verify_local_grpc_hydration_receipt(
+        receipt_path,
+        expected_checkpoint=checkpoint,
+        expected_rpc_url=rpc_url,
+    )
+    result["receipt"] = verdict
+    if not verdict["valid"]:
+        result["status"] = "HYDRATION_RECEIPT_INVALID"
+        result["error"] = str(verdict["reason"])
+        return result
+    result.update({"status": "HYDRATED_SUCCESS", "valid": True})
+    return result
 
 
 def _run_control_stager(

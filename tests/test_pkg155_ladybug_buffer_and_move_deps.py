@@ -172,7 +172,8 @@ def test_move_audit_checks_21_and_builds_only_temp_copies(tmp_path) -> None:
     assert report["source_unchanged"] is True
     assert report["build_passed_count"] == 21
     assert len(calls) == 21
-    assert all(command[:3] == ["/fake/sui", "move", "build"] for command, _ in calls)
+    expected_sui = str(Path("/fake/sui").expanduser().resolve())
+    assert all(command[:3] == [expected_sui, "move", "build"] for command, _ in calls)
     assert all((working / "build" / "only-temp.txt").is_file() is False for _, working in calls)
     for target, before in original.items():
         assert (source_root / target / "Move.toml").read_bytes() == before

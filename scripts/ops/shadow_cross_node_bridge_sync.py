@@ -20,12 +20,44 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator, Mapping, Sequence
+
+_RECEIPT_THREAD_LOCK = threading.Lock()
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+
+def _fallback_movy_runs_dir(repo_root: Path) -> str:
+    """Keep remote stdin scans self-contained while matching azure_paths.py."""
+    explicit = os.environ.get("SHADOW_MOVY_RUNS_DIR", "").strip()
+    if explicit:
+        return explicit
+    data_root = (
+        os.environ.get("SHADOW_DATA_ROOT")
+        or os.environ.get("SHADOW_BASE_DIR")
+        or ""
+    ).strip()
+    if data_root and os.path.isdir(data_root):
+        return os.path.join(data_root, "movy_runs")
+    if os.path.isdir("/srv/shadow/prod"):
+        return DEFAULT_MOVY_RUNS_DIR
+    return str(repo_root / "data" / "movy_runs")
+
+
+try:
+    from src.sui_audit_workflow.azure_paths import (
+        resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
+    )
+except ImportError:  # Remote `python3 -` has no checkout on sys.path.
+    _resolve_shared_movy_runs_dir = _fallback_movy_runs_dir
 
 DEFAULT_HOSTS = {"VM1": "172.191.172.47", "VM2": "20.121.136.17"}
 DEFAULT_IPC_DIR = "/srv/shadow/prod/ipc"
@@ -328,6 +360,24 @@ def verify_hydration_receipt(
             return out
         entries.append((object_id, version, digest))
     entries.sort()
+    source_mode = data.get("source_mode")
+    if source_mode is not None and str(source_mode).strip() != "LOCAL_GRPC_HYDRATED":
+        out["reason"] = "invalid_hydration_source_mode"
+        return out
+    if "hydrated_count" in data:
+        try:
+            reported_hydrated = int(data.get("hydrated_count"))
+            requested_count = int(data.get("requested_count"))
+        except (TypeError, ValueError):
+            out["reason"] = "invalid_hydration_counts"
+            return out
+        if (
+            reported_hydrated <= 0
+            or reported_hydrated > len(entries)
+            or requested_count < reported_hydrated
+        ):
+            out["reason"] = "invalid_hydration_counts"
+            return out
     hasher = hashlib.sha256()
     hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
     for object_id, version, digest in entries:
@@ -356,11 +406,53 @@ def validate_hydration_receipt(
     return result
 
 
+def _movy_root_activity(root: Path) -> int:
+    """Count receipt/snapshot evidence without opening any project store."""
+    if not root.is_dir():
+        return 0
+    activity = 0
+    for pattern in (
+        *RECEIPT_PATTERNS,
+        "*/output_latest/env.bin",
+        "*/output_latest/fuzz_meta.json",
+    ):
+        try:
+            activity += sum(1 for path in root.glob(pattern) if path.is_file())
+        except OSError:
+            return 0
+    return activity
+
+
+def resolve_movy_runs_root(root_path: str | Path) -> Path:
+    """Resolve the active root when the legacy wrapper supplies an empty default.
+
+    Explicit non-default roots remain authoritative.  The deployed PKG-155
+    wrapper pins both peers to `/srv/shadow/prod/movy_runs`, while the actual
+    orchestrators use `SHADOW_DATA_ROOT=/srv/shadow/prod/data` or the equivalent
+    `SHADOW_MOVY_RUNS_DIR`.  Only receipt/env evidence permits that one legacy
+    default to fall back to its sibling `data/movy_runs`; empty directory trees
+    and guesses are not evidence.
+    """
+    configured = Path(root_path)
+    if configured != Path(DEFAULT_MOVY_RUNS_DIR) or _movy_root_activity(configured):
+        return configured
+    candidates = [configured.parent / "data" / "movy_runs"]
+    shared = Path(_resolve_shared_movy_runs_dir(_REPO_ROOT))
+    if shared not in candidates:
+        candidates.append(shared)
+    for candidate in candidates:
+        if candidate != configured and _movy_root_activity(candidate):
+            return candidate
+    return configured
+
+
 def scan_movy_root(
     root_path: str | Path, expected_checkpoint: int | None = None
 ) -> dict[str, Any]:
-    root = Path(root_path)
+    requested_root = Path(root_path)
+    root = resolve_movy_runs_root(requested_root)
     result: dict[str, Any] = {
+        "requested_root": str(requested_root),
         "root": str(root),
         "valid_receipts": [],
         "errors": [],
@@ -496,37 +588,44 @@ def _receipt_process_lock(resolved_destination: Path) -> Iterator[None]:
     if lock_path.is_symlink():
         raise ReceiptValidationError(f"receipt_lock_is_symlink:{lock_path}")
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(lock_path, flags, 0o600)
-    with os.fdopen(descriptor, "a+b") as handle:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            handle.seek(0)
+    # msvcrt.locking is an OS byte-range lock, not a thread mutex.  Serialize
+    # cooperating threads before touching the OS lock so Windows cannot raise
+    # EDEADLOCK while a second thread waits for the same receipt destination.
+    with _RECEIPT_THREAD_LOCK:
+        descriptor = os.open(lock_path, flags, 0o600)
+        with os.fdopen(descriptor, "a+b") as handle:
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                handle.seek(0, os.SEEK_END)
+                if handle.tell() == 0:
+                    handle.write(b"\0")
+                    handle.flush()
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
             else:
                 import fcntl
 
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _receipt_conflict_state(
-    destination: Path, source_hash: str, expected_checkpoint: int | None
+    destination: Path,
+    source_hash: str,
+    expected_checkpoint: int | None,
+    source_canonical_digest: str,
 ) -> tuple[bool, bool]:
     """Return (unchanged, replaced_invalid), rejecting valid conflicts."""
     if not destination.exists():
@@ -535,7 +634,12 @@ def _receipt_conflict_state(
     if not existing["valid"]:
         return False, True
     existing_hash = hashlib.sha256(destination.read_bytes()).hexdigest()
-    if existing_hash == source_hash:
+    if existing_hash == source_hash or (
+        source_canonical_digest
+        and existing.get("computed_digest_sha256") == source_canonical_digest
+    ):
+        # timestamp_utc is not part of Movy's canonical identity.  Two nodes
+        # that hydrated the same objects must not conflict on formatting/time.
         return True, False
     raise ReceiptValidationError(f"receipt_conflict:{destination}")
 
@@ -548,7 +652,8 @@ def install_valid_receipt(
 ) -> dict[str, Any]:
     """Validate, lock, recheck and atomically install a staged receipt."""
     source = Path(source_path)
-    validate_hydration_receipt(source, expected_checkpoint)
+    source_validation = validate_hydration_receipt(source, expected_checkpoint)
+    source_canonical_digest = str(source_validation["computed_digest_sha256"])
     raw_destination = _lexical_absolute(destination_path)
     root = (
         Path(destination_root)
@@ -575,7 +680,10 @@ def install_valid_receipt(
         if resolved_destination != locked_destination:
             raise ReceiptValidationError("receipt_destination_changed_before_lock")
         unchanged, replaced_invalid = _receipt_conflict_state(
-            destination, source_hash, expected_checkpoint
+            destination,
+            source_hash,
+            expected_checkpoint,
+            source_canonical_digest,
         )
         if unchanged:
             return {
@@ -602,7 +710,10 @@ def install_valid_receipt(
             # A second check closes the staging window between the first read
             # and os.replace for every installer sharing this destination lock.
             unchanged, replaced_invalid = _receipt_conflict_state(
-                destination, source_hash, expected_checkpoint
+                destination,
+                source_hash,
+                expected_checkpoint,
+                source_canonical_digest,
             )
             if unchanged:
                 return {
@@ -722,8 +833,7 @@ def load_bridge_config(
         movy_dir = str(
             env.get(f"SHADOW_BRIDGE_{name}_MOVY_RUNS_DIR")
             or entry.get("movy_runs_dir")
-            or env.get("SHADOW_MOVY_RUNS_DIR")
-            or DEFAULT_MOVY_RUNS_DIR
+            or _resolve_shared_movy_runs_dir(_REPO_ROOT)
         )
         peers[name] = _validate_peer(
             Peer(name, address, configured_user, ipc_dir, movy_dir)
@@ -993,6 +1103,19 @@ def _receipt_stage(
         remote_args.extend(["--expected-checkpoint", str(expected)])
     remote_scan = _parse_remote_json(runner.remote_script(remote, remote_args))
     report["errors"].extend(remote_scan.get("errors", []))
+    local_root = str(local_scan.get("root") or local.movy_runs_dir)
+    remote_root = str(remote_scan.get("root") or remote.movy_runs_dir)
+    # Reuse the evidence-resolved roots for the subsequent artifact stage too.
+    # `config` is the mutable run-local mapping built by load_bridge_config.
+    config["peers"][local.name] = replace(local, movy_runs_dir=local_root)
+    config["peers"][remote.name] = replace(remote, movy_runs_dir=remote_root)
+    report["peers"] = {
+        name: asdict(peer) for name, peer in config["peers"].items()
+    }
+    report["resolved_movy_runs_dir"] = {
+        local.name: local_root,
+        remote.name: remote_root,
+    }
     token = uuid.uuid4().hex
     remote_temporary: list[PurePosixPath] = []
     try:
@@ -1005,7 +1128,7 @@ def _receipt_stage(
                         remote,
                         [
                             "--check-receipt-destination",
-                            remote.movy_runs_dir,
+                            remote_root,
                             relative.as_posix(),
                         ],
                     )
@@ -1014,15 +1137,15 @@ def _receipt_stage(
                     )
                     remote_temporary.append(remote_temp)
                     runner.rsync(
-                        str(PurePosixPath(local.movy_runs_dir) / relative),
+                        str(PurePosixPath(local_root) / relative),
                         _remote_path(remote, remote_temp),
                     )
                     args = [
                         "--install-receipt",
                         str(remote_temp),
-                        str(PurePosixPath(remote.movy_runs_dir) / relative),
+                        str(PurePosixPath(remote_root) / relative),
                         "--receipt-root",
-                        remote.movy_runs_dir,
+                        remote_root,
                     ]
                     if expected is not None:
                         args.extend(["--expected-checkpoint", str(expected)])
@@ -1037,19 +1160,19 @@ def _receipt_stage(
                 staged = temp_root / f"remote-{index}.json"
                 try:
                     validate_receipt_destination(
-                        local.movy_runs_dir, relative.as_posix()
+                        local_root, relative.as_posix()
                     )
                     runner.rsync(
                         _remote_path(
-                            remote, PurePosixPath(remote.movy_runs_dir) / relative
+                            remote, PurePosixPath(remote_root) / relative
                         ),
                         str(staged),
                     )
                     installed = install_valid_receipt(
                         staged,
-                        Path(local.movy_runs_dir) / Path(*relative.parts),
+                        Path(local_root) / Path(*relative.parts),
                         expected,
-                        local.movy_runs_dir,
+                        local_root,
                     )
                     _add_receipt_counters(report, installed)
                 except Exception as exc:
@@ -1187,6 +1310,7 @@ def run_bridge(config: Mapping[str, Any], dry_run: bool = False) -> dict[str, An
         report["dry_run_plan"] = {
             "network_operations": 0,
             "database_mutations": 0,
+            "resolved_local_movy_runs_dir": scan["root"],
             "valid_local_receipts": len(scan["valid_receipts"]),
             "would_sync": [
                 "ipc_validation_queue",

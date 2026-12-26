@@ -3064,7 +3064,11 @@ def load_e2_candidates_readonly(
             c.queue_ids[0] if c.queue_ids else 0,
         ),
     )
-    if max_queue_candidates > 0:
+    # Explicit job IDs are a WAL work request, not a backlog sample.  Applying
+    # the backlog cap here silently omits triggered IDs from processed_job_ids,
+    # which the daemon must reject as INVALID_REPORT and retry.  Unfiltered
+    # backlog scans remain bounded and report only candidates actually selected.
+    if max_queue_candidates > 0 and requested_job_ids is None:
         ordered_queue = ordered_queue[:max_queue_candidates]
     candidates = list(ordered_queue)
     seen_targets = {(c.target_module, c.target_function) for c in candidates}

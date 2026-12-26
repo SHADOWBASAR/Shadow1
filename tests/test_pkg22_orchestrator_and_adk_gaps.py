@@ -36,6 +36,16 @@ def _canonical_receipt_digest(
     return h.hexdigest()
 
 
+def _fixture_sui_digest(seed: int) -> str:
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    value = int.from_bytes(bytes([seed]) * 32, "big")
+    encoded = ""
+    while value:
+        value, remainder = divmod(value, 58)
+        encoded = alphabet[remainder] + encoded
+    return encoded
+
+
 def test_fa_fb_kuzu_index_coherence_and_corpus_sha256_fail_closed(tmp_path: Path) -> None:
     from scripts.movy_dual_solver_sync_orchestrator import read_lockfree_kuzu_summary_and_dual_graph
 
@@ -130,8 +140,16 @@ def test_fc_grpc_hydration_receipt_verification_and_metrics(tmp_path: Path) -> N
     cp = 341905794
     rpc_url = "https://fullnode.mainnet.sui.io:443"
     entries = [
-        ("0x0000000000000000000000000000000000000000000000000000000000000006", 12, "dig_clock"),
-        ("0x2e041f3fd93646dcc877f783c1f2b7fa62d30271bdef1f21ef002cebf857bded", 99, "dig_pool"),
+        (
+            "0x0000000000000000000000000000000000000000000000000000000000000006",
+            12,
+            _fixture_sui_digest(1),
+        ),
+        (
+            "0x2e041f3fd93646dcc877f783c1f2b7fa62d30271bdef1f21ef002cebf857bded",
+            99,
+            _fixture_sui_digest(2),
+        ),
     ]
     valid_digest = _canonical_receipt_digest(cp, rpc_url, entries)
 
@@ -141,6 +159,9 @@ def test_fc_grpc_hydration_receipt_verification_and_metrics(tmp_path: Path) -> N
             {
                 "checkpoint": cp,
                 "rpc_url": rpc_url,
+                "source_mode": "LOCAL_GRPC_HYDRATED",
+                "hydrated_count": 2,
+                "requested_count": 2,
                 "hydrated_objects": [
                     {"object_id": entries[1][0], "version": entries[1][1], "digest": entries[1][2]},
                     {"object_id": entries[0][0], "version": entries[0][1], "digest": entries[0][2]},
@@ -176,6 +197,9 @@ def test_fc_grpc_hydration_receipt_verification_and_metrics(tmp_path: Path) -> N
             {
                 "checkpoint": cp,
                 "rpc_url": rpc_url,
+                "source_mode": "LOCAL_GRPC_HYDRATED",
+                "hydrated_count": 1,
+                "requested_count": 1,
                 "hydrated_objects": [],
                 "hydration_digest_sha256": valid_digest,
             }
@@ -192,7 +216,16 @@ def test_fc_grpc_hydration_receipt_verification_and_metrics(tmp_path: Path) -> N
             {
                 "checkpoint": cp,
                 "rpc_url": rpc_url,
-                "hydrated_objects": [{"object_id": entries[0][0], "version": 12, "digest": "dig_clock"}],
+                "source_mode": "LOCAL_GRPC_HYDRATED",
+                "hydrated_count": 1,
+                "requested_count": 1,
+                "hydrated_objects": [
+                    {
+                        "object_id": entries[0][0],
+                        "version": 12,
+                        "digest": entries[0][2],
+                    }
+                ],
                 "hydration_digest_sha256": "0" * 64,
             }
         ),
@@ -201,6 +234,67 @@ def test_fc_grpc_hydration_receipt_verification_and_metrics(tmp_path: Path) -> N
     v_bad_dig = verify_movy_grpc_hydration_receipt(receipt_file, expected_checkpoint=cp)
     assert v_bad_dig["valid"] is False
     assert v_bad_dig["digest_valid"] is False
+
+
+def test_exporter_accepts_movy_linkage_dependency_entries(tmp_path: Path) -> None:
+    from scripts.monitoring import shadow_prometheus_exporter as exporter
+
+    checkpoint = 341905794
+    rpc_url = "http://127.0.0.1:9002"
+    entries = [
+        ("0x" + "4" * 64, 7, _fixture_sui_digest(4)),
+        ("0x" + "5" * 64, 8, _fixture_sui_digest(5)),
+    ]
+    receipt = tmp_path / "grpc_hydration_receipt.json"
+    receipt.write_text(
+        json.dumps(
+            {
+                "checkpoint": checkpoint,
+                "rpc_url": rpc_url,
+                "source_mode": "LOCAL_GRPC_HYDRATED",
+                "hydrated_count": 1,
+                "requested_count": 1,
+                "hydrated_objects": [
+                    {"object_id": object_id, "version": version, "digest": digest}
+                    for object_id, version, digest in entries
+                ],
+                "hydration_digest_sha256": _canonical_receipt_digest(
+                    checkpoint, rpc_url, entries
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert exporter._verify_grpc_hydration_receipt_file(str(receipt)) == "valid"
+
+
+def test_local_parallax_hydration_tick_delegates_to_real_movy_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.ops import seed_local_parallax_fork_and_master_env as seeder
+    import scripts.movy_dual_solver_sync_orchestrator as orch
+
+    runs = tmp_path / "nested" / "movy_runs"
+    captured = {}
+
+    def fake_writer(**kwargs):
+        captured.update(kwargs)
+        return {"status": "HYDRATED_SUCCESS", "valid": True}
+
+    monkeypatch.setattr(seeder, "run_local_grpc_hydration", fake_writer)
+    monkeypatch.setattr(orch, "MOVY_RUNS", str(runs))
+    result = orch.run_local_parallax_hydration_tick(
+        rpc_url="http://127.0.0.1:9002",
+        checkpoint=341905794,
+        include_packages=[orch.CETUS_CLMM_PACKAGE_ID],
+        object_ids=[orch.CANONICAL_ROOT_OBJECTS[0]],
+    )
+    assert result["valid"] is True
+    assert captured["runs_root"] == runs
+    assert captured["rpc_endpoint"] == "http://127.0.0.1:9002"
+    assert captured["checkpoint"] == 341905794
+    assert captured["package_ids"] == [orch.CETUS_CLMM_PACKAGE_ID]
+    assert captured["object_ids"] == [orch.CANONICAL_ROOT_OBJECTS[0]]
 
 
 def test_316_pyth_parity_and_control_keep_keys_and_ptb_seeds(

@@ -6301,7 +6301,10 @@ def verify_movy_grpc_hydration_receipt(
         "checkpoint_matched": expected_checkpoint is None,
         "checkpoint": None,
         "rpc_url": "",
+        "source_mode": "",
         "hydrated_count": 0,
+        "reported_hydrated_count": None,
+        "requested_count": None,
         "expected_digest_sha256": "",
         "computed_digest_sha256": "",
         "reason": "receipt_missing",
@@ -6371,6 +6374,29 @@ def verify_movy_grpc_hydration_receipt(
         normalized_entries.append((obj_id, ver, dig))
 
     normalized_entries.sort()
+    source_mode = data.get("source_mode")
+    if source_mode is not None:
+        out["source_mode"] = str(source_mode).strip()
+        if out["source_mode"] != "LOCAL_GRPC_HYDRATED":
+            out["reason"] = "invalid_hydration_source_mode"
+            return out
+    if "hydrated_count" in data:
+        try:
+            reported_hydrated = int(data.get("hydrated_count"))
+            requested_count = int(data.get("requested_count"))
+        except (TypeError, ValueError):
+            out["reason"] = "invalid_hydration_counts"
+            return out
+        out["reported_hydrated_count"] = reported_hydrated
+        out["requested_count"] = requested_count
+        # Linkage dependencies are valid additional digest entries.
+        if (
+            reported_hydrated <= 0
+            or reported_hydrated > len(normalized_entries)
+            or requested_count < reported_hydrated
+        ):
+            out["reason"] = "invalid_hydration_counts"
+            return out
     out["hydrated_count"] = len(normalized_entries)
 
     hasher = hashlib.sha256()
@@ -11913,6 +11939,21 @@ def _probe_local_fork_reachable(fork_url: str, timeout_s: float = 0.5) -> bool:
         return False
 
 
+def _default_hydration_package_ids() -> list[str]:
+    return [
+        DEEPBOOK_V3_PACKAGE_ID,
+        NAVI_CORE_PACKAGE_ID,
+        CETUS_CLMM_PACKAGE_ID,
+        AFTERMATH_CORE_PACKAGE_ID,
+        SCALLOP_CORE_PACKAGE_ID,
+        SUILEND_CORE_PACKAGE_ID,
+        BUCKET_CORE_PACKAGE_ID,
+        XORACLE_RULES_PACKAGE_ID,
+        PYTH_PRICE_PACKAGE_ID,
+        PYTH_CORE_PACKAGE_ID,
+    ]
+
+
 def build_master_snapshot_hydration_command(
     output_dir: str | None = None,
     rpc_url: str | None = None,
@@ -11926,18 +11967,11 @@ def build_master_snapshot_hydration_command(
     eff_rpc = rpc_url or PUBLIC_SUI_GRPC_URL
     eff_checkpoint = checkpoint or 341905794
 
-    packages_to_include = list(include_packages) if include_packages is not None else [
-        DEEPBOOK_V3_PACKAGE_ID,
-        NAVI_CORE_PACKAGE_ID,
-        CETUS_CLMM_PACKAGE_ID,
-        AFTERMATH_CORE_PACKAGE_ID,
-        SCALLOP_CORE_PACKAGE_ID,
-        SUILEND_CORE_PACKAGE_ID,
-        BUCKET_CORE_PACKAGE_ID,
-        XORACLE_RULES_PACKAGE_ID,
-        "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",  # Pyth
-        "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",  # Pyth published
-    ]
+    packages_to_include = (
+        list(include_packages)
+        if include_packages is not None
+        else _default_hydration_package_ids()
+    )
     include_str = ",".join(packages_to_include)
 
     return [
@@ -12020,6 +12054,40 @@ def run_online_hydration_tick(
         except Exception as exc:
             result["status"] = f"HYDRATION_FAILED:{exc.__class__.__name__}"
     return result
+
+
+def run_local_parallax_hydration_tick(
+    movy_runs_dir: str | None = None,
+    rpc_url: str | None = None,
+    checkpoint: int | None = None,
+    time_limit_s: int = 1,
+    include_packages: Sequence[str] | None = None,
+    object_ids: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Generate `<runs>/ipc/output_latest/grpc_hydration_receipt.json` via Movy.
+
+    VM2's non-fuzz fleet has no Rust fuzz writer of its own.  This bounded tick
+    uses the same real local PARALLAX objects and Movy receipt writer on both
+    roles; Python never invents object metadata or a hydration digest.
+    """
+    from scripts.ops.seed_local_parallax_fork_and_master_env import (
+        run_local_grpc_hydration,
+    )
+
+    return run_local_grpc_hydration(
+        runs_root=Path(movy_runs_dir or MOVY_RUNS),
+        rpc_endpoint=rpc_url or PARALLAX_RPC,
+        checkpoint=checkpoint or MAINNET_LATEST_CHECKPOINT,
+        package_ids=(
+            list(include_packages)
+            if include_packages is not None
+            else _default_hydration_package_ids()
+        ),
+        object_ids=list(object_ids) if object_ids is not None else CANONICAL_ROOT_OBJECTS,
+        movy_binary=os.environ.get("SHADOW_MOVY_BINARY", "/usr/local/bin/movy"),
+        time_limit_seconds=max(1, int(time_limit_s)),
+        timeout_seconds=float(os.environ.get("SHADOW_LOCAL_HYDRATION_TIMEOUT_SECS", "90")),
+    )
 
 
 def sync_smt_and_validation_queues_to_node2(
@@ -13422,13 +13490,29 @@ def run_single_pass():
     stage_persistent_shm_cache()
     node_role = resolve_shadow_node_role()
     hydration_status: dict[str, Any] | None = None
+    local_hydration_status: dict[str, Any] | None = None
     queue_sync_status: dict[str, Any] | None = None
     if should_run_master_env_hydration_tick(node_role, _LAST_HYDRATION_TICK_TS, time.time()):
         now_hyd = time.time()
+        local_time_limit = (
+            int(os.environ.get("SHADOW_AZURE_HYDRATION_TIME_LIMIT_SECS", "20"))
+            if node_role == "azure_heavy_verifier"
+            else 2
+        )
+        try:
+            local_hydration_status = run_local_parallax_hydration_tick(
+                time_limit_s=local_time_limit,
+            )
+        except Exception as local_hyd_err:
+            log(f"Warning in run_local_parallax_hydration_tick: {local_hyd_err}")
+            local_hydration_status = {
+                "status": f"HYDRATION_FAILED:{local_hyd_err.__class__.__name__}",
+                "valid": False,
+            }
         try:
             if node_role == "azure_heavy_verifier":
                 hydration_status = run_online_hydration_tick(
-                    time_limit_s=int(os.environ.get("SHADOW_AZURE_HYDRATION_TIME_LIMIT_SECS", "20")),
+                    time_limit_s=local_time_limit,
                 )
             else:
                 hydration_status = run_online_hydration_tick()
@@ -13533,6 +13617,8 @@ def run_single_pass():
     if isinstance(full_report, dict):
         full_report["pkg72_closed_loop"] = pkg72_closed_loop_status
         full_report["node_role"] = node_role
+        if local_hydration_status is not None:
+            full_report["local_grpc_hydration"] = local_hydration_status
         if hydration_status is not None:
             full_report["online_hydration"] = hydration_status
         if queue_sync_status is not None:

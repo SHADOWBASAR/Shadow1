@@ -88,12 +88,26 @@ def _witnesses(path: Path) -> set[str]:
         con.close()
 
 
+def _fixture_sui_digest() -> str:
+    alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+    value = int.from_bytes(bytes(range(1, 33)), "big")
+    encoded = ""
+    while value:
+        value, remainder = divmod(value, 58)
+        encoded = alphabet[remainder] + encoded
+    return encoded
+
+
 def _receipt(
-    path: Path, *, digest: str | None = None, object_id: str = "0xabc"
+    path: Path,
+    *,
+    digest: str | None = None,
+    object_id: str = "0x" + "a" * 64,
+    timestamp: str = "2026-12-26T15:00:00Z",
 ) -> dict:
     checkpoint = 341905794
     rpc_url = "https://synthetic.invalid/rpc"
-    objects = [{"object_id": object_id, "version": 7, "digest": "synthetic-digest"}]
+    objects = [{"object_id": object_id, "version": 7, "digest": _fixture_sui_digest()}]
     hasher = hashlib.sha256()
     hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode())
     for entry in objects:
@@ -103,8 +117,12 @@ def _receipt(
     payload = {
         "checkpoint": checkpoint,
         "rpc_url": rpc_url,
+        "source_mode": "LOCAL_GRPC_HYDRATED",
+        "hydrated_count": 1,
+        "requested_count": 1,
         "hydrated_objects": objects,
         "hydration_digest_sha256": digest or hasher.hexdigest(),
+        "timestamp_utc": timestamp,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -204,23 +222,88 @@ def test_valid_receipt_install_and_invalid_receipt_failure(tmp_path: Path) -> No
     assert not (tmp_path / "must-not-exist.json").exists()
 
 
+def test_receipt_install_is_idempotent_for_same_canonical_hydration(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source" / bridge.RECEIPT_FILENAME
+    destination = tmp_path / "installed" / bridge.RECEIPT_FILENAME
+    _receipt(source, timestamp="2026-12-26T15:00:00Z")
+    _receipt(destination, timestamp="2026-12-26T15:01:00Z")
+    result = bridge.install_valid_receipt(source, destination, 341905794)
+    assert result["unchanged"] is True
+    assert result["installed"] is False
+    persisted = json.loads(destination.read_text(encoding="utf-8"))
+    assert persisted["timestamp_utc"] == "2026-12-26T15:01:00Z"
+
+
+def test_bridge_peers_share_canonical_movy_runs_resolution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configured = "/srv/shadow/prod/data/movy_runs"
+    monkeypatch.setenv("SHADOW_MOVY_RUNS_DIR", str(configured))
+    monkeypatch.delenv("SHADOW_BRIDGE_VM1_MOVY_RUNS_DIR", raising=False)
+    monkeypatch.delenv("SHADOW_BRIDGE_VM2_MOVY_RUNS_DIR", raising=False)
+    loaded = bridge.load_bridge_config()
+    assert loaded["peers"]["VM1"].movy_runs_dir == str(configured)
+    assert loaded["peers"]["VM2"].movy_runs_dir == str(configured)
+
+    monkeypatch.delenv("SHADOW_MOVY_RUNS_DIR")
+    monkeypatch.setenv("SHADOW_DATA_ROOT", "/srv/shadow/prod/data")
+    monkeypatch.setattr(
+        bridge.os.path,
+        "isdir",
+        lambda path: str(path) == "/srv/shadow/prod/data",
+    )
+    loaded_from_data_root = bridge.load_bridge_config()
+    for peer in loaded_from_data_root["peers"].values():
+        assert peer.movy_runs_dir.replace("\\", "/") == configured
+
+
+def test_legacy_default_root_uses_evidence_backed_nested_run_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    default = tmp_path / "prod" / "movy_runs"
+    nested = tmp_path / "prod" / "data" / "movy_runs"
+    empty_output = default / "cetus_clmm" / "output_latest"
+    empty_output.mkdir(parents=True)
+    nested_output = nested / "ipc" / "output_latest"
+    nested_output.mkdir(parents=True)
+    (nested_output / "env.bin").write_bytes(b"real-snapshot-fixture")
+    monkeypatch.setattr(bridge, "DEFAULT_MOVY_RUNS_DIR", str(default))
+    monkeypatch.setattr(
+        bridge, "_resolve_shared_movy_runs_dir", lambda _root: str(default)
+    )
+
+    env_only = bridge.scan_movy_root(default, 341905794)
+    assert env_only["requested_root"] == str(default)
+    assert env_only["root"] == str(nested)
+    assert env_only["valid_receipts"] == []
+    assert env_only["errors"] == []
+
+    _receipt(nested_output / bridge.RECEIPT_FILENAME)
+    with_receipt = bridge.scan_movy_root(default, 341905794)
+    assert with_receipt["root"] == str(nested)
+    assert len(with_receipt["valid_receipts"]) == 1
+    assert with_receipt["errors"] == []
+
+
 def test_receipt_install_rechecks_conflict_after_staging(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = tmp_path / "source" / bridge.RECEIPT_FILENAME
     destination = tmp_path / "installed" / bridge.RECEIPT_FILENAME
-    _receipt(source, object_id="0xsource")
+    _receipt(source, object_id="0x" + "b" * 64)
     original_copy = bridge.shutil.copyfile
 
     def copy_then_external_conflict(source_path, destination_path):
         original_copy(source_path, destination_path)
-        _receipt(destination, object_id="0xexternal")
+        _receipt(destination, object_id="0x" + "c" * 64)
 
     monkeypatch.setattr(bridge.shutil, "copyfile", copy_then_external_conflict)
     with pytest.raises(bridge.ReceiptValidationError, match="receipt_conflict"):
         bridge.install_valid_receipt(source, destination)
     installed = json.loads(destination.read_text(encoding="utf-8"))
-    assert installed["hydrated_objects"][0]["object_id"] == "0xexternal"
+    assert installed["hydrated_objects"][0]["object_id"] == "0x" + "c" * 64
     assert list(destination.parent.glob(".*.tmp")) == []
 
 
@@ -354,7 +437,7 @@ def test_receipt_stage_preflights_push_and_pull_before_rsync(
                 events.append("push-rsync")
             else:
                 events.append("pull-rsync")
-                _receipt(Path(destination), object_id="0xremote")
+                _receipt(Path(destination), object_id="0x" + "d" * 64)
             return SimpleNamespace(stdout="")
 
         def ssh(self, _peer, arguments, input_text=None):
