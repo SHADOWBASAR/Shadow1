@@ -5,6 +5,7 @@
 **Source-Commit:** `9e9b6c15c28041b55689bad42ac714f238996137`
 **Commit-Titel:** `feat(pkg154): unify combinations, component tests, ci/sonar gate and arm fixes`
 **Remote-Readback:** `origin/feat/openclaw-sync` zeigt exakt auf denselben SHA.
+**Review-Härtungs-Commit:** `d0e5118c7937df939e92ff6f7a57e3d5144d9c24` (22-Dateien-Restfix, remote ebenfalls zurückgelesen).
 
 ## Umfang und Umsetzung
 
@@ -63,7 +64,7 @@ CodeRabbit wurde zunächst mit einem WebSocket-Abbruch und anschließend mit vol
 
 ## Nächster kontrollierter Schritt
 
-Ein separater Rollout benötigt Backup/Rollback, Kapazitätscheck, betroffenen Service-Scope sowie Gast-/Prozesshash-/Reader-Readback. Die abgeschlossenen GitHub-Läufe sind `51885697616` (CI failure, Python-Alt-/Umgebungsfehler) und `51885697623` (Clean Index success). Fehlende lokale Python-Abhängigkeiten und die verbleibenden breiten Altfehler sind separat von der PKG-154-Source-Abnahme zu behandeln.
+Ein separater Rollout benötigt Backup/Rollback, Kapazitätscheck, betroffenen Service-Scope sowie Gast-/Prozesshash-/Reader-Readback. Die abgeschlossenen GitHub-Läufe sind `51885697616` (CI failure, Python-Alt-/Umgebungsfehler) und `51885697623` (Clean Index success). Für den Restfix-Commit laufen `51894765212` (CI) und `51894765209` (Clean Index) derzeit. Fehlende lokale Python-Abhängigkeiten und die verbleibenden breiten Altfehler sind separat von der PKG-154-Source-Abnahme zu behandeln.
 
 ```mermaid
 flowchart LR

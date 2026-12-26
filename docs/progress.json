@@ -5,12 +5,12 @@
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
     "status": "SOURCE_COMMIT_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync)",
-    "source_revision": "9e9b6c15c28041b55689bad42ac714f238996137",
-    "remote_readback": "origin/feat/openclaw-sync=9e9b6c15c28041b55689bad42ac714f238996137",
+    "source_revision": "d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
+    "remote_readback": "origin/feat/openclaw-sync=d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
     "commit_allowlist": {"files_count": 29, "new_test": "tests/test_pkg154_unified_components_and_combinations.py", "scratch_excluded": true},
-    "tests": {"pkg154_components": "29 passed", "atlas_revela": "45 passed, 1 skipped", "revela_hydration": "31 passed", "solver_pkg153_pkg154": "41 passed", "dual_solver_formal": "16 passed", "rust_tests": "cargo test --tests Exit 0", "cargo_check": "Exit 0", "trace": "Exit 0", "sonar_secrets": 0},
-    "independent_review": {"run_id": "01243bb2-eb84-45de-9acf-ac31845c075e", "status": "PASS", "remaining_blockers": []},
-    "ci": {"run": 51885697616, "status": "failure", "python_summary": "666 passed, 12 failed, 9 skipped, 5 deselected", "clean_index_run": 51885697623, "clean_index_status": "success", "parent_comparison": "134f2370: 7 failed/6 passed; 9e9b6c15: 6 failed/7 passed on same targets"},
+    "tests": {"review_matrix": "220 passed, 1 skipped", "prover_revela": "6/6 each", "rust_tests": "cargo test --tests Exit 0", "static_decompile": "120 passed", "trace": "Exit 0", "sonar_secrets": 0},
+    "independent_review": {"run_id": "fa0791e6-48f0-4876-941c-51713144c440", "status": "PASS", "remaining_blockers": []},
+    "ci": {"run": 51894765212, "status": "in_progress", "clean_index_run": 51894765209, "clean_index_status": "in_progress", "previous_run": 51885697616, "previous_status": "failure", "parent_comparison": "134f2370: 7 failed/6 passed; 9e9b6c15: 6 failed/7 passed on same targets"},
     "deployment": {"status": "NOT_DEPLOYED", "vm_process_hash_readback": false, "reader_receipt": false, "required_next": "backup/rollback, capacity check, guest/process-hash/reader readback"},
     "report": "docs/reports/2026-12-26-pkg154-final-handoff.md",
     "E2": 0,
@@ -127,7 +127,7 @@
       "note": "SSOT/AST documentation base; not a Primary guest revision and not a commit created by this task."
     }
   },
-  "canonical_progress": "PKG-154 (2026-12-26): source 9e9b6c15c28041b55689bad42ac714f238996137 committed/pushed, 29-file allowlist, independent review PASS, focused tests and Rust gates green; deployment NOT_DEPLOYED, E2=0, E3=0, full_loop_accepted=false. Previous: PKG-150 Step C (2026-12-25): nine-file RO-gate handoff PASS (118/118 pytest, 28 local crates + pub mod monitor, 5/5 JSONs, 0 static findings); exact 13-file commit allowlist (nine PKG-150 files + four SSOT JSONs), scratch/temp excluded. Landed worktree HEAD f92079d81b787ad406a5daf3fde916bf8dc198c2; landed ancestor 8154cdfe22767fb48392ecec50cf88bf160315ee. Windows -lsqlite3 note only; Linux cargo test --test pkg148_live_feedback remains VM2 Step D. E2=0, E3=0, full_loop_accepted=false. Previous: PKG-149-W6 (2026-12-25): azure-nuekjk typo fixed (queue L33/L59, progress, capsule), PKG-149 waves W2-W6 + OpenClaw MCPs (sonarqube, context7, grafana-cloud, coderabbit, azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro) + Grafana shadow-multi-vm-v27 + VM key names in SSOT; exact commit allowlist and gates prepared, commit pending by shadow-worker-ci-release. Previous: PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
+  "canonical_progress": "PKG-154 (2026-12-26): review-hardening d0e5118c7937df939e92ff6f7a57e3d5144d9c24 committed/pushed, 22-file restfix allowlist, independent review PASS and CodeRabbit findings=0, 220 passed/1 skipped, Rust gates green; deployment NOT_DEPLOYED, E2=0, E3=0, full_loop_accepted=false. Previous: PKG-150 Step C (2026-12-25): nine-file RO-gate handoff PASS (118/118 pytest, 28 local crates + pub mod monitor, 5/5 JSONs, 0 static findings); exact 13-file commit allowlist (nine PKG-150 files + four SSOT JSONs), scratch/temp excluded. Landed worktree HEAD f92079d81b787ad406a5daf3fde916bf8dc198c2; landed ancestor 8154cdfe22767fb48392ecec50cf88bf160315ee. Windows -lsqlite3 note only; Linux cargo test --test pkg148_live_feedback remains VM2 Step D. E2=0, E3=0, full_loop_accepted=false. Previous: PKG-149-W6 (2026-12-25): azure-nuekjk typo fixed (queue L33/L59, progress, capsule), PKG-149 waves W2-W6 + OpenClaw MCPs (sonarqube, context7, grafana-cloud, coderabbit, azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro) + Grafana shadow-multi-vm-v27 + VM key names in SSOT; exact commit allowlist and gates prepared, commit pending by shadow-worker-ci-release. Previous: PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
   "current_phase": "PKG_154_SOURCE_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "pkg150_ro_gate_and_commit_2026_12_25": {
@@ -1770,8 +1770,8 @@
   },
   "active_pkg": "PKG-154",
   "completed_through_pkg": "PKG-153",
-  "git_head": "9e9b6c15",
-  "git_head_full": "9e9b6c15c28041b55689bad42ac714f238996137",
+  "git_head": "d0e5118c",
+  "git_head_full": "d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2913,7 +2913,7 @@
     "E3_requirement": "Mainnet PARALLAX Replay > $100 + Zero-Loss Control",
     "full_loop_accepted": false
   },
-  "source_revision": "9e9b6c15c28041b55689bad42ac714f238996137",
+  "source_revision": "d0e5118c7937df939e92ff6f7a57e3d5144d9c24",
   "version": "v27.3",
   "pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25": {
     "version": "v27.3",
