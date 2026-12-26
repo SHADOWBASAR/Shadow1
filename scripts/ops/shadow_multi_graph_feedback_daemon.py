@@ -70,7 +70,7 @@ import traceback
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 try:
     import fcntl  # type: ignore
@@ -843,6 +843,138 @@ def _attach_leontief_math_feedback_arrow_unlocked(
     }
 
 
+_JETSON_WINDOW_SCHEMA = b"pkg157_generation_window_v1"
+_JETSON_WINDOW_BLEND_GENERATION = b"jetson_blended_generation_id"
+_JETSON_WINDOW_EXPORT_SHA256 = b"jetson_blend_canonical_export_sha256"
+_JETSON_WINDOW_RECEIPT_SHA256 = b"jetson_blend_delivery_receipt_sha256"
+
+
+def _arrow_generation_identity(table: Any) -> Optional[Tuple[str, int, Optional[str]]]:
+    """Return the validated Arrow generation envelope, or ``None`` if invalid."""
+    if table is None:
+        return None
+    from research.quality_atlas.release_learning import compute_leontief_generation_id
+
+    metadata = table.schema.metadata or {}
+    try:
+        snapshot = metadata[b"snapshot_sha256"].decode("ascii").strip().lower()
+        checkpoint = int(metadata[b"checkpoint_seq"].decode("ascii").strip())
+        raw_generation_id = metadata.get(b"generation_id")
+        generation_id = (
+            raw_generation_id.decode("ascii").strip()
+            if raw_generation_id is not None
+            else None
+        )
+    except (KeyError, UnicodeDecodeError, ValueError, TypeError):
+        return None
+    if (
+        len(snapshot) != 64
+        or any(ch not in "0123456789abcdef" for ch in snapshot)
+        or checkpoint <= 0
+    ):
+        return None
+    if (
+        generation_id is not None
+        and generation_id != compute_leontief_generation_id(snapshot, checkpoint)
+    ):
+        return None
+    return snapshot, checkpoint, generation_id
+
+
+def _jetson_generation_window_state(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
+    """Describe the one-generation Jetson handoff window without mutating files.
+
+    A canonical base that has not yet completed a verified Jetson blend is held
+    stable.  The blend writer stamps ``_JETSON_WINDOW_BLEND_GENERATION`` only
+    after exact Arrow/receipt/canonical-export agreement; that stamp releases
+    precisely one subsequent recompute.  Legacy Jetson inputs without a bound
+    handoff do not activate the window.
+    """
+    jetson_path = ipc_dir / DEFAULT_JETSON_PRIORS
+    receipt_path = jetson_path.parent / "jetson_delivery_receipt.json"
+    handoff_present = False
+    if receipt_path.is_file():
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError):
+            receipt = None
+        handoff_present = bool(
+            isinstance(receipt, dict)
+            and receipt.get("canonical_generation_bound") is True
+        )
+    if not handoff_present and jetson_path.is_file():
+        jetson_tbl, _ = _read_arrow_any(jetson_path)
+        jetson_metadata = jetson_tbl.schema.metadata if jetson_tbl is not None else {}
+        handoff_present = (
+            (jetson_metadata or {}).get(b"canonical_generation_bound", b"").lower()
+            == b"true"
+        )
+    if not handoff_present:
+        return {"status": "INACTIVE_LEGACY_OR_ABSENT", "hold_base": False}
+
+    base_path = ipc_dir / "leontief_atlas_priors.arrow"
+    if not base_path.is_file():
+        mem_base = memory_dir / "leontief_atlas_priors.arrow"
+        if mem_base.is_file():
+            base_path = mem_base
+    base_tbl, _ = _read_arrow_any(base_path)
+    base_generation = _arrow_generation_identity(base_tbl)
+    if base_generation is None or base_generation[2] is None:
+        return {
+            "status": "CANONICAL_BASE_RECOMPUTE_REQUIRED",
+            "hold_base": False,
+            "delivery_receipt_present": receipt_path.is_file(),
+        }
+
+    metadata = base_tbl.schema.metadata or {}
+    completed_generation = metadata.get(_JETSON_WINDOW_BLEND_GENERATION)
+    if (
+        metadata.get(b"jetson_generation_window_schema") == _JETSON_WINDOW_SCHEMA
+        and completed_generation is not None
+        and completed_generation.decode("ascii", "ignore").strip() == base_generation[2]
+    ):
+        return {
+            "status": "BLEND_COMPLETE_RECOMPUTE_ALLOWED",
+            "hold_base": False,
+            "base_generation_id": base_generation[2],
+            "base_snapshot_sha256": base_generation[0],
+            "delivery_receipt_present": receipt_path.is_file(),
+        }
+    return {
+        "status": "WAITING_FOR_EXACT_JETSON_GENERATION",
+        "hold_base": True,
+        "base_generation_id": base_generation[2],
+        "base_snapshot_sha256": base_generation[0],
+        "delivery_receipt_present": receipt_path.is_file(),
+    }
+
+
+def _run_leontief_recompute_with_jetson_window(
+    memory_dir: Path,
+    ipc_dir: Path,
+    recompute: Callable[[], Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Hold an unblended base stable, then release one fresh VM generation."""
+    window = _jetson_generation_window_state(memory_dir, ipc_dir)
+    if window.get("hold_base") is True:
+        return {
+            "status": "JETSON_GENERATION_WINDOW_HELD",
+            "base_arrow_unchanged": True,
+            "jetson_generation_window": window,
+        }
+    result = dict(recompute())
+    if result.get("status") == "PRIORS_UPDATED":
+        result["jetson_generation_window"] = {
+            "status": "OPEN_FOR_EXACT_JETSON_DELIVERY",
+            "hold_base": False,
+            "base_generation_id": result.get("generation_id"),
+            "base_snapshot_sha256": result.get("snapshot_sha256"),
+        }
+    else:
+        result["jetson_generation_window"] = window
+    return result
+
+
 def _blend_jetson_priors_arrow(
     memory_dir: Path,
     ipc_dir: Path,
@@ -860,37 +992,19 @@ def _blend_jetson_priors_arrow(
         if mem_base.is_file():
             base_path = mem_base
 
+    base_sha_before = (
+        hashlib.sha256(base_path.read_bytes()).hexdigest() if base_path.is_file() else None
+    )
     base_tbl, base_kind = _read_arrow_any(base_path)
+    base_sha_after = (
+        hashlib.sha256(base_path.read_bytes()).hexdigest() if base_path.is_file() else None
+    )
     if base_tbl is None:
         return {"status": "base_arrow_missing_or_invalid", "kind": base_kind, "path": str(base_path)}
 
     from research.quality_atlas.release_learning import compute_leontief_generation_id
 
-    def generation_identity(table: Any) -> Optional[Tuple[str, int, Optional[str]]]:
-        if table is None:
-            return None
-        metadata = table.schema.metadata or {}
-        try:
-            snapshot = metadata[b"snapshot_sha256"].decode("ascii").strip().lower()
-            checkpoint = int(metadata[b"checkpoint_seq"].decode("ascii").strip())
-            raw_generation_id = metadata.get(b"generation_id")
-            generation_id = (
-                raw_generation_id.decode("ascii").strip()
-                if raw_generation_id is not None
-                else None
-            )
-        except (KeyError, UnicodeDecodeError, ValueError, TypeError):
-            return None
-        if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot) or checkpoint <= 0:
-            return None
-        if (
-            generation_id is not None
-            and generation_id != compute_leontief_generation_id(snapshot, checkpoint)
-        ):
-            return None
-        return snapshot, checkpoint, generation_id
-
-    base_generation = generation_identity(base_tbl)
+    base_generation = _arrow_generation_identity(base_tbl)
     jetson_path = ipc_dir / DEFAULT_JETSON_PRIORS
     jetson_sha_before = (
         hashlib.sha256(jetson_path.read_bytes()).hexdigest() if jetson_path.is_file() else None
@@ -899,12 +1013,16 @@ def _blend_jetson_priors_arrow(
     jetson_sha_after = (
         hashlib.sha256(jetson_path.read_bytes()).hexdigest() if jetson_path.is_file() else None
     )
-    jetson_generation = generation_identity(jetson_tbl) if jetson_tbl is not None else None
+    jetson_generation = _arrow_generation_identity(jetson_tbl) if jetson_tbl is not None else None
     delivery_generation: Optional[Tuple[str, int, str]] = None
     delivery_arrow_sha256: Optional[str] = None
+    delivery_receipt_sha256: Optional[str] = None
+    canonical_export_sha256: Optional[str] = None
     delivery_receipt_path = jetson_path.parent / "jetson_delivery_receipt.json"
     try:
-        receipt = json.loads(delivery_receipt_path.read_text(encoding="utf-8"))
+        delivery_receipt_raw = delivery_receipt_path.read_bytes()
+        delivery_receipt_sha256 = hashlib.sha256(delivery_receipt_raw).hexdigest()
+        receipt = json.loads(delivery_receipt_raw.decode("utf-8"))
         if (
             receipt.get("schema_version") != "pkg157-jetson-delivery-receipt-v2"
             or receipt.get("canonical_generation_bound") is not True
@@ -930,6 +1048,8 @@ def _blend_jetson_priors_arrow(
     except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError):
         delivery_generation = None
         delivery_arrow_sha256 = None
+        delivery_receipt_sha256 = None
+        canonical_export_sha256 = None
     canonical_generation_required = bool(
         (base_generation is not None and base_generation[2] is not None)
         or (jetson_generation is not None and jetson_generation[2] is not None)
@@ -938,9 +1058,13 @@ def _blend_jetson_priors_arrow(
         jetson_generation != base_generation
         or delivery_generation != base_generation
         or delivery_arrow_sha256 is None
+        or delivery_receipt_sha256 is None
         or jetson_sha_before is None
         or jetson_sha_before != jetson_sha_after
         or delivery_arrow_sha256 != jetson_sha_after
+        or base_sha_before is None
+        or base_sha_before != base_sha_after
+        or canonical_export_sha256 != base_sha_after
     )
     if jetson_tbl is not None and jetson_tbl.num_rows > 0 and (
         base_generation is None
@@ -960,6 +1084,8 @@ def _blend_jetson_priors_arrow(
             "base_generation_id": base_generation[2] if base_generation is not None else None,
             "jetson_generation_id": jetson_generation[2] if jetson_generation is not None else None,
             "delivery_receipt_verified": False,
+            "receipt_canonical_export_sha256": canonical_export_sha256,
+            "base_canonical_export_sha256": base_sha_after,
             "jetson_source_kind": jetson_kind,
             "blended_rows": 0,
             "base_arrow_unchanged": True,
@@ -1024,6 +1150,47 @@ def _blend_jetson_priors_arrow(
     else:
         out_tbl = base_tbl
 
+    window_completed = bool(
+        canonical_generation_required
+        and base_generation is not None
+        and base_generation[2] is not None
+        and jetson_tbl is not None
+        and jetson_tbl.num_rows > 0
+    )
+    if window_completed:
+        # Detect a concurrent VM-base, Jetson-Arrow or receipt replacement
+        # between validation and the atomic publish.  Never blend across it.
+        current_base_sha = (
+            hashlib.sha256(base_path.read_bytes()).hexdigest() if base_path.is_file() else None
+        )
+        current_jetson_sha = (
+            hashlib.sha256(jetson_path.read_bytes()).hexdigest() if jetson_path.is_file() else None
+        )
+        try:
+            current_receipt_sha = hashlib.sha256(delivery_receipt_path.read_bytes()).hexdigest()
+        except OSError:
+            current_receipt_sha = None
+        if (
+            current_base_sha != base_sha_after
+            or current_jetson_sha != jetson_sha_after
+            or current_receipt_sha != delivery_receipt_sha256
+        ):
+            return {
+                "status": "GENERATION_MISMATCH_SKIPPED",
+                "reason": "generation_window_inputs_changed_during_blend",
+                "blended_rows": 0,
+                "delivery_receipt_verified": False,
+                "base_arrow_unchanged": True,
+            }
+        metadata = dict(out_tbl.schema.metadata or {})
+        metadata.update({
+            b"jetson_generation_window_schema": _JETSON_WINDOW_SCHEMA,
+            _JETSON_WINDOW_BLEND_GENERATION: str(base_generation[2]).encode("ascii"),
+            _JETSON_WINDOW_EXPORT_SHA256: str(base_sha_after).encode("ascii"),
+            _JETSON_WINDOW_RECEIPT_SHA256: str(delivery_receipt_sha256).encode("ascii"),
+        })
+        out_tbl = out_tbl.replace_schema_metadata(metadata)
+
     ipc_out = ipc_dir / "leontief_atlas_priors.arrow"
     mem_out = memory_dir / "leontief_atlas_priors.arrow"
     ipc_info = _atomic_write_arrow_file(ipc_out, out_tbl)
@@ -1033,11 +1200,9 @@ def _blend_jetson_priors_arrow(
         "jetson_source_kind": jetson_kind,
         "blended_rows": blended_rows,
         "generation_id": base_generation[2] if base_generation is not None else None,
-        "delivery_receipt_verified": bool(
-            canonical_generation_required
-            and jetson_tbl is not None
-            and jetson_tbl.num_rows > 0
-        ),
+        "delivery_receipt_verified": window_completed,
+        "generation_window_completed": window_completed,
+        "canonical_export_sha256": base_sha_after if window_completed else None,
         "ipc_arrow": ipc_info,
         "mem_arrow": mem_info,
     }
@@ -2018,15 +2183,25 @@ def _run_feedback_cycle_pre_writer_steps(
         results["arrow_streams"] = {"status": "WARN", "error": str(exc)}
     results["kuzu_l2_arrow"] = _verify_kuzu_l2_arrow(memory_dir, ipc_dir)
 
-    # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2 (Rule 30: strictly DuckPGQ Read-Only)
+    # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2 (Rule 30: strictly DuckPGQ Read-Only).
+    # PKG-157 A1b: once a canonical Jetson handoff exists, an unblended VM base
+    # remains byte-stable until the exact same export generation is blended.
+    # A successful blend stamps its generation and releases the next recompute.
     try:
-        results["leontief_recompute"] = sumg.recompute_leontief_priors_from_graph(
+        results["leontief_recompute"] = _run_leontief_recompute_with_jetson_window(
             memory_dir,
-            dg_nodes,
-            dg_edges,
-            ipc_dir=ipc_dir,
-            duckpgq_readonly=True,
-            mirror_json_compat_to_ipc=False,
+            ipc_dir,
+            lambda: sumg.recompute_leontief_priors_from_graph(
+                memory_dir,
+                dg_nodes,
+                dg_edges,
+                ipc_dir=ipc_dir,
+                duckpgq_readonly=True,
+                mirror_json_compat_to_ipc=False,
+            ),
+        )
+        results["jetson_generation_window"] = results["leontief_recompute"].get(
+            "jetson_generation_window"
         )
     except Exception as exc:
         results["leontief_recompute"] = {"status": "WARN", "error": str(exc)}

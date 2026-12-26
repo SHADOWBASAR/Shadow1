@@ -216,6 +216,18 @@ def validate_staged_jetson_artifacts(
         or priors_doc.get("generation_id") != expected_generation_id
     ):
         raise ValueError("Generation mismatch across Arrow/JSON/canonical export")
+    if canonical is not None:
+        bound_token = metadata.get(b"canonical_generation_bound", b"").strip().lower()
+        staged_export_sha256 = metadata.get(b"canonical_export_sha256", b"").decode(
+            "ascii", "ignore"
+        ).strip().lower()
+        if bound_token != b"true":
+            raise ValueError("Jetson Arrow is not bound to a canonical VM export")
+        if staged_export_sha256 != str(canonical.get("canonical_export_sha256") or "").lower():
+            raise ValueError(
+                "canonical export SHA-256 mismatch between Jetson and VM; "
+                "retry inside a stable generation window"
+            )
     if canonical is not None and (
         "snapshot_sha256" not in arrow_table.column_names
         or "checkpoint_seq" not in arrow_table.column_names
@@ -551,6 +563,13 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="pkg85_jetson_") as tmp_str:
         stage_dir = Path(tmp_str)
         pull_from_jetson(stage_dir, jetson_host=jetson_host)
+        canonical_after_pull = read_canonical_leontief_generation(args.canonical_export)
+        if canonical_after_pull != canonical_generation:
+            raise ValueError(
+                "canonical export changed during Jetson pull; "
+                "delivery aborted without accepting an older generation"
+            )
+        canonical_generation = canonical_after_pull
         receipt = validate_staged_jetson_artifacts(
             stage_dir,
             expected_checkpoint=args.checkpoint,
