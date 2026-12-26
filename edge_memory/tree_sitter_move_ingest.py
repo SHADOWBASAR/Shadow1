@@ -806,7 +806,16 @@ def ingest_move_sources(
                     f"Move source changed after preflight: {snapshot.relative} "
                     f"(expected {snapshot.digest}, got {current_sha})"
                 )
-        with LadybugGraphEngine(database, read_only=False, ensure_schema=True, max_num_threads=1) as engine:
+        # Isolated daemon batches must not multiply the multi-GiB default
+        # pool across concurrent native writers.  One GiB is explicit and
+        # independent of the global production-writer setting.
+        with LadybugGraphEngine(
+            database,
+            read_only=False,
+            ensure_schema=True,
+            buffer_pool_mb=1024,
+            max_num_threads=1,
+        ) as engine:
             for snapshot in snapshots:
                 raw = snapshot.path.read_bytes()
                 text = raw.decode("utf-8", errors="replace")
