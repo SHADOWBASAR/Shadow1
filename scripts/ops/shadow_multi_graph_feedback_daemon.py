@@ -1325,6 +1325,22 @@ def _blend_jetson_priors_arrow(
     }
 
 
+def _blend_jetson_priors_arrow_with_writer_lock(
+    memory_dir: Path,
+    ipc_dir: Path,
+    *,
+    canonical_export_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Serialize the complete validate/blend/publish transaction with prior writers."""
+    from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+    from research.quality_atlas.release_learning import leontief_prior_writer_lock_path
+
+    with acquire_edge_writer_lock(leontief_prior_writer_lock_path(), timeout_seconds=30.0):
+        return _blend_jetson_priors_arrow(
+            memory_dir, ipc_dir, canonical_export_path=canonical_export_path
+        )
+
+
 def _atomic_write_arrow_stream(target: Path, table: Any) -> Dict[str, Any]:
     """Write a PyArrow Table as Arrow IPC v2 stream, verify with open_stream before os.replace()."""
     import pyarrow as pa
@@ -2351,7 +2367,7 @@ def _run_feedback_cycle_pre_writer_steps(
 
     # 7. Blend fresh Jetson CUDA 13.2 priors & verify valid Arrow IPC v2 before atomic replace
     try:
-        results["leontief_arrow_blend"] = _blend_jetson_priors_arrow(
+        results["leontief_arrow_blend"] = _blend_jetson_priors_arrow_with_writer_lock(
             memory_dir, ipc_dir, **canonical_kwargs
         )
     except Exception as exc:
