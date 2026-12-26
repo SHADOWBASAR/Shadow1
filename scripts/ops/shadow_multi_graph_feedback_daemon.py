@@ -2300,6 +2300,16 @@ def _run_feedback_cycle_pre_writer_steps(
         results["arrow_streams"] = {"status": "WARN", "error": str(exc)}
     results["kuzu_l2_arrow"] = _verify_kuzu_l2_arrow(memory_dir, ipc_dir)
 
+    # 5b. Materialize the canonical 30-class economic hypotheses in the same
+    # Ladybug CPG store.  The writer owns a short advisory lock, closes its
+    # native handle and reopens read-only; no execution/E2/E3 claim is made.
+    try:
+        results["ladybug_economic_flows"] = sumg.materialize_ladybug_economic_defect_flows(
+            memory_dir
+        )
+    except Exception as exc:
+        results["ladybug_economic_flows"] = {"status": "ERROR", "error": str(exc)}
+
     # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2 (Rule 30: strictly DuckPGQ Read-Only).
     # PKG-157 A1b: once a canonical Jetson handoff exists, an unblended VM base
     # remains byte-stable until the exact same export generation is blended.
