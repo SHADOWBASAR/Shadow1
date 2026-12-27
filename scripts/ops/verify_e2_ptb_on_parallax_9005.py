@@ -2387,6 +2387,30 @@ def _extract_package_modules_from_proto(pkg_raw: bytes) -> dict[str, bytes]:
     return modules
 
 
+def _extract_type_origin_table_from_proto(pkg_raw: bytes) -> list[dict[str, str]]:
+    """Extract Move type-origin package IDs from sui.rpc.v2.Package.type_origin_table (tag 5)."""
+    try:
+        fields = _pb_parse_fields(pkg_raw)
+    except ValueError:
+        return []
+    origins: list[dict[str, str]] = []
+    for entry in fields.get(5, []):
+        if not isinstance(entry, bytes):
+            continue
+        try:
+            item = _pb_parse_fields(entry)
+        except ValueError:
+            continue
+        package_id = _pb_first_str(item, 3)
+        if package_id:
+            origins.append({
+                "module_name": _pb_first_str(item, 1),
+                "struct_name": _pb_first_str(item, 2),
+                "package_id": package_id,
+            })
+    return origins
+
+
 def _mv_bytecode_contains_identifier(mv_bytes: bytes, ident: str) -> bool:
     """Check whether `ident` appears as a Move identifier in `.mv` bytecode (ULEB128 or ASCII boundary)."""
     if not mv_bytes or not ident:
@@ -2502,6 +2526,11 @@ def decode_get_object_response(raw: bytes) -> dict[str, Any]:
         "contents": contents_bytes,
         "package_modules": package_modules,
         "package_module_names": sorted(package_modules.keys()),
+        "type_origin_table": (
+            _extract_type_origin_table_from_proto(pkg_msg)
+            if pkg_msg is not None
+            else []
+        ),
     }
 
 
@@ -6784,6 +6813,22 @@ def _candidate_patched_state_allowed(attestation: Mapping[str, Any], fork_guard:
     return bool(attestation.get("distinct_patched_state") and fork_guard.get("compatible"))
 
 
+def _package_family_contains(package_obj: Mapping[str, Any], target_pkg_id: str) -> bool:
+    """Return whether target_pkg_id is an origin of package_obj's Move types."""
+    try:
+        normalized_target = "0x" + decode_sui_address_32(target_pkg_id).hex()
+    except Exception:
+        return False
+    for entry in package_obj.get("type_origin_table") or []:
+        candidate = str(entry.get("package_id") or "")
+        try:
+            if "0x" + decode_sui_address_32(candidate).hex() == normalized_target:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _decode_upgrade_cap_binding(obj: Mapping[str, Any], cap_id: str) -> dict[str, Any]:
     """Decode the BCS UpgradeCap payload without trusting caller-supplied metadata."""
     result: dict[str, Any] = {
@@ -6862,6 +6907,7 @@ def verify_live_patched_control_digest(
         "patched_pkg_id": norm_patched or norm_target,
         "upgrade_cap_id": norm_cap or None,
         "upgrade_family_verified": False,
+        "upgrade_family_origin_verified": False,
         "package_version_9002": None,
         "package_version_9006": None,
         "cap_version_9002": None,
@@ -6923,8 +6969,15 @@ def verify_live_patched_control_digest(
             result["reason"] = "UPGRADE_CAP_READBACK_FAILED"
             return result
         if cap2.get("package_id") != norm_target:
-            result["reason"] = "UNPATCHED_UPGRADE_CAP_PACKAGE_MISMATCH"
-            return result
+            origin2 = unpatched_client.get_object(str(cap2.get("package_id") or ""))
+            origin6 = patched_client.get_object(str(cap6.get("package_id") or ""))
+            if not (
+                _package_family_contains(origin2, norm_target)
+                and _package_family_contains(origin6, norm_target)
+            ):
+                result["reason"] = "UNPATCHED_UPGRADE_CAP_PACKAGE_MISMATCH"
+                return result
+        result["upgrade_family_origin_verified"] = True
         if not norm_patched:
             norm_patched = str(cap6.get("package_id") or "")
             result["patched_pkg_id"] = norm_patched

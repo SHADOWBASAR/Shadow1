@@ -694,3 +694,56 @@ def test_retryable_control_read_failure_preserves_queue_for_next_run(tmp_path) -
     row = conn.execute("SELECT status, evidence_tier, patched_control FROM ipc_validation_queue WHERE queue_id=1").fetchone()
     conn.close()
     assert row == ("UNPROVEN", "NONE", "ERROR")
+
+
+class _AncestorClient(_UpgradeClient):
+    def __init__(self, *args, cap_package_id: str, origin_ids: list[str], **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.cap_package_id = cap_package_id
+        self.origin_ids = origin_ids
+
+    def get_object(self, object_id: str) -> dict[str, Any]:
+        if object_id == CAP:
+            obj = super().get_object(object_id)
+            obj["contents"] = _cap_bytes(self.cap_package_id, self.package_version)
+            return obj
+        obj = super().get_object(object_id)
+        if object_id == self.cap_package_id:
+            obj["type_origin_table"] = [
+                {"package_id": oid} for oid in self.origin_ids
+            ]
+        return obj
+
+
+def test_upgrade_family_accepts_origin_package_from_type_origin_table() -> None:
+    cap_package = "0x" + "d4" * 32
+    unpatched = _AncestorClient(
+        "127.0.0.1:9002", ORIGINAL, 19, 100, b"\xa1\x1c\xeb\x0bold",
+        cap_package_id=cap_package, origin_ids=[ORIGINAL],
+    )
+    patched = _AncestorClient(
+        "127.0.0.1:9006", PATCHED, 20, 101, b"\xa1\x1c\xeb\x0bnew",
+        cap_package_id=PATCHED, origin_ids=[ORIGINAL],
+    )
+    proof = verifier.verify_live_patched_control_digest(
+        unpatched, patched, ORIGINAL, patched_pkg_id=PATCHED, upgrade_cap_id=CAP
+    )
+    assert proof["distinct_patched_state"] is True
+    assert proof["upgrade_family_origin_verified"] is True
+
+
+def test_upgrade_family_rejects_missing_type_origin_link() -> None:
+    cap_package = "0x" + "d4" * 32
+    unpatched = _AncestorClient(
+        "127.0.0.1:9002", ORIGINAL, 19, 100, b"\xa1\x1c\xeb\x0bold",
+        cap_package_id=cap_package, origin_ids=[],
+    )
+    patched = _AncestorClient(
+        "127.0.0.1:9006", PATCHED, 20, 101, b"\xa1\x1c\xeb\x0bnew",
+        cap_package_id=PATCHED, origin_ids=[ORIGINAL],
+    )
+    proof = verifier.verify_live_patched_control_digest(
+        unpatched, patched, ORIGINAL, patched_pkg_id=PATCHED, upgrade_cap_id=CAP
+    )
+    assert proof["distinct_patched_state"] is False
+    assert proof["reason"] == "UNPATCHED_UPGRADE_CAP_PACKAGE_MISMATCH"
