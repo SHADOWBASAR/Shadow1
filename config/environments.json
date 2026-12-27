@@ -1,7 +1,7 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-26T02:45:00Z",
-  "active_pkg": "PKG-154",
+  "updated_at": "2026-12-27T02:17:00.068416+00:00",
+  "active_pkg": "PKG-157",
   "active_work_order": "PKG-154-DEPLOY-PENDING",
   "completed_through_pkg": "PKG-153",
   "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
@@ -95,7 +95,11 @@
         "shadow-static-decompile-loop.service",
         "shadow-prometheus-exporter.service"
       ],
-      "listeners": [":9002", ":9006", ":9101"],
+      "listeners": [
+        ":9002",
+        ":9006",
+        ":9101"
+      ],
       "pkg148_cutover": {
         "observed_at_utc": "2026-12-25T02:09:05.210Z",
         "source_report": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
@@ -263,10 +267,10 @@
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {
-      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.41, 16 GB RAM — decoupled from cloud hot-path)",
-      "host": "192.168.178.41 (:22 SSH / :7474 HTTP / :7687 Bolt)",
+      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.61, 16 GB RAM — decoupled from cloud hot-path)",
+      "host": "192.168.178.61 (:22 SSH / 127.0.0.1:17687 Docker Project-Graph / 127.0.0.1:18011 Cognee API via SSH-Tunnel)",
       "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
-      "reachability_note": "Open on home LAN 192.168.178.x; WAN IP 195.14.216.165 ports 7687/7474/22 closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.41"
+      "reachability_note": "Open on home LAN 192.168.178.61 (updated from legacy .41 on 2026-12-26); WAN IP 195.14.216.165 ports closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.61"
     },
     "PROTECTED_REFERENCE": {
       "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
@@ -277,5 +281,15 @@
       ],
       "allowed_mutations": "NONE until full Dual-VM production sign-off by Owner"
     }
+  },
+  "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+  "pkg157_deployment_status": {
+    "vm1": "3ddd4b2adf8392627bf7894584eb5855d037ff1d; active workers preserved; N4 cutover not performed",
+    "vm2": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd active; N4/N5/N7 readbacks verified",
+    "t8_n9_matrix": "source/CI only; no VM deployment inferred",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "lanpc_mirror": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets 172.191.172.47 and 20.121.136.17"
   }
 }

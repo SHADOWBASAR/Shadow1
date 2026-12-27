@@ -1,7 +1,7 @@
 {
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-25T18:59:49Z",
-  "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
+  "generated_at_utc": "2026-12-27T02:17:00.068416+00:00",
+  "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -116,28 +116,8 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": {
-    "id": "PKG-150",
-    "task_id": "PKG150-STEP-C-COMMIT-20261225",
-    "state": "PKG_150_RO_GATE_PASS_STEP_C_COMMIT_AND_PUSH_VM2_LINUX_RUST_TEST_OPEN",
-    "stage": "PKG-150-STEP-C-COMMIT-AND-PUSH",
-    "roadmap_pointer": "docs/openclaw_queue.json#/pkg_150",
-    "pkg_148d_state_historical": "PKG-148D-T6 SSOT consolidation is committed in 809f1f9c (queue/coordination/progress/capsule); matrix/map/master-index/AST-index changes remain uncommitted pending the PKG-149 allowlist commit by shadow-worker-ci-release",
-    "pkg_148b_runtime_state": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN (the retained PKG-148B fields below remain the live runtime truth)",
-    "branch": "feat/openclaw-sync",
-    "target_branch": "feat/movy-01-06-integration",
-    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "base_commit": "f92079d81b787ad406a5daf3fde916bf8dc198c2",
-    "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
-    "primary_cutover": "PREPARE_OK/CUTOVER_OK; generation-bound Writer->Reader->Effect reported",
-    "secondary_base_bootstrap": "EXIT_0",
-    "secondary_builds": "Rust/Movy/Python RUNNING; terminal exits and hashes OPEN",
-    "secondary_deployment": "OPEN",
-    "vm2_non_fuzz": "OPEN",
-    "ladybug_production_parity_over_100k_nodes": "OPEN",
-    "commit_push_ci": "Step C authorizes exactly nine PKG-150 files plus four SSOT JSONs, excludes all scratch/temp files and pushes feat/openclaw-sync to origin; VM2 Linux Rust test remains Step D"
-  },
-  "status_report_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
+  "current_task": "PKG-157 N4/N5/N7/T8/N9/matrix integration and remaining SSOT/LAN-PC/E2-E3 follow-up",
+  "status_report_path": "docs/reports/2026-12-27-pkg157-n4-n5-n7-t8-n9-matrix-completion.md",
   "status_json_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
   "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
@@ -522,5 +502,34 @@
     "database_or_graph_resets": false,
     "foreign_dirty_diffs_preserved": true,
     "historical_packages_and_evidence_preserved": true
+  },
+  "pkg157": {
+    "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
+    "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+    "workboard_card": "cd395ccd-8239-4caf-b21e-3e887914275e",
+    "commits": {
+      "n7_control_channel": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "t8_queue_seed_hardening": "56465e7bf7c8d2325dfa801c3481bcdb986eb889",
+      "n9_ci_sonar": "492e20cf0e849fda41e3be7095534cebf05301fe",
+      "framework_dependency_matrix": "0d86cbf9f090fc05d98360142132f1df68bd9c5d"
+    },
+    "verification": {
+      "n4": "VM2 supervisor active, NRestarts=0, ExecMainStatus=0; older zombie PIDs reaped on subsequent cycles; VM1 unchanged",
+      "n5": "status=OK, service_green=true, verified_specs=3, verified_targets=3, tool_errors=0, Boogie 3.5.8, six-target hydration OK; exporter shadow_sui_prover_verified_specs=1",
+      "n7": "VM2 release active; control_documents_read=46, control_rows_written=46, observations_read=0, database_resets=0, source_documents_mutated=0",
+      "t8": "independent 12 focused + 125 regression PASS; VM2 Ladybug+T8 23 PASS; no T8 VM deployment",
+      "matrix": "18 declared components, 12 declared dataflow links, 7 tests PASS, read-only builder, CI test wired",
+      "ci": "Sonar job creation fixed; both matching self-hosted runners offline; matrix CI 52042920324 pending at SSOT update",
+      "lanpc": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets 172.191.172.47 and 20.121.136.17"
+    },
+    "next_actions": [
+      "Final CI/Sonar readback and offline self-hosted runners",
+      "VM1 N4 cutover requires a separate active-worker safety plan",
+      "Independent second witness family, coupled patched controls and E2/E3 anti-FP acceptance remain open",
+      "GitLab ci_quota_exceeded and PKG-66 remain separate blockers"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
   }
 }

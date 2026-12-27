@@ -21,7 +21,10 @@
   },
   "pkg_148d_ssot_consolidation_2026_12_25": {
     "track": "PKG-148D-T6 (shadow-indexer, single writer for the claimed docs/SSOT/index files)",
-    "models": {"coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro", "specialists": "azure-nuekjk/FW-GLM-5.3"},
+    "models": {
+      "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
+      "specialists": "azure-nuekjk/FW-GLM-5.3"
+    },
     "roadmap_pointer": "docs/openclaw_queue.json#/pkg_148_roadmap",
     "state_pointer": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25",
     "topology": "Primary 172.191.172.47 (a70949ac) + Secondary 20.121.136.17 (builds running, deployment open) + Jetson 192.168.178.36; 20.83.33.78 deallocated historical",
@@ -42,8 +45,17 @@
   },
   "pkg_149_waves_2026_12_25": {
     "track": "PKG-149 (v28.0) waves W1-W6; W6 by shadow-indexer",
-    "cards": {"W2": "7047cf8b-7ce9-4eb2-a888-4d2f464a57db", "W3": "4d94c4b0-9b67-46db-b735-d5893083bae5", "W4": "5b1244af-175c-4d05-ad3c-d6051a9b9f0d", "W5": "8c6c6747-1d8d-4cfd-9479-9edfa04d4f60", "W6": "e1efae9a-72df-4080-a293-2f9a9ebec46c"},
-    "models": {"coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro", "specialists": "azure-nuekjk/FW-GLM-5.3"},
+    "cards": {
+      "W2": "7047cf8b-7ce9-4eb2-a888-4d2f464a57db",
+      "W3": "4d94c4b0-9b67-46db-b735-d5893083bae5",
+      "W4": "5b1244af-175c-4d05-ad3c-d6051a9b9f0d",
+      "W5": "8c6c6747-1d8d-4cfd-9479-9edfa04d4f60",
+      "W6": "e1efae9a-72df-4080-a293-2f9a9ebec46c"
+    },
+    "models": {
+      "coordinator": "azure-nuekjk/FW-Kimi-K3.1-Pro",
+      "specialists": "azure-nuekjk/FW-GLM-5.3"
+    },
     "openclaw_mcps": "sonarqube, context7, grafana-cloud (OAuth pending), coderabbit (OAuth pending; CLI used), azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro (initialize timeout)",
     "grafana_dashboard": "shadow-multi-vm-v27",
     "vm_keys": "vm2_key.pem (VM1 172.191.172.47), shadowvm2_key.pem (VM2 20.121.136.17); key file names only",
@@ -153,7 +165,7 @@
     "edge_and_lan": {
       "tier1_jetson": "192.168.178.36:22",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
-      "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
+      "tier2_neo4j_pc": "192.168.178.61:22 (Docker loopback 127.0.0.1:17687 Neo4j / 127.0.0.1:18011 Cognee; updated from legacy .41 on 2026-12-26)"
     },
     "pkg_floor": {
       "active_pkg": "PKG-154",
@@ -353,7 +365,7 @@
     "latest_status_and_next_step": "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
     "openclaw_queue": "docs/openclaw_queue.json"
   },
-  "active_pkg": "PKG-154",
+  "active_pkg": "PKG-157",
   "version": "v27.3",
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
@@ -664,5 +676,35 @@
       "historical_packages_and_evidence_preserved": true
     }
   },
-  "active_work_order": "PKG-154-DEPLOY-PENDING"
+  "active_work_order": "PKG-154-DEPLOY-PENDING",
+  "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+  "pkg157_current_2026_12_27": {
+    "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
+    "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+    "report": "docs/reports/2026-12-27-pkg157-n4-n5-n7-t8-n9-matrix-completion.md",
+    "commits": {
+      "n7_control_channel": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "t8_queue_seed_hardening": "56465e7bf7c8d2325dfa801c3481bcdb986eb889",
+      "n9_ci_sonar": "492e20cf0e849fda41e3be7095534cebf05301fe",
+      "framework_dependency_matrix": "0d86cbf9f090fc05d98360142132f1df68bd9c5d"
+    },
+    "verification": {
+      "n4": "VM2 supervisor active, NRestarts=0, ExecMainStatus=0; older zombie PIDs reaped on subsequent cycles; VM1 unchanged",
+      "n5": "status=OK, service_green=true, verified_specs=3, verified_targets=3, tool_errors=0, Boogie 3.5.8, six-target hydration OK; exporter shadow_sui_prover_verified_specs=1",
+      "n7": "VM2 release active; control_documents_read=46, control_rows_written=46, observations_read=0, database_resets=0, source_documents_mutated=0",
+      "t8": "independent 12 focused + 125 regression PASS; VM2 Ladybug+T8 23 PASS; no T8 VM deployment",
+      "matrix": "18 declared components, 12 declared dataflow links, 7 tests PASS, read-only builder, CI test wired",
+      "ci": "Sonar job creation fixed; both matching self-hosted runners offline; matrix CI 52042920324 pending at SSOT update",
+      "lanpc": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets 172.191.172.47 and 20.121.136.17"
+    },
+    "open_blockers": [
+      "Final CI/Sonar readback and offline self-hosted runners",
+      "VM1 N4 cutover requires a separate active-worker safety plan",
+      "Independent second witness family, coupled patched controls and E2/E3 anti-FP acceptance remain open",
+      "GitLab ci_quota_exceeded and PKG-66 remain separate blockers"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
 }
