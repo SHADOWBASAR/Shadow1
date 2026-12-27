@@ -16,7 +16,7 @@ pr:
 parameters:
   - name: agentPool
     type: string
-    default: Azure Pipelines
+    default: Default
 
 variables:
   - name: CARGO_TERM_COLOR

@@ -79,19 +79,18 @@ az lab vm list --resource-group <rg> --lab-name shadow-devtest-lab -o table
 az account show --query "{user:user.name,sub:id,tenant:tenantId}" -o table
 ```
 
-## 6. OpenClaw MCP Quick Reference (`14` Active Servers)
-- **Permanent Entra / Stdio / Plugin (10 ready now, 0 clicks):**
-  - `azure-devops` (`44` tools, `basarers`, tenant-pinned)
+## 6. OpenClaw MCP Quick Reference (`13` Active Servers: `12` Authorized + `1` Pending)
+- **Active & Permanently Authenticated (`12/13`, `openclaw mcp doctor` = `ok`):**
+  - `coderabbit` (`https://mcp.coderabbit.ai/` — full Paid Plan `SHADOWBASAR` `region: us` suite, OAuth active!)
+  - `github-mcp` (`github-mcp-server-2.3.0.exe` via `gh` keyring, `30` tools, `get_me = SHADOWBASAR`) + `tools.github`
+  - `azure-devops` (`44` tools, `basarers`, tenant-pinned `7ecf9248-...`)
   - `azure-mcp-ro` & `azure-mcp-build` (`71` tools)
   - `sui-shadow-audit-local` (`20` tools, `SHADOW_MCP_ALLOW_MUTATIONS=0`)
-  - `sonarqube` (`19` tools local Docker fallback)
+  - `sonarqube` (`19` tools via `sonar.exe run mcp`, plus `sonar` CLI v1.13.1/1.15.0)
   - `shadow1-devops-status` (`4` tools: GitHub/GitLab/Sonar/CodeRabbit/ADO `basarers`)
   - `shadow1-development-search` (`4` tools: Elastic/Foundry IQ/Cosmos/Code)
   - `neo4j-openclaw-ro` (`2` read-only Cypher tools `:17687`)
   - `context7` (`2` docs tools)
-  - `gitlab` (official plugin MCP, OAuth active) + `tools.github` (OAuth `SHADOWBASAR`)
-- **Cloud Remote OAuth MCPs (`streamable-http`, parallel HTTP — authorize via `http://127.0.0.1:18789` or `openclaw mcp login <name>`):**
-  - `coderabbit` (`https://mcp.coderabbit.ai/` — full Paid Plan suite)
-  - `sonarqube-cloud` (`https://api.sonarcloud.io/mcp` — 0 Docker RAM bloat)
-  - `github-remote` (`https://api.githubcopilot.com/mcp/` — full GitHub MCP)
-  - `grafana-cloud` (`https://mcp.grafana.com/mcp` — dashboards/metrics/logs/traces)
+  - `gitlab` (official plugin MCP, OAuth active)
+- **Only Pending OAuth Tab (`1/13`):**
+  - `grafana-cloud` (`https://mcp.grafana.com/mcp` — click *Authorize* in browser or run `openclaw mcp login grafana-cloud`)

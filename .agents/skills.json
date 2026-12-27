@@ -8,6 +8,12 @@
       "include_only": [
         "sui-prover"
       ]
+    },
+    {
+      "path": "external_frameworks/deepbookv3/.claude/skills",
+      "include_only": [
+        "predict-audit"
+      ]
     }
   ]
 }
