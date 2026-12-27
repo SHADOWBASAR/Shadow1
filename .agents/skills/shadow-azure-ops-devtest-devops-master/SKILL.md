@@ -58,8 +58,11 @@ Always check CI/quality status across ALL active platforms without weakening any
    - Check MRs, pipelines, issues. Note: if shared-runner minutes show `ci_quota_exceeded`, report honestly — never mask or fake CI green.
 5. **CodeRabbit (`coderabbit` CLI + optional `coderabbit` Remote MCP):**
    - Local check when available; note that free trial under `SHADOWBASAR` expired — report unavailable honestly if rate/plan-limited.
-6. **Azure DevOps Status (2026-12-27):**
-   - Legacy orgs `shadowbug` and `shadowfuck` return **`HTTP 403`** under active Azure accounts (`ersin@ersinb2antifalsebounty.onmicrosoft.com` & `basar.ersin1@web.de`). Do NOT retry `shadowbug` in loops; wait until the owner creates a new Azure DevOps org (`https://dev.azure.com`) and wires `https://mcp.dev.azure.com/<NEW_ORG>`.
+6. **Azure DevOps (`https://dev.azure.com/basarers/shadow` — LIVE 2026-12-27):**
+   - **MCP:** `azure-devops` (`@azure-devops/mcp v2.11.1`, **`44` tools**, `--authentication azcli` via active `az login` `basar.ersin2@web.de`, domains: `core`, `repositories`, `pipelines`, `work`, `work-items`, `wiki`, `test-plans`, `search`, `advanced-security`).
+   - **CLI:** `az devops` extension configured with defaults `organization=https://dev.azure.com/basarers project=shadow` (`az pipelines list`, `az pipelines runs list`, `az repos list`, `az boards work-item ...`).
+   - **Pipeline #1 (`SHADOWBASAR.Shadow1`):** Linked directly via GitHub service connection to `SHADOWBASAR/Shadow1` (`azure-pipelines.yml`). Note: New Azure DevOps orgs start with `0` Microsoft-hosted free parallel jobs (`runnerUnavailable: true` on `Azure Pipelines` pool) until either free parallelism is granted (`https://aka.ms/azpipelines-parallelism-request`) or a self-hosted Linux agent pool is passed via `agentPool`.
+   - Legacy orgs `shadowbug`/`shadowfuck` are decommissioned (`HTTP 403`) — NEVER target them.
 
 ## 5. Direct OTLP GA, Kusto ADX & Grafana Cloud Free (`>= 60s` Guard)
 - **Direct OTLP -> `ShadowAcceptance_CL`:**
