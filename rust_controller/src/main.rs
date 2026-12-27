@@ -74,6 +74,466 @@ pub fn mask_controller_movy_fuzz_arm(
     }
 }
 
+/// Python-owned control row read by Rust through a genuinely read-only SQLite
+/// connection. The table owner is scripts/ops/shadow_control_channel_bridge.py.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IpcMovyControlRow {
+    pub target_name: String,
+    pub checkpoint: u64,
+    pub package_digest: String,
+    pub privilege_functions: Vec<String>,
+    pub include_modules: Vec<String>,
+    pub include_functions: Vec<String>,
+    pub pyth_status: String,
+    pub pyth_freshness_ms: u64,
+    pub pyth_vaa_verified: bool,
+    pub pyth_feed_count: u64,
+    pub mutation_policy_bcs: Option<Vec<u8>>,
+    pub updated_at_ms: i64,
+}
+
+fn parse_ipc_control_csv(raw: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    for value in raw.split(',').map(str::trim).filter(|v| !v.is_empty()).take(128) {
+        if value.len() <= 512 && !value.chars().any(char::is_whitespace) {
+            if !values.iter().any(|existing| existing == value) {
+                values.push(value.to_string());
+            }
+        }
+    }
+    values
+}
+
+impl IpcMovyControlRow {
+    fn to_legacy_control_json(&self) -> serde_json::Value {
+        let mutation_policy_hex = self.mutation_policy_bcs.as_ref().map(|bytes| {
+            bytes.iter().map(|byte| format!("{:02x}", byte)).collect::<String>()
+        });
+        serde_json::json!({
+            "schema_version": "shadow-movy-ipc-v1",
+            "target_name": self.target_name,
+            "checkpoint": self.checkpoint,
+            "package_digest": self.package_digest,
+            "privilege_functions": self.privilege_functions,
+            "priority_functions": self.privilege_functions,
+            "include_modules": self.include_modules,
+            "include_functions": self.include_functions,
+            "pyth_feed_status": self.pyth_status,
+            "pyth_freshness_epoch_ms": self.pyth_freshness_ms,
+            "pyth_vaa_verified": self.pyth_vaa_verified,
+            "pyth_feed_telemetry": {
+                "status": self.pyth_status,
+                "freshness_epoch_ms": self.pyth_freshness_ms,
+                "vaa_verified": self.pyth_vaa_verified,
+            },
+            "mutation_policy_bcs_hex": mutation_policy_hex,
+            "updated_at_ms": self.updated_at_ms,
+            "control_channel": "ipc_movy_control",
+        })
+    }
+
+    fn merge_into_legacy_control_json(
+        &self,
+        legacy: Option<serde_json::Value>,
+    ) -> serde_json::Value {
+        let mut merged = legacy
+            .and_then(|value| value.as_object().cloned())
+            .unwrap_or_default();
+        if let serde_json::Value::Object(overlay) = self.to_legacy_control_json() {
+            for (key, value) in overlay {
+                merged.insert(key, value);
+            }
+        }
+        serde_json::Value::Object(merged)
+    }
+}
+
+/// Reads and target-binds one Python control row. Missing DB/row retains the
+/// legacy fallback; malformed or cross-target rows are explicit errors.
+pub fn read_ipc_movy_control(
+    bus_path: &std::path::Path,
+    target_name: &str,
+    expected_package_digest: &str,
+    expected_checkpoint: u64,
+) -> Result<Option<IpcMovyControlRow>, String> {
+    use rusqlite::OptionalExtension;
+
+    if !bus_path.is_file() {
+        return Ok(None);
+    }
+    if target_name.trim().is_empty()
+        || expected_package_digest.trim().is_empty()
+        || expected_checkpoint == 0
+    {
+        return Err("control target binding requires target, package digest and checkpoint".into());
+    }
+    let connection = rusqlite::Connection::open_with_flags(
+        bus_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("open control bus read-only {}: {}", bus_path.display(), error))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| format!("control reader busy_timeout: {}", error))?;
+    connection
+        .execute_batch("PRAGMA query_only=ON;")
+        .map_err(|error| format!("control reader query_only: {}", error))?;
+    let mut statement = connection
+        .prepare(
+            "SELECT target_name, checkpoint, package_digest, privilege_fns_csv,
+                    include_modules_csv, include_functions_csv, pyth_status,
+                    pyth_freshness_ms, pyth_vaa_verified, pyth_feed_count,
+                    mutation_policy_bcs, updated_at_ms
+             FROM ipc_movy_control WHERE target_name = ?1 LIMIT 1",
+        )
+        .map_err(|error| format!("prepare control reader: {}", error))?;
+    let control = statement
+        .query_row(rusqlite::params![target_name], |row| {
+            let privilege_csv: String = row.get("privilege_fns_csv")?;
+            let modules_csv: String = row.get("include_modules_csv")?;
+            let functions_csv: String = row.get("include_functions_csv")?;
+            Ok(IpcMovyControlRow {
+                target_name: row.get("target_name")?,
+                checkpoint: row.get::<_, i64>("checkpoint")? as u64,
+                package_digest: row.get("package_digest")?,
+                privilege_functions: parse_ipc_control_csv(&privilege_csv),
+                include_modules: parse_ipc_control_csv(&modules_csv),
+                include_functions: parse_ipc_control_csv(&functions_csv),
+                pyth_status: row.get("pyth_status")?,
+                pyth_freshness_ms: row.get::<_, i64>("pyth_freshness_ms")? as u64,
+                pyth_vaa_verified: row.get::<_, i64>("pyth_vaa_verified")? == 1,
+                pyth_feed_count: row.get::<_, i64>("pyth_feed_count")? as u64,
+                mutation_policy_bcs: row.get("mutation_policy_bcs")?,
+                updated_at_ms: row.get("updated_at_ms")?,
+            })
+        })
+        .optional()
+        .map_err(|error| format!("read ipc_movy_control {}: {}", target_name, error))?;
+    if let Some(ref row) = control {
+        if row.target_name != target_name
+            || row.package_digest.trim() != expected_package_digest.trim()
+            || row.checkpoint != expected_checkpoint
+            || row.updated_at_ms <= 0
+        {
+            return Err(format!(
+                "reject cross-target/stale control binding target={} checkpoint={} package={}",
+                target_name, expected_checkpoint, expected_package_digest
+            ));
+        }
+    }
+    Ok(control)
+}
+
+/// Materializes the already validated row into the legacy adapter handoff.
+/// SQLite remains Python-single-writer; this JSON is only Rust's adapter input.
+fn stage_ipc_movy_control_json(
+    control: &IpcMovyControlRow,
+    target_path: &std::path::Path,
+) -> Result<(), String> {
+    let legacy = std::fs::read_to_string(target_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+    if legacy.is_none() {
+        return Err(format!(
+            "refusing to stage control without a valid adapter document {}",
+            target_path.display()
+        ));
+    }
+    let merged = control.merge_into_legacy_control_json(legacy);
+    let raw = serde_json::to_string_pretty(&merged)
+        .map_err(|error| format!("serialize staged control: {}", error))?;
+    let file_name = target_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "staged control has no valid file name".to_string())?;
+    let temporary = target_path.with_file_name(format!(
+        ".{}.tmp.{}",
+        file_name,
+        std::process::id()
+    ));
+    std::fs::write(&temporary, raw)
+        .map_err(|error| format!("write staged control {}: {}", temporary.display(), error))?;
+    std::fs::rename(&temporary, target_path)
+        .map_err(|error| format!("publish staged control {}: {}", target_path.display(), error))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IpcFrameworkObservationRow {
+    pub run_id: String,
+    pub framework_id: String,
+    pub target_slug: String,
+    pub module_fn: String,
+    pub defect_class: String,
+    pub reward_class: String,
+    pub observed_delta: f64,
+    pub source_sha256: String,
+    pub observed_at_ms: i64,
+}
+
+pub fn framework_observation_reward_class(
+    outcome: shadow_rust_controller::bandit_policy::BanditOutcomeClass,
+    execution_status: &str,
+    exit_code: i32,
+    calibration_only: bool,
+) -> &'static str {
+    use shadow_rust_controller::bandit_policy::BanditOutcomeClass;
+    if calibration_only {
+        return "CALIBRATION_ONLY";
+    }
+    match outcome {
+        // The existing DDL has one positive class. It carries the measured
+        // reward only; neither coverage nor a confirmed witness implies E2/E3.
+        BanditOutcomeClass::NewRelevantCoverage | BanditOutcomeClass::ConfirmedWitness => {
+            "CLASS2_COVERAGE"
+        }
+        BanditOutcomeClass::RefutedByProofOrTrace
+        | BanditOutcomeClass::RetroactiveFpRejection => "CLASS3_REFUTED",
+        BanditOutcomeClass::TechnicalErrorOrTimeout
+            if execution_status.eq_ignore_ascii_case("timeout") || exit_code == 124 =>
+        {
+            "TIMEOUT"
+        }
+        BanditOutcomeClass::CrashPanic | BanditOutcomeClass::TechnicalErrorOrTimeout => "ERROR",
+        BanditOutcomeClass::StagnantRepeat => "UNPROVEN",
+    }
+}
+
+/// Rust is the sole row writer for observations. INSERT OR IGNORE makes a
+/// retried run idempotent without updating or deleting any existing evidence.
+pub fn persist_framework_observation(
+    bus_path: &std::path::Path,
+    observation: &IpcFrameworkObservationRow,
+) -> Result<bool, String> {
+    if observation.run_id.trim().is_empty()
+        || observation.framework_id.trim().is_empty()
+        || observation.target_slug.trim().is_empty()
+        || observation.module_fn.trim().is_empty()
+        || observation.defect_class.trim().is_empty()
+        || !matches!(
+            observation.reward_class.as_str(),
+            "CLASS2_COVERAGE"
+                | "CLASS3_REFUTED"
+                | "TIMEOUT"
+                | "ERROR"
+                | "UNPROVEN"
+                | "CALIBRATION_ONLY"
+        )
+        || !observation.observed_delta.is_finite()
+        || observation.observed_delta < 0.0
+        || observation.source_sha256.len() != 64
+        || !observation.source_sha256.chars().all(|c| c.is_ascii_hexdigit())
+        || observation.observed_at_ms <= 0
+    {
+        return Err("invalid ipc_framework_observations row".into());
+    }
+    let mut connection = rusqlite::Connection::open_with_flags(
+        bus_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE
+            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|error| format!("open observation bus {}: {}", bus_path.display(), error))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| format!("observation writer busy_timeout: {}", error))?;
+    connection
+        .execute_batch("PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")
+        .map_err(|error| format!("observation writer pragmas: {}", error))?;
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| format!("begin observation transaction: {}", error))?;
+    let inserted = transaction
+        .execute(
+            "INSERT OR IGNORE INTO ipc_framework_observations (
+                run_id, framework_id, target_slug, module_fn, defect_class,
+                reward_class, observed_delta, source_sha256, observed_at_ms
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            rusqlite::params![
+                observation.run_id,
+                observation.framework_id,
+                observation.target_slug,
+                observation.module_fn,
+                observation.defect_class,
+                observation.reward_class,
+                observation.observed_delta,
+                observation.source_sha256,
+                observation.observed_at_ms,
+            ],
+        )
+        .map_err(|error| format!("insert framework observation: {}", error))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("commit framework observation: {}", error))?;
+    Ok(inserted == 1)
+}
+
+#[cfg(test)]
+mod pkg157_control_channel_tests {
+    use super::*;
+
+    fn isolated_ipc_dir(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "shadow_pkg157_control_channel_{}_{}_{}",
+            label,
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ))
+    }
+
+    #[test]
+    fn control_read_stage_and_observation_write_are_real_sqlite_effects() {
+        let ipc_dir = isolated_ipc_dir("roundtrip");
+        std::fs::create_dir_all(&ipc_dir).unwrap();
+        let bus_path = ipc_dir.join("shadow_ipc_bus.sqlite3");
+        let connection = rusqlite::Connection::open(&bus_path).unwrap();
+        connection
+            .execute_batch(
+                shadow_rust_controller::storage_router::SHADOW_IPC_BUS_SCHEMA_SQL,
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO ipc_movy_control (
+                    target_name, checkpoint, package_digest, privilege_fns_csv,
+                    include_modules_csv, include_functions_csv, pyth_status,
+                    pyth_freshness_ms, pyth_vaa_verified, pyth_feed_count,
+                    mutation_policy_bcs, updated_at_ms
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                rusqlite::params![
+                    "navi_prime",
+                    341_905_794i64,
+                    "0xreal-package",
+                    "pool::swap,pool::liquidate",
+                    "pool",
+                    "pool::swap,pool::liquidate",
+                    "VERIFIED_149B",
+                    149i64,
+                    1i64,
+                    1i64,
+                    vec![1u8, 2u8, 255u8],
+                    1_000i64,
+                ],
+            )
+            .unwrap();
+        drop(connection);
+
+        let control = read_ipc_movy_control(
+            &bus_path,
+            "navi_prime",
+            "0xreal-package",
+            341_905_794,
+        )
+        .unwrap()
+        .expect("published control row");
+        assert_eq!(control.privilege_functions[0], "pool::swap");
+        assert_eq!(control.mutation_policy_bcs, Some(vec![1, 2, 255]));
+        assert!(read_ipc_movy_control(
+            &bus_path,
+            "navi_prime",
+            "0xwrong-package",
+            341_905_794,
+        )
+        .is_err());
+
+        let control_path = ipc_dir.join("movy_control_navi_prime.json");
+        std::fs::write(
+            &control_path,
+            serde_json::json!({
+                "target_name": "navi_prime",
+                "target_module": "pool",
+                "target_function": "swap",
+                "pyth_feed_ids": ["real-feed-id"],
+                "privilege_functions": ["pool::liquidate"],
+                "preserved_adapter_field": "retained"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        stage_ipc_movy_control_json(&control, &control_path).unwrap();
+        let staged: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&control_path).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(staged["privilege_functions"][0], "pool::swap");
+        assert_eq!(staged["include_functions"][0], "pool::swap");
+        assert_eq!(staged["pyth_feed_ids"][0], "real-feed-id");
+        assert_eq!(staged["preserved_adapter_field"], "retained");
+
+        let observation = IpcFrameworkObservationRow {
+            run_id: "pkg157-real-roundtrip".into(),
+            framework_id: "Movy_Fuzzer".into(),
+            target_slug: "navi_prime".into(),
+            module_fn: "pool::swap".into(),
+            defect_class: "DT_0001_ORACLE".into(),
+            reward_class: framework_observation_reward_class(
+                shadow_rust_controller::bandit_policy::BanditOutcomeClass::NewRelevantCoverage,
+                "Completed",
+                0,
+                false,
+            )
+            .into(),
+            observed_delta: 0.25,
+            source_sha256: "ab".repeat(32),
+            observed_at_ms: 2_000,
+        };
+        assert!(persist_framework_observation(&bus_path, &observation).unwrap());
+        assert!(!persist_framework_observation(&bus_path, &observation).unwrap());
+        let reader = rusqlite::Connection::open_with_flags(
+            &bus_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let persisted: (String, f64, String) = reader
+            .query_row(
+                "SELECT reward_class, observed_delta, source_sha256
+                 FROM ipc_framework_observations WHERE run_id = ?1",
+                rusqlite::params![observation.run_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(persisted.0, "CLASS2_COVERAGE");
+        assert_eq!(persisted.1, 0.25);
+        assert_eq!(persisted.2, "ab".repeat(32));
+        drop(reader);
+        std::fs::remove_dir_all(ipc_dir).unwrap();
+    }
+
+    #[test]
+    fn observation_classes_never_promote_errors_or_calibration() {
+        use shadow_rust_controller::bandit_policy::BanditOutcomeClass;
+        assert_eq!(
+            framework_observation_reward_class(
+                BanditOutcomeClass::TechnicalErrorOrTimeout,
+                "Timeout",
+                124,
+                false,
+            ),
+            "TIMEOUT"
+        );
+        assert_eq!(
+            framework_observation_reward_class(
+                BanditOutcomeClass::ConfirmedWitness,
+                "Completed",
+                0,
+                true,
+            ),
+            "CALIBRATION_ONLY"
+        );
+        assert_eq!(
+            framework_observation_reward_class(
+                BanditOutcomeClass::StagnantRepeat,
+                "Completed",
+                0,
+                false,
+            ),
+            "UNPROVEN"
+        );
+    }
+}
+
 /// An observation is not an independent witness. Dispatch entries are requests, not results.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FrameworkValidationEvidence {
@@ -3343,12 +3803,58 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     || lower_proto.contains("cetus")
                     || lower_proto.contains("navi")
                     || lower_proto.contains("deepbook");
-                let existing_ctrl_doc = tokio::fs::read_to_string(
+                let ipc_movy_control = if dry_run {
+                    None
+                } else {
+                    let bus_path = storage_router.effective_ipc_bus_db_path();
+                    let target_name = resolved_ctx.target_name.clone();
+                    let package_digest = active_seed.package_digest.clone();
+                    let checkpoint = resolved_ctx.checkpoint;
+                    match tokio::task::spawn_blocking(move || {
+                        read_ipc_movy_control(
+                            &bus_path,
+                            &target_name,
+                            &package_digest,
+                            checkpoint,
+                        )
+                    })
+                    .await
+                    {
+                        Ok(Ok(control)) => {
+                            if let Some(ref row) = control {
+                                println!(
+                                    "[ControlChannel] reader=ipc_movy_control target={} checkpoint={} privilege={} include_functions={} updated_at_ms={}",
+                                    row.target_name,
+                                    row.checkpoint,
+                                    row.privilege_functions.len(),
+                                    row.include_functions.len(),
+                                    row.updated_at_ms
+                                );
+                            }
+                            control
+                        }
+                        Ok(Err(error)) => {
+                            eprintln!("[ControlChannel][FAIL_CLOSED] {}", error);
+                            None
+                        }
+                        Err(error) => {
+                            eprintln!("[ControlChannel][FAIL_CLOSED] reader task: {}", error);
+                            None
+                        }
+                    }
+                };
+                let legacy_existing_ctrl_doc = tokio::fs::read_to_string(
                     effective_ipc_dir.join(format!("movy_control_{}.json", resolved_ctx.target_name)),
                 )
                 .await
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+                let existing_ctrl_doc = ipc_movy_control
+                    .as_ref()
+                    .map(|control| {
+                        control.merge_into_legacy_control_json(legacy_existing_ctrl_doc.clone())
+                    })
+                    .or(legacy_existing_ctrl_doc);
                 let pyth_telemetry = shadow_rust_controller::storage_router::PythFeedTelemetry::resolve_from_ipc_or_env(
                     &effective_ipc_dir,
                     existing_ctrl_doc.as_ref(),
@@ -3597,6 +4103,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 priv_candidates.push(format!("{}::{}", active_seed.target_module, active_seed.target_function));
                 priv_candidates.push(active_seed.target_function.clone());
+                if let Some(ref control) = ipc_movy_control {
+                    for selector in control
+                        .privilege_functions
+                        .iter()
+                        .chain(control.include_functions.iter())
+                    {
+                        if !priv_candidates.iter().any(|existing| existing == selector) {
+                            priv_candidates.push(selector.clone());
+                        }
+                    }
+                }
 
                 let flash_venue_opt = map_protocol_to_flash_venue(&active_seed.target_protocol);
                 if let Some(venue) = flash_venue_opt.clone() {
@@ -3814,6 +4331,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if !dry_run && seen_intake_targets.insert(resolved_ctx.target_name.clone()) {
                     run_adaptive_movy_intake_for_target(&resolved_ctx, &storage_router).await;
+                }
+                if !dry_run {
+                    if let Some(ref control) = ipc_movy_control {
+                        let staged_control = control.clone();
+                        let staged_path = effective_ipc_dir.join(format!(
+                            "movy_control_{}.json",
+                            resolved_ctx.target_name
+                        ));
+                        match tokio::task::spawn_blocking(move || {
+                            stage_ipc_movy_control_json(&staged_control, &staged_path)
+                        })
+                        .await
+                        {
+                            Ok(Ok(())) => println!(
+                                "[ControlChannel] effect=staged_movy_selectors target={}",
+                                resolved_ctx.target_name
+                            ),
+                            Ok(Err(error)) => {
+                                eprintln!("[ControlChannel][STAGE_ERROR] {}", error)
+                            }
+                            Err(error) => {
+                                eprintln!("[ControlChannel][STAGE_ERROR] task: {}", error)
+                            }
+                        }
+                    }
                 }
                 println!(
                     "[Execution] Invoking arm={} against {} (target={}, rpc={}, cp={})",
@@ -7619,7 +8161,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let feedback_arm = selected_arm.name().to_string();
                     let feedback_reward = final_reward;
                     let feedback_is_calib = is_calib_target;
+                    let observation_bus_path = storage_router.effective_ipc_bus_db_path();
+                    let observation = IpcFrameworkObservationRow {
+                        run_id: feedback_run_id.clone(),
+                        framework_id: feedback_arm.clone(),
+                        target_slug: resolved_ctx.target_name.clone(),
+                        module_fn: feedback_module_fn.clone(),
+                        defect_class: feedback_triplet.clone(),
+                        reward_class: framework_observation_reward_class(
+                            feedback_outcome_class,
+                            &execution_status,
+                            exit_code,
+                            feedback_is_calib,
+                        )
+                        .to_string(),
+                        observed_delta: if feedback_reward.is_finite() {
+                            feedback_reward.max(0.0)
+                        } else {
+                            0.0
+                        },
+                        source_sha256: raw_output_sha256.clone(),
+                        observed_at_ms: Utc::now().timestamp_millis(),
+                    };
                     let _ = tokio::task::spawn_blocking(move || {
+                        match persist_framework_observation(&observation_bus_path, &observation) {
+                            Ok(inserted) => println!(
+                                "[ControlChannel] writer=ipc_framework_observations run_id={} inserted={} reward_class={} observed_delta={}",
+                                observation.run_id,
+                                inserted,
+                                observation.reward_class,
+                                observation.observed_delta
+                            ),
+                            Err(error) => {
+                                eprintln!("[ControlChannel][OBSERVATION_ERROR] {}", error)
+                            }
+                        }
                         append_ucb_combination_feedback(
                             &feedback_ipc_dir,
                             feedback_outcome_class,
