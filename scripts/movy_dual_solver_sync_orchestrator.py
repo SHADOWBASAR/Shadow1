@@ -10162,18 +10162,145 @@ def consolidate_all_crashes_and_pocs() -> dict:
     all_crash_files.extend(glob.glob(os.path.join(MOVY_RUNS, "**/objectives/*.json"), recursive=True))
     all_crash_files = sorted(list(set(all_crash_files)))
 
-    log(f"Discovered {len(all_crash_files)} total raw Crash/Objective JSON files on disk.")
+    # PKG155-T8 (Fix A): Movy v0.0.4 persists objective-equivalent material as seed files
+    # under <target>/output_latest/queue/*.json using exactly the schema parsed below
+    # (sequence/outcome.findings/display). Harvest ONLY seeds carrying real
+    # outcome.findings (Empty-Findings-Skip): trivial empty seeds must never become
+    # PoCs, enter the validation queue or pollute Leontief priors. Corrupt or unknown
+    # seed schemas are skipped fail-closed with a logged reason. Counters are read from
+    # disk, never fabricated.
+    queue_seed_files = sorted(
+        glob.glob(os.path.join(MOVY_RUNS, "**/output_latest/queue/*.json"), recursive=True)
+    )
+    queue_seeds_empty_skipped = 0
+    queue_seeds_invalid_skipped = 0
+    queue_seeds_harvested = 0
+    all_crash_file_keys = set(all_crash_files)
+    queue_seed_snapshots: dict[str, dict[str, Any]] = {}
+    queue_seed_discovered_at: dict[str, str] = {}
+    for qpath in queue_seed_files:
+        try:
+            with open(qpath, "r", encoding="utf-8") as qf:
+                qseed = json.load(qf)
+        except Exception as qexc:
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skipping unreadable queue seed {qpath}: {qexc}")
+            continue
+        if not isinstance(qseed, dict):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, root is not an object: {qpath}")
+            continue
+        qseq = qseed.get("sequence")
+        qout = qseed.get("outcome")
+        # PKG155-T8 type guards (review follow-up): only object-typed sequence/outcome
+        # can safely pass the existing parser below; display (if present) must be a
+        # string and sequence.commands (if present) a list. Type violations are
+        # invalid (fail-closed), never empty, and never raise into the daemon.
+        if not isinstance(qseq, dict) or not isinstance(qout, dict):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, sequence/outcome must be objects: {qpath}")
+            continue
+        if not isinstance(qseed.get("display", ""), str):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, display must be a string: {qpath}")
+            continue
+        if not isinstance(qseq.get("commands", []), list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, sequence.commands must be a list: {qpath}")
+            continue
+        qfindings = qout.get("findings")
+        if not isinstance(qfindings, list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, outcome.findings must be a list: {qpath}")
+            continue
+        if not isinstance(qout.get("events", []), list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, outcome.events must be a list: {qpath}")
+            continue
+        if not qfindings:
+            queue_seeds_empty_skipped += 1
+            continue
+        if any(
+            not (
+                (isinstance(item, dict) and bool(str(item.get("oracle") or "").strip()))
+                or (isinstance(item, str) and bool(item.strip()))
+            )
+            for item in qfindings
+        ):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, findings entries must contain an oracle: {qpath}")
+            continue
+        # Process this exact validated snapshot below; a producer replacing the
+        # queue file between discovery and consolidation cannot change the verdict.
+        queue_seed_snapshots[qpath] = qseed
+        queue_seed_discovered_at[qpath] = datetime.now(timezone.utc).isoformat()
+        if qpath not in all_crash_file_keys:
+            all_crash_files.append(qpath)
+            all_crash_file_keys.add(qpath)
+            queue_seeds_harvested += 1
+    all_crash_files = sorted(set(all_crash_files))
+
+    log(
+        f"Discovered {len(all_crash_files)} total raw Crash/Objective JSON files on disk "
+        f"(PKG155-T8 queue seeds: scanned={len(queue_seed_files)}, "
+        f"harvested={queue_seeds_harvested}, "
+        f"empty_findings_skipped={queue_seeds_empty_skipped}, "
+        f"invalid_schema_skipped={queue_seeds_invalid_skipped})."
+    )
+
+    # PKG155-T8: eval.json carries run metrics only (crashes_count/abort_seeds/...).
+    # Metrics are recorded as catalog metadata; counters NEVER fabricate PoC records.
+    # Per-cycle eval.jsonl lines are intentionally not parsed (aggregate metrics only).
+    movy_eval_stats: dict[str, dict[str, Any]] = {}
+    for eval_path in sorted(
+        glob.glob(os.path.join(MOVY_RUNS, "**/output_latest/eval.json"), recursive=True)
+    ):
+        try:
+            with open(eval_path, "r", encoding="utf-8") as ef:
+                edata = json.load(ef)
+        except Exception:
+            continue
+        if not isinstance(edata, dict):
+            continue
+        eparts = eval_path.replace("\\", "/").split("/")
+        etarget = "unknown"
+        for p in eparts:
+            if p in TARGET_COMMANDS:
+                etarget = p
+                break
+        if etarget == "unknown":
+            etarget = Path(eval_path).parent.parent.name
+        stats_entry: dict[str, Any] = {}
+        for stats_key in (
+            "crashes_count",
+            "abort_seeds",
+            "seeds_counts",
+            "executions_total",
+            "coverage_hits",
+            "code_fb_edges_hit",
+            "code_fb_edges_total",
+            "cycle",
+        ):
+            stats_value = edata.get(stats_key)
+            if isinstance(stats_value, bool) or not isinstance(stats_value, (int, float)):
+                continue
+            stats_entry[stats_key] = stats_value
+        if stats_entry:
+            movy_eval_stats[etarget] = stats_entry
 
     new_pocs_count = 0
     updated_pocs_count = 0
     new_poc_findings: list[dict[str, Any]] = []
+    validation_retry_findings: list[dict[str, Any]] = []
 
     for cpath in all_crash_files:
-        try:
-            with open(cpath, "r", encoding="utf-8") as cf:
-                content = json.load(cf)
-        except Exception:
-            continue
+        content = queue_seed_snapshots.get(cpath)
+        if content is None:
+            try:
+                with open(cpath, "r", encoding="utf-8") as cf:
+                    content = json.load(cf)
+            except Exception:
+                continue
 
         parts = cpath.replace("\\", "/").split("/")
         target = "unknown"
@@ -10243,7 +10370,11 @@ def consolidate_all_crashes_and_pocs() -> dict:
             "events_count": len(outcome.get("events", [])),
             "display_snippet": display[:300],
             "raw_sequence": seq,
-            "discovered_at": datetime.fromtimestamp(os.path.getmtime(cpath), tz=timezone.utc).isoformat(),
+            "discovered_at": (
+                queue_seed_discovered_at[cpath]
+                if cpath in queue_seed_discovered_at
+                else datetime.fromtimestamp(os.path.getmtime(cpath), tz=timezone.utc).isoformat()
+            ),
             "gate_evaluation": {
                 "gate_a": {"status": "PENDING_VERIFICATION", "blake3_dedup": digest},
                 "gate_b": {"status": "PENDING_INDEPENDENT_WITNESS", "bayes_confidence": None},
@@ -10252,25 +10383,62 @@ def consolidate_all_crashes_and_pocs() -> dict:
             },
         }
 
-        if digest not in existing_pocs:
+        is_new_poc = digest not in existing_pocs
+        if is_new_poc:
             existing_pocs[digest] = poc_record
             new_pocs_count += 1
-            if not is_utility_precision_fp:
-                new_poc_findings.append(
-                    _build_leontief_finding_record(
-                        protocol=target,
-                        module=defect_class,
-                        function=base_id[:64],
-                        detector=oracle_info,
-                        evidence_tier="E1_CANDIDATE",
-                        frameworks=["movy"],
-                        summary=f"Movy crash/objective {oracle_info} on {target}: {loc_info[:180]}",
-                        canonical_finding_key=digest,
-                    )
-                )
         else:
             existing_pocs[digest]["location_details"] = loc_info
             updated_pocs_count += 1
+        # Queue-seed delivery is retried on every consolidation run. The
+        # validation queue's INSERT OR IGNORE/job_id dedup makes successful
+        # delivery idempotent, while a locked/failed write remains recoverable.
+        # Leontief still receives only newly catalogued findings.
+        if not is_utility_precision_fp and (is_new_poc or cpath in queue_seed_snapshots):
+            finding_record = _build_leontief_finding_record(
+                protocol=target,
+                module=defect_class,
+                function=base_id[:64],
+                detector=oracle_info,
+                evidence_tier="E1_CANDIDATE",
+                frameworks=["movy"],
+                summary=f"Movy crash/objective {oracle_info} on {target}: {loc_info[:180]}",
+                canonical_finding_key=digest,
+            )
+            validation_retry_findings.append(finding_record)
+            if is_new_poc:
+                new_poc_findings.append(finding_record)
+
+    # Rebuild retry candidates from the append-only catalog as well. This
+    # preserves delivery retries after a producer rotates/removes queue files;
+    # successful deliveries remain idempotent through the queue job_id dedup.
+    retry_by_key = {
+        str(item.get("canonical_finding_key") or ""): item
+        for item in validation_retry_findings
+    }
+    for digest, poc in existing_pocs.items():
+        source_parts = [
+            part for part in str(poc.get("source_path") or "").replace("\\", "/").split("/") if part
+        ]
+        if len(source_parts) < 2 or source_parts[-2] != "queue" or digest in retry_by_key:
+            continue
+        if (poc.get("gate_evaluation") or {}).get("antifp_triage") == "REJECTED_UTILITY_PRECISION_LOSS":
+            continue
+        oracle_info = str(poc.get("oracle_verdict") or "UnknownOracle")
+        loc_info = str(poc.get("location_details") or "")
+        if _is_benign_utility_precision_loss_crash(oracle_info, loc_info, str(poc.get("display_snippet") or "")):
+            continue
+        retry_by_key[digest] = _build_leontief_finding_record(
+            protocol=str(poc.get("target") or "unknown"),
+            module=str(poc.get("defect_class") or "A1"),
+            function=str(poc.get("source_function") or poc.get("poc_id") or "unknown")[:64],
+            detector=oracle_info,
+            evidence_tier="E1_CANDIDATE",
+            frameworks=["movy"],
+            summary=f"Movy crash/objective {oracle_info} on {poc.get('target') or 'unknown'}: {loc_info[:180]}",
+            canonical_finding_key=digest,
+        )
+    validation_retry_findings = list(retry_by_key.values())
 
     catalog_output = {
         "metadata": {
@@ -10281,6 +10449,13 @@ def consolidate_all_crashes_and_pocs() -> dict:
             "target_bq_dataset": TARGET_DATASET_ID,
             "total_pocs": len(existing_pocs),
             "new_pocs_added_this_run": new_pocs_count,
+            "movy_eval_stats": movy_eval_stats,
+            "queue_seed_scan": {
+                "seeds_scanned": len(queue_seed_files),
+                "harvested": queue_seeds_harvested,
+                "empty_findings_skipped": queue_seeds_empty_skipped,
+                "invalid_schema_skipped": queue_seeds_invalid_skipped,
+            },
             "sources": [
                 "movy v0.0.4 Sovereign Core (8 productive target instances)",
                 "dual-solver SMT racer (cvc5 1.4.2 vs Z3 4.11.2)"
@@ -10296,7 +10471,17 @@ def consolidate_all_crashes_and_pocs() -> dict:
 
     log(f"Consolidated catalog saved to {POC_CATALOG_PATH}. Total PoCs: {len(existing_pocs)} (New: {new_pocs_count}).")
     triage_queue = CrashTriageQueue()
-    crash_dirs_seen = sorted({os.path.dirname(cp) for cp in all_crash_files if cp})
+    # PKG155-T8: queue dirs are deliberately excluded from CrashTriageQueue scanning;
+    # triage dedup would otherwise ingest EVERY seed in the directory, including
+    # findings-empty trivial seeds. Real seed findings still activate the validation
+    # queue and Leontief priors via new_poc_findings below.
+    crash_dirs_seen = sorted(
+        {
+            os.path.dirname(cp)
+            for cp in all_crash_files
+            if cp and os.path.basename(os.path.dirname(cp)) != "queue"
+        }
+    )
     triage_unique = triage_queue.deduplicate_crashes(crash_dirs_seen) if crash_dirs_seen else []
     triage_enqueued = (
         triage_queue.enqueue_top_candidates(triage_unique, ipc_root=SHM_IPC)
@@ -10304,14 +10489,21 @@ def consolidate_all_crashes_and_pocs() -> dict:
         else {"enqueued_count": 0, "evidence_tier": "E1_CANDIDATE"}
     )
     validation_queue_enqueued = {"ok": True, "inserted": 0, "skipped_fp": 0}
-    if new_poc_findings:
+    if validation_retry_findings:
         try:
             validation_queue_enqueued = enqueue_real_crash_candidates_to_validation_queue(
-                new_poc_findings,
+                validation_retry_findings,
                 ipc_dir=SHM_IPC,
             )
         except Exception as vq_exc:
+            validation_queue_enqueued = {
+                "ok": False,
+                "inserted": 0,
+                "skipped_fp": 0,
+                "error": type(vq_exc).__name__,
+            }
             log(f"[ValidationQueue] Guarded crash enqueue error: {vq_exc}")
+    if new_poc_findings:
         try:
             feed_new_findings_to_leontief_priors(new_poc_findings)
         except Exception as exc:
@@ -10320,9 +10512,17 @@ def consolidate_all_crashes_and_pocs() -> dict:
         "total_pocs": len(existing_pocs),
         "new_pocs": new_pocs_count,
         "raw_crash_files": len(all_crash_files),
+        "queue_seed_scan": {
+            "seeds_scanned": len(queue_seed_files),
+            "harvested": queue_seeds_harvested,
+            "empty_findings_skipped": queue_seeds_empty_skipped,
+            "invalid_schema_skipped": queue_seeds_invalid_skipped,
+        },
+        "movy_eval_stats_targets": sorted(movy_eval_stats.keys()),
         "triage_unique_crashes": len(triage_unique),
         "triage_enqueued": triage_enqueued,
         "validation_queue_enqueued": validation_queue_enqueued,
+        "validation_queue_retry_candidates": len(validation_retry_findings),
     }
 
 
