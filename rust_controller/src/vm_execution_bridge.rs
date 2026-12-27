@@ -10413,12 +10413,15 @@ mod tests {
         assert!(!concolic_args.contains(&"--typed-bug-abort".to_string()));
 
         // MoveScanner native CLI args must use --path <pkg> detector (NEVER --scan), and --skip-build when bytecode_modules exists
+        let ms_plain_root = std::env::temp_dir().join(format!("shadow_ms_plain_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ms_plain_root);
+        let ms_plain_str = ms_plain_root.display().to_string();
         let ms_args = VmExecutionBridge::build_move_scanner_native_args(
-            Path::new("/srv/shadow/ref/move_targets/cetus_clmm"),
+            &ms_plain_root,
             Some(Path::new("/tmp/ms.json")),
         );
         assert!(!ms_args.contains(&"--scan".to_string()));
-        assert!(ms_args.windows(2).any(|w| w == ["--path", "/srv/shadow/ref/move_targets/cetus_clmm"]));
+        assert!(ms_args.windows(2).any(|w| w == ["--path", ms_plain_str.as_str()]));
         assert_eq!(ms_args.last().map(|s| s.as_str()), Some("detector"));
 
         let ms_bc_root = std::env::temp_dir().join(format!("shadow_ms_bc_{}", std::process::id()));

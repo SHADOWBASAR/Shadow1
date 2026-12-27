@@ -20,7 +20,51 @@ from typing import Any
 
 DEFAULT_INDEX_NAME = "shadow1-docs-code-iq"
 DEFAULT_COSMOS_DB = "shadow-memory"
+DEFAULT_SUBSCRIPTION_ID = "61167f2b-f822-4b41-9d3e-c9f9efa99e4b"
 DEFAULT_TENANT_ID = "7ecf9248-0066-453c-ba60-ddb3b5c1f67b"
+
+
+class SubscriptionScopedAzCliCredential:
+    """Entra-ID TokenCredential pinned to an explicit Azure subscription via `az account get-access-token`.
+
+    Immune to multi-account default-subscription drift when multiple Azure tenants are logged into `az`.
+    """
+
+    def __init__(self, subscription_id: str) -> None:
+        self.subscription_id = subscription_id
+        self._cache: dict[str, tuple[str, int]] = {}
+
+    def get_token(self, *scopes: str, **kwargs: Any) -> Any:
+        import time
+        from azure.core.credentials import AccessToken
+
+        scope = scopes[0]
+        resource = scope[:-len("/.default")] if scope.endswith("/.default") else scope
+        now = int(time.time())
+        cached = self._cache.get(resource)
+        if cached and cached[1] > now + 120:
+            return AccessToken(cached[0], cached[1])
+
+        az_bin = "az.cmd" if sys.platform == "win32" else "az"
+        out = subprocess.check_output(
+            [
+                az_bin,
+                "account",
+                "get-access-token",
+                "--subscription",
+                self.subscription_id,
+                "--resource",
+                resource,
+                "-o",
+                "json",
+            ],
+            text=True,
+        )
+        payload = json.loads(out)
+        token = payload["accessToken"]
+        expires_on = int(payload.get("expires_on") or (now + 3000))
+        self._cache[resource] = (token, expires_on)
+        return AccessToken(token, expires_on)
 # Free-tier AI Search storage ceiling is 50 MB; keep indexed text payload well under 18 MB
 # so inverted index + metadata remain safely inside Free tier.
 MAX_TOTAL_CONTENT_BYTES = 16 * 1024 * 1024
@@ -481,6 +525,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--index-name", default=DEFAULT_INDEX_NAME)
     parser.add_argument("--cosmos-endpoint", default="")
     parser.add_argument("--cosmos-db", default=DEFAULT_COSMOS_DB)
+    parser.add_argument("--subscription-id", default=DEFAULT_SUBSCRIPTION_ID)
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--receipt-out", type=Path, default=None)
@@ -490,9 +535,7 @@ def main(argv: list[str] | None = None) -> int:
     report: dict[str, Any] = {"dry_run": args.dry_run, "corpus_stats": stats}
 
     if not args.dry_run:
-        from azure.identity import AzureCliCredential
-
-        cred = AzureCliCredential(tenant_id=args.tenant_id)
+        cred = SubscriptionScopedAzCliCredential(subscription_id=args.subscription_id)
         search_receipt = None
         if args.search_endpoint:
             search_receipt = ensure_search_index_and_upload(
