@@ -871,6 +871,9 @@ _WORKER_LAST_SPAWN_ERROR: dict[str, str] = {}
 _WORKER_LAUNCH_ARGV: dict[str, list[str]] = {}
 _WORKER_LAUNCH_ARGV_PID: dict[str, int] = {}
 _WORKER_CHILD_LAUNCH_ARGV: dict[int, list[str]] = {}
+# PKG-157 N4: classify only output produced by THIS child generation.  Without
+# the start offset, a stale fuzz-one report could hide a later harness panic.
+_WORKER_LOG_START_OFFSET: dict[int, int] = {}
 # PKG-148: targets spawned without --time-limit (one-shot non-fuzz Movy workers).
 _WORKER_ONESHOT_TARGETS: set[str] = set()
 # PKG-148 CR: per-generation export lifecycle for fail-closed graph-writer gating.
@@ -1667,10 +1670,73 @@ def _native_movy_processes(lines):
 _STARTED_WORKER_CHILDREN: dict[int, subprocess.Popen] = {}
 
 
+_FUZZ_ONE_REPORT_SUMMARY_RE = re.compile(
+    r"summary: total=(?P<total>\d+) ok=(?P<ok>\d+) "
+    r"oracle_crash=(?P<oracle_crash>\d+) "
+    r"execution_failure=(?P<execution_failure>\d+) "
+    r"sequence_build_failure=(?P<sequence_build_failure>\d+)"
+)
+
+
+def _current_fuzz_one_target_outcome(
+    target: str,
+    launch_argv: Sequence[str] | None,
+    exit_code: int | None,
+    log_start_offset: int | None,
+) -> dict[str, int] | None:
+    """Return a structured fuzz-one target result, never a guessed panic class.
+
+    Movy v0.0.4 deliberately maps SequenceBuildFailure, ExecutionFailure and
+    OracleCrash to its historical ``any failure -> Err`` path, which the CLI
+    turns into exit 101.  Only a complete report summary AND the corresponding
+    fuzz_one.rs outcome error in bytes written by this generation qualify.
+    Missing, stale, truncated or inconsistent evidence remains a harness crash.
+    """
+    if (
+        exit_code != 101
+        or log_start_offset is None
+        or not launch_argv
+        or _movy_cli_subcommand(launch_argv) != "fuzz-one"
+    ):
+        return None
+    log_path = os.path.join(MOVY_RUNS, f"{target}.log")
+    try:
+        with open(log_path, "rb") as log_file:
+            log_file.seek(0, os.SEEK_END)
+            log_end = log_file.tell()
+            if log_start_offset < 0 or log_start_offset > log_end:
+                return None
+            # Bound forensic reads even when --trace produced a large report.
+            log_file.seek(max(log_start_offset, log_end - (512 * 1024)))
+            generation_tail = log_file.read().decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+    summaries = list(_FUZZ_ONE_REPORT_SUMMARY_RE.finditer(generation_tail))
+    if not summaries:
+        return None
+    summary = summaries[-1]
+    outcome = {key: int(value) for key, value in summary.groupdict().items()}
+    component_total = sum(outcome[key] for key in (
+        "ok", "oracle_crash", "execution_failure", "sequence_build_failure"
+    ))
+    failed = outcome["oracle_crash"] + outcome["execution_failure"] + outcome["sequence_build_failure"]
+    if outcome["total"] <= 0 or outcome["total"] != component_total or failed <= 0:
+        return None
+    outcome_error = generation_tail[summary.end():]
+    if "crates/movy/src/sui/fuzz_one.rs:" not in outcome_error:
+        return None
+    if not any(marker in outcome_error for marker in (
+        "unable to construct a test sequence", "execution failed", "oracle crash:"
+    )):
+        return None
+    return outcome
+
+
 def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
     """PKG-147: record honest exit telemetry for a reaped own child and update crash-loop backoff."""
     target = _WORKER_CHILD_TARGETS.pop(pid, None)
     child_launch_argv = _WORKER_CHILD_LAUNCH_ARGV.pop(pid, None)
+    log_start_offset = _WORKER_LOG_START_OFFSET.pop(pid, None)
     started = _WORKER_START_TS.pop(pid, None)
     planned_stop_reason = _WORKER_PLANNED_STOP_REASON.pop(pid, None)
     exit_code = returncode if isinstance(returncode, int) else None
@@ -1692,6 +1758,9 @@ def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
     runtime_secs = None
     if isinstance(started, (int, float)) and started <= now:
         runtime_secs = now - started
+    target_outcome = _current_fuzz_one_target_outcome(
+        target, launch_argv, exit_code, log_start_offset
+    )
     _WORKER_LAST_EXIT[target] = {
         "pid": pid,
         "exit_code": exit_code,
@@ -1699,7 +1768,16 @@ def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
         "started_at": round(started, 3) if isinstance(started, (int, float)) else None,
         "runtime_secs": round(runtime_secs, 3) if runtime_secs is not None else None,
         "planned_stop_reason": planned_stop_reason,
+        "classification": (
+            "PLANNED_STOP" if planned_stop_reason is not None
+            else "CLEAN_EXIT" if exit_code == 0
+            else "EXIT_UNKNOWN" if exit_code is None
+            else "NONZERO_EXIT"
+        ),
     }
+    if target_outcome is not None:
+        _WORKER_LAST_EXIT[target]["classification"] = "TARGET_OUTCOME"
+        _WORKER_LAST_EXIT[target]["target_outcome"] = target_outcome
     export_db_path = _export_db_path_from_launch_argv(launch_argv) if launch_argv else None
     # PKG-148 CR5: bound early; only an Exit-0 export reap with a launch argv can validate it.
     validated_export = False
@@ -1724,9 +1802,24 @@ def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
                 _mark_export_generation_unproven(export_db_path, "exit0_without_validated_snapshot")
     elif export_db_path is not None:
         _mark_export_generation_unproven(export_db_path, f"exit_code:{exit_code}")
+    if target_outcome is not None:
+        # A completed target evaluation is not a supervisor/harness crash, even
+        # though Movy's legacy CLI reports its target failures with exit 101.
+        # Preserve the real code and outcome, break the consecutive crash streak,
+        # and use the normal one-shot cadence instead of crash-loop quarantine.
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        cooldown_secs = _movy_oneshot_cooldown_secs(target)
+        _WORKER_RESTART_BACKOFF_UNTIL[target] = now + cooldown_secs
+        log(
+            f"[TARGET_OUTCOME] Worker '{target}' (PID {pid}) completed with exit_code={exit_code}; "
+            f"target_outcome={target_outcome}; no crash-loop penalty, retry in {cooldown_secs:.0f}s."
+        )
+        return
     if exit_code == 0 or (runtime_secs is not None and runtime_secs >= WORKER_CRASH_LOOP_SECS):
         # Clean exit or a long-lived worker exiting (e.g. --time-limit reached): not a crash loop.
         _WORKER_CRASH_RESTARTS.pop(target, None)
+        if exit_code != 0:
+            _WORKER_LAST_EXIT[target]["classification"] = "LONG_LIVED_EXIT"
         if exit_code == 0 and target in _WORKER_ONESHOT_TARGETS:
             # PKG-148: a completed one-shot (no --time-limit) worker records its success so the
             # supervisor respawns it on the bounded cooldown instead of every 60s pass.
@@ -1739,6 +1832,7 @@ def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
         return
     if exit_code is None or runtime_secs is None:
         return
+    _WORKER_LAST_EXIT[target]["classification"] = "HARNESS_CRASH"
     crashes = _WORKER_CRASH_RESTARTS.get(target, 0) + 1
     _WORKER_CRASH_RESTARTS[target] = crashes
     if crashes >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES:
@@ -1844,6 +1938,7 @@ def reset_worker_watchdog_state() -> None:
     _WORKER_LAUNCH_ARGV.clear()
     _WORKER_LAUNCH_ARGV_PID.clear()
     _WORKER_CHILD_LAUNCH_ARGV.clear()
+    _WORKER_LOG_START_OFFSET.clear()
     _WORKER_ONESHOT_TARGETS.clear()
     _INFLIGHT_EXPORT_DB_PATHS.clear()
     _FAILED_EXPORT_DB_PATHS.clear()
@@ -2019,11 +2114,11 @@ def _apply_worker_rlimit_as(pid: int, target: str) -> bool:
 def _enforce_fast_worker_rss_sweep() -> int:
     """Fast 5-second RSS & RLIMIT_AS sweep between 60s full passes to catch sudden
     MoveVM allocation spikes before they can ever reach global kernel OOM."""
+    # Reaping is process-parent hygiene, not a VM/RSS feature.  In particular a
+    # failed VM auto-detection must never strand an own defunct child.
+    _reap_started_worker_children()
     if not IS_VM:
         return 0
-    # PKG-147: reap own exited children on every 5s sweep so spontaneous worker exits
-    # never linger as defunct (zombie) PIDs until the next 60s monitor pass.
-    _reap_started_worker_children()
     recycled = 0
     try:
         ps_out = subprocess.check_output(["ps", "-eo", "pid,user,%cpu,%mem,etime,args"], text=True)
@@ -5063,12 +5158,16 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 continue
             backoff_until = _WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0)
             if backoff_until > now_wall:
+                last_exit = _WORKER_LAST_EXIT.get(target)
+                target_outcome_backoff = bool(
+                    last_exit and last_exit.get("classification") == "TARGET_OUTCOME"
+                )
                 proc_info[target] = {
-                    "status": "RESTART_BACKOFF",
+                    "status": "TARGET_OUTCOME_BACKOFF" if target_outcome_backoff else "RESTART_BACKOFF",
                     "retry_after_secs": round(backoff_until - now_wall, 1),
                     "consecutive_spawn_failures": restart_failures,
                     "consecutive_crash_restarts": crash_restarts,
-                    "last_exit": _WORKER_LAST_EXIT.get(target),
+                    "last_exit": last_exit,
                 }
                 if recycled_reason:
                     proc_info[target]["recycled_reason"] = recycled_reason
@@ -5087,6 +5186,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 _ensure_movy_worker_output_parent_dirs(cmd_argv)
                 log_path = os.path.join(MOVY_RUNS, f"{target}.log")
                 rotate_worker_log_if_oversized(log_path)
+                try:
+                    worker_log_start_offset = os.path.getsize(log_path)
+                except OSError:
+                    worker_log_start_offset = 0
                 child_env = build_movy_worker_env(
                     os.environ,
                     target=target,
@@ -5140,6 +5243,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             # The freshly spawned child owns the reserved generation (PKG-148 CR2).
             _WORKER_LAUNCH_ARGV_PID[target] = int(proc.pid)
             _WORKER_CHILD_LAUNCH_ARGV[proc.pid] = list(cmd_argv)
+            _WORKER_LOG_START_OFFSET[proc.pid] = worker_log_start_offset
             spawned_export_db = _export_db_path_from_launch_argv(cmd_argv)
             if spawned_export_db is not None:
                 # The fresh generation is owned by a RUNNING child from this very

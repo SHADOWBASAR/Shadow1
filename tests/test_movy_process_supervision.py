@@ -4,10 +4,13 @@ import glob
 import importlib.util
 import io
 import json
+import os
 import re
 import shlex
 import sqlite3
 import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -33,6 +36,20 @@ def supervisor(monkeypatch):
     monkeypatch.setattr(module.subprocess, "Popen", Mock(return_value=SimpleNamespace(pid=99001)))
     monkeypatch.setattr(module, "_STARTED_WORKER_CHILDREN", {})
     return module
+
+
+@pytest.fixture
+def real_supervisor():
+    """Unpatched supervisor for real child-process exit and reap regressions."""
+    path = Path(__file__).resolve().parents[1] / "scripts/movy_dual_solver_sync_orchestrator.py"
+    spec = importlib.util.spec_from_file_location("movy_supervision_real_process_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    yield module
+    for child in list(module._STARTED_WORKER_CHILDREN.values()):
+        if child.poll() is None:
+            child.kill()
+        child.wait(timeout=5)
 
 
 def command(target):
@@ -1170,6 +1187,146 @@ def test_fast_rss_sweep_reaps_exited_own_children_between_passes(supervisor, mon
     # The 5s sweep reaps the exited own child instead of leaving it defunct for 60s
     assert supervisor._STARTED_WORKER_CHILDREN == {}
     assert supervisor._WORKER_LAST_EXIT["w10_orderbook_hydrated"]["exit_code"] == 0
+
+
+def _observe_real_child_exit(child):
+    """Observe a POSIX zombie without wait(); use the real handle on other platforms."""
+    if os.name != "posix":
+        assert child.wait(timeout=10) is not None
+        return
+    deadline = time.monotonic() + 10
+    stat_path = Path(f"/proc/{child.pid}/stat")
+    while time.monotonic() < deadline:
+        stat = stat_path.read_text(encoding="utf-8")
+        if stat.rsplit(")", 1)[1].split()[0] == "Z":
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"child {child.pid} did not become a reapable zombie")
+
+
+def test_fast_sweep_reaps_real_defunct_child_even_without_vm_detection(
+    real_supervisor, tmp_path: Path
+):
+    """A real exited child must not depend on VM detection to be reaped."""
+    real_supervisor.IS_VM = False
+    real_supervisor.MOVY_RUNS = str(tmp_path)
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.exit(23)"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    real_supervisor._STARTED_WORKER_CHILDREN[child.pid] = child
+    real_supervisor._WORKER_CHILD_TARGETS[child.pid] = "real_harness_child"
+    real_supervisor._WORKER_START_TS[child.pid] = time.time()
+    real_supervisor._WORKER_CHILD_LAUNCH_ARGV[child.pid] = [
+        "/usr/local/bin/movy", "sui", "fuzz", "--time-limit", "1"
+    ]
+    _observe_real_child_exit(child)
+
+    assert real_supervisor._enforce_fast_worker_rss_sweep() == 0
+
+    assert child.pid not in real_supervisor._STARTED_WORKER_CHILDREN
+    assert real_supervisor._WORKER_LAST_EXIT["real_harness_child"]["exit_code"] == 23
+    assert real_supervisor._WORKER_CRASH_RESTARTS["real_harness_child"] == 1
+
+
+def test_native_process_count_excludes_defunct_rows(real_supervisor):
+    live = "/usr/local/bin/movy sui fuzz-one --seed 1 --trace"
+    rows = [
+        ps_row(8101, live),
+        ps_row(8102, "[movy] <defunct>"),
+        ps_row(8103, live),
+    ]
+    processes = real_supervisor._native_movy_processes(rows)
+    assert list(processes) == [8101, 8103]
+    assert real_supervisor._active_movy_worker_count(processes) == 2
+
+
+def _fuzz_one_target_report() -> str:
+    return (
+        "FAIL 0xabc::set::new: execution failed\n"
+        "  status: Failure { error: UnusedValueWithoutDrop { result_idx: 1 }, command: None }\n"
+        "FAIL 0xabc::set::empty: unable to construct a test sequence\n"
+        "summary: total=5 ok=0 oracle_crash=0 execution_failure=2 sequence_build_failure=3\n"
+        "The application panicked (crashed).\n"
+        "Message: sui command failed: Other(\n"
+        "  0: 0xabc::set::new: execution failed (status: Failure)\n"
+        "Location:\n"
+        "   crates/movy/src/sui/fuzz_one.rs:100\n"
+        "Location: crates/movy/src/main.rs:25\n"
+    )
+
+
+def _spawn_logged_exit(real_supervisor, target: str, log_path: Path, output: str, exit_code: int):
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    start_offset = log_path.stat().st_size if log_path.exists() else 0
+    program = f"import sys; sys.stdout.write({output!r}); sys.stdout.flush(); sys.exit({exit_code})"
+    with log_path.open("ab") as log_file:
+        child = subprocess.Popen(
+            [sys.executable, "-c", program],
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+        )
+    real_supervisor._STARTED_WORKER_CHILDREN[child.pid] = child
+    real_supervisor._WORKER_CHILD_TARGETS[child.pid] = target
+    real_supervisor._WORKER_START_TS[child.pid] = time.time()
+    real_supervisor._WORKER_CHILD_LAUNCH_ARGV[child.pid] = [
+        "/usr/local/bin/movy", "sui", "fuzz-one", "--seed", "1", "--trace"
+    ]
+    real_supervisor.__dict__.setdefault("_WORKER_LOG_START_OFFSET", {})[child.pid] = start_offset
+    return child
+
+
+def test_five_real_fuzz_one_target_outcomes_never_enter_crash_quarantine(
+    real_supervisor, tmp_path: Path
+):
+    """Movy's documented any-target-failure -> 101 contract is not a harness crash loop."""
+    target = "sui_fuzz_one"
+    log_path = tmp_path / f"{target}.log"
+    real_supervisor.MOVY_RUNS = str(tmp_path)
+    observed_exit_codes = []
+
+    for _ in range(real_supervisor.WORKER_MAX_CONSECUTIVE_RESTART_FAILURES):
+        child = _spawn_logged_exit(
+            real_supervisor, target, log_path, _fuzz_one_target_report(), 101
+        )
+        observed_exit_codes.append(child.wait(timeout=10))
+        assert real_supervisor._reap_started_worker_children() == {child.pid: 101}
+
+    assert observed_exit_codes == [101] * 5
+    assert real_supervisor._WORKER_CRASH_RESTARTS.get(target, 0) == 0
+    last_exit = real_supervisor._WORKER_LAST_EXIT[target]
+    assert last_exit["exit_code"] == 101
+    assert last_exit["classification"] == "TARGET_OUTCOME"
+    assert last_exit["target_outcome"] == {
+        "total": 5,
+        "ok": 0,
+        "oracle_crash": 0,
+        "execution_failure": 2,
+        "sequence_build_failure": 3,
+    }
+    assert real_supervisor._WORKER_RESTART_BACKOFF_UNTIL[target] > time.time()
+
+
+def test_stale_target_report_cannot_hide_real_fuzz_one_harness_crash(
+    real_supervisor, tmp_path: Path
+):
+    target = "sui_fuzz_one"
+    log_path = tmp_path / f"{target}.log"
+    real_supervisor.MOVY_RUNS = str(tmp_path)
+    log_path.write_text(_fuzz_one_target_report(), encoding="utf-8")
+    harness_panic = (
+        "The application panicked (crashed).\n"
+        "Message: sui command failed: internal harness invariant\n"
+        "Location: crates/movy/src/main.rs:25\n"
+    )
+    child = _spawn_logged_exit(real_supervisor, target, log_path, harness_panic, 101)
+
+    assert child.wait(timeout=10) == 101
+    assert real_supervisor._reap_started_worker_children() == {child.pid: 101}
+    assert real_supervisor._WORKER_LAST_EXIT[target]["exit_code"] == 101
+    assert real_supervisor._WORKER_LAST_EXIT[target]["classification"] == "HARNESS_CRASH"
+    assert real_supervisor._WORKER_CRASH_RESTARTS[target] == 1
 
 
 def test_worker_spawn_failure_is_fail_closed_with_backoff_and_quarantine(supervisor, monkeypatch):
