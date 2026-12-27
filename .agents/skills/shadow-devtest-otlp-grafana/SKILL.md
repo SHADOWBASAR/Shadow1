@@ -31,5 +31,6 @@ description: Safe Azure DevTest Labs (Auto-Shutdown), Direct OTLP ShadowAcceptan
 
 ## 4. Grafana Cloud Free (`>= 60s` Scrape Guard)
 - Scrape config: [`config/grafana_cloud_free_scrape.yaml`](../../../config/grafana_cloud_free_scrape.yaml)
-  - Enforces `scrape_interval: 60s` targeting VM1 (`20.91.202.61:9101`) & VM2 (`48.217.232.252:9101`).
+  - Enforces `scrape_interval: 60s` targeting active VM1 (`172.191.172.47:9101`) & VM2 (`20.121.136.17:9101`) *(replaced historical `20.91.202.61` / `48.217.232.252`)*.
   - Uses `${GRAFANA_CLOUD_PROM_URL}`, `${GRAFANA_CLOUD_USER}`, `${GRAFANA_CLOUD_API_KEY}` placeholders only.
+  - For full Dual-Azure, DevTest Labs & multi-CI procedures, also read `shadow-azure-ops-devtest-devops-master`.

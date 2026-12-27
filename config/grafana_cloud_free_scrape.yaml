@@ -15,14 +15,14 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - 20.91.202.61:9101
+          - 172.191.172.47:9101
         labels:
           node_name: shadow-azure-primary
           node_role: azure_primary_multirole
       - targets:
-          - 20.83.33.78:9101
+          - 20.121.136.17:9101
         labels:
-          node_name: shadow-vm2-replacement
+          node_name: shadowvm2
           node_role: azure_heavy_verifier
 
 remote_write:
