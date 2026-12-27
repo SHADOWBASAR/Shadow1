@@ -55,6 +55,21 @@ CANONICAL_W1_TO_W10_KEYS: Tuple[str, ...] = (
     "W10_UPGRADE_STORAGE_MISMATCH",
 )
 
+CANONICAL_W_PREDICATE_MAP: Dict[str, str] = {
+    "W10_REENTRANCY_INVARIANT": "W8_REENTRANCY_HOT_POTATO",
+    "W4_FLASH_LOAN_ARBITRAGE": "W8_REENTRANCY_HOT_POTATO",
+    "W5_ORACLE_STALENESS_EXPONENT": "W3_ORACLE_BOUNDARY",
+    "W6_COIN_SPLIT_UNDERFLOW": "W7_PRECISION_ARITHMETIC",
+    "W7_PACKAGE_UPGRADE_REGRESSION": "W10_UPGRADE_STORAGE_MISMATCH",
+    "W8_HOT_POTATO_EVASION": "W8_REENTRANCY_HOT_POTATO",
+}
+
+
+def _canonical_w_predicate(value: str) -> str:
+    """Map legacy detector names onto the canonical W1..W10 contract."""
+    return CANONICAL_W_PREDICATE_MAP.get(value, value)
+
+
 # Canonical Ladybug/Kùzu relation semantics. These are graph-grounded
 # candidates, not fabricated execution verdicts; unsupported optional tables
 # simply contribute no rows.
@@ -688,8 +703,9 @@ def build_rich_l2_dataset(
         # 1. Populate Arrow rows for all target variants
         for w_hint in w_hints or ["W1_UNCHECKED_SHARED_OBJECT:CAP-01"]:
             dcls = w_hint.split(":", 1)[1] if ":" in w_hint else w_hint
-            w_pred = w_hint.split(":", 1)[0]
-            grounded_relations = graph_relations_by_w.get(w_pred, [])
+            raw_w_pred = w_hint.split(":", 1)[0]
+            grounded_relations = graph_relations_by_w.get(raw_w_pred, [])
+            w_pred = _canonical_w_predicate(raw_w_pred)
             w_relations = grounded_relations + [rel for rel in relations if rel not in grounded_relations]
             rel_str = ",".join(w_relations[:3])
             for tgt in sorted(target_variants):
