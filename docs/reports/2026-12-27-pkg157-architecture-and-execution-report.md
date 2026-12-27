@@ -2,9 +2,9 @@
 
 **Datum:** 2026-12-27
 **Branch:** `feat/openclaw-sync`
-**Code-Stand:** `f34ea33fb21f3748e264aa77a6933267414014b0`
+**Code-Stand:** `197aa34069808981db5c1141e48a45a089235d09`
 **Arbeits-Worktree:** `C:/Users/User/Desktop/Shadow1-openclaw-wt`
-**Status:** **N3 nicht abgeschlossen; E2=0, E3=0, full_loop_accepted=false**
+**Status:** **N3 als Differentialkontrolle abgeschlossen; E2=0, E3=0, full_loop_accepted=false**
 
 ## 1. Direkte Antworten auf die aktuellen Fragen
 
@@ -18,7 +18,7 @@ Der Grund war die Checkpoint-Logik:
 - Produktiver Patch-Fork `:9006`: nach dem lokalen Transfer und Upgrade Checkpoint **341905796**.
 - Der temporäre Fork `:9010` sollte als ungepatchte Basis ebenfalls Checkpoint **341905796** liefern, damit der Kandidaten-Verifier keine Checkpoint-Ausnahme benötigt.
 
-Der erneute Start von `:9010` schlug jedoch fehl, weil bereits ein `seed_manifest.json` im Datenverzeichnis existierte. Der Lauf erzeugte deshalb `checkpoint_9002=null` und ist **kein gültiger Same-Checkpoint-Beweis**. `:9010` ist aktuell `failed`; sein Datenpfad bleibt zur Diagnose erhalten. Die produktiven Forks `:9002` und `:9006` sind `active`.
+Die ersten Starts von `:9010` schlugen wegen eines bereits vorhandenen `seed_manifest.json` fehl und erzeugten `checkpoint_9002=null`. Mit einem frischen Klon des produktiven `:9002`-Stores wurde `:9010` anschließend bei `341905794` gestartet, mit zwei lokalen Transfers auf `341905796` gebracht und danach erfolgreich für `borrow_dynamics` verwendet. Der temporäre Fork ist jetzt `inactive`; Daten und Receipts bleiben erhalten. Die produktiven Forks `:9002` und `:9006` sind `active`.
 
 ### Habe ich die vollständige Architektur verstanden?
 
@@ -46,11 +46,11 @@ Ein grüner Test, ein aktiver Prozess oder ein Board-Eintrag allein wird nicht a
 | Lokaler HEAD | `f34ea33fb21f3748e264aa77a6933267414014b0` |
 | GitHub `origin` | Derselbe HEAD, per `git ls-remote` bestätigt |
 | GitLab `gitlab` | Derselbe HEAD, per `git ls-remote` bestätigt |
-| VM2 `/opt/shadow/current` | `/srv/shadow/staging/pkg157_f34ea33f/Shadow1` |
-| VM2 HEAD | `f34ea33fb21f3748e264aa77a6933267414014b0` |
+| VM2 `/opt/shadow/current` | `/srv/shadow/staging/pkg157_197aa340/Shadow1` |
+| VM2 HEAD | `197aa34069808981db5c1141e48a45a089235d09` |
 | Produktive PARALLAX-Forks | `:9002` und `:9006` jeweils `active` |
 | PTB-Verifier-Timer | `active` |
-| Temporäre N3-Forks | `:9007`, `:9008`, `:9009` gestoppt; `:9010` `failed` |
+| Temporäre N3-Forks | `:9007`, `:9008`, `:9009` gestoppt; `:9010` nach erfolgreichem Lauf `inactive` |
 | Mainnet-Transaktionen | **0** |
 | Evidenzgrenze | **E2=0, E3=0, full_loop_accepted=false** |
 
@@ -114,6 +114,7 @@ flowchart LR
 | N3 – Warmup-Historie | `3ddd4b2a` | Fehlende Warmup-Objekte checkpoint-gebunden klassifiziert |
 | N3 – Upgrade-Family | `8d25424d` | Patched Controls an echte UpgradeCap-/Paket-Familie gebunden |
 | N3 – Retry/Receipts | `f34ea33f` | Retry-sichere Controls und receipt-basierte Wiederholungsbehandlung |
+| N3 – Type-Origin-Familie | `197aa340` | Ältere Pakete derselben Upgrade-Familie über `type_origin_table` bewiesen |
 
 Die Commits stehen auf `origin` und `gitlab`; die letzten beiden sind auch das aktive VM2-Release.
 
@@ -201,51 +202,33 @@ Die Commits `8d25424d` und `f34ea33f` erweitern den PTB-/Patch-Verifier um folge
 9. **Lazy Hydration:** Ungenutzte Registry-Objekte blockieren nicht mehr den gesamten Lauf.
 10. **Retryable Queue:** Transiente Read-Fehler bleiben ohne `UNPROVEN/ERROR`-Writeback wiederholbar; strukturelle Fehler wie `0x0` oder fehlende Objekte sind nicht retrybar.
 11. **Receipt-Retry:** Retrybare Jobs erscheinen in `retryable_job_ids` und nicht als bestätigte `processed_job_ids`, sodass der vorhandene WAL-Mechanismus sie erneut einplant.
+12. **Type-Origin-Familie:** Ein älteres Paket derselben Upgrade-Familie wird über die live gelesene `type_origin_table` anerkannt, statt nur die aktuelle Capability-Paket-ID zu akzeptieren.
 
 Diese Änderungen sind Schutz- und Verdrahtungsarbeiten. Sie sind **kein Nachweis**, dass alle Frameworks oder der gesamte Rust↔Python-Loop bereits produktiv funktionieren.
 
-## 7. Aktueller N3-Blocker nach dem letzten Lauf
+## 7. N3 als echte Differentialkontrolle abgeschlossen
 
-Der einzige begrenzte read-only PTB-Lauf nach dem Folge-Deployment ergab:
+Mit dem Commit `197aa340` und einem frischen Klon des produktiven `:9002`-Stores wurde `:9010` bei `341905794` gestartet und mit zwei lokalen Transfers auf `341905796` gebracht. Der read-only Kandidat `T1-139-scallop_protocol-market::borrow_dynamics` lief anschließend mit `:9010` als ungepatchter Basis und `:9006` als Patch-Fork.
 
 ```text
 PTB_RC=0
-total_simulated=0
-skipped_preflight_count=1
+total_simulated=1
+skipped_preflight_count=0
 retryable_preflight_count=0
-execution_success_count=0
-distinct_patched_state_count=0
+distinct_patched_state_count=1
 e2_eligible_count=0
 e3_eligible_count=0
 ```
 
-Der Kandidat `T1-232-scallop_protocol-version::assert_current_version` wurde mit folgendem Befund übersprungen:
+Der Guard ist gültig: `checkpoint_match=true`, `epoch_match=true`, beide Checkpoint-Höhen `341905796`. Die Attestierung beweist `upgrade_family_verified=true`, `upgrade_family_origin_verified=true`, `package_bytecode_verified=true` und `LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT`.
 
-```text
-CONTROL_MISSING_ONCHAIN_OBJECT_FOR_PARAM
-oracle::version, arg0: &MmtOracle
-```
-
-Zusätzlich war `:9010` nicht gestartet:
-
-```text
-Error: A seed manifest already exists at
-/srv/shadow/staging/n3_fork_9010_base341905796/seed_manifest.json
-```
-
-Folgen:
-
-- `candidate_fork_guard.checkpoint_9002=null`
-- kein Same-Checkpoint-Beweis
-- keine Simulation
-- kein positiver `distinct_patched_state_count`
-- keine E2-/E3-Hochstufung
+Die Kontrolle ist `control_verified=true` und `patched_zero_loss=true`, aber die Klassifikation lautet `FAIL_CLOSED_IDENTICAL_FAILURE`: Kandidat und Kontrolle scheitern beide mit `InvalidTransferObject` in Command 1. **N3 ist damit als Differentialkontrolle abgeschlossen, nicht als Exploit, E2/E3 oder Bug-Bounty-Fund.**
 
 ## 8. Was noch nicht fertig ist
 
 | Bereich | Ehrlicher Reststand |
 |---|---|
-| N3 | Standalone-Patch bewiesen; PTB-Kandidat und `distinct_patched_state_count > 0` weiterhin offen |
+| N3 | **Abgeschlossen als Differentialkontrolle mit `distinct_patched_state_count=1`; kein E2/E3-Fund** |
 | N4 | `sui_fuzz_one`-Quarantäne mit fünf Crash-Loops und `[movy] <defunct>` offen |
 | N5 | `shadow_sui_prover_verified_specs=0`; Boogie 3.5.6 statt Vertrag 3.5.8; Move-v7-Hydration unvollständig |
 | N7 | `ipc_movy_control=0`, `ipc_framework_observations=0`; Rust↔Python-Steuerkanal und Super-Arm-Matrix nicht produktiv geschlossen |
@@ -267,6 +250,7 @@ Folgen:
 | N3 erster Commit `8d25424d` | 113 passed in erweiterter Matrix; unabhängige Review PASS; CodeRabbit findings=0 |
 | N3 Folge-Matrix vor den letzten zwei Retry-Fixes | 119 passed |
 | N3 finale fokussierte Suite | **79 passed** |
+| Type-Origin-Familie `197aa340` | **81 passed** |
 | VM2 Folge-Release `f34ea33f` | **30 passed** |
 | Trace-Index | Exit 0 |
 | `gitops_guard.py check-protection` | `ok=true`, 28 lokale Crates |
@@ -287,12 +271,7 @@ Die Testzahlen sind unterschiedliche Suites und **nicht additiv**. Ein bestanden
 
 ## 11. Nächster fachlich korrekter Schritt
 
-Nicht weitere Review-Schleifen oder neue Großpakete. Der nächste technische Schritt ist:
-
-1. Eine **tatsächlich laufende, ungepatchte Basisfork-Instanz am selben Checkpoint** wie `:9006` bereitstellen, ohne das vorhandene Seed-Manifest zu überschreiben oder eine Datenbank zurückzusetzen.
-2. Die reale `MmtOracle`-Objekt-Hydration beziehungsweise deren korrekte Objektauflösung bereitstellen.
-3. Genau **einen** read-only Scallop-Kandidatenlauf durchführen und `distinct_patched_state_count`, `processed_job_ids`, `retryable_job_ids` und die Receipts zurücklesen.
-4. Erst danach N3 als abgeschlossen bewerten und mit N4–N9 fortfahren.
+N3 ist als Differentialkontrolle abgeschlossen. Der nächste technische Schritt ist **N4**: die `sui_fuzz_one`-Quarantäne mit fünf Crash-Loops und `[movy] <defunct>` beheben, ohne die produktiven Worker zu gefährden. Danach folgen N5 Prover/Boogie, N7 Rust↔Python-Steuerkanal und N9 CI/SSOT.
 
 ## 12. Maßgebliche Quellen und Belegpfade
 
@@ -309,4 +288,4 @@ Nicht weitere Review-Schleifen oder neue Großpakete. Der nächste technische Sc
 - AST-/Wiring-Index: `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`
 - Workboard-Karte: `cd395ccd-8239-4caf-b21e-3e887914275e`
 
-**Fazit:** Die Architektur ist in wichtigen Teilen real und messbar aktiv – insbesondere Jetson-Handoff, Ladybug/RAM, Economic Flows, MoveScanner und Standalone-Upgrade-Attest. Der vollständige autonome Framework→Graph→Rust/Python→PTB-Loop ist jedoch noch nicht fertig. Die korrekte Aussage lautet deshalb nicht „alles funktioniert“, sondern: **mehrere kritische Teilpfade sind jetzt real verdrahtet und belegt; N3 und die übrigen Gesamtannahmen bleiben offen.**
+**Fazit:** Die Architektur ist in wichtigen Teilen real und messbar aktiv – insbesondere Jetson-Handoff, Ladybug/RAM, Economic Flows, MoveScanner und die Same-Checkpoint-Upgrade-Differentialkontrolle. Der vollständige autonome Framework→Graph→Rust/Python→PTB-Loop ist jedoch noch nicht fertig. Die korrekte Aussage lautet deshalb nicht „alles funktioniert“, sondern: **mehrere kritische Teilpfade sind jetzt real verdrahtet und belegt; N3 ist abgeschlossen, die übrigen Gesamtannahmen bleiben offen.**
