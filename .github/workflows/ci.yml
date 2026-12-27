@@ -159,8 +159,9 @@ jobs:
     needs: python
     permissions:
       contents: read
-    # For a LAN server, select an existing runner with Python, Bash, and network access to SonarQube.
-    runs-on: ${{ fromJSON(vars.SONAR_RUNNER_LABELS || '"ubuntu-latest"') }}
+    # Job labels must be valid before any step runs. The configured repository value
+    # [self-hosted,linux,azure-shadow] is not JSON and prevented job/check-run creation.
+    runs-on: [self-hosted, linux, azure-shadow]
     timeout-minutes: 15
 
     steps:

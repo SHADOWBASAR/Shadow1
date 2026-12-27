@@ -1,3 +1,5 @@
 -e .[graph,mcp,test]
 ladybug>=0.24.0,<1
+# Resolve the CI backend to the same reviewed version as uv.lock.
+ladybug==0.24.0
 kuzu==0.11.3
