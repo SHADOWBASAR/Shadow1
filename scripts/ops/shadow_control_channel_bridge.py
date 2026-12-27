@@ -18,6 +18,7 @@ import contextlib
 import json
 import math
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -62,6 +63,15 @@ OBSERVATION_DDL = """CREATE TABLE IF NOT EXISTS ipc_framework_observations (
     source_sha256         TEXT NOT NULL CHECK (length(source_sha256) = 64),
     observed_at_ms        INTEGER NOT NULL CHECK (observed_at_ms > 0)
 ) STRICT"""
+
+RUST_SQLITE_BUS_SOURCE = "rust_controller/src/storage_router/sqlite_bus.rs"
+RUST_SCHEMA_CONST_START = 'SHADOW_IPC_BUS_SCHEMA_SQL: &str = r#"'
+RUST_SCHEMA_CONST_END = '"#;'
+CONTRACT_TABLES: tuple[tuple[str, str], ...] = (
+    ("ipc_movy_control", CONTROL_DDL),
+    ("ipc_framework_observations", OBSERVATION_DDL),
+)
+FORBIDDEN_SCHEMA_OPERATIONS = (("drop", "table"), ("drop", "index"), ("delete", "from"), ("alter", "table"))
 
 
 class WriterLockBusy(RuntimeError):
@@ -337,6 +347,271 @@ def read_framework_observations(bus_path: Path, *, limit: int = 512) -> list[dic
         con.close()
 
 
+def _active_sql_mask(sql_text: str, *, line_comment: str = "--") -> str:
+    """Mask comments and quoted content while preserving SQL character offsets."""
+    chars = list(sql_text)
+    index = 0
+    length = len(sql_text)
+    while index < length:
+        char = sql_text[index]
+        if line_comment and sql_text.startswith(line_comment, index):
+            end = sql_text.find("\n", index + 2)
+            end = length if end < 0 else end
+            for position in range(index, end):
+                chars[position] = " "
+            index = end
+            continue
+        if sql_text.startswith("/*", index):
+            closing = sql_text.find("*/", index + 2)
+            end = length if closing < 0 else closing + 2
+            for position in range(index, end):
+                if chars[position] != "\n":
+                    chars[position] = " "
+            index = end
+            continue
+        if char in {"'", '"', chr(96)}:
+            quote = char
+            chars[index] = " "
+            index += 1
+            while index < length:
+                if sql_text[index] == quote:
+                    if index + 1 < length and sql_text[index + 1] == quote:
+                        chars[index] = chars[index + 1] = " "
+                        index += 2
+                        continue
+                    chars[index] = " "
+                    index += 1
+                    break
+                if chars[index] != "\n":
+                    chars[index] = " "
+                index += 1
+            continue
+        index += 1
+    return "".join(chars)
+
+
+def _extract_create_table(sql_text: str, table: str) -> Optional[str]:
+    """Return the active CREATE TABLE statement, ignoring comments/literals."""
+    active_sql = _active_sql_mask(sql_text)
+    marker = re.compile(
+        r"CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+" + re.escape(table) + r"\s*\(",
+        re.IGNORECASE,
+    )
+    match = marker.search(active_sql)
+    if match is None:
+        return None
+    start = match.start()
+    depth = 0
+    for index in range(active_sql.find("(", start), len(active_sql)):
+        char = active_sql[index]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                semicolon = active_sql.find(";", end)
+                return sql_text[start : semicolon if semicolon >= 0 else len(sql_text)].strip()
+    return None
+
+
+def _ddl_entries(create_stmt: str) -> list[str]:
+    body = create_stmt[create_stmt.index("(") + 1 : create_stmt.rindex(")")]
+    entries: list[str] = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(body):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            entries.append(body[start:index])
+            start = index + 1
+    entries.append(body[start:])
+    return entries
+
+
+def _normalized_table_constraints(create_stmt: str) -> list[str]:
+    constraints: list[str] = []
+    for raw_line in _ddl_entries(create_stmt):
+        entry = " ".join(raw_line.strip().rstrip(",").split())
+        if not entry:
+            continue
+        head = entry.split("(", 1)[0].split()[0].upper()
+        if head in {"PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "CONSTRAINT"}:
+            constraints.append(entry.upper())
+    return constraints
+
+
+def _normalized_table_options(create_stmt: str) -> str:
+    tail = create_stmt[create_stmt.rindex(")") + 1 :].strip().rstrip(";")
+    return " ".join(tail.split()).upper()
+
+
+def _sql_tokens(sql_text: str) -> list[str]:
+    """Tokenize SQL while ignoring comments and quoted literals/identifiers."""
+    tokens: list[str] = []
+    index = 0
+    length = len(sql_text)
+    while index < length:
+        char = sql_text[index]
+        if char.isspace():
+            index += 1
+            continue
+        if sql_text.startswith("--", index):
+            newline = sql_text.find("\n", index + 2)
+            index = length if newline < 0 else newline + 1
+            continue
+        if sql_text.startswith("/*", index):
+            closing = sql_text.find("*/", index + 2)
+            index = length if closing < 0 else closing + 2
+            continue
+        if char in {"'", '"', chr(96)}:
+            quote = char
+            index += 1
+            while index < length:
+                if sql_text[index] == quote:
+                    if index + 1 < length and sql_text[index + 1] == quote:
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                index += 1
+            continue
+        if char.isalnum() or char == "_":
+            start = index
+            index += 1
+            while index < length and (sql_text[index].isalnum() or sql_text[index] == "_"):
+                index += 1
+            tokens.append(sql_text[start:index].lower())
+            continue
+        tokens.append(char)
+        index += 1
+    return tokens
+
+
+def _forbidden_schema_operations(sql_text: str) -> list[str]:
+    tokens = _sql_tokens(sql_text)
+    forbidden = set(FORBIDDEN_SCHEMA_OPERATIONS)
+    return [
+        f"{tokens[index].upper()} {tokens[index + 1].upper()}"
+        for index in range(len(tokens) - 1)
+        if tuple(tokens[index : index + 2]) in forbidden
+    ]
+
+
+def _normalized_column_definitions(create_stmt: str) -> list[str]:
+    """Collapse one CREATE TABLE statement into comparable column definitions."""
+    columns: list[str] = []
+    for raw_line in _ddl_entries(create_stmt):
+        entry = " ".join(raw_line.strip().rstrip(",").split())
+        if not entry:
+            continue
+        head = entry.split("(", 1)[0].split()[0].upper()
+        if head in {"PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "CONSTRAINT"}:
+            continue
+        columns.append(entry)
+    return columns
+
+
+def _find_active_rust_schema_start(rust_text: str) -> int:
+    """Find the active Rust schema declaration, ignoring commented copies."""
+    masked = _active_sql_mask(rust_text, line_comment="//")
+    match = re.search(r"SHADOW_IPC_BUS_SCHEMA_SQL\s*:\s*&str\s*=\s*r#", masked)
+    return match.start() if match else -1
+
+
+def verify_rust_control_contract(
+    rust_source: str | Path | None = None, *, repo_root: str | Path | None = None
+) -> dict[str, Any]:
+    """Verify the shared bus tables column-for-column against the Rust source.
+
+    This is the read-only parity check of the PKG-157/158 control contract:
+    this bridge is the sole row writer of ipc_movy_control and a read-only
+    consumer of ipc_framework_observations, while the Rust controller owns
+    the reverse roles in rust_controller/src/storage_router/sqlite_bus.rs.
+    The check only parses that schema constant; it never opens a database,
+    executes a binary, resets state, or promotes acceptance.
+    """
+    root = (
+        Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[2]
+    )
+    source_path = (
+        Path(rust_source) if rust_source is not None else root / RUST_SQLITE_BUS_SOURCE
+    )
+    report: dict[str, Any] = {
+        "schema_version": "pkg158.rust-control-contract-parity.v1",
+        "rust_source": str(source_path),
+        "tables": {},
+        "ok": False,
+        "database_resets": 0,
+        "e3_count": 0,
+        "full_loop_accepted": False,
+    }
+    try:
+        rust_text = source_path.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        report["errors"] = [f"rust sqlite_bus source unreadable: {exc}"]
+        return report
+    schema_start = _find_active_rust_schema_start(rust_text)
+    if schema_start < 0:
+        report["errors"] = ["SHADOW_IPC_BUS_SCHEMA_SQL constant not found"]
+        return report
+    schema_sql_start = rust_text.find("r#\"", schema_start)
+    if schema_sql_start < 0:
+        report["errors"] = ["active Rust raw SQL string not found"]
+        return report
+    schema_end = rust_text.find(RUST_SCHEMA_CONST_END, schema_sql_start + 3)
+    schema_sql = (
+        rust_text[schema_sql_start + 3 : schema_end]
+        if schema_end > 0
+        else rust_text[schema_sql_start + 3 :]
+    )
+    errors: list[str] = []
+    for table, python_ddl in CONTRACT_TABLES:
+        rust_stmt = _extract_create_table(schema_sql, table)
+        python_stmt = _extract_create_table(python_ddl, table)
+        if rust_stmt is None or python_stmt is None:
+            errors.append(f"{table}: CREATE TABLE IF NOT EXISTS statement missing")
+            report["tables"][table] = {
+                "columns_match": False,
+                "column_count": 0,
+                "python_columns": None,
+                "rust_columns": None,
+            }
+            continue
+        python_columns = _normalized_column_definitions(python_stmt)
+        rust_columns = _normalized_column_definitions(rust_stmt)
+        python_constraints = _normalized_table_constraints(python_stmt)
+        rust_constraints = _normalized_table_constraints(rust_stmt)
+        python_options = _normalized_table_options(python_stmt)
+        rust_options = _normalized_table_options(rust_stmt)
+        if python_columns != rust_columns:
+            errors.append(f"{table}: Rust/Python DDL column drift")
+        if python_constraints != rust_constraints:
+            errors.append(f"{table}: Rust/Python table constraint drift")
+        if python_options != rust_options:
+            errors.append(f"{table}: Rust/Python table option drift")
+        report["tables"][table] = {
+            "columns_match": python_columns == rust_columns,
+            "constraints_match": python_constraints == rust_constraints,
+            "options_match": python_options == rust_options,
+            "column_count": len(python_columns),
+            "python_columns": python_columns,
+            "rust_columns": rust_columns,
+            "python_constraints": python_constraints,
+            "rust_constraints": rust_constraints,
+            "python_options": python_options,
+            "rust_options": rust_options,
+        }
+    for operation in _forbidden_schema_operations(schema_sql):
+        errors.append(f"rust bus schema contains forbidden operation: {operation}")
+    report["errors"] = errors
+    report["ok"] = not errors
+    return report
+
+
 def _selector_module_fn(selector: str) -> str:
     base = selector.strip()
     head, separator, suffix = base.rpartition("/")
@@ -484,13 +759,23 @@ def run_once(ipc_dir: Path, *, lock_path: Optional[Path] = None) -> dict[str, An
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ipc-dir", type=Path, required=True)
+    parser.add_argument("--ipc-dir", type=Path, default=None)
     parser.add_argument("--lock-path", type=Path, default=None)
     parser.add_argument(
         "--once", action="store_true",
-        help="Execute exactly one bounded writer/reader/effect cycle (the only mode).",
+        help="Execute exactly one bounded writer/reader/effect cycle (the only run mode).",
+    )
+    parser.add_argument(
+        "--verify-rust-contract", action="store_true",
+        help="Only verify Rust/Python bus schema parity; no database is opened.",
     )
     args = parser.parse_args(argv)
+    if args.verify_rust_contract:
+        parity = verify_rust_control_contract()
+        print(json.dumps(parity, sort_keys=True), flush=True)
+        return 0 if parity["ok"] else 3
+    if args.ipc_dir is None:
+        parser.error("--ipc-dir is required without --verify-rust-contract")
     try:
         result = run_once(args.ipc_dir, lock_path=args.lock_path)
     except WriterLockBusy as exc:

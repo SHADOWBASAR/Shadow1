@@ -42,6 +42,51 @@ except ImportError:
 
 PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
 
+# PKG-158: canonical persistent VM store layout, unified with
+# edge_memory/sync_unified_multi_graph (the /srv/shadow/prod root wins over the
+# /opt/shadow/current release-checkout split whenever it exists).
+CANONICAL_VM_MEMORY_DIR = pathlib.Path("/srv/shadow/prod/data/memory")
+CANONICAL_VM_CPG_STORE = CANONICAL_VM_MEMORY_DIR / "ladybug_cpg_v27.lbug"
+REPO_MEMORY_DIR = pathlib.Path(__file__).resolve().parents[2] / "data" / "memory"
+
+
+def resolve_configured_memory_dir() -> pathlib.Path:
+    """Resolve the same memory root used by sync and the L2 generator."""
+    env_mem = os.environ.get("SHADOW_MEMORY_DIR", "").strip()
+    if env_mem:
+        return pathlib.Path(env_mem).expanduser()
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data:
+        return pathlib.Path(env_data).expanduser() / "memory"
+    if CANONICAL_VM_MEMORY_DIR.is_dir():
+        return CANONICAL_VM_MEMORY_DIR
+    return REPO_MEMORY_DIR
+
+
+def resolve_default_cpg_db_path() -> pathlib.Path | None:
+    """Resolve CPG input without crossing an explicitly configured memory root."""
+    configured = resolve_configured_memory_dir()
+    env_val = os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "").strip()
+    if env_val:
+        override = pathlib.Path(env_val).expanduser()
+        return override if override.is_absolute() else configured / override
+    configured_store = configured / "ladybug_cpg_v27.lbug"
+    if os.environ.get("SHADOW_MEMORY_DIR") or os.environ.get("SHADOW_DATA_ROOT"):
+        return configured_store if configured_store.is_file() else None
+    if CANONICAL_VM_CPG_STORE.is_file():
+        return CANONICAL_VM_CPG_STORE
+    if configured_store.is_file():
+        return configured_store
+    repo_store = REPO_MEMORY_DIR / "ladybug_cpg_v27.lbug"
+    if repo_store.is_file():
+        return repo_store
+    return None
+
+
+def resolve_default_mirror_dir() -> pathlib.Path | None:
+    configured = resolve_configured_memory_dir()
+    return configured if configured.is_dir() else None
+
 CANONICAL_W1_TO_W10_KEYS: Tuple[str, ...] = (
     "W1_UNCHECKED_SHARED_OBJECT",
     "W2_VERSION_GUARD",
@@ -794,7 +839,7 @@ def build_rich_l2_dataset(
     }
 
     summary_payload = {
-        "kuzu_db_path": str(cpg_db_path or "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"),
+        "kuzu_db_path": str(cpg_db_path or CANONICAL_VM_CPG_STORE),
         "l2_backend": "ladybug",
         "source_backend": graph_projection["backend"],
         "source_backend_module": graph_projection["backend_module"],
@@ -884,15 +929,31 @@ def atomic_write_json(obj: Dict[str, Any], out_path: pathlib.Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate rich multi-protocol Ladybug-first L2 Arrow IPC streams & index")
-    parser.add_argument("--cpg-db", type=pathlib.Path, default=None, help="Path to ladybug_cpg_v27.lbug or legacy kuzu_cpg.db")
+    parser.add_argument(
+        "--cpg-db",
+        type=pathlib.Path,
+        default=resolve_default_cpg_db_path(),
+        help="Path to ladybug_cpg_v27.lbug or legacy kuzu_cpg.db (default: canonical VM store /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug when present)",
+    )
     parser.add_argument("--out-dir", type=pathlib.Path, required=True, help="Destination directory (e.g. /dev/shm/shadow_ipc)")
-    parser.add_argument("--mirror-dir", type=pathlib.Path, default=None, help="Optional secondary mirror directory")
+    parser.add_argument(
+        "--mirror-dir",
+        type=pathlib.Path,
+        default=resolve_default_mirror_dir(),
+        help="Optional secondary mirror directory (default: canonical VM memory dir /srv/shadow/prod/data/memory when present)",
+    )
     args = parser.parse_args()
 
     print(f"[1/4] Extracting functions and generating aliases across 17 protocols...")
     arrow_rows, index_payload, summary_payload = build_rich_l2_dataset(args.cpg_db)
     print(f"      Extracted {len(arrow_rows)} Arrow rows, {len(index_payload['by_target'])} targets in index.")
 
+    # A selected CPG store that cannot be read is never a reason to publish
+    # static fallback data over a persistent generation. Offline mode remains
+    # available only when no CPG store was selected at all.
+    if args.cpg_db is not None and summary_payload.get("source_backend") in {"missing", ""}:
+        print("[BLOCKED] Refusing L2 publication: selected CPG store could not be read; persistent generation preserved.", file=sys.stderr)
+        return 2
     # A concurrent writer means no consistent read-only graph snapshot.  Do
     # not replace the last complete generation with a static COMPLETE mirror.
     if summary_payload.get("graph_read_fallback") == "failed_closed_concurrent_writer":

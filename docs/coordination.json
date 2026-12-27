@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-26",
+  "date": "2026-12-27",
   "updated_at": "2026-12-27T02:17:00.068416+00:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
@@ -1648,5 +1648,26 @@
   "git_head_full": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "version": "v27.3",
-  "active_work_order": "PKG-154-DEPLOY-PENDING"
+  "active_work_order": "PKG-158-M24-AND-EXECUTION",
+  "pkg157_topology_and_openclaw_sync_2026_12_27": {
+    "updated_at": "2026-12-27T01:40:00Z",
+    "single_writer_boundary": {
+      "antigravity_desktop": "C:/Users/User/Desktop/Shadow1 (feat/movy-01-06-integration)",
+      "openclaw_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 7d2d77b1)",
+      "protected_main": "C:/Users/User/Desktop/Shadow1-main (main @ 0ab16baa)"
+    },
+    "active_nodes": {
+      "vm1_primary": "172.191.172.47",
+      "vm2_secondary": "20.121.136.17",
+      "jetson_edge": "192.168.178.36",
+      "lan_pc": "192.168.178.61"
+    },
+    "next_joint_priorities": [
+      "Complete OpenClaw N7/T8 rollout and sync VM1+VM2 to identical commit",
+      "Fill LadybugDB CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + cognitive bridge tables (strengthen W2 & W9)",
+      "Unify /opt/shadow/current/data/memory/ vs /srv/shadow/prod/data/memory/ path split",
+      "Merge feat/openclaw-sync into feat/movy-01-06-integration and bind WORKTREE_AST_AND_WIRING_INDEX.json to merged HEAD"
+    ],
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet tx"
+  }
 }

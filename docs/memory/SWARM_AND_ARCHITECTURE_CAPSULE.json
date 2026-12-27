@@ -78,7 +78,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "46516c41"
+      "head": "8362821e"
     },
     "openclaw_pkg148": {
       "role": "ISOLATED_PKG148B_SSOT_AND_AST",
@@ -101,6 +101,13 @@
       "path": "C:/Users/User/Desktop/Shadow1-main",
       "branch": "main",
       "head": "0ab16baa"
+    },
+    "openclaw_active": {
+      "role": "ISOLATED_OPENCLAW_WRITER_WORKTREE",
+      "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "branch": "feat/openclaw-sync",
+      "observed_head": "7d2d77b1",
+      "observed_at_utc": "2026-12-27T01:40:00Z"
     }
   },
   "cloud_and_hardware_topology": {
@@ -168,9 +175,10 @@
       "tier2_neo4j_pc": "192.168.178.61:22 (Docker loopback 127.0.0.1:17687 Neo4j / 127.0.0.1:18011 Cognee; updated from legacy .41 on 2026-12-26)"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-154",
-      "active_work_order": "PKG-154-DEPLOY-PENDING",
-      "completed_through_pkg": "PKG-153"
+      "active_pkg": "PKG-157",
+      "active_work_order": "PKG-157-LIVE-FEEDBACK-AND-SYNC",
+      "completed_through_pkg": "PKG-156",
+      "desktop_branch_note": "Desktop Shadow1 (feat/movy-01-06-integration) awaits clean merge from Shadow1-openclaw-wt (feat/openclaw-sync @ 7d2d77b1) after OpenClaw N7/T8 rollout."
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "HISTORICAL_REFERENCE project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; not the active Azure runtime)",
@@ -285,6 +293,40 @@
       "previous_primary": "20.91.202.61 stopped/Failed; historical",
       "gcp": "historical only",
       "evidence_gates": "E2=0 signoff open, E3=0, full_loop_accepted=false"
+    },
+    "active_topology_v29_1_2026_12_27": {
+      "updated_at": "2026-12-27T01:40:00Z",
+      "azure_primary_vm": {
+        "name": "vm2",
+        "guest_hostname": "shadow-azure-primary",
+        "ip": "172.191.172.47",
+        "region": "eastus",
+        "role": "azure_primary_multirole (6x movy sui fuzz, Ladybug CPG 298,624 nodes / 300,666 edges, W1..W10 Arrow 58,231 rows)",
+        "live_commit_observed": "3ddd4b2a"
+      },
+      "azure_secondary_vm": {
+        "name": "shadowvm2",
+        "ip": "20.121.136.17",
+        "role": "azure_heavy_verifier (0x movy fuzz, Triple-SMT Z3+cvc5+Bitwuzla, Ladybug CPG 927,777 nodes / 932,071 edges, W1..W10 Arrow 75,498 rows, PARALLAX :9002/:9006)",
+        "live_commit_observed": "197aa340"
+      },
+      "jetson_orin": {
+        "host": "or@192.168.178.36",
+        "role": "ARM64 CUDA 13.2 cuSPARSE FP64 Leontief co-processor (systemctl --user shadow-jetson-leontief.timer)"
+      },
+      "lan_pc": {
+        "host": "ff@192.168.178.61",
+        "updated_from": "192.168.178.41",
+        "role": "Docker Neo4j L3 (127.0.0.1:17687) + Cognee API (127.0.0.1:18011), Tailscale 100.94.163.112"
+      },
+      "archived_historical_ips": [
+        "192.168.178.41",
+        "20.91.202.61",
+        "48.217.232.252",
+        "20.83.33.78",
+        "40.90.237.97",
+        "20.55.83.42"
+      ]
     }
   },
   "pkg146_current_2026_12_23": {
@@ -366,7 +408,7 @@
     "openclaw_queue": "docs/openclaw_queue.json"
   },
   "active_pkg": "PKG-157",
-  "version": "v27.3",
+  "version": "v29.1",
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
     "status": "SOURCE_COMMIT_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
@@ -676,7 +718,8 @@
       "historical_packages_and_evidence_preserved": true
     }
   },
-  "active_work_order": "PKG-154-DEPLOY-PENDING",
+  "active_work_order": "PKG-158-M24-AND-EXECUTION",
+  "updated_at": "2026-12-27T01:40:00Z",
   "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "pkg157_current_2026_12_27": {
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
@@ -706,5 +749,69 @@
     "E2": 0,
     "E3": 0,
     "full_loop_accepted": false
+  },
+  "pkg157_live_architecture_sync_2026_12_27": {
+    "updated_at": "2026-12-27T01:40:00Z",
+    "desktop_commit": "8362821e",
+    "openclaw_observed_head": "7d2d77b1",
+    "topology": {
+      "updated_at": "2026-12-27T01:40:00Z",
+      "azure_primary_vm": {
+        "name": "vm2",
+        "guest_hostname": "shadow-azure-primary",
+        "ip": "172.191.172.47",
+        "region": "eastus",
+        "role": "azure_primary_multirole (6x movy sui fuzz, Ladybug CPG 298,624 nodes / 300,666 edges, W1..W10 Arrow 58,231 rows)",
+        "live_commit_observed": "3ddd4b2a"
+      },
+      "azure_secondary_vm": {
+        "name": "shadowvm2",
+        "ip": "20.121.136.17",
+        "role": "azure_heavy_verifier (0x movy fuzz, Triple-SMT Z3+cvc5+Bitwuzla, Ladybug CPG 927,777 nodes / 932,071 edges, W1..W10 Arrow 75,498 rows, PARALLAX :9002/:9006)",
+        "live_commit_observed": "197aa340"
+      },
+      "jetson_orin": {
+        "host": "or@192.168.178.36",
+        "role": "ARM64 CUDA 13.2 cuSPARSE FP64 Leontief co-processor (systemctl --user shadow-jetson-leontief.timer)"
+      },
+      "lan_pc": {
+        "host": "ff@192.168.178.61",
+        "updated_from": "192.168.178.41",
+        "role": "Docker Neo4j L3 (127.0.0.1:17687) + Cognee API (127.0.0.1:18011), Tailscale 100.94.163.112"
+      },
+      "archived_historical_ips": [
+        "192.168.178.41",
+        "20.91.202.61",
+        "48.217.232.252",
+        "20.83.33.78",
+        "40.90.237.97",
+        "20.55.83.42"
+      ]
+    },
+    "cognitive_stack": {
+      "primary_l2_graph": "LadybugDB v0.24 (ladybug_cpg_v27.lbug + lbug_l2_w1_w10.arrow W1..W11; Kuzu 0.11.3 archived read-only per F-28)",
+      "cognitive_memory_ring": {
+        "sophia_iii": "asi_arch_memory.db (5,418 episodes, 3,185 verified_findings_v4, 489 multi_defect_combinations, 101 domain_patterns, 20 propertyspec_templates, 16 calibration_pairs)",
+        "cognee_ecl": "cognee_feedback.json + SQLite cognee_telemetry_events (5,887) + 25 fp_penalties -> bandit_policy.rs & mission_filter.rs",
+        "helixdb": "helix_graph_vector.sqlite3 (547 helix_nodes / 3,009 helix_edges, 4096-bit HDC dedup -> storage_router.rs)",
+        "puma": "move_rules.metta (74 lines -> invariant_synthesizer.rs)",
+        "graphnosis": "graphnosis.gai (2.25 MB live -> 7-state automaton)",
+        "neo4j_l3_dual_graph": "dual_graph_state.json (1.22 MB) + LAN-PC 192.168.178.61:17687",
+        "bigquery_local_mirrors": "373,740 eval space + 796 triplets + 5 data/knowledge_stores/*"
+      },
+      "proven_live_gaps_to_close": [
+        "LadybugDB CFG_NEXT=0, DATA_DEP=0, TAINT_*=0, UPGRADED_FROM=0 and cognitive bridge tables (VerifiedBounty/SophiaEpisode/CogneeFeedbackNode/DualGraphNode=0) -> causes thin W2 (33-44 rows) and W9 (0-10 rows)",
+        "VM memory path split between /opt/shadow/current/data/memory/ and /srv/shadow/prod/data/memory/ for asi_arch_memory.db, cognee_feedback.json, graphnosis.gai",
+        "OpenClaw PKG-157 commits (a9105698..7d2d77b1) pending unified deploy to VM1+VM2 and branch merge into feat/movy-01-06-integration",
+        "Gemini Rxsb8Y6juf4L / v29.1 remaining levers: verified CLI super-arm matrix, grounded sui-prover Move-2024 specs, concrete shared-object/coin PTB synthesis on :9002/:9006, HackenProof Testnet PoC path"
+      ],
+      "master_doc_anchors": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§49.4-§49.6 + 2026-12-27 top router)",
+        "implementation_plan.md (2026-12-27 top router + CAP32-CAP37)",
+        "docs/plans/sections/README.md",
+        "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md"
+      ]
+    },
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet tx, 28/28 bound local crates + pub mod monitor intact (F-27/F-28)"
   }
 }

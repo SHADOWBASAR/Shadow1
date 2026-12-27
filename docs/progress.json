@@ -157,7 +157,7 @@
     }
   },
   "canonical_progress": "PKG-154 (2026-12-26): final handoff 5533a11ef3eb309eabfc22bb21dca59247b827e1 committed/pushed, independent review PASS and CodeRabbit findings=0, 317 passed/1 skipped, CI 51897253568 failure with 679 passed and only 12 baseline failures, Clean Index 51897253540 success; deployment NOT_DEPLOYED, E2=0, E3=0, full_loop_accepted=false. Previous: PKG-150 Step C (2026-12-25): nine-file RO-gate handoff PASS (118/118 pytest, 28 local crates + pub mod monitor, 5/5 JSONs, 0 static findings); exact 13-file commit allowlist (nine PKG-150 files + four SSOT JSONs), scratch/temp excluded. Landed worktree HEAD f92079d81b787ad406a5daf3fde916bf8dc198c2; landed ancestor 8154cdfe22767fb48392ecec50cf88bf160315ee. Windows -lsqlite3 note only; Linux cargo test --test pkg148_live_feedback remains VM2 Step D. E2=0, E3=0, full_loop_accepted=false. Previous: PKG-149-W6 (2026-12-25): azure-nuekjk typo fixed (queue L33/L59, progress, capsule), PKG-149 waves W2-W6 + OpenClaw MCPs (sonarqube, context7, grafana-cloud, coderabbit, azure-mcp-ro/build, shadow1-devops-status, shadow1-development-search, neo4j-openclaw-ro) + Grafana shadow-multi-vm-v27 + VM key names in SSOT; exact commit allowlist and gates prepared, commit pending by shadow-worker-ci-release. Previous: PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
-  "current_phase": "PKG_154_SOURCE_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
+  "current_phase": "PKG_157_DOC_AND_TOPOLOGY_RECONCILED_OPENCLAW_N7_T8_ACTIVE_FULL_LOOP_OPEN",
   "current_execution_pointer": "docs/progress.json#/pkg157_n4_n5_n7_t8_n9_matrix_2026_12_27",
   "pkg150_ro_gate_and_commit_2026_12_25": {
     "pkg_range": "PKG-150",
@@ -3440,7 +3440,7 @@
       "note": "Worktree source index only; dirty anchor and symbol/caller counts are not Primary guest provenance or runtime/E2/E3 acceptance."
     }
   },
-  "active_work_order": "PKG-154-DEPLOY-PENDING",
+  "active_work_order": "PKG-158-M24-AND-EXECUTION",
   "pkg157_n4_n5_n7_t8_n9_matrix_2026_12_27": {
     "version": "PKG-157",
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
@@ -3474,5 +3474,78 @@
     "full_loop_accepted": false,
     "mainnet_transactions": 0,
     "database_resets": 0
+  },
+  "pkg157_doc_topology_and_live_audit_2026_12_27": {
+    "updated_at": "2026-12-27T01:40:00Z",
+    "desktop_branch": "feat/movy-01-06-integration",
+    "desktop_commit": "8362821e",
+    "openclaw_worktree_branch": "feat/openclaw-sync",
+    "openclaw_observed_head": "7d2d77b1",
+    "topology": {
+      "updated_at": "2026-12-27T01:40:00Z",
+      "azure_primary_vm": {
+        "name": "vm2",
+        "guest_hostname": "shadow-azure-primary",
+        "ip": "172.191.172.47",
+        "region": "eastus",
+        "role": "azure_primary_multirole (6x movy sui fuzz, Ladybug CPG 298,624 nodes / 300,666 edges, W1..W10 Arrow 58,231 rows)",
+        "live_commit_observed": "3ddd4b2a"
+      },
+      "azure_secondary_vm": {
+        "name": "shadowvm2",
+        "ip": "20.121.136.17",
+        "role": "azure_heavy_verifier (0x movy fuzz, Triple-SMT Z3+cvc5+Bitwuzla, Ladybug CPG 927,777 nodes / 932,071 edges, W1..W10 Arrow 75,498 rows, PARALLAX :9002/:9006)",
+        "live_commit_observed": "197aa340"
+      },
+      "jetson_orin": {
+        "host": "or@192.168.178.36",
+        "role": "ARM64 CUDA 13.2 cuSPARSE FP64 Leontief co-processor (systemctl --user shadow-jetson-leontief.timer)"
+      },
+      "lan_pc": {
+        "host": "ff@192.168.178.61",
+        "updated_from": "192.168.178.41",
+        "role": "Docker Neo4j L3 (127.0.0.1:17687) + Cognee API (127.0.0.1:18011), Tailscale 100.94.163.112"
+      },
+      "archived_historical_ips": [
+        "192.168.178.41",
+        "20.91.202.61",
+        "48.217.232.252",
+        "20.83.33.78",
+        "40.90.237.97",
+        "20.55.83.42"
+      ]
+    },
+    "cognitive_stack": {
+      "primary_l2_graph": "LadybugDB v0.24 (ladybug_cpg_v27.lbug + lbug_l2_w1_w10.arrow W1..W11; Kuzu 0.11.3 archived read-only per F-28)",
+      "cognitive_memory_ring": {
+        "sophia_iii": "asi_arch_memory.db (5,418 episodes, 3,185 verified_findings_v4, 489 multi_defect_combinations, 101 domain_patterns, 20 propertyspec_templates, 16 calibration_pairs)",
+        "cognee_ecl": "cognee_feedback.json + SQLite cognee_telemetry_events (5,887) + 25 fp_penalties -> bandit_policy.rs & mission_filter.rs",
+        "helixdb": "helix_graph_vector.sqlite3 (547 helix_nodes / 3,009 helix_edges, 4096-bit HDC dedup -> storage_router.rs)",
+        "puma": "move_rules.metta (74 lines -> invariant_synthesizer.rs)",
+        "graphnosis": "graphnosis.gai (2.25 MB live -> 7-state automaton)",
+        "neo4j_l3_dual_graph": "dual_graph_state.json (1.22 MB) + LAN-PC 192.168.178.61:17687",
+        "bigquery_local_mirrors": "373,740 eval space + 796 triplets + 5 data/knowledge_stores/*"
+      },
+      "proven_live_gaps_to_close": [
+        "LadybugDB CFG_NEXT=0, DATA_DEP=0, TAINT_*=0, UPGRADED_FROM=0 and cognitive bridge tables (VerifiedBounty/SophiaEpisode/CogneeFeedbackNode/DualGraphNode=0) -> causes thin W2 (33-44 rows) and W9 (0-10 rows)",
+        "VM memory path split between /opt/shadow/current/data/memory/ and /srv/shadow/prod/data/memory/ for asi_arch_memory.db, cognee_feedback.json, graphnosis.gai",
+        "OpenClaw PKG-157 commits (a9105698..7d2d77b1) pending unified deploy to VM1+VM2 and branch merge into feat/movy-01-06-integration",
+        "Gemini Rxsb8Y6juf4L / v29.1 remaining levers: verified CLI super-arm matrix, grounded sui-prover Move-2024 specs, concrete shared-object/coin PTB synthesis on :9002/:9006, HackenProof Testnet PoC path"
+      ],
+      "master_doc_anchors": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§49.4-§49.6 + 2026-12-27 top router)",
+        "implementation_plan.md (2026-12-27 top router + CAP32-CAP37)",
+        "docs/plans/sections/README.md",
+        "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md"
+      ]
+    },
+    "report": "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md",
+    "evidence_boundary": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "mainnet_tx": 0,
+      "bound_local_crates": 28
+    }
   }
 }

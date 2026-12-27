@@ -52,6 +52,69 @@ sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "edge_memory"))
 sys.path.insert(0, str(ROOT_DIR / "src"))
 
+# PKG-158: canonical persistent VM store roots. On the production VM the
+# canonical root /srv/shadow/prod/data/memory wins over the release-checkout
+# relative default (/opt/shadow/current/data/memory), so both deployment
+# layouts address the same physical store without any DB reset. Local dev/CI
+# checkouts keep the repo-relative ROOT_DIR/data/memory fallback.
+CANONICAL_VM_MEMORY_DIR = Path("/srv/shadow/prod/data/memory")
+CANONICAL_VM_IPC_ROOT = Path("/srv/shadow/prod/ipc")
+
+
+def resolve_canonical_vm_memory_dir(
+    explicit: Optional[Path | str] = None,
+    *,
+    canonical_root: Optional[Path | str] = None,
+) -> Path:
+    """Resolve the canonical VM memory dir (PKG-158; /opt/... vs /srv/... unification).
+
+    Priority: explicit argument > SHADOW_MEMORY_DIR env > SHADOW_DATA_ROOT/memory
+    (when it exists) > canonical VM root /srv/shadow/prod/data/memory (when it
+    exists) > repo-relative ROOT_DIR/data/memory fallback. Pure path resolution:
+    no store is created, deleted, or reset here.
+    """
+    if explicit is not None:
+        return Path(explicit)
+    env_memory = os.environ.get("SHADOW_MEMORY_DIR", "").strip()
+    if env_memory and ".." not in Path(env_memory).parts:
+        return Path(env_memory)
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data and ".." not in Path(env_data).parts:
+        env_memory_dir = Path(env_data) / "memory"
+        if env_memory_dir.is_dir():
+            return env_memory_dir
+    root = Path(canonical_root) if canonical_root is not None else CANONICAL_VM_MEMORY_DIR
+    if root.is_dir():
+        return root
+    return ROOT_DIR / "data" / "memory"
+
+
+def resolve_canonical_vm_ipc_root(
+    explicit: Optional[Path | str] = None,
+    *,
+    canonical_root: Optional[Path | str] = None,
+    fallback_dir: Optional[Path | str] = None,
+) -> Path:
+    """Resolve the canonical persistent VM IPC root /srv/shadow/prod/ipc (PKG-158).
+
+    Priority: explicit argument > SHADOW_IPC_ROOT/SHADOW_IPC_DIR env > canonical
+    VM root (when it exists) > fallback dir (default repo memory dir). The
+    RAM-disk hot lane /dev/shm/shadow_ipc stays first choice inside
+    _resolve_private_ipc_dir; this resolver addresses persistent IPC consumers.
+    """
+    if explicit is not None:
+        return Path(explicit)
+    for env_key in ("SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val and ".." not in Path(env_val).parts:
+            return Path(env_val)
+    root = Path(canonical_root) if canonical_root is not None else CANONICAL_VM_IPC_ROOT
+    if root.is_dir():
+        return root
+    if fallback_dir is not None:
+        return Path(fallback_dir)
+    return ROOT_DIR / "data" / "memory"
+
 from edge_memory.kuzu_cpg_engine import (
     KuzuCpgEngine,
     ORACLES_4,
@@ -1880,7 +1943,7 @@ class ArcadeDbMultiModelBridge:
 
 _TCP_CIRCUIT_BREAKER_CACHE: Dict[Tuple[str, int], Tuple[bool, float]] = {}
 _TCP_CIRCUIT_BREAKER_LOCK = threading.Lock()
-_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.41", "192.168.178.61", "10.42.0.61"})
+_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.61", "10.42.0.61"})
 
 
 def reset_tcp_circuit_breaker_cache() -> None:
@@ -1899,7 +1962,7 @@ def probe_tcp_endpoint_fast(
     """Fast-fail TCP reachability probe (<200ms) with per-pass circuit-breaker cache.
 
     Prevents multi-second TCP retry stalls on standalone VMs when Jetson (`192.168.178.36`)
-    or LAN-PC Neo4j (`192.168.178.41`) is absent.
+    or LAN-PC Neo4j (`192.168.178.61`) is absent.
     """
     import socket
 
@@ -1932,7 +1995,7 @@ def resolve_standalone_bolt_endpoint(
 ) -> Dict[str, Any]:
     """Resolve an active L3 Bolt endpoint with <200ms circuit-breaking and local ArcadeDB fallback.
 
-    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.41:7687`),
+    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.61:7687`),
     automatically falls back to local `bolt://127.0.0.1:7687` (ArcadeDB Bolt) or reports
     local HTTP/DuckPGQ/Kuzu standalone routing without blocking.
     """
@@ -2219,8 +2282,8 @@ def sync_all_stores(
     # 3. Graphnosis (.gai)
     # =========================================================================
     gai_path = str(memory_dir / "graphnosis.gai")
-    if os.path.exists(gai_path):
-        os.remove(gai_path)
+    # F-28: GraphnosisEngine loads an existing engram. Merge new nodes/edges/
+    # assertions into it instead of deleting the persistent production file.
     from edge_memory.graphnosis_engine import AssertionRecord, AssertionStatus
     gai = GraphnosisEngine(file_path=gai_path)
     for n in dg_nodes_174:
@@ -4382,7 +4445,14 @@ def _resolve_private_ipc_dir(fallback_dir: Path) -> Path:
         raw_cand = Path(env_override)
     else:
         ramdisk_root = Path("/", "dev", "shm")
-        raw_cand = (ramdisk_root / "shadow_ipc") if ramdisk_root.is_dir() else Path(fallback_dir)
+        if ramdisk_root.is_dir():
+            raw_cand = ramdisk_root / "shadow_ipc"
+        elif CANONICAL_VM_IPC_ROOT.is_dir():
+            # PKG-158: canonical persistent VM IPC root before the memory-dir
+            # fallback, so non-ramdisk deployments still address /srv/shadow/prod/ipc.
+            raw_cand = CANONICAL_VM_IPC_ROOT
+        else:
+            raw_cand = Path(fallback_dir)
     if raw_cand.is_symlink():
         raise ValueError("Refusing symlinked IPC directory")
     safe_ipc_str = _sanitize_local_dir(raw_cand)
@@ -10244,13 +10314,21 @@ def ingest_verified_finding_and_recompute_priors(
     }
 
 
-def main() -> None:
+def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Synchronize Multi-Graph Stores")
-    parser.add_argument("--memory-dir", default=str(ROOT_DIR / "data" / "memory"))
+    # PKG-158: the canonical VM memory root (/srv/shadow/prod/data/memory)
+    # wins over the release-checkout default (/opt/shadow/current/data/memory)
+    # whenever it exists; dev/CI checkouts keep the repo-relative fallback.
+    parser.add_argument("--memory-dir", default=str(resolve_canonical_vm_memory_dir()))
     parser.add_argument("--catalog-path", default=str(ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"))
     parser.add_argument("--neo4j-uri", default=os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687"))
     parser.add_argument("--neo4j-user", default=os.environ.get("NEO4J_USER", "neo4j"))
     parser.add_argument("--neo4j-password", default=os.environ.get("NEO4J_PASSWORD", ""))
+    return parser
+
+
+def main() -> None:
+    parser = _build_arg_parser()
     args = parser.parse_args()
     safe_mem_cli = Path(_sanitize_local_dir(args.memory_dir))
     if ".." in Path(args.catalog_path).parts:

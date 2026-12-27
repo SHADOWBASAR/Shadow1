@@ -34,14 +34,14 @@ def collect_live_probes(
     gcp_heavy_host: str = "20.83.33.78",
     azure_host: str = ACTIVE_AZURE_PRIMARY_HOST,
     jetson_host: str = "192.168.178.36",
-    pc_host: str = "192.168.178.41",
+    pc_host: str = "192.168.178.61",
     probe_timeout_s: float = 1.5,
     enable_ssh: bool = False,
     skip_gcp_telemetry: bool = True,
     azure_ssh_target: str | None = None,
     gcp_heavy_ssh_target: str | None = None,
     jetson_ssh_target: str = "or@192.168.178.36",
-    pc_ssh_target: str = "ff@192.168.178.41",
+    pc_ssh_target: str = "ff@192.168.178.61",
 ) -> dict[str, Any]:
     """Run bounded read-only probes with the active Azure primary as SSH target."""
     tcp_probes = {

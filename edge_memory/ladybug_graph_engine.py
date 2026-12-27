@@ -221,6 +221,28 @@ MIGRATION_RECEIPT_DIGEST_EXCLUDED_FIELDS: tuple[str, ...] = (
 # from ensure_v27_schema; the additive L2/migration tables below exist only
 # where the migration actually writes them.
 DEDICATED_CPG_STORE_FILENAME = "ladybug_cpg_v27.lbug"
+# PKG-158: canonical persistent VM memory root (same convention as
+# edge_memory/sync_unified_multi_graph.CANONICAL_VM_MEMORY_DIR; duplicated
+# locally because this engine deliberately never imports the heavy sync module).
+CANONICAL_VM_MEMORY_DIR = Path("/srv/shadow/prod/data/memory")
+
+
+def resolve_dedicated_cpg_store_path(memory_dir: Path | str | None = None) -> Path:
+    """Resolve the dedicated CPG store path on the canonical VM layout (PKG-158).
+
+    Priority: SHADOW_LADYBUG_CPG_DB_PATH env > <memory_dir>/ladybug_cpg_v27.lbug
+    > canonical VM root /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug.
+    Pure path resolution; the store itself is only ever opened read-modify.
+    """
+    env_override = os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "").strip()
+    if env_override:
+        override = Path(env_override).expanduser()
+        if override.is_absolute():
+            return override
+        base = Path(memory_dir).expanduser() if memory_dir is not None else CANONICAL_VM_MEMORY_DIR
+        return base / override
+    base = Path(memory_dir) if memory_dir is not None else CANONICAL_VM_MEMORY_DIR
+    return base / DEDICATED_CPG_STORE_FILENAME
 L2_MIGRATION_NODE_TABLES: tuple[str, ...] = ("L2WTargetNode", "MigrationReceiptNode")
 
 
@@ -1755,6 +1777,110 @@ class LadybugGraphEngine:
             {"src": src_econ_id, "dst": dst_econ_id, "w": float(weight)},
         )
 
+    # ------------------------------------------------------------------
+    # PKG-158: real graph-depth writers for the declared LadybugDB depth gap
+    # (CFG_NEXT / DATA_DEP / TAINT_REACHES had no direct writer; UPGRADED_FROM
+    # keeps its existing mark_stale_on_upgrade / skry-ingest writers). Every
+    # linker is an append-only MERGE and never invents a missing endpoint.
+    # ------------------------------------------------------------------
+
+    def link_cfg_next(
+        self,
+        src_block_id: str,
+        dst_block_id: str,
+        *,
+        branch_kind: str = "",
+        guard_expr: str = "",
+    ) -> bool:
+        """Write one real CFG_NEXT edge between two existing CfgBlocks (PKG-158).
+
+        Returns ``True`` when the edge was MERGEd; a missing endpoint is
+        reported as ``False`` and never created as a side effect.
+        """
+        src = str(src_block_id or "").strip()
+        dst = str(dst_block_id or "").strip()
+        if not src or not dst:
+            return False
+        found = self._exec(
+            "MATCH (a:CfgBlock {block_id: $s}), (b:CfgBlock {block_id: $d}) RETURN count(*)",
+            {"s": src, "d": dst},
+        )
+        if not found or int(found[0][0]) < 1:
+            return False
+        self._exec(
+            "MATCH (a:CfgBlock {block_id: $s}), (b:CfgBlock {block_id: $d}) "
+            "MERGE (a)-[r:CFG_NEXT {branch_kind: $bk}]->(b) "
+            "SET r.guard_expr = CASE WHEN $ge = '' THEN r.guard_expr ELSE $ge END",
+            {"s": src, "d": dst, "bk": str(branch_kind or ""), "ge": str(guard_expr or "")},
+        )
+        return True
+
+    def link_data_dep(
+        self,
+        src_node_id: str,
+        dst_node_id: str,
+        *,
+        var_name: str = "",
+        dep_kind: str = "",
+    ) -> bool:
+        """Write one real DATA_DEP edge between two existing AstNodes (PKG-158)."""
+        src = str(src_node_id or "").strip()
+        dst = str(dst_node_id or "").strip()
+        if not src or not dst:
+            return False
+        found = self._exec(
+            "MATCH (a:AstNode {node_id: $s}), (b:AstNode {node_id: $d}) RETURN count(*)",
+            {"s": src, "d": dst},
+        )
+        if not found or int(found[0][0]) < 1:
+            return False
+        self._exec(
+            "MATCH (a:AstNode {node_id: $s}), (b:AstNode {node_id: $d}) "
+            "MERGE (a)-[r:DATA_DEP {var_name: $vn, dep_kind: $dk}]->(b)",
+            {"s": src, "d": dst, "vn": str(var_name or ""), "dk": str(dep_kind or "")},
+        )
+        return True
+
+    def link_taint_reaches(
+        self,
+        src_cpg_id: str,
+        sink_cpg_id: str,
+        *,
+        sink_kind: str = "",
+        historical_migration: bool = False,
+    ) -> bool:
+        """Write one real TAINT_REACHES edge between two existing CpgNodes (PKG-158).
+
+        TAINT_REACHES was declared in the v27 schema but had no writer before
+        PKG-158, so a dedicated CPG store could never hold a single edge of
+        this type.  TAINT_SOURCE_OF/TAINT_SINKS_INTO keep their own linkers.
+        """
+        src = str(src_cpg_id or "").strip()
+        dst = str(sink_cpg_id or "").strip()
+        if not src or not dst:
+            return False
+        found = self._exec(
+            "MATCH (a:CpgNode {cpg_id: $s}), (b:CpgNode {cpg_id: $d}) RETURN count(*)",
+            {"s": src, "d": dst},
+        )
+        if not found or int(found[0][0]) < 1:
+            return False
+        if historical_migration:
+            self._exec(
+                "MATCH (a:CpgNode {cpg_id: $s}), (b:CpgNode {cpg_id: $d}) "
+                "MERGE (a)-[r:TAINT_REACHES]->(b) "
+                "SET r.sink_kind = CASE WHEN coalesce(r.sink_kind, '') = '' THEN $sk ELSE r.sink_kind END",
+                {"s": src, "d": dst, "sk": str(sink_kind or "")},
+            )
+        else:
+            self._exec(
+                "MATCH (a:CpgNode {cpg_id: $s}), (b:CpgNode {cpg_id: $d}) "
+                "MERGE (a)-[r:TAINT_REACHES]->(b) "
+                "SET r.sink_kind = CASE WHEN $sk = '' THEN r.sink_kind ELSE $sk END",
+                {"s": src, "d": dst, "sk": str(sink_kind or "")},
+            )
+        return True
+
     def query_active_nodes_for_version(self, package_key: str, version: int) -> List[Dict[str, Any]]:
         """Half-open interval filter: first_affected <= version < first_fixed (or open-ended -1)."""
         rows = self._exec(
@@ -2634,6 +2760,15 @@ class LadybugGraphEngine:
                 "MATCH (t:TaintFlow {flow_id: $fid}), (k:CpgNode {cpg_id: $sink}) "
                 "MERGE (t)-[:TAINT_SINKS_INTO]->(k)",
                 {"fid": flow_id, "sink": sink_cpg},
+            )
+            # PKG-158: also persist the direct CpgNode->CpgNode TAINT_REACHES
+            # edge (the v27 schema declared it, but before PKG-158 no writer
+            # ever created one), keeping the flow-bound endpoint edges intact.
+            self.link_taint_reaches(
+                src_cpg,
+                sink_cpg,
+                sink_kind=str(edge.get("sink_kind") or edge.get("taint_kind") or ""),
+                historical_migration=_historical_migration,
             )
             stats["taint_reaches_edges_ingested"] += 1
 
@@ -3782,6 +3917,50 @@ class LadybugGraphEngine:
             except Exception:
                 summary[f"rel:{rel}"] = -1
         return summary
+
+    def read_graph_depth_edges(self, *, limit: int = 100) -> Dict[str, List[Dict[str, Any]]]:
+        """Read back the real PKG-158 graph-depth edges (reader half of the proof).
+
+        Companion reader for the PKG-158 depth writers (link_cfg_next,
+        link_data_dep, link_taint_reaches and the pre-existing
+        mark_stale_on_upgrade / skry UPGRADED_FROM writers): returns the
+        actually persisted CFG_NEXT / DATA_DEP / TAINT_REACHES / UPGRADED_FROM
+        edges with endpoint ids and properties, so a writer->reader cycle can
+        be verified against values and not only against counts.  Works on
+        read-only connections; query errors propagate honestly.
+        """
+        bounded = max(1, int(limit))
+        queries: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+            "CFG_NEXT": (
+                "MATCH (a:CfgBlock)-[r:CFG_NEXT]->(b:CfgBlock) "
+                "RETURN a.block_id, b.block_id, r.branch_kind, r.guard_expr",
+                ("src", "dst", "branch_kind", "guard_expr"),
+            ),
+            "DATA_DEP": (
+                "MATCH (a:AstNode)-[r:DATA_DEP]->(b:AstNode) "
+                "RETURN a.node_id, b.node_id, r.var_name, r.dep_kind",
+                ("src", "dst", "var_name", "dep_kind"),
+            ),
+            "TAINT_REACHES": (
+                "MATCH (a:CpgNode)-[r:TAINT_REACHES]->(b:CpgNode) "
+                "RETURN a.cpg_id, b.cpg_id, r.sink_kind",
+                ("src", "dst", "sink_kind"),
+            ),
+            "UPGRADED_FROM": (
+                "MATCH (a:ProgramNode)-[r:UPGRADED_FROM]->(b:ProgramNode) "
+                "RETURN a.node_id, b.node_id, r.old_digest, r.new_digest, r.upgraded_at",
+                ("src", "dst", "old_digest", "new_digest", "upgraded_at"),
+            ),
+        }
+        result: Dict[str, List[Dict[str, Any]]] = {}
+        for rel, (query, fields) in queries.items():
+            edges: List[Dict[str, Any]] = []
+            for row in self._exec(f"{query} LIMIT {bounded}"):
+                edges.append(
+                    {name: ("" if value is None else str(value)) for name, value in zip(fields, row)}
+                )
+            result[rel] = edges
+        return result
 
     # ------------------------------------------------------------------
     # PKG-148: additive, idempotent migration of the historical Kuzu

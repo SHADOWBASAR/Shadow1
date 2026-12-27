@@ -234,7 +234,7 @@ def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -
 
     md_text = md_out.read_text(encoding="utf-8")
     assert "SHADOW Overwatch Status" in md_text
-    assert "192.168.178.41" in md_text
+    assert "192.168.178.61" in md_text
 
 
 def test_overwatch_technical_e2_without_patched_control_never_accepts_full_loop(tmp_path: Path) -> None:
@@ -299,9 +299,13 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        # config/environments.json PRODUCTION_AZURE_PRIMARY is the only active
-        # primary; the former PKG-78 Azure/GCP addresses are historical.
-        is_azure = host == "172.191.172.47"
+        # config/environments.json keeps 172.191.172.47 (shadow-azure-primary)
+        # and 20.121.136.17 (shadowvm2) as the only active Azure VMs; the
+        # LAN-PC is 192.168.178.61 (legacy .41 retired on 2026-12-26). The
+        # former PKG-78 Azure/GCP addresses (40.90.237.97, 20.55.83.42,
+        # 20.91.202.61, 48.217.232.252, 20.83.33.78) are historical and must
+        # stay unreachable in this mocked probe.
+        is_azure = host in ("172.191.172.47", "20.121.136.17")
         return {
             "host": host,
             "port": port,
