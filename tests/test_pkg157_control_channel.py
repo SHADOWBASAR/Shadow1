@@ -227,6 +227,32 @@ def test_second_python_writer_is_rejected_without_touching_db(
     assert json.loads(capsys.readouterr().out)["control_rows_written"] == 1
 
 
+def test_hermes_verified_vaa_is_normalized_to_verified_149b(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ipc_dir = tmp_path / "ipc"
+    payload = _control_payload()
+    payload["pyth_feed_status"] = "HERMES_VERIFIED_VAA"
+    _write_control(ipc_dir, payload)
+    bus_path = ipc_dir / bridge.BUS_FILENAME
+    assert bridge.main(["--ipc-dir", str(ipc_dir), "--once"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "PUBLISHED"
+    row = _control_row(bus_path)
+    assert row[5] == "VERIFIED_149B"
+
+
+def test_feed_id_object_is_normalized_to_list(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ipc_dir = tmp_path / "ipc"
+    payload = _control_payload()
+    payload["pyth_feed_ids"] = {"BTC_USD": "0xfeed"}
+    _write_control(ipc_dir, payload)
+    bus_path = ipc_dir / bridge.BUS_FILENAME
+    assert bridge.main(["--ipc-dir", str(ipc_dir), "--once"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "PUBLISHED"
+    row = _control_row(bus_path)
+    assert row[8] == 1
+
+
 def test_observation_reader_rejects_non_hex_source_identity(tmp_path: Path) -> None:
     ipc_dir = tmp_path / "ipc"
     result = bridge.run_once(ipc_dir)

@@ -132,9 +132,15 @@ def control_from_document(path: Path, doc: dict[str, Any]) -> dict[str, Any]:
     updated_at_ms = _positive_int(doc.get("updated_at_ms"), "updated_at_ms")
     telemetry = doc.get("pyth_feed_telemetry")
     telemetry = telemetry if isinstance(telemetry, dict) else {}
-    status = str(
+    raw_status = str(
         doc.get("pyth_feed_status") or telemetry.get("status") or "UNAVAILABLE"
     ).strip().upper()
+    status = {
+        "HERMES_VERIFIED_VAA": "VERIFIED_149B",
+        "HERMES_STALE": "STALE",
+        "HERMES_AUTH_REQUIRED_401": "AUTH_REQUIRED_401",
+        "HERMES_UNAVAILABLE": "UNAVAILABLE",
+    }.get(raw_status, raw_status)
     if status not in {"VERIFIED_149B", "STALE", "AUTH_REQUIRED_401", "UNAVAILABLE"}:
         raise ValueError("invalid pyth status")
     freshness = _positive_int(
@@ -143,6 +149,8 @@ def control_from_document(path: Path, doc: dict[str, Any]) -> dict[str, Any]:
         allow_zero=True,
     )
     feed_ids = doc.get("pyth_feed_ids", telemetry.get("feed_ids", []))
+    if isinstance(feed_ids, dict):
+        feed_ids = list(feed_ids.keys())
     if not isinstance(feed_ids, list):
         raise ValueError("pyth_feed_ids must be a list")
     vaa_verified = doc.get("pyth_vaa_verified", telemetry.get("vaa_verified", False))
