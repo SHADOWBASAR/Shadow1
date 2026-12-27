@@ -1788,7 +1788,7 @@ def get_live_vm_and_belobog_telemetry(
         storage_mesh_status["neo4j_topology"] = {
             "vm_neo4j_bolt": "bolt://127.0.0.1:7687",
             "vm_neo4j_http": "http://127.0.0.1:7474",
-            "pc_neo4j_bolt": "bolt://192.168.178.61:7687",
+            "pc_neo4j_bolt": "bolt://192.168.178.61:17687",
             "pc_neo4j_http": "http://192.168.178.61:7474",
         }
         storage_mesh_status["cloud_spanner_and_bigquery"] = {

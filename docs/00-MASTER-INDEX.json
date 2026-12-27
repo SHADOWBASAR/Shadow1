@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-27T02:17:00.068416+00:00",
+  "updated_at": "2026-12-27T03:42:54.532946+00:00",
   "verified_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
-  "active_pkg": "PKG-157",
+  "active_pkg": "PKG-158",
   "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
   "pkg154_status": "FINAL_HANDOFF_REVIEW_PASS_CI_BASELINE_FAILURE",
   "pkg154_ci": {
@@ -4128,7 +4128,7 @@
     "shortened_or_deleted_lines": 0
   },
   "pkg158_m24": {
-    "status": "SEMANTIC_CONTRACT_VERIFIED",
+    "status": "MERGED_WITH_REVIEW_HARDENING",
     "master_total_lines": 6471,
     "master_mermaid_count": 44,
     "impl_plan_total_lines": 5535,
@@ -4137,5 +4137,8 @@
     "certora_cvlm": "OFFEN",
     "copula_gate_c_precision": "OFFEN_SCENARIO_ONLY",
     "full_loop_accepted": false
-  }
+  },
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "pkg158_status": "MERGED_WITH_REVIEW_HARDENING",
+  "pkg158_report": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md"
 }

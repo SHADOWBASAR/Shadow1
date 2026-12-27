@@ -1,7 +1,7 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-27T02:17:00.068416+00:00",
-  "active_pkg": "PKG-157",
+  "updated_at": "2026-12-27T03:42:54.532946+00:00",
+  "active_pkg": "PKG-158",
   "active_work_order": "PKG-154-DEPLOY-PENDING",
   "completed_through_pkg": "PKG-153",
   "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
@@ -291,5 +291,12 @@
     "E3": 0,
     "full_loop_accepted": false,
     "lanpc_mirror": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets 172.191.172.47 and 20.121.136.17"
+  },
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "pkg158_deployment_status": {
+    "source": "merge and test only; no VM deployment inferred",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
   }
 }

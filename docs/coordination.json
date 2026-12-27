@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-27",
-  "updated_at": "2026-12-27T02:17:00.068416+00:00",
+  "updated_at": "2026-12-27T03:42:54.532946+00:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -293,21 +293,21 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "PKG-157",
-    "updated_at": "2026-12-27T02:17:00.068416+00:00",
+    "id": "PKG-158",
+    "updated_at": "2026-12-27T03:42:54.532946+00:00",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
-    "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
-    "desktop_head": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+    "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+    "desktop_head": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "VM1 172.191.172.47 remains on 3ddd4b2adf8392627bf7894584eb5855d037ff1d with active workers; VM2 20.121.136.17 runs release 7d2d77b1d9b48b65b4928436d512ad72d6b907bd with N4/N5/N7 readbacks. T8/N9/matrix commits are source/CI changes, not VM deployments.",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
-    "entry": "docs/reports/2026-12-27-pkg157-n4-n5-n7-t8-n9-matrix-completion.md",
+    "entry": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg157_n4_n5_n7_t8_n9_matrix_2026_12_27",
+    "state_pointer": "docs/progress.json#/pkg158_m24_merge_and_execution_2026_12_27",
     "pkg_148d_state_pointer_historical": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25",
     "pkg_148b_state_pointer_historical": "docs/progress.json#/pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25",
     "pkg_148_roadmap_pointer": "docs/openclaw_queue.json#/pkg_148_roadmap",
@@ -318,7 +318,7 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "Finish CI/Sonar readback, then separately plan VM1 N4 and independent E2/E3 anti-FP acceptance. LAN-PC mirror cutover is complete. E2=0, E3=0, full_loop_accepted=false.",
+    "next_action": "Produktive Ladybug-/Cognitive-Ring-/IPC-Wirkung und unabh?ngige E2/E3-Abnahme; VM1-N4 separat planen. E2=0, E3=0, full_loop_accepted=false.",
     "pkg154_deployment": "NOT_DEPLOYED; no PKG-154 VM process hash or reader receipt; E2=0, E3=0, full_loop_accepted=false",
     "pkg154_ci": "51897253568 failure (679 passed/12 baseline failures); 51897253540 Clean Index success; previous 51896633466 failure (679 passed/12 baseline failures), 51896633326 success; parent comparison 134f2370 7 failed/6 passed vs 9e9b6c15 6 failed/7 passed",
     "execution_priority": "Primary cutover is verified only for the reported generations. New Secondary base bootstrap is Exit0 and builds are running, not complete. Historical >100k Ladybug production parity, VM2 deployment/non-fuzz, protocol replay/dependency closures and full graph effects remain open. Do not derive runtime, E2, E3 or full-loop acceptance from SSH, build, process or AST-index values.",
@@ -1642,11 +1642,11 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-157",
+  "active_pkg": "PKG-158",
   "completed_through_pkg": "PKG-153",
-  "git_head": "0d86cbf9",
-  "git_head_full": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
-  "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+  "git_head": "046d8fd8",
+  "git_head_full": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
   "version": "v27.3",
   "active_work_order": "PKG-158-M24-AND-EXECUTION",
   "pkg157_topology_and_openclaw_sync_2026_12_27": {
@@ -1669,5 +1669,6 @@
       "Merge feat/openclaw-sync into feat/movy-01-06-integration and bind WORKTREE_AST_AND_WIRING_INDEX.json to merged HEAD"
     ],
     "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet tx"
-  }
+  },
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9"
 }

@@ -79,4 +79,4 @@ def test_merge_json_documents_are_valid_and_pkg157_preserved():
             (ROOT / relative).read_text(encoding="utf-8"), object_pairs_hook=_unique_object
         )
         assert payload
-        assert "PKG-157" in json.dumps(payload, ensure_ascii=False)
+        assert "pkg157" in json.dumps(payload, ensure_ascii=False).lower()

@@ -1,7 +1,7 @@
 {
   "schema_version": "openclaw-queue-v1",
   "generated_at_utc": "2026-12-27T02:17:00.068416+00:00",
-  "source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+  "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -116,8 +116,8 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": "PKG-157 N4/N5/N7/T8/N9/matrix integration and remaining SSOT/LAN-PC/E2-E3 follow-up",
-  "status_report_path": "docs/reports/2026-12-27-pkg157-n4-n5-n7-t8-n9-matrix-completion.md",
+  "current_task": "PKG-158 merged Movy-06 architecture and graph/control hardening; productive live acceptance remains open",
+  "status_report_path": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
   "status_json_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
   "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
@@ -527,6 +527,26 @@
       "VM1 N4 cutover requires a separate active-worker safety plan",
       "Independent second witness family, coupled patched controls and E2/E3 anti-FP acceptance remain open",
       "GitLab ci_quota_exceeded and PKG-66 remain separate blockers"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "active_pkg": "PKG-158",
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "updated_at": "2026-12-27T03:42:54.532946+00:00",
+  "pkg158": {
+    "status": "MERGED_WITH_REVIEW_HARDENING",
+    "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+    "workboard_card": "cd395ccd-8239-4caf-b21e-3e887914275e",
+    "report": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
+    "next_actions": [
+      "Produktive Ladybug-Tiefe und kognitive Br?ckentabellen weiterhin OFFEN",
+      "W11-Schema/Writer/Reader weiterhin OFFEN",
+      "Copula Gate C empirische Pr?zision und zweite Zeugenfamilie/Patched Controls weiterhin OFFEN",
+      "VM1-N4-Cutover und produktive IPC-/Cognitive-Ring-Wirkung weiterhin OFFEN",
+      "HackenProof Testnet-PoC und E2/E3/full_loop_accepted bleiben false",
+      "CI/Sonar offline runner, GitLab quota und PKG-66 bleiben separate Blocker"
     ],
     "E2": 0,
     "E3": 0,

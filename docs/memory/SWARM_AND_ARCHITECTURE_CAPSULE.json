@@ -407,7 +407,7 @@
     "latest_status_and_next_step": "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
     "openclaw_queue": "docs/openclaw_queue.json"
   },
-  "active_pkg": "PKG-157",
+  "active_pkg": "PKG-158",
   "version": "v29.1",
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
@@ -719,7 +719,7 @@
     }
   },
   "active_work_order": "PKG-158-M24-AND-EXECUTION",
-  "updated_at": "2026-12-27T01:40:00Z",
+  "updated_at": "2026-12-27T03:42:54.532946+00:00",
   "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "pkg157_current_2026_12_27": {
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
@@ -813,5 +813,22 @@
       ]
     },
     "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet tx, 28/28 bound local crates + pub mod monitor intact (F-27/F-28)"
+  },
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "pkg158_current_2026_12_27": {
+    "status": "MERGED_WITH_REVIEW_HARDENING",
+    "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+    "report": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
+    "open_blockers": [
+      "Produktive Ladybug-Tiefe und kognitive Br?ckentabellen weiterhin OFFEN",
+      "W11-Schema/Writer/Reader weiterhin OFFEN",
+      "Copula Gate C empirische Pr?zision und zweite Zeugenfamilie/Patched Controls weiterhin OFFEN",
+      "VM1-N4-Cutover und produktive IPC-/Cognitive-Ring-Wirkung weiterhin OFFEN",
+      "HackenProof Testnet-PoC und E2/E3/full_loop_accepted bleiben false",
+      "CI/Sonar offline runner, GitLab quota und PKG-66 bleiben separate Blocker"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
   }
 }
