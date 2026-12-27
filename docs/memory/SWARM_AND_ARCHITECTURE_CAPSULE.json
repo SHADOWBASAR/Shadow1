@@ -133,7 +133,7 @@
     "edge_and_lan": {
       "tier1_jetson": "192.168.178.36:22",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
-      "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
+      "tier2_neo4j_pc": "192.168.178.61:22 (Docker loopback 127.0.0.1:17687 Neo4j / 127.0.0.1:18011 Cognee; updated from legacy .41 on 2026-12-26)"
     },
     "pkg_floor": {
       "active_pkg": "PKG-148",

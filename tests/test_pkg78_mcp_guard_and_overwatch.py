@@ -233,7 +233,7 @@ def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -
 
     md_text = md_out.read_text(encoding="utf-8")
     assert "SHADOW Overwatch Status" in md_text
-    assert "192.168.178.41" in md_text
+    assert "192.168.178.61" in md_text
 
 
 def test_overwatch_technical_e2_without_patched_control_never_accepts_full_loop(tmp_path: Path) -> None:
@@ -298,7 +298,15 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        is_azure = host in ("40.90.237.97", "20.55.83.42", "20.91.202.61", "48.217.232.252")
+        is_azure = host in (
+            "40.90.237.97",
+            "20.55.83.42",
+            "20.91.202.61",
+            "48.217.232.252",
+            "20.83.33.78",
+            "172.191.172.47",
+            "20.121.136.17",
+        )
         return {
             "host": host,
             "port": port,

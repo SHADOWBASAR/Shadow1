@@ -43,7 +43,7 @@
     "azure_heavy_resource_group": "shads",
     "azure_heavy_subscription_id": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
     "jetson_orin_host": "or@192.168.178.36",
-    "linux_network_pc_host": "ff@192.168.178.41"
+    "linux_network_pc_host": "ff@192.168.178.61"
   },
   "catalogs_and_indices": {
     "worktree_ast_index": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",

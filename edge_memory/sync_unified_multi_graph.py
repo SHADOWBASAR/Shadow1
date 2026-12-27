@@ -1879,7 +1879,7 @@ class ArcadeDbMultiModelBridge:
 
 _TCP_CIRCUIT_BREAKER_CACHE: Dict[Tuple[str, int], Tuple[bool, float]] = {}
 _TCP_CIRCUIT_BREAKER_LOCK = threading.Lock()
-_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.41", "10.42.0.61"})
+_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.61", "192.168.178.41", "10.42.0.61"})
 
 
 def reset_tcp_circuit_breaker_cache() -> None:
@@ -1898,7 +1898,7 @@ def probe_tcp_endpoint_fast(
     """Fast-fail TCP reachability probe (<200ms) with per-pass circuit-breaker cache.
 
     Prevents multi-second TCP retry stalls on standalone VMs when Jetson (`192.168.178.36`)
-    or LAN-PC Neo4j (`192.168.178.41`) is absent.
+    or LAN-PC Neo4j (`192.168.178.61`) is absent.
     """
     import socket
 
@@ -1931,7 +1931,7 @@ def resolve_standalone_bolt_endpoint(
 ) -> Dict[str, Any]:
     """Resolve an active L3 Bolt endpoint with <200ms circuit-breaking and local ArcadeDB fallback.
 
-    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.41:7687`),
+    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.61:7687`),
     automatically falls back to local `bolt://127.0.0.1:7687` (ArcadeDB Bolt) or reports
     local HTTP/DuckPGQ/Kuzu standalone routing without blocking.
     """

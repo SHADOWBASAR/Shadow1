@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# SHADOW v26.0 / PKG-132: Bidirectional graph & memory mirror sync for LAN-PC (ff@192.168.178.41).
-# Mirrors VM1 (20.91.202.61) and VM2 (20.83.33.78, shadow-vm2-replacement, centralus) prod memory/IPC artifacts into
+# SHADOW v26.0 / PKG-132: Bidirectional graph & memory mirror sync for LAN-PC (ff@192.168.178.61).
+# Mirrors VM1 (172.191.172.47, shadow-azure-primary) and VM2 (20.121.136.17, shadowvm2) prod memory/IPC artifacts into
 # /home/ff/shadow1_mirror/{vm1,vm2}/ and records a non-destructive MERGE summary node
-# in the local Neo4j project-graph container (if running and credentials are present). VM2 history (PKG-146, 2026-12-23): former heavy verifier gcp-spot-recovery (48.217.232.252, eastus) was unreachable and replaced by shadow-vm2-replacement (20.83.33.78, centralus); historical records preserved.
+# in the local Neo4j project-graph container (if running and credentials are present). Historical VM records (20.91.202.61, 20.83.33.78, 48.217.232.252) preserved in git history.
 
 set -euo pipefail
 
@@ -14,8 +14,8 @@ if ! flock -n 9; then
 fi
 
 MIRROR_ROOT="${SHADOW_MIRROR_ROOT:-/home/ff/shadow1_mirror}"
-VM1_HOST="${SHADOW_VM1_HOST:-azureuser@20.91.202.61}"
-VM2_HOST="${SHADOW_VM2_HOST:-azureuser@20.83.33.78}"
+VM1_HOST="${SHADOW_VM1_HOST:-azureuser@172.191.172.47}"
+VM2_HOST="${SHADOW_VM2_HOST:-azureuser@20.121.136.17}"
 SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=2"
 RSYNC_SSH="ssh ${SSH_OPTS}"
 NEO4J_CONTAINER="${SHADOW_NEO4J_CONTAINER:-global-openclaw-memory-project-graph-1}"

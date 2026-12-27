@@ -241,7 +241,7 @@
   "edge_and_lan_nodes": {
     "jetson_orin": "or@192.168.178.36",
     "jetson_usb": "10.42.0.61",
-    "linux_network_pc": "ff@192.168.178.41"
+    "linux_network_pc": "ff@192.168.178.61"
   },
   "historical_archive_nodes": [
     "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)",

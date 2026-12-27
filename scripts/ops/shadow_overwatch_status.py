@@ -8,7 +8,7 @@ Supports two strictly read-only inspection modes:
   (`bound_local_crates_count() == 28` + `pub mod monitor;`), `suiAuditLocal` read-only
   default guard status, and the canonical 10-graph/memory Tier-A/B/C wiring audit.
 - `--live`: Optional bounded-timeout TCP (and optional `--ssh`) probes for Azure
-  (`40.90.237.97`), Jetson (`or@192.168.178.36`), and LAN PC (`192.168.178.41:22/7474/7687`),
+  (`40.90.237.97`), Jetson (`or@192.168.178.36`), and LAN PC (`192.168.178.61:22/7474/7687`),
   emitting JSON (`--json-out`) and concise Markdown (`--md-out`).
 
 Read-only contract: never mutates Git state, databases, or status ledgers.
@@ -103,12 +103,12 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pc_neo4j",
-        "name": "PC Neo4j 5.26 (`192.168.178.41:7687`)",
+        "name": "PC Neo4j 5.26 (`192.168.178.61:7687`)",
         "category": "graph",
         "tier": "Disconnected-LAN",
         "readback_status": "DISCONNECTED_FROM_AZURE_LAN_ONLY",
         "changes_next_decision": False,
-        "verdict": "Disconnected from Azure standalone (WAN closed; fast-fail <200ms). Recommended primary role for PC `192.168.178.41`: Heavy Prover/Witness Worker (`sui-prover`/Boogie/Z3/cvc5) rather than mandatory Neo4j UI.",
+        "verdict": "Disconnected from Azure standalone (WAN closed; fast-fail <200ms). Recommended primary role for PC `192.168.178.61`: Heavy Prover/Witness Worker (`sui-prover`/Boogie/Z3/cvc5) rather than mandatory Neo4j UI.",
         "writer": "edge_memory/sync_unified_multi_graph.py:2411; orchestrator.py:2899",
         "reader": "rust_controller/src/storage_router.rs:1072,4057,4112 (only when LAN/tunnel reachable)",
     },
@@ -209,7 +209,7 @@ NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
         "reachability_model": "Home LAN 192.168.178.x (USB fallback 10.42.0.61)",
     },
     "lan_pc_worker": {
-        "host": "ff@192.168.178.41",
+        "host": "ff@192.168.178.61",
         "recommended_primary_role": "Dedicated Linux Network PC (Neo4j :7687, Holo-VSA & archive graphs — NOT the Windows laptop)",
         "optional_secondary_role": "Heavy Prover/Witness Worker (sui-prover / Boogie / Z3 / cvc5)",
         "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687)",
@@ -732,14 +732,14 @@ def collect_live_probes(
     gcp_heavy_host: str = "20.83.33.78",
     azure_host: str = "20.83.33.78",
     jetson_host: str = "192.168.178.36",
-    pc_host: str = "192.168.178.41",
+    pc_host: str = "192.168.178.61",
     probe_timeout_s: float = 1.5,
     enable_ssh: bool = False,
     skip_gcp_telemetry: bool = True,
     azure_ssh_target: str | None = None,
     gcp_heavy_ssh_target: str | None = None,
     jetson_ssh_target: str = "or@192.168.178.36",
-    pc_ssh_target: str = "ff@192.168.178.41",
+    pc_ssh_target: str = "ff@192.168.178.61",
 ) -> dict[str, Any]:
     """Run strictly read-only bounded-timeout TCP, GCP telemetry and optional SSH probes across active SHADOW nodes."""
     tcp_probes = {

@@ -261,10 +261,10 @@
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {
-      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.41, 16 GB RAM — decoupled from cloud hot-path)",
-      "host": "192.168.178.41 (:22 SSH / :7474 HTTP / :7687 Bolt)",
+      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.61, 16 GB RAM — decoupled from cloud hot-path)",
+      "host": "192.168.178.61 (:22 SSH / 127.0.0.1:17687 Docker Project-Graph / 127.0.0.1:18011 Cognee API via SSH-Tunnel)",
       "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
-      "reachability_note": "Open on home LAN 192.168.178.x; WAN IP 195.14.216.165 ports 7687/7474/22 closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.41"
+      "reachability_note": "Open on home LAN 192.168.178.61 (updated from legacy .41 on 2026-12-26); WAN IP 195.14.216.165 ports closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.61"
     },
     "PROTECTED_REFERENCE": {
       "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
