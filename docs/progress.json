@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-25T14:41:05Z",
+  "updated_at": "2026-12-27T01:40:00Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -111,7 +111,7 @@
     }
   },
   "canonical_progress": "PKG-148D-T6 (2026-12-25): unified SSOT roadmap (docs/openclaw_queue.json#/pkg_148_roadmap), full architecture Mermaid, 18 additive gap-matrix rows (162 capabilities), AST rebuild 7386 symbols/110 call edges/21 dataflows on dirty base 6f2f38e0; final feat/openclaw-sync commit/push/CI deferred until Tracks 01-05 complete and staging is scratch-free; E2=0, E3=0, full_loop_accepted=false. PKG-148B runtime: Primary 172.191.172.47 productively runs a70949acd427530a5dd67ba3aba969b9186e97db with verified controller/Movy hashes, six units and generation-bound Writer->Reader->Effect. New Secondary 20.121.136.17 shadowvm2 has SSH/base Exit0, 8 vCPU/64 GiB Ubuntu 24.04, reported 503G /srv/shadow + 433G /mnt/shadow-expansion and Rust 1.100.1/Python 3.12; Rust/Movy/Python builds are running. Deployment, non-fuzz, historical >100k Ladybug parity, protocol replay and independent E2/E3 signoffs remain open. E2=0, E3=0, full_loop_accepted=false.",
-  "current_phase": "PKG_148D_SSOT_CONSOLIDATION_T6_APPLIED_FINAL_COMMIT_DEFERRED_PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING",
+  "current_phase": "PKG_157_DOC_AND_TOPOLOGY_RECONCILED_OPENCLAW_N7_T8_ACTIVE_FULL_LOOP_OPEN",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "pkg148d_ssot_consolidation_2026_12_25": {
     "version": "v27.3",
@@ -123,8 +123,20 @@
     "base_head": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
     "single_writer_files": "docs/openclaw_queue.json, docs/coordination.json, docs/progress.json, docs/00-MASTER-INDEX.json, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json, docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json, docs/reports/2026-12-24-pkg148-architecture-gap-matrix.{md,json}, docs/reports/2026-12-24-pkg148-framework-function-map.{md,json}, config/environments.json, config/azure-targets.json",
     "roadmap": {
-      "master_cards": {"PKG-148": "eff9bc54-12db-425e-bab4-091aab94c912", "PKG-148B": "71f5e49c-f675-4fcf-a88c-de926bbd04a2", "PKG-148C": "a6ee35a2-e830-4d93-af8f-acdc35a08fad", "PKG-148D": "bac0380d-524e-4959-912e-68f62a932117"},
-      "specialist_tracks": {"T1": "47231d92-c9a0-48d2-abc6-6ebc9da555d9", "T2": "29c1578f-d419-4662-b2a7-1b308e0dd4e3", "T3": "a97bf2d2-dd43-4040-9bc1-5b970d228f40", "T4": "c4d87981-e6b4-420b-b128-50d1769b9f9c", "T5": "9f060da5-49fb-4ed8-8c64-d04ff35254b2", "T6": "eaf2357e-f1b1-4034-96a8-17f6af1b9d65"},
+      "master_cards": {
+        "PKG-148": "eff9bc54-12db-425e-bab4-091aab94c912",
+        "PKG-148B": "71f5e49c-f675-4fcf-a88c-de926bbd04a2",
+        "PKG-148C": "a6ee35a2-e830-4d93-af8f-acdc35a08fad",
+        "PKG-148D": "bac0380d-524e-4959-912e-68f62a932117"
+      },
+      "specialist_tracks": {
+        "T1": "47231d92-c9a0-48d2-abc6-6ebc9da555d9",
+        "T2": "29c1578f-d419-4662-b2a7-1b308e0dd4e3",
+        "T3": "a97bf2d2-dd43-4040-9bc1-5b970d228f40",
+        "T4": "c4d87981-e6b4-420b-b128-50d1769b9f9c",
+        "T5": "9f060da5-49fb-4ed8-8c64-d04ff35254b2",
+        "T6": "eaf2357e-f1b1-4034-96a8-17f6af1b9d65"
+      },
       "pointer": "docs/openclaw_queue.json#/pkg_148_roadmap"
     },
     "models_policy_fix": "azure-fvghghgfhg/* and azure-kihaupt/* replaced by azure-nuekjk/FW-Kimi-K3.1-Pro (coordinator) and azure-nuekjk/FW-GLM-5.3 (specialists) in queue/capsule/progress; deep historical sections keep their factual history",
@@ -133,19 +145,68 @@
     "gap_matrix_supplement": {
       "added_rows": 18,
       "total_capabilities": 162,
-      "added_ids": ["graph:arcadedb", "graph:falkordb", "graph:ladybugdb_23n_25r_superset", "math:five_fail_closed_guards", "math:supra_diim_3layer", "math:structural_path_analysis_spa", "math:bilevel_stress_test_lp", "math:eisenberg_noe_clearing", "math:woodbury_rank_k_3tier_solver", "math:max_plus_tropical_algebra", "math:one_hodge_laplacian_flow", "math:qf_bv256_q64_64_exact", "math:qfhrr_conformal_hdc", "math:event_reset_contextual_ucb", "math:fixed_share_discounted_hedge", "math:map_elites_4d_pareto_10d", "contract:tritemporal_identity_contract", "contract:core_invariants_m1_m8"],
-      "honest_not_provisioned": ["math:structural_path_analysis_spa", "math:bilevel_stress_test_lp", "math:one_hodge_laplacian_flow", "graph:falkordb"],
+      "added_ids": [
+        "graph:arcadedb",
+        "graph:falkordb",
+        "graph:ladybugdb_23n_25r_superset",
+        "math:five_fail_closed_guards",
+        "math:supra_diim_3layer",
+        "math:structural_path_analysis_spa",
+        "math:bilevel_stress_test_lp",
+        "math:eisenberg_noe_clearing",
+        "math:woodbury_rank_k_3tier_solver",
+        "math:max_plus_tropical_algebra",
+        "math:one_hodge_laplacian_flow",
+        "math:qf_bv256_q64_64_exact",
+        "math:qfhrr_conformal_hdc",
+        "math:event_reset_contextual_ucb",
+        "math:fixed_share_discounted_hedge",
+        "math:map_elites_4d_pareto_10d",
+        "contract:tritemporal_identity_contract",
+        "contract:core_invariants_m1_m8"
+      ],
+      "honest_not_provisioned": [
+        "math:structural_path_analysis_spa",
+        "math:bilevel_stress_test_lp",
+        "math:one_hodge_laplacian_flow",
+        "graph:falkordb"
+      ],
       "superseded": "math:discounted_ucb1 superseded as active target spec by math:event_reset_contextual_ucb; row retained as historical evidence"
     },
-    "ast_index_rebuild": {"symbols": 7386, "call_edges": 110, "dataflows": 21, "rust_modules": 28, "bound_crates": "35 total / 28 in rust_controller", "binding": "worktree base 6f2f38e0 dirty=True (Tracks T1-T5 changes present)", "rebuilt_at_utc": "2026-12-25T14:41:05Z"},
-    "validations": {"validate_5_main_jsons": "ok=true, checked=5, exit=0 (SWARM_AND_ARCHITECTURE_CAPSULE, COMPONENT_AND_PIPELINE_LEDGER, WORKTREE_AST_AND_WIRING_INDEX, coordination, progress); scheduler_event_reset_ucb schema Draft 2020-12 valid; check-jsonschema CLI SKIPPED; rerun after all T6 writes", "gitops_guard_check_protection": "ok=true, expected_bound_local_crates=28, exit=0; pub mod monitor preserved (F-27/F-28 green after T6 writes)", "sonar": "sonar CLI 1.13.1 connected (sonarcloud.io, org shadowbasar, OS keychain); project SHADOWBASAR_Shadow1; Quality Gate PASSED on branch main (default), readback 2026-12-25T14:44Z; sonarqube MCP server unavailable (30s initialize timeout), CLI readback used instead", "coderabbit": "doctor 13/13 pass (CLI 1.20261221.1, auth OK, backend reachable); full uncommitted review completed 5m49s over 42 files with 21 findings; 0 findings on the 12 T6 docs/SSOT files; all 21 findings are inside T1-T5 production-code claims (ladybug_graph_engine, release_learning, storage_router, cognee_ecl_feedback, knowdit import_to_neo4j, vm2_static_decompile_loop, movy_dual_solver_sync_orchestrator, shadow_multi_graph_feedback_daemon, combinatorics_engine, scheduler, mission synthesis) and must be triaged by their track owners before the final commit", "gh_run_list": "gh 2.106.1 authed as SHADOWBASAR; latest CI on HEAD 6f2f38e0 (docs(pkg148): record ladybug parity precheck) completed/success on both branches: run 51713806187 (feat/movy-01-06-integration, 27s) and 51713791102 (feat/openclaw-sync, 28s), workflow SHADOW Clean Index Gate, 2026-12-25T03:02Z; no new CI run from T6 because T6 commits nothing by owner order"},
+    "ast_index_rebuild": {
+      "symbols": 7386,
+      "call_edges": 110,
+      "dataflows": 21,
+      "rust_modules": 28,
+      "bound_crates": "35 total / 28 in rust_controller",
+      "binding": "worktree base 6f2f38e0 dirty=True (Tracks T1-T5 changes present)",
+      "rebuilt_at_utc": "2026-12-25T14:41:05Z"
+    },
+    "validations": {
+      "validate_5_main_jsons": "ok=true, checked=5, exit=0 (SWARM_AND_ARCHITECTURE_CAPSULE, COMPONENT_AND_PIPELINE_LEDGER, WORKTREE_AST_AND_WIRING_INDEX, coordination, progress); scheduler_event_reset_ucb schema Draft 2020-12 valid; check-jsonschema CLI SKIPPED; rerun after all T6 writes",
+      "gitops_guard_check_protection": "ok=true, expected_bound_local_crates=28, exit=0; pub mod monitor preserved (F-27/F-28 green after T6 writes)",
+      "sonar": "sonar CLI 1.13.1 connected (sonarcloud.io, org shadowbasar, OS keychain); project SHADOWBASAR_Shadow1; Quality Gate PASSED on branch main (default), readback 2026-12-25T14:44Z; sonarqube MCP server unavailable (30s initialize timeout), CLI readback used instead",
+      "coderabbit": "doctor 13/13 pass (CLI 1.20261221.1, auth OK, backend reachable); full uncommitted review completed 5m49s over 42 files with 21 findings; 0 findings on the 12 T6 docs/SSOT files; all 21 findings are inside T1-T5 production-code claims (ladybug_graph_engine, release_learning, storage_router, cognee_ecl_feedback, knowdit import_to_neo4j, vm2_static_decompile_loop, movy_dual_solver_sync_orchestrator, shadow_multi_graph_feedback_daemon, combinatorics_engine, scheduler, mission synthesis) and must be triaged by their track owners before the final commit",
+      "gh_run_list": "gh 2.106.1 authed as SHADOWBASAR; latest CI on HEAD 6f2f38e0 (docs(pkg148): record ladybug parity precheck) completed/success on both branches: run 51713806187 (feat/movy-01-06-integration, 27s) and 51713791102 (feat/openclaw-sync, 28s), workflow SHADOW Clean Index Gate, 2026-12-25T03:02Z; no new CI run from T6 because T6 commits nothing by owner order"
+    },
     "post_scan_observation": "After the 14:25Z tracked-source scan, T1-T5 writers added more modified files and untracked tests (tests/test_leontief_spa_bilevel_guards.py, tests/test_ladybug_v28_superset_knowledge.py, tests/test_knowdit_import_auth_none.py); matrix statuses reflect the 14:25Z scan and stay NOT_PROVISIONED/PARTIAL until the owning tracks commit and independently verify their work.",
-    "git_and_merge": {"worktree_head": "6f2f38e0", "uncommitted": true, "commit_push_by_t6": false, "reason": "Tracks 01-05 unfinished and untracked scratch files (.pkg147_*.txt, _tmp_*.py, _dump/, _scan.json, .tree_sitter_cache/) still present; final commit/push/CI only after those clear per owner order", "merge_readiness": "T6 doc/SSOT changes are self-contained in the 12 claimed files and ready to stage selectively once Tracks 01-05 complete; fast-forward target remains feat/movy-01-06-integration in C:/Users/User/Desktop/Shadow1"},
+    "git_and_merge": {
+      "worktree_head": "6f2f38e0",
+      "uncommitted": true,
+      "commit_push_by_t6": false,
+      "reason": "Tracks 01-05 unfinished and untracked scratch files (.pkg147_*.txt, _tmp_*.py, _dump/, _scan.json, .tree_sitter_cache/) still present; final commit/push/CI only after those clear per owner order",
+      "merge_readiness": "T6 doc/SSOT changes are self-contained in the 12 claimed files and ready to stage selectively once Tracks 01-05 complete; fast-forward target remains feat/movy-01-06-integration in C:/Users/User/Desktop/Shadow1"
+    },
     "E1": "candidate hints only, never promoted without 2 witnesses",
     "E2": 0,
     "E3": 0,
     "full_loop_accepted": false,
-    "protections": {"production_code_written_by_t6": false, "vm_db_graph_gateway_writes": false, "db_or_graph_resets": false, "f27_f28_preserved": "28 bound local crates + pub mod monitor; re-verified via gitops_guard check-protection after this write"}
+    "protections": {
+      "production_code_written_by_t6": false,
+      "vm_db_graph_gateway_writes": false,
+      "db_or_graph_resets": false,
+      "f27_f28_preserved": "28 bound local crates + pub mod monitor; re-verified via gitops_guard check-protection after this write"
+    }
   },
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -1683,7 +1744,7 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-148",
+  "active_pkg": "PKG-157",
   "completed_through_pkg": "PKG-147",
   "git_head": "a70949ac",
   "git_head_full": "a70949acd427530a5dd67ba3aba969b9186e97db",
@@ -3177,5 +3238,78 @@
       "note": "Worktree source index only; dirty anchor and symbol/caller counts are not Primary guest provenance or runtime/E2/E3 acceptance."
     }
   },
-  "active_work_order": "PKG-148B"
+  "active_work_order": "PKG-148B",
+  "pkg157_doc_topology_and_live_audit_2026_12_27": {
+    "updated_at": "2026-12-27T01:40:00Z",
+    "desktop_branch": "feat/movy-01-06-integration",
+    "desktop_commit": "8362821e",
+    "openclaw_worktree_branch": "feat/openclaw-sync",
+    "openclaw_observed_head": "7d2d77b1",
+    "topology": {
+      "updated_at": "2026-12-27T01:40:00Z",
+      "azure_primary_vm": {
+        "name": "vm2",
+        "guest_hostname": "shadow-azure-primary",
+        "ip": "172.191.172.47",
+        "region": "eastus",
+        "role": "azure_primary_multirole (6x movy sui fuzz, Ladybug CPG 298,624 nodes / 300,666 edges, W1..W10 Arrow 58,231 rows)",
+        "live_commit_observed": "3ddd4b2a"
+      },
+      "azure_secondary_vm": {
+        "name": "shadowvm2",
+        "ip": "20.121.136.17",
+        "role": "azure_heavy_verifier (0x movy fuzz, Triple-SMT Z3+cvc5+Bitwuzla, Ladybug CPG 927,777 nodes / 932,071 edges, W1..W10 Arrow 75,498 rows, PARALLAX :9002/:9006)",
+        "live_commit_observed": "197aa340"
+      },
+      "jetson_orin": {
+        "host": "or@192.168.178.36",
+        "role": "ARM64 CUDA 13.2 cuSPARSE FP64 Leontief co-processor (systemctl --user shadow-jetson-leontief.timer)"
+      },
+      "lan_pc": {
+        "host": "ff@192.168.178.61",
+        "updated_from": "192.168.178.41",
+        "role": "Docker Neo4j L3 (127.0.0.1:17687) + Cognee API (127.0.0.1:18011), Tailscale 100.94.163.112"
+      },
+      "archived_historical_ips": [
+        "192.168.178.41",
+        "20.91.202.61",
+        "48.217.232.252",
+        "20.83.33.78",
+        "40.90.237.97",
+        "20.55.83.42"
+      ]
+    },
+    "cognitive_stack": {
+      "primary_l2_graph": "LadybugDB v0.24 (ladybug_cpg_v27.lbug + lbug_l2_w1_w10.arrow W1..W11; Kuzu 0.11.3 archived read-only per F-28)",
+      "cognitive_memory_ring": {
+        "sophia_iii": "asi_arch_memory.db (5,418 episodes, 3,185 verified_findings_v4, 489 multi_defect_combinations, 101 domain_patterns, 20 propertyspec_templates, 16 calibration_pairs)",
+        "cognee_ecl": "cognee_feedback.json + SQLite cognee_telemetry_events (5,887) + 25 fp_penalties -> bandit_policy.rs & mission_filter.rs",
+        "helixdb": "helix_graph_vector.sqlite3 (547 helix_nodes / 3,009 helix_edges, 4096-bit HDC dedup -> storage_router.rs)",
+        "puma": "move_rules.metta (74 lines -> invariant_synthesizer.rs)",
+        "graphnosis": "graphnosis.gai (2.25 MB live -> 7-state automaton)",
+        "neo4j_l3_dual_graph": "dual_graph_state.json (1.22 MB) + LAN-PC 192.168.178.61:17687",
+        "bigquery_local_mirrors": "373,740 eval space + 796 triplets + 5 data/knowledge_stores/*"
+      },
+      "proven_live_gaps_to_close": [
+        "LadybugDB CFG_NEXT=0, DATA_DEP=0, TAINT_*=0, UPGRADED_FROM=0 and cognitive bridge tables (VerifiedBounty/SophiaEpisode/CogneeFeedbackNode/DualGraphNode=0) -> causes thin W2 (33-44 rows) and W9 (0-10 rows)",
+        "VM memory path split between /opt/shadow/current/data/memory/ and /srv/shadow/prod/data/memory/ for asi_arch_memory.db, cognee_feedback.json, graphnosis.gai",
+        "OpenClaw PKG-157 commits (a9105698..7d2d77b1) pending unified deploy to VM1+VM2 and branch merge into feat/movy-01-06-integration",
+        "Gemini Rxsb8Y6juf4L / v29.1 remaining levers: verified CLI super-arm matrix, grounded sui-prover Move-2024 specs, concrete shared-object/coin PTB synthesis on :9002/:9006, HackenProof Testnet PoC path"
+      ],
+      "master_doc_anchors": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md (§49.4-§49.6 + 2026-12-27 top router)",
+        "implementation_plan.md (2026-12-27 top router + CAP32-CAP37)",
+        "docs/plans/sections/README.md",
+        "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md"
+      ]
+    },
+    "report": "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md",
+    "evidence_boundary": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "mainnet_tx": 0,
+      "bound_local_crates": 28
+    }
+  }
 }

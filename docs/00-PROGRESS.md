@@ -1,3 +1,20 @@
+## `PKG-157` (`v29.1`): 4-Node-Topologie (`.47`/`.17`/`.36`/`.61`), voller Cognitive-Multi-Graph-Readback & SSOT-/Doku-Abgleich (`2026-12-27`)
+
+**Aktiver Stand:** `active_pkg=PKG-157`, Desktop-Checkout `Shadow1` (`feat/movy-01-06-integration`, Basis `8362821e`), isolierter OpenClaw-Worktree `Shadow1-openclaw-wt` (`feat/openclaw-sync`, beobachteter Stand `7d2d77b1`). Kanonischer Zeiger: [`docs/progress.json#/pkg157_doc_topology_and_live_audit_2026_12_27`](progress.json#/pkg157_doc_topology_and_live_audit_2026_12_27) · Gesamtbericht: [`docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md`](reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md). **`E2 = 0`, `E3 = 0`, `full_loop_accepted = false`, `0` Mainnet-TX, `28/28` lokale Rust-Crates + `pub mod monitor;` (`F-27`/`F-28`).**
+
+- **Aktive 4-Node-Topologie (verifiziert):**
+  - **VM1 Primary (`172.191.172.47`, `shadow-azure-primary`):** `HEAD 3ddd4b2a`, `6× movy sui fuzz`, `51 GiB` RAM frei, Static-RAM-Leak behoben (`53 MB`), LadybugDB CPG `298.624` Knoten / `300.666` Kanten (`107` `PRODUCER_TO_PROPAGATOR`, `99` `PROPAGATOR_TO_MONETIZER`), `lbug_l2_w1_w10.arrow` `58.231` Zeilen.
+  - **VM2 Secondary (`20.121.136.17`, `shadowvm2`):** `HEAD 197aa340`, `0× movy fuzz`, `52 GiB` RAM frei, Static-RAM `106 MB`, LadybugDB CPG **`927.777` Knoten / `932.071` Kanten** (`919.155` `AstNode`, `919.183` `AST_CHILD`), `lbug_l2_w1_w10.arrow` `75.498` Zeilen, Triple-SMT (`Z3+cvc5+Bitwuzla`) aktiv, `ipc_movy_control=46`, Same-Checkpoint-Upgrade-Differentialkontrolle (`distinct_patched_state_count=1`, `control_verified=true`).
+  - **Jetson Orin (`or@192.168.178.36`):** CUDA 13.2 `systemctl --user shadow-jetson-leontief.timer` aktiv.
+  - **LAN-PC (`ff@192.168.178.61`, aktualisiert von `.41`):** Docker Neo4j `:17687` & Cognee `:18011` gesund, Tailscale `100.94.163.112` (lokaler Mirror-Cron auf `.61` noch auf `.47`/`.17` umzustellen).
+- **Vollständiger Kognitiver Multi-Graph-Ring (live gelesen):** LadybugDB v0.24 + **Sophia III** (`5.418` Episoden, `3.185` `verified_findings_v4`, `489` Combos, `101` Patterns, `20` Templates, `16` Calib) + **Cognee ECL** (`5.887` Events, `25` FP-Penalties, `240 KB` Live-Feedback) + **HelixDB** (`547` Nodes / `3.009` Edges, 4096-Bit-HDC) + **PUMA** (`74` Zeilen) + **Graphnosis** (`2,25 MB`) + **Dual-Graph/Neo4j L3** (`1,22 MB`) + SQLite IPC-Bus (`22.572`/`17.280` `leontief_ucb1_assignment`, `13.386` `ipc_validation_queue`, `810` `ipc_smt_witnesses`).
+- **Bewiesene offene Lücken (nächster Schwerpunkt nach OpenClaws N7/T8-Rollout):**
+  1. In `ladybug_cpg_v27.lbug`: `CFG_NEXT=0`, `DATA_DEP=0`, `TAINT_*=0`, `UPGRADED_FROM=0` und kognitive Brückentabellen (`VerifiedBounty`/`SophiaEpisode`/`CogneeFeedbackNode`/`DualGraphNode=0`) → schwächt `W2` (`33–44` Zeilen) und `W9` (`0–10` Zeilen).
+  2. Pfad-Split auf beiden VMs zwischen `/opt/shadow/current/data/memory/` und `/srv/shadow/prod/data/memory/` (`asi_arch_memory.db`, `cognee_feedback.json`, `graphnosis.gai`).
+  3. Einheitliches Deployment von OpenClaws `PKG-157`-Commits (`a9105698..7d2d77b1`) auf VM1+VM2, Branch-Merge `feat/openclaw-sync` → `feat/movy-01-06-integration`, Nachzug von `scripts/ops/framework_dependency_matrix.py`, `Rxsb8Y6juf4L`/`v29.1`-Super-Arm-Matrix & HackenProof-Testnet-PoC-Pfad.
+
+---
+
 ## `PKG-148B` (`v27.3`): Primary-Cutover belegt, neuer Secondary im Build (`2026-12-25`)
 
 **Aktiver Stand:** `STAGE-28E-PKG-148B-SECONDARY-BOOTSTRAP`, `active_pkg=PKG-148`, `active_work_order=PKG-148B`, `completed_through_pkg=PKG-147`, Status `PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN`. Kanonischer Zeiger: [`docs/progress.json#/pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25`](progress.json#/pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25). **E2=0 mit Signoff offen, E3=0, `full_loop_accepted=false`.**

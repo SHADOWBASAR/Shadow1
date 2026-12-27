@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "date": "2026-12-25",
-  "updated_at": "2026-12-25T14:41:05Z",
+  "date": "2026-12-27",
+  "updated_at": "2026-12-27T01:40:00Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -1629,11 +1629,32 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-148",
+  "active_pkg": "PKG-157",
   "completed_through_pkg": "PKG-147",
   "git_head": "a70949ac",
   "git_head_full": "a70949acd427530a5dd67ba3aba969b9186e97db",
   "source_revision": "a70949acd427530a5dd67ba3aba969b9186e97db",
   "version": "v27.3",
-  "active_work_order": "PKG-148B"
+  "active_work_order": "PKG-148B",
+  "pkg157_topology_and_openclaw_sync_2026_12_27": {
+    "updated_at": "2026-12-27T01:40:00Z",
+    "single_writer_boundary": {
+      "antigravity_desktop": "C:/Users/User/Desktop/Shadow1 (feat/movy-01-06-integration)",
+      "openclaw_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 7d2d77b1)",
+      "protected_main": "C:/Users/User/Desktop/Shadow1-main (main @ 0ab16baa)"
+    },
+    "active_nodes": {
+      "vm1_primary": "172.191.172.47",
+      "vm2_secondary": "20.121.136.17",
+      "jetson_edge": "192.168.178.36",
+      "lan_pc": "192.168.178.61"
+    },
+    "next_joint_priorities": [
+      "Complete OpenClaw N7/T8 rollout and sync VM1+VM2 to identical commit",
+      "Fill LadybugDB CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + cognitive bridge tables (strengthen W2 & W9)",
+      "Unify /opt/shadow/current/data/memory/ vs /srv/shadow/prod/data/memory/ path split",
+      "Merge feat/openclaw-sync into feat/movy-01-06-integration and bind WORKTREE_AST_AND_WIRING_INDEX.json to merged HEAD"
+    ],
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet tx"
+  }
 }
