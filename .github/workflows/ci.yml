@@ -113,6 +113,7 @@ jobs:
             tests/test_pkg153_triple_smt_lock_and_routing.py \
             tests/test_pkg153b_ladybug_w1_w10_and_movy_offline.py \
             tests/test_pkg154_unified_components_and_combinations.py \
+            tests/test_pkg157_framework_dependencies.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \
