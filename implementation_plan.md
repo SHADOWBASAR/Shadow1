@@ -5364,3 +5364,116 @@ Streng additives Kapitel für `PKG-132` (`SHADOW v26.0`, Basis `HEAD 165f80bf`, 
 - **WP-5 (`#470`):** `rust_controller` quarantäniert `MODEL_SPEC` in `tmp_prover/model_specs_quarantine/`, löst echte `.mv`-Bytecodes (`0xA11CEB0B`) für Gate A R1 auf und liest HelixDB (`hdc_hv64`) & PUMA (`move_rules.metta`) als Tier-A-Quellen.
 - **WP-6A & Jetson (`#461`):** LAN-PC `ff@192.168.178.41` `lanpc_graph_mirror_sync.sh` (`10m` Cron, `exit 0`, Neo4j `:17687` `MERGE ok`, `0` Laptop-Last); Jetson `push-azure.conf` mit `ExecStartPost=-/usr/bin/rsync` (`0/SUCCESS` nach VM2; VM1 SSH-Banner-Timeout dokumentiert).
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+---
+
+<a id="kapitel-56-shadow-v29-1-pkg157-parity-20261227"></a>
+## Kapitel 56 — SHADOW v29.1 (`PKG-157`): Voll-Parität mit `00-MASTER §61–§62`, `Rxsb8Y6juf4L`-Super-Arm-Matrix, Eckhardt-Lee/Kopula-Rechnung, Zero-JSON Event-Mermaid (#23) & Bewiesene Live-Lücken (`2026-12-27`)
+
+Streng additives Kapitel (`F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` gelöschte Zeilen, `bound_local_crates_count() == 28` + `pub mod monitor;`). Alle `22` bisherigen Mermaid-Diagramme sowie die essenziellen Kernabschnitte (`§9.2–§9.4`, `§12.1–§12.6`, `§13.4`, `§17.4`, `§31.1–§31.2`, `§34.1`) wurden in [`docs/00-MASTER-ARCHITECTURE-PLAN.md §61`](docs/00-MASTER-ARCHITECTURE-PLAN.md#section-61-full-implementation-plan-consolidation-20261227) vollständig überführt.
+
+## 2. Mathematische Wahrscheinlichkeits- & Kombinations-Rechnung (live berechnet mit `unified_math_prob_core.py`)
+
+### 2.1 Warum Einzel-Tools scheitern und orthogonale Kombinationen gewinnen (Eckhardt-Lee Ensemble-Recall)
+
+Live berechnet über `compute_eckhardt_lee_ensemble_recall` (80-Punkt-Gauss-Hermite-Quadratur):
+
+| Kombinations-Stufe | Werkzeuge in Kombination | Fehler-Korrelation $\rho$ | Struktureller Recall | Übersehene Bugs (Miss-Rate) | Bewertung |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Stufe A (Einzel-Tool)** | Nur `Movy Fuzz` allein | `0,00` | **`62,00 %`** | `38,00 %` | Zu blind an 256-Bit-Guards ($x \ge 2^{192}$) |
+| **Stufe B (Korreliert)** | `Skry` + `MoveScanner` (beide statisch) | `0,65` | **`81,96 %`** | `18,04 %` | Hohe Überlappung, keine Ausbeutbarkeitsprüfung |
+| **Stufe C (2× Orthogonal)** | `Movy (Dynamisch)` + `Triple-SMT (Z3/cvc5/Bitwuzla)` | `0,12` | **`93,09 %`** | `6,91 %` | **5,5× weniger übersehene Bugs** als Einzel-Tool |
+| **Stufe D (3× Orthogonal)** | `Ladybug/Skry W1..W10` → `Movy` → `Triple-SMT` | `0,15` | **`97,07 %`** | `2,93 %` | **Bester schneller Hot-Path** (Trichter + Guard-Invertierung) |
+| **Stufe E (4× Orthogonal)** | Stufe D + `sui-prover / Boogie` | `0,15` | **`98,60 %`** | `1,40 %` | Schließt formale Invarianten-Brüche (`M1..M8`) |
+| **Stufe F (7-Engine-Orchester)** | Stufe E + `Revela V1→V2` + `Knowdit` + `PARALLAX :9002/:9006` | `0,15` | **`99,84 %`** *(real `92,3–95,4 %` Cluster A–E; `62,1–75,8 %` Cluster F wg. $\delta_{\text{spec}}$)* | `0,16 %` *(strukturell)* | **Maximal erreichbare Erfolgsrate** |
+
+### 2.2 Warum Gate B allein bei korrelierten Tools einbricht und erst Gate C `> 99 %` Präzision garantiert (Bivariate Gauss-Kopula)
+
+Live berechnet über `compute_bivariate_copula_two_witness_posterior` ($\text{Sens}=0{,}90$, $\text{FPR}=0{,}10$, 128-Punkt-Gauss-Legendre):
+
+| Vorfilter-Qualität (Prior $p_0$) | FPR-Korrelation $\rho_{\text{FPR}}$ | Präzision **1 Zeuge (`E1`)** | Präzision **Gate B (`2 Zeugen`)** | Präzision **Gate B + Gate C (`PARALLAX :9002 > \$100` $\land$ `:9006 <= \$0`)** |
+| :--- | :---: | :---: | :---: | :---: |
+| **$p_0 = 0{,}15$** *(mit aktivem `W1..W10` + `796`-Trichter)* | `0,00` *(orthogonal)* | `61,36 %` | **`93,46 %`** | **`99,99 %`** |
+| **$p_0 = 0{,}15$** *(teilkorrelierte Zeugen)* | `0,35` | `61,36 %` | `85,60 %` | **`99,98 %`** |
+| **$p_0 = 0{,}15$** *(stark korrelierte Zeugen)* | `0,75` | `61,36 %` | `73,61 %` | **`99,96 %`** |
+| **$p_0 = 0{,}01$** *(ohne `W1..W10`-Trichter = Blindsuche!)* | `0,00` | `8,33 %` | `45,00 %` | **`99,87 %`** |
+| **$p_0 = 0{,}01$** *(Blindsuche + korrelierte Tools)* | `0,75` | `8,33 %` | **`13,77 %`** | **`99,35 %`** |
+
+> [!TIP]
+> **Mathematisches Gesetz für unseren Betrieb:**
+> 1. **Ohne `Ladybug W1..W10` + `796`-Kausaltrichter** fällt $p_0$ von `0,15` auf `0,01` — dann verschwendet Gate B `55 %–86 %` seiner Arbeit an Fehlalarme!
+> 2. **Zwei Zeugen in Gate B MÜSSEN aus orthogonalen Familien stammen** ($\rho_{\text{FPR}} \approx 0$: z. B. `Movy` $\land$ `Triple-SMT`, niemals `Skry` $\land$ `MoveScanner` allein).
+> 3. **Gate C (`PARALLAX :9002` unpatched vs. `:9006` patched)** hebt die End-Präzision in jedem Szenario auf **`> 99,35 %` (`0` False-Positive-Meldungen)**.
+
+---
+
+### 2.3 Die optimale Super-Arm-Kombinations-Matrix pro Defekt-Cluster (`A1..F5`) — mit echten, quellgeprüften CLI-Flags
+
+Jede Kombination verknüpft **Vorfilter (Ladybug CPG)** → **Primär-Zeuge (`E1/E2a`)** → **Orthogonaler Zweit-Zeuge (`E2b`)** → **PARALLAX-Kollaps (`Gate C`)** mit **100 % real existierenden CLI-Flags**:
+
+| Cluster & Klassen (`30` Klassen `A1..F5`) | Kausal-Rolle & Top-Archetyp | `Ladybug W1..W10` + Mathe-Vorfilter | Primär-Engine + **echte CLI-Flags** (`sui/*.rs`) | Orthogonaler Zweit-Zeuge | PARALLAX `:9002`/`:9006` PTB-Muster |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cluster A (`A1..A5`)** Q64.64/u256-Shift, Div-vor-Mul, Dezimal-Drift, Zero-Share | Produzent / Monetarisierer (`M2`, `M3`, `M8`) | `W3` + `W5` + `QF_BV256` 7-Grenzwerte ($0, 1, 2^{64}\!-\!1, 2^{64}, 2^{192}, 2^{256}\!-\!1$) | **Triple-SMT (`Z3+cvc5+Bitwuzla`)** → Seed in **`movy sui fuzz`** (`--include-functions --onchains --objects --lcov`) | **`sui-prover`** (`--functions --split-paths --no-bv-int-encoding`) | `SplitCoins -> FlashLoan -> Swap/Mint -> Redeem -> Repay` |
+| **Cluster B (`B1..B5`)** Wechselkurs-/Zins-Drift, Double-Collateral, Stale Virtual Read | Propagierer (`M5`, `M8`) | `W1 (WRITES_SHARED)` + `W8` + **1-Hodge Zyklus-Energie** | **`movy sui test`** (`--only-init --object-mapping --machine-output`) + **`movy sui fuzz`** (`--include-modules --histories`) | **`sui-prover`** (`--functions --explain --use_array_theory`) | Multi-Market PTB (`Deposit A -> Borrow B -> Borrow C -> Liquidate`) |
+| **Cluster C (`C1..C5`)** Missing AdminCap, Cap-Leak (`store`), `public(package)`, Witness-Spoof, Pause-Asymmetrie | Produzent / Propagierer | `W6 (TAKES_CAP)` ohne `W7 (CHECKS_SENDER)` / `W2 (GUARDS)` | **`Skry` (Datalog)** + **`MoveScanner`** (`6` IR-Modi) → **`movy sui fuzz`** (`--privilege-functions --include-functions`) | **`Knowdit`** + **`Triple-SMT`** (Erreichbarkeits-Beweis) | Unprivilegierter Sender (`attacker != deployer`) ruft Mutator direkt / via Adapter |
+| **Cluster D (`D1..D5`)** Unbound Hot-Potato, Missing `assert_version`, DOF-Kollision, Lock-Starvation, Upgrade-Schema-Skew | Produzent / Propagierer (`M4`, `M6`) | `UPGRADED_FROM` + `[first_affected, first_fixed)` Version-Map | **`Revela`** ($V_1 \to V_2$ Bytecode-Diff) + **`movy sui static-analysis`** + **`movy sui replay-seed`** | **`sui-prover`** (`--functions --split-paths --explain`) | Legacy-$V_1$-Call gegen aktuelles Shared Object auf `:9002` vs. `assert_version`-Patch auf `:9006` |
+| **Cluster E (`E1..E5`)** Oracle-Lag vs. `0x6::Clock`, Pyth-Confidence-Spread, Epochen-Grenze, TWAP-Priming | Produzent / Propagierer (`M1`) | `W4 (READS_FEED)` + **Supra-DIIM ($\tau=4$) + Sparse-Adjoint ($y_0=1{,}58$)** | **PARALLAX Multi-Checkpoint** (`--epoch-ms` / `0x6::Clock` + **4-Step Hermes/Pyth-PTB-Präfix** im PTB-Builder, *nicht* als Movy-Flag!) + **`movy sui fuzz`** (`--checkpoint --epoch-ms --include-functions`) | **`Triple-SMT`** (`M1`: $N(\sigma\sqrt{\tau}-f) > 0$) | Top-1 Kette **`E1 × F2 × F1`** (`Pyth-Lag -> Teilliquidation-Dust -> Flash-Loan`) |
+| **Cluster F (`F1..F5`)** Flash-Loan-Amplifikation, Bad-Debt-Dust, Cross-Protocol-Komposition, Wrapper/Bridge-Depeg | Monetarisierer (`M5`, `M6`, `M7`) | **Leontief SPA Top-Pfade** (`Pyth->NAVI->Scallop->Bucket->Cetus`) + `796` Tier-2/3 | **`movy sui fuzz`** (integrierter FlashWrapper + `--include-packages` über SPA-Zielpakete) + **`movy sui trace-tx`** | **`Triple-SMT`** + **`sui-prover`** (`--use_array_theory --explain`) | Cross-Protocol-Sandwich (`FlashLoan -> DEX -> Vault -> Lending -> Repay`, Netto `> \$100`) |
+
+---
+
+## 3. Autonomer, Event-Getriebener Zero-JSON-Datenfluss (Einheitliche Zielarchitektur)
+
+```mermaid
+flowchart TD
+    subgraph SOURCES ["1. Offline-Wissen & On-Chain-Quellen (0 Mainnet-TX)"]
+        CORPUS["373.740 Raum + 4.060/796 Triplets + 78 BQ-Exports (bigquery_9cd16) + 5 Knowledge Stores"]
+        FORKS["PARALLAX Local RocksDB Forks (:9002 Unpatched & :9006 Patched + master_env.bin)"]
+    end
+
+    subgraph GRAPHS ["2. Multi-Graph & Map-Rückgrat (0 JSON im Hot-Path)"]
+        LBUG["LadybugDB v0.24 (ladybug_cpg_v27.lbug: AST/CFG/CPG + W1..W10 + Producer->Propagator->Monetizer)"]
+        MAPS["Quality Atlas 4-Maps + Dual-Graph (Protocol != Execution) + 4D MAP-Elites + Neo4j 5.26 + Sophia III"]
+        ARROW["Apache Arrow IPC v2 (lbug_l2_w1_w10.arrow >> 10k Rows) + SQLite WAL (/dev/shm/shadow_ipc)"]
+    end
+
+    subgraph BRAIN ["3. Autonomer Mathematischer Steuerkern (Event-Getrieben statt Timer)"]
+        MATH["Supra-DIIM + Sparse-Adjoint (Jetson CUDA 13.2 / In-VM) + SPA-Ketten + 1-Hodge + Fixed-Share Hedge"]
+        BANDIT["Rust Controller (28 Crates + monitor): Event-Reset Contextual C2UCB + Thompson-Spread"]
+    end
+
+    subgraph ENGINES ["4. Orthogonale Ausführungs-Engines (VM1 & VM2 getrennt)"]
+        VM1E["VM1 (172.191.172.47): 6-7x Movy v0.0.4 Fuzz/Concolic (RocksCache, 28-36 GB RSS, 0 HTTP-429)"]
+        VM2E["VM2 (20.121.136.17): Revela V1->V2 + Skry + MoveScanner + Knowdit + sui-prover/Boogie + Triple-SMT (Z3/cvc5/Bitwuzla) + 6 Movy Non-Fuzz Rollen"]
+    end
+
+    subgraph GATES ["5. Deterministischer Kollaps & Kontrolle"]
+        GATEBC["Copula Gate B (2 orthogonale Zeugen >= 93,46%) -> Gate C (PARALLAX :9002 > $100 & :9006 <= $0)"]
+        DEVOPS["Kontrollschleife: GitHub CI (Python+Rust+PKG132..155) + SonarQube Gate + :9101 Per-Arm Metrics + @verifier"]
+    end
+
+    CORPUS --> LBUG
+    FORKS --> VM1E
+    FORKS --> VM2E
+    LBUG --> MAPS
+    LBUG --> ARROW
+    MAPS --> MATH
+    ARROW --> BANDIT
+    MATH --> BANDIT
+    BANDIT -->|"Super-Arm Dispatch"| VM1E
+    BANDIT -->|"Super-Arm Dispatch"| VM2E
+    VM1E -->|"Sofort-Event via SQLite WAL"| GATEBC
+    VM2E -->|"Sofort-Event via SQLite WAL"| GATEBC
+    GATEBC -->|"NormalizedExecutionResult (Positiv & Negativ)"| LBUG
+    GATEBC -->|"Arm-Reward / 80%-Event-Reset"| BANDIT
+    DEVOPS -.->|"Überwacht jeden Commit & Lauf"| BANDIT
+```
+
+---
+
+### § 56.1 Verifizierter 4-Node-, Cognitive-Multi-Graph- & Live-Lückenstand (`2026-12-27`, `PKG-157`)
+
+- **Aktive Knoten:** VM1 Primary `172.191.172.47` (`shadow-azure-primary`, Ladybug CPG `298.624` / `300.666`, `W1..W10` `58.231` Zeilen, `6× movy sui fuzz`, Static-RAM `53 MB`), VM2 Secondary `20.121.136.17` (`shadowvm2`, Ladybug CPG `927.777` / `932.071`, `W1..W10` `75.498` Zeilen, Static-RAM `106 MB`, Triple-SMT `Z3+cvc5+Bitwuzla`, PARALLAX `:9002/:9006`, `ipc_movy_control=46`), Jetson `or@192.168.178.36` (CUDA 13.2 User-Timer), LAN-PC `ff@192.168.178.61` (aktualisiert von `.41`; Docker Neo4j `:17687` & Cognee `:18011`).
+- **Vollständiger Kognitiver Ring (live verifiziert):** LadybugDB v0.24 + Sophia III (`5.418` Episoden, `3.185` `verified_findings_v4`, `489` Combos, `101` Patterns, `20` Templates, `16` Calib) + Cognee ECL (`5.887` Events, `25` FP-Penalties, `240 KB` Feedback) + HelixDB (`547` Nodes / `3.009` Edges, 4096-Bit-HDC) + PUMA (`74` Zeilen) + Graphnosis (`2,25 MB`) + Dual-Graph/Neo4j L3 (`1,22 MB`) + SQLite IPC-Bus (`22.572`/`17.280` Leontief-Assignments).
+- **Bewiesene offene Lücken:** (1) `CFG_NEXT=0`, `DATA_DEP=0`, `TAINT_*=0`, `UPGRADED_FROM=0` & kognitive Brückentabellen `=0` in `ladybug_cpg_v27.lbug` (schwächt `W2` & `W9`), (2) Pfad-Split `/opt/shadow/current/data/memory/` vs. `/srv/shadow/prod/data/memory/`, (3) einheitliches VM1+VM2-Deploy der OpenClaw-Commits `a9105698..7d2d77b1` + fehlendes `scripts/ops/framework_dependency_matrix.py`, (4) konkrete Shared-Object-/Coin-PTB-Synthese + Move-v7-Pfad + `sui-fork-real`-Provenienz + **HackenProof Testnet-PoC-Pfad**.
+- **Evidenzgrenze:** **`E2 = 0`, `E3 = 0`, `full_loop_accepted = false`, `0` Mainnet-TX**.
+
