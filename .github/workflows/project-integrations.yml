@@ -1,0 +1,54 @@
+name: SHADOW external CI integrations
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrations:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      GITLAB_PIPELINE_TRIGGER_TOKEN: ${{ secrets.GITLAB_PIPELINE_TRIGGER_TOKEN }}
+      GITLAB_API_URL: ${{ vars.GITLAB_API_URL }}
+      GITLAB_PROJECT_ID: ${{ vars.GITLAB_PROJECT_ID }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run SonarCloud analysis
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@2f77a1ec69fb1d595b06f35ab27e97605bdef703
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+
+      - name: Report missing SonarCloud configuration
+        if: env.SONAR_TOKEN == ''
+        run: echo "::notice title=SonarCloud skipped::Configure SONAR_TOKEN to enable analysis."
+
+      - name: Trigger GitLab pipeline
+        if: always() && env.GITLAB_PIPELINE_TRIGGER_TOKEN != '' && env.GITLAB_PROJECT_ID != ''
+        run: python scripts/ops/trigger_integrations.py gitlab
+
+      - name: Report missing GitLab configuration
+        if: always() && (env.GITLAB_PIPELINE_TRIGGER_TOKEN == '' || env.GITLAB_PROJECT_ID == '')
+        run: echo "::notice title=GitLab trigger skipped::Configure GITLAB_PROJECT_ID and GITLAB_PIPELINE_TRIGGER_TOKEN."
+
+      - name: Notify Slack
+        if: always() && env.SLACK_WEBHOOK_URL != ''
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: python scripts/ops/trigger_integrations.py slack
+
+      - name: Report missing Slack configuration
+        if: always() && env.SLACK_WEBHOOK_URL == ''
+        run: echo "::notice title=Slack notification skipped::Configure SLACK_WEBHOOK_URL."

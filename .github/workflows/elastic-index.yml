@@ -1,0 +1,54 @@
+name: SHADOW Elastic source index
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: shadow-elastic-index-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  index:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELASTICSEARCH_URL: ${{ vars.ELASTICSEARCH_URL }}
+      ELASTICSEARCH_INDEX: ${{ vars.ELASTICSEARCH_INDEX }}
+      ELASTICSEARCH_WRITE_API_KEY: ${{ secrets.ELASTICSEARCH_WRITE_API_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build allowlisted project and framework indexes
+        run: |
+          set -euo pipefail
+          python scripts/indexing/render_ai_ignores.py --manifest artifacts/clean_manifest.json
+          python scripts/indexing/build_system_index.py \
+            --strict-python \
+            --framework-source external_frameworks/movy
+
+      - name: Publish code index to Elastic Cloud
+        if: env.ELASTICSEARCH_URL != '' && env.ELASTICSEARCH_INDEX != '' && env.ELASTICSEARCH_WRITE_API_KEY != ''
+        run: |
+          set -euo pipefail
+          python scripts/indexing/publish_elastic_index.py \
+            --manifest artifacts/clean_manifest.json \
+            --system-index-dir artifacts/system-index \
+            --commit "$GITHUB_SHA"
+
+      - name: Report missing Elastic configuration
+        if: env.ELASTICSEARCH_URL == '' || env.ELASTICSEARCH_INDEX == '' || env.ELASTICSEARCH_WRITE_API_KEY == ''
+        run: |
+          echo "::notice title=Elastic indexing skipped::Configure ELASTICSEARCH_URL and ELASTICSEARCH_INDEX variables plus ELASTICSEARCH_WRITE_API_KEY secret."
