@@ -38,7 +38,7 @@ FRAMEWORK_DECLARATIONS: tuple[dict[str, Any], ...] = (
         "binaries": ("sui-fork-real",),
         "source_paths": ("scripts/ops/verify_e2_ptb_on_parallax_9005.py",),
         "depends_on": ("sui",),
-        "capabilities": ("local-rpc-9002", "patched-control-9006", "ptb-differential"),
+        "capabilities": ("local-rpc-9002", "e2-ptb-verify-9005", "patched-control-9006", "ptb-differential"),
         "probe": {"args": ("--help",), "readiness_only": True},
     },
     {
@@ -101,7 +101,9 @@ FRAMEWORK_DECLARATIONS: tuple[dict[str, Any], ...] = (
         "name": "revela",
         "kind": "decompiler",
         "binaries": ("revela",),
-        "source_paths": ("scripts/ops/revela_onchain_decompiler_bridge.py",),
+        # Real location: the Revela bridge lives in scripts/, not scripts/ops/
+        # (PKG-159 evidence finding; scripts/ops/revela_*.py does not exist).
+        "source_paths": ("scripts/revela_onchain_decompiler_bridge.py",),
         "depends_on": ("sui",),
         "capabilities": ("bytecode-decompile", "upgrades-to-edges"),
         "probe": {"args": ("--help",), "readiness_only": True},
@@ -132,6 +134,14 @@ FRAMEWORK_DECLARATIONS: tuple[dict[str, Any], ...] = (
         "python_modules": ("scripts.knowdit_rex_ityfuzz_graph_engine",),
         "depends_on": ("sui",),
         "capabilities": ("repo-model", "defect-classes", "function-graph"),
+        # Honest component statuses from the engine source (PKG-159):
+        # ItyFuzz cannot parse Sui Move v6/v7 bytecode and no snapshot is
+        # fabricated; ReX static Sophia/Cognee DB writes stay disabled
+        # (read-only package graph analysis only).
+        "component_status": {
+            "ityfuzz": "UNSUPPORTED_MOVE_V6_V7_BYTECODE",
+            "rex": "READ_ONLY_STATIC_DB_WRITE_DISABLED",
+        },
         "probe": {"args": ("--help",), "readiness_only": True},
     },
     {
@@ -198,7 +208,11 @@ FRAMEWORK_DECLARATIONS: tuple[dict[str, Any], ...] = (
         "binaries": ("shadow-rust-controller",),
         "source_paths": ("rust_controller/src/main.rs",),
         "depends_on": ("movy", "sui-prover"),
-        "capabilities": ("validation-gate", "scheduler", "event-reset-ucb"),
+        # Role corrected in PKG-159: the Rust controller runs the canonical
+        # Discounted-UCB1 audit queue (scheduler_mmode.rs, gamma=0.95,
+        # LeontiefSparseUcb1Queue with QueueGeneration/QueueReaderReceipt);
+        # event-reset UCB ranking is the Python sui_audit_workflow role.
+        "capabilities": ("validation-gate", "scheduler", "discounted-ucb1"),
         "probe": {"args": ("--help",), "readiness_only": True},
     },
     {
@@ -228,7 +242,27 @@ FRAMEWORK_DECLARATIONS: tuple[dict[str, Any], ...] = (
         "source_paths": ("src/sui_audit_workflow/unified_math_prob_core.py",),
         "python_modules": ("src.sui_audit_workflow.unified_math_prob_core",),
         "depends_on": ("ladybug", "python_feedback"),
-        "capabilities": ("sparse-leontief", "adjoint", "discounted-ucb1"),
+        # Role corrected in PKG-159: event-reset UCB ranking is implemented in
+        # Python (scheduler.py rank_targets_with_leontief_and_event_reset_ucb;
+        # unified_math_prob_core event_reset_ucb mode); the discounted UCB1
+        # audit queue is the Rust scheduler_mmode.rs role.
+        "capabilities": ("sparse-leontief", "adjoint", "event-reset-ucb"),
+        "probe": {"args": (), "readiness_only": True},
+    },
+    {
+        "name": "jetson_edge",
+        "kind": "edge_node_worker",
+        "binaries": (),
+        # Real Jetson wiring lives in scripts/ops plus the cloud_platform
+        # bridge (PKG-159 evidence finding "Jetson scripts/ops").
+        "source_paths": (
+            "scripts/ops/run_jetson_cuda_leontief_worker.py",
+            "scripts/ops/run_jetson_29k_cpg_warp_leontief.py",
+            "scripts/ops/sync_jetson_leontief_cross_node.py",
+            "cloud_platform/jetson_and_vm_edge_bridge.py",
+        ),
+        "depends_on": ("leontief_ucb",),
+        "capabilities": ("cross-node-leontief-priors", "staged-artifact-hash-validation", "writer-locked-blend"),
         "probe": {"args": (), "readiness_only": True},
     },
 )
@@ -247,6 +281,7 @@ DATAFLOW_LINKS: tuple[dict[str, str], ...] = (
     {"from": "leontief_ucb", "to": "movy", "channel": "next fuzz/prover combination"},
     {"from": "leontief_ucb", "to": "rust_controller", "channel": "priority/validation queue"},
     {"from": "rust_controller", "to": "python_feedback", "channel": "execution observations"},
+    {"from": "jetson_edge", "to": "leontief_ucb", "channel": "staged cross-node Leontief priors (hash-validated) -> writer-locked blend into leontief_atlas_priors"},
 )
 
 
@@ -403,6 +438,11 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--output-json", help="optional atomic JSON destination")
     parser.add_argument("--check", action="store_true", help="validate schema and dependency closure")
     parser.add_argument("--require-available", action="store_true", help="fail when any declared input is missing")
+    parser.add_argument(
+        "--require-sources",
+        action="store_true",
+        help="fail (exit 3) when a declared source path is missing; binary availability stays a separate report",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
     matrix = build_framework_dependency_matrix(args.repo_root)
     errors = validate_matrix(matrix)
@@ -412,10 +452,43 @@ def main(argv: Iterable[str] | None = None) -> int:
             for row in matrix["frameworks"]
             if row["status"] != "READY_FOR_BOUNDED_PROBE"
         )
+    # Declared-source existence is a wiring contract and is deliberately kept
+    # separate from binary availability (PKG-159): a missing declared source is
+    # a declaration bug (exit 3), while a missing binary is environment
+    # readiness (exit 1 under --require-available) and never the other way
+    # round. The real existence check runs over the repository working tree.
+    source_errors = [
+        f"{row['name']}: missing declared source {path}"
+        for row in matrix["frameworks"]
+        for path in row["missing_inputs"]["sources"]
+    ]
+    if args.require_sources:
+        errors.extend(source_errors)
+    missing_binaries = sorted({
+        name
+        for row in matrix["frameworks"]
+        for name in row["missing_inputs"]["binaries"]
+    })
+    missing_modules = sorted({
+        name
+        for row in matrix["frameworks"]
+        for name in row["missing_inputs"]["python_modules"]
+    })
+    declared_sources = sum(len(row.get("source_checks", ())) for row in matrix["frameworks"])
     if args.output_json:
         write_matrix(matrix, args.output_json)
     if args.check or not args.output_json:
         print(json.dumps(matrix if not errors else {"errors": errors}, indent=2, sort_keys=True))
+    print(
+        "FRAMEWORK_MATRIX_INPUTS sources_declared={} sources_missing={} "
+        "binaries_missing={} python_modules_missing={}".format(
+            declared_sources, len(source_errors), missing_binaries, missing_modules
+        )
+    )
+    if source_errors and args.require_sources:
+        for error in source_errors:
+            print(f"FRAMEWORK_MATRIX_SOURCE_MISSING {error}")
+        return 3
     if errors:
         return 2 if not args.require_available else 1
     print(f"FRAMEWORK_MATRIX_OK frameworks={len(matrix['frameworks'])} links={len(matrix['dataflow_links'])}")

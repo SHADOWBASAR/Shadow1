@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 
 use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
 use shadow_rust_controller::mission_filter::{
-    extract_arrow_ipc_generation_metadata, load_leontief_atlas_priors, parse_leontief_atlas_priors_sbf,
+    extract_arrow_ipc_generation_metadata, load_leontief_atlas_priors,
+    parse_leontief_atlas_priors_sbf,
 };
 use shadow_rust_controller::scheduler::CANONICAL_UCB_GAMMA;
 use shadow_rust_controller::scheduler_mmode::{
@@ -195,10 +196,8 @@ fn test_pkg148_real_generation_identity_sbf_json_arrow() {
 
     // JSON envelope parity (same generation identity).
     let json_path = data_memory_dir().join("leontief_atlas_priors.json");
-    let raw =
-        std::fs::read_to_string(&json_path).expect("real prior JSON export must be readable");
-    let envelope: serde_json::Value =
-        serde_json::from_str(&raw).expect("prior JSON must parse");
+    let raw = std::fs::read_to_string(&json_path).expect("real prior JSON export must be readable");
+    let envelope: serde_json::Value = serde_json::from_str(&raw).expect("prior JSON must parse");
     assert_eq!(
         envelope["snapshot_sha256"].as_str().expect("sha"),
         generation.snapshot_sha256,
@@ -213,15 +212,17 @@ fn test_pkg148_real_generation_identity_sbf_json_arrow() {
 
     // Arrow IPC parity (schema metadata generation identity).
     let arrow_path = data_memory_dir().join("leontief_atlas_priors.arrow");
-    let arrow_bytes =
-        std::fs::read(&arrow_path).expect("real prior Arrow export must be readable");
+    let arrow_bytes = std::fs::read(&arrow_path).expect("real prior Arrow export must be readable");
     let (arrow_sha, arrow_cp) = extract_arrow_ipc_generation_metadata(&arrow_bytes)
         .expect("Arrow IPC metadata must expose snapshot_sha256 and checkpoint_seq");
     assert_eq!(
         arrow_sha, generation.snapshot_sha256,
         "Arrow generation sha must match"
     );
-    assert_eq!(arrow_cp, generation.checkpoint_seq, "Arrow checkpoint must match");
+    assert_eq!(
+        arrow_cp, generation.checkpoint_seq,
+        "Arrow checkpoint must match"
+    );
 }
 
 #[test]
@@ -243,8 +244,8 @@ fn test_pkg148_arrow_metadata_accepts_short_checkpoint_and_uses_associated_value
         .chunks_exact(2)
         .map(|pair| (nibble(pair[0]) << 4) | nibble(pair[1]))
         .collect();
-    let (sha, checkpoint) = extract_arrow_ipc_generation_metadata(&bytes)
-        .expect("schema custom metadata must parse");
+    let (sha, checkpoint) =
+        extract_arrow_ipc_generation_metadata(&bytes).expect("schema custom metadata must parse");
     assert_eq!(sha, "a".repeat(64));
     assert_eq!(checkpoint, 7);
 }
@@ -313,7 +314,10 @@ fn test_pkg148_primal_adjoint_contagion_on_real_edges() {
     let top = result.top_k_cascade(8);
     assert_eq!(top.len(), 8);
     for pair in top.windows(2) {
-        assert!(pair[0].1 >= pair[1].1, "top-K cascade must be ordered descending");
+        assert!(
+            pair[0].1 >= pair[1].1,
+            "top-K cascade must be ordered descending"
+        );
     }
     println!(
         "[PKG-148 real contagion] nodes={} edges={} cross_protocol={} rho={:.6} cond={:.4} primal_l1={:.3e} adjoint_l1={:.3e} top1={} ({:.4})",
@@ -360,16 +364,8 @@ fn test_pkg148_neumann_residual_describes_returned_primal_and_adjoint() {
     let direct = vec![1e-6, 0.0, 0.0, 0.0, 0.0];
     let leverage = vec![0.0; nodes.len()];
     let tol = 1e-6;
-    let result = solve_sparse_leontief_contagion(
-        &nodes,
-        &edges,
-        &direct,
-        &leverage,
-        1.0,
-        49,
-        tol,
-    )
-    .expect("review fixture must converge within the 49-iteration budget");
+    let result = solve_sparse_leontief_contagion(&nodes, &edges, &direct, &leverage, 1.0, 49, tol)
+        .expect("review fixture must converge within the 49-iteration budget");
 
     let index: HashMap<&str, usize> = nodes
         .iter()
@@ -391,9 +387,13 @@ fn test_pkg148_neumann_residual_describes_returned_primal_and_adjoint() {
         .map(|i| result.adjoint[i] - adjoint_aty[i] - leverage[i])
         .collect::<Vec<_>>();
     let primal_rel_l1 = primal_residual.iter().map(|v| v.abs()).sum::<f64>();
-    let primal_rel_linf = primal_residual.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
+    let primal_rel_linf = primal_residual
+        .iter()
+        .fold(0.0f64, |acc, v| acc.max(v.abs()));
     let adjoint_rel_l1 = adjoint_residual.iter().map(|v| v.abs()).sum::<f64>();
-    let adjoint_rel_linf = adjoint_residual.iter().fold(0.0f64, |acc, v| acc.max(v.abs()));
+    let adjoint_rel_linf = adjoint_residual
+        .iter()
+        .fold(0.0f64, |acc, v| acc.max(v.abs()));
 
     assert!(primal_rel_l1 <= tol && primal_rel_linf <= tol);
     assert!(adjoint_rel_l1 <= tol && adjoint_rel_linf <= tol);
@@ -422,9 +422,15 @@ fn test_pkg148_queue_prioritization_gamma_reserve_and_decay_on_real_priors() {
         (queue.gamma - 0.95).abs() < 1e-12,
         "gamma must be the canonical 0.95"
     );
-    assert_eq!(queue.exploration_reserve_ratio, UCB1_EXPLORATION_RESERVE_RATIO);
+    assert_eq!(
+        queue.exploration_reserve_ratio,
+        UCB1_EXPLORATION_RESERVE_RATIO
+    );
     assert!((queue.exploration_reserve_ratio - 0.15).abs() < 1e-12);
-    assert!(queue.quarantined.is_empty(), "the real export must pass all guards");
+    assert!(
+        queue.quarantined.is_empty(),
+        "the real export must pass all guards"
+    );
     assert!(!queue.entries.is_empty());
     for entry in &queue.entries {
         assert!(entry.bounded_e1_prior > 0.0 && entry.bounded_e1_prior <= 0.20);
@@ -456,7 +462,10 @@ fn test_pkg148_queue_prioritization_gamma_reserve_and_decay_on_real_priors() {
     // pull mass, and a once-pulled early probe decays below 0.5.
     let sum_raw: u64 = queue.entries.iter().map(|e| e.raw_pulls).sum();
     let sum_discounted: f64 = queue.entries.iter().map(|e| e.discounted_pulls).sum();
-    assert!(sum_discounted < sum_raw as f64, "gamma decay must be active");
+    assert!(
+        sum_discounted < sum_raw as f64,
+        "gamma decay must be active"
+    );
     assert!(
         queue
             .entries
@@ -477,16 +486,24 @@ fn test_pkg148_queue_prioritization_gamma_reserve_and_decay_on_real_priors() {
         queue.record_reward(&first_key, 1.5, steps as u64).is_err(),
         "reward outside [0,1] must fail"
     );
-    assert!(queue.record_reward("no-such-target", 1.0, steps as u64).is_err());
+    assert!(queue
+        .record_reward("no-such-target", 1.0, steps as u64)
+        .is_err());
     assert!(
         queue.record_reward(&first_key, 0.5, 0).is_err(),
         "anti-lookahead reward must fail"
     );
     assert!(
-        queue.record_reward(&first_key, 1.0, steps as u64 + 1).is_err(),
+        queue
+            .record_reward(&first_key, 1.0, steps as u64 + 1)
+            .is_err(),
         "future reward must fail"
     );
-    let last_key = queue.consumed_order.last().cloned().expect("last selection");
+    let last_key = queue
+        .consumed_order
+        .last()
+        .cloned()
+        .expect("last selection");
     assert!(queue.record_reward(&last_key, 1.0, steps as u64).is_ok());
     assert!(
         queue.record_reward(&last_key, 1.0, steps as u64).is_err(),
@@ -518,14 +535,22 @@ fn test_pkg148_reward_requires_latest_open_selection_and_no_future_step() {
     let target_key = queue.entries[0].target_key.clone();
     assert!(queue.record_reward(&target_key, 1.0, 0).is_err());
 
-    assert_eq!(queue.select_next_with_reason().expect("step 1").0, target_key);
+    assert_eq!(
+        queue.select_next_with_reason().expect("step 1").0,
+        target_key
+    );
     let future = queue.record_reward(&target_key, 1.0, 2);
     assert!(future.is_err() && future.unwrap_err().contains("future reward"));
 
     // Reselecting the arm closes the earlier, still-unrewarded selection.
-    assert_eq!(queue.select_next_with_reason().expect("step 2").0, target_key);
+    assert_eq!(
+        queue.select_next_with_reason().expect("step 2").0,
+        target_key
+    );
     assert!(queue.record_reward(&target_key, 1.0, 1).is_err());
-    queue.record_reward(&target_key, 0.75, 2).expect("open reward");
+    queue
+        .record_reward(&target_key, 0.75, 2)
+        .expect("open reward");
     let duplicate = queue.record_reward(&target_key, 0.75, 2);
     assert!(duplicate.is_err() && duplicate.unwrap_err().contains("stale reward"));
 }
@@ -674,7 +699,10 @@ fn test_pkg148_leontief_cascade_boost_changes_next_assignments() {
         .iter()
         .filter(|key| rank_with.contains_key(key.as_str()))
         .count();
-    assert!(seen > 0, "boosted real targets must appear in the assignment order");
+    assert!(
+        seen > 0,
+        "boosted real targets must appear in the assignment order"
+    );
     assert!(
         improved == seen,
         "every visible boosted real target must move up in priority (improved {improved} of {seen})"
@@ -723,7 +751,10 @@ fn test_pkg148_ucb1_exploitation_favors_rewarded_top_priority_target() {
         .map(|(_, count)| *count)
         .max()
         .unwrap_or(0);
-    assert!(top_count > 0, "the rewarded top-priority target must be exploited");
+    assert!(
+        top_count > 0,
+        "the rewarded top-priority target must be exploited"
+    );
     assert!(
         top_count > best_other,
         "the rewarded top-priority target must be the modal exploitation choice ({top_count} vs {best_other})"
@@ -774,7 +805,9 @@ fn test_pkg148_sophia_dead_end_and_calibration_only_fail_closed() {
         }
     }
     assert!(provenance.values().any(|value| value == "CALIBRATION_ONLY"));
-    assert!(provenance.values().any(|value| value == "CALIBRATION_HARNESS"));
+    assert!(provenance
+        .values()
+        .any(|value| value == "CALIBRATION_HARNESS"));
     let mut queue = LeontiefSparseUcb1Queue::from_leontief_priors(
         &priors,
         generation,
@@ -881,7 +914,11 @@ fn test_pkg148_reader_receipts_fail_closed() {
 
     // Negative: mismatched snapshot sha.
     let mut wrong_sha = receipt.clone();
-    let flip = if wrong_sha.snapshot_sha256.starts_with('0') { '1' } else { '0' };
+    let flip = if wrong_sha.snapshot_sha256.starts_with('0') {
+        '1'
+    } else {
+        '0'
+    };
     wrong_sha.snapshot_sha256 = format!("{flip}{}", &wrong_sha.snapshot_sha256[1..]);
     assert!(matches!(
         queue.verify_reader_receipts(&[wrong_sha]),
@@ -907,7 +944,9 @@ fn test_pkg148_reader_receipts_fail_closed() {
 
     // Negative: unknown consumed target.
     let mut unknown = receipt.clone();
-    unknown.consumed_target_keys.push("not-a-real-target".to_string());
+    unknown
+        .consumed_target_keys
+        .push("not-a-real-target".to_string());
     assert!(matches!(
         queue.verify_reader_receipts(&[unknown]),
         Err(ReaderReceiptError::UnknownConsumedTarget(_))
@@ -969,12 +1008,18 @@ fn test_pkg148_receipts_cover_every_selection_index_not_only_target_set() {
     let first = queue
         .issue_reader_receipt("reader-a", &[target_key.clone()], 1, None)
         .expect("first receipt");
-    assert_eq!(queue.select_next_with_reason().expect("step 2").0, target_key);
+    assert_eq!(
+        queue.select_next_with_reason().expect("step 2").0,
+        target_key
+    );
     let second_exploration = u64::from(*queue.exploration_history.last().expect("history"));
     let second = queue
         .issue_reader_receipt("reader-b", &[target_key], second_exploration, None)
         .expect("second receipt");
-    assert_eq!(queue.verify_reader_receipts(&[first.clone(), second.clone()]), Ok(()));
+    assert_eq!(
+        queue.verify_reader_receipts(&[first.clone(), second.clone()]),
+        Ok(())
+    );
 
     // The target set is fully covered by this forged receipt, but step 1 is not.
     let mut forged = second;
@@ -1045,7 +1090,10 @@ fn test_pkg148_delayed_receipt_pins_its_own_end_step_not_the_latest_selection() 
         .issue_reader_receipt("reader-b2", &batch_b, exploration_b, None)
         .expect("boundary receipt without an explicit end step");
     assert_eq!(boundary_b.total_steps, end_step_b);
-    assert_eq!(queue.verify_reader_receipts(&[delayed_a, boundary_b]), Ok(()));
+    assert_eq!(
+        queue.verify_reader_receipts(&[delayed_a, boundary_b]),
+        Ok(())
+    );
 
     // WITHOUT the captured end step the delayed receipt A carries the
     // queue's CURRENT total_steps, so the verifier maps batch A onto the
@@ -1110,7 +1158,10 @@ fn test_pkg148_execution_target_key_is_uniform_and_never_double_prefixes() {
         "CETUS_CLMM::POOL::FLASH_SWAP"
     );
     // Empty sides fall through unchanged.
-    assert_eq!(execution_target_key("", "pool::flash_swap"), "pool::flash_swap");
+    assert_eq!(
+        execution_target_key("", "pool::flash_swap"),
+        "pool::flash_swap"
+    );
     assert_eq!(execution_target_key("cetus_clmm", ""), "cetus_clmm");
     // Unrelated components still concatenate canonically.
     assert_eq!(
@@ -1162,10 +1213,16 @@ fn test_pkg148_queue_dedupes_double_identity_qualifications() {
         .find(|e| e.target_key == "cetus_clmm::pool::flash_swap")
         .expect("the uniform execution_target_key must exist exactly once");
     assert_eq!(cetus.doc_package_key, "cetus_clmm");
-    assert_eq!(cetus.move_package_digest, "0xdigest_cetus_clmm_pool::flash_swap");
+    assert_eq!(
+        cetus.move_package_digest,
+        "0xdigest_cetus_clmm_pool::flash_swap"
+    );
     // Duplicate rows keep the strictly higher bounded_e1_prior (0.12).
     assert!((cetus.bounded_e1_prior - 0.12).abs() < 1e-12);
-    assert_eq!(queue.deduped_count, 3, "three duplicate qualifications deduped");
+    assert_eq!(
+        queue.deduped_count, 3,
+        "three duplicate qualifications deduped"
+    );
     assert!(queue
         .entries
         .iter()

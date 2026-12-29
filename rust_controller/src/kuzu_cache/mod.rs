@@ -126,7 +126,11 @@ impl Default for KuzuHintCache {
 
 impl KuzuHintCache {
     pub fn new(index_path: PathBuf) -> Self {
-        Self::with_durations(index_path, Duration::from_secs(120), Duration::from_secs(30))
+        Self::with_durations(
+            index_path,
+            Duration::from_secs(120),
+            Duration::from_secs(30),
+        )
     }
 
     pub fn with_durations(index_path: PathBuf, ttl: Duration, lock_backoff: Duration) -> Self {
@@ -256,7 +260,12 @@ impl KuzuHintCache {
                 return Some(KuzuHintLookupResult {
                     hints: cached_hints.clone(),
                     outcome: KuzuReadOutcome::CachedL2,
-                    source_detail: format!("{}:{}@{}", cache_prefix, effective_path.display(), digest),
+                    source_detail: format!(
+                        "{}:{}@{}",
+                        cache_prefix,
+                        effective_path.display(),
+                        digest
+                    ),
                 });
             }
         }
@@ -278,8 +287,17 @@ impl KuzuHintCache {
         let key_exact = format!("{}::{}", mod_lc, fn_lc);
 
         let push_arr = |arr: &[serde_json::Value], prefix: &str, out: &mut Vec<String>| {
-            for t in arr.iter().filter_map(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()) {
-                out.push(if prefix.is_empty() { t.to_string() } else { format!("{prefix}{t}") });
+            for t in arr
+                .iter()
+                .filter_map(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                out.push(if prefix.is_empty() {
+                    t.to_string()
+                } else {
+                    format!("{prefix}{t}")
+                });
             }
         };
         let mut push_from_val = |val: &serde_json::Value| {
@@ -343,7 +361,12 @@ impl KuzuHintCache {
             for (k, v) in root_map {
                 if matches!(
                     k.as_str(),
-                    "by_target" | "by_module" | "entries" | "generated_at" | "schema_version" | "stats"
+                    "by_target"
+                        | "by_module"
+                        | "entries"
+                        | "generated_at"
+                        | "schema_version"
+                        | "stats"
                 ) {
                     continue;
                 }
@@ -374,7 +397,11 @@ impl KuzuHintCache {
     }
 
     fn check_summary_corpus_coherence(&self, index_val: &serde_json::Value) -> Result<(), String> {
-        let Some(summary_path) = self.index_path.parent().map(|p| p.join("kuzu_l2_summary.json")) else {
+        let Some(summary_path) = self
+            .index_path
+            .parent()
+            .map(|p| p.join("kuzu_l2_summary.json"))
+        else {
             return Ok(());
         };
         if !summary_path.is_file() {
@@ -477,7 +504,11 @@ impl KuzuHintCache {
                 return Some(KuzuHintLookupResult {
                     hints: cached_hints.clone(),
                     outcome: KuzuReadOutcome::CachedL2,
-                    source_detail: format!("shm_index_cache:{}@{}", self.index_path.display(), digest),
+                    source_detail: format!(
+                        "shm_index_cache:{}@{}",
+                        self.index_path.display(),
+                        digest
+                    ),
                 });
             }
         }
@@ -533,13 +564,22 @@ impl KuzuHintCache {
             ));
         }
         let Ok(raw) = std::fs::read(&self.index_path) else {
-            return Some(format!("kuzu_full_index_unreadable:{}", self.index_path.display()));
+            return Some(format!(
+                "kuzu_full_index_unreadable:{}",
+                self.index_path.display()
+            ));
         };
         if raw.is_empty() {
-            return Some(format!("kuzu_full_index_empty:{}", self.index_path.display()));
+            return Some(format!(
+                "kuzu_full_index_empty:{}",
+                self.index_path.display()
+            ));
         }
         let Ok(val) = serde_json::from_slice::<serde_json::Value>(&raw) else {
-            return Some(format!("kuzu_full_index_malformed_json:{}", self.index_path.display()));
+            return Some(format!(
+                "kuzu_full_index_malformed_json:{}",
+                self.index_path.display()
+            ));
         };
         if val
             .get("stats")
@@ -547,7 +587,10 @@ impl KuzuHintCache {
             .and_then(|v| v.as_bool())
             != Some(true)
         {
-            return Some(format!("kuzu_index_complete_false:{}", self.index_path.display()));
+            return Some(format!(
+                "kuzu_index_complete_false:{}",
+                self.index_path.display()
+            ));
         }
         if !val
             .get("stats")
@@ -561,7 +604,10 @@ impl KuzuHintCache {
             ));
         }
         if !Self::has_valid_projection_section(&val) {
-            return Some(format!("kuzu_index_projection_missing:{}", self.index_path.display()));
+            return Some(format!(
+                "kuzu_index_projection_missing:{}",
+                self.index_path.display()
+            ));
         }
         if let Err(mismatch) = self.check_summary_corpus_coherence(&val) {
             return Some(mismatch);

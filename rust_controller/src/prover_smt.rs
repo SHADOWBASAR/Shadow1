@@ -143,7 +143,11 @@ pub fn resolve_cvc5_binary(configured: &str) -> Option<String> {
             let bin_name = "cvc5.exe";
             #[cfg(not(windows))]
             let bin_name = "cvc5";
-            if std::process::Command::new(bin_name).arg("--version").output().is_ok() {
+            if std::process::Command::new(bin_name)
+                .arg("--version")
+                .output()
+                .is_ok()
+            {
                 return Some(bin_name.to_string());
             }
             None
@@ -218,7 +222,12 @@ pub fn resolve_sui_prover_binary() -> Option<String> {
         let h = home.trim();
         if !h.is_empty() {
             candidates.push(Path::new(h).join(".cargo").join("bin").join("sui-prover"));
-            candidates.push(Path::new(h).join(".dotnet").join("tools").join("sui-prover"));
+            candidates.push(
+                Path::new(h)
+                    .join(".dotnet")
+                    .join("tools")
+                    .join("sui-prover"),
+            );
         }
     }
     if let Some(path_var) = std::env::var_os("PATH") {
@@ -313,7 +322,8 @@ impl ProverSmtRunner {
             if l.contains("rlimit") {
                 let parts: Vec<&str> = l.split_whitespace().collect();
                 for (i, p) in parts.iter().enumerate() {
-                    if (p.contains("rlimit-count") || p.contains(":rlimit")) && i + 1 < parts.len() {
+                    if (p.contains("rlimit-count") || p.contains(":rlimit")) && i + 1 < parts.len()
+                    {
                         let num_clean = parts[i + 1].trim_matches(|c: char| !c.is_ascii_digit());
                         if let Ok(val) = num_clean.parse::<u64>() {
                             return val;
@@ -326,7 +336,10 @@ impl ProverSmtRunner {
     }
 
     /// Run formal verification on a Move package specs directory using the real sui-prover binary.
-    pub async fn verify_package(&self, package_path: &Path) -> Result<ProverVerificationReport, String> {
+    pub async fn verify_package(
+        &self,
+        package_path: &Path,
+    ) -> Result<ProverVerificationReport, String> {
         let start = std::time::Instant::now();
         let cfg_clone = self.config.clone();
         let (prover_bin, resolved_z3, resolved_boogie) = tokio::task::spawn_blocking(move || {
@@ -336,13 +349,7 @@ impl ProverSmtRunner {
             (p_bin, z3, boogie)
         })
         .await
-        .unwrap_or_else(|_| {
-            (
-                "sui-prover".to_string(),
-                self.config.z3_path.clone(),
-                None,
-            )
-        });
+        .unwrap_or_else(|_| ("sui-prover".to_string(), self.config.z3_path.clone(), None));
 
         let timeout_secs = self.config.prover_timeout_secs.max(1);
         let mut cmd = tokio::process::Command::new(&prover_bin);
@@ -379,11 +386,14 @@ impl ProverSmtRunner {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let combined = format!("{}\n{}", stdout, stderr);
 
-        let verification_passed = output.status.success() && !combined.contains("error: prover::ensures does not hold");
+        let verification_passed =
+            output.status.success() && !combined.contains("error: prover::ensures does not hold");
         let counterexample_trace = if !verification_passed {
             let trace_lines: Vec<&str> = combined
                 .lines()
-                .filter(|line| line.contains("error:") || line.contains(" = ") || line.contains("❌"))
+                .filter(|line| {
+                    line.contains("error:") || line.contains(" = ") || line.contains("❌")
+                })
                 .take(15)
                 .collect();
             if trace_lines.is_empty() {
@@ -403,7 +413,10 @@ impl ProverSmtRunner {
         Ok(ProverVerificationReport {
             module_id: package_path.to_string_lossy().to_string(),
             spec_name: "package_verification".to_string(),
-            prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", boogie_label, &resolved_z3),
+            prover_backend: format!(
+                "Asymptotic sui-prover (Boogie {} + Z3 {})",
+                boogie_label, &resolved_z3
+            ),
             verification_passed,
             counterexample_trace,
             z3_resource_units: rlimit,
@@ -437,13 +450,20 @@ impl ProverSmtRunner {
                     .output()
                     .await
                     .is_ok();
-            if ok { Some(cvc5) } else { None }
+            if ok {
+                Some(cvc5)
+            } else {
+                None
+            }
         } else {
             None
         };
 
         if !z3_exists {
-            return Err(format!("Z3 solver could not execute: binary not found at {}", z3_bin));
+            return Err(format!(
+                "Z3 solver could not execute: binary not found at {}",
+                z3_bin
+            ));
         }
 
         match cvc5_valid {
@@ -536,7 +556,12 @@ impl ProverSmtRunner {
                 let stdout = String::from_utf8_lossy(&output.stdout).to_string();
                 let verdict = Self::parse_smt_verdict(output.status.success(), &stdout)?;
                 let rlimit = Self::parse_rlimit_units(&stdout);
-                Ok((verdict, stdout, format!("Z3 SMT2 Solver ({})", z3_bin), rlimit))
+                Ok((
+                    verdict,
+                    stdout,
+                    format!("Z3 SMT2 Solver ({})", z3_bin),
+                    rlimit,
+                ))
             }
         }
     }
@@ -583,11 +608,10 @@ impl ProverSmtRunner {
         }
 
         let cfg_clone = self.config.clone();
-        let (z3_resolved, cvc5_resolved) = tokio::task::spawn_blocking(move || {
-            (cfg_clone.resolve_z3(), cfg_clone.resolve_cvc5())
-        })
-        .await
-        .unwrap_or_else(|_| (self.config.z3_path.clone(), None));
+        let (z3_resolved, cvc5_resolved) =
+            tokio::task::spawn_blocking(move || (cfg_clone.resolve_z3(), cfg_clone.resolve_cvc5()))
+                .await
+                .unwrap_or_else(|_| (self.config.z3_path.clone(), None));
 
         let race_res = Self::race_solvers_smt2(
             &z3_resolved,
@@ -622,7 +646,10 @@ impl ProverSmtRunner {
     ) -> Result<GeneratedSmtSeed, String> {
         let words_map = parse_qf_bv256_model(model_stdout);
         if words_map.is_empty() {
-            return Err(format!("no 256-bit variables found in SMT model for {}", property_id));
+            return Err(format!(
+                "no 256-bit variables found in SMT model for {}",
+                property_id
+            ));
         }
         std::fs::create_dir_all(seed_dir)
             .map_err(|e| format!("failed to create seed dir {}: {e}", seed_dir.display()))?;
@@ -645,8 +672,11 @@ impl ProverSmtRunner {
             "bcs_byte_len": raw_bytes.len(),
             "created_at": Utc::now().to_rfc3339(),
         });
-        std::fs::write(&json_path, serde_json::to_string_pretty(&seed_meta).unwrap_or_default())
-            .map_err(|e| format!("failed to write seed JSON to {}: {e}", json_path.display()))?;
+        std::fs::write(
+            &json_path,
+            serde_json::to_string_pretty(&seed_meta).unwrap_or_default(),
+        )
+        .map_err(|e| format!("failed to write seed JSON to {}: {e}", json_path.display()))?;
 
         Ok(GeneratedSmtSeed {
             property_id: property_id.to_string(),
@@ -664,7 +694,9 @@ impl ProverSmtRunner {
         seed_path: &Path,
     ) -> Result<crate::vm_execution_bridge::ProcessRunResult, String> {
         let bridge = crate::vm_execution_bridge::VmExecutionBridge::default();
-        bridge.replay_smt_seed_with_movy(package_path, seed_path).await
+        bridge
+            .replay_smt_seed_with_movy(package_path, seed_path)
+            .await
     }
 
     /// Replays an SMT-generated Move BCS seed with explicit or resolved env/meta paths.
@@ -676,7 +708,9 @@ impl ProverSmtRunner {
         meta_path: Option<&Path>,
     ) -> Result<crate::vm_execution_bridge::ProcessRunResult, String> {
         let bridge = crate::vm_execution_bridge::VmExecutionBridge::default();
-        bridge.replay_smt_seed_with_movy_full(package_path, seed_path, env_path, meta_path).await
+        bridge
+            .replay_smt_seed_with_movy_full(package_path, seed_path, env_path, meta_path)
+            .await
     }
 
     /// For a violation formula, only a single explicit UNSAT establishes validity.
@@ -699,7 +733,10 @@ impl ProverSmtRunner {
 
     /// Construct canonical Revela file arguments for an existing `.mv` path.
     pub fn build_revela_decompile_args(bytecode_file: &Path) -> Vec<String> {
-        vec!["--bytecode".to_string(), bytecode_file.display().to_string()]
+        vec![
+            "--bytecode".to_string(),
+            bytecode_file.display().to_string(),
+        ]
     }
 
     fn extract_structs_from_move_text(
@@ -799,25 +836,53 @@ impl ProverSmtRunner {
         )?;
         let mut structs = Vec::new();
         let mut caps = Vec::new();
-        Self::extract_structs_from_move_text(&src_code, Some(target_module), &mut structs, &mut caps);
+        Self::extract_structs_from_move_text(
+            &src_code,
+            Some(target_module),
+            &mut structs,
+            &mut caps,
+        );
 
         let mod_ident: String = target_module
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let fn_ident: String = sig
             .function_name
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let prop_ident: String = property_id
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
             .collect();
         let structs_note = if structs.is_empty() {
             "none".to_string()
         } else {
-            structs.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
+            structs
+                .iter()
+                .take(6)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
         };
         let coupling_note = coupling_id.unwrap_or("SINGLE_PROTOCOL");
         let rule_note = verification_rule_id.unwrap_or("KNOW-SUI-DEFI-ACCOUNTING-001");
@@ -831,25 +896,27 @@ impl ProverSmtRunner {
         let safe_obs = observation.replace('\n', " ").replace('\r', " ");
 
         // Build non-vacuous Move 2024 `#[spec(prove)]` assertion grounded on real extracted params/metrics
-        let (spec_params, invariant_expr) = if sig.function_name.to_ascii_lowercase().contains("shlw") {
-            (
-                "n: u256, shifted: u256, overflow: bool",
-                "((n >> 192) != 0u256) == overflow && (!overflow ==> (shifted == (n << 64)))".to_string(),
-            )
-        } else if accumulation.is_some_and(|m| m.rounding_remainder_sum.abs() > 0) {
-            (
-                "pre_reserve: u128, post_reserve: u128, rounding_dust: u64",
-                format!(
-                    "post_reserve >= pre_reserve && rounding_dust <= {}u64",
-                    dust_bound
-                ),
-            )
-        } else {
-            (
-                "pre_balance: u128, post_balance: u128, fee_paid: u128",
-                "post_balance + fee_paid >= pre_balance".to_string(),
-            )
-        };
+        let (spec_params, invariant_expr) =
+            if sig.function_name.to_ascii_lowercase().contains("shlw") {
+                (
+                    "n: u256, shifted: u256, overflow: bool",
+                    "((n >> 192) != 0u256) == overflow && (!overflow ==> (shifted == (n << 64)))"
+                        .to_string(),
+                )
+            } else if accumulation.is_some_and(|m| m.rounding_remainder_sum.abs() > 0) {
+                (
+                    "pre_reserve: u128, post_reserve: u128, rounding_dust: u64",
+                    format!(
+                        "post_reserve >= pre_reserve && rounding_dust <= {}u64",
+                        dust_bound
+                    ),
+                )
+            } else {
+                (
+                    "pre_balance: u128, post_balance: u128, fee_paid: u128",
+                    "post_balance + fee_paid >= pre_balance".to_string(),
+                )
+            };
 
         Some(format!(
             "// [SHADOW_MOVE2024_SPEC_PROVE] target={mod_ident}::{fn_ident}\n\
@@ -894,9 +961,15 @@ impl ProverSmtRunner {
         let mut revela_attempted = false;
         let mut revela_nonempty_output = false;
 
-        let revela_bin = if tokio::fs::try_exists(&self.config.revela_path).await.unwrap_or(false) {
+        let revela_bin = if tokio::fs::try_exists(&self.config.revela_path)
+            .await
+            .unwrap_or(false)
+        {
             self.config.revela_path.as_str()
-        } else if tokio::fs::try_exists("/usr/local/bin/revela").await.unwrap_or(false) {
+        } else if tokio::fs::try_exists("/usr/local/bin/revela")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/revela"
         } else {
             "revela"
@@ -978,7 +1051,11 @@ impl ProverSmtRunner {
                     module_count += 1;
                     revela_attempted = true;
                     let args = Self::build_revela_decompile_args(&mv);
-                    if let Ok(out) = tokio::process::Command::new(revela_bin).args(&args).output().await {
+                    if let Ok(out) = tokio::process::Command::new(revela_bin)
+                        .args(&args)
+                        .output()
+                        .await
+                    {
                         if out.status.success() {
                             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                             if !stdout.trim().is_empty() {
@@ -1061,7 +1138,10 @@ mod tests {
     #[test]
     fn build_revela_decompile_args_always_passes_bytecode_flag() {
         let args = ProverSmtRunner::build_revela_decompile_args(Path::new("/tmp/pool.mv"));
-        assert_eq!(args, vec!["--bytecode".to_string(), "/tmp/pool.mv".to_string()]);
+        assert_eq!(
+            args,
+            vec!["--bytecode".to_string(), "/tmp/pool.mv".to_string()]
+        );
     }
 
     #[test]
@@ -1148,7 +1228,11 @@ module cetusclmm::pool {
             path
         };
         for directory_case in [false, true] {
-            let target = root.join(if directory_case { "directory" } else { "single" });
+            let target = root.join(if directory_case {
+                "directory"
+            } else {
+                "single"
+            });
             std::fs::create_dir_all(&target).unwrap();
             let mv = target.join("pool.mv");
             let mut bytes = vec![0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00];
@@ -1186,10 +1270,13 @@ module cetusclmm::pool {
     #[tokio::test]
     async fn decompile_package_rejects_missing_and_empty_dirs_honestly() {
         let runner = ProverSmtRunner::new(ProverSmtConfig::default());
-        let missing = runner.decompile_package("/nonexistent/shadow_missing_pkg_123").await;
+        let missing = runner
+            .decompile_package("/nonexistent/shadow_missing_pkg_123")
+            .await;
         assert!(missing.is_err());
 
-        let empty_dir = std::env::temp_dir().join(format!("shadow_prover_smt_empty_{}", std::process::id()));
+        let empty_dir =
+            std::env::temp_dir().join(format!("shadow_prover_smt_empty_{}", std::process::id()));
         let _ = tokio::fs::create_dir_all(&empty_dir).await;
         let res = runner.decompile_package(empty_dir.to_str().unwrap()).await;
         let _ = tokio::fs::remove_dir_all(&empty_dir).await;
@@ -1202,7 +1289,8 @@ module cetusclmm::pool {
         assert!(query.contains("(set-logic QF_BV)"));
         assert!(query.contains("bvshl"));
 
-        let words = ProverSmtRunner::parse_smt_bv256_literal("(_ bv42 256)").expect("valid bv256 literal");
+        let words =
+            ProverSmtRunner::parse_smt_bv256_literal("(_ bv42 256)").expect("valid bv256 literal");
         assert_eq!(words, [42, 0, 0, 0]);
         assert!(ProverSmtRunner::parse_smt_bv256_literal("invalid_literal").is_none());
     }

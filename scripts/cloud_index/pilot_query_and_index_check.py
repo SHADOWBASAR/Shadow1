@@ -350,7 +350,7 @@ def probe_devops_git_and_dataproc() -> Dict[str, Any]:
     # Azure DevOps check
     devops_check = {}
     try:
-        cmd = "az devops project list --organization https://dev.azure.com/shadowbug -o json"
+        cmd = "az devops project list --organization https://dev.azure.com/basarersin3 -o json"
         subprocess.check_output(cmd, shell=True, stderr=subprocess.PIPE, text=True)
         devops_check["authorized"] = True
     except subprocess.CalledProcessError as e:
@@ -377,7 +377,7 @@ def probe_devops_git_and_dataproc() -> Dict[str, Any]:
             "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3160395356 6/6 success)"
         },
         "azure_devops_wiki": {
-            "organization": "https://dev.azure.com/shadowbug",
+            "organization": "https://dev.azure.com/basarersin3",
             "access": devops_check
         },
         "dataproc_spark": dataproc_eval
@@ -1074,7 +1074,7 @@ def main():
             "BigQuery: Datasets 'shadow_asi_arch' in beiden Projekten angelegt, aber noch mit 0 Tabellen.",
             "Azure: shadow-memory-search ist 'stopped' (Free SKU); shadow-memory-cosmos meldet 'subscription not registered' (Warned state).",
             "Google Discovery Engine & Vertex AI: APIs aktiv und erreichbar (Ersin.basar@web.de), aber 0 DataStores und 0 Engines registriert ('API aktiviert != erfolgreicher Abruf').",
-            "Azure DevOps: Organisation shadowbug erfordert gesondertes PAT; az CLI login liefert TF400813.",
+            "Azure DevOps (historischer Befund): Die Prae-Migrations-Organisation shadowbug erforderte ein gesondertes PAT (az CLI TF400813); aktive Organisation ist https://dev.azure.com/basarersin3/shadow (Pipeline #1 SHADOWBASAR.Shadow1, Agent shadowvm2-ci, Pool Default online).",
             "Dataproc/Spark: Skalierungsbedarf nicht gemessen; lokale DuckPGQ/Kùzu/Jetson-Verarbeitung vollkommen ausreichend (2.51s)."
         ]
     }

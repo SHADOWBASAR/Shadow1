@@ -366,14 +366,8 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
         .get("instructions_sum")
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
-    let abort_seeds = val
-        .get("abort_seeds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
-    let timestamp = val
-        .get("timestamp")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
+    let abort_seeds = val.get("abort_seeds").and_then(|v| v.as_u64()).unwrap_or(0);
+    let timestamp = val.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0);
 
     let raw_cov_hits = val
         .get("coverage_hits")
@@ -384,38 +378,20 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
     let code_fb_edges_hit = val.get("code_fb_edges_hit").and_then(|v| v.as_u64());
     let code_fb_edges_total = val.get("code_fb_edges_total").and_then(|v| v.as_u64());
 
-    let (code_fb_valid, validated_unique_edges, coverage_ratio) =
-        if (has_code_fb_hit_key && code_fb_edges_hit.is_none())
-            || (has_code_fb_total_key && code_fb_edges_total.is_none())
-        {
-            // Explicit negative/non-u64 corrupted code_fb field -> reject without falling back.
-            (false, 0, 0.0)
-        } else {
-            match (code_fb_edges_hit, code_fb_edges_total) {
-                (Some(hit), Some(total)) => {
-                    if total > 0 && hit <= total {
-                        let ratio = (hit as f64 / total as f64).clamp(0.0, 1.0);
-                        (true, hit, ratio)
-                    } else if hit == 0 && total == 0 {
-                        // Valid empty map (e.g. cold startup before first instrumented hit); allow genuine line coverage only.
-                        let fallback = raw_cov_hits.unwrap_or(0);
-                        let ratio = if fallback > 0 {
-                            (fallback as f64 / 1000.0).min(1.0)
-                        } else {
-                            0.0
-                        };
-                        (false, fallback, ratio)
-                    } else {
-                        // Impossible/corrupted code_fb telemetry (hit > total or hit > 0 with total == 0) -> reject.
-                        (false, 0, 0.0)
-                    }
-                }
-                (Some(_hit), None) => {
-                    // Unbounded code_fb_edges_hit without code_fb_edges_total cannot be validated -> reject.
-                    (false, 0, 0.0)
-                }
-                (None, _) => {
-                    // Legacy eval records without code_fb fields: accept explicit coverage_hits/covered_lines only (never executions_total).
+    let (code_fb_valid, validated_unique_edges, coverage_ratio) = if (has_code_fb_hit_key
+        && code_fb_edges_hit.is_none())
+        || (has_code_fb_total_key && code_fb_edges_total.is_none())
+    {
+        // Explicit negative/non-u64 corrupted code_fb field -> reject without falling back.
+        (false, 0, 0.0)
+    } else {
+        match (code_fb_edges_hit, code_fb_edges_total) {
+            (Some(hit), Some(total)) => {
+                if total > 0 && hit <= total {
+                    let ratio = (hit as f64 / total as f64).clamp(0.0, 1.0);
+                    (true, hit, ratio)
+                } else if hit == 0 && total == 0 {
+                    // Valid empty map (e.g. cold startup before first instrumented hit); allow genuine line coverage only.
                     let fallback = raw_cov_hits.unwrap_or(0);
                     let ratio = if fallback > 0 {
                         (fallback as f64 / 1000.0).min(1.0)
@@ -423,9 +399,27 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
                         0.0
                     };
                     (false, fallback, ratio)
+                } else {
+                    // Impossible/corrupted code_fb telemetry (hit > total or hit > 0 with total == 0) -> reject.
+                    (false, 0, 0.0)
                 }
             }
-        };
+            (Some(_hit), None) => {
+                // Unbounded code_fb_edges_hit without code_fb_edges_total cannot be validated -> reject.
+                (false, 0, 0.0)
+            }
+            (None, _) => {
+                // Legacy eval records without code_fb fields: accept explicit coverage_hits/covered_lines only (never executions_total).
+                let fallback = raw_cov_hits.unwrap_or(0);
+                let ratio = if fallback > 0 {
+                    (fallback as f64 / 1000.0).min(1.0)
+                } else {
+                    0.0
+                };
+                (false, fallback, ratio)
+            }
+        }
+    };
 
     Some(ParsedEvalMetrics {
         executions_total,
@@ -760,14 +754,19 @@ pub fn evaluate_bandit_outcome(
     }
 
     let formal_prover_ce_exit = input.exit_code == 1
-        && input.formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
+        && input
+            .formal_verdict
+            .eq_ignore_ascii_case("CounterexampleFound")
         && is_grounded_prover_counterexample_provenance(input.spec_provenance);
 
     // F-53: Native `/usr/local/bin/skry` regularly exits with code 1 when reporting rule violations
     // (`Found N violation(s)`). Classify such runs as Completed + StructuralHintOnly (never TechnicalErrorOrTimeout).
     let skry_structural_hint_exit = input.exit_code == 1
         && matches!(input.arm, ToolArm::SkryDatalog | ToolArm::SkryTreeSitter)
-        && (input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly") || input.witness_present);
+        && (input
+            .formal_verdict
+            .eq_ignore_ascii_case("StructuralHintOnly")
+            || input.witness_present);
 
     // Movy exit 1 on detected bug / abort seed is a valid finding witness, not a technical error
     let movy_finding_exit = input.exit_code == 1
@@ -780,9 +779,16 @@ pub fn evaluate_bandit_outcome(
         || input.exit_code == 124
         || input.exit_code == 127
         || input.formal_verdict.eq_ignore_ascii_case("ToolError")
-        || input.execution_status.eq_ignore_ascii_case("TargetUnavailable")
-        || input.spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
-        || (input.exit_code != 0 && !formal_prover_ce_exit && !skry_structural_hint_exit && !movy_finding_exit);
+        || input
+            .execution_status
+            .eq_ignore_ascii_case("TargetUnavailable")
+        || input
+            .spec_provenance
+            .eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
+        || (input.exit_code != 0
+            && !formal_prover_ce_exit
+            && !skry_structural_hint_exit
+            && !movy_finding_exit);
 
     // CrashPanic / Class 1 -> 0.0 reward, DO NOT record pull (caller cancels pending selection!).
     if is_technical_error {
@@ -791,7 +797,10 @@ pub fn evaluate_bandit_outcome(
         } else {
             format!(
                 "status={} exit={} verdict={} provenance={}",
-                input.execution_status, input.exit_code, input.formal_verdict, input.spec_provenance
+                input.execution_status,
+                input.exit_code,
+                input.formal_verdict,
+                input.spec_provenance
             )
         };
         health.record_failure(input.arm, input.step, input.exit_code, reason);
@@ -834,9 +843,18 @@ pub fn evaluate_bandit_outcome(
     }
 
     // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.85)
-    // StructuralHintOnly is a static analysis hint, never an execution witness
-    let is_structural_hint_only = input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly");
-    if (input.is_e3_bounty || input.is_e2_technical_witness || (input.witness_present && !is_structural_hint_only))
+    // StructuralHintOnly is a static analysis hint, never an execution witness.
+    // PKG-162-P0-3 (Coordinator-Triage 2026-12-29): a bare `witness_present` without
+    // an explicit E2/E3 qualification flag must NEVER classify as ConfirmedWitness or
+    // earn the 0.75 witness reward. Qualification is proven upstream (validation gate /
+    // two disjoint family readbacks); this classifier trusts only the explicit flags.
+    // Unqualified witnesses stay recorded (pull) and fall through to the honest
+    // coverage/stagnation classes with zero witness reward.
+    let is_structural_hint_only = input
+        .formal_verdict
+        .eq_ignore_ascii_case("StructuralHintOnly");
+    if (input.is_e3_bounty || input.is_e2_technical_witness)
+        && !is_structural_hint_only
         && !is_not_applicable
     {
         let reward = if input.is_e3_bounty {
@@ -1087,7 +1105,8 @@ pub fn enforce_ucb1_invariant_guardrails(
     has_verified_witness: bool,
     decision: &mut BanditOutcomeDecision,
 ) -> bool {
-    let unverified_without_grounding = !has_verified_witness && (!has_grounded_invariant || is_admin_or_setup);
+    let unverified_without_grounding =
+        !has_verified_witness && (!has_grounded_invariant || is_admin_or_setup);
     let spurious_witness_claim = decision.counts_as_witness && !has_verified_witness;
     if (unverified_without_grounding || spurious_witness_claim)
         && decision.outcome_class != BanditOutcomeClass::RetroactiveFpRejection
@@ -1101,4 +1120,140 @@ pub fn enforce_ucb1_invariant_guardrails(
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod pkg162_pret8_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn input<'a>(
+        arm: ToolArm,
+        execution_status: &'a str,
+        exit_code: i32,
+        formal_verdict: &'a str,
+        spec_provenance: &'a str,
+        witness_present: bool,
+        is_e3: bool,
+        is_e2: bool,
+    ) -> BanditOutcomeInput<'a> {
+        BanditOutcomeInput {
+            arm,
+            execution_status,
+            exit_code,
+            formal_verdict,
+            spec_provenance,
+            witness_present,
+            is_e3_bounty: is_e3,
+            is_e2_technical_witness: is_e2,
+            non_vacuous_proof_verified: false,
+            is_first_refutation_for_mission_key: false,
+            current_unique_edges: 0,
+            target_key: "cetus_clmm::pool",
+            retroactive_fp_rejected: false,
+            fp_count: 0,
+            step: 1,
+            error_reason: "",
+        }
+    }
+
+    #[test]
+    fn pkg162_p03_bare_witness_without_e2_is_never_confirmed_witness() {
+        // The reward hole: exit-1 Movy finding with witness_present but NO E2/E3
+        // flag used to classify as ConfirmedWitness (0.75). It must not anymore.
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+        assert!(decision.reward < 0.75);
+        assert!(decision.should_record_pull);
+    }
+
+    #[test]
+    fn pkg162_p03_exit_zero_bare_witness_also_not_confirmed() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::SkryDatalog,
+            "Completed",
+            0,
+            "StructuralHintOnly",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+    }
+
+    #[test]
+    fn pkg162_p03_e2_flag_earns_confirmed_witness_085() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            true,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(decision.counts_as_witness);
+        assert!((decision.reward - 0.85).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pkg162_p03_e3_flag_earns_confirmed_witness_100() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            true,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!((decision.reward - 1.00).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pkg162_p03_structural_hint_verdict_never_confirmed_even_with_e2() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::SkryDatalog,
+            "Completed",
+            0,
+            "StructuralHintOnly",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            true,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+    }
 }

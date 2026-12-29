@@ -85,9 +85,7 @@ pub struct GraphActionBoostBreakdown {
 }
 
 fn clean_graph_module_key(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_")
+    raw.trim().to_ascii_lowercase().replace(['-', ' '], "_")
 }
 
 fn split_proto_and_module(raw_key: &str) -> (String, String) {
@@ -248,8 +246,10 @@ fn parse_shortest_attack_paths(root: &serde_json::Value) -> Vec<ShortestAttackPa
             .and_then(|v| v.as_u64())
             .map(|h| h as usize)
             .unwrap_or_else(|| path_nodes.len().saturating_sub(1).max(1));
-        let path_risk_score =
-            finite_nonneg(item.get("path_risk_score").or_else(|| item.get("risk_score")));
+        let path_risk_score = finite_nonneg(
+            item.get("path_risk_score")
+                .or_else(|| item.get("risk_score")),
+        );
         out.push(ShortestAttackPathEntry {
             source,
             target,
@@ -390,7 +390,12 @@ pub fn load_graph_analytics_summary(ipc_dir: &Path) -> GraphAnalyticsSummary {
     }
 }
 
-fn record_knowdit_flag(summary: &mut KnowditFactsSummary, raw_module_key: &str, raw_proto: &str, count: usize) {
+fn record_knowdit_flag(
+    summary: &mut KnowditFactsSummary,
+    raw_module_key: &str,
+    raw_proto: &str,
+    count: usize,
+) {
     if count == 0 {
         return;
     }
@@ -429,10 +434,7 @@ fn ingest_knowdit_flag_array(summary: &mut KnowditFactsSummary, arr: &[serde_jso
             .or_else(|| obj.get("target"))
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        let proto = obj
-            .get("protocol")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
+        let proto = obj.get("protocol").and_then(|v| v.as_str()).unwrap_or("");
         let cnt = obj
             .get("count")
             .or_else(|| obj.get("flags_count"))
@@ -574,9 +576,8 @@ pub fn build_domain_hit_counts_for_seeds(
             &seed.target_function,
             &[],
         );
-        let hits = m.matched_pattern_ids.len()
-            + m.matched_group1_count
-            + m.matched_coupling_ids.len();
+        let hits =
+            m.matched_pattern_ids.len() + m.matched_group1_count + m.matched_coupling_ids.len();
         if hits > 0 {
             map.insert(key, hits);
         }
@@ -660,7 +661,11 @@ pub fn compute_graph_action_boost(
             continue;
         }
         let norm = (entry.bridge_articulation_score / 4.0).clamp(0.0, 1.0);
-        let art = if entry.is_articulation_point { 0.15 } else { 0.0 };
+        let art = if entry.is_articulation_point {
+            0.15
+        } else {
+            0.0
+        };
         let weight = if exact_mod { 1.0 } else { 0.50 };
         bridge_signal = bridge_signal.max(((norm + art).min(1.0)) * weight);
     }

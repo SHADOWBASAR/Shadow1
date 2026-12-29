@@ -81,7 +81,10 @@ fn domain_knowledge_root_resolution_finds_repo_knowledge() {
 #[test]
 fn storage_router_arcadedb_resolution_respects_env() {
     with_env_vars(
-        &[("SHADOW_ARCADEDB_URL", None), ("SHADOW_GRAPH_BACKEND", None)],
+        &[
+            ("SHADOW_ARCADEDB_URL", None),
+            ("SHADOW_GRAPH_BACKEND", None),
+        ],
         || {
             let cfg = StorageRouterConfig::default();
             let router = StorageRouter::new(cfg);
@@ -136,7 +139,8 @@ fn storage_router_honors_shadow_graph_backend_arcadedb_and_neo4j_url() {
 
 #[test]
 fn leontief_sbf_data_root_fallback_and_effective_prior_nonzero_for_deepbook() {
-    let base = std::env::temp_dir().join(format!("shadow_azure_wiring_test_{}", std::process::id()));
+    let base =
+        std::env::temp_dir().join(format!("shadow_azure_wiring_test_{}", std::process::id()));
     let shm_dir = base.join("empty_shm");
     let data_root = base.join("data_root");
     let mem_dir = data_root.join("memory");
@@ -165,7 +169,8 @@ fn leontief_sbf_data_root_fallback_and_effective_prior_nonzero_for_deepbook() {
     with_env_vars(
         &[("SHADOW_DATA_ROOT", Some(data_root.to_str().unwrap()))],
         || {
-            let loaded = load_leontief_atlas_priors_with_generation(&shm_dir, Some(341_905_794), None);
+            let loaded =
+                load_leontief_atlas_priors_with_generation(&shm_dir, Some(341_905_794), None);
             assert_eq!(loaded.len(), 1);
             let matched = match_leontief_prior_for_seed(&loaded, "0xother", "DeepBook_v3")
                 .expect("DeepBook_v3 must match deepbook-v3 from SHADOW_DATA_ROOT fallback");

@@ -17,9 +17,7 @@ fn strip_0x_prefix(s: &str) -> &str {
 }
 
 fn normalize_mod_fn_ident(raw: &str) -> String {
-    raw.trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_")
+    raw.trim().to_ascii_lowercase().replace(['-', ' '], "_")
 }
 
 fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) -> bool {
@@ -34,9 +32,7 @@ fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) ->
     }
     let p_norm = normalize_mod_fn_ident(p_mf_trimmed);
     let seed_mod_norm = normalize_mod_fn_ident(seed_mod);
-    let seed_mod_leaf = normalize_mod_fn_ident(
-        seed_mod.rsplit("::").next().unwrap_or(seed_mod),
-    );
+    let seed_mod_leaf = normalize_mod_fn_ident(seed_mod.rsplit("::").next().unwrap_or(seed_mod));
     let seed_fn_norm = normalize_mod_fn_ident(seed_fn);
 
     let full_mod_fn = format!("{seed_mod_norm}::{seed_fn_norm}");

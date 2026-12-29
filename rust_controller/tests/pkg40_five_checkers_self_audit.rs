@@ -225,7 +225,10 @@ fn checker2_non_vacuity_default_mutation_pair_and_witness_hex_hardening() {
 
     // Add expected_formula_sha256: exact match passes, mismatch fails
     let mut with_expected: serde_json::Value = serde_json::from_str(&formatted).unwrap();
-    let real_formula = with_expected["formula_sha256"].as_str().unwrap().to_string();
+    let real_formula = with_expected["formula_sha256"]
+        .as_str()
+        .unwrap()
+        .to_string();
     with_expected["expected_formula_sha256"] = serde_json::json!(real_formula);
     assert!(verify_causal_witness_match(
         "cetus",
@@ -311,12 +314,7 @@ fn checker3_u256_seven_point_boundary_vector_le_words_and_bcs() {
 
     // Verify 1u128 << 64 little-endian word layout & BCS byte offset 8
     let two_pow_64_u128: u128 = 1u128 << 64;
-    let two_pow_64_words = [
-        two_pow_64_u128 as u64,
-        (two_pow_64_u128 >> 64) as u64,
-        0,
-        0,
-    ];
+    let two_pow_64_words = [two_pow_64_u128 as u64, (two_pow_64_u128 >> 64) as u64, 0, 0];
     assert_eq!(two_pow_64_words, [0, 1, 0, 0]);
     let bcs_64 = u256_words_to_bcs_bytes(&two_pow_64_words);
     assert_eq!(bcs_64[8], 1);
@@ -328,7 +326,10 @@ fn checker3_u256_seven_point_boundary_vector_le_words_and_bcs() {
     assert_eq!(bcs_192[24], 1);
     let (shifted_192, overflow_192) = u256_shl_checked(cetus_msb, 64);
     assert_eq!(shifted_192, [0, 0, 0, 0]);
-    assert!(overflow_192, "(1 << 192) << 64 must signal 256-bit overflow");
+    assert!(
+        overflow_192,
+        "(1 << 192) << 64 must signal 256-bit overflow"
+    );
 
     // 7th point: 2^256 = (2^256 - 1) + 1 must overflow and wrap to 0
     let u256_max = [u64::MAX; 4];
@@ -340,10 +341,7 @@ fn checker3_u256_seven_point_boundary_vector_le_words_and_bcs() {
 #[test]
 fn checker4_parallax_type_tag_strict_fail_closed_on_invalid_middle_element() {
     // Direct helper check: [Valid, Valid] succeeds in order; [Valid, Invalid, Valid] fails closed
-    let valid_targs = vec![
-        serde_json::json!("0x2::sui::SUI"),
-        serde_json::json!("u64"),
-    ];
+    let valid_targs = vec![serde_json::json!("0x2::sui::SUI"), serde_json::json!("u64")];
     let encoded_ok = ParallaxForkRunner::encode_type_arguments_strict_bcs(&valid_targs)
         .expect("valid type arguments must encode");
     assert_eq!(encoded_ok.len(), 2);
@@ -386,20 +384,16 @@ fn checker4_parallax_type_tag_strict_fail_closed_on_invalid_middle_element() {
         }
     });
     let valid_bytes = serde_json::to_vec(&valid_seed).unwrap();
-    let built_bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
-        &valid_bytes,
-    )
-    .expect("valid PTB seed with valid type_arguments must build BCS");
+    let built_bcs =
+        ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&valid_bytes)
+            .expect("valid PTB seed with valid type_arguments must build BCS");
     assert!(ParallaxForkRunner::is_structural_transaction_data_v1(
         &built_bcs
     ));
 
     let mut invalid_seed = valid_seed.clone();
-    invalid_seed["sequence"]["commands"][0]["MoveCall"]["type_arguments"] = serde_json::json!([
-        "0x2::sui::SUI",
-        "not_a_valid_type_tag!!!",
-        "u64"
-    ]);
+    invalid_seed["sequence"]["commands"][0]["MoveCall"]["type_arguments"] =
+        serde_json::json!(["0x2::sui::SUI", "not_a_valid_type_tag!!!", "u64"]);
     let invalid_bytes = serde_json::to_vec(&invalid_seed).unwrap();
     assert!(
         ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&invalid_bytes)
@@ -461,13 +455,7 @@ fn checker5_rfc8785_cross_language_golden_vectors_domain_separation_and_cold_rea
         "95b1f383c7d0c74abd4ef52ca414f39929932bd6459eb7a1fef0919ce953ebec"
     );
     assert_eq!(
-        compute_canonical_finding_key_sha256(
-            "D2",
-            "",
-            "PROP-ÜBERPRÜFUNG-αβγ",
-            "migrate_v2_λ",
-            "",
-        ),
+        compute_canonical_finding_key_sha256("D2", "", "PROP-ÜBERPRÜFUNG-αβγ", "migrate_v2_λ", "",),
         "2fc1b8f17026ba210e20561dc4e6a56aa2d40082f4cb0759867fddfd425ea28e"
     );
     assert_eq!(
@@ -501,9 +489,8 @@ fn checker5_rfc8785_cross_language_golden_vectors_domain_separation_and_cold_rea
                 v["expected_finding_key_sha256"].as_str().unwrap(),
                 "RFC-8785 finding key mismatch vs Python golden vector `{name}`"
             );
-            let got_art = compute_artifact_digest_sha256(
-                v["artifact_raw_utf8"].as_str().unwrap().as_bytes(),
-            );
+            let got_art =
+                compute_artifact_digest_sha256(v["artifact_raw_utf8"].as_str().unwrap().as_bytes());
             assert_eq!(
                 got_art,
                 v["expected_artifact_digest_sha256"].as_str().unwrap(),
@@ -552,7 +539,10 @@ fn checker5_rfc8785_cross_language_golden_vectors_domain_separation_and_cold_rea
     let _ = std::fs::remove_file(&tmp_path);
     let cold_res: NormalizedResult =
         serde_json::from_slice(&cold_bytes).expect("cold reader must deserialize NormalizedResult");
-    assert_eq!(cold_res.non_vacuity_status, NonVacuityStatus::ConfirmedNonVacuous);
+    assert_eq!(
+        cold_res.non_vacuity_status,
+        NonVacuityStatus::ConfirmedNonVacuous
+    );
     assert_eq!(cold_res.canonical_finding_key, cetus_key);
     assert_eq!(
         cold_res.artifact_digest_sha256,

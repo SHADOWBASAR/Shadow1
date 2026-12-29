@@ -263,8 +263,16 @@ def test_next_framework_combination_derived_from_real_leontief_profile(cycle):
         assert "--include-functions" in combo["movy_flags"]
 
     # the selected target is a real row of the real prior export
+    # (PKG161-CODERABBIT-TRIAGE: matched on the complete execution identity
+    # doc_package_key + module_fn; the prior rows' own target_key field is
+    # package-level and no longer the selection key)
     priors = _real_json(REAL_LEONTIEF_PRIORS_REL_PATH)["priors"]
-    matches = [p for p in priors if p.get("target_key") == combo["target_key"]]
+    matches = [
+        p
+        for p in priors
+        if p.get("doc_package_key") == combo["protocol"]
+        and p.get("module_fn") == combo["module_fn"]
+    ]
     assert matches, "rank-1 target must be a real prior export row"
     row = matches[0]
     assert row["module_fn"] == combo["module_fn"]
@@ -358,9 +366,35 @@ def test_ucb1_bus_generation_published_and_verified_reader_steers_next(cycle):
     assert readback["receipts_verified"] >= 1
     assert readback["effect"]["sequences_differ"] is True
 
+    # PKG161-CODERABBIT-TRIAGE (execution keys): the published bus keys are
+    # the COMPLETE execution identities (protocol::module::function) that the
+    # Rust live-steering consumer full-string matches; the old rewrite to the
+    # bare doc_package_key collapsed every function of a package onto one key
+    # and selected the wrong function.
+    assert readback["rank1_target_key"].startswith(combination["protocol"] + "::")
+    assert combination["module_fn"] in readback["rank1_target_key"]
+    assert all("::" in str(k) for k in readback["target_keys_head"])
+
     bus = cycle["ipc"] / BUS_FILENAME
+
+    def _execution_key(p: dict) -> str:
+        # mirrors research.quality_atlas.release_learning
+        # .leontief_execution_target_key (PKG-148 CR3 no-double-prefix rule)
+        doc = str(p.get("doc_package_key") or "").strip()
+        fn = str(p.get("module_fn") or "").strip()
+        if not doc:
+            return fn
+        if not fn:
+            return doc
+        if fn == doc or fn.lower().startswith(doc.lower() + "::"):
+            return fn
+        return f"{doc}::{fn}"
+
+    # PKG161-CODERABBIT-TRIAGE (execution keys): bus assignment keys are the
+    # complete execution identities of the real prior rows.
     prior_keys = {
-        str(p.get("target_key")) for p in _real_json(REAL_LEONTIEF_PRIORS_REL_PATH)["priors"]
+        _execution_key(p)
+        for p in _real_json(REAL_LEONTIEF_PRIORS_REL_PATH)["priors"]
     }
     ro = sqlite3.connect(f"file:{bus.as_posix()}?mode=ro", uri=True)
     try:

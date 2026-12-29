@@ -140,7 +140,12 @@ def test_real_writer_reader_effect_chain_and_exit_codes(
     row = _control_row(bus_path)
     assert row[2] == "pool::swap,pool::liquidate"
     assert row[4] == "pool::swap,pool::liquidate"
-    assert row[10] == 2_000
+    # PKG161-CODERABBIT-TRIAGE (source generation): the feedback reorder
+    # persists ONLY the selector columns; updated_at_ms stays the SOURCE
+    # generation timestamp (1_000) instead of being bumped to the
+    # observation time -- bumping it made later genuinely newer source
+    # generations fail the upsert guard.
+    assert row[10] == 1_000
     assert source.read_bytes() == original_source
 
     _insert_observation(
@@ -159,7 +164,8 @@ def test_real_writer_reader_effect_chain_and_exit_codes(
     row = _control_row(bus_path)
     assert row[2] == "pool::liquidate,pool::swap"
     assert row[4] == "pool::liquidate,pool::swap"
-    assert row[10] == 3_000
+    # source generation stays untouched by the feedback reorder (see above)
+    assert row[10] == 1_000
     con = sqlite3.connect(str(bus_path))
     try:
         assert con.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"

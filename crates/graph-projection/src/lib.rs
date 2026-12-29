@@ -114,7 +114,9 @@ impl LeontiefPriorSnapshot {
     pub fn passes_five_guards(&self) -> bool {
         !self.doc_package_key.is_empty()
             && !self.move_package_digest.is_empty()
-            && !self.doc_package_key.eq_ignore_ascii_case(&self.move_package_digest)
+            && !self
+                .doc_package_key
+                .eq_ignore_ascii_case(&self.move_package_digest)
             && self.spectral_radius_hat.is_finite()
             && self.spectral_radius_hat >= 0.0
             && self.spectral_radius_hat < 1.0 - 1e-10
@@ -528,9 +530,13 @@ mod tests {
         ];
         for i in 0..2 {
             for j in 0..2 {
-                let prod = b_prime[i * 2] * updated_inv[j] + b_prime[i * 2 + 1] * updated_inv[2 + j];
+                let prod =
+                    b_prime[i * 2] * updated_inv[j] + b_prime[i * 2 + 1] * updated_inv[2 + j];
                 let expected = if i == j { 1.0 } else { 0.0 };
-                assert!((prod - expected).abs() < 1e-12, "mismatch at ({i},{j}): {prod}");
+                assert!(
+                    (prod - expected).abs() < 1e-12,
+                    "mismatch at ({i},{j}): {prod}"
+                );
             }
         }
     }
@@ -558,7 +564,10 @@ mod tests {
                 let prod = i_minus_a_prime[i * 2] * updated[j]
                     + i_minus_a_prime[i * 2 + 1] * updated[2 + j];
                 let expected = if i == j { 1.0 } else { 0.0 };
-                assert!((prod - expected).abs() < 1e-12, "leontief mismatch at ({i},{j}): {prod}");
+                assert!(
+                    (prod - expected).abs() < 1e-12,
+                    "leontief mismatch at ({i},{j}): {prod}"
+                );
             }
         }
     }
@@ -651,8 +660,8 @@ mod tests {
         let ext = [2.0, 1.0];
         let liab = [10.0, 10.0];
 
-        let res = eisenberg_noe_clearing_vector(2, &pi, &ext, &liab, 1e-12, 500)
-            .expect("valid clearing");
+        let res =
+            eisenberg_noe_clearing_vector(2, &pi, &ext, &liab, 1e-12, 500).expect("valid clearing");
         assert!(res.converged);
         assert!((res.clearing_vector[0] - 5.0).abs() < 1e-9);
         assert!((res.clearing_vector[1] - 6.0).abs() < 1e-9);
@@ -668,12 +677,26 @@ mod tests {
         );
         // Row sum > 1.0
         assert_eq!(
-            eisenberg_noe_clearing_vector(2, &[0.6, 0.6, 0.0, 0.0], &[1.0, 1.0], &[5.0, 5.0], 1e-9, 10),
+            eisenberg_noe_clearing_vector(
+                2,
+                &[0.6, 0.6, 0.0, 0.0],
+                &[1.0, 1.0],
+                &[5.0, 5.0],
+                1e-9,
+                10
+            ),
             Err(EisenbergNoeError::InvalidInput)
         );
         // Negative external asset
         assert_eq!(
-            eisenberg_noe_clearing_vector(2, &[0.0, 1.0, 0.0, 0.0], &[-1.0, 1.0], &[5.0, 5.0], 1e-9, 10),
+            eisenberg_noe_clearing_vector(
+                2,
+                &[0.0, 1.0, 0.0, 0.0],
+                &[-1.0, 1.0],
+                &[5.0, 5.0],
+                1e-9,
+                10
+            ),
             Err(EisenbergNoeError::InvalidInput)
         );
     }

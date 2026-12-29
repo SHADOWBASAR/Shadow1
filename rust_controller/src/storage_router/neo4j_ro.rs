@@ -33,14 +33,16 @@ pub(crate) fn resolve_canonical_neo4j_http() -> String {
             }
         }
     }
-    if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint("http://127.0.0.1:7474", 150) {
+    if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
+        "http://127.0.0.1:7474",
+        150,
+    ) {
         return "http://127.0.0.1:7474".to_string();
     }
     // Fail closed to local loopback when SHADOW_NEO4J_HTTP_URL / NEO4J_HTTP_URL / NEO4J_URI is unset;
     // legacy home-LAN endpoints (e.g. 192.168.178.41) are never probed by default.
     "http://127.0.0.1:7474".to_string()
 }
-
 
 impl StorageRouter {
     pub async fn query_neo4j_cypher(
@@ -104,7 +106,10 @@ impl StorageRouter {
         });
 
         let http_client = reqwest::Client::new();
-        let commit_url = format!("{}/db/neo4j/tx/commit", self.config.neo4j_http_url.trim_end_matches('/'));
+        let commit_url = format!(
+            "{}/db/neo4j/tx/commit",
+            self.config.neo4j_http_url.trim_end_matches('/')
+        );
         let resp = http_client
             .post(&commit_url)
             .basic_auth(&self.config.neo4j_user, Some(&self.config.neo4j_password))
@@ -204,7 +209,8 @@ impl StorageRouter {
         if !l3_reachable {
             return out;
         }
-        let cypher = crate::dual_graph::DualGraphState::generate_self_sorting_cypher_feedback_query();
+        let cypher =
+            crate::dual_graph::DualGraphState::generate_self_sorting_cypher_feedback_query();
         if let Ok(body) = self.query_neo4j_cypher(cypher, serde_json::json!({})).await {
             if let Some(rows) = body
                 .get("results")
@@ -233,7 +239,10 @@ impl StorageRouter {
                             .map(str::trim)
                             .unwrap_or("")
                             .to_string();
-                        if producer_id.is_empty() && propagator_id.is_empty() && monetizer_id.is_empty() {
+                        if producer_id.is_empty()
+                            && propagator_id.is_empty()
+                            && monetizer_id.is_empty()
+                        {
                             continue;
                         }
                         let seed_evidence: Vec<String> = match row.get(3) {
@@ -282,5 +291,4 @@ impl StorageRouter {
         }
         candidates
     }
-
 }

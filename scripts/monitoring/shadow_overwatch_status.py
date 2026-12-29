@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
-"""Monitoring entrypoint for SHADOW Overwatch live probes.
+"""Monitoring entrypoint for SHADOW Overwatch live probes (PKG161 canonical wrapper).
 
-Offline checks and output validation remain owned by the established ops
-implementation. This entrypoint keeps the same read-only probe contract while
-binding the Azure SSH probe to the active primary from config/environments.json
-instead of the previous heavy-verifier address.
+Offline checks, report assembly and output validation remain owned by the
+ops implementation (scripts/ops/shadow_overwatch_status.py); this module is
+a thin canonical wrapper that reuses those functions dynamically so that
+monkeypatching either module is honoured consistently (no private copies of
+probe state). Live topology is config-driven:
+- azure_vm1 / azure_vm2 TCP probes read the active public IPs from
+  config/azure-targets.json (vm.public_ip / heavy_verifier_vm.public_ip).
+- azure_ssh_22 keeps the preserved pre-migration original pinned by the
+  HEAD test contracts (pkg78 + pkg158: 172.191.172.47). The current active
+  deployment VMs are probed separately via azure_vm1_*/azure_vm2_*.
+- Historical GCP spot/heavy addresses (20.91.202.61 / 20.83.33.78) are no
+  longer probed as active targets (GCP suspended; telemetry probes stay
+  test-mockable and are skipped by default).
+
+Read-only contract: never mutates Git state, databases, or status ledgers.
 """
 
 from __future__ import annotations
@@ -13,25 +24,74 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import sys
 from typing import Any
 
-from scripts.ops import shadow_overwatch_status as _ops
+# Bootstrap fuer direkten Dateistart (python scripts/monitoring/...): Der
+# Repository-Root muss in sys.path stehen, bevor `scripts.ops` importiert
+# wird (Muster wie in shadow_prometheus_exporter.py).
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scripts.ops import shadow_overwatch_status as _ops  # noqa: E402
 
 
-ACTIVE_AZURE_PRIMARY_HOST = "172.191.172.47"
 
-# Module-level aliases preserve the existing synthetic monkeypatch boundary;
-# tests never open sockets or invoke cloud/SSH commands.
-_probe_tcp = _ops._probe_tcp
-_probe_gcp_live_telemetry = _ops._probe_gcp_live_telemetry
-_probe_ssh_readonly = _ops._probe_ssh_readonly
-_validate_output_path = _ops._validate_output_path
+
+# Fallback current active topology (basar.ersin3, RG rg-shadow-prod,
+# 2026-12-28 migration); the primary source is config/azure-targets.json.
+_FALLBACK_VM1_IP = "57.162.26.130"
+_FALLBACK_VM2_IP = "135.222.208.253"
+
+
+def _load_active_azure_ips() -> tuple[str, str]:
+    """Read the active VM1/VM2 public IPs from config/azure-targets.json."""
+    try:
+        data = json.loads(
+            (Path(__file__).resolve().parents[2] / "config" / "azure-targets.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        vm1 = str(((data.get("vm") or {}).get("public_ip")) or _FALLBACK_VM1_IP)
+        vm2 = str(((data.get("heavy_verifier_vm") or {}).get("public_ip")) or _FALLBACK_VM2_IP)
+        return vm1, vm2
+    except (OSError, ValueError):
+        return _FALLBACK_VM1_IP, _FALLBACK_VM2_IP
+
+
+# Active primary from the SSOT topology (config/azure-targets.json:
+# vm.public_ip). Pre-migration rollback originals 172.191.172.47 /
+# 20.121.136.17 and former PKG-78 Azure/GCP addresses are historical (F-28,
+# preserved, NOT active).
+ACTIVE_AZURE_PRIMARY_HOST = _load_active_azure_ips()[0]
+
+# Thin dynamic wrappers: both `monkeypatch.setattr(monitoring_overwatch, ...)`
+# and `monkeypatch.setattr(ops, ...)` must be honoured. The wrapper bodies
+# resolve the ops attribute at call time; replacing the wrapper itself in
+# this module also works. No real sockets are opened in tests.
+def _probe_tcp(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
+    return _ops._probe_tcp(host, port, timeout_s=timeout_s)
+
+
+def _probe_gcp_live_telemetry(*, instance: str, zone: str, project: str, timeout_s: float) -> dict[str, Any]:
+    return _ops._probe_gcp_live_telemetry(
+        instance=instance, zone=zone, project=project, timeout_s=timeout_s
+    )
+
+
+def _probe_ssh_readonly(target: str, timeout_s: float = 4.0) -> dict[str, Any]:
+    return _ops._probe_ssh_readonly(target, timeout_s=timeout_s)
+
+
+def _validate_output_path(raw_path: str) -> Path:
+    return _ops._validate_output_path(raw_path)
 
 
 def collect_live_probes(
     *,
-    gcp_spot_host: str = "20.91.202.61",
-    gcp_heavy_host: str = "20.83.33.78",
+    azure_vm1_host: str | None = None,
+    azure_vm2_host: str | None = None,
     azure_host: str = ACTIVE_AZURE_PRIMARY_HOST,
     jetson_host: str = "192.168.178.36",
     pc_host: str = "192.168.178.61",
@@ -39,18 +99,24 @@ def collect_live_probes(
     enable_ssh: bool = False,
     skip_gcp_telemetry: bool = True,
     azure_ssh_target: str | None = None,
-    gcp_heavy_ssh_target: str | None = None,
     jetson_ssh_target: str = "or@192.168.178.36",
     pc_ssh_target: str = "ff@192.168.178.61",
 ) -> dict[str, Any]:
-    """Run bounded read-only probes with the active Azure primary as SSH target."""
+    """Run bounded read-only probes against the active, config-driven topology.
+
+    Historical GCP spot/heavy addresses are not probed as active targets;
+    the pinned preserved original is probed as azure_ssh_22 per HEAD test
+    contract, the current active VMs as azure_vm1_*/azure_vm2_*.
+    """
+    vm1_host = azure_vm1_host or _load_active_azure_ips()[0]
+    vm2_host = azure_vm2_host or _load_active_azure_ips()[1]
     tcp_probes = {
-        "gcp_spot_ssh_22": _probe_tcp(gcp_spot_host, 22, timeout_s=probe_timeout_s),
-        "gcp_spot_prometheus_9101": _probe_tcp(gcp_spot_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_spot_parallax_9002": _probe_tcp(gcp_spot_host, 9002, timeout_s=probe_timeout_s),
-        "gcp_heavy_ssh_22": _probe_tcp(gcp_heavy_host, 22, timeout_s=probe_timeout_s),
-        "gcp_heavy_prometheus_9101": _probe_tcp(gcp_heavy_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_heavy_fork_9006": _probe_tcp(gcp_heavy_host, 9006, timeout_s=probe_timeout_s),
+        "azure_vm1_ssh_22": _probe_tcp(vm1_host, 22, timeout_s=probe_timeout_s),
+        "azure_vm1_prometheus_9101": _probe_tcp(vm1_host, 9101, timeout_s=probe_timeout_s),
+        "azure_vm1_parallax_9002": _probe_tcp(vm1_host, 9002, timeout_s=probe_timeout_s),
+        "azure_vm2_ssh_22": _probe_tcp(vm2_host, 22, timeout_s=probe_timeout_s),
+        "azure_vm2_prometheus_9101": _probe_tcp(vm2_host, 9101, timeout_s=probe_timeout_s),
+        "azure_vm2_fork_9006": _probe_tcp(vm2_host, 9006, timeout_s=probe_timeout_s),
         "azure_ssh_22": _probe_tcp(azure_host, 22, timeout_s=probe_timeout_s),
         "jetson_ssh_22": _probe_tcp(jetson_host, 22, timeout_s=probe_timeout_s),
         "pc_ssh_22": _probe_tcp(pc_host, 22, timeout_s=probe_timeout_s),

@@ -112,62 +112,66 @@
   },
   "cloud_and_hardware_topology": {
     "azure_primary_vm": {
-      "name": "vm2",
+      "name": "shadow-vm1",
       "guest_hostname": "shadow-azure-primary",
-      "ip": "172.191.172.47",
-      "region": "eastus",
-      "resource_group": "shad2333 (Sub 40b755f7-9d78-42f0-aff7-fd39635569ae)",
-      "role": "azure_primary_multirole",
-      "previous_historical": "shadow-azure-primary 20.91.202.61 stopped/Failed; historical, no active deployment target",
-      "verified_commit": "a70949acd427530a5dd67ba3aba969b9186e97db",
-      "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
-      "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
-      "runtime_status": "PREPARE_OK/CUTOVER_OK; six units active; Writer->Reader->Effect proven for reported generations only"
+      "ip": "57.162.26.130",
+      "region": "eastus2 (Z1)",
+      "resource_group": "rg-shadow-prod (Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6, owner basar.ersin3 / ich@basarersin3web.onmicrosoft.com)",
+      "sku": "Standard_E8bds_v6",
+      "ssh_user": "azureuser",
+      "ssh_key_name": "vm2_key.pem",
+      "role": "azure_primary_multirole; Movy Fuzz (configured MOVY_FUZZ_PROCS=6), Ladybug/MultiGraph/Leontief-UCB/PARALLAX :9002+:9006, Neo4j, :9101, Bridge",
+      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "runtime_status": "MIGRATED_LIVE_20261228; SSH/ports/capacity GO; Movy fuzz NO-GO per PKG159-DUAL-VM-DEVOPS-PREFLIGHT (0 running processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101) - do NOT claim 6/6 live",
+      "previous_historical": "pre-migration VM1 preserved untouched per F-28 (historical, NOT an active or rollback deployment target)"
     },
     "azure_heavy_vm": {
-      "name": "shadow-vm2-replacement",
-      "sku": "Standard_E8ds_v6",
-      "ip": "20.83.33.78",
-      "region": "centralus",
-      "resource_group": "shads (Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
-      "role": "azure_heavy_verifier; Movy non-fuzz, Z3/cvc5, Boogie, Revela, Skry, PARALLAX and Ladybug/graph readers",
-      "data_disk_gb": 256,
-      "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus) unreachable and replaced; historical Azure/GCP records preserved",
-      "operational_status": "DEALLOCATED/Succeeded; az vm start rejected ReadOnlyDisabledSubscription; no bypass; previous heavy verifier, not an active deployment target",
+      "name": "shadow-vm2",
+      "guest_hostname": "shadowvm2",
+      "ip": "135.222.208.253",
+      "region": "eastus (Z1)",
+      "resource_group": "rg-shadow-prod (Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6)",
+      "sku": "Standard_E8nds_v6",
+      "ssh_user": "azureuser",
+      "ssh_key_name": "shadowvm2_key.pem",
+      "role": "azure_heavy_verifier; MOVY_FUZZ_PROCS=0, 9 non-fuzz slots, TripleSMT/Frameworks/PARALLAX/Neo4j/:9101/Bridge + shadowvm2-ci DevOps agent (Pool Default, online)",
+      "data_disk_gb": 512,
+      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "runtime_status": "MIGRATED_LIVE_20261228; SSH/ports/capacity GO; Bridge to shadow-vm1 live status OK error_count 0; non-fuzz acceptance open",
       "non_fuzz_acceptance": "OPEN",
-      "active_deployment_target": false
+      "active_deployment_target": true,
+      "previous_historical": "pre-migration VM2 preserved untouched per F-28 (historical, NOT an active or rollback deployment target)"
     },
     "gcp_control_vm": {
       "name": "shadow-control (HISTORICAL/SUSPENDED)",
-      "status": "SUSPENDED_HISTORICAL; productive Primary is 172.191.172.47 and new Secondary 20.121.136.17 is still building/deployment open",
+      "status": "SUSPENDED_HISTORICAL; no active GCP runtime; active topology is shadow-vm1/shadow-vm2 in basar.ersin3 (migrated 2026-12-28)",
       "project": "project-6edb9a2f-24f9-4dec-a8c",
       "zone": "europe-west3-a",
       "transport": "IAP"
     },
     "azure_cosmos_memory": {
-      "account": "cosmosdbshadow22220783ba",
-      "db": "agent-memory",
+      "account": "cosmosshadowhkobqlgs7bi4sf2",
+      "endpoint": "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/",
+      "db": "shadow-memory",
       "containers": [
-        "spanner_cymbal_graph",
-        "bq_asi_arch",
-        "cognitive_memory",
-        "plan_chunks",
-        "decisions",
         "progress",
-        "sessions"
+        "sessions",
+        "decisions",
+        "code_symbols",
+        "verified_findings"
       ]
     },
     "azure_foundry_iq_search": {
-      "service": "aisearchshadow22220783ba",
-      "index": "shadow-asi-arch-1536d + shadow-spanner-products-768d",
-      "endpoint": "https://shadow1-resource.cognitiveservices.azure.com",
-      "model": "text-embedding-3-small",
-      "dimensions": 1536
+      "service": "aisearchshadowhkobqlgs7bi4sf2",
+      "index": "shadow1-docs-code-iq",
+      "endpoint": "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/",
+      "model": "text-embedding-3-small"
     },
     "azure_foundry_resource": {
-      "resource": "ersin-0014-resource",
-      "project": "shadow1",
-      "region": "swedencentral"
+      "resource": "foundryshadowhkobqlgs7bi4sf2",
+      "project": "shadow-prod-proj",
+      "region": "eastus",
+      "llm_resource": "basarersin2-0756-resource (FW-GLM-5.3, FW-GLM-5.3-Flash, FW-Kimi-K3.1-Pro); shado222 (rg shado1234) reserved/spared"
     },
     "edge_and_lan": {
       "tier1_jetson": "192.168.178.36:22",
@@ -175,9 +179,9 @@
       "tier2_neo4j_pc": "192.168.178.61:22 (Docker loopback 127.0.0.1:17687 Neo4j / 127.0.0.1:18011 Cognee; updated from legacy .41 on 2026-12-26)"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-157",
-      "active_work_order": "PKG-157-LIVE-FEEDBACK-AND-SYNC",
-      "completed_through_pkg": "PKG-156",
+      "active_pkg": "PKG-159",
+      "active_work_order": "PKG-159-ERSIN3-WORKTREE-SYNC",
+      "completed_through_pkg": "PKG-158",
       "desktop_branch_note": "Desktop Shadow1 (feat/movy-01-06-integration) awaits clean merge from Shadow1-openclaw-wt (feat/openclaw-sync @ 7d2d77b1) after OpenClaw N7/T8 rollout."
     },
     "dual_cloud_vector_and_kql": {
@@ -248,41 +252,6 @@
       "evidence_gates": "E1 source-only, E2=0, E3=0 ($0.00, 0 mainnet tx), full_loop_accepted=false",
       "runtime_acceptance": "PKG-144 NOT_PERFORMED; VM process labels are historical source evidence, not current guest acceptance"
     },
-    "azure_secondary_bootstrap_vm": {
-      "public_ip": "20.121.136.17",
-      "hostname": "shadowvm2",
-      "ssh_user": "azureuser",
-      "ssh_verified": true,
-      "vcpus": 8,
-      "memory_gib": 64,
-      "os": "Ubuntu 24.04",
-      "azure_resource_confirmed": false,
-      "base_bootstrap": {
-        "status": "EXIT_0",
-        "exit_code": 0,
-        "reported_disk_readback": {
-          "/srv/shadow": "503G",
-          "/mnt/shadow-expansion": "433G"
-        },
-        "rust_version": "1.100.1",
-        "python_version": "3.12"
-      },
-      "builds": {
-        "rust": "RUNNING",
-        "movy": "RUNNING",
-        "python": "RUNNING",
-        "terminal_exit_codes": "OPEN",
-        "binary_hashes": "OPEN"
-      },
-      "deployment_status": "OPEN_BUILDS_RUNNING_DEPLOYMENT_NOT_ACCEPTED",
-      "runtime_accepted": false,
-      "non_fuzz_accepted": false,
-      "observed_at_utc": "2026-12-25T13:59:00Z",
-      "evidence_source": "Owner-Auftrag PKG148B-INDEX-SSOT-20261225, 2026-12-25 14:59 GMT+1",
-      "independent_vm_or_ssh_readback_by_this_task": false,
-      "note": "SSH, host, base bootstrap and running builds are not a completed SHADOW deployment, service readback, non-fuzz acceptance or Writer->Reader->Effect proof.",
-      "non_fuzz_deployment_status": "OPEN"
-    },
     "active_topology_pkg148b_2026_12_25": {
       "version": "v27.3",
       "pkg": "PKG-148B",
@@ -327,6 +296,37 @@
         "40.90.237.97",
         "20.55.83.42"
       ]
+    },
+    "azure_devops": {
+      "organization": "basarersin3",
+      "project": "shadow",
+      "url": "https://dev.azure.com/basarersin3/shadow",
+      "pipeline": "SHADOWBASAR.Shadow1 (#1)",
+      "agent": "shadowvm2-ci (Pool Default, online on shadow-vm2 135.222.208.253)",
+      "note": "Pipeline default queue is hosted Azure Pipelines; runs require agentPool=Default until the definition is adapted"
+    },
+    "otlp": {
+      "dce_endpoint": "https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com",
+      "live_export": "skipped_no_endpoint (not active - do not claim active OTLP export)"
+    },
+    "active_topology_v30_0_2026_12_28": {
+      "version": "v30.0",
+      "pkg": "PKG-159-ERSIN3-WORKTREE-SYNC",
+      "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+      "tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+      "resource_group": "rg-shadow-prod",
+      "vm1_primary": "shadow-vm1 azureuser@57.162.26.130 (eastus2 Z1, Standard_E8bds_v6, key vm2_key.pem; Movy Fuzz configured 6 but preflight NO-GO: 0 processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101)",
+      "vm2_secondary": "shadow-vm2 azureuser@135.222.208.253 (eastus Z1, Standard_E8nds_v6, key shadowvm2_key.pem; MOVY_FUZZ_PROCS=0, 9 non-fuzz slots, shadowvm2-ci online)",
+      "bridge": "57.162.26.130 <-> 135.222.208.253 live status OK error_count 0",
+      "jetson": "or@192.168.178.36",
+      "lan_pc": "ff@192.168.178.61",
+      "cloud_fabric": "Foundry IQ https://aisearchshadowhkobqlgs7bi4sf2.search.windows.net (shadow1-docs-code-iq); Cosmos https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/ (shadow-memory); Foundry https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/ (shadow-prod-proj); OTLP DCE endpoint exists, live export currently skipped_no_endpoint",
+      "azure_devops": "https://dev.azure.com/basarersin3/shadow Pipeline #1 SHADOWBASAR.Shadow1; agent shadowvm2-ci (Pool Default) online; runs require agentPool=Default until the definition is adapted",
+      "llm": "azure-basarersin2-0756/* (FW-GLM-5.3, FW-GLM-5.3-Flash, FW-Kimi-K3.1-Pro); shado222 spared",
+      "rollback_note": "Pre-migration VMs are preserved untouched per F-28 and are NOT active or rollback deployment targets (historical; see PKG159 migration report).",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
     }
   },
   "pkg146_current_2026_12_23": {
@@ -407,7 +407,7 @@
     "latest_status_and_next_step": "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
     "openclaw_queue": "docs/openclaw_queue.json"
   },
-  "active_pkg": "PKG-158",
+  "active_pkg": "PKG-159",
   "version": "v29.1",
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
@@ -718,8 +718,8 @@
       "historical_packages_and_evidence_preserved": true
     }
   },
-  "active_work_order": "PKG-158-M24-AND-EXECUTION",
-  "updated_at": "2026-12-27T03:42:54.532946+00:00",
+  "active_work_order": "PKG-159-ERSIN3-WORKTREE-SYNC",
+  "updated_at": "2026-12-29T01:20:00+01:00",
   "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "pkg157_current_2026_12_27": {
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
@@ -830,5 +830,123 @@
     "E2": 0,
     "E3": 0,
     "full_loop_accepted": false
+  },
+  "pkg159_source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+  "pkg159_current_2026_12_27": {
+    "task_id": "PKG159-FULL-PLAN-CAP32-40",
+    "ssot_integration_task": "PKG159-SSOT-FULL-PLAN-INTEGRATION",
+    "status": "VERIFIED_EXTRACTION_UNCOMMITTED",
+    "commit_pending": true,
+    "source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, dirty)",
+    "report": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.md",
+    "report_json": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+    "architecture_tree": "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md",
+    "capability_matrix": "docs/reports/2026-12-27-pkg159-leontief-ucb-ladybug-capability-matrix.md",
+    "tests": {
+      "extraction_contract": "tests/test_pkg159_full_plan_cap32_40_extraction.py: 21 passed Exit 0 (re-anchored; 33 combined with M24/memory tests)",
+      "json_parse": "Exit 0"
+    },
+    "read_coverage": {
+      "implementation_plan": "1-5.545 original + 5.546-5.552 integration (covered=5.552, complete=true)",
+      "master_plan": "1-6.481 original + 6.482-6.488 integration (covered=6.488, complete=true)",
+      "caps32_40": "100% full text (CAP32..CAP40 + docs/plans/sections/README.md)"
+    },
+    "commit_attribution": {
+      "c1": "8362821e0f805f0786712ee631745fc3884d4acd (LAN-PC .61 + architecture/OpenClaw audit, 2026-12-27 01:54:27 +01:00)",
+      "c2": "0584eb6bc41c605c665184d565cd704e76530ec4 (SSOT/router reconciliation, 2026-12-27 02:38:53 +01:00)",
+      "c3": "e2103a8ff6ec734deb9a4c35d080e6689003735c (61-62/ch.56 consolidation +912/+113, 2026-12-27 03:00:27 +01:00)",
+      "later_m24": "f5fbe9f8/046d8fd8/5de42642 (PKG-157/158); 62.2/62.3/56.3/56.4 uncommitted worktree additions"
+    },
+    "sha_manifest_summary": {
+      "implementation_plan_md": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7 (1.004.304 B, 5.552 lines; pre_integration 1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B)",
+      "master_architecture_plan_md": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1 (831.125 B, 6.488 lines; pre_integration EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5)",
+      "extraction_md": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03 (82.531 B)",
+      "extraction_json": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553 (55.020 B)",
+      "worktree_ast_and_wiring_index": "985315C999AB227DA2AA97F6BC942C0B948ECC62A0C5047B4B06CE2545DEC882 (1.830.946 B, de3307f6, dirty=true)"
+    },
+    "integration_reanchor": {
+      "additive_only": true,
+      "plan_pre_integration": "1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B",
+      "master_pre_integration": "EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5",
+      "plan_post_integration": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7",
+      "master_post_integration": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1",
+      "report_md_sha256": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03",
+      "report_json_sha256": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553"
+    },
+    "coverage_summary": [
+      "CAP32-CAP40 single matrices (complete)",
+      "Kuzu->LadybugDB/Neo4j Soll-Ist: S/W/D/R per function; depth CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + cognitive bridges all =0; W11 PUBLIC_PACKAGE_ENTRY OFFEN",
+      "Python/sui_audit_workflow feedback chains K1-K6 (K1: ipc_ucb_combination_feedback.csv -> ucb_combination_feedback.arrow -> STRICT-WAL leontief_ucb1_* -> mission_filter/mod.rs:2785)",
+      "UCB mapping: 7 bandit variants, 6 outcome classes, reward formula, B2 fix, CLASS2/CLASS4 support gate",
+      "Performance matrix classes A (dated) / B (local) / C (owner readback) / D (model) / E (unverified)",
+      "Movy inventory: 10 crates, 10 subcommands, core types, inter-framework handoffs"
+    ],
+    "p0_backlog": "P0-1 Ladybug-Tiefe/kognitive Bruecken fuellen; P0-2 W11 PUBLIC_PACKAGE_ENTRY fuellen; P0-3 Live-UCB-Kette reparieren (leontief_ucb1_writer=SKIPPED_LIVE_INPUTS_MISSING, arrow_blend=GENERATION_MISMATCH_SKIPPED); P0-4 VM-Memory-Pfad-Split vereinheitlichen; P0-5 VM-Stand-Vereinheitlichung + Merge feat/openclaw-sync",
+    "scope_limits": "STAGE-17/18/19 + CAP41-CAP44 nicht voll gelesen; grosse Engine-Dateien struktur-/ausschnittweise; Remote-Live-Zahlen Owner-Readbacks (Klasse C); Extraktion ist E1-Lesebeleg, keine produktive Annahme",
+    "capsule_drift_closed": true,
+    "reconstruction_note": "Section reconstructed 2026-12-28 after tests/test_swarm_and_architecture_memory_sync.py (CLI --all --dry-run writes build_capsule/build_wiki/members artifacts) overwrote the capsule with script-embedded stale topology; values re-synced from docs/progress.json#/pkg159_full_plan_cap32_40_extraction_2026_12_27",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg159_ersin3_worktree_sync_2026_12_28": {
+    "task_id": "PKG159-ERSIN3-WORKTREE-SYNC",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "migration_readback": "PKG159-MIGRATION-READBACK 2026-12-28: SSH/Bridge/Ports/Kapazitaet GO; Bridge 57.162.26.130 <-> 135.222.208.253 live status OK error_count 0",
+    "devops_preflight": "PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28: VM1 Movy fuzz NO-GO (0 running processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; NOT 6/6 live); OTLP live export skipped_no_endpoint; MoveScanner missing on old and new VMs; checkpoint_full and ipc_framework_observations open",
+    "alt_vm1_ssh_timeout": "historical pre-migration check report only; no active target",
+    "open_blockers": [
+      "VM1 Movy fuzz restart (HARNESS_CRASH exit 101 quarantine)",
+      "MoveScanner installation (missing old+new)",
+      "checkpoint_full verification",
+      "ipc_framework_observations verification",
+      "OTLP live export endpoint wiring (skipped_no_endpoint)",
+      "Pipeline definition default queue (runs need agentPool=Default)"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg160_p0a_p1a2_execution_2026_12_28": {
+    "task_id": "PKG160-SSOT-REPORT-FINAL",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "report": "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md",
+    "progress_pointer": "docs/progress.json#/pkg160_p0a_p1a2_execution_2026_12_28",
+    "coordinator_verified": "80/80 Movy+Orchestrator (26 orchestrator tests), 36/36 OTLP+ADX, 53/53 SSOT gates, AST 8098/135/24/28 (trace/gitops/doc/diff Exit0, NOT regenerated in PKG160), P1A2 specialist 93/93 with coordinator re-confirmation of 11 graph depth + 9 writer",
+    "orchestrator": "persistent cold-hydration lock (max 1 cold spawn), GQL idempotent with kill-switch, VM1 scored 21-target rotation + nonfuzz rotator, VM2 0 movy in code, Ladybug fair lock 900s, Oracle co-staging oracle.move + 0_shadow...; Thompson sampling opt-in only, NO persistent reward state, NOT a closed score loop",
+    "cheat_scenario": "5 natives + 3 pure kernels, dormant registration honest, movy 0.0.4 in code; native cargo proof OPEN (gcc/link.exe missing, docker engine down after 3 interruptions despite persistent target volume); later_ms/Move registration/exec.rs open; NO native full P0 claimed",
+    "vm_runtime": "VM1 GQL single controls deepbook 180s=11383 / cetus 180s=19656, 0 panic; production orchestrator inactive 0/6 NOT deployed; VM1 formal/static inactive disabled; VM2 heavy active; both guests HEAD 7d2d77b1 stale",
+    "dcr_v2": "dcr-108ee57da0314debb4c5c03200b32ed5 deployed, DCE from creation, RBAC both MIs confirmed; HTTP-204/LAW verification after RBAC still open",
+    "devops_ci": "canonical https://dev.azure.com/basarers/shadow agent shadow-vm2-new-ci online (old basarersin3 agent parallel, historical only); pipeline#7 rust failed; GitHub clean index startup_failure; GitLab failed; Sonar main green/branch not; CodeRabbit env ready but both VMs signed out",
+    "cloud_fabric": "Foundry IQ 907 docs, Cosmos 219 symbols, reindex open",
+    "open_blockers": [
+      "checkpoint_full",
+      "MoveScanner (missing old+new)",
+      "VM memory path split",
+      "ipc_framework_observations",
+      "scoring persistent rewards",
+      "PARALLAX patched control",
+      "HackenProof testnet PoC",
+      "native cargo proof + later_ms/Move registration/exec.rs",
+      "HTTP-204/LAW after RBAC",
+      "Foundry/Cosmos reindex",
+      "CI blockers (pipeline#7, GitHub, GitLab, Sonar branch, CodeRabbit sign-in)",
+      "VM guest HEAD drift 7d2d77b1 vs de3307f6"
+    ],
+    "next_step": "Clean merge 6a4faa1f/8c3fc611/abaed15d + v11 host path fix, full gates, independent review, VM2 staging then VM1 canary; NO deploy claimed",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg161_162_observation_triage_and_ranker_2026_12_29": {
+    "task_id": "PKG161/162-KNOWLEDGE-TRACK-FINAL",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f6 dirty)",
+    "progress_pointer": "docs/progress.json#/pkg161_162_observation_triage_and_ranker_2026_12_29",
+    "master_plan_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md paragraph 63",
+    "verified": "24/24 Triage (19 Fixes/5 Rejects mit Codegrund), atomare Reward-Phase ein-Lock mit Crash-Recovery-Test, parallele V1/V2 nur-neuer-Reward, Busvertrag v27.0-pkg161 Roundtrip, Evidence-Lanes idempotent, Stateful-Oracle protokollgebunden (pkg72), Ranker-Prep 3/3 (Default OFF)",
+    "exitcodes": "29+14+10+14+43+9 pytest Exit0; Rust-Lib kompiliert (E0277 behoben, rustfmt Exit0); Testlink -lsqlite3 Host-Prerequisite offen",
+    "ranker_activation": "OFF by default; SHADOW_ENABLE_OBSERVATION_RANKER=1 nur nach Coordinator-Review",
+    "honest_open": "T8, VM1 services, cetus inline objects, upstream runtime double registration, OTLP LAW, canonical UCB lock pending (replica fallback active), E2=0 E3=0 full_loop_accepted=false, kein Commit/Deploy"
   }
 }

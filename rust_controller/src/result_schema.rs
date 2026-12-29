@@ -191,9 +191,7 @@ pub fn classify_evidence_disposition(
     result: &NormalizedResult,
     reason: &str,
 ) -> EvidenceDisposition {
-    if result.patched_gt_false_positives > 0
-        && reason.contains("REJECTED_RULE5_PATCHED_GT_FP")
-    {
+    if result.patched_gt_false_positives > 0 && reason.contains("REJECTED_RULE5_PATCHED_GT_FP") {
         EvidenceDisposition::Falsified
     } else {
         EvidenceDisposition::Unverified
@@ -276,8 +274,10 @@ impl NormalizedResult {
                 self.evaluated_tool, self.secondary_tool
             ));
         }
-        let t1_static_only = t1.contains("skry") || t1.contains("revela") || t1.contains("treesitter");
-        let t2_static_only = t2.contains("skry") || t2.contains("revela") || t2.contains("treesitter");
+        let t1_static_only =
+            t1.contains("skry") || t1.contains("revela") || t1.contains("treesitter");
+        let t2_static_only =
+            t2.contains("skry") || t2.contains("revela") || t2.contains("treesitter");
         if t1_static_only && (t2_static_only || t2.is_empty()) {
             return Err("REJECTED_RULE1_STATIC_ONLY (REJECTED_STATIC_ONLY): Static AST/Decompiler warnings cannot reach CONFIRMED without dynamic/formal proof".to_string());
         }
@@ -305,10 +305,14 @@ impl NormalizedResult {
         // --------------------------------------------------------------------
         // Rule 4: Capability & Authorization Sanity (kein Dummy-Sender mit unberechtigtem Admin-Cap)
         // --------------------------------------------------------------------
-        if !self.capability_authorization_valid || self.assumptions.iter().any(|a| {
-            let al = a.to_lowercase();
-            al.contains("dummy_admin_cap") || al.contains("unauthorized_admin") || al.contains("synthetic_capability")
-        }) {
+        if !self.capability_authorization_valid
+            || self.assumptions.iter().any(|a| {
+                let al = a.to_lowercase();
+                al.contains("dummy_admin_cap")
+                    || al.contains("unauthorized_admin")
+                    || al.contains("synthetic_capability")
+            })
+        {
             return Err("REJECTED_RULE4_CAPABILITY_AUTHORIZATION_SANITY: Finding relies on unauthorized AdminCap or synthetic dummy sender capability".to_string());
         }
 
@@ -341,7 +345,11 @@ impl NormalizedResult {
         }
         if self.vacuous_requires_check
             || self.non_vacuity_status == NonVacuityStatus::Vacuous
-            || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false)
+            || self
+                .telemetry
+                .as_ref()
+                .map(|t| t.vacuous_requires_check)
+                .unwrap_or(false)
         {
             return Err("REJECTED_RULE6_VACUOUS_PROOF (REJECTED_RULE3_VACUOUS_PROOF): Vacuous truth detected (vacuous_requires_check == true or unsatisfiable requires)".to_string());
         }
@@ -358,7 +366,9 @@ impl NormalizedResult {
             return Err("REJECTED_RULE7_MISSING_EVIDENCE (REJECTED_RULE6_MISSING_EVIDENCE): Missing immutable evidence_refs".to_string());
         }
         if self.package_digest.trim().is_empty() {
-            return Err("REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest".to_string());
+            return Err(
+                "REJECTED_RULE7_MISSING_PROVENANCE: Missing immutable package_digest".to_string(),
+            );
         }
         let tv = self.target_version.trim();
         let pd = self.package_digest.trim();
@@ -369,10 +379,14 @@ impl NormalizedResult {
                     return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
                 }
             } else if tv.starts_with("0x") && pd.starts_with("0x") && !tv.eq_ignore_ascii_case(pd) {
-                return Err("REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest".to_string());
+                return Err(
+                    "REJECTED_RULE7_DIGEST_MISMATCH: Target version does not match package digest"
+                        .to_string(),
+                );
             }
         }
-        if self.property_status == PropertyStatus::ViolationCandidate && self.p_bounty_score < 0.85 {
+        if self.property_status == PropertyStatus::ViolationCandidate && self.p_bounty_score < 0.85
+        {
             return Err(format!(
                 "REJECTED_RULE7_BOUNTY_GATE: 7-Factor bounty score {:.3} < 0.85 threshold",
                 self.p_bounty_score
@@ -387,7 +401,9 @@ impl NormalizedResult {
             {
                 return Err("REJECTED_TELEMETRY_MOVY_HARNESS_BLOCKED: Movy explored <= 1 path with entry abort rate > 0.98 (type harness block)".to_string());
             }
-            if tel.solver_family.to_lowercase().contains("movy") && tel.oracle_assertions_checked == 0 {
+            if tel.solver_family.to_lowercase().contains("movy")
+                && tel.oracle_assertions_checked == 0
+            {
                 return Err("REJECTED_TELEMETRY_MOVY_NO_ORACLE: Movy fuzzer ran with 0 oracle assertions checked".to_string());
             }
         }
@@ -398,16 +414,25 @@ impl NormalizedResult {
         // signals or dead constant declarations without executable state divergence are downgraded to InformationalLint.
         let is_pure_lint = self.assumptions.iter().any(|a| {
             let al = a.to_lowercase();
-            al.contains("balance::join") || al.contains("staticuncheckedreturn") || al.contains("unused_value")
+            al.contains("balance::join")
+                || al.contains("staticuncheckedreturn")
+                || al.contains("unused_value")
         }) || self.property_id.to_lowercase().contains("unchecked_return")
-           || self.target_module.to_lowercase().contains("dead_constant")
-           || self.target_module.to_lowercase().contains("unused_constant");
+            || self.target_module.to_lowercase().contains("dead_constant")
+            || self
+                .target_module
+                .to_lowercase()
+                .contains("unused_constant");
 
         if is_pure_lint && self.property_status == PropertyStatus::ViolationCandidate {
-            let has_dynamic_solvency_breach = self.counterexample_witness.as_ref().map(|w| {
-                let ws = w.to_string().to_lowercase();
-                ws.contains("solvency_loss") || ws.contains("uncollateralized_borrow")
-            }).unwrap_or(false);
+            let has_dynamic_solvency_breach = self
+                .counterexample_witness
+                .as_ref()
+                .map(|w| {
+                    let ws = w.to_string().to_lowercase();
+                    ws.contains("solvency_loss") || ws.contains("uncollateralized_borrow")
+                })
+                .unwrap_or(false);
 
             if !has_dynamic_solvency_breach {
                 return Err("REJECTED_LINT_FP: Discarded return value of balance::join or unused constant is standard Move idiom / compiler lint warning (linear resource preservation ensures full balance credit). Downgraded to InformationalLint.".to_string());
@@ -459,7 +484,10 @@ impl NormalizedResult {
     pub fn is_informational_lint(&self) -> bool {
         self.property_status == PropertyStatus::InformationalLint
             || self.property_id.to_lowercase().contains("unchecked_return")
-            || self.assumptions.iter().any(|a| a.to_lowercase().contains("balance::join"))
+            || self
+                .assumptions
+                .iter()
+                .any(|a| a.to_lowercase().contains("balance::join"))
     }
 
     /// Maps `NormalizedResult.execution_status` to `shadow_evidence_store::ExecutionStatus`.
@@ -584,7 +612,11 @@ impl NormalizedResult {
             shadow_evidence_store::CHECKPOINT_FULL_SSD_ROOT.to_string()
         };
         shadow_evidence_store::ZeroCopyCheckpointDescriptor {
-            checkpoint_seq: if checkpoint_seq == 0 { 341_905_794 } else { checkpoint_seq },
+            checkpoint_seq: if checkpoint_seq == 0 {
+                341_905_794
+            } else {
+                checkpoint_seq
+            },
             epoch: if epoch == 0 { 1304 } else { epoch },
             shm_root,
             read_only_protected: true,
@@ -606,7 +638,11 @@ impl NormalizedResult {
             witness_families_mask,
             patched_control_passed,
             bayes_confidence,
-            checkpoint_seq: if checkpoint_seq == 0 { 341_905_794 } else { checkpoint_seq },
+            checkpoint_seq: if checkpoint_seq == 0 {
+                341_905_794
+            } else {
+                checkpoint_seq
+            },
         }
     }
 
@@ -649,7 +685,9 @@ pub fn apply_phi_anti_fp_filter(
     let mut rejected = Vec::new();
 
     for cand in candidates {
-        let is_stalled = circuit_breaker_tripped_jobs.iter().any(|id| id == &cand.job_id);
+        let is_stalled = circuit_breaker_tripped_jobs
+            .iter()
+            .any(|id| id == &cand.job_id);
         match cand.explain_gate_verdict(is_stalled) {
             Ok(()) => passed.push(cand.clone()),
             Err(reason) => rejected.push((cand.job_id.clone(), reason)),
@@ -720,8 +758,8 @@ pub fn compute_canonical_finding_key_sha256(
         target_function: target_function.trim(),
         target_module: target_module.trim(),
     };
-    let canonical_json =
-        serde_json::to_string(&payload).expect("CanonicalFindingKeyPayload serialization cannot fail");
+    let canonical_json = serde_json::to_string(&payload)
+        .expect("CanonicalFindingKeyPayload serialization cannot fail");
     let mut hasher = Sha256::new();
     hasher.update(b"SHADOW_FINDING_KEY_RFC8785_V1:");
     hasher.update(canonical_json.as_bytes());
@@ -741,10 +779,7 @@ pub fn compute_artifact_digest_sha256(raw_bytes: &[u8]) -> String {
 
 /// Calibrated per-tool likelihood parameters (TPR, FPR) for Gate-B Bayesian update.
 pub fn tool_calibrated_likelihoods(tool_family: &str) -> (f64, f64) {
-    let normalized = tool_family
-        .trim()
-        .to_ascii_lowercase()
-        .replace('-', "_");
+    let normalized = tool_family.trim().to_ascii_lowercase().replace('-', "_");
     match normalized.as_str() {
         "sui_prover" | "suiprover" | "prover" | "boogie" => (0.95, 0.05),
         "z3_cvc5" | "smt" | "z3" | "cvc5" | "cvc5_z3" | "dual_solver" => (0.94, 0.06),
@@ -776,11 +811,7 @@ pub fn compute_two_witness_posterior(
 }
 
 /// Computes the calibrated two-witness posterior using tool-specific likelihoods.
-pub fn compute_calibrated_two_witness_posterior(
-    prior: f64,
-    tool1: &str,
-    tool2: &str,
-) -> f64 {
+pub fn compute_calibrated_two_witness_posterior(prior: f64, tool1: &str, tool2: &str) -> f64 {
     let (tpr1, fpr1) = tool_calibrated_likelihoods(tool1);
     let (tpr2, fpr2) = tool_calibrated_likelihoods(tool2);
     compute_two_witness_posterior(prior, tpr1, fpr1, tpr2, fpr2)
@@ -839,7 +870,8 @@ impl StrictGateVerdict {
             0.0
         };
         let gate_c_passed = is_numeric_finite && gate_c_net.is_finite() && gate_c_net > 100.0;
-        let technical_verified = is_numeric_finite && gate_a_passed && gate_b_passed && !gate_d_tripped;
+        let technical_verified =
+            is_numeric_finite && gate_a_passed && gate_b_passed && !gate_d_tripped;
         let economic_bounty_eligible = technical_verified && gate_c_passed;
         let overall_verified = technical_verified || economic_bounty_eligible;
         let classification = if !is_numeric_finite {
@@ -854,9 +886,15 @@ impl StrictGateVerdict {
         let rejection_reason = if !is_numeric_finite {
             Some("REJECTED_NON_FINITE_NUMERIC_INPUT".to_string())
         } else if !gate_a_passed {
-            Some(format!("REJECTED_GATE_A_QUARANTINE: {:?}", gate_a_quarantine.unwrap()))
+            Some(format!(
+                "REJECTED_GATE_A_QUARANTINE: {:?}",
+                gate_a_quarantine.unwrap()
+            ))
         } else if !gate_b_passed {
-            Some(format!("REJECTED_GATE_B_POSTERIOR_LOW: {:.6} < 0.9346", gate_b_posterior))
+            Some(format!(
+                "REJECTED_GATE_B_POSTERIOR_LOW: {:.6} < 0.9346",
+                gate_b_posterior
+            ))
         } else if gate_d_tripped {
             Some("REJECTED_GATE_D_CIRCUIT_BREAKER_TRIPPED".to_string())
         } else if overall_verified {
@@ -977,13 +1015,7 @@ mod evidence_store_wiring_tests {
         );
 
         let azure_desc = NormalizedResult::build_checkpoint_descriptor_with_probe(
-            0,
-            0,
-            7,
-            19,
-            None,
-            false,
-            true,
+            0, 0, 7, 19, None, false, true,
         );
         assert_eq!(
             azure_desc.shm_root,

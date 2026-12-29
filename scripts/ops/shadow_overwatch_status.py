@@ -194,14 +194,14 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
 
 NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
     "azure_primary_vm": {
-        "host": "20.91.202.61",
-        "role": "Active Azure Primary Multi-Role Spot+Persistent-SSD Node (shadow-azure-primary, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, 6x sui fuzz + 9 non-fuzz Movy tools)",
-        "reachability_model": "Public SSH (active)",
+        "host": "57.162.26.130",
+        "role": "Active Azure Primary Movy Machine shadow-vm1 (eastus2 Z1, Standard_E8bds_v6, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2): 9/9 core systemd units active, listeners :9002/:9006/:9101; Movy fuzz preflight NO-GO per PKG159 (0 running, 6x RESTART_QUARANTINED) - not claimed live",
+        "reachability_model": "Public SSH (active, azureuser@57.162.26.130)",
     },
     "azure_heavy_vm": {
-        "host": "20.83.33.78",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Verifier & Master Graph Node (shadow-vm2-replacement, Standard_E8ds_v6, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, 0x movy sui fuzz, non-fuzz Movy enabled per PKG-146; full runtime acceptance open)",
-        "reachability_model": "Public SSH (active)",
+        "host": "135.222.208.253",
+        "role": "Active 8-vCPU / 64-GiB Heavy Verifier & Master Graph Machine shadow-vm2 (eastus Z1, Standard_E8nds_v6, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2): 9/9 core systemd units active, 0x movy sui fuzz by design, 9 non-fuzz slots, shadowvm2-ci DevOps agent online; full runtime acceptance open",
+        "reachability_model": "Public SSH (active, azureuser@135.222.208.253)",
     },
     "jetson_edge_gpu": {
         "host": "or@192.168.178.36",
@@ -390,7 +390,11 @@ def _resolve_overwatch_memory_dir(repo_root: Path) -> Path:
     if env_data and (Path(env_data).expanduser() / "memory").is_dir():
         return Path(env_data).expanduser() / "memory"
     canonical = Path("/srv/shadow/prod/data/memory")
-    if canonical.is_dir():
+    # The canonical prod path only applies on POSIX hosts. On Windows a
+    # drive-relative Path("/srv/...") can accidentally resolve to C:\srv\...
+    # (false positive created by local tooling) and would hijack explicit
+    # repo-root fixture resolution in tests and CI.
+    if os.name == "posix" and canonical.is_dir():
         return canonical
     return repo_root / "data" / "memory"
 
@@ -565,6 +569,129 @@ def parse_prometheus_metrics(raw_text: str) -> dict[str, Any]:
     return metrics
 
 
+def collect_monitoring_cockpit(
+    repo_root: Path = REPO_ROOT,
+    *,
+    ipc_dir: str | None = None,
+    memory_dir: str | None = None,
+    registry_path: str | None = None,
+    ast_index_path: str | None = None,
+) -> dict[str, Any]:
+    """PKG161 Stage D: read-only snapshot of the 5-view monitoring cockpit.
+
+    Strikte Null-Semantik: missing/offline wird NIE als gemessene Null
+    berichtet. Fehlende Sichten/Quellen werden explizit als "missing"
+    ausgewiesen. Dateipraesenz allein ist keine Aktivitaetsbehauptung.
+    """
+    root = Path(repo_root).resolve()
+    exporter_path = root / "scripts" / "monitoring" / "shadow_prometheus_exporter.py"
+    if not exporter_path.is_file():
+        return {"ok": False, "error": "exporter_source_missing", "views": {}}
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("shadow_pkg161_cockpit_exporter", exporter_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)  # noqa: S307 - read-only local project source
+        cockpit_lines = module.get_cockpit_metrics_lines(
+            registry_path=registry_path,
+            ipc_dir=ipc_dir,
+            memory_dir=memory_dir,
+            ast_index_path=ast_index_path,
+        )
+    except Exception as exc:  # pragma: no cover - defensive read-only guard
+        return {"ok": False, "error": f"cockpit_load_failed: {exc}", "views": {}}
+
+    families: dict[str, list[str]] = {}
+    for line in cockpit_lines:
+        if not line or line.startswith("#"):
+            continue
+        family = line.split("{", 1)[0].split(" ", 1)[0].strip()
+        families.setdefault(family, []).append(line)
+    metrics = parse_prometheus_metrics("\n".join(cockpit_lines))
+
+    def _count(family: str) -> int:
+        return len(families.get(family, []))
+
+    def _framework_labels(family: str) -> set[str]:
+        labels = set()
+        for line in families.get(family, []):
+            marker = 'framework="'
+            start = line.find(marker)
+            if start < 0:
+                continue
+            end = line.find('"', start + len(marker))
+            if end > start:
+                labels.add(line[start + len(marker):end])
+        return labels
+
+    # Nur Live-Werte (active_pids/rss/cpu/exec_per_sec) belegen aktuelle
+    # Messungen; kumulative Zaehler/last_exit_code koennen auch aus stale
+    # Heartbeats stammen und sind KEIN Nachweis aktueller Aktivitaet.
+    _live_value_families = (
+        "shadow_cockpit_framework_active_pids",
+        "shadow_cockpit_framework_rss_bytes",
+        "shadow_cockpit_framework_cpu_pct",
+        "shadow_cockpit_framework_exec_per_sec",
+    )
+    _evidence_frameworks = set()
+    for family in _live_value_families:
+        _evidence_frameworks |= _framework_labels(family)
+
+    views: dict[str, Any] = {
+        "1_protocol_package_upgrade_matrix": {
+            "status": "ok" if _count("shadow_cockpit_registry_packages_total") else "missing",
+            "registry_packages_total": metrics.get("shadow_cockpit_registry_packages_total"),
+            "registry_shared_objects_total": metrics.get("shadow_cockpit_registry_shared_objects_total"),
+            "protocols_with_modules": _count("shadow_cockpit_protocol_modules_discovered"),
+            "protocols_scan_missing": _count("shadow_cockpit_protocol_scan_missing"),
+        },
+        "2_framework_health": {
+            "status": (
+                "ok" if _evidence_frameworks
+                else ("offline_only" if (_count("shadow_cockpit_framework_offline") or _count("shadow_cockpit_framework_source_missing")) else "missing")
+            ),
+            "frameworks_with_evidence": len(_evidence_frameworks),
+            "frameworks_source_missing": _count("shadow_cockpit_framework_source_missing"),
+            "frameworks_offline": _count("shadow_cockpit_framework_offline"),
+        },
+        "3_loop_seed_funnel_bus_graphs_stores": {
+            "status": "partial_or_missing",
+            "view_missing_indicators": [
+                f for f in families if f == "shadow_cockpit_view_missing"
+            ],
+            "seed_funnel_series": _count("shadow_cockpit_seed_funnel_stage_total"),
+            "graph_stores_measured": _count("shadow_cockpit_graph_store_rows"),
+            "graph_stores_missing": _count("shadow_cockpit_graph_store_missing"),
+            "knowledge_stores_present": _count("shadow_cockpit_knowledge_store_dir_present"),
+            "knowledge_stores_missing": _count("shadow_cockpit_knowledge_store_missing"),
+        },
+        "4_module_wiring_active_vs_zero_effect": {
+            "status": "ok" if _count("shadow_cockpit_modules_total") else "missing",
+            "runtime_heartbeats_present": _count("shadow_cockpit_modules_active_in_loop") > 0
+            and any("active_in_loop" in line for line in families.get("shadow_cockpit_module_wiring_status", [])),
+            "layers": {
+                layer: metrics.get(f"shadow_cockpit_modules_total{{layer=\"{layer}\"}}")
+                for layer in ("rust_controller", "bound_crates", "movy_crates", "python")
+            },
+        },
+        "5_e1_e2_e3_evidence_funnel": {
+            "status": "ok" if _count("shadow_cockpit_e1_candidates_total") else "missing",
+            "e1_candidates_total": metrics.get("shadow_cockpit_e1_candidates_total"),
+            "verified_e2_total": metrics.get("shadow_cockpit_verified_e2_total"),
+            "verified_e3_bounty_ready_total": metrics.get("shadow_cockpit_verified_e3_bounty_ready_total"),
+        },
+    }
+    return {
+        "ok": True,
+        "schema_version": "pkg161-stage-d-cockpit-v1",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "canonical_prod_memory_dir": "/srv/shadow/prod/data/memory",
+        "null_semantics": "missing/offline is never reported as measured zero",
+        "views": views,
+    }
+
+
 def _probe_gcp_live_telemetry(
     instance: str,
     zone: str,
@@ -737,14 +864,15 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             "entries": list(GRAPH_AND_MEMORY_TIERS),
         },
         "node_roles": NODE_ROLE_RECOMMENDATIONS,
+        "monitoring_cockpit": collect_monitoring_cockpit(root),
     }
 
 
 def collect_live_probes(
     *,
-    gcp_spot_host: str = "20.91.202.61",
-    gcp_heavy_host: str = "20.83.33.78",
-    azure_host: str = "20.83.33.78",
+    azure_vm1_host: str = "57.162.26.130",
+    azure_vm2_host: str = "135.222.208.253",
+    azure_host: str = "57.162.26.130",
     jetson_host: str = "192.168.178.36",
     pc_host: str = "192.168.178.61",
     probe_timeout_s: float = 1.5,
@@ -757,12 +885,12 @@ def collect_live_probes(
 ) -> dict[str, Any]:
     """Run strictly read-only bounded-timeout TCP, GCP telemetry and optional SSH probes across active SHADOW nodes."""
     tcp_probes = {
-        "gcp_spot_ssh_22": _probe_tcp(gcp_spot_host, 22, timeout_s=probe_timeout_s),
-        "gcp_spot_prometheus_9101": _probe_tcp(gcp_spot_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_spot_parallax_9002": _probe_tcp(gcp_spot_host, 9002, timeout_s=probe_timeout_s),
-        "gcp_heavy_ssh_22": _probe_tcp(gcp_heavy_host, 22, timeout_s=probe_timeout_s),
-        "gcp_heavy_prometheus_9101": _probe_tcp(gcp_heavy_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_heavy_fork_9006": _probe_tcp(gcp_heavy_host, 9006, timeout_s=probe_timeout_s),
+        "azure_vm1_ssh_22": _probe_tcp(azure_vm1_host, 22, timeout_s=probe_timeout_s),
+        "azure_vm1_prometheus_9101": _probe_tcp(azure_vm1_host, 9101, timeout_s=probe_timeout_s),
+        "azure_vm1_parallax_9002": _probe_tcp(azure_vm1_host, 9002, timeout_s=probe_timeout_s),
+        "azure_vm2_ssh_22": _probe_tcp(azure_vm2_host, 22, timeout_s=probe_timeout_s),
+        "azure_vm2_prometheus_9101": _probe_tcp(azure_vm2_host, 9101, timeout_s=probe_timeout_s),
+        "azure_vm2_fork_9006": _probe_tcp(azure_vm2_host, 9006, timeout_s=probe_timeout_s),
         "azure_ssh_22": _probe_tcp(azure_host, 22, timeout_s=probe_timeout_s),
         "jetson_ssh_22": _probe_tcp(jetson_host, 22, timeout_s=probe_timeout_s),
         "pc_ssh_22": _probe_tcp(pc_host, 22, timeout_s=probe_timeout_s),
@@ -859,13 +987,30 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
             f"| {entry['name']} | **{entry['tier']}** | `{'YES' if entry['changes_next_decision'] else 'NO'}` | {entry['verdict']} |"
         )
 
+    cockpit = report.get("monitoring_cockpit") or {}
+    cockpit_views = cockpit.get("views") if isinstance(cockpit, dict) else None
+    if isinstance(cockpit_views, dict) and cockpit_views:
+        lines.extend([
+            "",
+            "## Monitoring Cockpit (PKG161 Stage D, 5 Sichten)",
+            f"- **Null-Semantik:** {cockpit.get('null_semantics', '')}",
+            "| View | Status | Key Evidence |",
+            "|---|---|---|",
+        ])
+        for view_name, view_info in cockpit_views.items():
+            detail = json.dumps(
+                {k: v for k, v in view_info.items() if k != "status"},
+                ensure_ascii=False,
+            )
+            lines.append(f"| `{view_name}` | **{view_info.get('status', 'missing')}** | `{detail[:160]}` |")
+
     pc_info = (report.get("node_roles") or {}).get("lan_pc_worker") or {}
     az_primary_info = (report.get("node_roles") or {}).get("azure_primary_vm") or {}
     lines.extend([
         "",
         "## Node Role Guidance",
-        f"- **Azure Primary (`20.91.202.61`, `shadow-azure-primary`):** {az_primary_info.get('role', '')}",
-        f"- **Azure Heavy (`20.83.33.78`, `shadow-vm2-replacement`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
+        f"- **Azure Primary (`57.162.26.130`, `shadow-vm1`):** {az_primary_info.get('role', '')}",
+        f"- **Azure Heavy (`135.222.208.253`, `shadow-vm2`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
         f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
         f"- **PC (`ff@192.168.178.61`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])
@@ -926,7 +1071,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Run offline checks plus bounded-timeout TCP/optional SSH live probes.",
     )
     parser.add_argument("--ssh", action="store_true", help="With --live, also run read-only BatchMode SSH probes.")
-    parser.add_argument("--skip-gcp-telemetry", action="store_true", help="Skip live GCP Prometheus metrics probing.")
+    parser.add_argument(
+        "--skip-gcp-telemetry",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Skip live GCP Prometheus metrics probing (default: skip; use --no-skip-gcp-telemetry to enable).",
+    )
     parser.add_argument("--probe-timeout", type=float, default=1.5, help="Per-endpoint TCP probe timeout in seconds.")
     parser.add_argument("--repo-root", type=str, default=str(REPO_ROOT), help="Repository root directory.")
     parser.add_argument("--json-out", type=str, default=None, help="Optional atomic JSON output file path.")

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "eastus"
+    },
+    "dcrName": {
+      "value": "otlp-acceptance-dcr-v2"
+    },
+    "dataCollectionEndpointName": {
+      "value": "dce-shadow-hk-obqlgs7bi4sf2"
+    },
+    "logAnalyticsWorkspaceName": {
+      "value": "log-shadow-hk-obqlgs7bi4sf2"
+    },
+    "streamName": {
+      "value": "Custom-ShadowAcceptance_CL"
+    },
+    "outputStream": {
+      "value": "Custom-ShadowAcceptance_CL"
+    }
+  }
+}

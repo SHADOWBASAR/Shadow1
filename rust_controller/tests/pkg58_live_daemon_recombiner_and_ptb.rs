@@ -78,7 +78,9 @@ fn test_pkg58_fail_closed_loading_pivots_hotspots_and_falsified_slugs() {
 
     // 1. Missing files -> fail closed with empty / None
     assert!(load_matching_strategy_pivot_signal(&ipc_dir, "cetus_clmm", "cetus").is_none());
-    assert!(load_sheaf_tension_hotspots_for_target(&ipc_dir, "cetus_clmm", "cetus", "pool").is_empty());
+    assert!(
+        load_sheaf_tension_hotspots_for_target(&ipc_dir, "cetus_clmm", "cetus", "pool").is_empty()
+    );
     assert!(load_falsified_recombination_slugs(&ipc_dir).is_empty());
 
     // 2. strategy_pivots.jsonl with invalid line + older non-stagnant + newer stagnant line
@@ -181,8 +183,8 @@ fn test_pkg58_fail_closed_loading_pivots_hotspots_and_falsified_slugs() {
     assert!(loaded_arr.contains("slug_beta"));
 
     // Atomic append via record_falsified_recombination_slug upgrades to structured JSON object & preserves existing slugs
-    let persisted_path = record_falsified_recombination_slug(&ipc_dir, "slug_gamma")
-        .expect("record falsified slug");
+    let persisted_path =
+        record_falsified_recombination_slug(&ipc_dir, "slug_gamma").expect("record falsified slug");
     assert!(persisted_path.is_file());
     let persisted_raw = std::fs::read_to_string(&persisted_path).unwrap();
     assert!(persisted_raw.contains("\"falsified_slugs\""));

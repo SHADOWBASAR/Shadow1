@@ -6,25 +6,25 @@
 //! - Filter 3 (Cross-Protocol Topology): Bridge couples & Package Upgrades -> 400 missions (P(Topology) = 12.5%)
 //! Total Focused Missions: 96 + 300 + 400 = 796 (~80.39% noise suppression).
 
-use serde::{Deserialize, Serialize};
-use crate::property_spec::PropertySpec;
 use crate::framework_adapters::{MovyConcolicOp, MovyStaticDetector};
+use crate::property_spec::PropertySpec;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StateChannel {
-    Amount,      // n1 = 35
-    Time,        // n2 = 20
-    Position,    // n3 = 20
-    Object,      // n4 = 10
-    Permission,  // n5 = 10
-    Message,     // n6 = 1
+    Amount,     // n1 = 35
+    Time,       // n2 = 20
+    Position,   // n3 = 20
+    Object,     // n4 = 10
+    Permission, // n5 = 10
+    Message,    // n6 = 1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CausalRole {
-    Producer,    // Creates state/price deviation (e.g. Pyth lag, rounding bias)
-    Propagator,  // Spreads deviation through pool shares/LTV (e.g. NAVI reserve)
-    Monetizer,   // Liquidates / drains value in atomic PTB (e.g. Flash Loan)
+    Producer,   // Creates state/price deviation (e.g. Pyth lag, rounding bias)
+    Propagator, // Spreads deviation through pool shares/LTV (e.g. NAVI reserve)
+    Monetizer,  // Liquidates / drains value in atomic PTB (e.g. Flash Loan)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,17 +84,38 @@ impl SearchPlanner {
     }
 
     /// Evaluates Filter 2: Causal Role Chain (Producer -> Propagator -> Monetizer on shared state field).
-    pub fn is_valid_causal_chain(b1: &DefectClassBinding, b2: &DefectClassBinding, b3: &DefectClassBinding) -> bool {
+    pub fn is_valid_causal_chain(
+        b1: &DefectClassBinding,
+        b2: &DefectClassBinding,
+        b3: &DefectClassBinding,
+    ) -> bool {
         b1.role == CausalRole::Producer
             && b2.role == CausalRole::Propagator
             && b3.role == CausalRole::Monetizer
-            && (b1.shared_object_field == b2.shared_object_field || b2.shared_object_field == b3.shared_object_field)
+            && (b1.shared_object_field == b2.shared_object_field
+                || b2.shared_object_field == b3.shared_object_field)
     }
 
     pub const CANONICAL_SYSTEMS: [&'static str; 19] = [
-        "navi", "cetus", "deepbook", "suilend", "scallop", "bucket", "aftermath",
-        "bluefin", "typus", "turbos", "kriya", "volo", "haedal", "sui_bridge",
-        "pyth", "supra", "switchboard", "xoracle", "wormhole",
+        "navi",
+        "cetus",
+        "deepbook",
+        "suilend",
+        "scallop",
+        "bucket",
+        "aftermath",
+        "bluefin",
+        "typus",
+        "turbos",
+        "kriya",
+        "volo",
+        "haedal",
+        "sui_bridge",
+        "pyth",
+        "supra",
+        "switchboard",
+        "xoracle",
+        "wormhole",
     ];
 
     /// Evaluates Filter 3: Cross-Protocol Topology Link across all 14 DeFi & 5 Oracle/Bridge systems.
@@ -103,7 +124,10 @@ impl SearchPlanner {
         let p_b = proto_b.to_lowercase();
 
         let find_system = |p: &str| -> Option<&'static str> {
-            Self::CANONICAL_SYSTEMS.iter().copied().find(|sys| p.contains(sys))
+            Self::CANONICAL_SYSTEMS
+                .iter()
+                .copied()
+                .find(|sys| p.contains(sys))
         };
 
         if let (Some(sys_a), Some(sys_b)) = (find_system(&p_a), find_system(&p_b)) {
@@ -136,8 +160,8 @@ impl SearchPlanner {
 
     /// Computes the exact 3-tier count summary according to the canonical `shadow_search_planner` cascade model.
     pub fn compute_cascade_reduction() -> (usize, usize, usize, usize) {
-        let tier1 = shadow_search_planner::TIER1_SAME_CHANNEL as usize;   // 96
-        let tier2 = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize;  // 300
+        let tier1 = shadow_search_planner::TIER1_SAME_CHANNEL as usize; // 96
+        let tier2 = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize; // 300
         let tier3 = shadow_search_planner::TIER3_CROSS_PROTOCOL as usize; // 400
         let total = shadow_search_planner::FOCUSED_MISSION_SPACE as usize; // 796
         (tier1, tier2, tier3, total)
@@ -232,7 +256,11 @@ impl SearchPlanner {
         bounded_e1_prior: f64,
         sink_distance_hops: u32,
         visits: u64,
-    ) -> (shadow_search_planner::AtlasLeontiefMissionPrior, f64, shadow_scheduler::ParetoFitness10D) {
+    ) -> (
+        shadow_search_planner::AtlasLeontiefMissionPrior,
+        f64,
+        shadow_scheduler::ParetoFitness10D,
+    ) {
         let prior = shadow_search_planner::AtlasLeontiefMissionPrior {
             mission_id: mission_id.to_string(),
             doc_package_key: doc_package_key.to_string(),
@@ -421,7 +449,10 @@ impl SearchPlanner {
                 let (primary_fw, secondary_fw) = if idx % 2 == 0 {
                     ("Movy_Sovereign_Fuzzer".to_string(), "Z3_BV256".to_string())
                 } else {
-                    ("PARALLAX_Fork_Replay".to_string(), "cvc5_SMT_BV256".to_string())
+                    (
+                        "PARALLAX_Fork_Replay".to_string(),
+                        "cvc5_SMT_BV256".to_string(),
+                    )
                 };
                 Synthesized4DMission {
                     mission_id: combo.combo_id.clone(),
@@ -523,7 +554,8 @@ pub struct MinimalAiContextPacket {
 impl MinimalAiContextPacket {
     /// Heuristische Tokens-Schätzung (ca. 4 Zeichen = 1 Token).
     pub fn estimate_tokens(&self) -> usize {
-        let mut chars = self.task_type.len() + self.target_slice_ast.len() + self.strict_output_schema.len();
+        let mut chars =
+            self.task_type.len() + self.target_slice_ast.len() + self.strict_output_schema.len();
         for n in &self.relevant_graph_neighborhood {
             chars += n.len();
         }
@@ -657,14 +689,14 @@ impl MoveScannerTemplate {
 /// Skry Datalog 8 Relational Code Property Graph (CPG) Edge Types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SkryDatalogEdge {
-    RequiresCap,        // Token/capability authentication barrier
-    MutatesShared,      // Direct mutation of shared object (&mut)
-    CallsRel,           // Cross-module or cross-package call relation
-    FieldTaint,         // Propagation of unvalidated input into sensitive struct field
-    OwnershipTransfer,  // Transfer of object ownership or capability leakage
-    OrphanAsset,        // Minting or extraction without burning or reserve balance
-    PauseBypass,        // Execution path bypassing emergency pause or frozen check
-    CrossMarginDrift,   // Multi-pool position collateral/debt drift
+    RequiresCap,       // Token/capability authentication barrier
+    MutatesShared,     // Direct mutation of shared object (&mut)
+    CallsRel,          // Cross-module or cross-package call relation
+    FieldTaint,        // Propagation of unvalidated input into sensitive struct field
+    OwnershipTransfer, // Transfer of object ownership or capability leakage
+    OrphanAsset,       // Minting or extraction without burning or reserve balance
+    PauseBypass,       // Execution path bypassing emergency pause or frozen check
+    CrossMarginDrift,  // Multi-pool position collateral/debt drift
 }
 
 impl SkryDatalogEdge {
@@ -778,7 +810,9 @@ impl AdaptiveDefectCombination {
 
         // Skry 8-edge relational severity
         match propagator {
-            SkryDatalogEdge::CrossMarginDrift | SkryDatalogEdge::PauseBypass | SkryDatalogEdge::OrphanAsset => {
+            SkryDatalogEdge::CrossMarginDrift
+            | SkryDatalogEdge::PauseBypass
+            | SkryDatalogEdge::OrphanAsset => {
                 score += 0.15;
             }
             SkryDatalogEdge::FieldTaint | SkryDatalogEdge::OwnershipTransfer => {
@@ -823,7 +857,7 @@ impl AdaptiveDefectCombination {
         };
 
         format!(
-r#"// [HARNESS_TEMPLATE_REQUIRES_TARGET_CALL]
+            r#"// [HARNESS_TEMPLATE_REQUIRES_TARGET_CALL]
 // Generated Defensive Move 2024 Test Harness Scaffold for Multi-Defect Verification
 // Combination ID: {combo_id}
 // Topology: {topology} | State Channel: {channel} | Novelty Score: {novelty:.4}
@@ -905,8 +939,10 @@ impl SearchPlanner {
         target: &str,
     ) -> (String, StateChannel, SkryDatalogEdge, String, bool) {
         let lower = target.to_ascii_lowercase();
-        let has_amm_clmm = lower.contains("cetus") || lower.contains("turbos") || lower.contains("kriya");
-        let has_lending = lower.contains("navi") || lower.contains("suilend") || lower.contains("scallop");
+        let has_amm_clmm =
+            lower.contains("cetus") || lower.contains("turbos") || lower.contains("kriya");
+        let has_lending =
+            lower.contains("navi") || lower.contains("suilend") || lower.contains("scallop");
         let has_orderbook = lower.contains("deepbook");
         let has_oracle = lower.contains("pyth")
             || lower.contains("supra")
@@ -916,7 +952,9 @@ impl SearchPlanner {
 
         if has_amm_clmm && lower.contains("navi") {
             (
-                MoveScannerTemplate::Math02PrecisionLossDiv.code().to_string(),
+                MoveScannerTemplate::Math02PrecisionLossDiv
+                    .code()
+                    .to_string(),
                 StateChannel::Amount,
                 SkryDatalogEdge::CrossMarginDrift,
                 MoveScannerTemplate::Math04DustTruncation.code().to_string(),
@@ -924,10 +962,14 @@ impl SearchPlanner {
             )
         } else if has_lending && (lower.contains("supra") || lower.contains("pyth")) {
             (
-                MoveScannerTemplate::Oracle01ConfidenceLag.code().to_string(),
+                MoveScannerTemplate::Oracle01ConfidenceLag
+                    .code()
+                    .to_string(),
                 StateChannel::Time,
                 SkryDatalogEdge::FieldTaint,
-                MovyStaticDetector::PrecisionLoss.cli_detector_name().to_string(),
+                MovyStaticDetector::PrecisionLoss
+                    .cli_detector_name()
+                    .to_string(),
                 false,
             )
         } else if has_orderbook || lower.contains("scallop") {
@@ -935,12 +977,16 @@ impl SearchPlanner {
                 MoveScannerTemplate::Cap01AdminBypass.code().to_string(),
                 StateChannel::Permission,
                 SkryDatalogEdge::PauseBypass,
-                MoveScannerTemplate::State02SharedObjMutation.code().to_string(),
+                MoveScannerTemplate::State02SharedObjMutation
+                    .code()
+                    .to_string(),
                 true,
             )
         } else if has_oracle || lower.contains("typus") || lower.contains("bucket") {
             (
-                MovyStaticDetector::UncheckedReturn.cli_detector_name().to_string(),
+                MovyStaticDetector::UncheckedReturn
+                    .cli_detector_name()
+                    .to_string(),
                 StateChannel::Object,
                 SkryDatalogEdge::MutatesShared,
                 MoveScannerTemplate::Math04DustTruncation.code().to_string(),
@@ -948,10 +994,14 @@ impl SearchPlanner {
             )
         } else {
             (
-                MoveScannerTemplate::Math02PrecisionLossDiv.code().to_string(),
+                MoveScannerTemplate::Math02PrecisionLossDiv
+                    .code()
+                    .to_string(),
                 StateChannel::Amount,
                 SkryDatalogEdge::MutatesShared,
-                MoveScannerTemplate::State02SharedObjMutation.code().to_string(),
+                MoveScannerTemplate::State02SharedObjMutation
+                    .code()
+                    .to_string(),
                 false,
             )
         }
@@ -1156,10 +1206,7 @@ mod tests {
         dg.add_protocol_edge("e1", "cetus::pool::swap", "cetus::pool::Pool", "MUTATES");
         let (proj, ordered) = SearchPlanner::prioritize_from_dual_graph(
             &dg,
-            &[
-                "unlinked::fn".to_string(),
-                "cetus::pool::swap".to_string(),
-            ],
+            &["unlinked::fn".to_string(), "cetus::pool::swap".to_string()],
         );
         assert_eq!(proj.edge_count, 1);
         assert_eq!(ordered[0], "cetus::pool::swap");
@@ -1175,7 +1222,10 @@ mod tests {
         assert!(bundle.sui_prover_spec.code_or_payload.contains("spec"));
 
         let plan = SearchPlanner::compute_4layer_search_plan();
-        assert_eq!(plan.layer4_multi_defect_485, CANONICAL_MULTI_DEFECT_COMBOS_489);
+        assert_eq!(
+            plan.layer4_multi_defect_485,
+            CANONICAL_MULTI_DEFECT_COMBOS_489
+        );
         assert_eq!(plan.layer4_multi_defect_485, 489);
     }
 
@@ -1194,13 +1244,22 @@ mod tests {
         let raw_eff = prior.effective_prior(0.25, 0);
         // Hedge weights must be populated in dimensions[6..10] (sum == 1.0, each >= 0.05 floor)
         let w_sum: f64 = pareto10.dimensions[6..10].iter().sum();
-        assert!((w_sum - 1.0).abs() < 1e-9, "hedge weights must sum to 1.0, got {w_sum}");
+        assert!(
+            (w_sum - 1.0).abs() < 1e-9,
+            "hedge weights must sum to 1.0, got {w_sum}"
+        );
         for &w in &pareto10.dimensions[6..10] {
             assert!(w >= 0.05 - 1e-9, "hedge weight below w_min floor: {w}");
         }
         assert!(pareto10.dimensions[5] > 0.0, "hedge_score must be > 0");
-        assert!(eff > 0.0 && eff <= 0.20, "calibrated prior must stay bounded in (0, 0.20]: {eff}");
-        assert!((eff - raw_eff).abs() > 1e-9, "eff must reflect hedge calibration, not raw_eff={raw_eff}");
+        assert!(
+            eff > 0.0 && eff <= 0.20,
+            "calibrated prior must stay bounded in (0, 0.20]: {eff}"
+        );
+        assert!(
+            (eff - raw_eff).abs() > 1e-9,
+            "eff must reflect hedge calibration, not raw_eff={raw_eff}"
+        );
 
         // Fail-closed on zero/invalid bounded_e1_prior
         let (_, eff_zero, _) = SearchPlanner::evaluate_atlas_leontief_mission_prior(
@@ -1277,5 +1336,3 @@ mod tests {
         assert!((diim.state[0] - 0.54 / 0.98).abs() < 1e-9);
     }
 }
-
-

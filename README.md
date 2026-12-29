@@ -35,9 +35,11 @@ Dieser Abschnitt ergänzt die bestehende Projekt- und Historiennavigation. Er k�
 
 | Rolle | Zieladresse | v29.1-Komponentenvertrag |
 | --- | --- | --- |
-| Azure VM1 / Primary | 172.191.172.47 | Orchestrierung, formale und statische Verifikation, kanonische IPC-/Arrow-Artefakte und generationengebundene Readbacks. |
-| Azure VM2 / Secondary | 20.121.136.17 | Heavy-/Non-Fuzz- und Decompile-Arbeitslasten mit denselben Schema-, Offline- und Patched-Control-Verträgen; keine Annahme eines abgeschlossenen Deployments allein aus Erreichbarkeit oder Buildstatus. |
+| Azure VM1 / Primary | 57.162.26.130 | Orchestrierung, formale und statische Verifikation, kanonische IPC-/Arrow-Artefakte und generationengebundene Readbacks. |
+| Azure VM2 / Secondary | 135.222.208.253 | Heavy-/Non-Fuzz- und Decompile-Arbeitslasten mit denselben Schema-, Offline- und Patched-Control-Verträgen; keine Annahme eines abgeschlossenen Deployments allein aus Erreichbarkeit oder Buildstatus. |
 | Jetson Orin / Edge | 192.168.178.36 | CUDA-/Sparse-Leontief-/Sheaf-Priors und GPU-Telemetrie für nachgelagerte, revisionsgebundene Leser. |
+
+> **Stand 2026-12-29 (shadow-framework-engineer, Owner-Order):** VM-Adressen oben korrigiert — VM1 `57.162.26.130` (azure_primary_multirole), VM2 `135.222.208.253` (azure_heavy_verifier); alte Adressen historisch/deallokiert. Worktree-HEAD `de3307f6` (PKG-159), PKG-160/161 in Arbeit. Pre-Cutover-Snapshots + Blob-DR (shadowbackups29) gesaet. Live-Quelle der Topologie bleibt `config/azure-targets.json`. E2=0/E3=0/full_loop_accepted=false.
 
 LadybugDB v0.24 (0.24.x) ist die primäre eingebettete L2-Graphbasis mit NaviX und Arrow IPC v2. Bestehende Kùzu-/Neo4j-/Sophia-Strukturen bleiben gemäß F-28 erhalten; Legacy-Kùzu-Artefakte sind Read-only-Bestand, kein Reset- oder Löschziel. F-27 bleibt mit 28 gebundenen lokalen Crates und pub mod monitor; unverändert.
 
@@ -60,3 +62,25 @@ Der folgende Testlauf verwendet ausschließlich synthetische Fixtures, Mocks und
     .venv/Scripts/python.exe -m pytest -q tests/test_pkg154_unified_components_and_combinations.py
 
 Komponenten- und Kombinationstests ersetzen weder VM-Readbacks noch Writer→Reader→Effect-Nachweise. E2, E3 und full_loop_accepted werden durch diese Dokumentation oder durch grüne isolierte Tests nicht verändert.
+
+
+---
+
+## Stand 2026-12-29 (PKG-161/162 Owner-Doku, Knowledge-Track)
+
+### Projektbaum (überblick)
+
+- **Frameworks:** Movy `0.0.4` (10+ Subcommands, VM1-exklusiv), PARALLAX Fork-Replay (:9002/:9006, Pyth 149B BCS), Sui-Prover/CVL, Skry TreeSitter-CPG, Revela v7, Z3/CVC5 SMT, Certora/CVLM, SUI-EDSS, Belobog, Boogie, Knowdit, MoveScanner.
+- **Graphen/Stores:** LadybugDB v0.24 AKTIV (Depth-Store `ladybug_cpg_depth_v1.lbug`, CPG `ladybug_cpg_v27.lbug`, W1–W11, Sophia III, Cognee ECL, HelixDB 4096-bit HDC, PUMA MeTTa, Graphnosis, Leontief-Atlas-Priors); **Kuzu NUR read-only Archiv** (`kuzu_db`, `kuzu_cpg.db`, `kuzu_l2_db` – F-27/F-28); Neo4j L3 `:17687`; persistente EventReset-UCB + Thompson (`pkg161_v1`, `<ipc>/persistent_bandit_state.json`).
+- **VMs/Nodes:** VM1 `57.162.26.130` (alle Movy-Subcommands, Movy-Orakel), VM2 `135.222.208.253` (0 Movy, orthogonale Frameworks, Self-Hosted CI `shadowvm2-ci`), Jetson `192.168.178.36` (CUDA-Leontief-Priors-Quelle), LAN-PC `192.168.178.61`; Azure `rg-shadow-prod` (Foundry/Cosmos/AI Search/DevOps, Entra-ID 100%).
+- **Rust:** 28 bound local crates (`bound_local_crates_count()==28`, F-27) inkl. `rust_controller` (Scheduler/Bandit/Invariant-Synthesizer/Storage-Router), Movy-Adapter, Graph-Store/Projection.
+- **Python:** `.venv` 3.12 Worktree; `edge_memory/` (Multi-Graph-Sync, Ladybug-Engine), `src/sui_audit_workflow/` (Scheduler, Ranker, Math-Core), `research/quality_atlas/` (Leontief/UCB/Replay), `scripts/ops/` (Control-Bridge, Feedback-Loop, Cross-Node-Sync).
+- **Bus:** `shadow_ipc_bus.sqlite3` STRICT WAL (10 Rust-Tabellen + PKG-99 Observation-Lane + `leontief_ucb1_*`-Generation/Assignment/Receipt) – versiongebundener Vertrag `schemas/sqlite_ipc_bus_8tables.sql` (v27.0-pkg161-buscontract), Rust = einziger produktiver Observation-Writer.
+
+### Verifiziert (Exit 0)
+
+Observation-Kette + Triage + Ranker-Prep 29 passed · Ranker-Chain 14 passed · Bus-Contract/Evidence-Lanes 10 passed · Swarm-Sync 14 · Bridge/Loader 43 · Feedback-Zyklus 9 · Rust-Lib kompiliert (E0277 behoben). Atomare Reward-Phase (ein Lock, Outbox-Intent → Replay → PROCESSED zuletzt), Crash-Recovery ohne Doppelpull, parallele V1/V2 serialisiert, Late-V1-Withhold, stabiler Arm-Digest.
+
+### Ehrlich offen
+
+T8 · VM1-Services-Nachweis · Cetus-Inline-Objekte · Upstream-Runtime-Doppelregistrierung · OTLP-LAW-Nachweis · SQLite-Link-Prerequisite für Rust-Testbinaries auf Windows-GNU-Hosts · Ranker produktiv OFF bis Review · **E2=0, E3=0, full_loop_accepted=false**; kein Commit/Deploy.

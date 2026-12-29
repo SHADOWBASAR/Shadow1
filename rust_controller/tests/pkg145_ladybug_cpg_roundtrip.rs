@@ -175,7 +175,9 @@ fn python_with_ladybug() -> Option<String> {
 
 #[test]
 fn test_pkg145_real_temp_ladybug_ast_roundtrip() {
-    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _env_guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(python) = python_with_ladybug() else {
         eprintln!("skip: no Python with ladybug/real_ladybug and pyarrow");
         return;
@@ -300,7 +302,9 @@ print(json.dumps(rows))
 
 #[test]
 fn test_pkg145_ladybug_env_alias_precedence() {
-    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _env_guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let temp = TempLadybugStore::new();
     let primary = temp.path().join("primary.lbug");
     let secondary = temp.path().join("secondary.lbug");
@@ -329,7 +333,9 @@ fn test_pkg145_ladybug_env_alias_precedence() {
 
 #[test]
 fn test_pkg145_env_existing_candidates_and_db_backend() {
-    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _env_guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let temp = TempLadybugStore::new();
     let missing = temp.path().join("missing.lbug");
     let kuzu = temp.path().join("custom-cpg.db");
@@ -340,10 +346,7 @@ fn test_pkg145_env_existing_candidates_and_db_backend() {
     );
     let _secondary_env = EnvRestore::set("SHADOW_LADYBUG_DB_PATH", "");
     let _legacy_env = EnvRestore::set("SHADOW_LBUG_CPG_DB_PATH", "");
-    let _kuzu_env = EnvRestore::set(
-        "SHADOW_KUZU_CPG_DB_PATH",
-        kuzu.to_str().expect("Kuzu path"),
-    );
+    let _kuzu_env = EnvRestore::set("SHADOW_KUZU_CPG_DB_PATH", kuzu.to_str().expect("Kuzu path"));
     let router = StorageRouter::new(StorageRouterConfig {
         kuzu_db_path: temp.path().join("kuzu_db"),
         ..Default::default()
@@ -380,7 +383,9 @@ fn test_pkg145_env_existing_candidates_and_db_backend() {
 
 #[test]
 fn test_pkg145_writer_creates_explicit_new_ladybug_store() {
-    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _env_guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(python) = python_with_ladybug() else {
         eprintln!("skip: no Python with ladybug/real_ladybug and pyarrow");
         return;

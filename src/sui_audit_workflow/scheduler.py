@@ -10,9 +10,13 @@ Implements:
 from __future__ import annotations
 
 import enum
+import json
 import math
+import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 # Canonical UCB1 / Reward / Gate-B Bayes constants harmonized 1:1 with `rust_controller/src/scheduler.rs` (`PKG-22B`)
 CANONICAL_UCB_GAMMA: float = 0.95
@@ -301,6 +305,12 @@ class EventResetArmStats:
     total_reward: float = 0.0
     e1_leontief_prior: float = 0.0
     reset_count: int = 0
+    # PKG-161 Stage C: Thompson posterior counters are fed exclusively by
+    # VERIFIED execution outcomes (never by timeouts, errors, unavailability,
+    # NotApplicable, mock or otherwise ungrounded runs).
+    thompson_alpha: float = 0.0
+    thompson_beta: float = 0.0
+    verified_pulls: int = 0
 
 
 class EventResetUcbBandit:
@@ -313,10 +323,34 @@ class EventResetUcbBandit:
       without fabricating synthetic pulls or rewards.
     """
 
-    def __init__(self, exploration_c: float = 1.41421356, default_retention: float = 0.80) -> None:
+    def __init__(
+        self,
+        exploration_c: float = 1.41421356,
+        default_retention: float = 0.80,
+        *,
+        state_path: Optional[os.PathLike] = None,
+    ) -> None:
         self.exploration_c = float(exploration_c)
         self.default_retention = max(0.10, min(0.95, float(default_retention)))
         self.arms: Dict[str, EventResetArmStats] = {}
+        # PKG-161 Stage C: versioned persistent reward/bandit state so real
+        # execution pulls/rewards survive across planning runs (never reset to
+        # zero per run). Persistence is strictly opt-in via state_path.
+        self.state_path: Optional[Path] = Path(state_path) if state_path is not None else None
+        self.committed_assignments: Dict[str, Dict[str, Any]] = {}
+        self.plan_sequence: int = 0
+        self.state_write_count: int = 0
+        # PKG162 (Coordinator-confirmed 2026-12-29): restart-safe ranker state.
+        # seen_keys: idempotency set for one-time reward classes (identity-
+        # separated keys, persisted with every bandit snapshot).  The UCB1
+        # scheduler snapshot carries the observation-ranker bandit state so a
+        # restart continues with the exact pulls/rewards.  Both default empty
+        # and are OPTIONAL in the state file (old pkg161_v1 states migrate
+        # additively -- nothing is lost or rewritten).
+        self.seen_keys: set = set()
+        self.ucb1_scheduler_snapshot: Dict[str, Any] = {}
+        if self.state_path is not None and self.state_path.exists():
+            self._load_state_file(self.state_path)
 
     def register_arm(self, arm_id: str, *, package_digest: str = "", adjoint_leverage: float = 0.0) -> EventResetArmStats:
         st = self.arms.get(arm_id)
@@ -353,6 +387,15 @@ class EventResetUcbBandit:
         st.total_reward *= retention
         st.package_digest = new_digest
         st.reset_count += 1
+        # PKG161-REVIEW (1): a package upgrade starts a NEW Thompson
+        # generation. The UCB exploitation history keeps the retention-scaled
+        # pulls/rewards, but the old-digest posterior (alpha/beta and its
+        # verified pull count) is generation-safely reset to zero so stale
+        # rewards can never serve as the current posterior and the Thompson
+        # gate cannot open on an old digest.
+        st.thompson_alpha = 0.0
+        st.thompson_beta = 0.0
+        st.verified_pulls = 0
         return True
 
     def score_arm(self, arm_id: str) -> float:
@@ -448,4 +491,577 @@ def rank_targets_with_leontief_and_event_reset_ucb(
         },
         "ranked": ranked,
     }
+
+
+# ---------------------------------------------------------------------------
+# PKG-161 Stage C: persistent Event-Reset UCB + verified-outcome Thompson
+# ---------------------------------------------------------------------------
+# Versioned on-disk reward/bandit state. Pulls and rewards from REAL grounded
+# executions persist across planning runs (never zero per run). The file is
+# the only source of cross-run history; nothing is fabricated on load and a
+# missing file simply starts an empty (all-zero) state.
+PERSISTENT_BANDIT_STATE_SCHEMA_VERSION: str = "pkg161_v1"
+THOMPSON_WORKERS_ENV_FLAG: str = "SHADOW_ENABLE_THOMPSON_WORKERS"
+DEFAULT_EXPLORATION_RESERVE_RATIO: float = 0.15
+
+_ALLOWED_STATE_TOP_LEVEL_KEYS = frozenset(
+    {
+        "schema_version",
+        "saved_at",
+        "exploration_c",
+        "default_retention",
+        "plan_sequence",
+        "state_write_count",
+        "arms",
+        "committed_assignments",
+        # PKG162 (Coordinator-confirmed 2026-12-29): restart-safe ranker state.
+        # Both keys are OPTIONAL on load (old pkg161_v1 states simply lack
+        # them and keep every existing field -- additive migration, nothing
+        # is lost or rewritten).
+        "seen_keys",
+        "ucb1_scheduler_snapshot",
+    }
+)
+_ALLOWED_STATE_ARM_KEYS = frozenset(
+    {
+        "package_digest",
+        "raw_pulls",
+        "pulls",
+        "total_reward",
+        "e1_leontief_prior",
+        "reset_count",
+        "thompson_alpha",
+        "thompson_beta",
+        "verified_pulls",
+    }
+)
+
+
+def _validated_state_float(value: Any, name: str, *, minimum: float = 0.0) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"bandit state field {name} must be a finite float") from exc
+    if not math.isfinite(result) or result < minimum:
+        raise ValueError(f"bandit state field {name} must be finite and >= {minimum}")
+    return result
+
+
+def _validated_state_int(value: Any, name: str, *, minimum: int = 0) -> int:
+    if type(value) is not int or value < minimum:
+        raise ValueError(f"bandit state field {name} must be an int >= {minimum}")
+    return value
+
+
+def load_persistent_bandit_state(path: os.PathLike) -> Dict[str, Any]:
+    """Load and strictly validate a versioned persistent bandit state file.
+
+    Fail-closed: any schema mismatch, unknown key, non-finite or negative
+    numeric value raises ValueError instead of being silently repaired.
+    """
+    file_path = Path(path)
+    try:
+        payload = json.loads(file_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"unreadable bandit state file {file_path}: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("bandit state must be a JSON object")
+    if payload.get("schema_version") != PERSISTENT_BANDIT_STATE_SCHEMA_VERSION:
+        raise ValueError(
+            "unsupported bandit state schema_version: "
+            f"{payload.get('schema_version')!r} (expected {PERSISTENT_BANDIT_STATE_SCHEMA_VERSION!r})"
+        )
+    unknown_top = set(payload) - _ALLOWED_STATE_TOP_LEVEL_KEYS
+    if unknown_top:
+        raise ValueError(f"unknown bandit state top-level keys: {sorted(unknown_top)}")
+    arms = payload.get("arms")
+    if not isinstance(arms, dict):
+        raise ValueError("bandit state arms must be an object")
+    for arm_id, arm_payload in arms.items():
+        if not isinstance(arm_id, str) or not arm_id:
+            raise ValueError("bandit state arm ids must be non-empty strings")
+        if not isinstance(arm_payload, dict):
+            raise ValueError(f"bandit state arm {arm_id!r} must be an object")
+        unknown_arm = set(arm_payload) - _ALLOWED_STATE_ARM_KEYS
+        if unknown_arm:
+            raise ValueError(f"unknown keys in bandit state arm {arm_id!r}: {sorted(unknown_arm)}")
+        _validated_state_int(arm_payload.get("raw_pulls"), f"arms.{arm_id}.raw_pulls")
+        _validated_state_float(arm_payload.get("pulls"), f"arms.{arm_id}.pulls")
+        _validated_state_float(arm_payload.get("total_reward"), f"arms.{arm_id}.total_reward")
+        prior_value = _validated_state_float(
+            arm_payload.get("e1_leontief_prior"), f"arms.{arm_id}.e1_leontief_prior"
+        )
+        # PKG161-REVIEW (3): no fake priors - the bounded E1 cap (<= 0.20)
+        # from compute_defensive_leontief_prior is enforced on load too.
+        if prior_value > 0.20 + 1e-12:
+            raise ValueError(
+                f"arms.{arm_id}.e1_leontief_prior exceeds the bounded E1 cap 0.20"
+            )
+        _validated_state_int(arm_payload.get("reset_count"), f"arms.{arm_id}.reset_count")
+        _validated_state_float(arm_payload.get("thompson_alpha"), f"arms.{arm_id}.thompson_alpha")
+        _validated_state_float(arm_payload.get("thompson_beta"), f"arms.{arm_id}.thompson_beta")
+        _validated_state_int(arm_payload.get("verified_pulls"), f"arms.{arm_id}.verified_pulls")
+        if not isinstance(arm_payload.get("package_digest"), str):
+            raise ValueError(f"arms.{arm_id}.package_digest must be a string")
+    committed = payload.get("committed_assignments")
+    if not isinstance(committed, dict):
+        raise ValueError("bandit state committed_assignments must be an object")
+    for assignment_id, record in committed.items():
+        if not isinstance(assignment_id, str) or not assignment_id:
+            raise ValueError("committed assignment ids must be non-empty strings")
+        if not isinstance(record, dict):
+            raise ValueError(f"committed assignment {assignment_id!r} record is malformed")
+        status = record.get("status")
+        if status not in ("committed", "ungrounded_no_reward"):
+            raise ValueError(
+                f"committed assignment {assignment_id!r} has an unknown status {status!r}"
+            )
+        if not isinstance(record.get("arm_id"), str) or not record.get("arm_id"):
+            raise ValueError(f"committed assignment {assignment_id!r} lacks a valid arm_id")
+        # Strict replay-replay contract: the stored payload must round-trip
+        # exactly, so a duplicate can be compared byte-identically.
+        if type(record.get("outcome_verified")) is not bool:
+            raise ValueError(
+                f"committed assignment {assignment_id!r} outcome_verified must be a bool"
+            )
+        reward_record = record.get("reward")
+        try:
+            reward_value = float(reward_record)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"committed assignment {assignment_id!r} reward must be a finite float"
+            ) from exc
+        if not math.isfinite(reward_value) or not 0.0 <= reward_value <= 1.0:
+            raise ValueError(
+                f"committed assignment {assignment_id!r} reward must be in [0, 1]"
+            )
+        if status == "committed" and not record["outcome_verified"]:
+            raise ValueError(
+                f"committed assignment {assignment_id!r} claims committed status "
+                "without a verified outcome"
+            )
+        if status == "ungrounded_no_reward" and (
+            record["outcome_verified"]
+            or not math.isclose(reward_value, 0.0, rel_tol=0.0, abs_tol=0.0)
+        ):
+            raise ValueError(
+                f"committed assignment {assignment_id!r} ungrounded record must carry "
+                "reward 0.0 and outcome_verified False"
+            )
+        if "package_digest" in record and not isinstance(record["package_digest"], str):
+            raise ValueError(
+                f"committed assignment {assignment_id!r} package_digest must be a string"
+            )
+    _validated_state_int(payload.get("plan_sequence", 0), "plan_sequence")
+    _validated_state_int(payload.get("state_write_count", 0), "state_write_count")
+    # PKG162: optional restart-safe ranker state (missing on old pkg161_v1
+    # states -> honest defaults; present values are strictly validated).
+    seen_keys_payload = payload.get("seen_keys", [])
+    if not isinstance(seen_keys_payload, list):
+        raise ValueError("bandit state seen_keys must be a list")
+    for entry in seen_keys_payload:
+        if (
+            not isinstance(entry, list)
+            or len(entry) != 4
+            or not all(isinstance(part, str) for part in entry[:3])
+            or isinstance(entry[3], bool)
+            or not isinstance(entry[3], int)
+        ):
+            raise ValueError(
+                f"bandit state seen_keys entry must be [str, str, str, int], got {entry!r}"
+            )
+    snapshot_payload = payload.get("ucb1_scheduler_snapshot")
+    if snapshot_payload is None:
+        snapshot_payload = {}
+    if not isinstance(snapshot_payload, dict):
+        raise ValueError("bandit state ucb1_scheduler_snapshot must be an object")
+    unknown_snapshot = set(snapshot_payload) - {"total_steps", "applied_run_ids", "arms"}
+    if unknown_snapshot:
+        raise ValueError(
+            f"unknown ucb1_scheduler_snapshot keys: {sorted(unknown_snapshot)}"
+        )
+    _validated_state_int(snapshot_payload.get("total_steps", 0), "ucb1_scheduler_snapshot.total_steps")
+    applied_ids = snapshot_payload.get("applied_run_ids", [])
+    if not isinstance(applied_ids, list) or not all(
+        isinstance(rid, str) and rid for rid in applied_ids
+    ):
+        raise ValueError("ucb1_scheduler_snapshot.applied_run_ids must be a list of non-empty strings")
+    snapshot_arms = snapshot_payload.get("arms", {})
+    if not isinstance(snapshot_arms, dict):
+        raise ValueError("ucb1_scheduler_snapshot.arms must be an object")
+    for arm_id, arm_stats in snapshot_arms.items():
+        if not isinstance(arm_id, str) or not isinstance(arm_stats, dict):
+            raise ValueError(f"ucb1_scheduler_snapshot.arms.{arm_id!r} is malformed")
+        for field in ("pulls", "total_reward", "discounted_pulls", "discounted_reward", "empirical_mean"):
+            value = arm_stats.get(field, 0.0)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or float(value) < 0.0:
+                raise ValueError(
+                    f"ucb1_scheduler_snapshot.arms.{arm_id!r}.{field} must be a finite non-negative number"
+                )
+    return payload
+
+
+def persistent_bandit_state_summary(payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """Honest summary for the Thompson worker gate: valid only with real pulls."""
+    arms = payload.get("arms") or {}
+    verified_total = sum(int(a.get("verified_pulls", 0) or 0) for a in arms.values())
+    posterior_mass = sum(
+        float(a.get("thompson_alpha", 0.0) or 0.0) + float(a.get("thompson_beta", 0.0) or 0.0)
+        for a in arms.values()
+    )
+    pulls_total = sum(float(a.get("pulls", 0.0) or 0.0) for a in arms.values())
+    rewards_total = sum(float(a.get("total_reward", 0.0) or 0.0) for a in arms.values())
+    valid = bool(arms) and verified_total > 0 and posterior_mass > 0.0 and pulls_total > 0.0
+    return {
+        "valid": valid,
+        "reason": (
+            "valid_verified_thompson_state"
+            if valid
+            else "no_verified_thompson_posterior_in_state"
+        ),
+        "arms": len(arms),
+        "verified_pulls_total": verified_total,
+        "thompson_posterior_mass": posterior_mass,
+        "pulls_total": pulls_total,
+        "rewards_total": rewards_total,
+    }
+
+
+# --- Persistent state helpers reused by the EventResetUcbBandit methods ---
+
+def _bandit_state_payload(self: "EventResetUcbBandit") -> Dict[str, Any]:
+    return {
+        "schema_version": PERSISTENT_BANDIT_STATE_SCHEMA_VERSION,
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "exploration_c": self.exploration_c,
+        "default_retention": self.default_retention,
+        "plan_sequence": int(self.plan_sequence),
+        "state_write_count": int(self.state_write_count),
+        "arms": {
+            arm_id: {
+                "package_digest": st.package_digest,
+                "raw_pulls": int(st.raw_pulls),
+                "pulls": float(st.pulls),
+                "total_reward": float(st.total_reward),
+                "e1_leontief_prior": float(st.e1_leontief_prior),
+                "reset_count": int(st.reset_count),
+                "thompson_alpha": float(st.thompson_alpha),
+                "thompson_beta": float(st.thompson_beta),
+                "verified_pulls": int(st.verified_pulls),
+            }
+            for arm_id, st in self.arms.items()
+        },
+        "committed_assignments": {
+            assignment_id: dict(record)
+            for assignment_id, record in self.committed_assignments.items()
+        },
+        # PKG162: restart-safe ranker state travels with every snapshot.
+        "seen_keys": sorted(
+            [list(key) for key in self.seen_keys],
+        ),
+        "ucb1_scheduler_snapshot": dict(self.ucb1_scheduler_snapshot),
+    }
+
+
+def _bandit_save_state(
+    self: "EventResetUcbBandit", path: Optional[os.PathLike] = None
+) -> Dict[str, Any]:
+    """Atomically persist the versioned bandit state (tmp file + os.replace)."""
+    target = Path(path) if path is not None else self.state_path
+    if target is None:
+        raise ValueError("save_state requires an explicit path or a bandit constructed with state_path")
+    payload = _bandit_state_payload(self)
+    # PKG161-CODERABBIT-TRIAGE: persist the NEXT write counter so the saved
+    # payload matches the post-increment instance state, and use a per-writer
+    # unique tmp name so overlapping writers cannot corrupt each other.
+    next_write_count = int(self.state_write_count) + 1
+    payload["state_write_count"] = next_write_count
+    tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}")
+    tmp_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp_path, target)
+    self.state_write_count = next_write_count
+    self.state_path = target
+    return {
+        "status": "saved",
+        "path": str(target),
+        "schema_version": PERSISTENT_BANDIT_STATE_SCHEMA_VERSION,
+        "state_write_count": self.state_write_count,
+        "arms": len(self.arms),
+        "committed_assignments": len(self.committed_assignments),
+    }
+
+
+def _bandit_load_state_file(self: "EventResetUcbBandit", path: os.PathLike) -> Dict[str, Any]:
+    """Restore pulls/rewards/alpha/beta from a validated persistent state."""
+    payload = load_persistent_bandit_state(path)
+    for arm_id, arm_payload in payload["arms"].items():
+        self.arms[arm_id] = EventResetArmStats(
+            arm_id=arm_id,
+            package_digest=str(arm_payload["package_digest"]),
+            raw_pulls=int(arm_payload["raw_pulls"]),
+            pulls=float(arm_payload["pulls"]),
+            total_reward=float(arm_payload["total_reward"]),
+            e1_leontief_prior=float(arm_payload["e1_leontief_prior"]),
+            reset_count=int(arm_payload["reset_count"]),
+            thompson_alpha=float(arm_payload["thompson_alpha"]),
+            thompson_beta=float(arm_payload["thompson_beta"]),
+            verified_pulls=int(arm_payload["verified_pulls"]),
+        )
+    self.seen_keys = {
+        (str(entry[0]), str(entry[1]), str(entry[2]), int(entry[3]))
+        for entry in payload.get("seen_keys", [])
+    }
+    self.ucb1_scheduler_snapshot = dict(payload.get("ucb1_scheduler_snapshot") or {})
+    self.committed_assignments = {
+        str(assignment_id): dict(record)
+        for assignment_id, record in payload["committed_assignments"].items()
+    }
+    self.plan_sequence = int(payload.get("plan_sequence", 0) or 0)
+    self.state_write_count = int(payload.get("state_write_count", 0) or 0)
+    return payload
+
+
+def _bandit_commit_execution_reward(
+    self: "EventResetUcbBandit",
+    arm_id: str,
+    reward: float,
+    assignment_id: str,
+    *,
+    outcome_verified: bool,
+    package_digest: str = "",
+) -> Dict[str, Any]:
+    """Idempotent, honest RewardCommitted linkage keyed by assignment_id.
+
+    Contract (PKG-161 Stage C, hardened per PKG161-REVIEW-UCB-VALIDATION):
+    - Replay of an already-seen assignment_id NEVER double counts, but ONLY
+      for a byte-identical payload (same arm, same reward, same outcome); a
+      diverging duplicate fails closed with ValueError instead of being
+      silently accepted.
+    - outcome_verified must be the strict bool True. Truthy text such as
+      "false", "yes" or 1/1.0 is NEVER verified and produces no pull, no
+      reward and no Thompson update.
+    - Rewards must lie in [0, 1]; out-of-range values are rejected hard
+      (ValueError) instead of being clamped.
+    - A positive reward requires the strict verified outcome; otherwise the
+      commit fails closed with ValueError (no synthetic/ungrounded rewards).
+    - Ungrounded executions (timeout/error/unavailable/NotApplicable/mock)
+      are recorded as seen with status "ungrounded_no_reward": no pull, no
+      reward, no alpha/beta update.
+    - The package generation moves ONLY via register_arm (which performs
+      the retention-scaled UCB soft reset plus the generation-safe Thompson
+      reset); a result commit with a superseded package_digest is rejected
+      fail-closed and never rolls the arm back to an old generation.
+    - Only verified outcomes update thompson_alpha/thompson_beta.
+    """
+    arm_key = str(arm_id)
+    assignment_key = str(assignment_id)
+    if not arm_key or not assignment_key:
+        raise ValueError("arm_id and assignment_id must be non-empty strings")
+    try:
+        reward_value = float(reward)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("reward must be a finite float") from exc
+    if not math.isfinite(reward_value) or not 0.0 <= reward_value <= 1.0:
+        raise ValueError(
+            f"reward must be a finite float in [0, 1], got {reward_value!r}"
+        )
+
+    # Strict bool discipline: only the real boolean True counts as verified.
+    verified_flag = outcome_verified if type(outcome_verified) is bool else False
+    digest = str(package_digest)
+
+    if assignment_key in self.committed_assignments:
+        prior = self.committed_assignments[assignment_key]
+        diverges = (
+            prior.get("arm_id") != arm_key
+            or not math.isclose(
+                float(prior.get("reward", 0.0)), reward_value, rel_tol=0.0, abs_tol=0.0
+            )
+            or prior.get("outcome_verified") is not verified_flag
+            or prior.get("package_digest", "") != digest
+        )
+        if diverges:
+            raise ValueError(
+                "duplicate assignment_id with diverging payload fails closed: "
+                f"{assignment_key!r} was already committed as {prior!r}"
+            )
+        return {
+            "status": "duplicate_no_double_count",
+            "assignment_id": assignment_key,
+            "arm_id": prior.get("arm_id", arm_key),
+            "prior_status": prior.get("status"),
+            "outcome_verified": verified_flag,
+            "reward_applied": 0.0,
+            "pulls_after": (
+                self.arms[prior["arm_id"]].pulls
+                if prior.get("arm_id") in self.arms
+                else None
+            ),
+        }
+
+    if not verified_flag:
+        if reward_value > 0.0:
+            raise ValueError(
+                "positive reward requires a verified grounded outcome "
+                f"(assignment_id={assignment_key!r}; outcome_verified must be "
+                "the strict bool True, truthy text is never verified)"
+            )
+        self.committed_assignments[assignment_key] = {
+            "arm_id": arm_key,
+            "status": "ungrounded_no_reward",
+            "reward": 0.0,
+            "outcome_verified": False,
+            "package_digest": digest,
+        }
+        return {
+            "status": "ungrounded_no_reward",
+            "assignment_id": assignment_key,
+            "arm_id": arm_key,
+            "reward_applied": 0.0,
+            "pulls_after": self.arms[arm_key].pulls if arm_key in self.arms else 0.0,
+        }
+
+    if arm_key not in self.arms:
+        self.arms[arm_key] = EventResetArmStats(arm_id=arm_key)
+    st = self.arms[arm_key]
+    # PKG161-CODERABBIT-TRIAGE (stale digest rollback): a result commit may
+    # NEVER move the arm's package generation on its own. After an upgrade
+    # (register_arm with the new digest, which performs the retention-scaled
+    # UCB soft reset plus the generation-safe Thompson reset), a late result
+    # from the superseded digest is rejected fail-closed instead of rolling
+    # the arm back to the old generation and laundering the old posterior.
+    if digest and st.package_digest and st.package_digest != digest:
+        raise ValueError(
+            "stale package digest rejected for "
+            f"assignment_id={assignment_key!r}: arm {arm_key!r} is bound to the "
+            f"current generation {st.package_digest!r}, the result carries the "
+            f"superseded digest {digest!r}; re-register the arm via register_arm "
+            "to move the generation, late results from a superseded generation "
+            "are never counted into the current Thompson posterior"
+        )
+    if digest and not st.package_digest:
+        st.package_digest = digest
+
+    st.raw_pulls += 1
+    st.pulls += 1.0
+    st.total_reward += reward_value
+    st.verified_pulls += 1
+    # Verified outcome only: fractional Beta-Bernoulli counts.
+    st.thompson_alpha += reward_value
+    st.thompson_beta += 1.0 - reward_value
+    st.e1_leontief_prior = compute_defensive_leontief_prior(st.e1_leontief_prior, st.raw_pulls)
+
+    self.committed_assignments[assignment_key] = {
+        "arm_id": arm_key,
+        "status": "committed",
+        "reward": reward_value,
+        "outcome_verified": True,
+        "package_digest": st.package_digest,
+    }
+    return {
+        "status": "committed",
+        "assignment_id": assignment_key,
+        "arm_id": arm_key,
+        "reward_applied": reward_value,
+        "pulls_after": st.pulls,
+        "total_reward_after": st.total_reward,
+        "thompson_alpha_after": st.thompson_alpha,
+        "thompson_beta_after": st.thompson_beta,
+    }
+
+
+def _bandit_export_thompson_candidates(self: "EventResetUcbBandit") -> List[Dict[str, Any]]:
+    """Export arm stats with alpha/beta taken ONLY from verified outcomes."""
+    return [
+        {
+            "arm_id": st.arm_id,
+            "pulls": st.raw_pulls,
+            "mean": (st.total_reward / st.pulls) if st.pulls > 1e-12 else 0.0,
+            "alpha": st.thompson_alpha,
+            "beta": st.thompson_beta,
+            "verified_pulls": st.verified_pulls,
+        }
+        for st in self.arms.values()
+    ]
+
+
+def _bandit_plan_assignments(
+    self: "EventResetUcbBandit",
+    batch_size: int,
+    *,
+    exploration_reserve_ratio: float = DEFAULT_EXPLORATION_RESERVE_RATIO,
+) -> List[Dict[str, Any]]:
+    """Deterministic planning pass with a mandatory 15% exploration reserve.
+
+    85% (rounded) of the batch exploits the current Event-Reset UCB ranking;
+    the reserved slots go to the least-pulled arms (ties: higher bounded
+    Leontief prior first, then lexicographic arm_id). Assignment ids are
+    deterministic and stable across replays of the same plan sequence, which
+    is what the idempotent RewardCommitted linkage keys on.
+    """
+    if not self.arms:
+        raise ValueError("No arms registered in EventResetUcbBandit")
+    batch = int(batch_size)
+    if batch <= 0:
+        raise ValueError("batch_size must be a positive int")
+    ratio = float(exploration_reserve_ratio)
+    if not math.isfinite(ratio) or not 0.0 <= ratio <= 1.0:
+        raise ValueError("exploration_reserve_ratio must be in [0, 1]")
+    reserve_slots = int(math.floor(batch * ratio + 1e-9))
+    if ratio > 0.0 and batch >= 2 and reserve_slots == 0:
+        reserve_slots = 1
+    reserve_slots = min(reserve_slots, max(0, len(self.arms) - 1))
+
+    explore_ranked = sorted(
+        self.arms,
+        key=lambda aid: (
+            self.arms[aid].raw_pulls,
+            -self.arms[aid].e1_leontief_prior,
+            aid,
+        ),
+    )
+    explore_arms = explore_ranked[:reserve_slots]
+    exploit_pool = [aid for aid in self.arms if aid not in set(explore_arms)]
+    exploit_ranked = sorted(
+        exploit_pool,
+        key=lambda aid: (-self.score_arm(aid), aid),
+    )
+    exploit_arms = exploit_ranked[: batch - reserve_slots]
+
+    self.plan_sequence += 1
+    assignments: List[Dict[str, Any]] = []
+    for slot, arm_key in enumerate(exploit_arms):
+        assignments.append(
+            {
+                "assignment_id": f"pkg161-plan-{self.plan_sequence}-{slot}",
+                "step": slot,
+                "arm_id": arm_key,
+                "mode": "exploit",
+                "exploration_reserve_ratio": ratio,
+                "ucb_score": round(self.score_arm(arm_key), 6),
+            }
+        )
+    for slot, arm_key in enumerate(explore_arms, start=len(exploit_arms)):
+        assignments.append(
+            {
+                "assignment_id": f"pkg161-plan-{self.plan_sequence}-{slot}",
+                "step": slot,
+                "arm_id": arm_key,
+                "mode": "explore",
+                "exploration_reserve_ratio": ratio,
+                "ucb_score": round(self.score_arm(arm_key), 6),
+            }
+        )
+    return assignments
+
+
+# Bind the persistent-state contract onto the bandit class once at import
+# time (single definition site; no per-instance patching).
+EventResetUcbBandit.state_payload = _bandit_state_payload
+EventResetUcbBandit.save_state = _bandit_save_state
+EventResetUcbBandit._load_state_file = _bandit_load_state_file
+EventResetUcbBandit.commit_execution_reward = _bandit_commit_execution_reward
+EventResetUcbBandit.export_thompson_candidates = _bandit_export_thompson_candidates
+EventResetUcbBandit.plan_assignments = _bandit_plan_assignments
 

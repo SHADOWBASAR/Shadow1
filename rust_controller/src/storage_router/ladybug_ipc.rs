@@ -14,12 +14,18 @@ pub fn resolve_ladybug_first_arrow_path(
     legacy_filename: &str,
 ) -> (Option<PathBuf>, &'static str) {
     let memory_dir = data_dir.join("memory");
-    for candidate in [ipc_dir.join(ladybug_filename), memory_dir.join(ladybug_filename)] {
+    for candidate in [
+        ipc_dir.join(ladybug_filename),
+        memory_dir.join(ladybug_filename),
+    ] {
         if candidate.is_file() {
             return (Some(candidate), "ladybug");
         }
     }
-    for candidate in [ipc_dir.join(legacy_filename), memory_dir.join(legacy_filename)] {
+    for candidate in [
+        ipc_dir.join(legacy_filename),
+        memory_dir.join(legacy_filename),
+    ] {
         if candidate.is_file() {
             eprintln!(
                 "[GraphSource][FALLBACK] source_backend=kuzu_legacy_fallback path={} ladybug_primary_missing={}",
@@ -54,7 +60,6 @@ pub struct ParameterizedCypherStatement {
     pub query: String,
     pub parameters: std::collections::HashMap<String, serde_json::Value>,
 }
-
 
 impl StorageRouter {
     pub fn resolve_kuzu_l2_db_path(&self) -> PathBuf {
@@ -165,8 +170,13 @@ except Exception as e:
             .map_err(|e| format!("Failed to invoke python for Kùzu 4-format export: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
-        serde_json::from_str(last_line).map_err(|e| format!("Failed to parse Kùzu 4-format export JSON: {}", e))
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
+        serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse Kùzu 4-format export JSON: {}", e))
     }
 
     fn resolve_default_cpg_db_path(&self) -> PathBuf {
@@ -286,8 +296,13 @@ except Exception as e:
             std::process::id(),
             seq
         ));
-        std::fs::write(&path, payload.to_string())
-            .map_err(|e| format!("Failed to write CPG bridge payload {}: {}", path.display(), e))?;
+        std::fs::write(&path, payload.to_string()).map_err(|e| {
+            format!(
+                "Failed to write CPG bridge payload {}: {}",
+                path.display(),
+                e
+            )
+        })?;
         Ok(path)
     }
 
@@ -298,7 +313,8 @@ except Exception as e:
         statements: &[ParameterizedCypherStatement],
     ) -> Result<PathBuf, String> {
         fn push_u32(out: &mut Vec<u8>, value: usize) -> Result<(), String> {
-            let value = u32::try_from(value).map_err(|_| "Ladybug bridge payload exceeds u32".to_string())?;
+            let value = u32::try_from(value)
+                .map_err(|_| "Ladybug bridge payload exceeds u32".to_string())?;
             out.extend_from_slice(&value.to_le_bytes());
             Ok(())
         }
@@ -358,8 +374,13 @@ except Exception as e:
             std::process::id(),
             seq
         ));
-        std::fs::write(&path, bytes)
-            .map_err(|e| format!("Failed to write Ladybug binary bridge payload {}: {}", path.display(), e))?;
+        std::fs::write(&path, bytes).map_err(|e| {
+            format!(
+                "Failed to write Ladybug binary bridge payload {}: {}",
+                path.display(),
+                e
+            )
+        })?;
         Ok(path)
     }
 
@@ -377,7 +398,8 @@ except Exception as e:
         }
 
         // Map node ID to enclosing function name by walking parent chain
-        let mut enclosing_fn_map: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
+        let mut enclosing_fn_map: std::collections::HashMap<usize, String> =
+            std::collections::HashMap::new();
         for node in nodes {
             let mut curr_parent = node.parent_id;
             let mut found_fn = String::new();
@@ -412,14 +434,30 @@ except Exception as e:
                 let (cpg_node_id, fn_name, is_entry) = match node.kind.as_str() {
                     "function_definition" | "function" => {
                         let fname = node.name.as_deref().unwrap_or("anonymous_fn");
-                        let entry = node.text.as_deref().map(|t| t.contains("entry")).unwrap_or(false);
-                        (format!("{}::{}::{}", package_name, module_name, fname), fname.to_string(), entry)
+                        let entry = node
+                            .text
+                            .as_deref()
+                            .map(|t| t.contains("entry"))
+                            .unwrap_or(false);
+                        (
+                            format!("{}::{}::{}", package_name, module_name, fname),
+                            fname.to_string(),
+                            entry,
+                        )
                     }
                     "struct_definition" | "struct" => {
                         let sname = node.name.as_deref().unwrap_or("anonymous_struct");
-                        (format!("{}::{}::{}", package_name, module_name, sname), String::new(), false)
+                        (
+                            format!("{}::{}::{}", package_name, module_name, sname),
+                            String::new(),
+                            false,
+                        )
                     }
-                    _ => (format!("{}::{}", package_name, module_name), String::new(), false),
+                    _ => (
+                        format!("{}::{}", package_name, module_name),
+                        String::new(),
+                        false,
+                    ),
                 };
 
                 let mut params = std::collections::HashMap::new();
@@ -447,11 +485,7 @@ except Exception as e:
                 format!("{}::{}", package_name, module_name)
             };
 
-            let code_snippet = node
-                .name
-                .as_deref()
-                .or(node.text.as_deref())
-                .unwrap_or("");
+            let code_snippet = node.name.as_deref().or(node.text.as_deref()).unwrap_or("");
 
             let mut params = std::collections::HashMap::new();
             params.insert("nid".to_string(), serde_json::json!(ast_node_id));
@@ -460,7 +494,10 @@ except Exception as e:
             params.insert("fn".to_string(), serde_json::json!(fn_name));
             params.insert("kind".to_string(), serde_json::json!(node.kind));
             params.insert("code".to_string(), serde_json::json!(code_snippet));
-            params.insert("line".to_string(), serde_json::json!(node.start_line as i64));
+            params.insert(
+                "line".to_string(),
+                serde_json::json!(node.start_line as i64),
+            );
 
             statements.push(ParameterizedCypherStatement {
                 query: "MERGE (a:AstNode {node_id: $nid}) SET a.cpg_node_id = $cpg, a.module_id = $mod, a.function_name = $fn, a.ast_kind = $kind, a.code_text = $code, a.line_number = $line".to_string(),
@@ -540,15 +577,17 @@ except Exception as e:
         ]
         .iter()
         .any(|key| {
-            std::env::var(key)
-                .ok()
-                .is_some_and(|value| Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path)
+            std::env::var(key).ok().is_some_and(|value| {
+                Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path
+            })
         }) {
             return true;
         }
         if std::env::var("SHADOW_KUZU_CPG_DB_PATH")
             .ok()
-            .is_some_and(|value| Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path)
+            .is_some_and(|value| {
+                Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path
+            })
         {
             return false;
         }
@@ -570,13 +609,15 @@ except Exception as e:
         ]
         .iter()
         .any(|key| {
-            std::env::var(key)
-                .ok()
-                .is_some_and(|value| Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path)
+            std::env::var(key).ok().is_some_and(|value| {
+                Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path
+            })
         });
         let kuzu_override = std::env::var("SHADOW_KUZU_CPG_DB_PATH")
             .ok()
-            .is_some_and(|value| Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path);
+            .is_some_and(|value| {
+                Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == normalized_path
+            });
         if ladybug_override && kuzu_override {
             return Err(format!(
                 "ambiguous CPG backend configuration: Ladybug and Kùzu overrides resolve to the same store {}",
@@ -622,9 +663,10 @@ except Exception as e:
         ]
         .iter()
         .any(|key| {
-            std::env::var(key)
-                .ok()
-                .is_some_and(|value| Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path()) == Self::normalize_cpg_path(&cpg_db))
+            std::env::var(key).ok().is_some_and(|value| {
+                Self::normalize_cpg_path(PathBuf::from(value.trim()).as_path())
+                    == Self::normalize_cpg_path(&cpg_db)
+            })
         });
         if !cpg_db.exists() && !explicit_ladybug_override {
             return Err(format!(
@@ -749,7 +791,11 @@ try:
 except Exception as e:
     print(json.dumps({"written": 0, "status": "error", "error": str(e)}))
 "#;
-        let py_code = if ladybug_backend { ladybug_py_code } else { legacy_py_code };
+        let py_code = if ladybug_backend {
+            ladybug_py_code
+        } else {
+            legacy_py_code
+        };
         let expected_written = statements.len();
         let payload_path = if ladybug_backend {
             Self::write_ladybug_cpg_bridge_payload(&repo_root, &cpg_db, &statements)?
@@ -767,8 +813,12 @@ except Exception as e:
         cmd.arg("-c").arg(py_code).arg(&payload_path);
         let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
         let _ = std::fs::remove_file(&payload_path);
-        let out = run
-            .map_err(|e| format!("Failed to invoke Kùzu CPG persistence bridge ({}): {}", py_bin, e))?;
+        let out = run.map_err(|e| {
+            format!(
+                "Failed to invoke Kùzu CPG persistence bridge ({}): {}",
+                py_bin, e
+            )
+        })?;
 
         if !out.status.success() {
             let stderr = String::from_utf8_lossy(&out.stderr);
@@ -780,8 +830,12 @@ except Exception as e:
                 return Err("Ladybug binary bridge returned a truncated status".to_string());
             }
             let ok = u32::from_le_bytes(out.stdout[0..4].try_into().expect("four status bytes"));
-            let written = u32::from_le_bytes(out.stdout[4..8].try_into().expect("four written bytes")) as usize;
-            let reported_expected = u32::from_le_bytes(out.stdout[8..12].try_into().expect("four expected bytes")) as usize;
+            let written =
+                u32::from_le_bytes(out.stdout[4..8].try_into().expect("four written bytes"))
+                    as usize;
+            let reported_expected =
+                u32::from_le_bytes(out.stdout[8..12].try_into().expect("four expected bytes"))
+                    as usize;
             if ok == 0 {
                 let message = String::from_utf8_lossy(&out.stdout[12..]);
                 return Err(format!("Ladybug CPG execution error: {}", message.trim()));
@@ -796,12 +850,19 @@ except Exception as e:
         }
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
         let val: serde_json::Value = serde_json::from_str(last_line)
             .map_err(|e| format!("Failed to parse Kùzu CPG bridge JSON: {}", e))?;
 
         if val.get("status").and_then(|s| s.as_str()) == Some("error") {
-            let err_msg = val.get("error").and_then(|e| e.as_str()).unwrap_or("unknown error");
+            let err_msg = val
+                .get("error")
+                .and_then(|e| e.as_str())
+                .unwrap_or("unknown error");
             return Err(format!("Kùzu CPG execution error: {}", err_msg));
         }
 
@@ -809,9 +870,14 @@ except Exception as e:
             .get("written")
             .and_then(|w| w.as_u64())
             .and_then(|w| usize::try_from(w).ok())
-            .ok_or_else(|| "Kùzu CPG persistence response is missing a valid written count".to_string())?;
+            .ok_or_else(|| {
+                "Kùzu CPG persistence response is missing a valid written count".to_string()
+            })?;
         if val.get("status").and_then(|s| s.as_str()) != Some("ok") || written != expected_written {
-            return Err(format!("Kùzu CPG persistence did not commit all statements: {}/{}", written, expected_written));
+            return Err(format!(
+                "Kùzu CPG persistence did not commit all statements: {}/{}",
+                written, expected_written
+            ));
         }
         Ok(written)
     }
@@ -843,13 +909,20 @@ except Exception as e:
         let stmt = Self::build_cpg_fact_count_query(package_name, module_name);
         let cpg_db = self.resolve_kuzu_cpg_db_path_for_read();
         if !cpg_db.exists() {
-            return Err(format!("Kùzu CPG database not found at {}", cpg_db.display()));
+            return Err(format!(
+                "Kùzu CPG database not found at {}",
+                cpg_db.display()
+            ));
         }
         Self::validate_cpg_backend_configuration(&cpg_db)?;
         let ladybug_backend = Self::is_ladybug_cpg_db_path(&cpg_db);
         eprintln!(
             "[CPG-AST] source_backend={} db={} module={}::{}",
-            if ladybug_backend { "ladybug" } else { "kuzu_legacy_fallback" },
+            if ladybug_backend {
+                "ladybug"
+            } else {
+                "kuzu_legacy_fallback"
+            },
             cpg_db.display(),
             package_name,
             module_name
@@ -895,11 +968,19 @@ except Exception as e:
         let out = run.map_err(|e| format!("Failed to query CPG fact count ({}): {}", py_bin, e))?;
 
         if !out.status.success() {
-            return Err(format!("Kùzu CPG fact count failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+            return Err(format!(
+                "Kùzu CPG fact count failed ({}): {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
         }
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
         let val: serde_json::Value = serde_json::from_str(last_line)
             .map_err(|e| format!("Failed to parse CPG fact count JSON: {}", e))?;
         if let Some(err) = val.get("error").and_then(|e| e.as_str()) {
@@ -912,16 +993,25 @@ except Exception as e:
     }
 
     /// Bulk reader: AST fact counts qualified by CPG source protocol and module.
-    pub fn cpg_ast_fact_counts_by_module(&self) -> Result<std::collections::HashMap<String, usize>, String> {
+    pub fn cpg_ast_fact_counts_by_module(
+        &self,
+    ) -> Result<std::collections::HashMap<String, usize>, String> {
         let cpg_db = self.resolve_kuzu_cpg_db_path_for_read();
         if !cpg_db.exists() {
-            return Err(format!("Kùzu CPG database not found at {}", cpg_db.display()));
+            return Err(format!(
+                "Kùzu CPG database not found at {}",
+                cpg_db.display()
+            ));
         }
         Self::validate_cpg_backend_configuration(&cpg_db)?;
         let ladybug_backend = Self::is_ladybug_cpg_db_path(&cpg_db);
         eprintln!(
             "[CPG-AST] bulk source_backend={} db={}",
-            if ladybug_backend { "ladybug" } else { "kuzu_legacy_fallback" },
+            if ladybug_backend {
+                "ladybug"
+            } else {
+                "kuzu_legacy_fallback"
+            },
             cpg_db.display()
         );
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
@@ -964,12 +1054,21 @@ except Exception as e:
         cmd.arg("-c").arg(py_code).arg(&payload_path);
         let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
         let _ = std::fs::remove_file(&payload_path);
-        let out = run.map_err(|e| format!("Failed to query CPG module counts ({}): {}", py_bin, e))?;
+        let out =
+            run.map_err(|e| format!("Failed to query CPG module counts ({}): {}", py_bin, e))?;
         if !out.status.success() {
-            return Err(format!("Kùzu CPG module count failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+            return Err(format!(
+                "Kùzu CPG module count failed ({}): {}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
         }
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
         let val: serde_json::Value = serde_json::from_str(last_line)
             .map_err(|e| format!("Failed to parse CPG module counts JSON: {}", e))?;
         if let Some(err) = val.get("error").and_then(|e| e.as_str()) {
@@ -979,7 +1078,9 @@ except Exception as e:
     }
 
     /// Normalizes qualified source keys for constant-time mission lookup; unqualified facts are rejected.
-    pub fn parse_cpg_module_counts(val: &serde_json::Value) -> std::collections::HashMap<String, usize> {
+    pub fn parse_cpg_module_counts(
+        val: &serde_json::Value,
+    ) -> std::collections::HashMap<String, usize> {
         let mut map = std::collections::HashMap::new();
         if let Some(obj) = val.get("counts").and_then(|c| c.as_object()) {
             for (k, v) in obj {
@@ -1001,8 +1102,9 @@ except Exception as e:
 
     /// TTL-cached bulk reader for the per-iteration mission selector (avoids a Kùzu subprocess per iteration).
     pub fn cpg_ast_fact_counts_cached(&self) -> std::collections::HashMap<String, usize> {
-        static CACHE: std::sync::Mutex<Option<(std::time::Instant, std::collections::HashMap<String, usize>)>> =
-            std::sync::Mutex::new(None);
+        static CACHE: std::sync::Mutex<
+            Option<(std::time::Instant, std::collections::HashMap<String, usize>)>,
+        > = std::sync::Mutex::new(None);
         let ttl = Duration::from_secs(300);
         if let Ok(guard) = CACHE.lock() {
             if let Some((at, map)) = guard.as_ref() {
@@ -1023,5 +1125,4 @@ except Exception as e:
         }
         fresh
     }
-
 }

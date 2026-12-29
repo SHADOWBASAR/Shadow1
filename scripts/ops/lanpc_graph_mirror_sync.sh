@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SHADOW v29.1 / PKG-156+: Bidirectional graph & memory mirror sync for LAN-PC (ff@192.168.178.61; updated from legacy .41 on 2026-12-26).
-# Mirrors VM1 (172.191.172.47, shadow-azure-primary) and VM2 (20.121.136.17, shadowvm2) prod memory/IPC artifacts into
+# Mirrors VM1 (57.162.26.130, shadow-vm1) and VM2 (135.222.208.253, shadow-vm2) prod memory/IPC artifacts into
 # /home/ff/shadow1_mirror/{vm1,vm2}/ and records a non-destructive MERGE summary node
 # in the local Neo4j project-graph container (if running and credentials are present). Historical VMs (20.91.202.61, 20.83.33.78, 48.217.232.252) archived.
 
@@ -14,8 +14,8 @@ if ! flock -n 9; then
 fi
 
 MIRROR_ROOT="${SHADOW_MIRROR_ROOT:-/home/ff/shadow1_mirror}"
-VM1_HOST="${SHADOW_VM1_HOST:-azureuser@172.191.172.47}"
-VM2_HOST="${SHADOW_VM2_HOST:-azureuser@20.121.136.17}"
+VM1_HOST="${SHADOW_VM1_HOST:-azureuser@57.162.26.130}"
+VM2_HOST="${SHADOW_VM2_HOST:-azureuser@135.222.208.253}"
 SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=2"
 RSYNC_SSH="ssh ${SSH_OPTS}"
 NEO4J_CONTAINER="${SHADOW_NEO4J_CONTAINER:-global-openclaw-memory-project-graph-1}"
@@ -69,7 +69,7 @@ if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' | grep -
         NUSER="${NEO4J_AUTH%%/*}"
         NPASS="${NEO4J_AUTH#*/}"
         cypher-shell -u "${NUSER}" -p "${NPASS}" \
-          "MERGE (s:ShadowMirrorSync {id: \"lanpc-pkg132\"}) SET s.last_sync_utc = \"${SYNC_TS}\", s.vm1_files = toInteger(${VM1_COUNT}), s.vm2_files = toInteger(${VM2_COUNT}), s.source_vm1 = \"172.191.172.47\", s.source_vm2 = \"20.121.136.17\";" \
+          "MERGE (s:ShadowMirrorSync {id: \"lanpc-pkg132\"}) SET s.last_sync_utc = \"${SYNC_TS}\", s.vm1_files = toInteger(${VM1_COUNT}), s.vm2_files = toInteger(${VM2_COUNT}), s.source_vm1 = \"57.162.26.130\", s.source_vm2 = \"135.222.208.253\";" \
           >/dev/null 2>&1 && echo "[lanpc-sync] neo4j MERGE ok" || echo "[lanpc-sync] warn: neo4j MERGE skipped/failed"
       else
         echo "[lanpc-sync] info: NEO4J_AUTH not set in container; skipping MERGE"

@@ -416,7 +416,11 @@ impl OfflinePocBundleV1 {
             .unwrap_or(self.execution_trace.raw_output_sha256.trim());
         let trace_ok = expected_trace.len() == 64 && expected_trace.eq_ignore_ascii_case(&computed);
         let mod_ok = self.bytecode_modules.first().is_none_or(|m| {
-            let exp = m.sha256.trim().strip_prefix("sha256:").unwrap_or(m.sha256.trim());
+            let exp = m
+                .sha256
+                .trim()
+                .strip_prefix("sha256:")
+                .unwrap_or(m.sha256.trim());
             exp.len() == 64 && exp.eq_ignore_ascii_case(&computed)
         });
         trace_ok && mod_ok

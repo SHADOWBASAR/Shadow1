@@ -50,18 +50,17 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, Connection, TransactionBehavior};
 use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
 use shadow_rust_controller::mission_filter::{
-    encode_leontief_atlas_priors_sbf, leontief_ucb1_live_ranked_bonus,
+    encode_leontief_atlas_priors_sbf, jetson_generation_can_merge, leontief_ucb1_live_ranked_bonus,
     load_leontief_atlas_priors_and_generation, load_verified_leontief_ucb1_next_assignments,
-    jetson_generation_can_merge, prepend_leontief_ucb1_live_candidates,
-    resolve_unique_leontief_priors_generation,
-    select_next_adaptive_mission_idx_with_grounding_and_live_ranks,
-    LeontiefUcb1LiveAssignments, LeontiefUcb1LiveRankedCandidate, SHADOW_IPC_BUS_DB_FILE,
-    LEONTIEF_UCB1_BUS_SCHEMA_VERSION, LEONTIEF_UCB1_GENERATION_TTL_SECS,
-    LEONTIEF_UCB1_LIVE_RANK0_BONUS, LEONTIEF_UCB1_MAX_LIVE_CANDIDATES,
+    prepend_leontief_ucb1_live_candidates, resolve_unique_leontief_priors_generation,
+    select_next_adaptive_mission_idx_with_grounding_and_live_ranks, LeontiefUcb1LiveAssignments,
+    LeontiefUcb1LiveRankedCandidate, LEONTIEF_UCB1_BUS_SCHEMA_VERSION,
+    LEONTIEF_UCB1_GENERATION_TTL_SECS, LEONTIEF_UCB1_LIVE_RANK0_BONUS,
+    LEONTIEF_UCB1_MAX_LIVE_CANDIDATES, SHADOW_IPC_BUS_DB_FILE,
 };
 use shadow_rust_controller::scheduler_mmode::{
-    QueueGeneration, UCB1_DISCOUNT_GAMMA, UCB1_EXPLORATION_RESERVE_RATIO,
-    SPARSE_LEONTIEF_RESIDUUM_TOLERANCE,
+    QueueGeneration, SPARSE_LEONTIEF_RESIDUUM_TOLERANCE, UCB1_DISCOUNT_GAMMA,
+    UCB1_EXPLORATION_RESERVE_RATIO,
 };
 use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
 use shadow_rust_controller::storage_router::PersistedFeedbackState;
@@ -69,10 +68,8 @@ use shadow_rust_controller::storage_router::PersistedFeedbackState;
 /// Structurally valid 64-hex snapshot identity shared by the fixture pair.
 const SNAPSHOT: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 /// Structurally valid alternate snapshot identity (stale-generation fixture).
-const OTHER_SNAPSHOT: &str =
-    "f0e1d2c3b4a5968778695a4b3c2d1e0f1e2d3c4b5a69788796a5b4c3d2e1f0aa";
-const EDGES_SHA: &str =
-    "0f1e2d3c4b5a69788796a5b4c3d2e1f0f0e1d2c3b4a5968778695a4b3c2d1e0f";
+const OTHER_SNAPSHOT: &str = "f0e1d2c3b4a5968778695a4b3c2d1e0f1e2d3c4b5a69788796a5b4c3d2e1f0aa";
+const EDGES_SHA: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0f0e1d2c3b4a5968778695a4b3c2d1e0f";
 /// Distinct hash of the SOURCE priors export FILE (CR4: the
 /// `source_priors_sha256` column carries the export file hash, NOT the
 /// generation identity - the reader must never bind through it, so every
@@ -373,7 +370,9 @@ fn write_bus_with_options(
         }
         tx.commit().expect("commit generation transaction");
     }
-    conn.close().map_err(|(_, e)| e).expect("close fixture writer");
+    conn.close()
+        .map_err(|(_, e)| e)
+        .expect("close fixture writer");
     db_path
 }
 
@@ -548,21 +547,20 @@ fn newest_error_without_reconstructable_identity_blocks_older_success() {
     // synthetic ERROR may be a re-plan of the EXACT expected generation, so
     // it must block the older SUCCESS instead of letting a stale SUCCESS
     // keep steering the live mission selection.
-    for (tag, status) in [("error", "ERROR"), ("skipped", "SKIPPED_LIVE_INPUTS_MISSING")] {
+    for (tag, status) in [
+        ("error", "ERROR"),
+        ("skipped", "SKIPPED_LIVE_INPUTS_MISSING"),
+    ] {
         let dir = unique_temp_dir(&format!("unattributable_{tag}"));
         write_bus(
             &dir,
-            &[
-                base_generation(SNAPSHOT, 1),
-                {
-                    let mut replan =
-                        base_generation(&format!("pkg148-cp{CHECKPOINT}-ws00000002"), 2);
-                    replan.status = status;
-                    replan.receipts_verified = 0;
-                    replan.assignments.clear();
-                    replan
-                },
-            ],
+            &[base_generation(SNAPSHOT, 1), {
+                let mut replan = base_generation(&format!("pkg148-cp{CHECKPOINT}-ws00000002"), 2);
+                replan.status = status;
+                replan.receipts_verified = 0;
+                replan.assignments.clear();
+                replan
+            }],
         );
         assert!(
             load_verified_leontief_ucb1_next_assignments(&dir, &expected_generation()).is_none(),
@@ -594,7 +592,10 @@ fn newest_row_of_a_different_attributable_generation_neither_steers_nor_blocks()
     let dir = unique_temp_dir("other_gen_success");
     write_bus(
         &dir,
-        &[base_generation(SNAPSHOT, 1), base_generation(OTHER_SNAPSHOT, 2)],
+        &[
+            base_generation(SNAPSHOT, 1),
+            base_generation(OTHER_SNAPSHOT, 2),
+        ],
     );
     let live = load_verified_leontief_ucb1_next_assignments(&dir, &expected_generation())
         .expect("a SUCCESS of another generation must not steal the expected generation plan");
@@ -611,7 +612,10 @@ fn non_attributable_error_blocks_older_success_even_behind_a_later_success_of_an
     // the expected generation whose newest row carries write_seq < S; only
     // a newer SUCCESS of the SAME expected generation (write_seq > S)
     // lifts the lock.
-    for (tag, status) in [("error", "ERROR"), ("skipped", "SKIPPED_LIVE_INPUTS_MISSING")] {
+    for (tag, status) in [
+        ("error", "ERROR"),
+        ("skipped", "SKIPPED_LIVE_INPUTS_MISSING"),
+    ] {
         // A later SUCCESS of another generation does NOT lift the lock.
         let dir = unique_temp_dir(&format!("cr5_lock_{tag}"));
         write_bus(
@@ -715,7 +719,12 @@ fn reward_policy_must_be_exactly_zero() {
         .expect("reward_policy exactly 'zero' must be accepted");
     assert_eq!(live.target_keys.len(), 4);
 
-    for (tag, policy) in [("demo", "demo_top_cascade"), ("other", "nonzero"), ("upper", "ZERO"), ("empty", "")] {
+    for (tag, policy) in [
+        ("demo", "demo_top_cascade"),
+        ("other", "nonzero"),
+        ("upper", "ZERO"),
+        ("empty", ""),
+    ] {
         let dir = unique_temp_dir(&format!("rp_{tag}"));
         let mut gen = base_generation(SNAPSHOT, 1);
         gen.reward_policy = policy;
@@ -758,11 +767,8 @@ fn schema_version_mismatch_yields_no_candidates() {
     let dir = unique_temp_dir("schema_v2");
     let db_path = write_bus(&dir, &[base_generation(SNAPSHOT, 1)]);
     let conn = Connection::open(&db_path).expect("reopen fixture bus");
-    conn.execute(
-        "UPDATE leontief_ucb1_generation SET schema_version = 2",
-        [],
-    )
-    .expect("bump schema_version");
+    conn.execute("UPDATE leontief_ucb1_generation SET schema_version = 2", [])
+        .expect("bump schema_version");
     conn.close().map_err(|(_, e)| e).expect("close");
     assert!(load_verified_leontief_ucb1_next_assignments(&dir, &expected_generation()).is_none());
 }
@@ -891,7 +897,11 @@ fn twenty_four_cap_and_case_insensitive_dedup_preserve_rank_order() {
             step: rank + 1,
             target_key: key,
             is_exploration: rank % 2 == 0,
-            channel: if rank % 2 == 0 { "head" } else { "exploitation" },
+            channel: if rank % 2 == 0 {
+                "head"
+            } else {
+                "exploitation"
+            },
         });
     }
     write_bus(&dir, &[gen]);
@@ -916,12 +926,19 @@ fn twenty_four_cap_and_case_insensitive_dedup_preserve_rank_order() {
     );
     assert!(!live.target_keys.iter().any(|k| k == "proto_26::mod::fn_26"));
     assert!(!live.target_keys.iter().any(|k| k == "proto_28::mod::fn_28"));
-    let mut lowercased: Vec<String> =
-        live.target_keys.iter().map(|k| k.to_ascii_lowercase()).collect();
+    let mut lowercased: Vec<String> = live
+        .target_keys
+        .iter()
+        .map(|k| k.to_ascii_lowercase())
+        .collect();
     let mut sorted = lowercased.clone();
     sorted.sort();
     lowercased.dedup();
-    assert_eq!(lowercased.len(), sorted.len(), "no case-insensitive duplicates");
+    assert_eq!(
+        lowercased.len(),
+        sorted.len(),
+        "no case-insensitive duplicates"
+    );
 }
 
 // ===========================================================================
@@ -938,7 +955,12 @@ fn non_wal_journal_yields_no_candidates() {
 #[test]
 fn missing_leontief_tables_yield_no_candidates() {
     let dir = unique_temp_dir("no_tables");
-    write_bus_with_options(&dir, "WAL", "CREATE TABLE unrelated(x INTEGER NOT NULL) STRICT;", &[]);
+    write_bus_with_options(
+        &dir,
+        "WAL",
+        "CREATE TABLE unrelated(x INTEGER NOT NULL) STRICT;",
+        &[],
+    );
     assert!(load_verified_leontief_ucb1_next_assignments(&dir, &expected_generation()).is_none());
 }
 
@@ -946,7 +968,12 @@ fn missing_leontief_tables_yield_no_candidates() {
 fn non_strict_ddl_yields_no_candidates() {
     let dir = unique_temp_dir("non_strict");
     let non_strict_ddl = BUS_DDL.replace(") STRICT;", ") ;");
-    write_bus_with_options(&dir, "WAL", &non_strict_ddl, &[base_generation(SNAPSHOT, 1)]);
+    write_bus_with_options(
+        &dir,
+        "WAL",
+        &non_strict_ddl,
+        &[base_generation(SNAPSHOT, 1)],
+    );
     assert!(load_verified_leontief_ucb1_next_assignments(&dir, &expected_generation()).is_none());
 }
 
@@ -997,7 +1024,8 @@ fn weakened_constraints_yield_no_candidates() {
     let _: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))
         .expect("set WAL");
-    conn.execute_batch(&weakened).expect("init gamma-text schema");
+    conn.execute_batch(&weakened)
+        .expect("init gamma-text schema");
     conn.execute(
         "INSERT INTO leontief_ucb1_generation (generation_id, write_seq, checkpoint_seq, status, reward_policy, gamma, exploration_reserve_ratio, primal_rel_l1, primal_rel_linf, adjoint_rel_l1, adjoint_rel_linf, receipts_verified, effect_sequences_differ, effect_improved_boosted_targets, effect_boosted_target_count, effect_mean_boosted_rank_delta, effect_exploitation_selections, effect_distinct_exploitation_targets, source_priors_sha256, source_edges_sha256, updated_at, schema_version) VALUES ('gen-1', 1, ?1, 'SUCCESS', 'zero', '0.95', ?2, 5e-10, 4e-10, 3e-10, 2e-10, 1, 1, 2, 3, 1.5, 10, 4, ?3, ?4, '2026-12-24T19:00:00Z', 1)",
         params![CHECKPOINT as i64, UCB1_EXPLORATION_RESERVE_RATIO, SNAPSHOT, EDGES_SHA],
@@ -1110,8 +1138,7 @@ fn loaded_sbf_priors_expose_their_exact_generation_binding() {
         CHECKPOINT,
         1_700_000_000_000_000_000,
     );
-    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf)
-        .expect("write sbf fixture");
+    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf).expect("write sbf fixture");
 
     let (priors, binding) = load_leontief_atlas_priors_and_generation(&dir, None, None);
     assert_eq!(priors.len(), 1);
@@ -1211,9 +1238,7 @@ build(sys.argv[2], {'snapshot_sha256': '@SNAPSHOT@', 'checkpoint_seq': '34190579
         .args([
             "-c",
             &script,
-            &older
-                .join("leontief_atlas_priors.arrow")
-                .to_string_lossy(),
+            &older.join("leontief_atlas_priors.arrow").to_string_lossy(),
             &complete
                 .join("leontief_atlas_priors.arrow")
                 .to_string_lossy(),
@@ -1269,8 +1294,7 @@ fn end_to_end_sbf_priors_generation_binds_the_sqlite_reader() {
         CHECKPOINT,
         1_700_000_000_000_000_000,
     );
-    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf)
-        .expect("write sbf fixture");
+    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf).expect("write sbf fixture");
     write_bus(&dir, &[base_generation(SNAPSHOT, 1)]);
 
     let (priors, binding) = load_leontief_atlas_priors_and_generation(&dir, None, None);
@@ -1285,8 +1309,7 @@ fn end_to_end_sbf_priors_generation_binds_the_sqlite_reader() {
 
     // Stale bus generation (planned against a different priors snapshot).
     let dir = unique_temp_dir("e2e_stale");
-    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf)
-        .expect("write sbf fixture");
+    std::fs::write(dir.join("leontief_atlas_priors.sbf"), &sbf).expect("write sbf fixture");
     // CR4-2: the stale plan carries the OTHER snapshot in `generation_id`
     // (its `source_priors_sha256` matching the loaded snapshot changes
     // nothing - that column is the export file hash, not the identity).
@@ -1365,9 +1388,15 @@ fn ranked_bonus_requires_complete_identity_and_is_strictly_rank_dependent() {
             <= 1e-12
     );
     // Complete target identity is required: partial or substring keys never match.
-    assert_eq!(leontief_ucb1_live_ranked_bonus(&live, "pool::flash_swap"), 0.0);
+    assert_eq!(
+        leontief_ucb1_live_ranked_bonus(&live, "pool::flash_swap"),
+        0.0
+    );
     assert_eq!(leontief_ucb1_live_ranked_bonus(&live, "flash_swap"), 0.0);
-    assert_eq!(leontief_ucb1_live_ranked_bonus(&live, "cetus_clmm::pool"), 0.0);
+    assert_eq!(
+        leontief_ucb1_live_ranked_bonus(&live, "cetus_clmm::pool"),
+        0.0
+    );
     // Case-insensitive complete identity still matches.
     assert!(
         (leontief_ucb1_live_ranked_bonus(&live, "CETUS_CLMM::POOL::FLASH_SWAP")
@@ -1376,7 +1405,10 @@ fn ranked_bonus_requires_complete_identity_and_is_strictly_rank_dependent() {
             <= 1e-12
     );
     // Unmatched targets get nothing, and an empty list has no effect.
-    assert_eq!(leontief_ucb1_live_ranked_bonus(&live, "kriya::spot_dex::swap"), 0.0);
+    assert_eq!(
+        leontief_ucb1_live_ranked_bonus(&live, "kriya::spot_dex::swap"),
+        0.0
+    );
     assert_eq!(
         leontief_ucb1_live_ranked_bonus(&[], "cetus_clmm::pool::flash_swap"),
         0.0
@@ -1408,16 +1440,14 @@ fn ranked_bonus_normalizes_writer_rank_bases() {
     // full rank-0 bonus, the second exactly half.
     let one_based = vec![ranked(key_a, 1), ranked(key_b, 2)];
     assert!(
-        (leontief_ucb1_live_ranked_bonus(&one_based, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS)
-            .abs()
+        (leontief_ucb1_live_ranked_bonus(&one_based, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS).abs()
             <= 1e-12
     );
     assert!((leontief_ucb1_live_ranked_bonus(&one_based, key_b) - half_bonus).abs() <= 1e-12);
     // Sparse bus ranks (5, 9) normalize identically.
     let sparse = vec![ranked(key_a, 5), ranked(key_b, 9)];
     assert!(
-        (leontief_ucb1_live_ranked_bonus(&sparse, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS)
-            .abs()
+        (leontief_ucb1_live_ranked_bonus(&sparse, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS).abs()
             <= 1e-12
     );
     assert!((leontief_ucb1_live_ranked_bonus(&sparse, key_b) - half_bonus).abs() <= 1e-12);
@@ -1439,7 +1469,10 @@ fn sparse_gap_ranks_scale_the_bonus_by_sorted_position() {
 
     // Sparse/gapped writer ranks [0, 10, 20]: strictly position-scaled.
     let sparse = vec![ranked(key_a, 0), ranked(key_b, 10), ranked(key_c, 20)];
-    assert!((leontief_ucb1_live_ranked_bonus(&sparse, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS).abs() <= 1e-12);
+    assert!(
+        (leontief_ucb1_live_ranked_bonus(&sparse, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS).abs()
+            <= 1e-12
+    );
     assert!((leontief_ucb1_live_ranked_bonus(&sparse, key_b) - two_thirds).abs() <= 1e-12);
     assert!((leontief_ucb1_live_ranked_bonus(&sparse, key_c) - third).abs() <= 1e-12);
     // Regression: the old clamping handed ranks 10 and 20 the identical
@@ -1457,8 +1490,7 @@ fn sparse_gap_ranks_scale_the_bonus_by_sorted_position() {
         vec![ranked(key_a, 1), ranked(key_b, 2), ranked(key_c, 3)],
     ] {
         assert!(
-            (leontief_ucb1_live_ranked_bonus(&live, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS)
-                .abs()
+            (leontief_ucb1_live_ranked_bonus(&live, key_a) - LEONTIEF_UCB1_LIVE_RANK0_BONUS).abs()
                 <= 1e-12
         );
         assert!((leontief_ucb1_live_ranked_bonus(&live, key_b) - two_thirds).abs() <= 1e-12);
@@ -1493,7 +1525,15 @@ fn sparse_gap_ranks_scale_the_bonus_by_sorted_position() {
 // ===========================================================================
 
 fn mission(protocol: &str, module: &str, function: &str, id: usize) -> ConcreteExecutionSeed4D {
-    ConcreteExecutionSeed4D::new_canonical(protocol, module, function, "0xpkg148", 341_905_794, id, id)
+    ConcreteExecutionSeed4D::new_canonical(
+        protocol,
+        module,
+        function,
+        "0xpkg148",
+        341_905_794,
+        id,
+        id,
+    )
 }
 
 #[test]
@@ -1601,9 +1641,17 @@ fn rank_tiebreak_decides_at_upper_clamp_bound_in_both_directions() {
         ranked("cetus_clmm::pool::flash_swap", 0),
         ranked("navi_prime::lending::borrow", 1),
     ];
-    let sel = select_with_live(&missions, &pool, &persisted, Some(live_cetus_first.as_slice()));
+    let sel = select_with_live(
+        &missions,
+        &pool,
+        &persisted,
+        Some(live_cetus_first.as_slice()),
+    );
     assert_eq!(sel.mission_idx, 0, "higher live rank must win the cap tie");
-    assert_eq!(sel.mission_score, 2.5, "the upper clamp bound is never violated");
+    assert_eq!(
+        sel.mission_score, 2.5,
+        "the upper clamp bound is never violated"
+    );
 
     // Direction 2: navi carries live rank 0 and is ALSO scanned first - it
     // must still win, proving the tie-breaker is symmetric.
@@ -1611,9 +1659,17 @@ fn rank_tiebreak_decides_at_upper_clamp_bound_in_both_directions() {
         ranked("navi_prime::lending::borrow", 0),
         ranked("cetus_clmm::pool::flash_swap", 1),
     ];
-    let sel = select_with_live(&missions, &pool, &persisted, Some(live_navi_first.as_slice()));
+    let sel = select_with_live(
+        &missions,
+        &pool,
+        &persisted,
+        Some(live_navi_first.as_slice()),
+    );
     assert_eq!(sel.mission_idx, 1, "higher live rank must win the cap tie");
-    assert_eq!(sel.mission_score, 2.5, "the upper clamp bound is never violated");
+    assert_eq!(
+        sel.mission_score, 2.5,
+        "the upper clamp bound is never violated"
+    );
 }
 
 #[test]
@@ -1625,17 +1681,39 @@ fn rank_tiebreak_decides_at_lower_clamp_bound_in_both_directions() {
         ranked("cetus_clmm::pool::flash_swap", 0),
         ranked("navi_prime::lending::borrow", 1),
     ];
-    let sel = select_with_live(&missions, &pool, &persisted, Some(live_cetus_first.as_slice()));
-    assert_eq!(sel.mission_idx, 0, "higher live rank must win the lower-cap tie");
-    assert_eq!(sel.mission_score, 0.02, "the lower clamp bound is never violated");
+    let sel = select_with_live(
+        &missions,
+        &pool,
+        &persisted,
+        Some(live_cetus_first.as_slice()),
+    );
+    assert_eq!(
+        sel.mission_idx, 0,
+        "higher live rank must win the lower-cap tie"
+    );
+    assert_eq!(
+        sel.mission_score, 0.02,
+        "the lower clamp bound is never violated"
+    );
 
     let live_navi_first = vec![
         ranked("navi_prime::lending::borrow", 0),
         ranked("cetus_clmm::pool::flash_swap", 1),
     ];
-    let sel = select_with_live(&missions, &pool, &persisted, Some(live_navi_first.as_slice()));
-    assert_eq!(sel.mission_idx, 1, "higher live rank must win the lower-cap tie");
-    assert_eq!(sel.mission_score, 0.02, "the lower clamp bound is never violated");
+    let sel = select_with_live(
+        &missions,
+        &pool,
+        &persisted,
+        Some(live_navi_first.as_slice()),
+    );
+    assert_eq!(
+        sel.mission_idx, 1,
+        "higher live rank must win the lower-cap tie"
+    );
+    assert_eq!(
+        sel.mission_score, 0.02,
+        "the lower clamp bound is never violated"
+    );
 }
 
 #[test]
@@ -1648,9 +1726,13 @@ fn wal_read_transaction_pins_generation_and_assignments_during_replan() {
     )
     .expect("open WAL snapshot reader");
     reader
-        .execute_batch("PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON;")
+        .execute_batch(
+            "PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON;",
+        )
         .expect("reader pragmas");
-    let tx = reader.unchecked_transaction().expect("begin pinned WAL read");
+    let tx = reader
+        .unchecked_transaction()
+        .expect("begin pinned WAL read");
     let status: String = tx
         .query_row(
             "SELECT status FROM leontief_ucb1_generation WHERE generation_id = ?1",

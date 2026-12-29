@@ -42,7 +42,10 @@ fn set_env_vars_scoped(pairs: &[(&'static str, Option<&str>)]) -> ScopedEnv {
             None => std::env::remove_var(k),
         }
     }
-    ScopedEnv { prev, _guard: guard }
+    ScopedEnv {
+        prev,
+        _guard: guard,
+    }
 }
 
 impl Drop for ScopedEnv {
@@ -75,9 +78,7 @@ fn write_move_pkg(dir: &Path, name: &str) {
     std::fs::create_dir_all(dir.join("sources")).expect("create package sources dir");
     std::fs::write(
         dir.join("Move.toml"),
-        format!(
-            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024.beta\"\n"
-        ),
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024.beta\"\n"),
     )
     .expect("write Move.toml");
 }
@@ -113,7 +114,11 @@ async fn pkg148_blocking_pool_companion_spec_discovery_matches_sync_probe() {
     write_move_pkg(&orphan, "orphan_proto");
     let orphan_probe = orphan.clone();
     let orphan_blocking = tokio::task::spawn_blocking(move || {
-        VmExecutionBridge::resolve_disk_companion_spec_dir(&orphan_probe, "orphan_proto", "orphan_proto")
+        VmExecutionBridge::resolve_disk_companion_spec_dir(
+            &orphan_probe,
+            "orphan_proto",
+            "orphan_proto",
+        )
     })
     .await
     .expect("blocking-pool companion discovery must not panic");
@@ -353,10 +358,8 @@ fn pkg148_parallel_tree_trace_harvest_publishes_only_complete_archives() {
     std::fs::write(trace_dir.join("race_target_7.tree.json"), &raw)
         .expect("write crash tree trace fixture");
     let expected_ptb =
-        shadow_rust_controller::parallax_fork::ParallaxForkRunner::extract_movy_crash_ptb_bcs(
-            &raw,
-        )
-        .expect("crash fixture must contain a concrete replay candidate");
+        shadow_rust_controller::parallax_fork::ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw)
+            .expect("crash fixture must contain a concrete replay candidate");
     assert!(!expected_ptb.is_empty());
 
     let expected = Arc::new(raw);
@@ -442,7 +445,10 @@ fn pkg148_parallel_tree_trace_harvest_publishes_only_complete_archives() {
     let archive_entries = std::fs::read_dir(&archive_dir)
         .expect("read final archive dir")
         .count();
-    assert_eq!(archive_entries, 1, "temporary archive files must be cleaned up");
+    assert_eq!(
+        archive_entries, 1,
+        "temporary archive files must be cleaned up"
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

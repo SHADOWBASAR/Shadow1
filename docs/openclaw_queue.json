@@ -116,7 +116,7 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": "PKG-158 merged Movy-06 architecture and graph/control hardening; productive live acceptance remains open",
+  "current_task": "PKG-159-ERSIN3-WORKTREE-SYNC: active SSOT/router files synchronized to the basar.ersin3 Dual-VM topology (uncommitted); Movy fuzz on VM1 remains NO-GO",
   "status_report_path": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
   "status_json_path": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
@@ -180,18 +180,15 @@
     }
   },
   "vm_status": {
-    "observed_at_utc": "2026-12-25T13:59:00Z",
-    "primary_observed_at_utc": "2026-12-25T02:09:05.210Z",
-    "primary": "172.191.172.47 HEAD a70949acd427530a5dd67ba3aba969b9186e97db; PREPARE_OK/CUTOVER_OK; controller c20ee72c...; Movy 2591bf1d...; six units active; :9002/:9006/:9101; generation-bound live UCB and SQLite receipts verified",
-    "secondary": "20.121.136.17 shadowvm2; SSH confirmed; 8 vCPU/64 GiB Ubuntu 24.04; base Exit0; reported 503G /srv/shadow + 433G /mnt/shadow-expansion; Rust 1.100.1/Python 3.12; Rust/Movy/Python builds RUNNING; deployment/non-fuzz OPEN",
-    "previous_heavy": "20.83.33.78 deallocated/Succeeded; az vm start rejected ReadOnlyDisabledSubscription; no bypass; not an active target",
-    "previous_primary": "20.91.202.61 stopped/Failed; historical",
-    "gcp": "historical only",
-    "common_gaps": "Secondary terminal builds/deployment/non-fuzz, historical >100k Ladybug parity, protocol replay/dependency closures, GraphQL 429 and full Writer->Reader->Effect beyond reported Primary generations remain open"
+    "updated_at": "2026-12-28T16:55:00+00:00",
+    "primary": "shadow-vm1 azureuser@57.162.26.130 (eastus2 Z1, Standard_E8bds_v6, key vm2_key.pem) HEAD 7d2d77b1d9b48b65b4928436d512ad72d6b907bd; 9/9 core systemd units; listeners :9002/:9006/:9101; MOVY_FUZZ_PROCS=6 configured, preflight 2026-12-28: 0 running, 6x RESTART_QUARANTINED (HARNESS_CRASH exit 101) => fuzz NO-GO",
+    "secondary": "shadow-vm2 azureuser@135.222.208.253 (eastus Z1, Standard_E8nds_v6, key shadowvm2_key.pem) HEAD 7d2d77b1d9b48b65b4928436d512ad72d6b907bd; 9/9 core systemd units; listeners :9002/:9006/:9101; MOVY_FUZZ_PROCS=0 (heavy verifier, 9 non-fuzz slots); bridge to VM1 live status OK error_count 0; shadowvm2-ci DevOps agent online (Pool Default)",
+    "bridge": "57.162.26.130 <-> 135.222.208.253 live status OK error_count 0",
+    "migration_readback": "PKG159-MIGRATION-READBACK 2026-12-28: SSH/Bridge/Ports/Kapazitaet GO; OTLP live export skipped_no_endpoint; MoveScanner missing (old+new); checkpoint_full and ipc_framework_observations open; ALT VM1 SSH timeout historical only"
   },
   "blockers": [
     "Collect terminal exit codes, source revision and binary hashes for the running Rust, Movy and Python builds on shadowvm2; do not mark them complete while running.",
-    "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+    "Post-migration follow-ups on the new Dual-VM topology (basar.ersin3): VM1 Movy fuzz restart after HARNESS_CRASH exit 101 quarantine; MoveScanner installation (missing old+new); checkpoint_full and ipc_framework_observations verification; OTLP live export endpoint wiring (skipped_no_endpoint); Azure DevOps pipeline default queue adaptation (agentPool=Default).",
     "Deploy and accept every permitted VM2 non-fuzz Movy subcommand individually on the new Secondary.",
     "Obtain an authorized historical >100k Ladybug/Kuzu production snapshot and prove production parity.",
     "Complete protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
@@ -201,7 +198,7 @@
   ],
   "next_actions": [
     "Collect terminal exit codes, source revision and binary hashes for the running Rust, Movy and Python builds on shadowvm2; do not mark them complete while running.",
-    "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+    "Post-migration follow-ups on the new Dual-VM topology (basar.ersin3): VM1 Movy fuzz restart after HARNESS_CRASH exit 101 quarantine; MoveScanner installation (missing old+new); checkpoint_full and ipc_framework_observations verification; OTLP live export endpoint wiring (skipped_no_endpoint); Azure DevOps pipeline default queue adaptation (agentPool=Default).",
     "Deploy and accept every permitted VM2 non-fuzz Movy subcommand individually on the new Secondary.",
     "Obtain an authorized historical >100k Ladybug/Kuzu production snapshot and prove production parity.",
     "Complete protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
@@ -235,139 +232,32 @@
   "previous_pkg148_status_report_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
   "previous_pkg148_status_json_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
   "active_topology": {
+    "updated_at": "2026-12-28T16:55:00+00:00",
     "primary": {
-      "host": "172.191.172.47",
-      "guest_head": "a70949acd427530a5dd67ba3aba969b9186e97db",
-      "prepare": "PREPARE_OK",
-      "cutover": "CUTOVER_OK",
-      "controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
-      "movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
-      "units": [
-        "shadow-rust-controller",
-        "shadow-prometheus-exporter",
-        "shadow-leontief-ucb-loop",
-        "shadow-movy-orchestrator",
-        "shadow-formal-worker",
-        "shadow-static-decompile-loop"
-      ],
-      "listeners": [
-        ":9002",
-        ":9006",
-        ":9101"
-      ],
-      "controller_pid": 259250,
-      "controller_process_hash_matches_binary": true,
-      "movy_active": 5,
-      "movy_defunct": 0,
-      "reader": {
-        "observed_at_utc": "2026-12-25T02:04:35Z",
-        "snapshot_sha256": "c9bacfe8710e04875a3e283a357982c5f54254fa341cb477812b97afa6cb5c56",
-        "checkpoint_seq": 341905794,
-        "candidate_count": 12,
-        "prepended": 12,
-        "sequences_differ": true,
-        "improved_boosted_targets": 178,
-        "boosted_target_count": 180,
-        "mean_boosted_rank_delta": 224.8111,
-        "exploitation_selections": 810,
-        "distinct_exploitation_targets": 15
-      },
-      "sqlite_readback": {
-        "observed_at_utc": "2026-12-25T02:06:28.699820Z",
-        "generation_id": "d98998504c1411fc746813dfadb2da9828cd26a6d6f037ed384c42a439583707",
-        "write_seq": 11,
-        "checkpoint_seq": 341905794,
-        "status": "SUCCESS",
-        "reward_policy": "zero",
-        "receipts_verified": 1,
-        "assignment_count": 12,
-        "primal_rel_l1": 1.1967591263271268e-16,
-        "primal_rel_linf": 3.0253577421035516e-15,
-        "adjoint_rel_l1": 1.15713829140597e-17,
-        "adjoint_rel_linf": 2.220446049250313e-16,
-        "receipts": [
-          {
-            "reader_id": "pkg148-live-planner-a",
-            "total_steps": 790,
-            "exploration_pulls": 770,
-            "verified": 1
-          },
-          {
-            "reader_id": "pkg148-live-planner-b",
-            "total_steps": 1580,
-            "exploration_pulls": 0,
-            "verified": 1
-          }
-        ],
-        "priors_json_sbf_generation_matches": true
-      },
-      "azure_resource": "vm2",
-      "guest_hostname": "shadow-azure-primary",
-      "power_state": "running",
-      "provisioning_state": "Succeeded",
-      "active_release_target": "/opt/shadow/current -> /srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
-      "observed_at_utc": "2026-12-25T02:09:05.210Z",
-      "evidence_source": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.json",
-      "writer_reader_effect_scope": "PROVEN_FOR_REPORTED_GENERATIONS_ONLY"
-    },
-    "secondary_bootstrap": {
-      "public_ip": "20.121.136.17",
-      "hostname": "shadowvm2",
+      "name": "shadow-vm1",
+      "host": "57.162.26.130",
+      "region": "eastus2 Z1",
+      "sku": "Standard_E8bds_v6",
       "ssh_user": "azureuser",
-      "ssh_verified": true,
-      "vcpus": 8,
-      "memory_gib": 64,
-      "os": "Ubuntu 24.04",
-      "azure_resource_confirmed": false,
-      "base_bootstrap": {
-        "status": "EXIT_0",
-        "exit_code": 0,
-        "reported_disk_readback": {
-          "/srv/shadow": "503G",
-          "/mnt/shadow-expansion": "433G"
-        },
-        "rust_version": "1.100.1",
-        "python_version": "3.12"
-      },
-      "builds": {
-        "rust": "RUNNING",
-        "movy": "RUNNING",
-        "python": "RUNNING",
-        "terminal_exit_codes": "OPEN",
-        "binary_hashes": "OPEN"
-      },
-      "deployment_status": "OPEN_BUILDS_RUNNING_DEPLOYMENT_NOT_ACCEPTED",
-      "runtime_accepted": false,
-      "non_fuzz_accepted": false,
-      "observed_at_utc": "2026-12-25T13:59:00Z",
-      "evidence_source": "Owner-Auftrag PKG148B-INDEX-SSOT-20261225, 2026-12-25 14:59 GMT+1",
-      "independent_vm_or_ssh_readback_by_this_task": false,
-      "note": "SSH, host, base bootstrap and running builds are not a completed SHADOW deployment, service readback, non-fuzz acceptance or Writer->Reader->Effect proof.",
-      "non_fuzz_deployment_status": "OPEN"
+      "ssh_key_name": "vm2_key.pem",
+      "role": "azure_primary_multirole",
+      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd"
     },
-    "previous_heavy_verifier": {
-      "name": "shadow-vm2-replacement",
-      "public_ip": "20.83.33.78",
-      "power_state": "deallocated",
-      "provisioning_state": "Succeeded",
-      "start_attempt": "az vm start",
-      "start_error": "ReadOnlyDisabledSubscription",
-      "bypass_attempted": false,
-      "non_fuzz_deployed": false,
-      "non_fuzz_accepted": false,
-      "active_deployment_target": false,
-      "observed_at_utc": "2026-12-25T13:47:00Z",
-      "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1; earlier cutover report recorded stopped/Failed",
-      "note": "Newer owner power/provisioning observation supersedes only the earlier power snapshot; ReadOnlyDisabledSubscription and non-fuzz gap remain."
+    "secondary": {
+      "name": "shadow-vm2",
+      "host": "135.222.208.253",
+      "region": "eastus Z1",
+      "sku": "Standard_E8nds_v6",
+      "ssh_user": "azureuser",
+      "ssh_key_name": "shadowvm2_key.pem",
+      "role": "azure_heavy_verifier",
+      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd"
     },
-    "previous_primary": {
-      "public_ip": "20.91.202.61",
-      "power_state": "stopped",
-      "provisioning_state": "Failed",
-      "historical": true,
-      "active_deployment_target": false
-    },
-    "gcp": "HISTORICAL_ONLY_NO_ACTIVE_RUNTIME_OR_DEPLOYMENT_TARGET"
+    "jetson": "or@192.168.178.36",
+    "lan_pc": "ff@192.168.178.61",
+    "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+    "resource_group": "rg-shadow-prod",
+    "azure_devops": "https://dev.azure.com/basarersin3/shadow (Pipeline #1 SHADOWBASAR.Shadow1, agent shadowvm2-ci Pool Default online; runs require agentPool=Default until the definition is adapted)"
   },
   "ladybug_parity": {
     "source_report": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",
@@ -406,7 +296,7 @@
     {
       "id": "PKG148B-T02",
       "status": "OPEN",
-      "task": "Complete controlled deployment of the accepted revision to new Secondary 20.121.136.17 with preimage/backup, tested rollback and full service readback.",
+      "task": "Post-migration follow-ups on the new Dual-VM topology (basar.ersin3): VM1 Movy fuzz restart after HARNESS_CRASH exit 101 quarantine; MoveScanner installation (missing old+new); checkpoint_full and ipc_framework_observations verification; OTLP live export endpoint wiring (skipped_no_endpoint); Azure DevOps pipeline default queue adaptation (agentPool=Default).",
       "acceptance": "Guest HEAD, binary hashes, units, listeners and same-generation Writer->Reader->Effect are read back; SSH/base/build facts alone are insufficient."
     },
     {
@@ -532,9 +422,9 @@
     "E3": 0,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-158",
+  "active_pkg": "PKG-159",
   "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
-  "updated_at": "2026-12-27T03:42:54.532946+00:00",
+  "updated_at": "2026-12-28T16:55:00+00:00",
   "pkg158": {
     "status": "MERGED_WITH_REVIEW_HARDENING",
     "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
@@ -548,6 +438,25 @@
       "HackenProof Testnet-PoC und E2/E3/full_loop_accepted bleiben false",
       "CI/Sonar offline runner, GitLab quota und PKG-66 bleiben separate Blocker"
     ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg159_ersin3_worktree_sync_2026_12_28": {
+    "status": "SSOT_CONFIG_SYNCED_UNCOMMITTED",
+    "migration_readback": "PKG159-MIGRATION-READBACK 2026-12-28: SSH/Bridge/Ports/Kapazitaet GO; Bridge live status OK error_count 0",
+    "devops_preflight": "PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28: VM1 Movy fuzz NO-GO (0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101); OTLP skipped_no_endpoint; MoveScanner missing old+new; checkpoint_full and ipc_framework_observations open",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg160_p0a_p1a2_execution_2026_12_28":   {
+    "status": "SSOT_ANCHORED_UNCOMMITTED",
+    "report": "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md",
+    "progress_pointer": "docs/progress.json#/pkg160_p0a_p1a2_execution_2026_12_28",
+    "coordinator_verified": "80/80 Movy+Orchestrator, 36/36 OTLP+ADX, 53/53 SSOT gates, AST 8098/135/24/28 all gates Exit0 (not regenerated), P1A2 93/93 (11+9 re-confirmed)",
+    "no_claims": "NO native full P0, NO deploy, Thompson not a closed score loop, E2=0, E3=0, full_loop_accepted=false",
+    "next_step": "Clean merge 6a4faa1f/8c3fc611/abaed15d + v11 host path fix, full gates, independent review, VM2 staging then VM1 canary",
     "E2": 0,
     "E3": 0,
     "full_loop_accepted": false

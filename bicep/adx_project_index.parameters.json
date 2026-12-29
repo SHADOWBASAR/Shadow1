@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "eastus"
+    },
+    "databaseName": {
+      "value": "shadow_project_index"
+    },
+    "skuName": {
+      "value": "Dev(No SLA)_Standard_E2a_v4"
+    },
+    "skuTier": {
+      "value": "Basic"
+    },
+    "capacity": {
+      "value": 1
+    },
+    "enableAutoStop": {
+      "value": true
+    },
+    "publicNetworkAccess": {
+      "value": "Enabled"
+    },
+    "allowedIpRangeList": {
+      "value": []
+    },
+    "softDeletePeriod": {
+      "value": "P30D"
+    },
+    "hotCachePeriod": {
+      "value": "P7D"
+    }
+  }
+}

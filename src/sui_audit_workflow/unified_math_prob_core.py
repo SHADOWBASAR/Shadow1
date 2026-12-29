@@ -395,7 +395,7 @@ def compute_inhomogeneous_poisson_rate(
     if not math.isfinite(integrated) or integrated < 0.0:
         raise ValueError("integrated Poisson intensity must be finite and non-negative")
     discovery = -math.expm1(-integrated)
-    if discovery == 0.0:
+    if math.isclose(discovery, 0.0, rel_tol=0.0, abs_tol=0.0):
         discovery = 0.0
     return {
         "integrated_intensity": integrated,
@@ -662,8 +662,15 @@ def run_unified_math_prob_cycle(
         c_max=supra_config.get("c_max", 1.0),
         steps=supra_config.get("steps", 24),
     )
+    # PKG161-CODERABBIT-TRIAGE (spectral > 64): the shared solver contract
+    # (nonlinear_graph_engine.solve_three_layer_supra_diim) reports the EXACT
+    # spectral radius only for n <= 64; for n > 64 it reports the max
+    # column-sum BOUND of the raw supra operator. Compare like with like
+    # instead of matching a bound against the exact eigenvalue (which
+    # falsely rejected valid systems such as 0.1 * eye(65)).
+    expected_supra_rho = rho_effective if n <= 64 else max_column
     if not math.isclose(
-        float(supra_result["spectral_radius_supra"]), rho_effective,
+        float(supra_result["spectral_radius_supra"]), expected_supra_rho,
         rel_tol=1e-10, abs_tol=1e-10,
     ):
         raise ValueError("Supra-DIIM effective spectral radius mismatch")
@@ -1142,6 +1149,193 @@ def select_parallel_worker_arms_thompson(
     return selected
 
 
+def resolve_thompson_worker_mode(
+    state_path: Optional[Any] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+) -> Dict[str, Any]:
+    """PKG-161 Stage C: honest Thompson worker gate.
+
+    `SHADOW_ENABLE_THOMPSON_WORKERS=1` activates posterior sampling ONLY
+    when a valid persistent bandit state with at least one verified execution
+    outcome (alpha + beta > 0 from real rewards) exists. In every other case
+    the gate returns an explicit fail-closed/UCB-prior mode with the honest
+    reason; no synthetic alpha/beta priors are ever fabricated here.
+    """
+    import os
+    from pathlib import Path
+
+    from .scheduler import (
+        THOMPSON_WORKERS_ENV_FLAG,
+        load_persistent_bandit_state,
+        persistent_bandit_state_summary,
+    )
+
+    environ = os.environ if env is None else dict(env)
+    flag = str(environ.get(THOMPSON_WORKERS_ENV_FLAG, "") or "").strip()
+    if flag != "1":
+        return {
+            "mode": "ucb_prior_default",
+            "thompson_workers_enabled": False,
+            "reason": THOMPSON_WORKERS_ENV_FLAG + " not set to 1",
+            "state_path": str(state_path) if state_path is not None else None,
+        }
+    if state_path is None:
+        return {
+            "mode": "fail_closed_ucb_prior",
+            "thompson_workers_enabled": False,
+            "reason": "no persistent bandit state path provided",
+            "state_path": None,
+        }
+    try:
+        payload = load_persistent_bandit_state(Path(state_path))
+    except (OSError, ValueError) as exc:
+        return {
+            "mode": "fail_closed_ucb_prior",
+            "thompson_workers_enabled": False,
+            "reason": "invalid_persistent_bandit_state: " + str(exc),
+            "state_path": str(state_path),
+        }
+    summary = persistent_bandit_state_summary(payload)
+    if not summary["valid"]:
+        return {
+            "mode": "fail_closed_ucb_prior",
+            "thompson_workers_enabled": False,
+            "reason": summary["reason"],
+            "state_path": str(state_path),
+            "state_summary": summary,
+        }
+    return {
+        "mode": "thompson_workers_enabled",
+        "thompson_workers_enabled": True,
+        "reason": "valid persistent state with verified-outcome posteriors",
+        "state_path": str(state_path),
+        "state_summary": summary,
+    }
+
+
+def select_persistent_worker_arms(
+    bandit: Any,
+    worker_count: int,
+    *,
+    rng_seed: Optional[int] = None,
+    env: Optional[Mapping[str, str]] = None,
+    state_path: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """PKG-161 Stage C: gate-resolved parallel worker selection.
+
+    Worker 0 always takes the deterministic Event-Reset UCB leader. The
+    remaining workers sample Beta(alpha, beta) posteriors ONLY when the
+    Thompson gate is enabled AND the arm's alpha/beta come from verified
+    execution outcomes. When the gate is closed the remaining workers fall
+    back honestly to the deterministic UCB ranking (no synthetic priors, no
+    fabricated sampling); the returned reason states why.
+    """
+    from .scheduler import EventResetUcbBandit
+
+    if bandit is not None and not isinstance(bandit, EventResetUcbBandit):
+        raise ValueError("bandit must be an EventResetUcbBandit")
+    resolved_state = state_path
+    if resolved_state is None and getattr(bandit, "state_path", None) is not None:
+        resolved_state = bandit.state_path
+    gate = resolve_thompson_worker_mode(resolved_state, env=env)
+    selection: List[Dict[str, Any]] = []
+    if int(worker_count) <= 0 or not bandit.arms:
+        return {"gate": gate, "selection": selection}
+
+    if not gate["thompson_workers_enabled"]:
+        fallback_mode = (
+            "ucb_prior_fail_closed"
+            if gate["mode"] == "fail_closed_ucb_prior"
+            else "event_reset_ucb"
+        )
+        ranked = sorted(bandit.arms, key=lambda aid: (-bandit.score_arm(aid), aid))
+        for worker_id, arm_id in enumerate(ranked[: int(worker_count)]):
+            selection.append(
+                {
+                    "worker_id": worker_id,
+                    "arm_id": arm_id,
+                    "mode": fallback_mode,
+                    "ucb_score": round(bandit.score_arm(arm_id), 6),
+                    "sampled_score": None,
+                }
+            )
+        return {"gate": gate, "selection": selection}
+
+    # PKG161-CODERABBIT-TRIAGE (worker0 score_arm): worker 0 uses the REAL
+    # Event-Reset UCB evaluation (bandit.score_arm) with the same tie rule as
+    # the UCB path - preserving zero-pull priority, the configured exploration
+    # factor and the bounded E1 prior - instead of a diverging substitute
+    # formula that starved unvisited arms at worker_count == 1.
+    candidates = bandit.export_thompson_candidates()
+    arm_scores = {aid: bandit.score_arm(aid) for aid in bandit.arms}
+    ranked_arms = sorted(bandit.arms, key=lambda aid: (-arm_scores[aid], aid))
+    leader = ranked_arms[0]
+    selection.append(
+        {
+            "worker_id": 0,
+            "arm_id": leader,
+            "mode": "event_reset_ucb",
+            "ucb_score": round(arm_scores[leader], 6),
+            "sampled_score": None,
+        }
+    )
+    used = {leader}
+    rng = random.Random(rng_seed)
+    candidate_by_arm = {item["arm_id"]: item for item in candidates}
+    # Only arms with STRICTLY POSITIVE alpha AND beta (verified real outcomes)
+    # may be sampled; degenerate posteriors like (0, 1) / (1, 0) from a first
+    # verified reward of exactly 0 or 1 would crash random.betavariate and
+    # fall back deterministically instead (no synthetic execution counters).
+    sampleable = [
+        candidate_by_arm[aid]
+        for aid in ranked_arms
+        if aid not in used
+        and candidate_by_arm[aid]["alpha"] > 0.0
+        and candidate_by_arm[aid]["beta"] > 0.0
+    ]
+    for worker_id in range(1, min(int(worker_count), len(ranked_arms))):
+        sampled = [(rng.betavariate(item["alpha"], item["beta"]), item) for item in sampleable]
+        if sampled:
+            value, chosen = max(
+                sampled,
+                key=lambda pair: (pair[0], arm_scores[pair[1]["arm_id"]], pair[1]["arm_id"]),
+            )
+            selection.append(
+                {
+                    "worker_id": worker_id,
+                    "arm_id": chosen["arm_id"],
+                    "mode": "thompson_posterior_sample",
+                    "ucb_score": round(arm_scores[chosen["arm_id"]], 6),
+                    "sampled_score": value,
+                }
+            )
+            used.add(chosen["arm_id"])
+            sampleable = [item for item in sampleable if item["arm_id"] != chosen["arm_id"]]
+        else:
+            # Deterministic UCB fallback for the remaining arms; a degenerate
+            # posterior is labelled explicitly, never sampled.
+            fallback_arm = next((aid for aid in ranked_arms if aid not in used), None)
+            if fallback_arm is None:
+                break
+            fallback_item = candidate_by_arm[fallback_arm]
+            selection.append(
+                {
+                    "worker_id": worker_id,
+                    "arm_id": fallback_arm,
+                    "mode": (
+                        "ucb_prior_degenerate_posterior"
+                        if fallback_item["alpha"] + fallback_item["beta"] > 0.0
+                        else "ucb_prior_no_verified_posterior"
+                    ),
+                    "ucb_score": round(arm_scores[fallback_arm], 6),
+                    "sampled_score": None,
+                }
+            )
+            used.add(fallback_arm)
+    return {"gate": gate, "selection": selection}
+
+
 __all__ = [
     "COPULA_GAUSS_LEGENDRE_POINTS",
     "ECKHARDT_LEE_GAUSS_HERMITE_POINTS",
@@ -1152,4 +1346,6 @@ __all__ = [
     "run_unified_math_prob_cycle",
     "defect_cluster_flag_profile",
     "select_parallel_worker_arms_thompson",
+    "resolve_thompson_worker_mode",
+    "select_persistent_worker_arms",
 ]

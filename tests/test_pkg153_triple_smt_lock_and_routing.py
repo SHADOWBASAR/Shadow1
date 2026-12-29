@@ -13,6 +13,7 @@ import pytest
 from scripts import real_dual_solver_smt_racer as racer
 from scripts import movy_dual_solver_sync_orchestrator as orchestrator
 from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock
+from research.quality_atlas.release_learning import replay_reward_committed_events
 from src.sui_audit_workflow.unified_math_prob_core import (
     defect_cluster_flag_profile,
     select_parallel_worker_arms_thompson,
@@ -164,6 +165,44 @@ def test_thompson_selection_is_unique_deterministic_and_ucb_led():
 def test_rotation_thompson_opt_in_preserves_return_shape(tmp_path, monkeypatch):
     monkeypatch.setenv("SHADOW_ENABLE_THOMPSON_WORKERS", "1")
     monkeypatch.setenv("SHADOW_THOMPSON_SEED", "42")
+    # PKG-161 Stage C / PKG161-REVIEW-UCB-VALIDATION: the production rotation
+    # path samples Thompson posteriors ONLY from a REAL persistent bandit
+    # state with verified execution outcomes (no synthetic production priors,
+    # no gate weakening). The fixture therefore seeds a valid pkg161_v1 state
+    # through the canonical idempotent RewardCommitted replay API - these are
+    # honest fixture rewards for the three pool targets, clearly labelled as
+    # test history, never production rewards.
+    persistent_state = tmp_path / "persistent_bandit_state.json"
+    replay_reward_committed_events(
+        persistent_state,
+        [
+            {
+                "event": "RewardCommitted",
+                "arm_id": "alpha",
+                "assignment_id": "pkg153-fixture-alpha-1",
+                "reward": 0.8,
+                "outcome_verified": True,
+                "package_digest": "fixture-digest-alpha",
+            },
+            {
+                "event": "RewardCommitted",
+                "arm_id": "beta",
+                "assignment_id": "pkg153-fixture-beta-1",
+                "reward": 0.5,
+                "outcome_verified": True,
+                "package_digest": "fixture-digest-beta",
+            },
+            {
+                "event": "RewardCommitted",
+                "arm_id": "gamma",
+                "assignment_id": "pkg153-fixture-gamma-1",
+                "reward": 0.2,
+                "outcome_verified": True,
+                "package_digest": "fixture-digest-gamma",
+            },
+        ],
+    )
+    monkeypatch.setenv("SHADOW_THOMPSON_BANDIT_STATE", str(persistent_state))
     active, meta = orchestrator.rank_and_rotate_movy_targets(
         {"alpha": "cmd-a", "beta": "cmd-b", "gamma": "cmd-c"},
         ipc_dir=str(tmp_path),

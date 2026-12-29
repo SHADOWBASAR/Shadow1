@@ -41,7 +41,13 @@ fn unique_temp_dir(label: &str) -> PathBuf {
     dir
 }
 
-fn make_seed(proto: &str, module: &str, func: &str, digest: &str, dt_id: usize) -> ConcreteExecutionSeed4D {
+fn make_seed(
+    proto: &str,
+    module: &str,
+    func: &str,
+    digest: &str,
+    dt_id: usize,
+) -> ConcreteExecutionSeed4D {
     ConcreteExecutionSeed4D::new_canonical(proto, module, func, digest, 341_905_794, dt_id, 0)
 }
 
@@ -191,10 +197,7 @@ fn test_pkg65_knowdit_completed_no_witness_gives_zero_ucb_reward_and_healthy_sta
         error_reason: "Failed",
     };
     let panic_decision = evaluate_bandit_outcome(&panic_input, &mut high_water, &mut health);
-    assert_eq!(
-        panic_decision.outcome_class,
-        BanditOutcomeClass::CrashPanic
-    );
+    assert_eq!(panic_decision.outcome_class, BanditOutcomeClass::CrashPanic);
     assert_eq!(panic_decision.reward, 0.0);
     assert!(panic_decision.health_degraded);
 }
@@ -212,9 +215,15 @@ fn test_pkg65_fail_closed_parsing_of_graph_analytics_and_knowdit_facts() {
     assert_eq!(empty_k.total_static_flags, 0);
 
     // 2. Corrupt JSON -> fail-closed empty defaults (no panic).
-    std::fs::write(ipc_dir.join("graph_analytics_summary.json"), "{not-valid-json").unwrap();
+    std::fs::write(
+        ipc_dir.join("graph_analytics_summary.json"),
+        "{not-valid-json",
+    )
+    .unwrap();
     std::fs::write(ipc_dir.join("knowdit_facts.json"), "[[broken").unwrap();
-    assert!(load_graph_analytics_summary(&ipc_dir).top_katz_nodes.is_empty());
+    assert!(load_graph_analytics_summary(&ipc_dir)
+        .top_katz_nodes
+        .is_empty());
     assert_eq!(load_knowdit_facts_summary(&ipc_dir).total_static_flags, 0);
 
     // 3. Valid production schema matching live_graph_analytics_and_sheaf_mutator.py + knowdit_facts.json.
@@ -283,8 +292,14 @@ fn test_pkg65_fail_closed_parsing_of_graph_analytics_and_knowdit_facts() {
     assert_eq!(ctx.analytics.shortest_attack_paths.len(), 1);
     assert_eq!(ctx.analytics.knn_transfer_targets.len(), 2);
     assert_eq!(ctx.analytics.bridge_hubs.len(), 1);
-    assert_eq!(ctx.knowdit_facts.flagged_modules.get("typus::vault"), Some(&3));
-    assert_eq!(ctx.knowdit_facts.flagged_modules.get("scallop::flash_loan"), Some(&2));
+    assert_eq!(
+        ctx.knowdit_facts.flagged_modules.get("typus::vault"),
+        Some(&3)
+    );
+    assert_eq!(
+        ctx.knowdit_facts.flagged_modules.get("scallop::flash_loan"),
+        Some(&2)
+    );
     assert_eq!(ctx.knowdit_facts.total_static_flags, 7);
 
     let _ = std::fs::remove_dir_all(&ipc_dir);

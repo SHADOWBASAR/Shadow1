@@ -381,10 +381,7 @@ pub(crate) fn build_arrow_hint_entries(table: &ArrowStringTable) -> Vec<ArrowHin
             let mut mod_lc = field_at(row, col_module);
             let mut fn_lc = field_at(row, col_function);
             if !target_raw.is_empty() {
-                let parts: Vec<&str> = target_raw
-                    .split("::")
-                    .filter(|s| !s.is_empty())
-                    .collect();
+                let parts: Vec<&str> = target_raw.split("::").filter(|s| !s.is_empty()).collect();
                 if parts.len() >= 2 && fn_lc.is_empty() {
                     fn_lc = parts[parts.len() - 1].to_string();
                     if mod_lc.is_empty() {

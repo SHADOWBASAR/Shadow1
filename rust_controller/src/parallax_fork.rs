@@ -682,13 +682,27 @@ impl CapabilityGuard {
             return true;
         }
         // If it starts with an uppercase ASCII char, it's a Move Struct or Type name (e.g., SUI, Pool, GlobalConfig, AdminCap)
-        if trimmed.chars().next().map_or(false, |c| c.is_ascii_uppercase()) {
+        if trimmed
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_ascii_uppercase())
+        {
             return true;
         }
         // Check for common primitive or reserved type names
         matches!(
             trimmed,
-            "u8" | "u16" | "u32" | "u64" | "u128" | "u256" | "bool" | "address" | "signer" | "vector" | "string" | "ascii"
+            "u8" | "u16"
+                | "u32"
+                | "u64"
+                | "u128"
+                | "u256"
+                | "bool"
+                | "address"
+                | "signer"
+                | "vector"
+                | "string"
+                | "ascii"
         )
     }
 
@@ -730,7 +744,10 @@ impl CapabilityGuard {
         }
         // Reference to non-primitive (struct / object)
         if trimmed.starts_with('&') {
-            let inner = trimmed.trim_start_matches('&').trim_start_matches("mut").trim();
+            let inner = trimmed
+                .trim_start_matches('&')
+                .trim_start_matches("mut")
+                .trim();
             // If inner is not a primitive scalar, it's an object reference
             !matches!(
                 inner,
@@ -743,12 +760,17 @@ impl CapabilityGuard {
 
     /// Validates whether an input argument type can accept a `CallArg::Pure` argument.
     /// Returns Err if a pure argument is used where an object reference or capability is required.
-    pub fn validate_argument_pure_compatibility(param_type: &str, is_pure_arg: bool) -> Result<(), &'static str> {
+    pub fn validate_argument_pure_compatibility(
+        param_type: &str,
+        is_pure_arg: bool,
+    ) -> Result<(), &'static str> {
         if !is_pure_arg {
             return Ok(());
         }
         if Self::is_capability_type(param_type) {
-            return Err("Capability parameter requires CallArg::Object, cannot accept CallArg::Pure");
+            return Err(
+                "Capability parameter requires CallArg::Object, cannot accept CallArg::Pure",
+            );
         }
         if Self::is_non_primitive_ref_type(param_type) {
             return Err("Non-primitive object reference requires CallArg::Object, cannot accept CallArg::Pure");
@@ -839,10 +861,7 @@ impl ParallaxForkRunner {
 
     /// Standard RFC-4648 base64 decoder (zero external crate dependency) for BCS transaction payloads.
     pub fn decode_base64_bcs(input: &str) -> Option<Vec<u8>> {
-        let cleaned: Vec<u8> = input
-            .bytes()
-            .filter(|b| !b.is_ascii_whitespace())
-            .collect();
+        let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
         if cleaned.is_empty() || cleaned.len() % 4 != 0 {
             return None;
         }
@@ -904,7 +923,9 @@ impl ParallaxForkRunner {
             if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
                 if let Some(bytes) = Self::decode_base64_bcs(s) {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -915,7 +936,9 @@ impl ParallaxForkRunner {
             if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
                 if let Some(bytes) = Self::decode_hex_bytes(s) {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -936,9 +959,13 @@ impl ParallaxForkRunner {
                     }
                 }
             } else if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
-                if let Some(bytes) = Self::decode_hex_bytes(s).or_else(|| Self::decode_base64_bcs(s)) {
+                if let Some(bytes) =
+                    Self::decode_hex_bytes(s).or_else(|| Self::decode_base64_bcs(s))
+                {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -1070,7 +1097,9 @@ impl ParallaxForkRunner {
     /// `MovyJsonSeed`, `MovyTraceText`, or `RawScalarOrMalformedBcs` so raw JSON crash text,
     /// human-readable Movy traces (`Inputs:`/`Commands:`), `"candidate_ptb_*"` labels, and
     /// 16B/32B raw SMT scalar witnesses are NEVER sent as binary BCS to Tonic gRPC `:9002`/`:9005`.
-    pub fn classify_candidate_ptb(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, CandidatePtbEncoding) {
+    pub fn classify_candidate_ptb(
+        candidate_ptb_bcs: Option<&[u8]>,
+    ) -> (Vec<u8>, CandidatePtbEncoding) {
         if Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs) {
             return (Vec::new(), CandidatePtbEncoding::EmptyOrNoop);
         }
@@ -1095,7 +1124,10 @@ impl ParallaxForkRunner {
             || bytes.len() == 32
             || (bytes.len() >= 50 && !(bytes[0] == 0x00 && bytes[1] == 0x00))
         {
-            return (bytes.to_vec(), CandidatePtbEncoding::RawScalarOrMalformedBcs);
+            return (
+                bytes.to_vec(),
+                CandidatePtbEncoding::RawScalarOrMalformedBcs,
+            );
         }
         (bytes.to_vec(), CandidatePtbEncoding::ValidBcsTransaction)
     }
@@ -1121,8 +1153,9 @@ impl ParallaxForkRunner {
     pub fn build_candidate_ptb_bcs(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, bool) {
         let (bytes, kind) = Self::classify_candidate_ptb(candidate_ptb_bcs);
         match kind {
-            CandidatePtbEncoding::EmptyOrNoop
-            | CandidatePtbEncoding::RawScalarOrMalformedBcs => (Vec::new(), false),
+            CandidatePtbEncoding::EmptyOrNoop | CandidatePtbEncoding::RawScalarOrMalformedBcs => {
+                (Vec::new(), false)
+            }
             CandidatePtbEncoding::ValidBcsTransaction
             | CandidatePtbEncoding::MovyJsonSeed
             | CandidatePtbEncoding::MovyTraceText => (bytes, true),
@@ -1165,14 +1198,20 @@ impl ParallaxForkRunner {
 
         if let Ok(mut addrs) = host_port.to_socket_addrs() {
             if let Some(addr) = addrs.next() {
-                return std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(timeout_ms)).is_ok();
+                return std::net::TcpStream::connect_timeout(
+                    &addr,
+                    std::time::Duration::from_millis(timeout_ms),
+                )
+                .is_ok();
             }
         }
         false
     }
 
     /// Extracts oracle pull states from observation set.
-    pub fn extract_oracle_pull_states(observations: &[ProtocolReplayObservation]) -> Vec<OracleProviderState> {
+    pub fn extract_oracle_pull_states(
+        observations: &[ProtocolReplayObservation],
+    ) -> Vec<OracleProviderState> {
         let mut states = Vec::new();
         for obs in observations {
             states.extend(obs.oracle_states.clone());
@@ -1190,18 +1229,26 @@ impl ParallaxForkRunner {
             return Ok(fixtures.clone());
         }
 
-        let start_seq = request.start_checkpoint_seq.unwrap_or(self.config.checkpoint_start);
+        let start_seq = request
+            .start_checkpoint_seq
+            .unwrap_or(self.config.checkpoint_start);
         let end_seq = request.end_checkpoint_seq.unwrap_or(start_seq + 10);
         let count = (end_seq.saturating_sub(start_seq) + 1) as usize;
 
         // Native Tonic HTTP/2 streaming call against PARALLAX :9002 / :9005
-        let events = crate::vm_execution_bridge::VmExecutionBridge::subscribe_checkpoints_grpc_stream(
-            &self.config.grpc_endpoint,
-            start_seq,
-            count,
-        )
-        .await
-        .map_err(|e| format!("Offline: PARALLAX gRPC endpoint {} failed: {}", self.config.grpc_endpoint, e))?;
+        let events =
+            crate::vm_execution_bridge::VmExecutionBridge::subscribe_checkpoints_grpc_stream(
+                &self.config.grpc_endpoint,
+                start_seq,
+                count,
+            )
+            .await
+            .map_err(|e| {
+                format!(
+                    "Offline: PARALLAX gRPC endpoint {} failed: {}",
+                    self.config.grpc_endpoint, e
+                )
+            })?;
 
         let streamed_checkpoints = events
             .into_iter()
@@ -1224,7 +1271,9 @@ impl ParallaxForkRunner {
     pub fn resolve_protocol_shared_objects(protocol: &str) -> Vec<(&'static str, &'static str)> {
         const CLOCK_ID: &str = "0x0000000000000000000000000000000000000000000000000000000000000006";
         let norm = protocol.trim().to_ascii_lowercase();
-        let catalog = crate::framework_adapters::UnifiedFrameworkController::verified_mainnet_shared_objects();
+        let catalog =
+            crate::framework_adapters::UnifiedFrameworkController::verified_mainnet_shared_objects(
+            );
         let prefix = if norm.contains("cetus") {
             Some("cetus_")
         } else if norm.contains("deepbook") {
@@ -1353,7 +1402,11 @@ impl ParallaxForkRunner {
             return None;
         }
         let exp_i32 = exponent as i32;
-        let scale = 10_f64.powi(if expo_negative == 1 { -exp_i32 } else { exp_i32 });
+        let scale = 10_f64.powi(if expo_negative == 1 {
+            -exp_i32
+        } else {
+            exp_i32
+        });
         let price = (magnitude as f64) * scale;
         let conf = (conf_mag as f64) * scale;
         if !price.is_finite() || price <= 0.0 {
@@ -1405,7 +1458,11 @@ impl ParallaxForkRunner {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true);
             let scale = 10_f64.powi(if expo_neg { -expo_mag } else { expo_mag });
-            let price = if mag.is_finite() && mag > 0.0 { mag * scale } else { 0.0 };
+            let price = if mag.is_finite() && mag > 0.0 {
+                mag * scale
+            } else {
+                0.0
+            };
             let conf_raw = pyth_price
                 .get("conf")
                 .and_then(Self::parse_f64_json)
@@ -1418,7 +1475,13 @@ impl ParallaxForkRunner {
             let pub_ms = pyth_price
                 .get("timestamp")
                 .and_then(Self::parse_u64_json)
-                .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+                .map(|t| {
+                    if t < 10_000_000_000 {
+                        t.saturating_mul(1000)
+                    } else {
+                        t
+                    }
+                });
             if price > 0.0 || pub_ms.is_some() {
                 return (price, conf, pub_ms);
             }
@@ -1440,7 +1503,13 @@ impl ParallaxForkRunner {
             .or_else(|| f.get("timestamp_ms"))
             .or_else(|| f.get("publish_time"))
             .and_then(Self::parse_u64_json)
-            .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+            .map(|t| {
+                if t < 10_000_000_000 {
+                    t.saturating_mul(1000)
+                } else {
+                    t
+                }
+            });
         (price, conf, pub_ms)
     }
 
@@ -1654,7 +1723,11 @@ impl ParallaxForkRunner {
                 }
                 continue;
             }
-            for key in ["anomalous_extraction_usd", "net_profit_usd", "extracted_usd"] {
+            for key in [
+                "anomalous_extraction_usd",
+                "net_profit_usd",
+                "extracted_usd",
+            ] {
                 if let Some(val) = evt.get(key).and_then(Self::parse_f64_json) {
                     if val.is_finite() && val > 0.0 {
                         total += val;
@@ -1766,7 +1839,8 @@ impl ParallaxForkRunner {
                     .or_else(|| cmd.get("Call"))
                     .or_else(|| cmd.get("call"))
                     .unwrap_or(cmd);
-                let (pkg, module_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
+                let (pkg, module_from_id) = match mc.get("package").or_else(|| mc.get("module_id"))
+                {
                     Some(serde_json::Value::String(s)) => {
                         let trimmed = s.trim();
                         if let Some((addr, mod_part)) = trimmed.split_once("::") {
@@ -1826,8 +1900,12 @@ impl ParallaxForkRunner {
                 || l.contains("wit_table")
                 || l.starts_with("0x1::")
                 || l.starts_with("0x2::")
-                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000001::")
-                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000002::")
+                || l.contains(
+                    "0x0000000000000000000000000000000000000000000000000000000000000001::",
+                )
+                || l.contains(
+                    "0x0000000000000000000000000000000000000000000000000000000000000002::",
+                )
         };
 
         let mut events: Vec<serde_json::Value> = Vec::new();
@@ -1844,11 +1922,14 @@ impl ParallaxForkRunner {
                 total_findings += 1;
                 let f_str = f.to_string();
                 let f_lc = f_str.to_ascii_lowercase();
-                let is_inf_loop = f_lc.contains("infinitelooporacle")
-                    || f_lc.contains("infinite_loop");
+                let is_inf_loop =
+                    f_lc.contains("infinitelooporacle") || f_lc.contains("infinite_loop");
                 let hits_stdlib = is_benign_stdlib_target(&f_lc)
                     || (!eval.move_call_targets.is_empty()
-                        && eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t)));
+                        && eval
+                            .move_call_targets
+                            .iter()
+                            .all(|t| is_benign_stdlib_target(t)));
                 if is_inf_loop && hits_stdlib {
                     stdlib_inf_loop_findings += 1;
                     continue;
@@ -1856,7 +1937,10 @@ impl ParallaxForkRunner {
                 if let Some(ev_arr) = f.pointer("/extra/events").and_then(|v| v.as_array()) {
                     events.extend(ev_arr.iter().cloned());
                 }
-                if let Some(bcs) = f.pointer("/extra/balance_changes").and_then(|v| v.as_array()) {
+                if let Some(bcs) = f
+                    .pointer("/extra/balance_changes")
+                    .and_then(|v| v.as_array())
+                {
                     for bc in bcs {
                         let amt = bc
                             .get("amount")
@@ -1880,7 +1964,10 @@ impl ParallaxForkRunner {
             eval.rejected_reason = Some("STDLIB_INFINITE_LOOP_FP".to_string());
             return eval;
         }
-        if eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t))
+        if eval
+            .move_call_targets
+            .iter()
+            .all(|t| is_benign_stdlib_target(t))
             && !eval.move_call_targets.is_empty()
             && lower_raw.contains("infiniteloop")
         {
@@ -1919,7 +2006,10 @@ impl ParallaxForkRunner {
             .strip_prefix("0x")
             .or_else(|| raw.trim().strip_prefix("0X"))
             .unwrap_or(raw.trim());
-        if trimmed.is_empty() || trimmed.len() > 64 || !trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        if trimmed.is_empty()
+            || trimmed.len() > 64
+            || !trimmed.chars().all(|c| c.is_ascii_hexdigit())
+        {
             return None;
         }
         let padded = format!("{:0>64}", trimmed);
@@ -2126,7 +2216,9 @@ impl ParallaxForkRunner {
             .or_else(|| cmd.get("call"))
             .unwrap_or(cmd);
         let pkg_str = match mc.get("package").or_else(|| mc.get("module_id")) {
-            Some(serde_json::Value::String(s)) => s.split("::").next().unwrap_or(s).trim().to_string(),
+            Some(serde_json::Value::String(s)) => {
+                s.split("::").next().unwrap_or(s).trim().to_string()
+            }
             Some(serde_json::Value::Object(mobj)) => mobj
                 .get("address")
                 .or_else(|| mobj.get("package"))
@@ -2423,7 +2515,11 @@ impl ParallaxForkRunner {
         if base.is_empty() {
             return false;
         }
-        let segs: Vec<&str> = base.split("::").map(str::trim).filter(|p| !p.is_empty()).collect();
+        let segs: Vec<&str> = base
+            .split("::")
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect();
         if segs.last().copied() != Some("TxContext") {
             return false;
         }
@@ -2494,7 +2590,12 @@ impl ParallaxForkRunner {
             .collect()
     }
 
-    fn find_matching_delim_bytes(bytes: &[u8], open_idx: usize, open_b: u8, close_b: u8) -> Option<usize> {
+    fn find_matching_delim_bytes(
+        bytes: &[u8],
+        open_idx: usize,
+        open_b: u8,
+        close_b: u8,
+    ) -> Option<usize> {
         let mut depth = 0usize;
         for (idx, &b) in bytes.iter().enumerate().skip(open_idx) {
             if b == open_b {
@@ -2594,12 +2695,8 @@ impl ParallaxForkRunner {
                             i += 1;
                         }
                         let full = &clean[mstart..i];
-                        current_module = full
-                            .rsplit("::")
-                            .next()
-                            .unwrap_or(full)
-                            .trim()
-                            .to_string();
+                        current_module =
+                            full.rsplit("::").next().unwrap_or(full).trim().to_string();
                         pending_public = false;
                         pending_entry = false;
                         pending_pkg = false;
@@ -2611,7 +2708,9 @@ impl ParallaxForkRunner {
                             k += 1;
                         }
                         if k < n && bytes[k] == b'(' {
-                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, k, b'(', b')') {
+                            if let Some(end_p) =
+                                Self::find_matching_delim_bytes(bytes, k, b'(', b')')
+                            {
                                 let scope = clean[k + 1..end_p].trim();
                                 if scope == "package" {
                                     pending_pkg = true;
@@ -2646,7 +2745,9 @@ impl ParallaxForkRunner {
                         }
                         let mut type_params = Vec::new();
                         if i < n && bytes[i] == b'<' {
-                            if let Some(end_tp) = Self::find_matching_delim_bytes(bytes, i, b'<', b'>') {
+                            if let Some(end_tp) =
+                                Self::find_matching_delim_bytes(bytes, i, b'<', b'>')
+                            {
                                 for tp in Self::split_top_level_type_args(&clean[i + 1..end_tp]) {
                                     let name = tp.split(':').next().unwrap_or(tp).trim();
                                     if !name.is_empty() {
@@ -2661,12 +2762,20 @@ impl ParallaxForkRunner {
                         }
                         let mut params = Vec::new();
                         if i < n && bytes[i] == b'(' {
-                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, i, b'(', b')') {
+                            if let Some(end_p) =
+                                Self::find_matching_delim_bytes(bytes, i, b'(', b')')
+                            {
                                 for item in Self::split_top_level_type_args(&clean[i + 1..end_p]) {
                                     if let Some((raw_n, raw_t)) = item.split_once(':') {
-                                        let pname = raw_n.trim().trim_start_matches("mut ").trim().to_string();
-                                        let ptype = raw_t.split_whitespace().collect::<Vec<_>>().join(" ");
-                                        let is_mut = ptype.starts_with("&mut") || ptype.starts_with("& mut");
+                                        let pname = raw_n
+                                            .trim()
+                                            .trim_start_matches("mut ")
+                                            .trim()
+                                            .to_string();
+                                        let ptype =
+                                            raw_t.split_whitespace().collect::<Vec<_>>().join(" ");
+                                        let is_mut =
+                                            ptype.starts_with("&mut") || ptype.starts_with("& mut");
                                         let is_tx = Self::is_tx_context_param_type(&ptype);
                                         if !pname.is_empty() && !ptype.is_empty() {
                                             params.push(MoveParamAbi {
@@ -2701,9 +2810,14 @@ impl ParallaxForkRunner {
                                 }
                                 scan += 1;
                             }
-                            let raw_ret = clean[rstart..scan].split_whitespace().collect::<Vec<_>>().join(" ");
+                            let raw_ret = clean[rstart..scan]
+                                .split_whitespace()
+                                .collect::<Vec<_>>()
+                                .join(" ");
                             if raw_ret.starts_with('(') && raw_ret.ends_with(')') {
-                                for r in Self::split_top_level_type_args(&raw_ret[1..raw_ret.len() - 1]) {
+                                for r in
+                                    Self::split_top_level_type_args(&raw_ret[1..raw_ret.len() - 1])
+                                {
                                     if !r.is_empty() {
                                         return_types.push(r.to_string());
                                     }
@@ -2714,7 +2828,9 @@ impl ParallaxForkRunner {
                             i = scan;
                         }
                         if i < n && bytes[i] == b'{' {
-                            if let Some(end_b) = Self::find_matching_delim_bytes(bytes, i, b'{', b'}') {
+                            if let Some(end_b) =
+                                Self::find_matching_delim_bytes(bytes, i, b'{', b'}')
+                            {
                                 i = end_b + 1;
                             }
                         }
@@ -2732,8 +2848,11 @@ impl ParallaxForkRunner {
                         } else {
                             MoveFunctionVisibility::Private
                         };
-                        let explicit_ptb_params: Vec<MoveParamAbi> =
-                            params.iter().filter(|p| !p.is_tx_context).cloned().collect();
+                        let explicit_ptb_params: Vec<MoveParamAbi> = params
+                            .iter()
+                            .filter(|p| !p.is_tx_context)
+                            .cloned()
+                            .collect();
                         out.push(MoveFunctionAbi {
                             module_name: current_module.clone(),
                             function_name: fn_name,
@@ -2787,10 +2906,20 @@ impl ParallaxForkRunner {
                 return None;
             }
             for (arg_desc, param_type) in step.arguments.iter().zip(step.param_types.iter()) {
-                if let Some(idx) = arg_desc.get("Input").and_then(|v| v.as_u64()).map(|n| n as usize) {
+                if let Some(idx) = arg_desc
+                    .get("Input")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize)
+                {
                     if let Some(inp) = inputs.get(idx) {
-                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
-                        if is_pure && CapabilityGuard::validate_argument_pure_compatibility(param_type, true).is_err() {
+                        let is_pure = inp.get("Pure").is_some()
+                            || Self::extract_object_input_variant(inp).is_none();
+                        if is_pure
+                            && CapabilityGuard::validate_argument_pure_compatibility(
+                                param_type, true,
+                            )
+                            .is_err()
+                        {
                             return None;
                         }
                     }
@@ -2868,17 +2997,15 @@ impl ParallaxForkRunner {
         } else if let Some(arr) = val.as_array() {
             if arr.len() == 32 {
                 let mut out = [0u8; 32];
-                if arr
-                    .iter()
-                    .enumerate()
-                    .all(|(i, v)| match v.as_u64().and_then(|n| u8::try_from(n).ok()) {
+                if arr.iter().enumerate().all(|(i, v)| {
+                    match v.as_u64().and_then(|n| u8::try_from(n).ok()) {
                         Some(b) => {
                             out[i] = b;
                             true
                         }
                         None => false,
-                    })
-                {
+                    }
+                }) {
                     return out;
                 }
             }
@@ -2947,18 +3074,19 @@ impl ParallaxForkRunner {
     pub fn extract_object_input_variant<'a>(
         inp: &'a serde_json::Value,
     ) -> Option<(&'static str, &'a serde_json::Value)> {
-        let match_obj_map = |v: &'a serde_json::Value| -> Option<(&'static str, &'a serde_json::Value)> {
-            if let Some(shared) = v.get("SharedObject").or_else(|| v.get("shared_object")) {
-                return Some(("SharedObject", shared));
-            }
-            if let Some(owned) = v.get("ImmOrOwnedObject") {
-                return Some(("ImmOrOwnedObject", owned));
-            }
-            if let Some(recv) = v.get("Receiving") {
-                return Some(("Receiving", recv));
-            }
-            None
-        };
+        let match_obj_map =
+            |v: &'a serde_json::Value| -> Option<(&'static str, &'a serde_json::Value)> {
+                if let Some(shared) = v.get("SharedObject").or_else(|| v.get("shared_object")) {
+                    return Some(("SharedObject", shared));
+                }
+                if let Some(owned) = v.get("ImmOrOwnedObject") {
+                    return Some(("ImmOrOwnedObject", owned));
+                }
+                if let Some(recv) = v.get("Receiving") {
+                    return Some(("Receiving", recv));
+                }
+                None
+            };
         if let Some(found) = match_obj_map(inp) {
             return Some(found);
         }
@@ -3116,9 +3244,9 @@ impl ParallaxForkRunner {
                             return None;
                         }
                         let id_bytes = arr[0].as_str().and_then(Self::decode_sui_address_32)?;
-                        let ver = arr[1].as_u64().or_else(|| {
-                            arr[1].as_str().and_then(|s| s.parse::<u64>().ok())
-                        })?;
+                        let ver = arr[1]
+                            .as_u64()
+                            .or_else(|| arr[1].as_str().and_then(|s| s.parse::<u64>().ok()))?;
                         let digest_bytes = Self::decode_object_digest_32(&arr[2]);
                         (id_bytes, ver, digest_bytes)
                     } else if let Some(obj) = payload.as_object() {
@@ -3127,12 +3255,10 @@ impl ParallaxForkRunner {
                             .or_else(|| obj.get("id"))
                             .and_then(|v| v.as_str())
                             .and_then(Self::decode_sui_address_32)?;
-                        let ver = obj
-                            .get("version")
-                            .and_then(|v| {
-                                v.as_u64()
-                                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
-                            })?;
+                        let ver = obj.get("version").and_then(|v| {
+                            v.as_u64()
+                                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                        })?;
                         let digest_bytes = obj
                             .get("digest")
                             .map(Self::decode_object_digest_32)
@@ -3184,27 +3310,53 @@ impl ParallaxForkRunner {
         }
         let norm = pkg_or_slug.trim().to_ascii_lowercase();
         let canonical_hex = match norm.as_str() {
-            "cetus" | "cetus_clmm" | "cetusclmm" => "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
-            "deepbook" | "deepbook_v3" | "deepbookv3" => "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
-            "scallop" | "scallop_protocol" | "scallop_lending" => "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
-            "navi" | "navi_prime" | "lending_core" => "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            "cetus" | "cetus_clmm" | "cetusclmm" => {
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+            }
+            "deepbook" | "deepbook_v3" | "deepbookv3" => {
+                "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+            }
+            "scallop" | "scallop_protocol" | "scallop_lending" => {
+                "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+            }
+            "navi" | "navi_prime" | "lending_core" => {
+                "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"
+            }
             "suilend" => "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
             "aftermath" => "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
             "turbos" => "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
-            "kriya" | "kriya_dex" => "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "kriya" | "kriya_dex" => {
+                "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"
+            }
             "flowx" => "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
             "flowx_clmm" => "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d",
-            "bluefin" | "bluefin_spot" => "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
-            "bucket" | "bucket_protocol" => "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
-            "pyth" | "pyth_oracle" => "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
-            "wormhole" | "wormhole_bridge" => "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
-            "haedal" | "haedal_staking" => "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
-            "volo" | "volo_lst" => "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
-            "typus" | "typus_finance" => "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+            "bluefin" | "bluefin_spot" => {
+                "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267"
+            }
+            "bucket" | "bucket_protocol" => {
+                "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"
+            }
+            "pyth" | "pyth_oracle" => {
+                "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"
+            }
+            "wormhole" | "wormhole_bridge" => {
+                "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"
+            }
+            "haedal" | "haedal_staking" => {
+                "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"
+            }
+            "volo" | "volo_lst" => {
+                "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"
+            }
+            "typus" | "typus_finance" => {
+                "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a"
+            }
             "nemo" => "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
             "nemo_protocol" => "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e",
             "x_oracle" => "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee",
-            "sui_x_oracle" | "sui_x_oracle_rules" | "x_oracle_rules" => "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            "sui_x_oracle" | "sui_x_oracle_rules" | "x_oracle_rules" => {
+                "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3"
+            }
             _ => return None,
         };
         Self::decode_sui_address_32(canonical_hex)
@@ -3273,7 +3425,10 @@ impl ParallaxForkRunner {
                 .or_else(|| cmd.get("call"))
             {
                 m
-            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+            } else if cmd.get("package").is_some()
+                || cmd.get("module").is_some()
+                || cmd.get("module_id").is_some()
+            {
                 cmd
             } else {
                 return "unsupported_command_variant";
@@ -3364,7 +3519,9 @@ impl ParallaxForkRunner {
     /// seed bytes (either pre-serialized BCS or Movy/AutoCombo JSON) paired with a static
     /// rejection reason tag (`"ok"`, `"no_candidate_seed_file"`, `"invalid_seed_json"`, or
     /// `classify_seed_bcs_rejection_reason`). Never emits raw PTB payloads, keys, or object IDs.
-    pub fn classify_candidate_bcs_or_reason(raw_opt: Option<&[u8]>) -> (Option<Vec<u8>>, &'static str) {
+    pub fn classify_candidate_bcs_or_reason(
+        raw_opt: Option<&[u8]>,
+    ) -> (Option<Vec<u8>>, &'static str) {
         let Some(raw) = raw_opt else {
             return (None, "no_candidate_seed_file");
         };
@@ -3386,7 +3543,9 @@ impl ParallaxForkRunner {
     /// Applies `strip_hooks_only` (`0xdeadbeef::*`), recursively encodes `TypeTag`/`StructTag`
     /// `type_arguments`, preserves `Argument::GasCoin`/`Input`/`Result`/`NestedResult`, and uses
     /// a funded local-fork sender (never `0x0`).
-    pub fn build_unsigned_bcs_transaction_data_v1_from_seed_json(raw_bytes: &[u8]) -> Option<Vec<u8>> {
+    pub fn build_unsigned_bcs_transaction_data_v1_from_seed_json(
+        raw_bytes: &[u8],
+    ) -> Option<Vec<u8>> {
         let doc: serde_json::Value = serde_json::from_slice(raw_bytes).ok()?;
         if let Some(explicit) = Self::extract_explicit_bcs_from_json(&doc) {
             if Self::is_structural_transaction_data_v1(&explicit) {
@@ -3430,7 +3589,8 @@ impl ParallaxForkRunner {
         }
 
         let parse_ptb_arg = |a: &serde_json::Value| -> Option<PtbArg> {
-            if a.as_str().is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
+            if a.as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
                 || a.get("GasCoin").is_some()
             {
                 return Some(PtbArg::GasCoin);
@@ -3531,10 +3691,16 @@ impl ParallaxForkRunner {
                 if sources.is_empty() {
                     return None;
                 }
-                parsed_cmds.push(PtbCmd::MergeCoins { destination, sources });
+                parsed_cmds.push(PtbCmd::MergeCoins {
+                    destination,
+                    sources,
+                });
                 continue;
             }
-            if let Some(tr) = cmd.get("TransferObjects").or_else(|| cmd.get("transfer_objects")) {
+            if let Some(tr) = cmd
+                .get("TransferObjects")
+                .or_else(|| cmd.get("transfer_objects"))
+            {
                 let (objs_arr, addr_val) = if let Some(arr) = tr.as_array() {
                     if arr.len() < 2 {
                         return None;
@@ -3563,7 +3729,10 @@ impl ParallaxForkRunner {
                 .or_else(|| cmd.get("call"))
             {
                 m
-            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+            } else if cmd.get("package").is_some()
+                || cmd.get("module").is_some()
+                || cmd.get("module_id").is_some()
+            {
                 cmd
             } else {
                 return None;
@@ -3652,9 +3821,12 @@ impl ParallaxForkRunner {
                     if let PtbArg::Input(in_idx) = pa {
                         if let Some(pts) = &param_types {
                             if let Some(pt) = pts.get(arg_idx) {
-                                if let Some(seq_inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+                                if let Some(seq_inputs) =
+                                    doc.pointer("/sequence/inputs").and_then(|v| v.as_array())
+                                {
                                     if let Some(inp) = seq_inputs.get(in_idx as usize) {
-                                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
+                                        let is_pure = inp.get("Pure").is_some()
+                                            || Self::extract_object_input_variant(inp).is_none();
                                         if is_pure && CapabilityGuard::validate_argument_pure_compatibility(pt, true).is_err() {
                                             return None;
                                         }
@@ -3747,7 +3919,10 @@ impl ParallaxForkRunner {
                     }
 
                     // arguments: Vec<Argument> (fail-closed if any argument index is invalid/out of bounds)
-                    if !args.iter().all(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len())) {
+                    if !args
+                        .iter()
+                        .all(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len()))
+                    {
                         return None;
                     }
                     Self::encode_bcs_uleb128(args.len() as u64, &mut bcs);
@@ -3807,9 +3982,11 @@ impl ParallaxForkRunner {
         }
 
         // sender: SuiAddress (32 bytes, funded local-fork sender; never 0x0)
-        let sender_str = Self::resolve_funded_fork_sender(doc.get("sender").and_then(|v| v.as_str()));
-        let sender = Self::decode_sui_address_32(&sender_str)
-            .unwrap_or_else(|| Self::decode_sui_address_32(DEFAULT_LOCAL_FORK_FUNDED_SENDER).unwrap());
+        let sender_str =
+            Self::resolve_funded_fork_sender(doc.get("sender").and_then(|v| v.as_str()));
+        let sender = Self::decode_sui_address_32(&sender_str).unwrap_or_else(|| {
+            Self::decode_sui_address_32(DEFAULT_LOCAL_FORK_FUNDED_SENDER).unwrap()
+        });
         bcs.extend_from_slice(&sender);
 
         // gas_data: GasData { payment: Vec<ObjectRef>, owner: SuiAddress, price: u64, budget: u64 }
@@ -3856,7 +4033,11 @@ impl ParallaxForkRunner {
         };
         let mut active_protocols: Vec<String> = Vec::new();
         for p in raw_protocols {
-            if !p.is_empty() && !active_protocols.iter().any(|existing| existing.eq_ignore_ascii_case(&p)) {
+            if !p.is_empty()
+                && !active_protocols
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(&p))
+            {
                 active_protocols.push(p);
             }
         }
@@ -3932,7 +4113,8 @@ impl ParallaxForkRunner {
                     dynamic_field_check: DynamicFieldIsolationState {
                         parent_object_id: format!("0xshared_{}_obj", proto.to_lowercase()),
                         dynamic_field_count: 14,
-                        has_orphaned_keys: (proto == "Suilend" || proto == "Bucket") && divergence > 1.0,
+                        has_orphaned_keys: (proto == "Suilend" || proto == "Bucket")
+                            && divergence > 1.0,
                         has_type_collision: false,
                     },
                     oracle_states,
@@ -4005,7 +4187,8 @@ impl ParallaxForkRunner {
                 | CandidatePtbEncoding::MovyJsonSeed
                 | CandidatePtbEncoding::MovyTraceText
         );
-        let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+        let mut status_label =
+            "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
         let mut grpc_status_recorded: Option<String> = None;
         let mut grpc_message_recorded: Option<String> = None;
         let mut gross_extraction_usd = 0.0_f64;
@@ -4031,8 +4214,7 @@ impl ParallaxForkRunner {
             for sim_ep in &sim_endpoints {
                 let is_primary = sim_ep == &self.config.grpc_endpoint;
                 match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                    sim_ep,
-                    &ptb_req,
+                    sim_ep, &ptb_req,
                 )
                 .await
                 {
@@ -4048,16 +4230,21 @@ impl ParallaxForkRunner {
                             gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
                             if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
                                 observed_sim_events = sim_resp.events.clone();
-                                let real_extracted = Self::extract_net_balance_change_usd_from_events(
-                                    &sim_resp.events,
-                                    Some(&default_sender),
-                                    2.15,
-                                );
+                                let real_extracted =
+                                    Self::extract_net_balance_change_usd_from_events(
+                                        &sim_resp.events,
+                                        Some(&default_sender),
+                                        2.15,
+                                    );
                                 if real_extracted > 0.0 {
                                     gross_extraction_usd = real_extracted;
-                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                                    status_label =
+                                        "replayed_candidate_ptb_via_tonic_grpc_extraction_observed"
+                                            .to_string();
                                 } else {
-                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                                    status_label =
+                                        "replayed_candidate_ptb_via_tonic_grpc_no_extraction"
+                                            .to_string();
                                 }
                             } else if Self::classify_dos_or_abort_divergence(
                                 &sim_resp.execution_status,
@@ -4071,7 +4258,10 @@ impl ParallaxForkRunner {
                                     sim_resp.execution_status
                                 );
                             } else if !sim_resp.execution_status.is_empty() {
-                                status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                                status_label = format!(
+                                    "replayed_candidate_ptb_status_{}",
+                                    sim_resp.execution_status
+                                );
                             }
                         } else {
                             // Secondary endpoint (e.g. patched control): track differential divergence without corrupting primary gas/events
@@ -4115,7 +4305,10 @@ impl ParallaxForkRunner {
                 gross_extraction_usd = 0.0;
                 grpc_status_recorded = Some("REJECTED_FP".to_string());
                 grpc_message_recorded = Some(rej_reason.clone());
-                status_label = format!("rejected_movy_json_seed_{}", rej_reason.to_ascii_lowercase());
+                status_label = format!(
+                    "rejected_movy_json_seed_{}",
+                    rej_reason.to_ascii_lowercase()
+                );
             } else {
                 let mut verified_seed_objs = 0usize;
                 for obj_id in eval.shared_object_ids.iter().take(12) {
@@ -4130,7 +4323,8 @@ impl ParallaxForkRunner {
                     .unwrap_or_else(|| "movy_json_seed".to_string());
                 // F-42: Build genuine unsigned BCS TransactionData::V1 from parsed seed/AutoCombo
                 // (or embedded tx_bcs_base64/tx_bcs_hex/bcs_tx_bytes) and pass Some(&bcs) — never None!
-                let seed_bcs_opt = Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
+                let seed_bcs_opt =
+                    Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
                 let bcs_reject_reason = if seed_bcs_opt.is_none() {
                     let reason = serde_json::from_slice::<serde_json::Value>(&built_ptb_bytes)
                         .ok()
@@ -4176,7 +4370,8 @@ impl ParallaxForkRunner {
                             res.endpoint,
                             res.served_from_cache
                         ));
-                        let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
+                        let all_objs_checked =
+                            eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
                         // F-43: E3 fail-closed! Never adopt `eval.extracted_usd` without genuine
                         // live `SimulateTransaction` confirmation from `FullForkPtbVerifier`.
                         if all_objs_checked
@@ -4184,13 +4379,17 @@ impl ParallaxForkRunner {
                             && full_fork_rec.net_balance_delta_usd > 0.0
                         {
                             gross_extraction_usd = full_fork_rec.net_balance_delta_usd;
-                            status_label = "replayed_movy_json_seed_fork_verified_extraction_observed".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_fork_verified_extraction_observed"
+                                    .to_string();
                         } else if all_objs_checked && full_fork_rec.technical_verified {
                             gross_extraction_usd = 0.0;
-                            status_label = "replayed_movy_json_seed_fork_verified_no_extraction".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_fork_verified_no_extraction".to_string();
                         } else {
                             gross_extraction_usd = 0.0;
-                            status_label = "replayed_movy_json_seed_unconfirmed_no_simulate_tx".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_unconfirmed_no_simulate_tx".to_string();
                         }
                     }
                     Err(e) => {
@@ -4220,9 +4419,11 @@ impl ParallaxForkRunner {
                         res.info.checkpoint_height, res.info.chain, res.endpoint, res.served_from_cache
                     ));
                     status_label = if res.served_from_cache {
-                        "replayed_movy_trace_text_delegated_cached_metadata_no_extraction".to_string()
+                        "replayed_movy_trace_text_delegated_cached_metadata_no_extraction"
+                            .to_string()
                     } else {
-                        "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string()
+                        "replayed_movy_trace_text_delegated_state_verified_no_extraction"
+                            .to_string()
                     };
                 }
                 Err(e) => {
@@ -4240,7 +4441,13 @@ impl ParallaxForkRunner {
             // Raw SMT scalar or malformed binary bytes: fail closed without sending to Tonic SimulateTransaction.
             has_concrete_candidate_ptb = false;
             status_label = "rejected_raw_scalar_or_malformed_bcs_not_sent_to_grpc".to_string();
-        } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        } else if let Some(ptb_b64) = self
+            .config
+            .candidate_ptb_b64
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let decoded_opt = Self::decode_base64_bcs(ptb_b64);
             let (_, b64_encoding) = Self::classify_candidate_ptb_strict(
                 decoded_opt.as_deref().or(Some(ptb_b64.as_bytes())),
@@ -4267,9 +4474,7 @@ impl ParallaxForkRunner {
                             .get("execution_status")
                             .and_then(|v| v.as_str())
                             .unwrap_or("");
-                        let err_msg = inspect_json
-                            .get("error_message")
-                            .and_then(|v| v.as_str());
+                        let err_msg = inspect_json.get("error_message").and_then(|v| v.as_str());
                         let events = inspect_json
                             .get("events")
                             .and_then(|v| v.as_array())
@@ -4284,13 +4489,23 @@ impl ParallaxForkRunner {
                             );
                             if real_extracted > 0.0 {
                                 gross_extraction_usd = real_extracted;
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                                status_label =
+                                    "replayed_candidate_ptb_via_tonic_grpc_extraction_observed"
+                                        .to_string();
                             } else {
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                                status_label =
+                                    "replayed_candidate_ptb_via_tonic_grpc_no_extraction"
+                                        .to_string();
                             }
-                        } else if Self::classify_dos_or_abort_divergence(exec_status, err_msg, None, None) {
+                        } else if Self::classify_dos_or_abort_divergence(
+                            exec_status,
+                            err_msg,
+                            None,
+                            None,
+                        ) {
                             dos_abort_observed = true;
-                            status_label = format!("replayed_candidate_ptb_dos_abort_{}", exec_status);
+                            status_label =
+                                format!("replayed_candidate_ptb_dos_abort_{}", exec_status);
                         } else if !exec_status.is_empty() {
                             status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
                         }
@@ -4335,7 +4550,10 @@ impl ParallaxForkRunner {
                     });
                     grpc_message_recorded = Some(format!(
                         "service_info_cp={}_epoch={}_service_info_ep={}_service_info_cached={}",
-                        res.info.checkpoint_height, res.info.epoch, res.endpoint, res.served_from_cache
+                        res.info.checkpoint_height,
+                        res.info.epoch,
+                        res.endpoint,
+                        res.served_from_cache
                     ));
                     status_label = if res.served_from_cache {
                         "replayed_in_parallel_forks_cached_service_info_no_extraction".to_string()
@@ -4368,7 +4586,9 @@ impl ParallaxForkRunner {
 
         let mut oracle_states = Vec::with_capacity(self.config.oracles.len());
         for prov in &self.config.oracles {
-            let obj_entry = Self::resolve_protocol_shared_objects(prov).into_iter().next();
+            let obj_entry = Self::resolve_protocol_shared_objects(prov)
+                .into_iter()
+                .next();
             let fetched_oracle = if let Some((_, obj_id)) = obj_entry {
                 if let Some(cached) = obj_cache.get(obj_id) {
                     cached.clone()
@@ -4506,7 +4726,9 @@ impl ParallaxForkRunner {
         if accessible_objects_count > 0
             && status_label == "replayed_in_parallel_forks_via_tonic_grpc_no_extraction"
         {
-            status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
+            status_label =
+                "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction"
+                    .to_string();
         }
         let exec_cross_ptb = has_concrete_candidate_ptb && active_protocols.len() >= 2;
         status_label = format!(
@@ -4579,7 +4801,10 @@ impl ParallaxForkRunner {
     /// FIRST, and only falls back to Read-Only local `checkpoint_full/shared_objects/` snapshot files.
     /// Dead legacy JSON-RPC `http://127.0.0.1:9000` is permanently removed.
     pub async fn fetch_fork_object(&self, object_id: &str) -> Result<serde_json::Value, String> {
-        let clean_id = object_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+        let clean_id = object_id
+            .trim()
+            .trim_start_matches("0x")
+            .to_ascii_lowercase();
         let target_0x = format!("0x{}", clean_id);
 
         let mut grpc_endpoints: Vec<String> = Vec::new();
@@ -4601,7 +4826,11 @@ impl ParallaxForkRunner {
             if idx > 0 && !Self::probe_endpoint_reachability(ep, 80) {
                 continue;
             }
-            match crate::vm_execution_bridge::VmExecutionBridge::get_object_grpc(ep, &target_0x, None).await {
+            match crate::vm_execution_bridge::VmExecutionBridge::get_object_grpc(
+                ep, &target_0x, None,
+            )
+            .await
+            {
                 Ok(json) => return Ok(json),
                 Err(e) => {
                     last_grpc_err = format!("{}: {}", ep, e);
@@ -4609,9 +4838,8 @@ impl ParallaxForkRunner {
             }
         }
 
-        let mut checkpoint_base_dirs: Vec<std::path::PathBuf> = vec![
-            std::path::PathBuf::from("/dev/shm/shadow/checkpoint_full"),
-        ];
+        let mut checkpoint_base_dirs: Vec<std::path::PathBuf> =
+            vec![std::path::PathBuf::from("/dev/shm/shadow/checkpoint_full")];
         if let Ok(data_root) = std::env::var("SHADOW_DATA_ROOT") {
             let trimmed = data_root.trim();
             if !trimmed.is_empty() {
@@ -4681,7 +4909,10 @@ impl ParallaxForkRunner {
 
     /// Fetches the real Clock 0x6 timestamp_ms via live `sui.rpc.v2.LedgerService/GetObject` or `checkpoint_full`.
     pub async fn fetch_live_clock_timestamp_ms(&self) -> Option<u64> {
-        let res = self.fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006").await.ok()?;
+        let res = self
+            .fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006")
+            .await
+            .ok()?;
         Self::extract_clock_timestamp_ms_from_json(&res)
     }
 
@@ -4692,7 +4923,8 @@ impl ParallaxForkRunner {
         sender_address: &str,
         tx_bytes_b64: &str,
     ) -> Result<serde_json::Value, String> {
-        let decoded = Self::decode_base64_bcs(tx_bytes_b64).unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
+        let decoded = Self::decode_base64_bcs(tx_bytes_b64)
+            .unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
         let (tx_bytes, encoding) = Self::classify_candidate_ptb_strict(Some(&decoded));
         if encoding != CandidatePtbEncoding::ValidBcsTransaction || tx_bytes.is_empty() {
             return Err(format!(
@@ -4720,7 +4952,11 @@ impl ParallaxForkRunner {
         };
         let mut last_err = String::new();
         for endpoint in endpoints {
-            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(endpoint, &req).await {
+            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                endpoint, &req,
+            )
+            .await
+            {
                 Ok(resp) => {
                     return Ok(serde_json::json!({
                         "grpc_path": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
@@ -4740,7 +4976,10 @@ impl ParallaxForkRunner {
                 }
             }
         }
-        Err(format!("Failed Tonic gRPC SimulateTransaction: {}", last_err))
+        Err(format!(
+            "Failed Tonic gRPC SimulateTransaction: {}",
+            last_err
+        ))
     }
 }
 
@@ -4754,10 +4993,13 @@ mod tests {
         assert!(cetus_objs.iter().any(|(k, _)| *k == "cetus_global_config"));
         assert!(cetus_objs
             .iter()
-            .any(|(_, id)| *id == "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"));
+            .any(|(_, id)| *id
+                == "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"));
 
         let scallop_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Scallop");
-        assert!(scallop_objs.iter().any(|(k, _)| *k == "scallop_market_core"));
+        assert!(scallop_objs
+            .iter()
+            .any(|(k, _)| *k == "scallop_market_core"));
 
         let unknown_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Typus");
         assert_eq!(unknown_objs[0].0, "sui_clock");
@@ -4846,12 +5088,18 @@ mod tests {
             CandidatePtbEncoding::MovyTraceText
         );
         assert_eq!(report.observations.len(), 1);
-        let allowed_cetus_ids: Vec<&str> = ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
-            .into_iter()
-            .map(|(_, id)| id)
-            .collect();
+        let allowed_cetus_ids: Vec<&str> =
+            ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
+                .into_iter()
+                .map(|(_, id)| id)
+                .collect();
         assert!(
-            allowed_cetus_ids.contains(&report.observations[0].dynamic_field_check.parent_object_id.as_str()),
+            allowed_cetus_ids.contains(
+                &report.observations[0]
+                    .dynamic_field_check
+                    .parent_object_id
+                    .as_str()
+            ),
             "unexpected Cetus parent_object_id: {}",
             report.observations[0].dynamic_field_check.parent_object_id
         );
@@ -4878,12 +5126,19 @@ mod tests {
             ParallaxForkRunner::compute_net_extracted_value_usd(0.005, 0, 0, 0, 2.15),
             0.0
         );
-        let net = ParallaxForkRunner::compute_net_extracted_value_usd(100.0, 2_000_000, 8_000_000, 1_000_000, 2.0);
+        let net = ParallaxForkRunner::compute_net_extracted_value_usd(
+            100.0, 2_000_000, 8_000_000, 1_000_000, 2.0,
+        );
         assert!((net - 99.982).abs() < 1e-6);
 
-        assert_eq!(ParallaxForkRunner::build_candidate_ptb_bcs(None), (Vec::new(), false));
         assert_eq!(
-            ParallaxForkRunner::build_candidate_ptb_bcs(Some(b"{\"sequence\":{\"inputs\":[],\"commands\":[]}}")),
+            ParallaxForkRunner::build_candidate_ptb_bcs(None),
+            (Vec::new(), false)
+        );
+        assert_eq!(
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(
+                b"{\"sequence\":{\"inputs\":[],\"commands\":[]}}"
+            )),
             (Vec::new(), false)
         );
         assert_eq!(
@@ -4892,18 +5147,24 @@ mod tests {
         );
 
         let concrete_seed = r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#;
-        let (built, is_concrete) = ParallaxForkRunner::build_candidate_ptb_bcs(Some(concrete_seed.as_bytes()));
+        let (built, is_concrete) =
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(concrete_seed.as_bytes()));
         assert!(is_concrete);
         assert!(!built.is_empty());
 
-        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"sequence":{"commands":[]}}"#).is_none());
+        assert!(
+            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"sequence":{"commands":[]}}"#)
+                .is_none()
+        );
         assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(concrete_seed).is_some());
-        assert!(
-            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveSequence { commands: [] }"}"#).is_none()
-        );
-        assert!(
-            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveCall(0x1eab::pool::swap)"}"#).is_some()
-        );
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(
+            r#"{"trigger":"new_crash","sequence":"MoveSequence { commands: [] }"}"#
+        )
+        .is_none());
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(
+            r#"{"trigger":"new_crash","sequence":"MoveCall(0x1eab::pool::swap)"}"#
+        )
+        .is_some());
     }
 
     #[tokio::test]
@@ -5013,7 +5274,10 @@ mod tests {
             "outcome": {"findings": [{"oracle": "TypedBugOracle"}]}
         }"#;
         let ev_mock = ParallaxForkRunner::evaluate_movy_json_seed_payload(mock_seed);
-        assert_eq!(ev_mock.rejected_reason.as_deref(), Some("MOCK_OR_CALIBRATION_SEED"));
+        assert_eq!(
+            ev_mock.rejected_reason.as_deref(),
+            Some("MOCK_OR_CALIBRATION_SEED")
+        );
         assert_eq!(ev_mock.extracted_usd, 0.0);
 
         // 2. Benign stdlib InfiniteLoopOracle must be rejected hard
@@ -5025,7 +5289,10 @@ mod tests {
             "outcome": {"findings": [{"oracle": "InfiniteLoopOracle", "location": "0x2::vec_map::get_idx_opt"}]}
         }"#;
         let ev_loop = ParallaxForkRunner::evaluate_movy_json_seed_payload(stdlib_loop_seed);
-        assert_eq!(ev_loop.rejected_reason.as_deref(), Some("STDLIB_INFINITE_LOOP_FP"));
+        assert_eq!(
+            ev_loop.rejected_reason.as_deref(),
+            Some("STDLIB_INFINITE_LOOP_FP")
+        );
 
         // 3. Real Mainnet Cetus/NAVI MovyJsonSeed extracts SharedObjects, MoveCalls, and event/balance USD
         let real_seed = br#"{
@@ -5069,9 +5336,13 @@ mod tests {
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("kriya_dex").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("nemo_protocol").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("x_oracle").is_some());
-        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("sui_x_oracle_rules").is_some());
+        assert!(
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("sui_x_oracle_rules").is_some()
+        );
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bluefin_spot").is_some());
-        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bucket_protocol").is_some());
+        assert!(
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bucket_protocol").is_some()
+        );
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("haedal_staking").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("volo_lst").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("typus_finance").is_some());
@@ -5082,22 +5353,34 @@ mod tests {
         // 1. Struct/Type identification vs function identification
         assert!(CapabilityGuard::is_struct_or_type_identifier("SUI"));
         assert!(CapabilityGuard::is_struct_or_type_identifier("Pool"));
-        assert!(CapabilityGuard::is_struct_or_type_identifier("GlobalConfig"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier(
+            "GlobalConfig"
+        ));
         assert!(CapabilityGuard::is_struct_or_type_identifier("AdminCap"));
-        assert!(CapabilityGuard::is_struct_or_type_identifier("Balance<0x2::sui::SUI>"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier(
+            "Balance<0x2::sui::SUI>"
+        ));
         assert!(CapabilityGuard::is_struct_or_type_identifier("u64"));
         assert!(CapabilityGuard::is_struct_or_type_identifier("address"));
 
         assert!(!CapabilityGuard::is_struct_or_type_identifier("flash_swap"));
         assert!(!CapabilityGuard::is_struct_or_type_identifier("deposit"));
         assert!(!CapabilityGuard::is_struct_or_type_identifier("borrow"));
-        assert!(!CapabilityGuard::is_struct_or_type_identifier("_internal_mint"));
+        assert!(!CapabilityGuard::is_struct_or_type_identifier(
+            "_internal_mint"
+        ));
 
-        assert!(CapabilityGuard::is_valid_callable_function_name("flash_swap"));
-        assert!(CapabilityGuard::is_valid_callable_function_name("deposit_entry"));
+        assert!(CapabilityGuard::is_valid_callable_function_name(
+            "flash_swap"
+        ));
+        assert!(CapabilityGuard::is_valid_callable_function_name(
+            "deposit_entry"
+        ));
         assert!(!CapabilityGuard::is_valid_callable_function_name("SUI"));
         assert!(!CapabilityGuard::is_valid_callable_function_name("Pool"));
-        assert!(!CapabilityGuard::is_valid_callable_function_name("GlobalConfig"));
+        assert!(!CapabilityGuard::is_valid_callable_function_name(
+            "GlobalConfig"
+        ));
 
         // 2. Capability & non-primitive ref checks
         assert!(CapabilityGuard::is_capability_type("&AdminCap"));
@@ -5113,7 +5396,9 @@ mod tests {
 
         // 3. Pure argument validation: Pure arg into capability or struct ref is rejected
         assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", true).is_err());
-        assert!(CapabilityGuard::validate_argument_pure_compatibility("&mut Market", true).is_err());
+        assert!(
+            CapabilityGuard::validate_argument_pure_compatibility("&mut Market", true).is_err()
+        );
         assert!(CapabilityGuard::validate_argument_pure_compatibility("u64", true).is_ok());
         assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", false).is_ok());
 
@@ -5124,7 +5409,12 @@ mod tests {
                 "commands": [{"MoveCall": {"package": "cetus", "module": "sui", "function": "SUI"}}]
             }
         }"#;
-        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(struct_call_seed).is_none());
+        assert!(
+            ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+                struct_call_seed
+            )
+            .is_none()
+        );
 
         // 5. Test PTB seed passing Pure arg to capability parameter is rejected fail-closed
         let capability_pure_seed = br#"{
@@ -5141,6 +5431,11 @@ mod tests {
                 }]
             }
         }"#;
-        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(capability_pure_seed).is_none());
+        assert!(
+            ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+                capability_pure_seed
+            )
+            .is_none()
+        );
     }
 }

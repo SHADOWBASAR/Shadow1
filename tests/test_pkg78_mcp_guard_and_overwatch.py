@@ -299,13 +299,15 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        # config/environments.json keeps 172.191.172.47 (shadow-azure-primary)
-        # and 20.121.136.17 (shadowvm2) as the only active Azure VMs; the
-        # LAN-PC is 192.168.178.61 (legacy .41 retired on 2026-12-26). The
-        # former PKG-78 Azure/GCP addresses (40.90.237.97, 20.55.83.42,
+        # config/azure-targets.json (SSOT) keeps shadow-vm1 57.162.26.130
+        # (active primary) and shadow-vm2 135.222.208.253 (active heavy
+        # verifier) as the only active Azure VMs; the LAN-PC is
+        # 192.168.178.61 (legacy .41 retired on 2026-12-26). The pre-migration
+        # rollback originals 172.191.172.47 / 20.121.136.17 (F-28, preserved)
+        # and former PKG-78 Azure/GCP addresses (40.90.237.97, 20.55.83.42,
         # 20.91.202.61, 48.217.232.252, 20.83.33.78) are historical and must
         # stay unreachable in this mocked probe.
-        is_azure = host in ("172.191.172.47", "20.121.136.17")
+        is_azure = host in ("57.162.26.130", "135.222.208.253")
         return {
             "host": host,
             "port": port,
@@ -326,12 +328,12 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     )
     json_out = tmp_path / "live_overwatch.json"
     rc = monitoring_overwatch.main(
-        ["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)]
+        ["--live", "--no-skip-gcp-telemetry", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)]
     )
     assert rc == 0
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["mode"] == "live"
-    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "172.191.172.47"
+    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "57.162.26.130"
     assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
     assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
     assert report["live_probes"]["gcp_telemetry"]["node2_heavy"]["ok"] is False

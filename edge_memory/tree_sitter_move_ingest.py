@@ -28,7 +28,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 
-from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+from edge_memory.ladybug_graph_engine import (
+    LADYBUG_GROUNDED_DEPTH_TOOLS,
+    LADYBUG_GROUNDED_TAINT_TOOLS,
+    LadybugGraphEngine,
+)
 from scripts.indexing.move_tree_sitter_probe import (
     MoveTreeSitterUnavailable,
     build_language as _probe_build_language,
@@ -55,6 +59,13 @@ GROUNDED_EVIDENCE_TOOLS = {
     "skry",
     "movy",
     "revela",
+    # PKG-160 P1-A2: align with the central grounded taint/depth contract
+    # (TreeTrace/IR are grounded taint sources; see ladybug_graph_engine).
+    "treetrace",
+    "tree-tracer",
+    "tree_tracer",
+    "ir",
+    "movy-ir",
 }
 RESOLVED_CALL_STATUSES = {
     "resolved",
@@ -80,12 +91,21 @@ def ladybug_writer_lock(lock_root: Path | str, *, timeout_secs: float | None = N
     A missing timeout preserves the original blocking adapter contract for
     legacy callers. Production write batches pass a finite timeout explicitly.
     """
-    with _LADYBUG_THREAD_LOCK:
+    # PKG161-CODERABBIT: the thread-lock wait is part of the timeout budget
+    # (deadline computed BEFORE acquiring; blocking mode unchanged).
+    legacy_blocking = timeout_secs is None
+    deadline = None if legacy_blocking else time.monotonic() + max(0.0, float(timeout_secs))
+    if legacy_blocking:
+        _LADYBUG_THREAD_LOCK.acquire()
+    else:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not _LADYBUG_THREAD_LOCK.acquire(timeout=max(0.0, remaining)):
+            yield False
+            return
+    try:
         if _LADYBUG_LOCK_DEPTH.get() > 0:
             yield True
             return
-        legacy_blocking = timeout_secs is None
-        deadline = None if legacy_blocking else time.monotonic() + max(0.0, float(timeout_secs))
         while True:
             with private_flock(Path(lock_root), "ladybug_cpg_v27.write.lock", blocking=legacy_blocking) as acquired:
                 if acquired:
@@ -100,6 +120,8 @@ def ladybug_writer_lock(lock_root: Path | str, *, timeout_secs: float | None = N
                 yield False
                 return
             time.sleep(max(0.01, float(retry_interval_secs)))
+    finally:
+        _LADYBUG_THREAD_LOCK.release()
 
 
 @dataclass(frozen=True)
@@ -425,6 +447,11 @@ def _matching_brace(masked: str, opening: int) -> int:
     return -1
 
 
+def _byte_offset(text: str, char_index: int) -> int:
+    """UTF-8 byte offset for a char index (tree-sitter spans are byte-based)."""
+    return len(text[:char_index].encode("utf-8"))
+
+
 def parse_move_structure(text: str) -> list[ModuleSpan]:
     """Deterministic structural Move fallback; extracts declarations, never call semantics."""
     masked = _mask_comments_and_strings(text)
@@ -437,8 +464,13 @@ def parse_move_structure(text: str) -> list[ModuleSpan]:
         if module_close < 0:
             continue
         functions: list[FunctionSpan] = []
+        # PKG161-CODERABBIT: the modifier prefix is bounded by the END of the
+        # previous sibling function, so a prior fun keyword never causes a
+        # valid following function to be skipped.
+        boundary = module_match.end()
         for function_match in function_pattern.finditer(masked, module_match.start(), module_close):
-            prefix = masked[max(module_match.start(), function_match.start() - 160):function_match.start()]
+            prefix = masked[boundary:function_match.start()]
+            boundary = max(boundary, function_match.end())
             if "fun" in prefix.split():
                 # A nested fun token is not legal Move; keep scanning conservatively.
                 continue
@@ -483,8 +515,10 @@ def canonical_cfg_block_id(target: str, module_id: str, function_name: str) -> s
     return f"CFG_{target}::{module_id}::{function_name}::syntax0"
 
 
-def _generic_ast_id(relative_path: str, node: Any) -> str:
-    material = f"{relative_path}\0{node.type}\0{node.start_byte}\0{node.end_byte}"
+def _generic_ast_id(relative_path: str, node: Any, *, target: str = "") -> str:
+    # PKG161-CODERABBIT: the target namespace is part of the hash material so
+    # identical relative paths/spans in DIFFERENT targets can never collide.
+    material = f"{target}\0{relative_path}\0{node.type}\0{node.start_byte}\0{node.end_byte}"
     return "AST_TS_" + hashlib.sha256(material.encode("utf-8")).hexdigest()[:40]
 
 
@@ -507,16 +541,21 @@ def ingest_grounded_evidence(
 ) -> dict[str, int]:
     """MERGE only explicitly grounded resolved calls, CFG edges and taint flows."""
     default_tool = str(evidence.get("source_tool") or "").strip().lower().replace(" ", "_")
-    default_grounded = bool(evidence.get("grounded", False))
+    # PKG161-CODERABBIT: grounded accepts ONLY the strict boolean True; truthy
+    # text like "false" is rejected instead of being laundered into True.
+    default_grounded = evidence.get("grounded", False) is True
     stats = {
         "cpg_calls_merged": 0,
         "cfg_next_merged": 0,
         "taint_flows_merged": 0,
         "skipped_ungrounded": 0,
+        # PKG161-CODERABBIT: resolved endpoints missing in the store are
+        # counted separately -- *_merged only counts actually created edges.
+        "skipped_missing_endpoint": 0,
     }
     for record in evidence.get("cpg_calls", evidence.get("calls", [])):
         tool = _grounded_tool(record, default_tool)
-        grounded = bool(record.get("grounded", default_grounded))
+        grounded = record.get("grounded", default_grounded) is True
         resolution = str(record.get("resolution") or "").strip().lower()
         if not grounded or tool not in GROUNDED_EVIDENCE_TOOLS or resolution not in RESOLVED_CALL_STATUSES:
             stats["skipped_ungrounded"] += 1
@@ -527,6 +566,13 @@ def ingest_grounded_evidence(
             stats["skipped_ungrounded"] += 1
             continue
         call_site = str(record.get("call_site") or resolution)
+        found = engine._exec(
+            "MATCH (a:CpgNode {cpg_id: $x}), (b:CpgNode {cpg_id: $y}) RETURN a.cpg_id, b.cpg_id",
+            {"x": caller, "y": callee},
+        )
+        if not found:
+            stats["skipped_missing_endpoint"] += 1
+            continue
         engine._exec(
             "MATCH (a:CpgNode {cpg_id: $caller}), (b:CpgNode {cpg_id: $callee}) "
             "MERGE (a)-[r:CPG_CALLS]->(b) SET r.variable_name = $provenance",
@@ -534,13 +580,19 @@ def ingest_grounded_evidence(
         )
         stats["cpg_calls_merged"] += 1
 
+    # PKG-160 P1-A2: every accepted fact needs a non-empty source_generation
+    # (content_digest bound) and a tool from the central grounded-depth set.
+    evidence_generation = str(evidence.get("source_generation") or content_digest or "").strip()
     for record in evidence.get("cfg_next", []):
         tool = _grounded_tool(record, default_tool)
-        grounded = bool(record.get("grounded", default_grounded))
+        grounded = record.get("grounded", default_grounded) is True
         evidence_kind = str(record.get("evidence_kind") or "").strip().lower()
+        record_generation = str(record.get("source_generation") or evidence_generation).strip()
         if (
             not grounded
             or tool not in GROUNDED_EVIDENCE_TOOLS
+            or tool not in LADYBUG_GROUNDED_DEPTH_TOOLS
+            or not record_generation
             or evidence_kind in {"", "syntax", "tree_sitter", "structural"}
         ):
             stats["skipped_ungrounded"] += 1
@@ -551,6 +603,14 @@ def ingest_grounded_evidence(
             stats["skipped_ungrounded"] += 1
             continue
         branch = str(record.get("branch_kind") or "ir")
+        found_blocks = engine._exec(
+            "MATCH (a:CfgBlock {block_id: $source}), (b:CfgBlock {block_id: $target}) "
+            "RETURN a.block_id, b.block_id",
+            {"source": source, "target": target},
+        )
+        if not found_blocks:
+            stats["skipped_missing_endpoint"] += 1
+            continue
         engine._exec(
             "MATCH (a:CfgBlock {block_id: $source}), (b:CfgBlock {block_id: $target}) "
             "MERGE (a)-[r:CFG_NEXT]->(b) SET r.branch_kind = $branch, r.guard_expr = $guard",
@@ -565,8 +625,16 @@ def ingest_grounded_evidence(
 
     for record in evidence.get("taint_flows", evidence.get("taint", [])):
         tool = _grounded_tool(record, default_tool)
-        grounded = bool(record.get("grounded", default_grounded))
-        if not grounded or tool not in GROUNDED_EVIDENCE_TOOLS:
+        grounded = record.get("grounded", default_grounded) is True
+        # PKG-160 P1-A2: taint ONLY from TreeTrace/IR/Skry-class tools with a
+        # non-empty source_generation (fail-closed skip; never counted as fact).
+        record_generation = str(record.get("source_generation") or evidence_generation).strip()
+        if (
+            not grounded
+            or tool not in GROUNDED_EVIDENCE_TOOLS
+            or tool not in LADYBUG_GROUNDED_TAINT_TOOLS
+            or not record_generation
+        ):
             stats["skipped_ungrounded"] += 1
             continue
         flow_id = str(record.get("flow_id") or "").strip()
@@ -610,6 +678,8 @@ def _ingest_tree_nodes(
     source_sha: str,
     canonical_spans: dict[tuple[int, int], str],
     max_nodes: int,
+    *,
+    target: str = "",
 ) -> dict[str, int]:
     stats = {"ast_nodes_merged": 0, "ast_child_edges_merged": 0, "truncated": 0}
     stack: list[tuple[Any, Optional[str]]] = [(root, None)]
@@ -624,7 +694,7 @@ def _ingest_tree_nodes(
         visited += 1
         node_id = canonical_spans.get((int(node.start_byte), int(node.end_byte)))
         if node_id is None:
-            node_id = _generic_ast_id(relative_path, node)
+            node_id = _generic_ast_id(relative_path, node, target=target)
             code = source_bytes[int(node.start_byte):int(node.end_byte)].decode("utf-8", errors="replace")
             engine.upsert_ast_node({
                 "node_id": node_id,
@@ -826,7 +896,12 @@ def ingest_move_sources(
                 canonical_spans: dict[tuple[int, int], str] = {}
                 for module in modules:
                     module_ast = canonical_ast_module_id(target_name, module.module_id)
-                    canonical_spans[(module.start, module.end)] = module_ast
+                    # PKG161-CODERABBIT: canonical span keys use UTF-8 BYTE
+                    # offsets to match tree-sitter start_byte/end_byte even
+                    # with multi-byte characters before a declaration.
+                    canonical_spans[
+                        (_byte_offset(text, module.start), _byte_offset(text, module.end))
+                    ] = module_ast
                     engine.upsert_ast_node({
                         "node_id": module_ast,
                         "module_id": module.module_id,
@@ -840,7 +915,9 @@ def ingest_move_sources(
                     for index, function in enumerate(module.functions):
                         cpg_id = canonical_function_cpg_id(target_name, module.module_id, function.name)
                         function_ast = canonical_ast_function_id(target_name, module.module_id, function.name)
-                        canonical_spans[(function.fun_start, function.end)] = function_ast
+                        canonical_spans[
+                            (_byte_offset(text, function.fun_start), _byte_offset(text, function.end))
+                        ] = function_ast
                         engine.upsert_cpg_node({
                             "cpg_id": cpg_id,
                             "protocol": target_name,
@@ -912,6 +989,7 @@ def ingest_move_sources(
                         source_sha,
                         canonical_spans,
                         max(1, int(max_nodes_per_file)),
+                        target=target_name,
                     )
                     for key in ("ast_nodes_merged", "ast_child_edges_merged"):
                         stats[key] += tree_stats[key]

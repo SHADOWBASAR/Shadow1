@@ -1,0 +1,1505 @@
+{
+  "task_id": "PKG159-FULL-PLAN-CAP32-40",
+  "generated": "2026-12-27",
+  "agent": "shadow-lead-research (subagent, requester: agent:shadow-coordinator:main)",
+  "status": "completed",
+  "scope_note": "Vollextraktion implementation_plan.md + 00-MASTER + CAP32-40 + README + Quellenverifikation Arbeitsbaum + 3 Antigravity-Commits. Grenzen siehe scope_limits.",
+  "source_revision": {
+    "head": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "branch": "feat/openclaw-sync",
+    "head_subject": "feat(pkg159): integrate movy06 master skills and devops updates",
+    "head_date": "2026-12-27T06:10:10+01:00",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 Mainnet-TX; aktive Topologie nur .47/.17/.36/.61"
+  },
+  "source_sha256": {
+    "implementation_plan.md": {
+      "sha256": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7",
+      "bytes": 1004304,
+      "lines": 5552,
+      "pre_integration_sha256": "1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B",
+      "pre_integration_bytes": 1001896,
+      "pre_integration_lines": 5545,
+      "integration_delta": {
+        "sections": [
+          "§56.4"
+        ],
+        "lines_added": 7,
+        "bytes_added": 2408,
+        "additive_only": true,
+        "read_pass": "integration"
+      },
+      "post_read_note": "Ursprünglicher lückenloser Volllesepass 1-5545 mit Pre-Integration-Hash 1B67CCA4; danach §56.4 als separater Integrationspass 5546-5552 (7 Zeilen) gelesen. Aktueller Integrations-Hash 13E950E6; keine nicht-additive Änderung akzeptiert."
+    },
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+      "sha256": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1",
+      "bytes": 831125,
+      "lines": 6488,
+      "pre_integration_sha256": "EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5",
+      "pre_integration_bytes": 827504,
+      "pre_integration_lines": 6481,
+      "integration_delta": {
+        "sections": [
+          "§62.3"
+        ],
+        "lines_added": 7,
+        "bytes_added": 3621,
+        "additive_only": true,
+        "read_pass": "integration"
+      },
+      "post_read_note": "Ursprünglicher lückenloser Volllesepass 1-6481 mit Pre-Integration-Hash EFD21FBD; danach §62.3 als separater Integrationspass 6482-6488 (7 Zeilen) gelesen. Aktueller Integrations-Hash AE0E5488; keine nicht-additive Änderung akzeptiert."
+    },
+    "docs/plans/sections/README.md": {
+      "sha256": "EEFF779C567B8A4D6E3341EAAF2B3B319770748D855C6B9F9AF654974CE135AA",
+      "bytes": 11142,
+      "lines": 32
+    },
+    "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md": {
+      "sha256": "6A095EDB03EADBE2AFA69F0F693288B43B2217853E292E99FEB1596DA5067B7B",
+      "bytes": 18856,
+      "lines": 118
+    },
+    "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md": {
+      "sha256": "804000F84B229572C18A074451C3A77AE44E596214D2F6C0E80F3640366E8C01",
+      "bytes": 13331,
+      "lines": 84
+    },
+    "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md": {
+      "sha256": "43ABAA83C05D48B09FE916C339BDDB6DCBB5F6CC4B4A83ABBF519174C1A8F2B3",
+      "bytes": 14546,
+      "lines": 95
+    },
+    "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md": {
+      "sha256": "1EDB555DCEC7F123395C46815FC2549D820649F8AF67BB7583C15B1B61653DF9",
+      "bytes": 17606,
+      "lines": 104
+    },
+    "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md": {
+      "sha256": "E05A7E78DEEACDCE108A33173839DF4FA6D7B08E53A0407FA6FADC2E44BC9803",
+      "bytes": 14245,
+      "lines": 101
+    },
+    "docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md": {
+      "sha256": "08E3FDC1CB72BC9A1E1D040D11AA2BD33820E65EB249D7C123BDFB9312BA2256",
+      "bytes": 29609,
+      "lines": 149
+    },
+    "docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md": {
+      "sha256": "816428451272A4E368DB03DCBDB8D0F4A6E4DE64B04CD10AB904B6DAD88777DD",
+      "bytes": 34752,
+      "lines": 232
+    },
+    "docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md": {
+      "sha256": "97F419073E2091459905E5677D07E6E3B1D0557B1DAAF0D07FC8015E313CE40F",
+      "bytes": 13955,
+      "lines": 130
+    },
+    "docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md": {
+      "sha256": "AE524AE7C4E6B8CFE7D26DBCFD38DD8FB1D5BB8EAA3D49F0EFFD37808EAC8C9A",
+      "bytes": 13653,
+      "lines": 134
+    }
+  },
+  "integration_reanchor": {
+    "additive_only": true,
+    "pre_integration": {
+      "implementation_plan.md": {
+        "sha256": "1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B",
+        "bytes": 1001896,
+        "lines": 5545
+      },
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+        "sha256": "EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5",
+        "bytes": 827504,
+        "lines": 6481
+      }
+    },
+    "post_integration": {
+      "implementation_plan.md": {
+        "sha256": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7",
+        "bytes": 1004304,
+        "lines": 5552,
+        "section": "§56.4",
+        "interval": "5546-5552"
+      },
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+        "sha256": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1",
+        "bytes": 831125,
+        "lines": 6488,
+        "section": "§62.3",
+        "interval": "6482-6488"
+      }
+    },
+    "note": "Die ursprünglichen 100-%-Volllesepasswerte bleiben als pre_integration erhalten. Die §56.4/§62.3-Router wurden nach der SSOT-Integration separat als additive 7-Zeilen-Abschnitte gelesen und exakt nachgewiesen."
+  },
+  "read_intervals": {
+    "implementation_plan.md": {
+      "pass1": {
+        "chunks": 55,
+        "note": "adaptiv <=250; Chunk 1 Byte-Cap bei 243; danach 100er"
+      },
+      "pass2": {
+        "chunks": 45,
+        "intervals": [
+          "1-200",
+          "201-400",
+          "401-500",
+          "501-700",
+          "701-800",
+          "801-900",
+          "901-1000",
+          "1001-1100",
+          "1101-1200",
+          "1201-1300",
+          "1301-1400",
+          "1401-1500",
+          "1501-1600",
+          "1601-1700",
+          "1701-1800",
+          "1801-1900",
+          "1901-2100",
+          "2101-2200",
+          "2201-2300",
+          "2301-2400",
+          "2401-2500",
+          "2501-2700",
+          "2701-2800",
+          "2801-2900",
+          "2901-3000",
+          "3001-3100",
+          "3101-3300",
+          "3301-3500",
+          "3501-3600",
+          "3601-3800",
+          "3801-3900",
+          "3901-4000",
+          "4001-4200",
+          "4201-4400",
+          "4401-4500",
+          "4501-4600",
+          "4601-4700",
+          "4701-4800",
+          "4801-4900",
+          "4901-5000",
+          "5001-5100",
+          "5101-5200",
+          "5201-5400",
+          "5401-5500",
+          "5501-5545",
+          "5546-5552"
+        ],
+        "gaps": 0,
+        "covered": 5552,
+        "complete": true,
+        "chunk_size": 100,
+        "note": "Ursprünglicher Volllesepass lückenlos 1-5545; Integrationspass §56.4 separat 5546-5552 (7 Zeilen), zusammen lückenlos 1-5552. Grenzzeilen-Artefakte wurden zuvor einzeln als leer verifiziert."
+      },
+      "integration_pass": {
+        "section": "§56.4",
+        "intervals": [
+          "5546-5552"
+        ],
+        "covered": 7,
+        "complete": true,
+        "additive_only": true
+      }
+    },
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+      "pass1": {
+        "chunks": 64,
+        "note": "adaptiv <=250, kein Byte-Truncation"
+      },
+      "pass2": {
+        "chunks": 57,
+        "intervals": [
+          "1-100",
+          "101-200",
+          "201-300",
+          "301-400",
+          "401-600",
+          "601-700",
+          "701-800",
+          "801-900",
+          "901-1000",
+          "1001-1100",
+          "1101-1200",
+          "1201-1400",
+          "1401-1500",
+          "1501-1600",
+          "1601-1700",
+          "1701-1800",
+          "1801-1900",
+          "1901-2000",
+          "2001-2100",
+          "2101-2200",
+          "2201-2300",
+          "2301-2400",
+          "2401-2500",
+          "2501-2600",
+          "2601-2700",
+          "2701-2800",
+          "2801-2900",
+          "2901-3100",
+          "3101-3200",
+          "3201-3300",
+          "3301-3400",
+          "3401-3600",
+          "3601-3700",
+          "3701-3800",
+          "3801-3900",
+          "3901-4000",
+          "4001-4100",
+          "4101-4200",
+          "4201-4300",
+          "4301-4400",
+          "4401-4500",
+          "4501-4600",
+          "4601-4700",
+          "4701-4800",
+          "4801-4900",
+          "4901-5100",
+          "5101-5200",
+          "5201-5300",
+          "5301-5400",
+          "5401-5500",
+          "5501-5600",
+          "5601-5900",
+          "5901-6000",
+          "6001-6100",
+          "6101-6300",
+          "6301-6400",
+          "6401-6481",
+          "6482-6488"
+        ],
+        "gaps": 0,
+        "covered": 6488,
+        "complete": true,
+        "chunk_size": 100,
+        "note": "Ursprünglicher Volllesepass lückenlos 1-6481; Integrationspass §62.3 separat 6482-6488 (7 Zeilen), zusammen lückenlos 1-6488. Grenzzeilen-Artefakte wurden zuvor einzeln als leer verifiziert."
+      },
+      "integration_pass": {
+        "section": "§62.3",
+        "intervals": [
+          "6482-6488"
+        ],
+        "covered": 7,
+        "complete": true,
+        "additive_only": true
+      }
+    },
+    "method_note": "Beide Grossdateien zunächst 2x lueckenlos sequentiell gelesen (Kartierungspass + Bestätigungspass); danach §56.4/§62.3 als separate additive Integrationspässe gelesen. CAP32-40/README je Volltext 1-<lines>."
+  },
+  "worktree_ast_index": {
+    "path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "state_read_at": "2026-12-27 (nach Framework-Writer-Run 7d05e6c5 erneut gelesen)",
+    "info": "bytes=1830946; sha256=985315C999AB227DA2AA97F6BC942C0B948ECC62A0C5047B4B06CE2545DEC882; de3307f6=True; p18789=True; p18790=True; ladybugM=366\r",
+    "git_porcelain": "M docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "note": "PKG159-INDEX-REBUILD-INTEGRATION (Run 7d05e6c5) baute den Index waehrend dieser Extraktion neu; finaler On-Disk-Stand dokumentiert, keine Annahme dass Commit-Präsenz = produktive Funktion."
+  },
+  "commit_ids": [
+    {
+      "id": "8362821e0f805f0786712ee631745fc3884d4acd",
+      "short": "8362821e",
+      "subject": "chore(nodes,docs): update LAN-PC to .61 and add 2026-12-27 architecture & OpenClaw audit",
+      "author": "shadowbasar <ersin.basar@web.de>",
+      "committer": "shadowbasar <ersin.basar@web.de>",
+      "author_date": "2026-12-27T01:54:27+01:00",
+      "commit_date": "2026-12-27T01:54:27+01:00",
+      "files": 10,
+      "key_changes": "LAN-PC .41->.61 in azure-targets.json/environments.json/capabilities-registry/CAPSULE/sync_unified_multi_graph.py/lanpc_graph_mirror_sync.sh (VM-Defaults .47/.17)/shadow_overwatch_status.py/mcp_server.py/test_pkg78; neuer 80-Zeilen-Auditbericht",
+      "integration_status": "integriert",
+      "evidence_level": "E1_git_show_vollstaendig"
+    },
+    {
+      "id": "0584eb6bc41c605c665184d565cd704e76530ec4",
+      "short": "0584eb6b",
+      "subject": "docs(ssot,agents): reconcile 2026-12-27 topology, cognitive multi-graph stack, and lossless master routers",
+      "author": "shadowbasar <ersin.basar@web.de>",
+      "committer": "shadowbasar <ersin.basar@web.de>",
+      "author_date": "2026-12-27T02:38:53+01:00",
+      "commit_date": "2026-12-27T02:38:53+01:00",
+      "files": 10,
+      "key_changes": "SHADOW-LIVE-*-ROUTER-20261227-Bloecke atop plan/master (+9/+9); AGENTS.md/README.md-Neufassung (Multi-Graph-Audit-Engine, Ladybug-First F-28, HackenProof-E3, Spezialisten-Disziplin); 00-PROGRESS PKG-157-Block; coordination.json active_pkg=PKG-157 + Topologie-Block; CAPSULE +118/-8 (pkg157_live_architecture_sync, live_commit_observed 3ddd4b2a/197aa340); progress.json +146/-12; INDEX +18",
+      "integration_status": "integriert_mit_worktree_präzisierung (W1..W11 -> W1..W10, W11 OFFEN)",
+      "evidence_level": "E1_git_show_vollstaendig"
+    },
+    {
+      "id": "e2103a8ff6ec734deb9a4c35d080e6689003735c",
+      "short": "e2103a8f",
+      "subject": "docs(master,plan): consolidate all 23 Mermaid diagrams and missing core architecture sections (§61-§62, ch.56)",
+      "author": "shadowbasar <ersin.basar@web.de>",
+      "committer": "shadowbasar <ersin.basar@web.de>",
+      "author_date": "2026-12-27T03:00:27+01:00",
+      "commit_date": "2026-12-27T03:00:27+01:00",
+      "files": 3,
+      "key_changes": "00-MASTER +912 ab Z.5493 = komplettes §61 (§61.1-§61.7 inkl. Mermaid-Bibliothek #1-#22 und §61.6 v29.1) + §62-Ankerkopf (Pickaxe: section-62-...-20261227 durch e2103a8f eingefuehrt); implementation_plan +113 ab Z.5367 = Kapitel 56 (§56 + Rechnungen + §56.1); INDEX +24/-3",
+      "integration_status": "integriert; §62.1/M-24 (#24) + §56.2 aus spaeteren PKG-157/158-Commits (f5fbe9f8/046d8fd8/5de42642), §56.3/§62.2 uncommittet im Worktree (PKG-159)",
+      "evidence_level": "E1_git_show_und_pickaxe"
+    }
+  ],
+  "cap_matrices": {
+    "CAP32": {
+      "ziel": "Schlanke rueckspeisende Graph-Architektur (Tier A/B Read-Back vs Tier C Store-Only)",
+      "komponenten": "Kuzu L1/L2/CPG + move.so; Sophia III; Cognee ECL; DuckDB+DuckPGQ; HelixDB 4096-Bit HDC; Neo4j L3 + BigQuery; ArcadeDB/LadybugDB Tier C (HISTORISCH: Ladybug inzwischen primaer)",
+      "datenfluss": "W1..W10-Arrow -> kuzu_cache -> PropertySpec; CPG-Projektion -> prover_smt/mission_filter; SUPPORTS/REFUTES-Writeback; Sophia-6-Tupel-Negativcache; d_PGQ-Barriere",
+      "schnittstellen": "nonlinear_graph_engine.py:L1182; kuzu_cpg_engine.py; sync_unified_multi_graph.py:L790; kuzu_cache.rs:L188; mission_filter.rs; schemas/*",
+      "graph_memory": "9 Strukturen (L1 59 Tabellen; CPG; L2; Atlas-ID-Spine; Dual-Graph+Markov; Leontief-Kern; Graphnosis; Sophia/PUMA/Cognee; MAP-Elites+HDC)",
+      "leontief_ucb": "SBF/Arrow-Pflichtleser mission_filter; Cognee-daempft UCB1-Arme",
+      "validierung": "F-28; Tier-Trennung; TOKI; move.so-Rollout",
+      "deployment": "HISTORISCH .41/GCP; aktiv .47/.17/.36/.61",
+      "messwerte": "SBF 0,0877 ms ... Sophia 4,39 ms W",
+      "offene_punkte": "HISTORISCH Kuzu-Primat; PUMA 0 Leser; aktuell Ladybug-Tiefe P0-1",
+      "quelle": "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "Speicherrollen fuer alle 14 Frameworks von CAP33 (meta)"
+    },
+    "CAP33": {
+      "ziel": "Rollen aller 14 Frameworks + Orakel-Loecher + Movy-Vollaktivierung + F-27",
+      "komponenten": "14 Frameworks; Movy 10 Crates/488 fns/43 Flags/10 Subs; F-27: 28 Crates (16+7+5) + 6 Agents + monitor",
+      "datenfluss": "Handoff-Kette Revela->Skry/Knowdit->Movy<->Prover/Z3/cvc5->PARALLAX",
+      "schnittstellen": "nonlinear_graph_engine.py:L1795-1825; vm_execution_bridge.rs",
+      "graph_memory": "Skry->L2 W1..W11; Knowdit->GraphActionLoop+Leontief N=529",
+      "leontief_ucb": "y->privilege, x->include",
+      "validierung": "BYTECODE_GROUNDED_SMT2; Patched-Control; Zero-Belobog",
+      "deployment": "HISTORISCH GCP/.40.90; aktiv VM1-Fuzz/VM2-Formal",
+      "messwerte": "700-5.000 PTBs/s (Dokuwert E); 63 ms/Mod",
+      "offene_punkte": "knowdit falsch benannt; move-scanner Regex; cetus-Stubs; 24/31 Prover-Flags",
+      "quelle": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "revela, sui-move-lint, skry, movescanner, knowdit, movy, sui-prover+boogie, z3+cvc5, parallax, cvlm/rex/ityfuzz fail-closed"
+    },
+    "CAP34": {
+      "ziel": "8-Solver-Mathematik + Domänenwissen + Jetson-Roofline; Leontief MIT UCB",
+      "komponenten": "8 Solver (Gleichungen+Guards); Markov S0..S8; 373.740->796; 5 Wissensschichten",
+      "datenfluss": "(d_t,c_t) adaptiv; .sbf/.arrow -> Rust",
+      "schnittstellen": "nonlinear_graph_engine L276/853/921/962/1092/1165/1221/2041 <-> mission_filter/multi_protocol_aggregator/accumulation_engine/search_planner/cross_protocol_correlator/bandit_policy",
+      "graph_memory": "HDC 4096-Bit; knowledge_stores; knowdit_facts",
+      "leontief_ucb": "MIT UCB; bounded_e1_prior<=0.20",
+      "validierung": "Guard 1..5",
+      "deployment": "Jetson-Timer 5 min",
+      "messwerte": "29.196/112.182; 1.575,84 ms; MRR 0,9870; Budget 7,31 GiB/Cap 5.120 MiB",
+      "offene_punkte": "Woodbury/Max-Plus fehlen in Rust; Hedge verworfen; Arrow-38-Col-Fallback",
+      "quelle": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "fuettert Movy/Prover/SMT/PARALLAX via x/y-Projektion"
+    },
+    "CAP35": {
+      "ziel": "Nutzungs-/Schnittstellenkarte aller Module/Crates/Adapter",
+      "komponenten": "7 Crate-Schichten; 28 Module (v15.0-Flat); sui_audit 26; edge_memory 12; 41 Atlas-Dateien; suiAuditLocal MCP",
+      "datenfluss": "main.rs-Daemon-Loop; storage_router Single-Writer; Gate-Kette",
+      "schnittstellen": "alle .rs/.py mit Zeilen",
+      "graph_memory": "IPC-Bus .sbf/.arrow/.sqlite3",
+      "leontief_ucb": "mission_filter liest Priors; scheduler waehlt",
+      "validierung": "MCP Read-Only; 0 Hot-Path",
+      "deployment": "6 Zonen; :18790",
+      "messwerte": "57k LOC (v15.0)",
+      "offene_punkte": "AKTUELL: modularisiert (kuzu_cache/mission_filter/storage_router-Unterverzeichnisse; 26 pub mod; ipc_validation_queue neu; AST-Index 38 Module); sui_audit 31; edge_memory 14",
+      "quelle": "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md (Volltext + Code-Verifikation)",
+      "evidence_level": "E1_volltext_gelesen + code_verifiziert",
+      "frameworks": "Adapter kapseln Subprozesse/Timeouts/Binaries -> NormalizedExecutionResult"
+    },
+    "CAP36": {
+      "ziel": "Level-3-Validierung + Anti-FP (TGMS/TOKI/AGM/ReplaySCM/8-Regel-Gate)",
+      "komponenten": "TGMS-Grenze; TOKI+AGM; ReplaySCM; Gates A-D; E1!=E2!=E3 ($100)",
+      "datenfluss": "Kandidat->TGMS->A->B->C->D->E2/E3",
+      "schnittstellen": "anti_fp_gate.py; defensive_math...py; result_schema.rs:703-790; cartography:L87",
+      "graph_memory": "FALSIFIED->TOKI t_te+Sophia+Cognee",
+      "leontief_ucb": "Ungrounded: reward 0, 0 Pulls",
+      "validierung": "P0 6/6 GESCHLOSSEN",
+      "deployment": "CI-Stufe 1",
+      "messwerte": "9.132 UNPROVEN (PKG-72-Stand)",
+      "offene_punkte": "PKG-74 R3/R3b Missionsfilter-Befund + Korrekturplan (Re-Check P1-6)",
+      "quelle": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "alle Verifier als Zeugen (Familien-Disjunktion Pflicht)"
+    },
+    "CAP37": {
+      "ziel": "Clean-Index + 6 Zonen + 6-Stufen-CI + kanonische PKG-Verfuehrung",
+      "komponenten": "15-Ordner-Allowlist; Blob-Entflechtung; 6 Zonen; CI/Sonar/CodeRabbit; 7-Gruppen-Manifest",
+      "datenfluss": "Clean->Gate->CI->Staging->Prod mit /proc/exe-Readback",
+      "schnittstellen": "pyproject; gitlab-ci; ci.yml; sonar-project",
+      "graph_memory": "Tier-C-Audit 6 Graphen",
+      "leontief_ucb": "differenzierte Priors 0.1789/0.1919",
+      "validierung": "Sonar Passed; GitLab 6/6; E1!=E2!=E3 (23 E2_TEMPLATE = Skriptebene)",
+      "deployment": "PKG-70..76-Staende mit SHAs",
+      "messwerte": "MRR 1,0 vs 0,1667; HOLD 0 %; BigQuery-Zahlen belegt",
+      "offene_punkte": "18789/18790-Zeitstand; E2=627-Altzeilen vs E2=0; Alt-IPs",
+      "quelle": "docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "11 aktive Framework-Binaries + move.so (Gruppe 4 des VM-Manifests)"
+    },
+    "CAP38": {
+      "ziel": "4-Knoten-Hochleistungsverbund; <50 ms WAL; adaptiver 30-Klassen-Loop",
+      "komponenten": "HISTORISCH GCP 12vCPU/112GiB + Azure .40.90 + Jetson + PC .41; Step 2/2C; 20-Artefakt-Ordnung",
+      "datenfluss": "hydrated_master_snapshot; 4x SMT-Racer; WAL-Fix; PKG-78C sui-fork 1.85.2 CP 341905794",
+      "schnittstellen": "sync_unified_multi_graph.py; fuzz.rs:276; vm_execution_bridge.rs:509",
+      "graph_memory": "8 Tier-A/B aktiv vs entkoppelte (Ladybug inzwischen primaer)",
+      "leontief_ucb": "UCB-Prior-Decay-Fix + Fail-closed-NaN; 73 Tests",
+      "validierung": "Originalitaetsforensik 100 % Upstream + 44 Erweiterungen",
+      "deployment": "PKG-78C-Rollout mit Rollbacks; Readback 251.215/423.492",
+      "messwerte": "WAL 8.154->2,07 ms; Start 12 min->3 s",
+      "offene_punkte": "bcs_len=0 (Schema-Mismatch L2525; Builder L2249 existiert); Controller-Stand vs Quelle; :9005-Overlay; objects=0",
+      "quelle": "docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "alle 11; Originalitaetsforensik 100 % Upstream (movy +44 Erweiterungen)"
+    },
+    "CAP39": {
+      "ziel": "Boot-Resilienz + kryptographische 8-Glieder-Receipts + fail-closed E1->E2->E3",
+      "komponenten": "shadow-shm-hydrate.service; Receipt-Kette; Gate-Flowchart",
+      "datenfluss": "Quelle->Caller->Eingabe->Verarbeitung->Ausgabe->Writer->Leser->Entscheidung mit SHA/Gen/CP",
+      "schnittstellen": "classify_seed_bcs_rejection_reason; mission_filter; main.rs",
+      "graph_memory": "RO-Snapshot; 24/24 Manifeste",
+      "leontief_ucb": "missions_rescored=796",
+      "validierung": "68/68+62/62+24/24; E2=0/E3=0",
+      "deployment": "13d6ef3c; TODO/Owner-Matrix",
+      "messwerte": "Belege pkg89_independent_verification.json",
+      "offene_punkte": "Regressionsfall-Durchverfolgung bis Episode+Recall; Provenance 0",
+      "quelle": "docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "alle; E1-Seeds -> Parser -> :9002/:9005-Gate-Kette"
+    },
+    "CAP40": {
+      "ziel": "B1-B8 schliessen; offensiver Leontief MIT UCB; Paritaet; Live-Debug",
+      "komponenten": "B1-B8-Loesungen (PKG-90..95); SHADOW_LIVE_DEBUG; stage_patched_control_package; ucb_combination_feedback",
+      "datenfluss": "Class-2/3/4-Rueckfuehrung in (d_t,c_t); CSV->Kombinations-Priors",
+      "schnittstellen": "scheduler.rs; framework_adapters.rs; stage_patched_control_package.py",
+      "graph_memory": "GCP-Paritaet ohne 39,63-GB-Bloat (HISTORISCH)",
+      "leontief_ucb": "stable_discounted_pulls <=5,0; Kombinations-Rueckfuehrung",
+      "validierung": "PKG-95 CI/Sonar",
+      "deployment": "HISTORISCH GCP-Primär; GCP-Betriebsabnahme (pandas 3.1.2 vs Pin)",
+      "messwerte": "B2-Altwert 3.56e9 als Fehler dokumentiert",
+      "offene_punkte": "PTB-Synthese E1-blockiert; verified_specs=0; :9005->:9006-Portwandel (HISTORISCH :9005)",
+      "quelle": "docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md (Volltext)",
+      "evidence_level": "E1_volltext_gelesen",
+      "frameworks": "8 Frameworks + PARALLAX :9002/:9006 (HISTORISCH :9005 als Control)"
+    }
+  },
+  "movy_inventory": {
+    "crates": [
+      "movy",
+      "movy-analysis",
+      "movy-aptos (TODO-Stub)",
+      "movy-fork-tests",
+      "movy-fuzz",
+      "movy-replay",
+      "movy-static-analysis",
+      "movy-sui",
+      "movy-sui-stds",
+      "movy-types"
+    ],
+    "subcommands": [
+      "movy analysis export-repo-info",
+      "movy analysis call-graph",
+      "movy analysis type-graph",
+      "movy sui static-analysis",
+      "movy sui trace-tx",
+      "movy sui build-deploy",
+      "movy sui test",
+      "movy sui fuzz",
+      "movy sui fuzz-one --trace",
+      "movy sui replay-seed --trace"
+    ],
+    "subcommand_verification": "SuiSubcommand-Enum movy/src/sui/mod.rs:22 (Dispatch Z.64-66); export-repo-info in analysis/mod.rs verifiziert; call-graph/type-graph Literalnamen NICHT im Quelltext gefunden -> als Dokuangabe + P2-6",
+    "flags": [
+      "--privilege-functions",
+      "--include-functions",
+      "--include-modules",
+      "--include-packages",
+      "--onchains",
+      "--objects",
+      "--lcov",
+      "--histories",
+      "--checkpoint",
+      "--epoch-ms",
+      "--only-init",
+      "--object-mapping",
+      "--machine-output",
+      "--flash-wrapper {cetus,navi,deepbook,scallop,suilend}",
+      "--extra-sources shadow_oracle_<target>.move",
+      "--rpc",
+      "--trace",
+      "--install-dir"
+    ],
+    "types": {
+      "FlashWrapper": "movy-fuzz/src/flash.rs:10 pub struct FlashWrapper",
+      "MoveFuzzInputScore": "movy-fuzz/src/sched.rs:15",
+      "TreeTracer": "movy/src/sui/trace.rs:7 + replay.rs:15",
+      "TeeTracer_ConcolicState_CheatScenario": "movy-fuzz mutators/arg.rs:9, operations/sui_fuzz.rs:281, sui_replay.rs:16, sui_test.rs:13",
+      "oracles": "movy-fuzz/oracles/sui/{bool_judgement,infinite_loop,overflow,precision_loss,proceeds,type_conversion,typed_bug}.rs",
+      "cli_cache_filter": "movy/src/sui/fuzz.rs:276 apply_cli_filters_to_cached_metadata"
+    },
+    "tools": {
+      "Z3": "4.13.4",
+      "cvc5": "1.4.2",
+      "Bitwuzla": "Triple-SMT v29.1",
+      "Boogie": "3.5.8.0",
+      "sui_prover": "1.5.3 (100% Upstream-ELF)",
+      "Revela": "1.0.1-alpha (625 .mv)",
+      "Skry": "nowarp/skry, 37/45 Regeln ohne LLM",
+      "Knowdit": "Idealist17/Sui_Move_to_Knowledge_Graph (detektorbereinigt)",
+      "MoveScanner": "5.246-B-Python-Regex, 12 Templates, E1-Deckel",
+      "PARALLAX": ":9002 unpatched / :9006 patched (v29.1) / :9005 historisch",
+      "cvlm_ityfuzz_rex": "fail-closed (exit 127 / ABSENT)",
+      "Belobog": "HISTORISCH: Zero-Belobog, nur isolierte Staging-Benchmarks"
+    },
+    "handoffs": "Revela->tree-sitter/Skry/Prover; Skry->L2-W1..W10->Movy+Z3/cvc5; Leontief y->--privilege-functions, x->--include-functions; invariant_synthesizer->--extra-sources+#[ext(spec)]+QF_BV256; Z3SeedFeedbackTransmuter->BCS-Seeds->Movy/PARALLAX; Movy-Stagnation->AdaptiveInvariantMutation; ->PARALLAX :9002/:9006 gekoppelte Patched-Control",
+    "evidence_level": "code_verifiziert (Verzeichnis-/Token-Greps 2026-12-27 am Worktree)"
+  },
+  "kuzu_to_ladybug_migration": [
+    {
+      "feature": "AST/CFG/CPG",
+      "kuzu_anchor": "kuzu_cpg.db (AstNode 86.773 / CfgBlock 90.980 / CpgNode 26.325 / CpgVectorNode 27.829; §49.5.1)",
+      "target_anchor": "ladybug_cpg_v27.lbug + ladybug_graph_engine.py",
+      "schema": true,
+      "writer": true,
+      "productive_data": "AST ja (VM2 919.155 AstNode/919.183 AST_CHILD; VM1 298.624/300.666); CFG/Datenfluss nein",
+      "reader_effect": "kuzu_cache/mod.rs + arrow_ipc.rs:172 lesen lbug-Arrow; ladybug_first_legacy_kuzu_alias",
+      "status": "Core-Migration steht; Tiefe P0-1",
+      "evidence_level": "code_verifiziert + Owner-Readback"
+    },
+    {
+      "feature": "CFG_NEXT",
+      "kuzu_anchor": "kuzu_cpg.db-Rel",
+      "target_anchor": "ladybug_graph_engine.py:94",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0",
+      "reader_effect": "keine (0 Zeilen)",
+      "status": "OFFEN P0-1",
+      "evidence_level": "doku(§62:6408)+code"
+    },
+    {
+      "feature": "DATA_DEP",
+      "kuzu_anchor": "kuzu_cpg.db-Rel",
+      "target_anchor": "ladybug_graph_engine.py:95",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0",
+      "reader_effect": "keine",
+      "status": "OFFEN P0-1",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "TAINT_SOURCE_OF/TAINT_REACHES/TAINT_SINKS_INTO/TaintFlow",
+      "kuzu_anchor": "kuzu_cpg.db TaintFlow 4 lokal, Rel-Kanten 0",
+      "target_anchor": "ladybug_graph_engine.py:83/98/99",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0",
+      "reader_effect": "keine; schwaecht W9 (0-10)",
+      "status": "OFFEN P0-1",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "UPGRADED_FROM",
+      "kuzu_anchor": "kuzu L1 10 Kanten lokal",
+      "target_anchor": "ladybug_graph_engine.py:75; EventResetUcb-Soft-Reset an package-digest-Transition (code aktiv)",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0 (Graph-Seite)",
+      "reader_effect": "indirekt via EventResetUcb (Code vorhanden)",
+      "status": "Graph-Seite fuellen P0-1",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "W1..W11",
+      "kuzu_anchor": "kuzu_l2_db + W-Cypher shadow_movy_l0_l9_engine.py:1109-1259 (Live-VM 1.152 Hits: W1=497,W3=302,W4=190,W5=18,W6=1,W8=119,W9=6,W10=19,W2/W7=0)",
+      "target_anchor": "lbug_l2_w1_w10.arrow; CANONICAL_W1_TO_W10_KEYS ladybug_graph_engine.py:173-183 mit Umbenennung W2_VERSION_GUARD (ex W2_VERSION_SKEW), W9_STALE_TAINT_FLOW (ex W9_DYNAMIC_FIELD_COLLISION), W10_UPGRADE_STORAGE_MISMATCH (ex W10_OBJECT_WRAPPING_UNVERIFIED)",
+      "schema": true,
+      "writer": true,
+      "productive_data": "VM1 58.231 / VM2 75.498 Zeilen (Owner-Readback 7b78ea17: W1=20740/25360, W3=983/1920, W4=3213/3448, W5=6774/10478, W6=2664/3566, W7=4437/5230, W8=1710/3823, W10=17578/21640, W2=33-44, W9=10/0); Anti-FP-Quellentrennung: Legacy kuzu_l2_summary.json (Azure d15cdb70: W1-W4=101, W5-W9/W10=0) NICHT mit lbug_l2_w1_w10.arrow (7b78ea17) vermischen",
+      "reader_effect": "kuzu_cache-Arrow-Reader + Daemon + mission_filter; W11 OFFEN",
+      "status": "Daten+Reader belegt; W11 OFFEN (P0-2); Legacy kuzu_l2_summary.json (d15cdb70, W1-W4=101, W5-W9/W10=0) NICHT mit lbug vermischen",
+      "evidence_level": "code_verifiziert + Coordinator-Readback"
+    },
+    {
+      "feature": "9 semantische Kanten (§13.4)",
+      "kuzu_anchor": "Ist-Stand §13.4: CALLS statisch 3.253; Zustand/Cap nur String-Heuristik; Oracle-Dummy; TARGETS schema-only; TESTS_PROPERTY unbenutzt; SUPPORTS/REFUTES abgeflacht; DOCUMENTS fehlt",
+      "target_anchor": "CausalChainEdge L145, PATTERN_MATCHES_CPG L156, CALLS_CPG/TAINT_REACHES L11, CROSS_LAYER_REL_TABLES, storage_router/provenance.rs",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0",
+      "reader_effect": "keine",
+      "status": "OFFEN P0-1 (Reparaturplan Paket D gilt weiter)",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "Kognitive Bruencken (VerifiedBounty, SophiaEpisode, CogneeFeedbackNode, DualGraphNode, MultiDefectComboNode, DomainPatternNode, MovyFunctionNode, MovyCallsEdge)",
+      "kuzu_anchor": "kuzu L1-Tabellen (MissionTriplet 796, MultiDefectCombo 489, DomainPattern 94/101, DualGraph 182, CogneeFeedback 364, MovyFunction 250/MovyCalls 0 lokal)",
+      "target_anchor": "ladybug_graph_engine.py:119-156 + map_pkg149_node_type (MovyFunctionNode nach Provenance)",
+      "schema": true,
+      "writer": true,
+      "productive_data": "0 (alle laut §62:6408)",
+      "reader_effect": "keine belegt",
+      "status": "OFFEN P0-1",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "Provenance/Revision/Scope (TOKI)",
+      "kuzu_anchor": "§13.4-Vertrag + 4-Maps/Atlas-ID-Spine",
+      "target_anchor": "_provenance_json/_merge_provenance_objects L735-763; doc_package_key != move_package_digest; storage_router/provenance.rs",
+      "schema": true,
+      "writer": true,
+      "productive_data": "Sophia lokal: Episoden ja, sophia_episode_provenance 0 Rows",
+      "reader_effect": "belegter Recall mit Provenance fehlt",
+      "status": "OFFEN (Plan 5.214-5.218)",
+      "evidence_level": "doku+code"
+    },
+    {
+      "feature": "QueryResult-Exporte (get_as_df/arrow/networkx/torch_geometric)",
+      "kuzu_anchor": "§17.4: 4 API-Repraesentationen",
+      "target_anchor": "aktuell nur kuzu_cpg_engine.py:736 + shadow_prometheus_exporter.py:2115 (get_as_*); Ladybug-Pfad = Arrow-IPC + Parquet (migrate_kuzu_to_ladybug_parquet.py, L2_MIGRATION_KIND=kuzu_l2_w1_w10_to_ladybug)",
+      "schema": true,
+      "writer": true,
+      "productive_data": "Arrow ja; networkx/torch im Live-Loop nicht belegt",
+      "reader_effect": "Arrow-Reader belegt",
+      "status": "networkx/torch = Legacy-Kompatibilitaet; kuzu==0.11.3 UND ladybug==0.24.0 gepinnt",
+      "evidence_level": "code_verifiziert"
+    },
+    {
+      "feature": "Read-back/Tier-Trennung + Neo4j L3",
+      "kuzu_anchor": "CAP32 Tier A/B/C (Kuzu primaer)",
+      "target_anchor": "invertiert: LadybugDB v0.24 primaer, Kuzu read-only archiviert (F-28); enable_parity_stores nur sync_unified_multi_graph.py:2053; Neo4j L3 .61:17687 Docker + storage_router/neo4j_ro.rs + Cognee :18011",
+      "schema": true,
+      "writer": true,
+      "productive_data": "Neo4j 1,22 MB; Cognee 240 KB Feedback",
+      "reader_effect": "Neo4j-Reader-Wirkung im Hot-Loop unbelegt",
+      "status": "HISTORISCH: CAP32-Tier-Zuordnung; Neo4j-Bruecke P2-3",
+      "evidence_level": "doku+code"
+    }
+  ],
+  "python_workflow": {
+    "modules": "src/sui_audit_workflow 31 .py (Delta zu CAP35-26: azure_auth_factory, maf_cosmos_telemetry, neo4j_auth, research_pilots_adapter, unified_math_prob_core); edge_memory 14 .py (+ladybug_graph_engine 5268 Z., tree_sitter_move_ingest); research/quality_atlas 34 Dateien",
+    "chains": [
+      {
+        "id": "K1",
+        "name": "UCB-Kombinations-Feedback (PKG-148)",
+        "source": "Rust-Tool-Runs (geerdete Outcomes)",
+        "caller": "Rust schreibt ipc_ucb_combination_feedback.csv (Klassengate CLASS2/CLASS4)",
+        "bus": "sync_unified_multi_graph.py:8448 ff. friert CSV-Generation per fstat ein, validiert, projiziert atomar",
+        "output": "ucb_combination_feedback.arrow -> release_learning.plan_next_audit_assignments -> leontief_ucb1_generation, leontief_ucb1_assignment, leontief_ucb1_receipt (STRICT WAL, DDL byte-identical, test_pkg148_live_feedback)",
+        "reader": "rust_controller/src/mission_filter/mod.rs:2785 (PKG-148 CR3, READ_ONLY/query_only/STRICT-Check, Generation==SBF/Arrow-Prior-Generation)",
+        "next_decision": "combined_priority_candidates vor select_next_adaptive_mission_idx_with_grounding -> Arm-/Missionswahl",
+        "live_status": "Zeilen 22.572/17.280 vorhanden, aber leontief_ucb1_writer=SKIPPED_LIVE_INPUTS_MISSING + arrow_blend=GENERATION_MISMATCH_SKIPPED (Audit 2026-12-27) -> P0-3",
+        "evidence_level": "code_verifiziert + Owner-Readback"
+      },
+      {
+        "id": "K2",
+        "name": "Movy-Steuerkanal",
+        "source": "Python-Planer",
+        "caller": "orchestrator/scheduler",
+        "bus": "ipc_movy_control (SQLite WAL)",
+        "output": "Worker-Slots",
+        "reader": "Rust (VM2=46 belegt)",
+        "next_decision": "Rollen-/Slot-Steuerung",
+        "evidence_level": "doku(§62)+Readback"
+      },
+      {
+        "id": "K3",
+        "name": "Beobachtungskanal",
+        "source": "Rust-Framework-Runs",
+        "caller": "main.rs",
+        "bus": "ipc_framework_observations",
+        "output": "Beobachtungszeilen",
+        "reader": "Python (aktuell 0 Zeilen)",
+        "next_decision": "offen",
+        "evidence_level": "doku(§62.1 M-24)"
+      },
+      {
+        "id": "K4",
+        "name": "Jetson-8-Op-Receipts",
+        "source": "kuzu/lbug-CPG-Projektion",
+        "caller": "run_jetson_29k_cpg_warp_leontief.py (5-min-Timer)",
+        "bus": "SSH-Relay atomar + SHA-256/Generation/CP",
+        "output": "leontief_atlas_priors.{sbf,arrow} + jetson_delivery_receipt.json",
+        "reader": "mission_filter (5 Guards) + main.rs:2923-2945 missions_rescored",
+        "next_decision": "Prior <= 0.20/(1+visits) -> Arm-Delta",
+        "evidence_level": "code+doku(CAP39)"
+      },
+      {
+        "id": "K5",
+        "name": "Wissensring",
+        "source": "Framework-Ergebnisse",
+        "caller": "sophia_episodic_memory/cognee_ecl_feedback",
+        "bus": "asi_arch_memory.db + cognee_feedback.json",
+        "output": "Episoden + Penalties [-0.40,-0.15]",
+        "reader": "storage_router.rs/scheduler.rs (load_persisted_feedback_state)",
+        "next_decision": "Arm-Penalties; F-13-Vorzeichen Re-Check offen",
+        "evidence_level": "code+doku"
+      },
+      {
+        "id": "K6",
+        "name": "suiAuditLocal MCP",
+        "source": "externe Offline-Disclosure-JSONs",
+        "caller": "mcp_server.py (SHADOW_MCP_READONLY_DEFAULT)",
+        "bus": "kein Hot-Path",
+        "output": "Schema-Validitaet",
+        "reader": "0 autonome Aufrufer",
+        "next_decision": "keine; niemals E1/E2/E3",
+        "evidence_level": "code+doku(CAP35)"
+      }
+    ]
+  },
+  "ucb_mapping": {
+    "variants": [
+      {
+        "name": "DiscountedUcbArmState",
+        "anchor": "crates/scheduler/src/lib.rs:34",
+        "gamma": "0.95 (Doku)",
+        "reserve": "MANDATORY_EXPLORATION_RESERVE=0.15 (lib.rs:5)",
+        "note": "Legacy-Basis neben Event-Reset"
+      },
+      {
+        "name": "StrategyFamilyBandit",
+        "anchor": "rust_controller/src/scheduler.rs:245",
+        "k": "6 Familien",
+        "gamma": "0.95",
+        "reserve": "15 % via total_steps % 7 == 0",
+        "note": "L9-Precision-Guard"
+      },
+      {
+        "name": "Ucb1BanditContextualRust",
+        "anchor": "scheduler.rs:515-1583",
+        "k": "9-10 Tool-Arme",
+        "gamma": "0.98 (F-11-Diskrepanz)",
+        "reserve": "15 % (next_step % 7 == 0)",
+        "note": "Prior [0.14,0.20] + P_Cognee [-0.40,-0.15] mit 0.95-Abkling [ust)]"
+      },
+      {
+        "name": "ContextualBanditScheduler",
+        "anchor": "triplet_matrix_and_control.py:598",
+        "k": "5 Familien",
+        "gamma": "1.0",
+        "reserve": "keine",
+        "note": "prior_pulls=1.0, prior_reward_sum [0.83,0.92] [(Python)]"
+      },
+      {
+        "name": "Ucb1BanditPython",
+        "anchor": "scheduler.py:144",
+        "k": "9",
+        "gamma": "1.0",
+        "reserve": "keine",
+        "note": "F-12 BEHOBEN: penalize_arm:208 penalty_offset [-0.40,0.0] ohne Pull-Inkrement [on)]"
+      },
+      {
+        "name": "EventResetUcbArmState",
+        "anchor": "crates/scheduler/src/lib.rs:190 (EventSoftReset:87, E1PriorWeight.clamped:73-76)",
+        "gamma": "nicht-diskontiert; 80 %-Soft-Reset nur bei package-digest/UPGRADED_FROM-Trigger",
+        "reserve": "E1-Prior <= 0.20/(1+visits)",
+        "note": "kein Verfall geerdeter Evidenz in stabilen Epochen; 0 synthetische Pulls/Rewards [(Rust, aktiv)]"
+      },
+      {
+        "name": "EventResetUcbBandit",
+        "anchor": "scheduler.py:296/306, rank_targets_with_leontief_and_event_reset_ucb:374",
+        "gamma": "wie Rust (retention 0.80, Clamp [0.10,0.95])",
+        "reserve": "exploration_c=1.41421356",
+        "note": "harmonisiert 1:1 [(Python 1:1)]"
+      },
+      {
+        "name": "Movy LibAFL-Booster",
+        "anchor": "movy-fuzz/src/sched.rs:15",
+        "gamma": "Power-Schedule",
+        "note": "S_derived=max(100, round(1000*ucb1*(1+p)*(1+e))); F-09 Upstream-Dead-Code"
+      }
+    ],
+    "reserve_15pct": "MANDATORY_EXPLORATION_RESERVE=0.15 + %7==0-Mechanik + exploration_reserve_ratio-Spalte in leontief_ucb1_generation-DDL",
+    "outcome_classes": [
+      "1 TimeoutOrInfraFailure (record_pull=false, 0.0)",
+      "2 ContradictedOrFalsePositive (raw [-0.40,-0.15], clipped 0.0)",
+      "3 DuplicateCorroboration (0.0)",
+      "4 GroundedZeroDelta (0.0, +n_a)",
+      "5 GroundedProgress ([0.01,0.45])",
+      "6 GroundedWitnessOrProof ([0.10,1.00])"
+    ],
+    "csv_class_gate": "Nur CLASS2_COVERAGE/CLASS4_CONFIRMED als Support (Präzisierung ggü. CAP40 Class 2/3/4)",
+    "reward_formula": "R=clamp[0,1](0.35*min(1,dcov_bps/10000)+0.25*min(1,IG_bits/64)+0.30*I_witness-0.10*min(1,t_ms/B_ms)-max(0,P_fp)) (scheduler.py:35 / scheduler.rs:1586-1601)",
+    "chain": "ipc_ucb_combination_feedback.csv -> validierte Arrow-Projektion -> leontief_ucb1_generation/assignment/receipt -> mission_filter PKG-148-CR3-Reader -> Rust-Missionswahl (siehe python_workflow.chains K1)",
+    "b2_fix": "stable_discounted_pulls_and_mean: n_a>=1.0, Exploration<=5.0 (keine 3.56e9-Explosion)",
+    "law": "Leontief MIT UCB (Prior-Cap 0.20/(1+visits)); Pflicht-Gates bedingungslos",
+    "historical": [
+      "kontinuierliche gamma-Diskontierung als einziges Modell (§49.6.1-Alt)",
+      "CAP40-Kanaele asi_arch_memory.db::ucb_combination_feedback + combination_feedback_delta.jsonl (ersetzt durch CSV/Arrow/STRICT-WAL, PKG-148)",
+      "F-11 gamma 0.98-vs-0.95 offen; F-13 Vorzeichen offen; F-12 behoben; F-10 0.9346/0.935 Re-Check offen",
+      "GCP-/Belobog-/Kuzu-Kontexte der CAP32-40-Aera"
+    ]
+  },
+  "performance": [
+    {
+      "metric": "WAL sync_duckdb_pgq_store",
+      "value": "8.154,00 ms -> 33,30/7,52/2,07 ms (3.939x)",
+      "source": "CAP38 §38.3 (PKG-79, 2026-12-06)",
+      "klasse": "A"
+    },
+    {
+      "metric": "Binaerbus-Latenzen (Kuzu-Aera)",
+      "value": "SBF 0,0877 ms; Arrow 0,62-0,79 ms; L2 1,78 ms; CPG 4,49 ms; sqlite 0,04/0,12 ms; Sophia 0,05/4,39 ms",
+      "source": "CAP32 §32.3",
+      "klasse": "A"
+    },
+    {
+      "metric": "Jetson 8-Op 29.196 Knoten",
+      "value": "1.575,84 ms gesamt; alle Op-Werte; L1<=2,01e-12",
+      "source": "CAP34 §34.5 (CP 337017592)",
+      "klasse": "A"
+    },
+    {
+      "metric": "Jetson MRR-Baseline",
+      "value": "degree 0,7857 / uniform 0,8462 / leontief_only 0,9125 / combined_8op 0,9870",
+      "source": "CAP34 §34.5",
+      "klasse": "A"
+    },
+    {
+      "metric": "cuSPARSE FP64",
+      "value": "9,29 ms",
+      "source": "CAP34 §34.3",
+      "klasse": "A"
+    },
+    {
+      "metric": "Controller-Start",
+      "value": ">12 min -> 3 s",
+      "source": "CAP39 §39.1",
+      "klasse": "A"
+    },
+    {
+      "metric": "HOLD_GUARDRAIL_UNGROUNDED",
+      "value": "87,4 % -> 0,00 %",
+      "source": "CAP37 PKG-72",
+      "klasse": "A"
+    },
+    {
+      "metric": "6-Graph-Audit",
+      "value": "MRR 1,0 vs 0,1667 (6,0x)",
+      "source": "CAP37 PKG-70",
+      "klasse": "A"
+    },
+    {
+      "metric": "Ensemble/Kopula",
+      "value": "99,84 % / 93,46 % -> 99,99 %",
+      "source": "Kap.56/§61.6 unified_math_prob_core (Modell)",
+      "klasse": "D"
+    },
+    {
+      "metric": "Ladybug-CPG live",
+      "value": "VM1 298.624/300.666 (58.231 W-Zeilen, RAM 53 MB); VM2 927.777/932.071 (75.498, 106 MB)",
+      "source": "§62/§56.1 + Audit 2026-12-27 (3ddd4b2a/197aa340)",
+      "klasse": "C"
+    },
+    {
+      "metric": "lbug W-Zeilen VM1/VM2",
+      "value": "W1 20.740/25.360; W3 983/1.920; W4 3.213/3.448; W5 6.774/10.478; W6 2.664/3.566; W7 4.437/5.230; W8 1.710/3.823; W10 17.578/21.640; W2 33-44; W9 10/0 (getrennt von Legacy kuzu_l2_summary d15cdb70: W1-W4=101, W5-W9/W10=0)",
+      "source": "Coordinator-Hinweis (Owner-Readback 7b78ea17)",
+      "klasse": "C"
+    },
+    {
+      "metric": "SQLite IPC-Bus live",
+      "value": "leontief_ucb1_assignment 22.572/17.280; validation_queue 13.386; smt_witnesses 810",
+      "source": "§62",
+      "klasse": "C"
+    },
+    {
+      "metric": "Kognitiver Ring live",
+      "value": "Sophia 5.418/3.185; Cognee 5.887/25; Helix 547/3.009; Graphnosis 2,25 MB",
+      "source": "§62/§56.1",
+      "klasse": "C"
+    },
+    {
+      "metric": "Movy-Durchsatz/Symbole",
+      "value": "700-5.000 PTBs/s; 82.336 Aborts; 601/611; 488 pub fns/43 Flags",
+      "source": "CAP33/§7.2/§13.3",
+      "klasse": "E"
+    },
+    {
+      "metric": "BigQuery-Zeilen",
+      "value": "373.740/12.447/1.217/4.060/796/5.009/4.749/4.344/1.921/9 (bq show 2026-12-06)",
+      "source": "CAP37 §37.6",
+      "klasse": "A"
+    },
+    {
+      "metric": "Leontief-Priors-Evolution",
+      "value": "529/245 -> 1.806/281 -> 2.065 (CP 341905794)",
+      "source": "CAP37/CAP38 §38.6",
+      "klasse": "A"
+    },
+    {
+      "metric": "VM-RAM Leak-Fix",
+      "value": "9,24 GiB -> 53 MB; 18,89 GiB -> 106 MB",
+      "source": "Audit 2026-12-27",
+      "klasse": "C"
+    },
+    {
+      "metric": "Graphstore-Groessen (Kuzu-Aera)",
+      "value": "kuzu_db 39,63 GB; kuzu_cpg 226,57 MB; pgq 1,74 MB",
+      "source": "CAP38 §38.6",
+      "klasse": "A (HISTORISCH)"
+    }
+  ],
+  "backlog": [
+    {
+      "prio": "P0-1",
+      "titel": "Ladybug-Tiefe fuellen (CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + kognitive Bruencken = 0)",
+      "quelle": "00-MASTER §62:6407-6410; plan §56.1:5478-5484",
+      "code": "edge_memory/ladybug_graph_engine.py:92-159; tree_sitter_move_ingest.py; sync_unified_multi_graph.py; storage_router/ladybug_ipc.rs",
+      "writer_reader_effekt": "Schema+Writer vorhanden; Daten 0; Reader-Wirkung geschwaecht (W2 33-44, W9 0-10; p0 0,15->0,01 ohne Trichter)",
+      "test": "pytest test_canonical_structures + Tiefe-Test + Live-Reader-Receipt",
+      "nutzen": "Gate-B-Praezision, W2/W9, kognitive Ringbruecke",
+      "status": "offen"
+    },
+    {
+      "prio": "P0-2",
+      "titel": "W11 (PUBLIC_PACKAGE_ENTRY) fuellen",
+      "quelle": "Router-Worktree-Korrektur; ladybug_graph_engine.py:173-183",
+      "code": "wie P0-1",
+      "writer_reader_effekt": "Arrow/Index ohne W11",
+      "test": "W11>0 + index_complete",
+      "nutzen": "W1..W11-Paritaet",
+      "status": "offen"
+    },
+    {
+      "prio": "P0-3",
+      "titel": "Live-UCB-Kette reparieren (SKIPPED_LIVE_INPUTS_MISSING / GENERATION_MISMATCH_SKIPPED)",
+      "quelle": "Audit 2026-12-27 §3.3",
+      "code": "shadow_multi_graph_feedback_daemon.py; release_learning.py; sync_unified_multi_graph.py 5b; mission_filter/mod.rs:2785",
+      "writer_reader_effekt": "PKG-148-W/R vorhanden; Live-Generation haengt",
+      "test": "test_pkg148_live_feedback gruen + Receipt-Generation==Prior-Generation",
+      "nutzen": "PKG-148-Steering produktiv",
+      "status": "offen"
+    },
+    {
+      "prio": "P0-4",
+      "titel": "VM-Memory-Pfad-Split vereinheitlichen",
+      "quelle": "§62:6411",
+      "code": "Deploy-Symlinks; CANONICAL_VM_MEMORY_DIR ladybug_graph_engine.py:225",
+      "writer_reader_effekt": "Reader je nach Pfad unterschiedlich",
+      "test": "identische SHA/Zeilen beider Pfade + Lesebeleg",
+      "nutzen": "konsistenter Ring",
+      "status": "offen"
+    },
+    {
+      "prio": "P0-5",
+      "titel": "VM1+VM2 unified Deploy + Branch-Merge",
+      "quelle": "§62:6412; coordination.json (C2)",
+      "code": "Deploy; WORKTREE_AST_AND_WIRING_INDEX.json-Bindung",
+      "writer_reader_effekt": "Revisionsdrift 3ddd4b2a/197aa340 vs de3307f6",
+      "test": "git rev-parse beide VMs == Merge-HEAD",
+      "nutzen": "einheitliche Basis",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-1",
+      "titel": "Live-PTB-Synthese (InvalidTransferObject/ArityMismatch/InvalidUsageOfPureArg; patched_controls fehlt)",
+      "quelle": "Audit §3.4; CAP38 §38.5",
+      "code": "parallax_fork.rs; stage_patched_control_package.py",
+      "writer_reader_effekt": "Builder+Gate vorhanden; E2=0 blockiert",
+      "test": "parser-only-Schema-Test + :9006-Differential",
+      "nutzen": "Weg zu E2",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-2",
+      "titel": "sui-prover Move-2024-Specs (verified_specs=0)",
+      "quelle": "Audit §3.4; §62:6413",
+      "code": "run_sui_prover_verified_specs.py; invariant_synthesizer.rs",
+      "writer_reader_effekt": "Arm nicht gruen",
+      "test": "test_pkg157_prover_activation",
+      "nutzen": "formaler Zweitzeuge",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-3",
+      "titel": "Skry exit=1 + Prompt-Leak; Revela Move v7; sui-fork-real-Provenienz",
+      "quelle": "Audit §3.4; SUI-Research (26c56bd0)",
+      "code": "Skry-Wrapper; revela_onchain_decompiler_bridge.py",
+      "writer_reader_effekt": "Tool-Arme nicht gruen",
+      "test": "sanitised stderr + Tag-Check",
+      "nutzen": "saubere Tool-Kette",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-4",
+      "titel": "HackenProof-Testnet-PoC-Pfad (E3)",
+      "quelle": "§62:6413; README (C2)",
+      "code": "offline_poc_bundle.rs + Fork",
+      "writer_reader_effekt": "E3=0; 0 Mainnet-TX bleibt",
+      "test": "PoC-Replay Testnet-Fork (Owner-freigegeben)",
+      "nutzen": "Bounty-Faehigkeit",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-5",
+      "titel": "Doku-Drift schliessen (fdm.py existiert vs fehlend-Doku; CAP35-Zaehlung; CAP32-Tier; Alt-IPs; E2=627-Altzeilen; 18789/18790)",
+      "quelle": "§§2-5 dieses Berichts",
+      "code": "docs",
+      "writer_reader_effekt": "-",
+      "test": "Doc-Konsistenz-Review",
+      "nutzen": "Anti-FP",
+      "status": "offen"
+    },
+    {
+      "prio": "P1-6",
+      "titel": "UCB-Altlasten F-11/F-13/F-10 + PKG-74-Missionsfilter re-checken (F-12 behoben)",
+      "quelle": "00-MASTER §49.6; CAP36 §36.5",
+      "code": "scheduler.rs/py; memory_graph.py; shadow_movy_l0_l9_engine.py; mission_filter; search_space_4d",
+      "writer_reader_effekt": "-",
+      "test": "cargo test pkg25/pkg74 + pytest",
+      "nutzen": "Bandit-Integritaet",
+      "status": "offen (F-12: behoben)"
+    },
+    {
+      "prio": "P2-1",
+      "titel": "Rust-Engine-Luecken (Woodbury/Max-Plus/DuckPGQ/Hedge-Persistenz/Arrow-Nativparser)",
+      "quelle": "00-MASTER §52.2 (v23.1; re-check v29.x)",
+      "code": "crates/graph-projection; search_planner.rs:222-224; mission_filter",
+      "writer_reader_effekt": "Python-Paritaet fehlt in Rust",
+      "test": "cargo test + Benchmark gegen Python-Baseline",
+      "nutzen": "schnellere Steuerung",
+      "status": "offen"
+    },
+    {
+      "prio": "P2-2",
+      "titel": "Prover-Flags 24/31; Movy-Ringpuffer-Injektion; Revela-Online-W2; statisch->formal",
+      "quelle": "§52.2 B",
+      "code": "adapters; movy-fuzz; ipc_validation_queue",
+      "writer_reader_effekt": "-",
+      "test": "Adapter-Regression",
+      "nutzen": "Autonomie",
+      "status": "offen"
+    },
+    {
+      "prio": "P2-3",
+      "titel": "Neo4j-L3-Bruecke .61:17687 + Cognee :18011 (Reader-Wirkung)",
+      "quelle": "§49.5.4; CAP37 §37.6; §62",
+      "code": "storage_router/neo4j_ro.rs; shadow_pc_node.py; lanpc_graph_mirror_sync.sh",
+      "writer_reader_effekt": "Store vorhanden, Wirkung unbelegt",
+      "test": "Bolt-Reader-Beleg",
+      "nutzen": "Cross-Protocol-Pfade",
+      "status": "offen"
+    },
+    {
+      "prio": "P2-4",
+      "titel": "CI: Sonar fromJSON/Runner/Tokens; GitLab ci_quota; Entra-Token",
+      "quelle": "Audit §1.4",
+      "code": ".github/workflows/ci.yml; test_sonar_ci_contract.py:81",
+      "writer_reader_effekt": "-",
+      "test": "CI-Gruen",
+      "nutzen": "Abnahmekette",
+      "status": "offen"
+    },
+    {
+      "prio": "P2-5",
+      "titel": "OpenClaw-Workspaces/openclaw.json auf wt/Ladybug/.47/.17 syncen",
+      "quelle": "Audit §1.3",
+      "code": "C:/Users/User/.openclaw (extern)",
+      "writer_reader_effekt": "-",
+      "test": "Review",
+      "nutzen": "konsistentes Agenten-Bild",
+      "status": "offen"
+    },
+    {
+      "prio": "P2-6",
+      "titel": "Movy analysis call-graph/type-graph CLI-Namen am Binary verifizieren",
+      "quelle": "CAP33 §33.2; §17.4",
+      "code": "movy/src/analysis; movy-analysis",
+      "writer_reader_effekt": "-",
+      "test": "movy analysis --help",
+      "nutzen": "Subcommand-Doku",
+      "status": "offen"
+    }
+  ],
+  "anchor_checks": [
+    {
+      "path": "rust_controller/src/lib.rs",
+      "pattern": "bound_local_crates_count"
+    },
+    {
+      "path": "rust_controller/src/lib.rs",
+      "pattern": "pub mod monitor"
+    },
+    {
+      "path": "crates/scheduler/src/lib.rs",
+      "pattern": "MANDATORY_EXPLORATION_RESERVE: f64 = 0.15"
+    },
+    {
+      "path": "crates/scheduler/src/lib.rs",
+      "pattern": "pub struct EventResetUcbArmState"
+    },
+    {
+      "path": "crates/scheduler/src/lib.rs",
+      "pattern": "pub struct DiscountedUcbArmState"
+    },
+    {
+      "path": "crates/scheduler/src/lib.rs",
+      "pattern": "EventSoftReset"
+    },
+    {
+      "path": "src/sui_audit_workflow/scheduler.py",
+      "pattern": "class EventResetUcbBandit"
+    },
+    {
+      "path": "src/sui_audit_workflow/scheduler.py",
+      "pattern": "penalty_offset"
+    },
+    {
+      "path": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+      "pattern": "class ContextualBanditScheduler"
+    },
+    {
+      "path": "rust_controller/src/scheduler.rs",
+      "pattern": "StrategyFamilyBandit"
+    },
+    {
+      "path": "edge_memory/sync_unified_multi_graph.py",
+      "pattern": "ipc_ucb_combination_feedback.csv"
+    },
+    {
+      "path": "rust_controller/src/mission_filter/mod.rs",
+      "pattern": "leontief_ucb1_assignment"
+    },
+    {
+      "path": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "pattern": "leontief_ucb1_generation"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "CFG_NEXT"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "TAINT_SOURCE_OF"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "W2_VERSION_GUARD"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "W9_STALE_TAINT_FLOW"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "W10_UPGRADE_STORAGE_MISMATCH"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "L2_MIGRATION_KIND"
+    },
+    {
+      "path": "edge_memory/ladybug_graph_engine.py",
+      "pattern": "PATTERN_MATCHES_CPG"
+    },
+    {
+      "path": "rust_controller/src/kuzu_cache/mod.rs",
+      "pattern": "adybug"
+    },
+    {
+      "path": "rust_controller/src/storage_router/ladybug_ipc.rs",
+      "pattern": "adybug"
+    },
+    {
+      "path": "config/azure-targets.json",
+      "pattern": "192.168.178.61"
+    },
+    {
+      "path": "config/azure-targets.json",
+      "pattern": "57.162.26.130",
+      "note": "re-anchored 2026-12-28: pre-migration VM1 IP superseded by shadow-vm1 57.162.26.130 (basar.ersin3 topology; historical old IP remains only in dated historical records)"
+    },
+    {
+      "path": "config/azure-targets.json",
+      "pattern": "135.222.208.253",
+      "note": "re-anchored 2026-12-28: pre-migration VM2 IP superseded by shadow-vm2 135.222.208.253 (basar.ersin3 topology; historical old IP remains only in dated historical records)"
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy-fuzz/src/flash.rs",
+      "pattern": "pub struct FlashWrapper"
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy-fuzz/src/sched.rs",
+      "pattern": "MoveFuzzInputScore"
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy/src/sui/fuzz.rs",
+      "pattern": "apply_cli_filters_to_cached_metadata"
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy/src/sui/mod.rs",
+      "pattern": "SuiSubcommand"
+    },
+    {
+      "path": "requirements-dev.txt",
+      "pattern": "ladybug==0.24.0"
+    },
+    {
+      "path": "requirements-dev.txt",
+      "pattern": "kuzu==0.11.3"
+    },
+    {
+      "path": "scripts/ops/framework_dependency_matrix.py",
+      "pattern": "adybug"
+    },
+    {
+      "path": "scripts/ops/migrate_kuzu_to_ladybug_parquet.py",
+      "pattern": null
+    },
+    {
+      "path": "implementation_plan.md",
+      "pattern": "W11 OFFEN"
+    },
+    {
+      "path": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "pattern": "W11 OFFEN"
+    },
+    {
+      "path": "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md",
+      "pattern": "SKIPPED_LIVE_INPUTS_MISSING"
+    },
+    {
+      "path": "rust_controller/src/main.rs",
+      "pattern": "missions_rescored"
+    },
+    {
+      "path": "artifacts/pkg84_89_receipts/pkg89_independent_verification.json",
+      "pattern": null
+    }
+  ],
+  "E1": [
+    {
+      "claim": "F-27 intakt: bound_local_crates_count()==28 + pub mod monitor",
+      "source": "rust_controller/src/lib.rs:21,78-88 (Code-Verifikation)"
+    },
+    {
+      "claim": "Aktive Topologie .47/.17/.36/.61; .41 historisch",
+      "source": "config/azure-targets.json (verifiziert); C1 8362821e Diff"
+    },
+    {
+      "claim": "Ladybug-Schema enthaelt CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + kognitive Bruencken + W-Keys mit Umbenennungen",
+      "source": "edge_memory/ladybug_graph_engine.py:10-207 (Code)"
+    },
+    {
+      "claim": "PKG-148-Kette: CSV -> Arrow -> STRICT-WAL-Tabellen -> Rust-Steering-Reader",
+      "source": "sync_unified_multi_graph.py:8448 ff.; shadow_multi_graph_feedback_daemon.py:1629 ff.; mission_filter/mod.rs:2785 ff.; tests/test_pkg148_live_feedback.py"
+    },
+    {
+      "claim": "EventResetUcbArmState (Rust) und EventResetUcbBandit (Python) 1:1; 80-%-Soft-Reset; E1-Prior-Cap 0.20/(1+visits)",
+      "source": "crates/scheduler/src/lib.rs:73-76,87,190-220; scheduler.py:296-374"
+    },
+    {
+      "claim": "15-%-Reserve als Konstante + %7-Mechanik + DDL-Spalte",
+      "source": "crates/scheduler/src/lib.rs:5; scheduler.rs; Daemon-DDL"
+    },
+    {
+      "claim": "6 Outcome-Klassen; CSV-Gate nur CLASS2/CLASS4",
+      "source": "bandit_policy.rs:410-571 (Doku); sync_unified_multi_graph.py:8458 ff. (Code)"
+    },
+    {
+      "claim": "F-12 behoben (penalty_offset ohne Pull-Inkrement)",
+      "source": "src/sui_audit_workflow/scheduler.py:208-216"
+    },
+    {
+      "claim": "Movy 10 Workspace-Crates; FlashWrapper; MoveFuzzInputScore; TreeTracer; 7 Oracles; CLI-Cache-Filter",
+      "source": "Verzeichnislisting + movy-fuzz/src/flash.rs:10, sched.rs:15, trace.rs:7, fuzz.rs:276"
+    },
+    {
+      "claim": "Kuzu-Nachfolge: Kuzu read-only archiviert (F-28); Ladybug primaer; kuzu==0.11.3 + ladybug==0.24.0 gepinnt",
+      "source": "Router-Bloecke plan/master; requirements-dev.txt"
+    },
+    {
+      "claim": "W11 OFFEN (anti-FP-Korrektur des Routers)",
+      "source": "implementation_plan.md Z.5-7 (Worktree); 00-MASTER Router (Worktree-Delta vs HEAD)"
+    },
+    {
+      "claim": "Ladybug-Tiefe: CFG_NEXT=0, DATA_DEP=0, TAINT_*=0, UPGRADED_FROM=0, Bruencken=0",
+      "source": "00-MASTER §62:6407-6410; plan §56.1"
+    },
+    {
+      "claim": "lbug-W-Zeilen (VM1/VM2) vs Legacy kuzu_l2_summary getrennt",
+      "source": "Coordinator-Hinweis (Owner-Readback 7b78ea17; Legacy d15cdb70)"
+    },
+    {
+      "claim": "WAL-Fix 8.154->2,07 ms (3.939x)",
+      "source": "CAP38 §38.3 (datierter Lauf)"
+    },
+    {
+      "claim": "Jetson 8-Op 1.575,84 ms; MRR 0,9870 vs Baselines",
+      "source": "CAP34 §34.5 (Receipt, CP 337017592)"
+    },
+    {
+      "claim": "framework_dependency_matrix.py existiert (0d86cbf9) trotz fehlend-Doku",
+      "source": "git log --follow; Datei 499 Z."
+    },
+    {
+      "claim": "Knowdit falsch benannt; move-scanner nur Regex; cetus 388 abort-0-Stubs",
+      "source": "CAP38 §38.9 (Forensik, datiert)"
+    },
+    {
+      "claim": "Audit-Befunde: RAM-Leak-Fix, 29-Workspace-Kuzu-Nennungen, Sonar-CI-Ursachen, Restliste E2-Blocker",
+      "source": "docs/reports/2026-12-27-shadow-architecture-status-and-openclaw-audit.md (Z.1-90)"
+    },
+    {
+      "claim": "Drei Commits attribuiert und integriert (C2 mit W11-Präzisierung)",
+      "source": "git show 8362821e/0584eb6b/e2103a8f; Pickaxe section-62"
+    },
+    {
+      "claim": "CAP32-40 + README vollstaendig gelesen (SHA-gebunden)",
+      "source": "Lesemanifest §1 dieses Berichts"
+    },
+    {
+      "claim": "Gateway 18789+18790 beide LISTEN (PID 23568) - CAP37-Aussage (18789 AUS) ist Stand 2026-12-06",
+      "source": "Coordinator-Abgleich 2026-12-27; CAP37 §37.6"
+    }
+  ],
+  "E2": [],
+  "E3": 0,
+  "full_loop_accepted": false,
+  "blockers": [],
+  "scope_limits": [
+    "STAGE-17/18/19 nicht voll gelesen (Checklisten; CAPs konsolidiert)",
+    "CAP41-44 ausserhalb Scope",
+    "Grossdateien der Engines nur struktur-/ausschnittweise verifiziert",
+    "Remote-Live-Staende nur Owner-/Coordinator-Readbacks (Klasse C)",
+    "CAPABILITY_TRACE_INDEX claims_0611 nicht ausgewertet",
+    "AST-Index waehrend Extraktion durch Run 7d05e6c5 neu gebaut (finaler Stand dokumentiert)"
+  ],
+  "post_ersin3_topology_sync": {
+    "date": "2026-12-28",
+    "task_id": "PKG159-ERSIN3-WORKTREE-SYNC",
+    "intended_change": "Active SSOT/router topology intentionally replaced on 2026-12-28: pre-migration active targets (old VM1/VM2 IPs, shadowbug DevOps org, old cloud fabric) superseded by the basar.ersin3 dual-VM topology (shadow-vm1 azureuser@57.162.26.130 eastus2 Z1 Standard_E8bds_v6; shadow-vm2 azureuser@135.222.208.253 eastus Z1 Standard_E8nds_v6; Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2; RG rg-shadow-prod; Azure DevOps https://dev.azure.com/basarersin3/shadow Pipeline #1 SHADOWBASAR.Shadow1, agent shadowvm2-ci Pool Default; Foundry IQ/Cosmos/Foundry endpoints hkobqlgs7bi4sf2; OTLP DCE exists, live export skipped_no_endpoint). VM1 Movy fuzz NO-GO per PKG159-DUAL-VM-DEVOPS-PREFLIGHT (0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101) - no 6/6-live claim. E2=0, E3=0, full_loop_accepted=false.",
+    "original_manifest_unchanged": true,
+    "note_original_hashes": "The original source_sha256 manifest and all pre_integration/post_integration hashes of this report remain unchanged and refer to the 2026-12-27 extraction state; the hashes below anchor the CURRENT (2026-12-28, worktree dirty, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a) state of the sources actually changed by the topology sync.",
+    "historical_old_ips": "Pre-migration IPs remain only inside dated historical sections/records (closed stages, dated pkg snapshots, dated readbacks) and are not active values.",
+    "changed_files_current_state": {
+      "AGENTS.md": {
+        "sha256": "367B7E6DF969923904098126D604B8CE894A06182A9501F54024218B35013506",
+        "bytes": 6163,
+        "lines": 33
+      },
+      "config/azure-targets.json": {
+        "sha256": "4A3313B95F3D10A7C73A15C619E96763EAF231504D34CD21A81EC357B71DA49F",
+        "bytes": 13089,
+        "lines": 242
+      },
+      "config/environments.json": {
+        "sha256": "ECC90E4572AF64E891D458B083981A72C45A53A8D39239347DF83FE0BAA23AF4",
+        "bytes": 24366,
+        "lines": 299
+      },
+      "config/grafana_cloud_free_scrape.yaml": {
+        "sha256": "F20806BB0507C4F4A74C13754F49ADC8939541ED97F5ABD8AB6AFB19DEDE0AA5",
+        "bytes": 943,
+        "lines": 34
+      },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": {
+        "sha256": "1413A7CFC5EB80528152875FF5C9C6C11C412F44F22C85AB224C8667A55E17FD",
+        "bytes": 62572,
+        "lines": 952
+      },
+      "docs/coordination.json": {
+        "sha256": "2D8B2B9A5D81BBD6C02F19B191C33DEF80F1B9E7A3B1E98FB197022E03446961",
+        "bytes": 95160,
+        "lines": 1608
+      },
+      "docs/progress.json": {
+        "sha256": "2CA8E53F7587FE02198417011EA8393C70BC765CAC66B8558B84F64181EA7CCF",
+        "bytes": 227392,
+        "lines": 3800
+      },
+      "docs/00-PROGRESS.md": {
+        "sha256": "D8D14B81E1D96331D957CBC27D80DFCD3FD040DDF180F5A7DDB11E4BE515DC9F",
+        "bytes": 223311,
+        "lines": 1108
+      },
+      "docs/openclaw_queue.json": {
+        "sha256": "BEDDF458CD82873398D1C69B66FD156E5F5F33C8282A091CCF33B0A902239D47",
+        "bytes": 28417,
+        "lines": 464
+      },
+      "docs/00-MASTER-INDEX.json": {
+        "sha256": "897D3BF92D41681775E5231A6B0502E23851C1C30F8CADB912C796B90003D36B",
+        "bytes": 169303,
+        "lines": 4367
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "8063728CF0035B313F6651C174D36608573FAD84EAC15C2F7DE43C6A3D44C7C8",
+        "bytes": 1884420,
+        "lines": 1
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "post_pkg160_execution": {
+    "date": "2026-12-28",
+    "task_id": "PKG160-SSOT-REPORT-FINAL",
+    "reanchor_task_id": "PKG160-SSOT-REANCHOR",
+    "report": "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md",
+    "intended_change": "PKG-160 P0A/P1A2 final report and SSOT anchoring (new report; progress/coordination/capsule/queue/00-PROGRESS/00-MASTER-INDEX pkg160 entries; AGENTS.md canonical PKG160 reference; additive routers 62.4/56.5) plus the final AST rebuild (8098 symbols/135 call/24 dataflow/28 bound crates) executed before this re-anchor",
+    "original_manifest_unchanged": true,
+    "note_original_hashes": "source_sha256 (12 entries incl. implementation_plan.md 13E950E6... and master plan AE0E5488...) and post_ersin3_topology_sync.changed_files_current_state (11 entries incl. AGENTS.md 367B7E6D...) remain byte-identical as historical anchors; this section re-pins the current state after PKG160 only",
+    "recovery_incident_disclosed": "docs/progress.json#/pkg160_p0a_p1a2_execution_2026_12_28/recovery_incident_2026_12_28: truncated-read overwrite of docs/progress.json during PKG160, same-session recovery from git HEAD de3307f6 + verbatim pkg159_ersin3 entry + reconstructed pkg159_full_plan entry (capsule mirror) + pkg160 entry; verified read-only against git diff (only active-key updates + 3 appended entries) and capsule",
+    "changed_files_current_state": {
+      "implementation_plan.md": {
+        "sha256": "AC0B20A0C792832711DBC4CEDF94B62B4952EBD0CADF9BBAC564260FB735DF87",
+        "bytes": 1002046,
+        "lines": 5573,
+        "reason": "additive router section 56.5 (PKG160) plus chapter 57 (PKG161/162)"
+      },
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+        "sha256": "7FB3BCA14D59F55D19BDD647015E88E961BDB65BEAA0BE416874EF9DA19FCF59",
+        "bytes": 832634,
+        "lines": 6527,
+        "reason": "additive router section 62.4 (PKG160)"
+      },
+      "AGENTS.md": {
+        "sha256": "843CE8B372DFA671EB7F3F184DD1B1FE6294922E3E2F43CC1B95A9F2CE6540B6",
+        "bytes": 6628,
+        "lines": 33,
+        "reason": "canonical PKG160 report reference (PKG160)"
+      },
+      "docs/progress.json": {
+        "sha256": "2CA8E53F7587FE02198417011EA8393C70BC765CAC66B8558B84F64181EA7CCF",
+        "bytes": 227392,
+        "lines": 3800,
+        "reason": "pkg160 entry + active keys; includes disclosed recovery incident (see recovery_incident_disclosed)"
+      },
+      "docs/coordination.json": {
+        "sha256": "2D8B2B9A5D81BBD6C02F19B191C33DEF80F1B9E7A3B1E98FB197022E03446961",
+        "bytes": 95160,
+        "lines": 1608,
+        "reason": "current_execution -> PKG-160 (PKG160)"
+      },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": {
+        "sha256": "1413A7CFC5EB80528152875FF5C9C6C11C412F44F22C85AB224C8667A55E17FD",
+        "bytes": 62572,
+        "lines": 952,
+        "reason": "pkg160 capsule entry (PKG160) plus pkg161/162 observation triage and ranker"
+      },
+      "docs/openclaw_queue.json": {
+        "sha256": "BEDDF458CD82873398D1C69B66FD156E5F5F33C8282A091CCF33B0A902239D47",
+        "bytes": 28417,
+        "lines": 464,
+        "reason": "pkg160 queue entry (PKG160)"
+      },
+      "docs/00-PROGRESS.md": {
+        "sha256": "D8D14B81E1D96331D957CBC27D80DFCD3FD040DDF180F5A7DDB11E4BE515DC9F",
+        "bytes": 223311,
+        "lines": 1108,
+        "reason": "pkg160 v31.0 section (PKG160)"
+      },
+      "docs/00-MASTER-INDEX.json": {
+        "sha256": "897D3BF92D41681775E5231A6B0502E23851C1C30F8CADB912C796B90003D36B",
+        "bytes": 169303,
+        "lines": 4367,
+        "reason": "pkg160 index entry (PKG160)"
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "8063728CF0035B313F6651C174D36608573FAD84EAC15C2F7DE43C6A3D44C7C8",
+        "bytes": 1884420,
+        "lines": 1,
+        "reason": "final AST rebuild 8098/135/24/28 performed before this re-anchor (not a PKG160 write; drift vs post_ersin3 pin caused by that rebuild)"
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

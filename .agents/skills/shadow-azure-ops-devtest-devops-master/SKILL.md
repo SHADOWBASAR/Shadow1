@@ -69,9 +69,9 @@ Always check CI/quality status across ALL active platforms without weakening any
   - Infra: `bicep/telemetry.bicep` (`ShadowAcceptance_CL`, `shadow-telemetry-dce`).
   - Exporter: `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `scripts/monitoring/systemd/shadow-otlp-acceptance.{service,timer}` (atomic receipt `/srv/shadow/prod/ipc/otlp_acceptance_last.json`; strict separation of `HeartbeatAge`, `DataAge`, `ApplyLag`, with `null` offline — NEVER `0`).
   - Secrets strictly via `/srv/shadow/prod/shadow-env` (`chmod 600`), template in `config/shadow_telemetry_env.example`.
-- **Kusto / ADX Project Index:** `bicep/adx_project_index.bicep`, `scripts/indexing/index_shadow_to_adx.py`, `config/shadow_acceptance_readonly.kql` — query via `azure-mcp-ro` (`kusto`).
+- **Kusto / ADX Project Index:** `bicep/adx_project_index.bicep`, `scripts/indexing/index_shadow_to_adx.py`, `config/kusto/adx_project_index_readonly.kql` — query via `azure-mcp-ro` (`kusto`).
 - **Grafana Cloud Free (`grafana-cloud` MCP + `config/grafana_cloud_free_scrape.yaml`):**
-  - Hard guard: `scrape_interval >= 60s`, scraping active VM1 (`172.191.172.47:9101`) & VM2 (`20.121.136.17:9101`). Placeholders only (`${GRAFANA_CLOUD_PROM_URL}`, `${GRAFANA_CLOUD_USER}`, `${GRAFANA_CLOUD_API_KEY}`).
+  - Hard guard: `scrape_interval >= 60s`, scraping active VM1 (`57.162.26.130:9101`) & VM2 (`135.222.208.253:9101`). Placeholders only (`${GRAFANA_CLOUD_PROM_URL}`, `${GRAFANA_CLOUD_USER}`, `${GRAFANA_CLOUD_API_KEY}`).
 
 ## 6. Safe VM Deployment & Canary Rollback Checklist (Single-Writer)
 1. Confirm exclusive VM/deploy claim and clean Git revision (`git rev-parse HEAD`).

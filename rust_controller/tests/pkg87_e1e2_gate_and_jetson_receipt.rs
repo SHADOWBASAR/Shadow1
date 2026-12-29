@@ -1,18 +1,23 @@
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
 use shadow_rust_controller::mission_filter::{
     encode_leontief_atlas_priors_sbf, load_verified_jetson_leontief_priors,
     resolve_distinct_patched_control_digest, SBF_MAGIC,
 };
 use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
-use sha2::{Digest, Sha256};
 
 fn temp_test_dir(tag: &str) -> std::path::PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("shadow_pkg87_{}_{}_{}", tag, std::process::id(), nanos));
+    let dir = std::env::temp_dir().join(format!(
+        "shadow_pkg87_{}_{}_{}",
+        tag,
+        std::process::id(),
+        nanos
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -79,8 +84,11 @@ fn test_pkg87_classify_candidate_bcs_or_reason_for_autocombo_and_missing() {
     let raw = serde_json::to_vec(&cetus_autocombo).unwrap();
     let (bcs_ok, reason_ok) = ParallaxForkRunner::classify_candidate_bcs_or_reason(Some(&raw));
     assert_eq!(reason_ok, "ok");
-    let bcs_bytes = bcs_ok.expect("2-Call AutoCombo seed with Vector & Object tuple must encode to BCS");
-    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs_bytes));
+    let bcs_bytes =
+        bcs_ok.expect("2-Call AutoCombo seed with Vector & Object tuple must encode to BCS");
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(
+        &bcs_bytes
+    ));
 }
 
 #[test]
@@ -91,7 +99,9 @@ fn test_pkg87_patched_control_digest_fails_closed_when_identical_unpatched() {
     std::fs::create_dir_all(&ctrl_dir).unwrap();
 
     // 1. Missing manifest -> None (must skip :9005 fake ZERO_LOSS_PASS)
-    assert!(resolve_distinct_patched_control_digest("cetus_clmm", cetus_unpatched, &base).is_none());
+    assert!(
+        resolve_distinct_patched_control_digest("cetus_clmm", cetus_unpatched, &base).is_none()
+    );
 
     // 2. Manifest pointing to IDENTICAL unpatched digest -> None (fail-closed)
     std::fs::write(
@@ -103,7 +113,9 @@ fn test_pkg87_patched_control_digest_fails_closed_when_identical_unpatched() {
         .unwrap(),
     )
     .unwrap();
-    assert!(resolve_distinct_patched_control_digest("cetus_clmm", cetus_unpatched, &base).is_none());
+    assert!(
+        resolve_distinct_patched_control_digest("cetus_clmm", cetus_unpatched, &base).is_none()
+    );
 
     // 3. Manifest with genuine DISTINCT patched control package digest -> Some(digest)
     let distinct_patch = "0xdead00000000000000000000000000000000000000000000000000000000beef";
@@ -155,9 +167,12 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
         .filter(|p| std::path::Path::new(p).is_file());
     let py_bin = configured_python.unwrap_or_else(|| {
         [
-            ".venv/Scripts/python.exe", "../.venv/Scripts/python.exe",
-            ".venv/bin/python", "../.venv/bin/python",
-            "/opt/shadow/current/.venv/bin/python3", "/usr/bin/python3",
+            ".venv/Scripts/python.exe",
+            "../.venv/Scripts/python.exe",
+            ".venv/bin/python",
+            "../.venv/bin/python",
+            "/opt/shadow/current/.venv/bin/python3",
+            "/usr/bin/python3",
         ]
         .into_iter()
         .find(|p| std::path::Path::new(p).is_file())
@@ -185,8 +200,13 @@ with open(sys.argv[1], 'wb') as f:
 "#;
     let build = std::process::Command::new(&py_bin)
         .args(["-c", py_script, &arrow_path.to_string_lossy()])
-        .output().expect("invoke PyArrow fixture writer");
-    assert!(build.status.success(), "PyArrow fixture failed: {}", String::from_utf8_lossy(&build.stderr));
+        .output()
+        .expect("invoke PyArrow fixture writer");
+    assert!(
+        build.status.success(),
+        "PyArrow fixture failed: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
     let arrow_bytes = std::fs::read(&arrow_path).expect("read real Arrow IPC file");
 
     let sbf_sha = format!("{:x}", Sha256::digest(&sbf_bytes));
@@ -204,9 +224,8 @@ with open(sys.argv[1], 'wb') as f:
     .unwrap();
 
     // Valid receipt + matching SHA-256 + matching checkpoint succeeds
-    let (summary, loaded) =
-        load_verified_jetson_leontief_priors(&ipc_dir, Some(341_905_794))
-            .expect("valid Jetson receipt & SHA-256 must load grounded priors");
+    let (summary, loaded) = load_verified_jetson_leontief_priors(&ipc_dir, Some(341_905_794))
+        .expect("valid Jetson receipt & SHA-256 must load grounded priors");
     assert_eq!(summary.checkpoint, 341_905_794);
     assert_eq!(summary.generation, 42);
     assert_eq!(loaded.len(), 1);
@@ -217,17 +236,30 @@ with open(sys.argv[1], 'wb') as f:
 
     // A newly hashed Arrow with the wrong *inner* checkpoint still must fail;
     // a matching file digest alone cannot certify a same-generation pair.
-    let mixed_script = py_script.replace("'checkpoint_seq': '341905794'", "'checkpoint_seq': '337017592'");
+    let mixed_script = py_script.replace(
+        "'checkpoint_seq': '341905794'",
+        "'checkpoint_seq': '337017592'",
+    );
     let mixed = std::process::Command::new(&py_bin)
         .args(["-c", mixed_script.as_str(), &arrow_path.to_string_lossy()])
-        .output().expect("write mixed-generation Arrow");
-    assert!(mixed.status.success(), "PyArrow mixed fixture failed: {}", String::from_utf8_lossy(&mixed.stderr));
+        .output()
+        .expect("write mixed-generation Arrow");
+    assert!(
+        mixed.status.success(),
+        "PyArrow mixed fixture failed: {}",
+        String::from_utf8_lossy(&mixed.stderr)
+    );
     let mixed_arrow = std::fs::read(&arrow_path).unwrap();
-    std::fs::write(jetson_dir.join("jetson_delivery_receipt.json"), serde_json::to_string(&json!({
-        "checkpoint": 341_905_794u64, "generation": 43u64,
-        "arrow_sha256": format!("{:x}", Sha256::digest(&mixed_arrow)),
-        "sbf_sha256": sbf_sha,
-    })).unwrap()).unwrap();
+    std::fs::write(
+        jetson_dir.join("jetson_delivery_receipt.json"),
+        serde_json::to_string(&json!({
+            "checkpoint": 341_905_794u64, "generation": 43u64,
+            "arrow_sha256": format!("{:x}", Sha256::digest(&mixed_arrow)),
+            "sbf_sha256": sbf_sha,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
     assert!(load_verified_jetson_leontief_priors(&ipc_dir, Some(341_905_794)).is_none());
 
     // Tampered .arrow artifact must also fail closed on SHA-256 mismatch.

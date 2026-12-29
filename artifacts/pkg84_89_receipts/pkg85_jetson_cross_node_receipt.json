@@ -7,11 +7,12 @@
         {
           "node": "azure",
           "observed_sha256": {
-            "domain_gap_hypotheses.json": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
-            "jetson_delivery_receipt.json": "2144ad84898318448bca3e9d3373c8f8c13a859961cd18597167e07238c7bae8",
-            "leontief_atlas_priors.arrow": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
-            "leontief_atlas_priors.json": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
-            "leontief_atlas_priors.sbf": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32"
+            "canonical_vm_leontief_atlas_priors.arrow": "f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1",
+            "domain_gap_hypotheses.json": "cb36c6da9b5f60c9b09b83593027627d0090131aec0a39596718c648989085b3",
+            "jetson_delivery_receipt.json": "258984b51b697cc1f684549fd31a3dcba21f1ed29c44f535ab1747b3f81a77ae",
+            "leontief_atlas_priors.arrow": "b6e070ccd369cf6fa9423a015069cc6761c7ed5bcb59df0ed9f255b1e414a499",
+            "leontief_atlas_priors.json": "0c2708d1931099b72a55ae871d81327fb731dacb5f675b38e6506625a5525821",
+            "leontief_atlas_priors.sbf": "4c91c21f0154caa80bac9e4f3d6d2bb9c320c30fdf2d6403a1d01d3cf4d8c65d"
           },
           "sha256_verified": true,
           "target": "azureuser@172.191.172.47"
@@ -19,14 +20,15 @@
         {
           "node": "azure",
           "observed_sha256": {
-            "domain_gap_hypotheses.json": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
-            "jetson_delivery_receipt.json": "2144ad84898318448bca3e9d3373c8f8c13a859961cd18597167e07238c7bae8",
-            "leontief_atlas_priors.arrow": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
-            "leontief_atlas_priors.json": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
-            "leontief_atlas_priors.sbf": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32"
+            "canonical_vm_leontief_atlas_priors.arrow": "f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1",
+            "domain_gap_hypotheses.json": "cb36c6da9b5f60c9b09b83593027627d0090131aec0a39596718c648989085b3",
+            "jetson_delivery_receipt.json": "258984b51b697cc1f684549fd31a3dcba21f1ed29c44f535ab1747b3f81a77ae",
+            "leontief_atlas_priors.arrow": "b6e070ccd369cf6fa9423a015069cc6761c7ed5bcb59df0ed9f255b1e414a499",
+            "leontief_atlas_priors.json": "0c2708d1931099b72a55ae871d81327fb731dacb5f675b38e6506625a5525821",
+            "leontief_atlas_priors.sbf": "4c91c21f0154caa80bac9e4f3d6d2bb9c320c30fdf2d6403a1d01d3cf4d8c65d"
           },
           "sha256_verified": true,
-          "target": "azureuser@20.83.33.78"
+          "target": "azureuser@20.121.136.17"
         }
       ]
     }
@@ -36,28 +38,31 @@
     "all_8_operators_executed": true,
     "all_guards_passed": true,
     "arrow_rows": 196,
-    "arrow_sha256": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
+    "arrow_sha256": "b6e070ccd369cf6fa9423a015069cc6761c7ed5bcb59df0ed9f255b1e414a499",
+    "canonical_export_sha256": "f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1",
+    "canonical_generation_bound": true,
     "checkpoint": 341905794,
     "checkpoint_seq": 341905794,
-    "delivered_at_utc": "2026-12-23T21:54:11.042140+00:00",
+    "delivered_at_utc": "2026-12-26T21:03:05.730341+00:00",
     "domain_graph_nodes": 196,
-    "generation": 1798062851,
-    "generation_id": "gen-341905794-2539c6a71f15",
-    "hypotheses_sha256": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
+    "generation": 1798318985,
+    "generation_id": "gen-341905794-4ad89b169657e710",
+    "hypotheses_sha256": "cb36c6da9b5f60c9b09b83593027627d0090131aec0a39596718c648989085b3",
     "mrr_combined_8op": 0.986957,
     "nnz": 112182,
     "node_count": 29196,
-    "priors_json_sha256": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
+    "priors_json_sha256": "0c2708d1931099b72a55ae871d81327fb731dacb5f675b38e6506625a5525821",
     "sbf_checkpoint_seq": 341905794,
     "sbf_record_count": 196,
-    "sbf_sha256": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32",
-    "schema_version": "pkg85-jetson-delivery-receipt-v1",
+    "sbf_sha256": "4c91c21f0154caa80bac9e4f3d6d2bb9c320c30fdf2d6403a1d01d3cf4d8c65d",
+    "schema_version": "pkg157-jetson-delivery-receipt-v2",
     "sizes_bytes": {
-      "domain_gap_hypotheses.json": 65808,
-      "leontief_atlas_priors.arrow": 103946,
-      "leontief_atlas_priors.json": 255271,
+      "domain_gap_hypotheses.json": 66060,
+      "leontief_atlas_priors.arrow": 105306,
+      "leontief_atlas_priors.json": 265458,
       "leontief_atlas_priors.sbf": 29525
     },
+    "snapshot_sha256": "4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
     "source_host": "or@192.168.178.36",
     "valid_guard_rows": 196
   }

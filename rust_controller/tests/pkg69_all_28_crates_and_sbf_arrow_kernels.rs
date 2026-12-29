@@ -501,7 +501,8 @@ fn test_pkg69_06_hdc_4096_deduplicator_and_map_elites_4d_pareto_10d() {
     assert_eq!(HdcSignature4096::TOTAL_BITS, 4096);
     assert_eq!(HdcSignature4096::WORDS, 64);
 
-    let sig_a = HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
+    let sig_a =
+        HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
     let sig_a_copy =
         HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
     let sig_b = HdcSignature4096::from_bytes(b"ptb:typus::vault::deposit->aftermath::pool::swap");
@@ -632,13 +633,8 @@ module cetus_math_pkg::math_u256 {
     assert!(!mut_smt.contains("MODEL_TEMPLATE_UNGROUNDED"));
 
     // Missing source/function must fail closed (NotApplicable)
-    let missing_plan = synthesize_grounded_smt2_from_source(
-        &pkg_dir,
-        "nonexistent_mod",
-        "missing_fn",
-        &[],
-        &[],
-    );
+    let missing_plan =
+        synthesize_grounded_smt2_from_source(&pkg_dir, "nonexistent_mod", "missing_fn", &[], &[]);
     assert!(!missing_plan.is_grounded());
 
     let _ = std::fs::remove_dir_all(&pkg_dir);

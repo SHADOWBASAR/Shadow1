@@ -2374,6 +2374,51 @@ def _run_feedback_cycle_pre_writer_steps(
         results["leontief_arrow_blend"] = {"status": "ERROR", "error": str(exc)}
 
 
+def _wal_inotify_wakeup(bus_path: Path, poll_secs: float, remaining: float) -> None:
+    """PKG-162-P1-7 (Coordinator-Triage 29.12.): best-effort inotify wake-up hint.
+
+    When a watchdog inotify backend is importable, this sleeps until a filesystem
+    event touches the SQLite bus directory (WAL sidecar writes included) or until
+    ``min(poll_secs * 8, remaining)`` elapses - whichever comes first. The wake-up
+    is a HINT only: only a committed, newly inserted ``ipc_validation_queue`` rowid
+    ever produces an event (the authoritative row check in the caller is unchanged;
+    a wake-up without new rows must not create an event or double-count anything).
+    Without the backend (e.g. Windows or missing ``watchdog``) this degrades to the
+    exact previous interval sleep so latency and semantics stay unchanged."""
+    wait_secs = min(poll_secs * 8.0, max(0.0, remaining))
+    try:
+        from watchdog.observers import Observer
+        from watchdog.events import FileSystemEventHandler
+    except Exception:
+        time.sleep(min(poll_secs, max(0.0, remaining)))
+        return
+    import threading
+
+    class _BusDirTouched(FileSystemEventHandler):
+        def __init__(self) -> None:
+            self.touched = threading.Event()
+
+        def on_any_event(self, event) -> None:
+            self.touched.set()
+
+    handler = _BusDirTouched()
+    observer = None
+    try:
+        observer = Observer(timeout=poll_secs)
+        observer.schedule(handler, str(bus_path.parent), recursive=False)
+        observer.start()
+        handler.touched.wait(wait_secs)
+    except Exception:
+        pass
+    finally:
+        if observer is not None:
+            try:
+                observer.stop()
+                observer.join(timeout=max(1.0, poll_secs * 4))
+            except Exception:
+                pass
+
+
 def _wait_for_validation_queue_change(
     bus_path: Path,
     cursor_state: Dict[str, Any],
@@ -2525,7 +2570,7 @@ def _wait_for_validation_queue_change(
             remaining = deadline - time.monotonic()
             if remaining <= 0.0:
                 break
-            time.sleep(min(poll_secs, remaining))
+            _wal_inotify_wakeup(bus_path, poll_secs, remaining)
     finally:
         close_connection()
 

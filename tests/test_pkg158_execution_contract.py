@@ -34,8 +34,8 @@ from scripts.ops import shadow_control_channel_bridge as bridge  # noqa: E402
 LANPC_SCRIPT = REPO_ROOT / "scripts" / "ops" / "lanpc_graph_mirror_sync.sh"
 PKG78_TEST = Path(__file__).resolve().parent / "test_pkg78_mcp_guard_and_overwatch.py"
 
-ACTIVE_VM1_IP = "172.191.172.47"
-ACTIVE_VM2_IP = "20.121.136.17"
+ACTIVE_VM1_IP = "57.162.26.130"
+ACTIVE_VM2_IP = "135.222.208.253"
 ACTIVE_LANPC_IP = "192.168.178.61"
 
 EXPECTED_MOVY_CRATES = (
@@ -81,11 +81,11 @@ def _assert_no_conflict_markers(text: str, source: Path) -> None:
 def test_lanpc_sync_script_merge_resolution_keeps_active_topology() -> None:
     text = LANPC_SCRIPT.read_text(encoding="utf-8")
     _assert_no_conflict_markers(text, LANPC_SCRIPT)
-    assert 'VM1_HOST="${SHADOW_VM1_HOST:-azureuser@172.191.172.47}"' in text
-    assert 'VM2_HOST="${SHADOW_VM2_HOST:-azureuser@20.121.136.17}"' in text
+    assert 'VM1_HOST="${SHADOW_VM1_HOST:-azureuser@57.162.26.130}"' in text
+    assert 'VM2_HOST="${SHADOW_VM2_HOST:-azureuser@135.222.208.253}"' in text
     assert f"ff@{ACTIVE_LANPC_IP}" in text
-    assert r's.source_vm1 = \"172.191.172.47\"' in text
-    assert r's.source_vm2 = \"20.121.136.17\"' in text
+    assert r's.source_vm1 = \"57.162.26.130\"' in text
+    assert r's.source_vm2 = \"135.222.208.253\"' in text
     # Historical VM addresses may only survive inside header comments.
     for line in text.splitlines():
         if any(ip in line for ip in ("20.91.202.61", "48.217.232.252", "20.83.33.78")):
@@ -95,7 +95,7 @@ def test_lanpc_sync_script_merge_resolution_keeps_active_topology() -> None:
 def test_pkg78_test_merge_resolution_keeps_active_probe_topology() -> None:
     text = PKG78_TEST.read_text(encoding="utf-8")
     _assert_no_conflict_markers(text, PKG78_TEST)
-    assert 'is_azure = host in ("172.191.172.47", "20.121.136.17")' in text
+    assert 'is_azure = host in ("57.162.26.130", "135.222.208.253")' in text
     assert f'assert "{ACTIVE_LANPC_IP}" in md_text' in text
     assert (
         "from scripts.monitoring import shadow_overwatch_status as monitoring_overwatch"
@@ -132,7 +132,7 @@ def test_config_environments_json_active_topology_is_consistent() -> None:
     data = json.loads((REPO_ROOT / "config" / "environments.json").read_text(encoding="utf-8"))
     planes = data["planes"]
     assert ACTIVE_VM1_IP in planes["PRODUCTION_AZURE_PRIMARY"]["host"]
-    assert ACTIVE_VM2_IP in planes["PRODUCTION_AZURE_SECONDARY_BOOTSTRAP"]["host"]
+    assert ACTIVE_VM2_IP in planes["PRODUCTION_AZURE_SECONDARY"]["host"]
     assert ACTIVE_LANPC_IP in planes["LAN_PC_NEO4J"]["host"]
 
 

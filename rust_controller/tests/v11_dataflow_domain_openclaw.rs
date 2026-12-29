@@ -11,26 +11,32 @@
 
 use std::path::{Path, PathBuf};
 
+use shadow_domain::{
+    canonical_14_protocols, canonical_30_defect_classes, load_domain_catalog_from_path,
+};
+use shadow_model_router::{verify_puma_context_hygiene, OpenClawSolBridge};
 use shadow_rust_controller::cluster_coordinator::ClusterCoordinator;
+use shadow_rust_controller::framework_adapters::MovyConcolicOp;
 use shadow_rust_controller::generated_invariants::*;
 use shadow_rust_controller::property_spec::{PropertySpec, TransitionScope};
 use shadow_rust_controller::prover_smt::generate_bcs_seed_from_smt_model;
-use shadow_rust_controller::framework_adapters::MovyConcolicOp;
 use shadow_rust_controller::search_planner::{
     is_cross_protocol_link, AdaptiveDefectCombination, MoveScannerTemplate, SearchPlanner,
     SkryDatalogEdge, StateChannel, TreeSitterAstPattern, TreeTracerBranchCandidate,
 };
 use shadow_rust_controller::storage_router::read_resolved_bq_project;
 use shadow_rust_controller::vm_execution_bridge::{
-    CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002, CANONICAL_GRPC_PORT_9005, VmExecutionBridge,
+    VmExecutionBridge, CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002, CANONICAL_GRPC_PORT_9005,
 };
-use shadow_domain::{canonical_14_protocols, canonical_30_defect_classes, load_domain_catalog_from_path};
-use shadow_model_router::{verify_puma_context_hygiene, OpenClawSolBridge};
 
 #[test]
 fn test_canonical_30_defect_classes() {
     let classes = canonical_30_defect_classes();
-    assert_eq!(classes.len(), 30, "Must have exactly 30 canonical defect classes (A1..F5)");
+    assert_eq!(
+        classes.len(),
+        30,
+        "Must have exactly 30 canonical defect classes (A1..F5)"
+    );
     assert_eq!(classes[0].code, "A1");
     assert_eq!(classes[29].code, "F5");
 
@@ -46,7 +52,11 @@ fn test_canonical_30_defect_classes() {
 #[test]
 fn test_canonical_14_protocols() {
     let protocols = canonical_14_protocols();
-    assert_eq!(protocols.len(), 14, "Must register exactly 14 canonical DeFi/infra protocols");
+    assert_eq!(
+        protocols.len(),
+        14,
+        "Must register exactly 14 canonical DeFi/infra protocols"
+    );
 
     let names: Vec<&str> = protocols.iter().map(|p| p.name.as_str()).collect();
     assert!(names.contains(&"NAVI_Prime"));
@@ -77,17 +87,35 @@ fn test_advanced_domain_catalog_75_patterns() {
 
     let patterns = load_domain_catalog_from_path(&catalog_path)
         .expect("Catalog must load and parse valid JSON array of patterns");
-    assert!(patterns.len() >= 75, "Catalog must contain at least 75 patterns (DOM-001..DOM-075+)");
+    assert!(
+        patterns.len() >= 75,
+        "Catalog must contain at least 75 patterns (DOM-001..DOM-075+)"
+    );
 
-    let p1 = patterns.iter().find(|p| p.pattern_id == "DOM-CETUS-SHLW-001").expect("DOM-001 must exist");
+    let p1 = patterns
+        .iter()
+        .find(|p| p.pattern_id == "DOM-CETUS-SHLW-001")
+        .expect("DOM-001 must exist");
     assert_eq!(p1.pattern_id, "DOM-CETUS-SHLW-001");
-    let p75_found = patterns.iter().find(|p| p.pattern_id == "DOM-INDEXER-EVENT-MUTATION-DESYNC-075").expect("DOM-075 must exist");
-    assert_eq!(p75_found.pattern_id, "DOM-INDEXER-EVENT-MUTATION-DESYNC-075");
+    let p75_found = patterns
+        .iter()
+        .find(|p| p.pattern_id == "DOM-INDEXER-EVENT-MUTATION-DESYNC-075")
+        .expect("DOM-075 must exist");
+    assert_eq!(
+        p75_found.pattern_id,
+        "DOM-INDEXER-EVENT-MUTATION-DESYNC-075"
+    );
 
     // Spot-check DOM-069 through DOM-075
-    let p69 = patterns.iter().find(|p| p.pattern_id.contains("069")).expect("DOM-069 exists");
+    let p69 = patterns
+        .iter()
+        .find(|p| p.pattern_id.contains("069"))
+        .expect("DOM-069 exists");
     assert_eq!(p69.move_defect_class, "C1");
-    let p75 = patterns.iter().find(|p| p.pattern_id.contains("075")).expect("DOM-075 exists");
+    let p75 = patterns
+        .iter()
+        .find(|p| p.pattern_id.contains("075"))
+        .expect("DOM-075 exists");
     assert_eq!(p75.move_defect_class, "F5");
 }
 
@@ -280,8 +308,14 @@ fn test_search_planner_cross_protocol_link() {
     // 14 DeFi protocols pairwise tests
     assert!(is_cross_protocol_link("navi::market", "cetus::pool"));
     assert!(is_cross_protocol_link("deepbook::clob", "suilend::lending"));
-    assert!(is_cross_protocol_link("scallop::protocol", "bucket::protocol"));
-    assert!(is_cross_protocol_link("aftermath::clearinghouse", "bluefin::isolated_margin"));
+    assert!(is_cross_protocol_link(
+        "scallop::protocol",
+        "bucket::protocol"
+    ));
+    assert!(is_cross_protocol_link(
+        "aftermath::clearinghouse",
+        "bluefin::isolated_margin"
+    ));
     assert!(is_cross_protocol_link("typus::bid_vault", "turbos::clmm"));
     assert!(is_cross_protocol_link("kriya::amm", "haedal_volo::staking"));
     assert!(is_cross_protocol_link("sui_bridge::bridge", "navi::market"));
@@ -289,8 +323,14 @@ fn test_search_planner_cross_protocol_link() {
     // 5 Oracle / Bridge providers
     assert!(is_cross_protocol_link("cetus::swap", "pyth::price_feed"));
     assert!(is_cross_protocol_link("suilend::reserve", "supra::oracle"));
-    assert!(is_cross_protocol_link("scallop::borrow", "switchboard::aggregator"));
-    assert!(is_cross_protocol_link("bucket::fountain", "xoracle::feeder"));
+    assert!(is_cross_protocol_link(
+        "scallop::borrow",
+        "switchboard::aggregator"
+    ));
+    assert!(is_cross_protocol_link(
+        "bucket::fountain",
+        "xoracle::feeder"
+    ));
     assert!(is_cross_protocol_link("turbos::pool", "wormhole::vaa"));
 
     // Intra-protocol (same prefix) should be false
@@ -313,8 +353,14 @@ fn test_property_spec_pyth_4step_ptb_prefix() {
         backend_support: Default::default(),
     };
 
-    let ptb_prefix = spec.compile_pyth_pull_ptb_prefix().expect("Must generate 4-step PTB");
-    assert_eq!(ptb_prefix.len(), 4, "Must contain exactly 4 canonical PTB steps");
+    let ptb_prefix = spec
+        .compile_pyth_pull_ptb_prefix()
+        .expect("Must generate 4-step PTB");
+    assert_eq!(
+        ptb_prefix.len(),
+        4,
+        "Must contain exactly 4 canonical PTB steps"
+    );
 
     assert_eq!(ptb_prefix[0].module_name, "vaa");
     assert_eq!(ptb_prefix[0].function_name, "parse_and_verify");
@@ -413,15 +459,21 @@ fn test_live_movy_and_parallax_signatures() {
     let env = Path::new("/tmp/env.json");
     let meta = Path::new("/tmp/meta.json");
     let pkg = Path::new("/tmp/package");
-    let replay_args = VmExecutionBridge::build_movy_replay_seed_args(seed, Some(env), Some(meta), Some(pkg));
+    let replay_args =
+        VmExecutionBridge::build_movy_replay_seed_args(seed, Some(env), Some(meta), Some(pkg));
     assert_eq!(
         replay_args,
         vec![
-            "sui", "replay-seed",
-            "-s", "/tmp/test.bcs",
-            "-e", "/tmp/env.json",
-            "-m", "/tmp/meta.json",
-            "-l", "/tmp/package",
+            "sui",
+            "replay-seed",
+            "-s",
+            "/tmp/test.bcs",
+            "-e",
+            "/tmp/env.json",
+            "-m",
+            "/tmp/meta.json",
+            "-l",
+            "/tmp/package",
             "--trace",
         ]
     );
@@ -434,29 +486,44 @@ fn test_live_movy_and_parallax_signatures() {
     assert_eq!(
         export_args,
         vec![
-            "analysis", "export-repo-info",
-            "--package", "/tmp/package",
-            "--database-url", "sqlite:////tmp/repo_info.db?mode=rwc",
+            "analysis",
+            "export-repo-info",
+            "--package",
+            "/tmp/package",
+            "--database-url",
+            "sqlite:////tmp/repo_info.db?mode=rwc",
         ]
     );
 
-    let call_args = VmExecutionBridge::build_movy_analysis_call_graph_args("cetus,navi", Path::new("/tmp/callgraph.dot"));
+    let call_args = VmExecutionBridge::build_movy_analysis_call_graph_args(
+        "cetus,navi",
+        Path::new("/tmp/callgraph.dot"),
+    );
     assert_eq!(
         call_args,
         vec![
-            "analysis", "call-graph",
-            "--modules", "cetus,navi",
-            "--output", "/tmp/callgraph.dot",
+            "analysis",
+            "call-graph",
+            "--modules",
+            "cetus,navi",
+            "--output",
+            "/tmp/callgraph.dot",
         ]
     );
 
-    let type_args = VmExecutionBridge::build_movy_analysis_type_graph_args("cetus,navi", Path::new("/tmp/typegraph.dot"));
+    let type_args = VmExecutionBridge::build_movy_analysis_type_graph_args(
+        "cetus,navi",
+        Path::new("/tmp/typegraph.dot"),
+    );
     assert_eq!(
         type_args,
         vec![
-            "analysis", "type-graph",
-            "--modules", "cetus,navi",
-            "--output", "/tmp/typegraph.dot",
+            "analysis",
+            "type-graph",
+            "--modules",
+            "cetus,navi",
+            "--output",
+            "/tmp/typegraph.dot",
         ]
     );
 
@@ -470,10 +537,14 @@ fn test_live_movy_and_parallax_signatures() {
         fork_args_9002,
         vec![
             "start",
-            "--network", "mainnet",
-            "--checkpoint", "339738000",
-            "--data-dir", "/mnt/disks/shadow-data/sui_fork_data",
-            "--rpc-addr", "127.0.0.1:9002",
+            "--network",
+            "mainnet",
+            "--checkpoint",
+            "339738000",
+            "--data-dir",
+            "/mnt/disks/shadow-data/sui_fork_data",
+            "--rpc-addr",
+            "127.0.0.1:9002",
         ]
     );
 
@@ -486,10 +557,14 @@ fn test_live_movy_and_parallax_signatures() {
         fork_args_9005,
         vec![
             "start",
-            "--network", "mainnet",
-            "--checkpoint", "341905794",
-            "--data-dir", "/mnt/disks/shadow-data/sui_fork_data",
-            "--rpc-addr", "127.0.0.1:9005",
+            "--network",
+            "mainnet",
+            "--checkpoint",
+            "341905794",
+            "--data-dir",
+            "/mnt/disks/shadow-data/sui_fork_data",
+            "--rpc-addr",
+            "127.0.0.1:9005",
         ]
     );
 }
@@ -500,36 +575,68 @@ fn test_cluster_coordinator_real_topology() {
     let summary = coordinator.get_cluster_status_summary();
 
     // 5 physical/cloud nodes: Spot-VM 1, Spot-VM 2, Jetson, PC Ubuntu, Windows Control Plane
-    assert_eq!(summary.len(), 5, "Hardware cluster must report exactly 5 nodes");
+    assert_eq!(
+        summary.len(),
+        5,
+        "Hardware cluster must report exactly 5 nodes"
+    );
 
     let jetson = summary.get("JetsonEdgeSupervisor").expect("Jetson exists");
     assert_eq!(jetson["ip"], "192.168.178.36");
 
-    let pc_ubuntu = summary.get("UbuntuPcGraphServer").expect("Ubuntu PC exists");
+    let pc_ubuntu = summary
+        .get("UbuntuPcGraphServer")
+        .expect("Ubuntu PC exists");
     assert_eq!(pc_ubuntu["ip"], "192.168.178.41");
 
-    let control_plane = summary.get("GcpVm1HeavyFuzzer").expect("VM 1 heavy fuzzer exists");
+    let control_plane = summary
+        .get("GcpVm1HeavyFuzzer")
+        .expect("VM 1 heavy fuzzer exists");
     assert_eq!(control_plane["vpc_ip"], "10.156.0.2");
 }
 
 #[test]
 fn test_adaptive_open_combinations_and_defensive_harness() {
     // 1. MoveScanner 12 Templates & Skry 8 Datalog Relational Edges
-    assert_eq!(MoveScannerTemplate::ALL.len(), 12, "Must register exactly 12 MoveScanner templates");
-    assert_eq!(SkryDatalogEdge::ALL.len(), 8, "Must register exactly 8 Skry Datalog relational edges");
+    assert_eq!(
+        MoveScannerTemplate::ALL.len(),
+        12,
+        "Must register exactly 12 MoveScanner templates"
+    );
+    assert_eq!(
+        SkryDatalogEdge::ALL.len(),
+        8,
+        "Must register exactly 8 Skry Datalog relational edges"
+    );
 
     assert_eq!(MoveScannerTemplate::Cap01AdminBypass.code(), "CAP-01");
     assert_eq!(MoveScannerTemplate::Math01OverflowShlw.code(), "MATH-01");
-    assert_eq!(MoveScannerTemplate::Time12ClockDriftManipulation.code(), "TIME-12");
+    assert_eq!(
+        MoveScannerTemplate::Time12ClockDriftManipulation.code(),
+        "TIME-12"
+    );
 
     assert_eq!(SkryDatalogEdge::RequiresCap.relation_name(), "RequiresCap");
-    assert_eq!(SkryDatalogEdge::MutatesShared.relation_name(), "MutatesShared");
-    assert_eq!(SkryDatalogEdge::CrossMarginDrift.relation_name(), "CrossMarginDrift");
+    assert_eq!(
+        SkryDatalogEdge::MutatesShared.relation_name(),
+        "MutatesShared"
+    );
+    assert_eq!(
+        SkryDatalogEdge::CrossMarginDrift.relation_name(),
+        "CrossMarginDrift"
+    );
 
     // 2. Synthesize Adaptive Multi-Defect Combinations
     let adaptive_combos = SearchPlanner::synthesize_adaptive_defect_combinations(None);
-    assert!(!adaptive_combos.is_empty(), "Must synthesize adaptive defect combinations");
-    assert_eq!(adaptive_combos.len(), 4, "Default adaptive suite synthesizes 4 multi-protocol combinations");
+    assert!(
+        !adaptive_combos.is_empty(),
+        "Must synthesize adaptive defect combinations"
+    );
+    assert_eq!(
+        adaptive_combos.len(),
+        4,
+        "Default adaptive suite synthesizes 4 multi-protocol combinations"
+    );
 
     // Check first combo: Cetus + NAVI + Pyth cross-protocol
     let combo1 = &adaptive_combos[0];
@@ -538,7 +645,10 @@ fn test_adaptive_open_combinations_and_defensive_harness() {
     assert_eq!(combo1.propagator_edge, SkryDatalogEdge::CrossMarginDrift);
     assert_eq!(combo1.state_channel, StateChannel::Amount);
     assert!(combo1.cross_protocol_target.contains("cetus"));
-    assert!(combo1.monetizer_branch.is_some(), "Combo 1 must feature concolic branch candidate");
+    assert!(
+        combo1.monetizer_branch.is_some(),
+        "Combo 1 must feature concolic branch candidate"
+    );
 
     let branch = combo1.monetizer_branch.as_ref().unwrap();
     assert_eq!(branch.concolic_op, MovyConcolicOp::CompareValue);
@@ -578,17 +688,42 @@ fn test_adaptive_open_combinations_and_defensive_harness() {
         true, // is_known_fixture
         &[],
     );
-    assert!(known_score <= 0.20, "Known fixture must yield low novelty (<= 0.20), got {}", known_score);
+    assert!(
+        known_score <= 0.20,
+        "Known fixture must yield low novelty (<= 0.20), got {}",
+        known_score
+    );
 
     // 4. Defensive Move #[test] Harness Generation
     let test_harness = combo1.generate_defensive_test_harness();
-    assert!(test_harness.contains("#[test_only]"), "Harness must contain #[test_only]");
-    assert!(test_harness.contains("module shadow_audit::defensive_repro_adaptive_combo_001"), "Harness must declare matching test module");
-    assert!(test_harness.contains("#[test]"), "Harness must contain #[test] attribute");
-    assert!(test_harness.contains("fun test_adaptive_combination_mitigation"), "Harness must define test function");
-    assert!(test_harness.contains("clock::create_for_testing"), "Harness must initialize testing clock");
-    assert!(test_harness.contains("assert!(invariant_preserved, E_INVARIANT_BREACH);"), "Harness must assert defensive invariant preservation");
-    assert!(test_harness.contains("CrossMarginDrift"), "Harness must reference Skry CPG relational edge");
+    assert!(
+        test_harness.contains("#[test_only]"),
+        "Harness must contain #[test_only]"
+    );
+    assert!(
+        test_harness.contains("module shadow_audit::defensive_repro_adaptive_combo_001"),
+        "Harness must declare matching test module"
+    );
+    assert!(
+        test_harness.contains("#[test]"),
+        "Harness must contain #[test] attribute"
+    );
+    assert!(
+        test_harness.contains("fun test_adaptive_combination_mitigation"),
+        "Harness must define test function"
+    );
+    assert!(
+        test_harness.contains("clock::create_for_testing"),
+        "Harness must initialize testing clock"
+    );
+    assert!(
+        test_harness.contains("assert!(invariant_preserved, E_INVARIANT_BREACH);"),
+        "Harness must assert defensive invariant preservation"
+    );
+    assert!(
+        test_harness.contains("CrossMarginDrift"),
+        "Harness must reference Skry CPG relational edge"
+    );
 
     // 5. VmExecutionBridge CLI Argument Builders
     let skry_args = VmExecutionBridge::build_skry_datalog_cpg_args(
@@ -596,10 +731,8 @@ fn test_adaptive_open_combinations_and_defensive_harness() {
         Some("CrossMarginDrift"),
     );
     assert!(
-        skry_args[0] == "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py"
-            || skry_args[0] == "/srv/shadow/ref/upstream_frameworks/skry/src/main.py"
-            || skry_args[0].ends_with("upstream_frameworks/skry/src/main.py"),
-        "Skry path must point to upstream_frameworks/skry/src/main.py (got {})",
+        skry_args[0].ends_with("skry/src/main.py"),
+        "Skry path must point to the deployed skry/src/main.py independent of host root (got {})",
         skry_args[0]
     );
     assert_eq!(skry_args[1], "--dump-ast");
@@ -607,7 +740,10 @@ fn test_adaptive_open_combinations_and_defensive_harness() {
     assert_eq!(skry_args[4], "CrossMarginDrift");
 
     let ts_args = VmExecutionBridge::build_tree_sitter_ast_args(Path::new("/dummy/cetus.move"));
-    assert_eq!(ts_args, vec!["tree-sitter-move", "parse", "/dummy/cetus.move"]);
+    assert_eq!(
+        ts_args,
+        vec!["tree-sitter-move", "parse", "/dummy/cetus.move"]
+    );
 
     let tt_args = VmExecutionBridge::build_treetracer_branch_inversion_args(
         Path::new("/dummy/navi_pkg"),

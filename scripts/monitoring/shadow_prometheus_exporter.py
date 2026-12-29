@@ -1666,7 +1666,8 @@ def _append_multi_graph_feedback_metrics(output, status_path=None):
     output.append(f"shadow_multi_graph_feedback_status_present {int(snapshot['status'] == 'ok')}")
     output.append("# HELP shadow_multi_graph_feedback_status_status Status JSON state: 0=missing, 1=ok, 2=invalid")
     output.append("# TYPE shadow_multi_graph_feedback_status_status gauge")
-    output.append(f"shadow_multi_graph_feedback_status_status {{\"status\":\"{snapshot['status']}\"}} 1")
+    status_value = {"missing": 0, "ok": 1, "invalid": 2}.get(snapshot["status"], 2)
+    output.append(f"shadow_multi_graph_feedback_status_status {status_value}")
 
 
 def _join_prometheus_lines(output):
@@ -1736,6 +1737,632 @@ def get_movy_target_liveness(snapshot, runs_dir, targets):
     outputs = {os.path.normpath(value) for value in snapshot.values() if value}
     return {target: int(os.path.normpath(os.path.join(runs_dir, target, "output_latest")) in outputs)
             for target in targets}
+
+
+# ---------------------------------------------------------------------------
+# PKG161 Stage D - Fuenf-Sichten-Monitoring-Cockpit (frische Implementierung).
+#
+# Vertrag (Masterplan 2026-12-28 22:18 CET, Abschnitt 3):
+#   * Sicht 1: Protokoll-/Paket-/Upgrade-Abdeckungsmatrix (dynamisch aus der
+#     Mainnet-Registry, KEINE starre Zielliste).
+#   * Sicht 2: 10 Movy-Subcommands (VM1) + 7 orthogonale Frameworks (VM2).
+#   * Sicht 3: Invarianten-Loop, 8-Stufen-Seed-Trichter, Bus & Math-Brain,
+#     8 Graphen-Stores + 5 Knowledge-Stores unter dem kanonischen
+#     Prod-Memory-Verzeichnis /srv/shadow/prod/data/memory.
+#   * Sicht 4: ACTIVE_IN_LOOP vs ZERO_EFFECT/UNREFERENCED Verdrahtung aus
+#     AST-Index + echten Runtime-Heartbeats (Dateipraesenz allein ist keine
+#     Aktivitaet!).
+#   * Sicht 5: E1 -> E2 -> E3 4-Zeugen-Evidenz-Trichter.
+#
+# Null-Semantik: Fehlende/offline Quellen werden NIE als gemessene Null
+# exportiert. Fehlende Werte werden komplett weggelassen (omit) und ueber
+# eigene *_missing / *_offline Indikatoren ausgewiesen. Eine 0 ist nur
+# erlaubt, wenn eine echte Quelle sie gemessen hat.
+# ---------------------------------------------------------------------------
+
+COCKPIT_PROD_MEMORY_DIR = os.environ.get("SHADOW_PROD_MEMORY_DIR", "/srv/shadow/prod/data/memory")
+COCKPIT_LADYBUG_STORE_NAME = "ladybug_cpg_v27.lbug"
+COCKPIT_REGISTRY_RELPATH = ("data", "knowledge", "sui_mainnet_live_registry.json")
+COCKPIT_AST_INDEX_RELPATH = ("docs", "memory", "WORKTREE_AST_AND_WIRING_INDEX.json")
+
+# Sicht 2: Die im Masterplan festgelegten 10 Movy-Subcommands und 7
+# orthogonalen Frameworks (dies ist die Sichten-Definition, KEINE Zielliste).
+COCKPIT_MOVY_SUBCOMMANDS = (
+    "movy_fuzz",
+    "movy_replay_seed_trace",
+    "movy_fuzz_one_trace",
+    "movy_static_analysis",
+    "movy_test",
+    "movy_trace_tx",
+    "movy_build_deploy",
+    "movy_call_graph",
+    "movy_type_graph",
+    "movy_export_repo_info",
+)
+COCKPIT_ORTHOGONAL_FRAMEWORKS = (
+    "skry_datalog",
+    "movescanner_6ir",
+    "revela_decompiler",
+    "knowdit_graph",
+    "treesitter_move",
+    "sui_prover_boogie",
+    "triple_smt_z3_cvc5_bitwuzla",
+)
+
+# Sicht 3: 8 Graphen-Stores (kanonisch unter COCKPIT_PROD_MEMORY_DIR) und
+# 5 Knowledge-Stores.
+COCKPIT_GRAPH_STORES = (
+    "ladybugdb",
+    "sophia_iii",
+    "cognee_ecl",
+    "helixdb",
+    "puma",
+    "graphnosis",
+    "neo4j_7687",
+    "duckpgq_csr",
+)
+COCKPIT_KNOWLEDGE_STORES = (
+    "dokuwissen",
+    "codewissen",
+    "laufzeitwissen",
+    "verifikationswissen",
+    "graphwissen",
+)
+
+# Sicht 3: 8-Stufen-Seed-Admission-Trichter (feste Stufenlogik).
+COCKPIT_SEED_FUNNEL_STAGES = (
+    "candidates_generated",
+    "deserialized_ok",
+    "type_and_object_valid",
+    "imported_by_executor",
+    "executed_with_min_one_cmd",
+    "target_function_reached",
+    "new_coverage_produced",
+    "property_actually_evaluated",
+)
+
+# Sicht 5: 4-Zeugen-/Gate-Trichterfelder (feste Feldlogik, Werte nur aus
+# echter Evidenzquelle).
+COCKPIT_EVIDENCE_FUNNEL_FIELDS = (
+    "e1_candidates_total",
+    "gate_a_real_bytecode_passed",
+    "gate_b_two_orthogonal_witnesses_copula_pct",
+    "witness3_move_test_harness_passed",
+    "gate_c_parallax_9002_profit_usd",
+    "gate_c_parallax_9006_patched_zero_passed",
+    "rejected_rule8_rule9_fps",
+    "verified_e2_total",
+    "verified_e3_bounty_ready_total",
+)
+
+# Heartbeat-/Status-Dateien (read-only Producer-Vertrag; alle optional).
+COCKPIT_HEARTBEATS_FILE = "framework_heartbeats.json"
+COCKPIT_PROTOCOL_SCAN_FILE = "protocol_scan_status.json"
+COCKPIT_SEED_FUNNEL_FILE = "seed_admission_funnel.json"
+COCKPIT_INVARIANTS_FILE = "invariant_pipeline_status.json"
+COCKPIT_LOOP_BUS_FILE = "loop_bus_status.json"
+COCKPIT_GRAPH_DEPTH_FILE = "graph_store_depth.json"
+COCKPIT_EVIDENCE_FUNNEL_FILE = "evidence_funnel.json"
+COCKPIT_MODULE_HEARTBEATS_FILE = "module_runtime_heartbeats.json"
+
+_COCKPIT_HEARTBEAT_STALENESS_SECS = float(os.environ.get("SHADOW_COCKPIT_HEARTBEAT_STALENESS_SECS", "300"))
+
+
+def _cockpit_json(path):
+    """Load a JSON status file read-only; return None when missing/unreadable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            payload = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _cockpit_ipc_file(name, ipc_dir=None):
+    base = IPC_DIR if ipc_dir is None else str(ipc_dir)
+    return os.path.join(base, name)
+
+
+def _cockpit_is_stale(updated_at, now=None):
+    # Nicht-endliche/ungueltige Zeitstempel gelten als veraltet (fail-closed).
+    if not isinstance(updated_at, (int, float)) or isinstance(updated_at, bool):
+        return True
+    if not math.isfinite(float(updated_at)):
+        return True
+    if now is None:
+        now = time.time()
+    return (now - float(updated_at)) > _COCKPIT_HEARTBEAT_STALENESS_SECS
+
+
+def _cockpit_num(value):
+    """Return a finite float only for real numeric measurements, else None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else None
+    return None
+
+
+def _cockpit_out(lines, metric, value, labels, help_text, mtype):
+    if value is None:
+        return
+    label_str = ""
+    if labels:
+        label_str = "{" + ",".join(k + '="' + _prom_escape_label(str(v)) + '"' for k, v in labels.items()) + "}"
+    lines.append("# HELP " + metric + " " + help_text)
+    lines.append("# TYPE " + metric + " " + mtype)
+    lines.append(metric + label_str + " " + str(value))
+
+
+def _cockpit_flag(lines, metric, labels, help_text):
+    _cockpit_out(lines, metric, 1.0, labels, help_text, "gauge")
+
+
+def _cockpit_repo_file(relpath):
+    return os.path.join(str(REPO_ROOT), *relpath)
+
+
+# --- Sicht 1: Protokoll-, Paket- & Upgrade-Abdeckungsmatrix ----------------
+
+def get_cockpit_registry_protocols(registry_path=None):
+    """Dynamische Protokollliste aus der Mainnet-Registry (keine Hardcodierung)."""
+    path = registry_path or _cockpit_repo_file(COCKPIT_REGISTRY_RELPATH)
+    data = _cockpit_json(path)
+    if not data:
+        return None
+    packages = data.get("packages")
+    if not isinstance(packages, list):
+        return None
+    return data, [p for p in packages if isinstance(p, dict) and p.get("protocol")]
+
+
+def get_cockpit_view1_lines(registry_path=None, ipc_dir=None):
+    lines = []
+    loaded = get_cockpit_registry_protocols(registry_path)
+    if loaded is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "1"},
+                       "Cockpit view 1 source (mainnet registry) missing")
+        return lines
+    registry, protocols = loaded
+    _cockpit_out(lines, "shadow_cockpit_registry_packages_total", float(len(protocols)), None,
+                 "Dynamic protocol/package count from mainnet registry", "gauge")
+    _cockpit_out(lines, "shadow_cockpit_registry_shared_objects_total",
+                 _cockpit_num(registry.get("total_shared_objects")), None,
+                 "Shared objects in mainnet registry", "gauge")
+    scan = _cockpit_json(_cockpit_ipc_file(COCKPIT_PROTOCOL_SCAN_FILE, ipc_dir)) or {}
+    scan_data = scan.get("protocols") if isinstance(scan.get("protocols"), dict) else {}
+    for proto_info in protocols:
+        proto = str(proto_info.get("protocol"))
+        labels = {"protocol": proto}
+        _cockpit_out(lines, "shadow_cockpit_protocol_modules_discovered",
+                     _cockpit_num(proto_info.get("modules_count")), labels,
+                     "Modules discovered per protocol (registry)", "gauge")
+        entry = scan_data.get(proto)
+        if not isinstance(entry, dict):
+            _cockpit_flag(lines, "shadow_cockpit_protocol_scan_missing", labels,
+                           "No scan evidence for protocol (missing, not zero)")
+            continue
+        for field, metric in (
+            ("revela_decompiled_v6", "shadow_cockpit_protocol_revela_decompiled_v6"),
+            ("disassembled_v7", "shadow_cockpit_protocol_disassembled_v7"),
+            ("upgrade_edges_v1_v2", "shadow_cockpit_protocol_upgrade_edges_v1_v2"),
+            ("shared_objects_hydrated", "shadow_cockpit_protocol_shared_objects_hydrated"),
+            ("active_frameworks_scanning", "shadow_cockpit_protocol_active_frameworks_scanning"),
+            ("coverage_high_water_bps", "shadow_cockpit_protocol_coverage_high_water_bps"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(entry.get(field)), labels,
+                         "Cockpit view 1 field " + field + " (only measured values)", "gauge")
+        scanned_at = _cockpit_num(entry.get("scanned_at"))
+        if scanned_at is not None:
+            _cockpit_out(lines, "shadow_cockpit_protocol_last_scan_age_secs",
+                         max(0.0, time.time() - scanned_at), labels,
+                         "Age of last real scan (omitted when never scanned)", "gauge")
+    return lines
+
+
+# --- Sicht 2: Framework- & Subcommand-Gesundheit ---------------------------
+
+def _cockpit_framework_names():
+    return list(COCKPIT_MOVY_SUBCOMMANDS) + list(COCKPIT_ORTHOGONAL_FRAMEWORKS)
+
+
+# Token-/positionsgenaue Subcommand-Zuordnung fuer Movy-Prozesse:
+# exakte argv-Elemente statt Teilstring-Suche, damit z.B.
+# "movy sui fuzz-one --trace" NICHT zusaetzlich als movy_fuzz zaehlt.
+_COCKPIT_MOVY_TOKEN_MAP = {
+    "replay-seed": "movy_replay_seed_trace",
+    "static-analysis": "movy_static_analysis",
+    "trace-tx": "movy_trace_tx",
+    "build-deploy": "movy_build_deploy",
+    "call-graph": "movy_call_graph",
+    "type-graph": "movy_type_graph",
+    "export-repo-info": "movy_export_repo_info",
+}
+_COCKPIT_EXE_MAP = {
+    "skry": "skry_datalog",
+    "movescanner": "movescanner_6ir",
+    "revela": "revela_decompiler",
+    "knowdit": "knowdit_graph",
+    "tree-sitter-move": "treesitter_move",
+    "sui-prover-bin": "sui_prover_boogie",
+    "sui-prover": "sui_prover_boogie",
+    "z3": "triple_smt_z3_cvc5_bitwuzla",
+}
+
+
+def _cockpit_classify_proc(argv):
+    """Token-/positionsgenaue Framework-Klassifikation eines Prozesses.
+
+    Anti-FP-Vertrag: "movy sui fuzz-one" zaehlt NUR als movy_fuzz_one_trace
+    (exakte Adjazenz "sui"+"fuzz"), niemals zusaetzlich als movy_fuzz;
+    Teilstring-Treffer ("fuzz" in "fuzz-one") sind unzulaessig.
+    """
+    if not argv:
+        return []
+    exe = os.path.basename(str(argv[0]))
+    rest = [str(a) for a in argv[1:]]
+    found = []
+    if exe == "movy":
+        for i in range(len(rest) - 1):
+            if rest[i] == "sui" and rest[i + 1] == "fuzz":
+                found.append("movy_fuzz")
+            elif rest[i] == "sui" and rest[i + 1] == "fuzz-one":
+                found.append("movy_fuzz_one_trace")
+            elif rest[i] == "sui" and rest[i + 1] == "test":
+                found.append("movy_test")
+        for token, framework in _COCKPIT_MOVY_TOKEN_MAP.items():
+            if token in rest:
+                found.append(framework)
+    else:
+        framework = _COCKPIT_EXE_MAP.get(exe)
+        if framework:
+            found.append(framework)
+    return found
+
+
+def _cockpit_live_proc_evidence():
+    """Count live framework processes from /proc; None when /proc unavailable.
+
+    /proc-Evidenz ist per Definition frisch (Live-Snapshot) und darf
+    unabhaengig von einer moeglicherweise stale Heartbeat-Datei gelten.
+    """
+    proc_root = "/proc"
+    if not os.path.isdir(proc_root):
+        return None
+    evidence = {}
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return None
+    for name in entries:
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc_root, name, "cmdline"), "rb") as fh:
+                argv = [a.decode("utf-8", errors="replace")
+                        for a in fh.read().rstrip(b"\0").split(b"\0")]
+        except OSError:
+            continue
+        for framework in _cockpit_classify_proc(argv):
+            slot = evidence.setdefault(framework, {"active_pids": 0, "rss_bytes": 0})
+            slot["active_pids"] += 1
+            try:
+                with open(os.path.join(proc_root, name, "statm"), encoding="utf-8") as fh:
+                    slot["rss_bytes"] += int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+            except (OSError, ValueError, IndexError):
+                pass
+    return evidence
+
+
+def get_cockpit_view2_lines(ipc_dir=None):
+    lines = []
+    heartbeats = _cockpit_json(_cockpit_ipc_file(COCKPIT_HEARTBEATS_FILE, ipc_dir))
+    proc_evidence = _cockpit_live_proc_evidence()
+    for framework in _cockpit_framework_names():
+        labels = {"framework": framework}
+        hb = heartbeats.get(framework) if isinstance(heartbeats, dict) else None
+        proc = (proc_evidence or {}).get(framework)
+        if not isinstance(hb, dict) and not proc:
+            _cockpit_flag(lines, "shadow_cockpit_framework_source_missing", labels,
+                           "No heartbeat/process evidence for framework (missing, not zero)")
+            continue
+        active_pids = None
+        rss_bytes = None
+        if isinstance(proc, dict):
+            active_pids = _cockpit_num(proc.get("active_pids"))
+            rss_bytes = _cockpit_num(proc.get("rss_bytes"))
+        if isinstance(hb, dict):
+            hb_fresh = not _cockpit_is_stale(hb.get("updated_at"))
+            hb_pids = _cockpit_num(hb.get("active_pids"))
+            hb_rss = _cockpit_num(hb.get("rss_bytes"))
+            # Anti-FP-Vertrag: Ein STALES Heartbeat darf niemals aktive
+            # PIDs/RSS (oder andere Live-Werte) als aktuell exportieren -
+            # egal ob das Heartbeat selbst active_pids>0 meldet. Live-Werte
+            # kommen nur aus einem FRISCHEN Heartbeat oder aus unabhaengiger,
+            # per Definition frischer /proc-Evidenz.
+            if hb_fresh:
+                if active_pids is None:
+                    active_pids = hb_pids
+                if rss_bytes is None:
+                    rss_bytes = hb_rss
+            elif active_pids is None:
+                _cockpit_flag(lines, "shadow_cockpit_framework_offline", labels,
+                               "Framework heartbeat stale and no fresh /proc evidence (offline, not zero)")
+            for field, metric, mtype in (
+                ("cpu_pct", "shadow_cockpit_framework_cpu_pct", "gauge"),
+                ("exec_per_sec", "shadow_cockpit_framework_exec_per_sec", "gauge"),
+                ("last_exit_code", "shadow_cockpit_framework_last_exit_code", "gauge"),
+            ):
+                if field in ("cpu_pct", "exec_per_sec") and not hb_fresh:
+                    # Instantane Live-Werte aus stale Heartbeat unterdruecken.
+                    continue
+                _cockpit_out(lines, metric, _cockpit_num(hb.get(field)), labels,
+                             "Cockpit view 2 field " + field + " (only measured values)", mtype)
+            for field, metric in (
+                ("runs_total", "shadow_cockpit_framework_runs_total"),
+                ("errors_total", "shadow_cockpit_framework_errors_total"),
+                ("timeouts_total", "shadow_cockpit_framework_timeouts_total"),
+            ):
+                _cockpit_out(lines, metric, _cockpit_num(hb.get(field)), labels,
+                             "Cockpit view 2 cumulative " + field, "counter")
+            err_class = hb.get("last_error_class")
+            if isinstance(err_class, str) and err_class:
+                _cockpit_flag(lines, "shadow_cockpit_framework_last_error_class",
+                              dict(labels, **{"class": err_class}),
+                              "Last error class observed for framework")
+        _cockpit_out(lines, "shadow_cockpit_framework_active_pids", active_pids, labels,
+                     "Live framework processes (proc/heartbeat evidence only)", "gauge")
+        _cockpit_out(lines, "shadow_cockpit_framework_rss_bytes", rss_bytes, labels,
+                     "Framework RSS bytes (proc/heartbeat evidence only)", "gauge")
+    return lines
+
+
+# --- Sicht 3: Regelkreis, Seed-Trichter, Bus & Math, Graphen & Stores -------
+
+def get_cockpit_view3_lines(ipc_dir=None, memory_dir=None):
+    lines = []
+    eff_memory_dir = str(memory_dir) if memory_dir is not None else COCKPIT_PROD_MEMORY_DIR
+    inv = _cockpit_json(_cockpit_ipc_file(COCKPIT_INVARIANTS_FILE, ipc_dir))
+    if inv is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-invariants"},
+                       "Cockpit view 3 invariant pipeline status source missing")
+    else:
+        for field, metric in (
+            ("invariants_synthesized_total", "shadow_cockpit_invariants_synthesized_total"),
+            ("invariants_compiled_ok", "shadow_cockpit_invariants_compiled_ok"),
+            ("invariants_refuted_by_smt_or_prover", "shadow_cockpit_invariants_refuted_by_smt_or_prover"),
+            ("guard_inversions_injected_to_movy", "shadow_cockpit_guard_inversions_injected_to_movy"),
+            ("quarantine_specs_skipped", "shadow_cockpit_quarantine_specs_skipped"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(inv.get(field)), None,
+                         "Cockpit view 3 invariant loop field " + field, "counter")
+    funnel = _cockpit_json(_cockpit_ipc_file(COCKPIT_SEED_FUNNEL_FILE, ipc_dir))
+    if funnel is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-seed-funnel"},
+                       "Cockpit view 3 seed admission funnel source missing")
+    else:
+        for stage in COCKPIT_SEED_FUNNEL_STAGES:
+            value = funnel.get(stage)
+            if value is None and isinstance(funnel.get("stages"), dict):
+                value = funnel["stages"].get(stage)
+            _cockpit_out(lines, "shadow_cockpit_seed_funnel_stage_total", _cockpit_num(value),
+                         {"stage": stage}, "8-stage seed admission funnel counter", "counter")
+    bus = _cockpit_json(_cockpit_ipc_file(COCKPIT_LOOP_BUS_FILE, ipc_dir))
+    if bus is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-bus-math"},
+                       "Cockpit view 3 loop/bus/math status source missing")
+    else:
+        for field, metric, mtype in (
+            ("ipc_framework_observations_total", "shadow_cockpit_ipc_framework_observations_total", "counter"),
+            ("ipc_movy_control_generations_consumed", "shadow_cockpit_ipc_movy_control_generations_consumed", "counter"),
+            ("leontief_ucb1_generation_seq", "shadow_cockpit_leontief_ucb1_generation_seq", "gauge"),
+            ("bandit_persistent_pulls_total", "shadow_cockpit_bandit_persistent_pulls_total", "counter"),
+            ("thompson_active_workers", "shadow_cockpit_thompson_active_workers", "gauge"),
+            ("exploration_reserve_ratio_actual", "shadow_cockpit_exploration_reserve_ratio_actual", "gauge"),
+            ("jetson_prior_blend_mismatch_total", "shadow_cockpit_jetson_prior_blend_mismatch_total", "counter"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(bus.get(field)), None,
+                         "Cockpit view 3 bus/math field " + field, mtype)
+    depth = _cockpit_json(os.path.join(eff_memory_dir, COCKPIT_GRAPH_DEPTH_FILE))
+    if depth is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-graph-stores"},
+                       "Cockpit view 3 graph store depth source missing (canonical prod memory dir)")
+    else:
+        for store in COCKPIT_GRAPH_STORES:
+            labels = {"store": store}
+            rows = _cockpit_num(depth.get(store))
+            if rows is None:
+                _cockpit_flag(lines, "shadow_cockpit_graph_store_missing", labels,
+                               "Graph store depth not measured (missing, not zero)")
+            else:
+                _cockpit_out(lines, "shadow_cockpit_graph_store_rows", rows, labels,
+                             "Live row/depth count per graph store", "gauge")
+    ladybug_path = os.path.join(eff_memory_dir, COCKPIT_LADYBUG_STORE_NAME)
+    if os.path.isfile(ladybug_path):
+        _cockpit_flag(lines, "shadow_cockpit_ladybug_store_file_present", None,
+                       "LadybugDB store file present in canonical prod memory dir (presence only, not activity)")
+    for store in COCKPIT_KNOWLEDGE_STORES:
+        labels = {"store": store}
+        store_dir = os.path.normpath(os.path.join(eff_memory_dir, os.pardir, "knowledge_stores", store))
+        if os.path.isdir(store_dir):
+            _cockpit_flag(lines, "shadow_cockpit_knowledge_store_dir_present", labels,
+                           "Knowledge store directory present (presence only, not activity)")
+        else:
+            _cockpit_flag(lines, "shadow_cockpit_knowledge_store_missing", labels,
+                           "Knowledge store directory missing (missing, not zero)")
+    return lines
+
+
+# --- Sicht 4: Modul-Verdrahtung ACTIVE_IN_LOOP vs ZERO_EFFECT --------------
+
+def _cockpit_ast_layer_modules(ast):
+    layers = {}
+    modules = ast.get("rust_controller_modules")
+    if isinstance(modules, list):
+        layers["rust_controller"] = [str(m.get("path")) for m in modules
+                                     if isinstance(m, dict) and m.get("path")]
+    crates = ast.get("bound_local_crates")
+    if isinstance(crates, list):
+        layers["bound_crates"] = [str(c.get("crate_name")) for c in crates
+                                  if isinstance(c, dict) and c.get("crate_name")
+                                  and c.get("bound_in_rust_controller")]
+    movy = ast.get("movy_crates")
+    if isinstance(movy, list):
+        layers["movy_crates"] = [str(c.get("crate_name")) for c in movy
+                                 if isinstance(c, dict) and c.get("crate_name")]
+    py = []
+    for key in ("python_core_workflow", "python_edge_memory", "python_quality_atlas"):
+        entries = ast.get(key)
+        if isinstance(entries, list):
+            py.extend(str(m.get("path")) for m in entries if isinstance(m, dict) and m.get("path"))
+    layers["python"] = py
+    return layers
+
+
+def _cockpit_runtime_active_set(ipc_dir=None):
+    """Runtime heartbeat evidence: module names/paths with real invocations.
+
+    Dateipraesenz allein ist KEINE Aktivitaet: nur Heartbeat-Eintraege mit
+    echten Aufruf-/Ausgabefeldern zaehlen.
+    """
+    hb = _cockpit_json(_cockpit_ipc_file(COCKPIT_MODULE_HEARTBEATS_FILE, ipc_dir))
+    if not isinstance(hb, dict):
+        return None
+    active = set()
+    for key, entry in hb.items():
+        if not isinstance(entry, dict):
+            continue
+        invocations = _cockpit_num(entry.get("invocations"))
+        outputs = _cockpit_num(entry.get("outputs"))
+        if (invocations is not None and invocations > 0) or (outputs is not None and outputs > 0):
+            # Nur vollstaendige, normalisierte Modulpfade speichern; mehr-
+            # deutige Kurzformen (z.B. Stamm "mod") werden NICHT global in
+            # das aktive Set aufgenommen (Anti-FP: kein Aktivitaetsnachweis
+            # fuer Module ohne eigenen Heartbeat).
+            active.add(os.path.normpath(str(key)))
+    return active
+
+
+def get_cockpit_view4_lines(ast_index_path=None, ipc_dir=None):
+    lines = []
+    path = ast_index_path or _cockpit_repo_file(COCKPIT_AST_INDEX_RELPATH)
+    ast = _cockpit_json(path)
+    if ast is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "4"},
+                       "Cockpit view 4 AST wiring index source missing")
+        return lines
+    active_set = _cockpit_runtime_active_set(ipc_dir)
+    layers = _cockpit_ast_layer_modules(ast)
+    call_edge_text = json.dumps(ast.get("call_edges") or [])
+    # Kurzformen (Dateistaemme) nur bei nachweislich EINDEUTiger Zuordnung
+    # akzeptieren: Ein Stamm wie "mod" darf nie mehrere Module gleichzeitig
+    # als active_in_loop markieren (Anti-FP).
+    stem_counts = {}
+    active_stems = set()
+    if active_set is not None:
+        for layer_names in layers.values():
+            for n in layer_names:
+                st = os.path.basename(n)
+                if "." in st:
+                    st = st[: st.rfind(".")]
+                stem_counts[st] = stem_counts.get(st, 0) + 1
+        for key in active_set:
+            st = os.path.basename(key)
+            if "." in st:
+                st = st[: st.rfind(".")]
+            active_stems.add(st)
+    for layer, names in layers.items():
+        counts = {"active_in_loop": 0, "zero_effect": 0, "unreferenced": 0}
+        for name in names:
+            stem = os.path.basename(name)
+            if "." in stem:
+                stem = stem[: stem.rfind(".")]
+            is_active = False
+            if active_set is not None:
+                if os.path.normpath(name) in active_set:
+                    is_active = True
+                elif stem in active_stems and stem_counts.get(stem, 0) == 1:
+                    is_active = True
+            if is_active:
+                status = "active_in_loop"
+            elif name in call_edge_text or stem in call_edge_text:
+                status = "zero_effect"
+            else:
+                status = "unreferenced"
+            counts[status] += 1
+            _cockpit_flag(lines, "shadow_cockpit_module_wiring_status",
+                          {"layer": layer, "module": name, "status": status},
+                          "Module wiring status (runtime heartbeat evidence required for active)")
+        _cockpit_out(lines, "shadow_cockpit_modules_total", float(len(names)), {"layer": layer},
+                     "Declared modules in AST index for layer " + layer, "gauge")
+        for status, metric in (
+            ("active_in_loop", "shadow_cockpit_modules_active_in_loop"),
+            ("zero_effect", "shadow_cockpit_modules_zero_effect"),
+            ("unreferenced", "shadow_cockpit_modules_unreferenced"),
+        ):
+            _cockpit_out(lines, metric, float(counts[status]), {"layer": layer},
+                         "Modules with status " + status + " for layer " + layer, "gauge")
+    if active_set is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "4-heartbeats"},
+                       "Cockpit view 4 runtime heartbeats source missing (no active_in_loop claim)")
+    return lines
+
+
+# --- Sicht 5: E1/E2/E3 4-Zeugen-Evidenz-Trichter ----------------------------
+
+def get_cockpit_view5_lines(ipc_dir=None):
+    lines = []
+    funnel = _cockpit_json(_cockpit_ipc_file(COCKPIT_EVIDENCE_FUNNEL_FILE, ipc_dir))
+    if funnel is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "5"},
+                       "Cockpit view 5 evidence funnel source missing (no E1/E2/E3 claim)")
+        return lines
+    totals = funnel.get("totals") if isinstance(funnel.get("totals"), dict) else funnel
+    clusters = funnel.get("clusters") if isinstance(funnel.get("clusters"), dict) else {}
+    scopes = [(None, totals)] + sorted(clusters.items())
+    for cluster, fields in scopes:
+        if not isinstance(fields, dict):
+            continue
+        labels = {"cluster": cluster} if cluster else None
+        for field in COCKPIT_EVIDENCE_FUNNEL_FIELDS:
+            metric = "shadow_cockpit_" + field
+            mtype = "counter" if (field.endswith("_total") or field.endswith("_passed")) else "gauge"
+            _cockpit_out(lines, metric, _cockpit_num(fields.get(field)), labels,
+                         "Cockpit view 5 evidence funnel field " + field + " (only measured values)", mtype)
+    return lines
+
+
+def _cockpit_dedupe_help_type(lines):
+    """HELP/TYPE je Metrikfamilie nur einmal (Prometheus-Textformat-Vertrag).
+
+    HELP- und TYPE-Deklarationen werden getrennt dedupliziert (Schluessel
+    ist (Deklarationsart, Metrikname)), damit die zugehoerige TYPE-Zeile
+    nicht fälschlich entfernt wird und Familien typisiert bleiben.
+    """
+    seen = set()
+    out = []
+    for line in lines:
+        if line.startswith("# HELP ") or line.startswith("# TYPE "):
+            parts = line.split(" ", 3)
+            key = (parts[1], parts[2])
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(line)
+    return out
+
+
+def get_cockpit_metrics_lines(registry_path=None, ipc_dir=None, memory_dir=None,
+                              ast_index_path=None):
+    """Alle 5 Cockpit-Sichten als Prometheus-Zeilen (strikte Null-Semantik)."""
+    lines = []
+    lines.extend(get_cockpit_view1_lines(registry_path=registry_path, ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view2_lines(ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view3_lines(ipc_dir=ipc_dir, memory_dir=memory_dir))
+    lines.extend(get_cockpit_view4_lines(ast_index_path=ast_index_path, ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view5_lines(ipc_dir=ipc_dir))
+    return _cockpit_dedupe_help_type(lines)
 
 
 def get_metrics_text():
@@ -2569,6 +3196,9 @@ def get_metrics_text():
     output.append("# HELP shadow_domain_pack_loaded Whether data/knowledge/domain_live_pack.json is loaded (1.0=yes, 0.0=no)")
     output.append("# TYPE shadow_domain_pack_loaded gauge")
     output.append(f"shadow_domain_pack_loaded {domain_loaded_val}")
+
+    # PKG161 Stage D: Fuenf-Sichten-Monitoring-Cockpit (missing/offline != measured_zero)
+    output.extend(get_cockpit_metrics_lines())
 
     output.append("")
 

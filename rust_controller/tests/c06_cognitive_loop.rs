@@ -28,8 +28,8 @@ use shadow_rust_controller::dual_graph::{AssertionStatus, DualGraphNode, DualGra
 use shadow_rust_controller::framework_adapters::UnifiedFrameworkController;
 use shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec;
 use shadow_rust_controller::property_spec::{
-    ArtifactContext, CompilerStatus, PropertySpec, StateBinding, TransitionScope, TypedPredicateAst,
-    SUI_MAINNET_PYTH_PACKAGE_ID, SUI_ORIGINAL_PYTH_PACKAGE_ID,
+    ArtifactContext, CompilerStatus, PropertySpec, StateBinding, TransitionScope,
+    TypedPredicateAst, SUI_MAINNET_PYTH_PACKAGE_ID, SUI_ORIGINAL_PYTH_PACKAGE_ID,
 };
 use shadow_rust_controller::prover_smt::{
     generate_bcs_seed_from_smt_model, ProverSmtConfig, ProverSmtRunner,
@@ -208,22 +208,31 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     );
     spec.backend_support
         .insert("Z3_cvc5_SMT".to_string(), CompilerStatus::Supported);
-    spec.backend_support
-        .insert("Movy_Fuzzer".to_string(), CompilerStatus::PartiallySupported);
-    spec.backend_support
-        .insert("Sui_Move_Prover".to_string(), CompilerStatus::RequiresAssumptions);
+    spec.backend_support.insert(
+        "Movy_Fuzzer".to_string(),
+        CompilerStatus::PartiallySupported,
+    );
+    spec.backend_support.insert(
+        "Sui_Move_Prover".to_string(),
+        CompilerStatus::RequiresAssumptions,
+    );
     spec.backend_support
         .insert("Certora_cvlm".to_string(), CompilerStatus::Unexpressible);
 
     assert!(spec.compile_all_for_target_checked("").is_err());
-    assert!(spec.compile_all_for_target_checked("clmm_math::checked_shlw").is_err());
+    assert!(spec
+        .compile_all_for_target_checked("clmm_math::checked_shlw")
+        .is_err());
     assert!(spec
         .compile_all_for_target_checked(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
         .is_err());
     let checked_cetus = spec
         .compile_all_for_target_checked("cetus_clmm::clmm_math::checked_shlw")
         .expect("qualified Move target compiles");
-    assert_eq!(checked_cetus.compiler_status, CompilerStatus::PartiallySupported);
+    assert_eq!(
+        checked_cetus.compiler_status,
+        CompilerStatus::PartiallySupported
+    );
     assert!(checked_cetus.movy_autonomous_oracle_code.is_empty());
 
     let ctx_cetus = ArtifactContext {
@@ -235,9 +244,15 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         patched_source_build: false,
     };
     let typed_cetus = spec
-        .compile_typed(TypedPredicateAst::M8BitShift256Overflow { shift_bits: 64 }, &ctx_cetus)
+        .compile_typed(
+            TypedPredicateAst::M8BitShift256Overflow { shift_bits: 64 },
+            &ctx_cetus,
+        )
         .expect("typed M8BitShift256Overflow compiles");
-    assert_eq!(typed_cetus.compiler_status, CompilerStatus::RequiresAssumptions);
+    assert_eq!(
+        typed_cetus.compiler_status,
+        CompilerStatus::RequiresAssumptions
+    );
 
     // =========================================================================
     // (c) Graph / Version / Object context concretely changes PropertySpec & framework inputs
@@ -271,7 +286,9 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         .compile_all_for_target_checked("navi_prime::oracle_adapter::check_pyth_price_lag")
         .expect("legacy oracle target compiles");
 
-    assert!(!checked_oracle_mainnet.movy_autonomous_oracle_code.is_empty());
+    assert!(!checked_oracle_mainnet
+        .movy_autonomous_oracle_code
+        .is_empty());
     assert!(checked_oracle_mainnet
         .parallax_replay_payload
         .contains(SUI_MAINNET_PYTH_PACKAGE_ID));
@@ -305,7 +322,10 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         typed_cetus.smtlib2_qf_bv256_theorem,
         typed_oracle.smtlib2_qf_bv256_theorem
     );
-    assert_ne!(typed_cetus.sui_prover_msl_spec, typed_oracle.sui_prover_msl_spec);
+    assert_ne!(
+        typed_cetus.sui_prover_msl_spec,
+        typed_oracle.sui_prover_msl_spec
+    );
     assert_ne!(
         typed_cetus.movy_cartesian_cli_matrix,
         typed_oracle.movy_cartesian_cli_matrix
@@ -339,14 +359,12 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         )
         .expect("write navi ipc control");
     let ipc_dir = router.effective_ipc_dir();
-    let ipc_cetus =
-        tokio::fs::read_to_string(ipc_dir.join("movy_control_cetus_clmm.json"))
-            .await
-            .unwrap();
-    let ipc_navi =
-        tokio::fs::read_to_string(ipc_dir.join("movy_control_navi_prime.json"))
-            .await
-            .unwrap();
+    let ipc_cetus = tokio::fs::read_to_string(ipc_dir.join("movy_control_cetus_clmm.json"))
+        .await
+        .unwrap();
+    let ipc_navi = tokio::fs::read_to_string(ipc_dir.join("movy_control_navi_prime.json"))
+        .await
+        .unwrap();
     assert_ne!(ipc_cetus, ipc_navi);
     assert!(ipc_cetus.contains("cetus_clmm::clmm_math::checked_shlw/1000"));
     assert!(ipc_navi.contains("navi_prime::oracle_adapter::check_pyth_price_lag/850"));
@@ -366,7 +384,10 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         .expect("contradiction trigger must fire");
     assert_eq!(contra_evt.trigger_type, TriggerType::Contradiction);
     let gap_evt = trigger_engine
-        .check_search_gap("cetus_clmm", &["missing_tick_range_precondition".to_string()])
+        .check_search_gap(
+            "cetus_clmm",
+            &["missing_tick_range_precondition".to_string()],
+        )
         .expect("search gap trigger must fire");
     assert_eq!(gap_evt.trigger_type, TriggerType::SearchGap);
 
@@ -388,7 +409,8 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     let packet_json = serde_json::to_string(&packet).expect("serialize MinimalAiContextPacket");
     assert!(verify_puma_context_hygiene(&packet_json, 1500));
 
-    let sol_bridge = OpenClawSolBridge::with_custom_script(tmp.join("nonexistent_openclaw_mcp.ps1"));
+    let sol_bridge =
+        OpenClawSolBridge::with_custom_script(tmp.join("nonexistent_openclaw_mcp.ps1"));
     let sol_err = sol_bridge
         .consult_via_openclaw_mcp(&SolConsultationRequest {
             role: "shadow-coordinator".to_string(),
@@ -436,7 +458,13 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     );
     assert_eq!(
         prover_argv,
-        vec!["sui-prover", "--path", "specs/checked_shlw.move", "-t", "30"]
+        vec![
+            "sui-prover",
+            "--path",
+            "specs/checked_shlw.move",
+            "-t",
+            "30"
+        ]
     );
 
     let prover_runner = ProverSmtRunner::new(ProverSmtConfig {
@@ -471,7 +499,12 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         &solver_res.model_output,
         &tmp.join("smt_seeds"),
     )
-    .unwrap_or_else(|e| panic!("generate 32-byte BCS seed failed: {e}; model_output={:?}", solver_res.model_output));
+    .unwrap_or_else(|e| {
+        panic!(
+            "generate 32-byte BCS seed failed: {e}; model_output={:?}",
+            solver_res.model_output
+        )
+    });
     let bcs_bytes = tokio::fs::read(&bcs_seed.bcs_path).await.unwrap();
     assert!(!bcs_bytes.is_empty() && bcs_bytes.len() % 32 == 0);
     assert!(bcs_seed.bcs_hex.contains_key("n"));
@@ -536,8 +569,14 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     );
     assert!(strict_decision.overall_verified);
 
-    let reward =
-        compute_measured_reward(8000, 64.0, true, solver_res.duration_ms.max(10), 15_000, 0.0);
+    let reward = compute_measured_reward(
+        8000,
+        64.0,
+        true,
+        solver_res.duration_ms.max(10),
+        15_000,
+        0.0,
+    );
     assert!(bandit.update_tracked_reward(tracked_sel, reward));
     assert!(!bandit.update_tracked_reward(tracked_sel, reward));
 
@@ -620,9 +659,18 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     assert_ne!(next_arm, initial_arm);
 
     // Upgrade delta marks old package edges STALE while leaving unrelated package edges Extracted
-    assert_eq!(graph.apply_package_upgrade("pkg:cetus_clmm:v1", "pkg:cetus_clmm:v2"), 1);
-    assert_eq!(graph.protocol_edges[0].assertion_status, AssertionStatus::Stale);
-    assert_eq!(graph.protocol_edges[1].assertion_status, AssertionStatus::Extracted);
+    assert_eq!(
+        graph.apply_package_upgrade("pkg:cetus_clmm:v1", "pkg:cetus_clmm:v2"),
+        1
+    );
+    assert_eq!(
+        graph.protocol_edges[0].assertion_status,
+        AssertionStatus::Stale
+    );
+    assert_eq!(
+        graph.protocol_edges[1].assertion_status,
+        AssertionStatus::Extracted
+    );
 
     let _ = tokio::fs::remove_dir_all(&tmp).await;
 }
@@ -640,7 +688,10 @@ async fn c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d() {
         "SUILEND_VULNERABLE_BORROW",
         &[],
     );
-    assert!(matches!(calib_iso, TargetIsolationVerdict::CalibrationOnly { .. }));
+    assert!(matches!(
+        calib_iso,
+        TargetIsolationVerdict::CalibrationOnly { .. }
+    ));
     assert_ne!(calib_iso, TargetIsolationVerdict::ConfirmedMainnet);
     assert_eq!(
         VmExecutionBridge::classify_prover_spec_provenance(
@@ -685,19 +736,28 @@ async fn c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d() {
 
     // Calibration / Patched payout is $0.00 / held
     let calib_strict = StrictGateVerdict::evaluate(None, 0.96, false, 0.0, 0.0);
-    assert!(!calib_strict.gate_c_passed && !calib_strict.economic_bounty_eligible && calib_strict.technical_verified && calib_strict.overall_verified);
+    assert!(
+        !calib_strict.gate_c_passed
+            && !calib_strict.economic_bounty_eligible
+            && calib_strict.technical_verified
+            && calib_strict.overall_verified
+    );
 
     // Explicit Gate A..D accept & reject boundaries
-    assert!(!StrictGateVerdict::evaluate(
-        Some(GateAQuarantineReason::LocalInitSharedVersion9),
-        0.97,
-        false,
-        500.0,
-        0.05
-    )
-    .gate_a_passed);
+    assert!(
+        !StrictGateVerdict::evaluate(
+            Some(GateAQuarantineReason::LocalInitSharedVersion9),
+            0.97,
+            false,
+            500.0,
+            0.05
+        )
+        .gate_a_passed
+    );
     assert!(!StrictGateVerdict::evaluate(None, 0.91, false, 500.0, 0.05).gate_b_passed);
-    assert!(StrictGateVerdict::evaluate(None, 0.97, true, 500.0, 0.05).gate_d_circuit_breaker_tripped);
+    assert!(
+        StrictGateVerdict::evaluate(None, 0.97, true, 500.0, 0.05).gate_d_circuit_breaker_tripped
+    );
     assert!(!StrictGateVerdict::evaluate(None, 0.97, false, 95.0, 10.0).gate_c_passed);
     assert!(StrictGateVerdict::evaluate(None, 0.96, false, 1500.0, 25.0).overall_verified);
 
@@ -790,7 +850,12 @@ async fn c06_errors_timeouts_missing_binary_and_unexpressible() {
         )
         .await
         .unwrap_err();
-        assert_eq!(err.kind(), ErrorKind::InvalidData, "snippet failed: {}", snippet);
+        assert_eq!(
+            err.kind(),
+            ErrorKind::InvalidData,
+            "snippet failed: {}",
+            snippet
+        );
     }
 
     let mut spec = PropertySpec::new(
@@ -800,8 +865,10 @@ async fn c06_errors_timeouts_missing_binary_and_unexpressible() {
     );
     spec.backend_support
         .insert("Certora_cvlm".to_string(), CompilerStatus::Unexpressible);
-    spec.backend_support
-        .insert("Sui_Move_Prover".to_string(), CompilerStatus::RequiresAssumptions);
+    spec.backend_support.insert(
+        "Sui_Move_Prover".to_string(),
+        CompilerStatus::RequiresAssumptions,
+    );
     assert_eq!(
         spec.backend_support.get("Certora_cvlm"),
         Some(&CompilerStatus::Unexpressible)
@@ -829,8 +896,12 @@ async fn c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path() {
     let mem_dir = data_dir.join("memory");
     let pkg_dir = tmp.join("pkg");
     let src_dir = pkg_dir.join("sources");
-    tokio::fs::create_dir_all(&mem_dir).await.expect("create mem dir");
-    tokio::fs::create_dir_all(&src_dir).await.expect("create src dir");
+    tokio::fs::create_dir_all(&mem_dir)
+        .await
+        .expect("create mem dir");
+    tokio::fs::create_dir_all(&src_dir)
+        .await
+        .expect("create src dir");
 
     tokio::fs::write(
         pkg_dir.join("Move.toml"),

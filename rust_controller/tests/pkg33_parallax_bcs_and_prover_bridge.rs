@@ -1,8 +1,6 @@
 use std::path::Path;
 
-use shadow_rust_controller::parallax_fork::{
-    ParallaxForkRunner, DEFAULT_LOCAL_FORK_FUNDED_SENDER,
-};
+use shadow_rust_controller::parallax_fork::{ParallaxForkRunner, DEFAULT_LOCAL_FORK_FUNDED_SENDER};
 use shadow_rust_controller::vm_execution_bridge::{
     MovyExecutionOptions, MovySubcommand, SuiProverRunOptions, VmExecutionBridge,
 };
@@ -118,7 +116,10 @@ fn test_pkg33_strip_hooks_only_and_chained_result_remapping() {
         .and_then(|v| v.as_array())
         .expect("second MoveCall arguments");
     assert_eq!(second_args[0], serde_json::json!({ "Result": 0 }));
-    assert_eq!(second_args[1], serde_json::json!({ "NestedResult": [0, 1] }));
+    assert_eq!(
+        second_args[1],
+        serde_json::json!({ "NestedResult": [0, 1] })
+    );
     assert_eq!(second_args[2], serde_json::json!("GasCoin"));
 
     // Verify full unsigned TransactionData::V1 BCS serialization succeeds with non-empty type_arguments and chained results
@@ -131,7 +132,10 @@ fn test_pkg33_strip_hooks_only_and_chained_result_remapping() {
         bcs_bytes.len() > 120,
         "serialized BCS TransactionData::V1 must include commands, type tags, and sender/gas trailer"
     );
-    assert_eq!(bcs_bytes[0], 0u8, "TransactionData::V1 variant tag must be 0");
+    assert_eq!(
+        bcs_bytes[0], 0u8,
+        "TransactionData::V1 variant tag must be 0"
+    );
     assert!(
         bcs_bytes.windows(10).any(|w| w == b"flash_swap"),
         "serialized PTB must contain protocol function 'flash_swap'"
@@ -266,9 +270,14 @@ fn test_pkg33_shadow_root_resolution_and_prover_movy_precision_flags() {
     assert!(!data_root.is_empty());
     let compact_dirs = VmExecutionBridge::resolve_compact_snapshot_dirs();
     assert_eq!(compact_dirs.len(), 6);
-    assert!(compact_dirs.iter().any(|d| d.contains("cetus_clmm/output_latest")));
+    assert!(compact_dirs
+        .iter()
+        .any(|d| d.contains("cetus_clmm/output_latest")));
 
-    let skry_args = VmExecutionBridge::build_skry_datalog_cpg_args(Path::new("sources/pool.move"), Some("Call"));
+    let skry_args = VmExecutionBridge::build_skry_datalog_cpg_args(
+        Path::new("sources/pool.move"),
+        Some("Call"),
+    );
     assert!(skry_args[0].ends_with("skry/src/main.py"));
 
     // 2. Sui-Prover precision flags
@@ -299,7 +308,7 @@ fn test_pkg33_shadow_root_resolution_and_prover_movy_precision_flags() {
     let movy_opts = MovyExecutionOptions {
         rpc_endpoint: Some("http://127.0.0.1:9005".to_string()),
         checkpoint: Some(341_905_794),
-        out_dir: Some( std::env::temp_dir().join("pkg33_movy_out") ),
+        out_dir: Some(std::env::temp_dir().join("pkg33_movy_out")),
         include_modules: vec!["pool".to_string(), "math".to_string()],
         include_functions: vec!["flash_swap".to_string()],
         ..Default::default()
@@ -341,7 +350,9 @@ fn test_pkg33_non_tautological_companion_spec_generation_and_movy_closure_guard(
         "fee calculation must remain bounded by input amount",
     )
     .expect("generate dynamic companion spec package");
-    let spec_file = spec_dir.join("sources").join("spec_fee_bound_invariant.move");
+    let spec_file = spec_dir
+        .join("sources")
+        .join("spec_fee_bound_invariant.move");
     let spec_content = std::fs::read_to_string(&spec_file).expect("read generated spec file");
 
     assert!(

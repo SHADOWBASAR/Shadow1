@@ -521,7 +521,10 @@ fn parse_move_u128_literal(tok: &str) -> Option<u128> {
     if cleaned.is_empty() {
         return None;
     }
-    if let Some(hex) = cleaned.strip_prefix("0x").or_else(|| cleaned.strip_prefix("0X")) {
+    if let Some(hex) = cleaned
+        .strip_prefix("0x")
+        .or_else(|| cleaned.strip_prefix("0X"))
+    {
         if hex.is_empty() || hex.len() > 32 {
             return None;
         }
@@ -567,7 +570,10 @@ fn extract_shift_amount(body: &str) -> Option<u32> {
 fn extract_hex_mask_literal(body: &str) -> Option<String> {
     for tok in body.split(|c: char| !c.is_ascii_hexdigit() && c != 'x' && c != 'X' && c != '_') {
         let clean = tok.replace('_', "");
-        if let Some(hex) = clean.strip_prefix("0x").or_else(|| clean.strip_prefix("0X")) {
+        if let Some(hex) = clean
+            .strip_prefix("0x")
+            .or_else(|| clean.strip_prefix("0X"))
+        {
             if hex.len() >= 8 && hex.len() <= 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
                 return Some(format!("#x{:0>64}", hex.to_ascii_lowercase()));
             }
@@ -685,10 +691,15 @@ pub fn parse_puma_metta_rules(content: &str) -> Vec<PumaMettaRule> {
             i += 1;
         }
         let form: String = chars[start..i].iter().collect();
-        let inner = form.trim().strip_prefix('(').and_then(|s| s.strip_suffix(')'));
+        let inner = form
+            .trim()
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'));
         let Some(inner) = inner else { continue };
         let inner = inner.trim();
-        let Some(rest) = inner.strip_prefix('=') else { continue };
+        let Some(rest) = inner.strip_prefix('=') else {
+            continue;
+        };
         let rest = rest.trim_start();
         if !rest.starts_with('(') {
             continue;
@@ -763,12 +774,15 @@ pub fn match_puma_rules_for_target(
     target_function: &str,
     source_body: &str,
 ) -> Vec<PumaRuleMatch> {
-    let haystack = format!("{} {} {}", target_module, target_function, source_body).to_ascii_lowercase();
+    let haystack =
+        format!("{} {} {}", target_module, target_function, source_body).to_ascii_lowercase();
     let mut matches = Vec::new();
     for rule in rules {
         let rname = rule.name.as_str();
         let matched = match rname {
-            "is-hot-potato" | "validate-hot-potato-consumption" | "validate-hot-potato-bijection" => {
+            "is-hot-potato"
+            | "validate-hot-potato-consumption"
+            | "validate-hot-potato-bijection" => {
                 haystack.contains("flash")
                     || haystack.contains("receipt")
                     || haystack.contains("potato")
@@ -776,16 +790,26 @@ pub fn match_puma_rules_for_target(
                     || haystack.contains("borrow")
             }
             "can-public-transfer" | "validate-transfer-safety" => {
-                haystack.contains("public_transfer") || haystack.contains("transfer") || haystack.contains("store")
+                haystack.contains("public_transfer")
+                    || haystack.contains("transfer")
+                    || haystack.contains("store")
             }
             "is-capability-safe" | "validate-capability-safety" => {
-                haystack.contains("cap") || haystack.contains("admin") || haystack.contains("auth") || haystack.contains("key")
+                haystack.contains("cap")
+                    || haystack.contains("admin")
+                    || haystack.contains("auth")
+                    || haystack.contains("key")
             }
             "is-shared-object-valid" => {
-                haystack.contains("share_object") || haystack.contains("shared") || haystack.contains("pool") || haystack.contains("vault")
+                haystack.contains("share_object")
+                    || haystack.contains("shared")
+                    || haystack.contains("pool")
+                    || haystack.contains("vault")
             }
             "is-verified-ground-truth" | "validate-context-hygiene" => {
-                haystack.contains("confirmed") || haystack.contains("extracted") || haystack.contains("hypothesized")
+                haystack.contains("confirmed")
+                    || haystack.contains("extracted")
+                    || haystack.contains("hypothesized")
             }
             _ => rname
                 .split('-')
@@ -827,7 +851,8 @@ fn attach_puma_metta_rules(
             source_path,
         } => {
             let (rules, _src) = load_puma_metta_rules(None);
-            let matched = match_puma_rules_for_target(&rules, target_module, target_function, source_body);
+            let matched =
+                match_puma_rules_for_target(&rules, target_module, target_function, source_body);
             if !matched.is_empty() {
                 let tags: Vec<String> = matched.iter().map(|m| m.tag.clone()).collect();
                 let header = format!(
@@ -891,7 +916,8 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     magic_numbers: &[String],
     mutation_state: Option<&AdaptiveInvariantMutationState>,
 ) -> GroundedSmtPlan {
-    let Some((src_path, full_src)) = find_target_move_source(pkg_path, target_module, target_function)
+    let Some((src_path, full_src)) =
+        find_target_move_source(pkg_path, target_module, target_function)
     else {
         return GroundedSmtPlan::NotApplicable {
             reason: format!(
@@ -927,12 +953,22 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     let hint_note = if kuzu_hints.is_empty() {
         "none".to_string()
     } else {
-        kuzu_hints.iter().take(max_items).cloned().collect::<Vec<_>>().join("; ")
+        kuzu_hints
+            .iter()
+            .take(max_items)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("; ")
     };
     let magic_note = if magic_numbers.is_empty() {
         "none".to_string()
     } else {
-        magic_numbers.iter().take(max_items).cloned().collect::<Vec<_>>().join(", ")
+        magic_numbers
+            .iter()
+            .take(max_items)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let mutation_gen: u32 = mutation_state
         .map(|m| {
@@ -1041,7 +1077,9 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     }
 
     // 2. Concrete Oracle staleness / confidence / M1 breaker-cap guard grounded in source
-    let has_oracle_ops = (body_lc.contains("timestamp") || body_lc.contains("publish_time") || body_lc.contains("staleness"))
+    let has_oracle_ops = (body_lc.contains("timestamp")
+        || body_lc.contains("publish_time")
+        || body_lc.contains("staleness"))
         && (body.contains('-') || body.contains('>') || body.contains('<'));
     if has_oracle_ops {
         let base_max_stale = consts
@@ -1164,7 +1202,10 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
         || body_lc.contains("ray_div")
         || body_lc.contains("1000000000000000000000000000")
         || (body_lc.contains("ray") && (body_lc.contains("index") || body_lc.contains("accrue"))))
-        && (body.contains('*') || body.contains('/') || body_lc.contains("mul") || body_lc.contains("div"));
+        && (body.contains('*')
+            || body.contains('/')
+            || body_lc.contains("mul")
+            || body_lc.contains("div"));
     if has_ray_math_ops {
         let rounds_half_up = body_lc.contains("half_ray") || body.contains("/ 2");
         let dt_upper = if mutation_gen > 0 {
@@ -1222,7 +1263,9 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
 
     // 2b. P2 Reserve Invariant Deadlock: cash >= redeem && (cash - redeem < revenue)
     let has_reserve_deadlock_ops = (body_lc.contains("cash") || body_lc.contains("reserve"))
-        && (body_lc.contains("revenue") || body_lc.contains("fee_reserve") || body_lc.contains("protocol_fee"))
+        && (body_lc.contains("revenue")
+            || body_lc.contains("fee_reserve")
+            || body_lc.contains("protocol_fee"))
         && (body_lc.contains("redeem") || body_lc.contains("withdraw"))
         && body.contains('-');
     if has_reserve_deadlock_ops {
@@ -1273,10 +1316,13 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     }
 
     // 2c. P5 Hot-Potato Receipt Substitution (flash borrow/repay receipt without pool_id equality check)
-    let has_hot_potato_ops = (fn_lc.contains("flash") || body_lc.contains("receipt") || body_lc.contains("hot_potato"))
+    let has_hot_potato_ops = (fn_lc.contains("flash")
+        || body_lc.contains("receipt")
+        || body_lc.contains("hot_potato"))
         && (body_lc.contains("repay") || body_lc.contains("borrow") || body_lc.contains("pool"));
     if has_hot_potato_ops && !body_lc.contains("mul_div") {
-        let checks_pool_id = body_lc.contains("pool_id") && (body.contains("==") || body_lc.contains("assert!"));
+        let checks_pool_id =
+            body_lc.contains("pool_id") && (body.contains("==") || body_lc.contains("assert!"));
         let base_fee_min = consts.first().copied().unwrap_or(1);
         let fee_min = if mutation_gen > 0 {
             base_fee_min.saturating_mul(mutation_gen as u64 + 1)
@@ -1406,7 +1452,8 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
             .copied()
             .find(|&c| (1..=1_000).contains(&c))
             .unwrap_or(30);
-        let rounds_up = body_lc.contains("ceil") || body_lc.contains("round_up") || body_lc.contains("- 1");
+        let rounds_up =
+            body_lc.contains("ceil") || body_lc.contains("round_up") || body_lc.contains("- 1");
         let min_bal = if mutation_gen > 0 {
             (1_000u64 / (mutation_gen as u64 + 1)).max(100)
         } else {
@@ -1471,8 +1518,9 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     }
 
     // 2f. M3 First-Depositor Share-Inflation (specific vault/share minting before generic M2 mul/div)
-    let has_mul_div = (body.contains('*') || body_lc.contains("mul_div") || body_lc.contains("mul"))
-        && (body.contains('/') || body_lc.contains("div"));
+    let has_mul_div =
+        (body.contains('*') || body_lc.contains("mul_div") || body_lc.contains("mul"))
+            && (body.contains('/') || body_lc.contains("div"));
     let is_share_vault_mint = (body_lc.contains("share")
         || fn_lc.contains("share")
         || body_lc.contains("vault")
@@ -1616,21 +1664,35 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
 
     // 2h. P10 Pyth Pull-Oracle Arbitrary `PriceInfoObject` Feed-ID Spoofing or Generic `<T>` Pool Mismatch
     //     (2025-2026 Sui DeFi class: Nemo Protocol generic T pool mismatch & Pyth feed-ID spoofing.)
-    let has_pyth_info = body_lc.contains("price_info_object") || body_lc.contains("priceinfoobject");
+    let has_pyth_info =
+        body_lc.contains("price_info_object") || body_lc.contains("priceinfoobject");
     let checks_feed_id = body_lc.contains("price_identifier")
         || body_lc.contains("get_price_identifier")
         || body_lc.contains("feed_id");
     let has_generic_pool_mut = sig_prefix.contains('<')
         && sig_prefix.contains('>')
         && sig_lc.contains("&mut")
-        && (sig_lc.contains("pool") || sig_lc.contains("vault") || sig_lc.contains("market") || sig_lc.contains("reserve"))
-        && (fn_lc.contains("borrow") || fn_lc.contains("withdraw") || fn_lc.contains("collateral") || fn_lc.contains("repay") || fn_lc.contains("redeem"));
+        && (sig_lc.contains("pool")
+            || sig_lc.contains("vault")
+            || sig_lc.contains("market")
+            || sig_lc.contains("reserve"))
+        && (fn_lc.contains("borrow")
+            || fn_lc.contains("withdraw")
+            || fn_lc.contains("collateral")
+            || fn_lc.contains("repay")
+            || fn_lc.contains("redeem"));
     let checks_type_name = body_lc.contains("type_name::get")
         || body_lc.contains("type_name::with_defining_ids")
         || body_lc.contains("into_string")
         || body_lc.contains("assert_coin_type");
-    if (has_pyth_info && !checks_feed_id) || (has_generic_pool_mut && !checks_type_name && !has_mul_div) {
-        let mode = if has_pyth_info { "pyth_feed_id_unchecked" } else { "generic_type_pool_unchecked" };
+    if (has_pyth_info && !checks_feed_id)
+        || (has_generic_pool_mut && !checks_type_name && !has_mul_div)
+    {
+        let mode = if has_pyth_info {
+            "pyth_feed_id_unchecked"
+        } else {
+            "generic_type_pool_unchecked"
+        };
         let mut extracted = vec![
             format!("binding_mode={}", mode),
             format!("checks_feed_id={}", checks_feed_id),
@@ -1672,14 +1734,22 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
         let denom = consts
             .iter()
             .copied()
-            .find(|&c| matches!(c, 100 | 1_000 | 10_000 | 100_000 | 1_000_000 | 1_000_000_000))
+            .find(|&c| {
+                matches!(
+                    c,
+                    100 | 1_000 | 10_000 | 100_000 | 1_000_000 | 1_000_000_000
+                )
+            })
             .unwrap_or(10_000);
         let fee_or_rate = consts
             .iter()
             .copied()
             .find(|&c| c > 0 && c < denom)
             .unwrap_or(30);
-        let rounds_up = body.contains("+ ") && (body_lc.contains("- 1") || body_lc.contains("div_round_up") || body_lc.contains("ceil"));
+        let rounds_up = body.contains("+ ")
+            && (body_lc.contains("- 1")
+                || body_lc.contains("div_round_up")
+                || body_lc.contains("ceil"));
         // Avoid trivial `amount_in = 1` false positives: enforce extracted non-dust `min_lot`
         // (default 1000 when no explicit non-zero minimum lot constant appears in source).
         let has_min_guard = body_lc.contains("min_size")
@@ -1718,9 +1788,7 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
                 denom - 1
             )
         } else {
-            format!(
-                "(bvudiv (bvmul amount_in (_ bv{fee_or_rate} 256)) (_ bv{denom} 256))"
-            )
+            format!("(bvudiv (bvmul amount_in (_ bv{fee_or_rate} 256)) (_ bv{denom} 256))")
         };
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M2_MUL_DIV_ROUNDING_FEE_ASYMMETRY\n\
@@ -1827,10 +1895,16 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     }
 
     // 5. P4 Version Skew & Missing Version Check on shared object mutation
-    let has_version_skew_ops = (body_lc.contains("version") || body_lc.contains("upgrade") || kuzu_hints.iter().any(|h| h.contains("W2")))
-        && (body_lc.contains("&mut") || body_lc.contains("pool") || body_lc.contains("market") || body_lc.contains("vault"));
+    let has_version_skew_ops = (body_lc.contains("version")
+        || body_lc.contains("upgrade")
+        || kuzu_hints.iter().any(|h| h.contains("W2")))
+        && (body_lc.contains("&mut")
+            || body_lc.contains("pool")
+            || body_lc.contains("market")
+            || body_lc.contains("vault"));
     if has_version_skew_ops {
-        let has_version_assert = body_lc.contains("assert_version") || body_lc.contains("check_version");
+        let has_version_assert =
+            body_lc.contains("assert_version") || body_lc.contains("check_version");
         let base_pkg_ver = consts.first().copied().unwrap_or(2).max(2);
         let pkg_ver = if mutation_gen > 0 {
             base_pkg_ver.saturating_add(mutation_gen as u64)
@@ -2100,10 +2174,7 @@ pub struct DomainKnowledgeIndex {
 
 fn normalize_protocol_key(raw: &str) -> String {
     let lc = raw.trim().to_ascii_lowercase();
-    let stripped: String = lc
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
+    let stripped: String = lc.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     if stripped.contains("cetus") {
         "cetus".to_string()
     } else if stripped.contains("navi") {
@@ -2170,7 +2241,17 @@ fn collect_keywords_from_json(val: &serde_json::Value, out: &mut HashSet<String>
                 if tl.len() >= 4
                     && !matches!(
                         tl.as_str(),
-                        "http" | "https" | "true" | "false" | "null" | "with" | "from" | "that" | "this" | "move" | "json"
+                        "http"
+                            | "https"
+                            | "true"
+                            | "false"
+                            | "null"
+                            | "with"
+                            | "from"
+                            | "that"
+                            | "this"
+                            | "move"
+                            | "json"
                     )
                 {
                     out.insert(tl);
@@ -2371,7 +2452,10 @@ impl DomainKnowledgeIndex {
                         .to_string();
 
                     let formal_invariant_spec = meta
-                        .and_then(|m| m.get("formal_invariant_spec").or_else(|| m.get("formal_invariant")))
+                        .and_then(|m| {
+                            m.get("formal_invariant_spec")
+                                .or_else(|| m.get("formal_invariant"))
+                        })
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .trim()
@@ -2433,7 +2517,9 @@ impl DomainKnowledgeIndex {
                 let mut paths: Vec<PathBuf> = entries
                     .flatten()
                     .map(|e| e.path())
-                    .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json"))
+                    .filter(|p| {
+                        p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json")
+                    })
                     .collect();
                 paths.sort();
                 for p in paths {
@@ -2485,7 +2571,9 @@ impl DomainKnowledgeIndex {
                 let mut paths: Vec<PathBuf> = entries
                     .flatten()
                     .map(|e| e.path())
-                    .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json"))
+                    .filter(|p| {
+                        p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("json")
+                    })
                     .collect();
                 paths.sort();
                 for p in paths {
@@ -2590,7 +2678,8 @@ impl DomainKnowledgeIndex {
 
         // 5. Load Graphnosis `.gai` security property & assertion graph (`data/memory/graphnosis.gai` or /dev/shm/shadow_ipc/).
         let local_gai = data_base.join("memory").join("graphnosis.gai");
-        let is_fixture_root = !root.join("Cargo.toml").is_file() && !root.join("rust_controller").is_dir();
+        let is_fixture_root =
+            !root.join("Cargo.toml").is_file() && !root.join("rust_controller").is_dir();
         let graphnosis_path = if is_fixture_root && local_gai.is_file() {
             local_gai
         } else {
@@ -2617,7 +2706,8 @@ impl DomainKnowledgeIndex {
                     idx.graphnosis_assertions_count = assertions_map.map(|m| m.len()).unwrap_or(0);
 
                     let mut fn_labels_by_id: HashMap<String, String> = HashMap::new();
-                    let mut prop_records: HashMap<String, GraphnosisPropertyRecord> = HashMap::new();
+                    let mut prop_records: HashMap<String, GraphnosisPropertyRecord> =
+                        HashMap::new();
                     if let Some(nodes) = nodes_map {
                         for (nid, nval) in nodes {
                             let kind = nval.get("kind").and_then(|v| v.as_str()).unwrap_or("");
@@ -2663,7 +2753,8 @@ impl DomainKnowledgeIndex {
                                     .get(dst)
                                     .cloned()
                                     .unwrap_or_else(|| dst.to_string());
-                                if !fn_label.is_empty() && !rec.linked_functions.contains(&fn_label) {
+                                if !fn_label.is_empty() && !rec.linked_functions.contains(&fn_label)
+                                {
                                     rec.linked_functions.push(fn_label);
                                 }
                             }
@@ -2685,13 +2776,16 @@ impl DomainKnowledgeIndex {
                                 .unwrap_or("")
                                 .trim();
                             if let Some(rec) = prop_records.get_mut(subj) {
-                                if !rule.is_empty() && !rec.assertion_rules.iter().any(|r| r == rule) {
+                                if !rule.is_empty()
+                                    && !rec.assertion_rules.iter().any(|r| r == rule)
+                                {
                                     rec.assertion_rules.push(rule.to_string());
                                 }
                             }
                         }
                     }
-                    let mut list: Vec<GraphnosisPropertyRecord> = prop_records.into_values().collect();
+                    let mut list: Vec<GraphnosisPropertyRecord> =
+                        prop_records.into_values().collect();
                     list.sort_by(|a, b| a.property_node_id.cmp(&b.property_node_id));
                     idx.graphnosis_properties = list;
                 }
@@ -2701,21 +2795,30 @@ impl DomainKnowledgeIndex {
         let bq_backup_dir = {
             let mut bq_candidates = vec![
                 data_base.join("cloud_results_backup").join("bigquery"),
-                root.join("data").join("cloud_results_backup").join("bigquery"),
+                root.join("data")
+                    .join("cloud_results_backup")
+                    .join("bigquery"),
                 root.join("cloud_results_backup").join("bigquery"),
             ];
             if let Ok(dr) = std::env::var("SHADOW_DATA_ROOT") {
                 let p = PathBuf::from(dr.trim());
                 if !dr.trim().is_empty() {
                     bq_candidates.push(p.join("cloud_results_backup").join("bigquery"));
-                    bq_candidates.push(p.join("data").join("cloud_results_backup").join("bigquery"));
+                    bq_candidates
+                        .push(p.join("data").join("cloud_results_backup").join("bigquery"));
                 }
             }
             let resolved_root = crate::storage_router::resolve_data_root();
             bq_candidates.push(resolved_root.join("cloud_results_backup").join("bigquery"));
-            bq_candidates.push(PathBuf::from("/srv/shadow/prod/data/cloud_results_backup/bigquery"));
-            bq_candidates.push(PathBuf::from("/srv/shadow/ref/cloud_results_backup/bigquery"));
-            bq_candidates.push(PathBuf::from("/opt/shadow/current/data/cloud_results_backup/bigquery"));
+            bq_candidates.push(PathBuf::from(
+                "/srv/shadow/prod/data/cloud_results_backup/bigquery",
+            ));
+            bq_candidates.push(PathBuf::from(
+                "/srv/shadow/ref/cloud_results_backup/bigquery",
+            ));
+            bq_candidates.push(PathBuf::from(
+                "/opt/shadow/current/data/cloud_results_backup/bigquery",
+            ));
             bq_candidates
                 .iter()
                 .find(|d| d.join("domain_group1_move_findings.json").is_file())
@@ -2723,7 +2826,11 @@ impl DomainKnowledgeIndex {
                 .or_else(|| {
                     bq_candidates
                         .iter()
-                        .find(|d| d.join("property_spec_templates.json").is_file() || d.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json").is_file())
+                        .find(|d| {
+                            d.join("property_spec_templates.json").is_file()
+                                || d.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json")
+                                    .is_file()
+                        })
                         .cloned()
                 })
                 .or_else(|| bq_candidates.into_iter().find(|d| d.is_dir()))
@@ -2734,23 +2841,75 @@ impl DomainKnowledgeIndex {
         let g1_path = bq_backup_dir.join("domain_group1_move_findings.json");
         if g1_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g1_path) {
-                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if let Ok(serde_json::Value::Array(arr)) =
+                    serde_json::from_str::<serde_json::Value>(&txt)
+                {
                     for item in arr {
-                        let finding_id = item.get("finding_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        let finding_id = item
+                            .get("finding_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
                         if finding_id.is_empty() {
                             continue;
                         }
                         idx.group1_findings.push(Group1MoveFindingRecord {
                             finding_id,
-                            pattern_code: item.get("pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            protocol_name: item.get("protocol_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            module_name: item.get("module_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            function_name: item.get("function_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            move_defect_class: item.get("move_defect_class").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            touch_channel: item.get("touch_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            severity: item.get("severity").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            formal_invariant: item.get("formal_invariant").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            source_archive: item.get("source_archive").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            pattern_code: item
+                                .get("pattern_code")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            protocol_name: item
+                                .get("protocol_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            module_name: item
+                                .get("module_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            function_name: item
+                                .get("function_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            move_defect_class: item
+                                .get("move_defect_class")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            touch_channel: item
+                                .get("touch_channel")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            severity: item
+                                .get("severity")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            formal_invariant: item
+                                .get("formal_invariant")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            source_archive: item
+                                .get("source_archive")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
                         });
                     }
                 }
@@ -2761,26 +2920,93 @@ impl DomainKnowledgeIndex {
         let g2_path = bq_backup_dir.join("property_spec_templates.json");
         if g2_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g2_path) {
-                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if let Ok(serde_json::Value::Array(arr)) =
+                    serde_json::from_str::<serde_json::Value>(&txt)
+                {
                     for item in arr {
-                        let template_id = item.get("template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        let template_id = item
+                            .get("template_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
                         if template_id.is_empty() {
                             continue;
                         }
                         idx.group2_templates.push(PropertySpecTemplateRecord {
                             template_id,
-                            property_id: item.get("property_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            template_name: item.get("template_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            move_defect_class: item.get("move_defect_class").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            touch_channel: item.get("touch_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            transition_scope: item.get("transition_scope").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            canonical_target_fn: item.get("canonical_target_fn").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            intent: item.get("intent").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            artifact1_belobog_oracle: item.get("artifact1_belobog_oracle").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            artifact2_sui_prover_ext_spec: item.get("artifact2_sui_prover_ext_spec").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            artifact3_move_regression_test: item.get("artifact3_move_regression_test").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            artifact4_parallax_replay_rpc: item.get("artifact4_parallax_replay_rpc").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            compiler_status: item.get("compiler_status").and_then(|v| v.as_str()).unwrap_or("SUPPORTED").trim().to_string(),
+                            property_id: item
+                                .get("property_id")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            template_name: item
+                                .get("template_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            move_defect_class: item
+                                .get("move_defect_class")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            touch_channel: item
+                                .get("touch_channel")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            transition_scope: item
+                                .get("transition_scope")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            canonical_target_fn: item
+                                .get("canonical_target_fn")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            intent: item
+                                .get("intent")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            artifact1_belobog_oracle: item
+                                .get("artifact1_belobog_oracle")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            artifact2_sui_prover_ext_spec: item
+                                .get("artifact2_sui_prover_ext_spec")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            artifact3_move_regression_test: item
+                                .get("artifact3_move_regression_test")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            artifact4_parallax_replay_rpc: item
+                                .get("artifact4_parallax_replay_rpc")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            compiler_status: item
+                                .get("compiler_status")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("SUPPORTED")
+                                .trim()
+                                .to_string(),
                         });
                     }
                 }
@@ -2791,22 +3017,65 @@ impl DomainKnowledgeIndex {
         let g3_path = bq_backup_dir.join("domain_group3_calibration_pairs.json");
         if g3_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g3_path) {
-                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if let Ok(serde_json::Value::Array(arr)) =
+                    serde_json::from_str::<serde_json::Value>(&txt)
+                {
                     for item in arr {
-                        let calibration_id = item.get("calibration_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+                        let calibration_id = item
+                            .get("calibration_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
                         if calibration_id.is_empty() {
                             continue;
                         }
                         idx.group3_calibration_pairs.push(CalibrationPairRecord {
                             calibration_id,
-                            pattern_code: item.get("pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            template_id: item.get("template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            protocol_name: item.get("protocol_name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            vuln_package_digest: item.get("vuln_package_digest").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            patched_package_digest: item.get("patched_package_digest").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            vuln_reproduced_positive: item.get("vuln_reproduced_positive").and_then(|v| v.as_bool()).unwrap_or(false),
-                            patched_false_positive_count: item.get("patched_false_positive_count").and_then(|v| v.as_u64()).unwrap_or(0),
-                            verification_backends: item.get("verification_backends").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
+                            pattern_code: item
+                                .get("pattern_code")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            template_id: item
+                                .get("template_id")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            protocol_name: item
+                                .get("protocol_name")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            vuln_package_digest: item
+                                .get("vuln_package_digest")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            patched_package_digest: item
+                                .get("patched_package_digest")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            vuln_reproduced_positive: item
+                                .get("vuln_reproduced_positive")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            patched_false_positive_count: item
+                                .get("patched_false_positive_count")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0),
+                            verification_backends: item
+                                .get("verification_backends")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
                         });
                     }
                 }
@@ -2814,12 +3083,19 @@ impl DomainKnowledgeIndex {
         }
 
         // 9. Load canonical 796 3-tier missions (`combinatorics_multi_defect_matrix.json` / `triplet_4d_missions.json`)
-        let t796_path = bq_backup_dir.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json");
+        let t796_path =
+            bq_backup_dir.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json");
         let t796_fallback = bq_backup_dir.join("triplet_4d_missions.json");
-        let active_796_path = if t796_path.is_file() { &t796_path } else { &t796_fallback };
+        let active_796_path = if t796_path.is_file() {
+            &t796_path
+        } else {
+            &t796_fallback
+        };
         if active_796_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(active_796_path) {
-                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if let Ok(serde_json::Value::Array(arr)) =
+                    serde_json::from_str::<serde_json::Value>(&txt)
+                {
                     for item in arr {
                         let combo_id = item
                             .get("combo_id")
@@ -2833,16 +3109,69 @@ impl DomainKnowledgeIndex {
                         }
                         idx.triplet_missions_796.push(TripletMission796Record {
                             combo_id,
-                            tier: item.get("tier").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            shared_channel: item.get("shared_channel").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            producer_class: item.get("class_1_producer").or_else(|| item.get("producer_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            propagator_class: item.get("class_2_propagator").or_else(|| item.get("propagator_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            monetizer_class: item.get("class_3_monetizer").or_else(|| item.get("monetizer_class")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            target_protocols: item.get("target_protocols").or_else(|| item.get("target_protocol")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            linked_pattern_code: item.get("linked_pattern_code").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            linked_template_id: item.get("linked_template_id").and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            recommended_frameworks: item.get("recommended_frameworks").or_else(|| item.get("assigned_framework")).and_then(|v| v.as_str()).unwrap_or("").trim().to_string(),
-                            bounty_quality_score: item.get("bounty_quality_score").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                            tier: item
+                                .get("tier")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            shared_channel: item
+                                .get("shared_channel")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            producer_class: item
+                                .get("class_1_producer")
+                                .or_else(|| item.get("producer_class"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            propagator_class: item
+                                .get("class_2_propagator")
+                                .or_else(|| item.get("propagator_class"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            monetizer_class: item
+                                .get("class_3_monetizer")
+                                .or_else(|| item.get("monetizer_class"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            target_protocols: item
+                                .get("target_protocols")
+                                .or_else(|| item.get("target_protocol"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            linked_pattern_code: item
+                                .get("linked_pattern_code")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            linked_template_id: item
+                                .get("linked_template_id")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            recommended_frameworks: item
+                                .get("recommended_frameworks")
+                                .or_else(|| item.get("assigned_framework"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string(),
+                            bounty_quality_score: item
+                                .get("bounty_quality_score")
+                                .and_then(|v| v.as_f64())
+                                .unwrap_or(0.0),
                         });
                     }
                 }
@@ -2850,10 +3179,13 @@ impl DomainKnowledgeIndex {
         }
 
         // 10. Load clean Move/Sui advisory count & verify all 5 local `data/knowledge_stores/*`
-        let clean_vuln_path = bq_backup_dir.join("shadow_asi_arch__view_vuln_lake_sui_move_clean.json");
+        let clean_vuln_path =
+            bq_backup_dir.join("shadow_asi_arch__view_vuln_lake_sui_move_clean.json");
         if clean_vuln_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&clean_vuln_path) {
-                if let Ok(serde_json::Value::Array(arr)) = serde_json::from_str::<serde_json::Value>(&txt) {
+                if let Ok(serde_json::Value::Array(arr)) =
+                    serde_json::from_str::<serde_json::Value>(&txt)
+                {
                     idx.clean_move_advisories_count = arr.len();
                 }
             }
@@ -2967,19 +3299,35 @@ impl DomainKnowledgeIndex {
             {
                 add("CAP-01");
             }
-            if hu.starts_with("W2:") || hu.starts_with("W2_") || hu.contains("UPGRADED_FROM") || hu.contains("VERSION_SKEW") {
+            if hu.starts_with("W2:")
+                || hu.starts_with("W2_")
+                || hu.contains("UPGRADED_FROM")
+                || hu.contains("VERSION_SKEW")
+            {
                 add("UPG-09");
             }
             if hu.starts_with("W3:") || hu.starts_with("W3_") || hu.contains("ROUNDING_FARM") {
                 add("ARITH-04");
             }
-            if hu.starts_with("W4:") || hu.starts_with("W4_") || hu.contains("LAG_WINDOW") || hu.contains("READS_FEED") {
+            if hu.starts_with("W4:")
+                || hu.starts_with("W4_")
+                || hu.contains("LAG_WINDOW")
+                || hu.contains("READS_FEED")
+            {
                 add("ORAC-05");
             }
-            if hu.starts_with("W5:") || hu.starts_with("W5_") || hu.contains("SHARE_INFLATION") || hu.contains("MINTS_SHARES") {
+            if hu.starts_with("W5:")
+                || hu.starts_with("W5_")
+                || hu.contains("SHARE_INFLATION")
+                || hu.contains("MINTS_SHARES")
+            {
                 add("ECON-11");
             }
-            if hu.starts_with("W6:") || hu.starts_with("W6_") || hu.contains("CAPABILITY_LEAK") || hu.contains("TAKES_CAP") {
+            if hu.starts_with("W6:")
+                || hu.starts_with("W6_")
+                || hu.contains("CAPABILITY_LEAK")
+                || hu.contains("TAKES_CAP")
+            {
                 add("CAP-01");
             }
             if hu.starts_with("W7:") || hu.starts_with("W7_") || hu.contains("SPONSOR") {
@@ -3094,7 +3442,8 @@ impl DomainKnowledgeIndex {
         let mod_lc = module.trim().to_ascii_lowercase();
         let fn_lc = function.trim().to_ascii_lowercase();
         let hints_lc = kuzu_hints.join(" ").to_ascii_lowercase();
-        let haystack = format!("{} {} {} {}", protocol, mod_lc, fn_lc, hints_lc).to_ascii_lowercase();
+        let haystack =
+            format!("{} {} {} {}", protocol, mod_lc, fn_lc, hints_lc).to_ascii_lowercase();
 
         fn ident_matches_boundary(a: &str, b: &str) -> bool {
             if a.is_empty() || b.is_empty() {
@@ -3137,7 +3486,10 @@ impl DomainKnowledgeIndex {
             }
             let proto_hit = !proto_norm.is_empty()
                 && (normalize_protocol_key(&pat.entry_protocol) == proto_norm
-                    || pat.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm));
+                    || pat
+                        .protocols
+                        .iter()
+                        .any(|p| normalize_protocol_key(p) == proto_norm));
             if proto_hit {
                 sc += 1.5;
             }
@@ -3148,7 +3500,10 @@ impl DomainKnowledgeIndex {
                     "UPG-09" => matches!(dc.as_str(), "D2" | "D5"),
                     "ARITH-04" => matches!(dc.as_str(), "A1" | "A2" | "A3" | "A4"),
                     "ORAC-05" => matches!(dc.as_str(), "E1" | "E2" | "E3" | "E4" | "E5"),
-                    "ECON-11" => matches!(dc.as_str(), "A5" | "B1" | "B2" | "B3" | "B4" | "B5" | "F1" | "F2"),
+                    "ECON-11" => matches!(
+                        dc.as_str(),
+                        "A5" | "B1" | "B2" | "B3" | "B4" | "B5" | "F1" | "F2"
+                    ),
                     "TYPE-06" => matches!(dc.as_str(), "C4" | "D5"),
                     "OBJ-07" => matches!(dc.as_str(), "D3" | "D4"),
                     "HP-02" => matches!(dc.as_str(), "D1" | "F1"),
@@ -3166,7 +3521,29 @@ impl DomainKnowledgeIndex {
                 pat.entry.formal_invariant.to_ascii_lowercase()
             };
             let heur_lc = pat.detection_heuristic.to_ascii_lowercase();
-            for kw in ["shlw", "flash", "oracle", "pyth", "supra", "liquidat", "borrow", "swap", "share", "vault", "upgrade", "clock", "fee", "round", "tick", "cap", "withdraw", "debt", "collateral", "receipt", "ray"] {
+            for kw in [
+                "shlw",
+                "flash",
+                "oracle",
+                "pyth",
+                "supra",
+                "liquidat",
+                "borrow",
+                "swap",
+                "share",
+                "vault",
+                "upgrade",
+                "clock",
+                "fee",
+                "round",
+                "tick",
+                "cap",
+                "withdraw",
+                "debt",
+                "collateral",
+                "receipt",
+                "ray",
+            ] {
                 if haystack.contains(kw)
                     && (title_lc.contains(kw)
                         || cat_lc.contains(kw)
@@ -3201,7 +3578,9 @@ impl DomainKnowledgeIndex {
             summary.score_bonus += (*top_sc / 10.0).clamp(0.10, 0.80);
         }
         for (_, pat) in scored_patterns.into_iter().take(resolve_synth_max_items()) {
-            summary.matched_pattern_ids.push(pat.entry.pattern_id.clone());
+            summary
+                .matched_pattern_ids
+                .push(pat.entry.pattern_id.clone());
             for p in &pat.protocols {
                 let pn = normalize_protocol_key(p);
                 if !pn.is_empty()
@@ -3219,9 +3598,13 @@ impl DomainKnowledgeIndex {
         // 2. Match 8 cross-protocol couplings
         for c in &self.couplings {
             let proto_hit = !proto_norm.is_empty()
-                && (c.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm)
+                && (c
+                    .protocols
+                    .iter()
+                    .any(|p| normalize_protocol_key(p) == proto_norm)
                     || normalize_protocol_key(&c.target_module_fn) == proto_norm);
-            let fn_hit = !fn_lc.is_empty() && c.target_module_fn.to_ascii_lowercase().contains(&fn_lc);
+            let fn_hit =
+                !fn_lc.is_empty() && c.target_module_fn.to_ascii_lowercase().contains(&fn_lc);
             if proto_hit || fn_hit {
                 summary.matched_coupling_ids.push(c.coupling_id.clone());
                 if summary.best_formal_invariant.is_none() && !c.observation.trim().is_empty() {
@@ -3246,7 +3629,8 @@ impl DomainKnowledgeIndex {
 
         // 3. Match Graphnosis `.gai` properties & assertions
         for gp in &self.graphnosis_properties {
-            let proto_hit = !proto_norm.is_empty() && normalize_protocol_key(&gp.protocol_name) == proto_norm;
+            let proto_hit =
+                !proto_norm.is_empty() && normalize_protocol_key(&gp.protocol_name) == proto_norm;
             let fn_hit = !fn_lc.is_empty()
                 && gp
                     .linked_functions
@@ -3258,7 +3642,9 @@ impl DomainKnowledgeIndex {
                     .iter()
                     .any(|f| f.to_ascii_lowercase().contains(&mod_lc));
             if fn_hit || (proto_hit && mod_hit) || (proto_hit && !gp.assertion_rules.is_empty()) {
-                summary.matched_graphnosis_props.push(gp.property_node_id.clone());
+                summary
+                    .matched_graphnosis_props
+                    .push(gp.property_node_id.clone());
                 if summary.best_formal_invariant.is_none() {
                     if let Some(rule) = gp.assertion_rules.first() {
                         summary.best_formal_invariant = Some(rule.clone());
@@ -3276,13 +3662,40 @@ impl DomainKnowledgeIndex {
             let hit = seed.domains.iter().any(|d| {
                 let dl = d.to_ascii_lowercase();
                 (dl.contains("oracle") && haystack.contains("oracle"))
-                    || (dl.contains("arithmetic") && (haystack.contains("math") || haystack.contains("shlw") || haystack.contains("fee") || haystack.contains("mul")))
-                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat") || haystack.contains("deposit") || haystack.contains("balance") || haystack.contains("margin") || haystack.contains("mint") || haystack.contains("withdraw")))
-                    || ((dl.contains("shared") || dl.contains("object_model")) && (haystack.contains("shared") || haystack.contains("writes_shared") || haystack.contains("pool") || haystack.contains("balance_manager") || haystack.contains("wraps")))
-                    || ((dl.contains("capability") || dl.contains("access_control")) && (haystack.contains("cap") || haystack.contains("takes_cap") || haystack.contains("admin") || haystack.contains("mint") || haystack.contains("sender") || haystack.contains("auth")))
-                    || (dl.contains("upgrade") && (haystack.contains("upgrade") || haystack.contains("version")))
-                    || (dl.contains("ptb") && (haystack.contains("flash") || haystack.contains("receipt")))
-                    || (dl.contains("bridge") && (haystack.contains("bridge") || haystack.contains("wormhole")))
+                    || (dl.contains("arithmetic")
+                        && (haystack.contains("math")
+                            || haystack.contains("shlw")
+                            || haystack.contains("fee")
+                            || haystack.contains("mul")))
+                    || (dl.contains("defi")
+                        && (haystack.contains("pool")
+                            || haystack.contains("borrow")
+                            || haystack.contains("swap")
+                            || haystack.contains("liquidat")
+                            || haystack.contains("deposit")
+                            || haystack.contains("balance")
+                            || haystack.contains("margin")
+                            || haystack.contains("mint")
+                            || haystack.contains("withdraw")))
+                    || ((dl.contains("shared") || dl.contains("object_model"))
+                        && (haystack.contains("shared")
+                            || haystack.contains("writes_shared")
+                            || haystack.contains("pool")
+                            || haystack.contains("balance_manager")
+                            || haystack.contains("wraps")))
+                    || ((dl.contains("capability") || dl.contains("access_control"))
+                        && (haystack.contains("cap")
+                            || haystack.contains("takes_cap")
+                            || haystack.contains("admin")
+                            || haystack.contains("mint")
+                            || haystack.contains("sender")
+                            || haystack.contains("auth")))
+                    || (dl.contains("upgrade")
+                        && (haystack.contains("upgrade") || haystack.contains("version")))
+                    || (dl.contains("ptb")
+                        && (haystack.contains("flash") || haystack.contains("receipt")))
+                    || (dl.contains("bridge")
+                        && (haystack.contains("bridge") || haystack.contains("wormhole")))
             });
             if hit {
                 summary.matched_seed_ids.push(seed.id.clone());
@@ -3297,16 +3710,45 @@ impl DomainKnowledgeIndex {
             let hit = vrule.domains.iter().any(|d| {
                 let dl = d.to_ascii_lowercase();
                 (dl.contains("oracle") && haystack.contains("oracle"))
-                    || (dl.contains("arithmetic") && (haystack.contains("math") || haystack.contains("shlw") || haystack.contains("fee") || haystack.contains("mul") || haystack.contains("round")))
-                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat") || haystack.contains("deposit") || haystack.contains("balance") || haystack.contains("vault")))
-                    || (dl.contains("capability") && (haystack.contains("cap") || haystack.contains("admin") || haystack.contains("auth")))
-                    || (dl.contains("upgrade") && (haystack.contains("upgrade") || haystack.contains("version")))
-                    || (dl.contains("ptb") && (haystack.contains("flash") || haystack.contains("receipt") || haystack.contains("ptb")))
-                    || (dl.contains("bridge") && (haystack.contains("bridge") || haystack.contains("wormhole")))
-                    || (dl.contains("shared") && (haystack.contains("shared") || haystack.contains("pool") || haystack.contains("storage")))
+                    || (dl.contains("arithmetic")
+                        && (haystack.contains("math")
+                            || haystack.contains("shlw")
+                            || haystack.contains("fee")
+                            || haystack.contains("mul")
+                            || haystack.contains("round")))
+                    || (dl.contains("defi")
+                        && (haystack.contains("pool")
+                            || haystack.contains("borrow")
+                            || haystack.contains("swap")
+                            || haystack.contains("liquidat")
+                            || haystack.contains("deposit")
+                            || haystack.contains("balance")
+                            || haystack.contains("vault")))
+                    || (dl.contains("capability")
+                        && (haystack.contains("cap")
+                            || haystack.contains("admin")
+                            || haystack.contains("auth")))
+                    || (dl.contains("upgrade")
+                        && (haystack.contains("upgrade") || haystack.contains("version")))
+                    || (dl.contains("ptb")
+                        && (haystack.contains("flash")
+                            || haystack.contains("receipt")
+                            || haystack.contains("ptb")))
+                    || (dl.contains("bridge")
+                        && (haystack.contains("bridge") || haystack.contains("wormhole")))
+                    || (dl.contains("shared")
+                        && (haystack.contains("shared")
+                            || haystack.contains("pool")
+                            || haystack.contains("storage")))
             });
-            if hit && !summary.matched_verification_rule_ids.contains(&vrule.record_id) {
-                summary.matched_verification_rule_ids.push(vrule.record_id.clone());
+            if hit
+                && !summary
+                    .matched_verification_rule_ids
+                    .contains(&vrule.record_id)
+            {
+                summary
+                    .matched_verification_rule_ids
+                    .push(vrule.record_id.clone());
                 if summary.matched_verification_rule_ids.len() >= 4 {
                     break;
                 }
@@ -3315,8 +3757,11 @@ impl DomainKnowledgeIndex {
 
         // 5. Match domain source benchmarks (`data/knowledge/domain_sources/*.json`)
         for src in &self.domain_sources {
-            let hit = (!proto_norm.is_empty() && src.keywords.iter().any(|k| k.contains(&proto_norm)))
-                || (!fn_lc.is_empty() && fn_lc.len() >= 4 && src.keywords.iter().any(|k| k == &fn_lc));
+            let hit = (!proto_norm.is_empty()
+                && src.keywords.iter().any(|k| k.contains(&proto_norm)))
+                || (!fn_lc.is_empty()
+                    && fn_lc.len() >= 4
+                    && src.keywords.iter().any(|k| k == &fn_lc));
             if hit {
                 summary.matched_source_names.push(src.file_name.clone());
                 if summary.matched_source_names.len() >= 3 {
@@ -3340,15 +3785,30 @@ impl DomainKnowledgeIndex {
                 .to_ascii_lowercase();
             let fn_hit = ident_matches_boundary(&fn_lc, &target_leaf);
             let intent_lc = tmpl.intent.to_ascii_lowercase();
-            let kw_hit = ["shlw", "flash", "oracle", "staleness", "round", "upgrade", "version", "receipt", "cap", "share", "dust", "epoch"]
-                .iter()
-                .any(|kw| haystack.contains(kw) && intent_lc.contains(kw));
+            let kw_hit = [
+                "shlw",
+                "flash",
+                "oracle",
+                "staleness",
+                "round",
+                "upgrade",
+                "version",
+                "receipt",
+                "cap",
+                "share",
+                "dust",
+                "epoch",
+            ]
+            .iter()
+            .any(|kw| haystack.contains(kw) && intent_lc.contains(kw));
             if kuzu_hit || fn_hit || kw_hit {
                 if !summary.matched_template_ids.contains(&tmpl.template_id) {
                     summary.matched_template_ids.push(tmpl.template_id.clone());
                 }
                 if !tmpl.intent.is_empty() && summary.matched_template_intents.len() < 4 {
-                    summary.matched_template_intents.push(format!("{}: {}", tmpl.template_id, tmpl.intent));
+                    summary
+                        .matched_template_intents
+                        .push(format!("{}: {}", tmpl.template_id, tmpl.intent));
                 }
                 if summary.best_formal_invariant.is_none() && !tmpl.intent.is_empty() {
                     summary.best_formal_invariant = Some(tmpl.intent.clone());
@@ -3364,7 +3824,8 @@ impl DomainKnowledgeIndex {
             .group1_findings
             .iter()
             .filter(|f| {
-                let p_ok = !proto_norm.is_empty() && normalize_protocol_key(&f.protocol_name) == proto_norm;
+                let p_ok = !proto_norm.is_empty()
+                    && normalize_protocol_key(&f.protocol_name) == proto_norm;
                 let fn_ok = ident_matches_boundary(&fn_lc, &f.function_name.to_ascii_lowercase());
                 let mod_ok = ident_matches_boundary(&mod_lc, &f.module_name.to_ascii_lowercase());
                 let pat_ok = summary
@@ -3385,10 +3846,12 @@ impl DomainKnowledgeIndex {
                 .matched_template_ids
                 .iter()
                 .any(|tid| tid.eq_ignore_ascii_case(&cal.template_id));
-            let proto_ok = !proto_norm.is_empty()
-                && normalize_protocol_key(&cal.protocol_name) == proto_norm;
+            let proto_ok =
+                !proto_norm.is_empty() && normalize_protocol_key(&cal.protocol_name) == proto_norm;
             if pat_ok || (proto_ok && tmpl_ok) {
-                summary.matched_calibration_ids.push(cal.calibration_id.clone());
+                summary
+                    .matched_calibration_ids
+                    .push(cal.calibration_id.clone());
                 if summary.matched_calibration_ids.len() >= 3 {
                     break;
                 }
@@ -3428,7 +3891,10 @@ impl DomainKnowledgeIndex {
                 .iter()
                 .any(|c| !c.is_empty() && matched_defect_classes.contains(c));
             let proto_ok = !proto_norm.is_empty()
-                && m796.target_protocols.to_ascii_lowercase().contains(&proto_norm);
+                && m796
+                    .target_protocols
+                    .to_ascii_lowercase()
+                    .contains(&proto_norm);
             if pat_ok || (proto_ok && (tmpl_ok || class_ok)) {
                 summary.matched_796_combo_ids.push(m796.combo_id.clone());
                 if summary.matched_796_combo_ids.len() >= 4 {
@@ -3441,7 +3907,11 @@ impl DomainKnowledgeIndex {
             && (!summary.matched_pattern_ids.is_empty() || !summary.matched_template_ids.is_empty())
         {
             for m796 in &self.triplet_missions_796 {
-                if m796.target_protocols.to_ascii_lowercase().contains(&proto_norm) {
+                if m796
+                    .target_protocols
+                    .to_ascii_lowercase()
+                    .contains(&proto_norm)
+                {
                     summary.matched_796_combo_ids.push(m796.combo_id.clone());
                     if summary.matched_796_combo_ids.len() >= 4 {
                         break;
@@ -3459,7 +3929,13 @@ impl DomainKnowledgeIndex {
 fn sanitize_move_ident(raw: &str) -> String {
     let mut out: String = raw
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
         .collect();
     while out.contains("__") {
         out = out.replace("__", "_");
@@ -3508,8 +3984,8 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
     matched_pattern_ids: &[String],
     mutation_state: Option<&AdaptiveInvariantMutationState>,
 ) -> Option<String> {
-    let parsed_sig = find_target_move_source(pkg_path, target_module, target_function)
-        .and_then(|(p, src)| {
+    let parsed_sig =
+        find_target_move_source(pkg_path, target_module, target_function).and_then(|(p, src)| {
             let mut h = Sha256::new();
             h.update(src.as_bytes());
             let digest = format!("{:x}", h.finalize());
@@ -3538,7 +4014,10 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
         ),
         None => (
             format!("domain_catalog_only:{}", pkg_path.display()),
-            format!("{}::{}::{}", target_protocol, target_module, target_function),
+            format!(
+                "{}::{}::{}",
+                target_protocol, target_module, target_function
+            ),
         ),
     };
     let patterns_str = if matched_pattern_ids.is_empty() {
@@ -3585,11 +4064,14 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
             }
             let mut has_primitive = false;
             let mut has_tx_ctx = false;
-            let mut exact_params: Vec<(String, String, bool)> = Vec::with_capacity(sig.params.len());
+            let mut exact_params: Vec<(String, String, bool)> =
+                Vec::with_capacity(sig.params.len());
             for (n, raw_ty) in &sig.params {
                 let ty = raw_ty.trim();
                 let is_ctx = ty.ends_with("TxContext")
-                    && (ty.starts_with('&') || ty == "TxContext" || ty.contains("tx_context::TxContext"));
+                    && (ty.starts_with('&')
+                        || ty == "TxContext"
+                        || ty.contains("tx_context::TxContext"));
                 if is_ctx {
                     let norm_ctx = if ty.starts_with("&mut") {
                         "&mut TxContext".to_string()
@@ -3696,7 +4178,8 @@ pub fn synthesize_stateful_movy_oracle_harness(
     verification_rule_id: Option<&str>,
     accumulation: Option<&crate::accumulation_engine::TenAccumulationMetrics>,
 ) -> Option<String> {
-    let (src_path, src_code) = find_target_move_source(package_path, target_module, target_function)?;
+    let (src_path, src_code) =
+        find_target_move_source(package_path, target_module, target_function)?;
     let sig = extract_move_function_signature(&src_code, target_function)?;
     let has_mutable_state_obj = sig.params.iter().any(|(_, ty)| {
         let tl = ty.trim().to_ascii_lowercase();
@@ -3729,6 +4212,114 @@ pub fn synthesize_stateful_movy_oracle_harness(
         "STATEFUL_OBSERVATIONAL_HARNESS"
     };
 
+    // PKG161 P1-8 (protocol-bound stateful oracle): the generic
+    // pre_reserve/post_reserve parameters carry no binding to the target
+    // protocol's REAL state object.  Extract the actual mutable state
+    // parameter and the fields the target source really accesses, classify
+    // them (solvency balance / fee / dust / oracle-lag) and emit a second,
+    // PROTOCOL-BOUND assert function over those concrete field names.
+    let state_param = sig
+        .params
+        .iter()
+        .find(|(_, ty)| {
+            let tl = ty.trim().to_ascii_lowercase();
+            tl.starts_with("&mut")
+                && (tl.contains("pool")
+                    || tl.contains("vault")
+                    || tl.contains("storage")
+                    || tl.contains("market")
+                    || tl.contains("reserve")
+                    || tl.contains("balance")
+                    || tl.contains("coin")
+                    || tl.contains("account"))
+        })
+        .map(|(n, _)| n.trim().to_string());
+    let mut bound_fields: Vec<String> = Vec::new();
+    if let Some(param) = state_param.as_deref() {
+        let needle = format!("{param}.");
+        let mut idx = 0usize;
+        while let Some(pos) = src_code[idx..].find(&needle) {
+            let after = &src_code[idx + pos + needle.len()..];
+            let ident: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !ident.is_empty() && !bound_fields.contains(&ident) && bound_fields.len() < 8 {
+                bound_fields.push(ident);
+            }
+            idx += pos + needle.len();
+        }
+    }
+    let field_class = |f: &str| -> &'static str {
+        let fl = f.to_ascii_lowercase();
+        if fl.contains("dust") || fl.contains("remainder") || fl.contains("rounding") {
+            "dust"
+        } else if fl.contains("oracle")
+            || fl.contains("price")
+            || fl.contains("twap")
+            || fl.contains("lag")
+            || fl.contains("timestamp")
+        {
+            "oracle_lag"
+        } else if fl.contains("fee") {
+            "fee"
+        } else if fl.contains("reserve")
+            || fl.contains("balance")
+            || fl.contains("liquidity")
+            || fl.contains("asset")
+            || fl.contains("coin")
+            || fl.contains("amount")
+            || fl.contains("value")
+        {
+            "solvency"
+        } else {
+            "observed_only"
+        }
+    };
+    let mut protocol_bound = String::new();
+    if let Some(param) = state_param.as_deref() {
+        let fields_note = bound_fields.join(",");
+        let classes: Vec<String> = bound_fields
+            .iter()
+            .map(|f| format!("{f}={}", field_class(f)))
+            .collect();
+        protocol_bound.push_str(&format!(
+            "public fun assert_post_{fn_ident}_protocol_bound(\n"
+        ));
+        for f in &bound_fields {
+            protocol_bound.push_str(&format!("    pre_{param}_{f}: u128,\n"));
+            protocol_bound.push_str(&format!("    post_{param}_{f}: u128,\n"));
+        }
+        protocol_bound.push_str("    fee_paid: u128,\n");
+        protocol_bound.push_str("    oracle_lag_ms: u64,\n");
+        protocol_bound.push_str(") {\n");
+        for f in &bound_fields {
+            match field_class(f) {
+                "solvency" | "fee" => protocol_bound.push_str(&format!(
+                    "    // protocol-bound solvency on the real state field {param}.{f}\n    if (pre_{param}_{f} > 0 && (post_{param}_{f} + fee_paid) < pre_{param}_{f}) {{\n        oracle::crash_because(SHADOW_ERR_STATEFUL_SOLVENCY);\n    }};\n"
+                )),
+                "dust" => protocol_bound.push_str(&format!(
+                    "    // protocol-bound micro-drain dust bound on the real state field {param}.{f}\n    if (post_{param}_{f} > pre_{param}_{f} + (SHADOW_MAX_ROUNDING_DUST as u128)) {{\n        oracle::crash_because(SHADOW_ERR_MICRO_DRAIN_DUST);\n    }};\n"
+                )),
+                "oracle_lag" => protocol_bound.push_str(&format!(
+                    "    // protocol-bound oracle freshness on the real state field {param}.{f}\n    if (oracle_lag_ms > SHADOW_MAX_ORACLE_LAG_MS && post_{param}_{f} < pre_{param}_{f}) {{\n        oracle::crash_because(SHADOW_ERR_ORACLE_STALE);\n    }};\n"
+                )),
+                _ => protocol_bound.push_str(&format!(
+                    "    // observed-only real state field {param}.{f}: recorded, no generic claim fabricated\n"
+                )),
+            }
+        }
+        protocol_bound.push_str("}\n\n");
+        let classes_note = classes.join(",");
+        protocol_bound.push_str(&format!(
+            "// state_object={param} bound_fields=[{fields_note}] classification=[{classes_note}]\n"
+        ));
+    } else {
+        protocol_bound.push_str(
+            "// state_object=NONE bound_fields=[] (observational harness: no mutable shared object in the target signature; generic solvency only)\n",
+        );
+    }
+
     Some(format!(
         "// [SHADOW_STATEFUL_MOVY_HARNESS] mode={mode_tag} target={target_protocol}::{target_module}::{fn_ident}\n\
          // archetype={archetype_id} coupling={coupling_note} verification_rule={rule_note}\n\
@@ -3757,7 +4348,9 @@ pub fn synthesize_stateful_movy_oracle_harness(
              if (oracle_lag_ms > SHADOW_MAX_ORACLE_LAG_MS && post_reserve < pre_reserve) {{\n\
                  oracle::crash_because(SHADOW_ERR_ORACLE_STALE);\n\
              }};\n\
-         }}\n",
+         }}\n\
+         \n\
+         {protocol_bound}",
         src_path.display()
     ))
 }
@@ -3993,7 +4586,8 @@ pub struct RecombinedMultiTierPlan {
 pub struct MarkovInvariantSynthesizer {
     pub emitted_keys: HashSet<String>,
     pub knowledge_index: DomainKnowledgeIndex,
-    pub zero_crash_mutation_tracker: std::collections::HashMap<String, AdaptiveInvariantMutationState>,
+    pub zero_crash_mutation_tracker:
+        std::collections::HashMap<String, AdaptiveInvariantMutationState>,
 }
 
 impl MarkovInvariantSynthesizer {
@@ -4040,7 +4634,8 @@ impl MarkovInvariantSynthesizer {
         } else {
             entry.zero_crash_cycles = entry.zero_crash_cycles.saturating_add(1);
             if entry.zero_crash_cycles >= 2 && entry.zero_crash_cycles % 2 == 0 {
-                entry.oracle_mutation_generation = entry.oracle_mutation_generation.saturating_add(1);
+                entry.oracle_mutation_generation =
+                    entry.oracle_mutation_generation.saturating_add(1);
                 entry.active_family = entry.active_family.next_in_ladder();
                 entry.mutated_predicates = entry.active_family.predicates();
             }
@@ -4048,7 +4643,10 @@ impl MarkovInvariantSynthesizer {
         entry.clone()
     }
 
-    pub fn current_mutation_state(&self, target_name: &str) -> Option<&AdaptiveInvariantMutationState> {
+    pub fn current_mutation_state(
+        &self,
+        target_name: &str,
+    ) -> Option<&AdaptiveInvariantMutationState> {
         let key = target_name.trim().to_ascii_lowercase();
         self.zero_crash_mutation_tracker.get(&key)
     }
@@ -4098,7 +4696,11 @@ impl MarkovInvariantSynthesizer {
             seed.checkpoint.to_string(),
         );
         let archive_frontier_len = archive.pareto_frontier_for_mission(&dims).len();
-        let novelty_boost = if archive_frontier_len == 0 { 0.25 } else { 0.05 };
+        let novelty_boost = if archive_frontier_len == 0 {
+            0.25
+        } else {
+            0.05
+        };
 
         let matched_combo = auto_combos.iter().find(|c| {
             let fn_lc = seed.target_function.to_ascii_lowercase();
@@ -4149,10 +4751,7 @@ impl MarkovInvariantSynthesizer {
             }
         }
 
-        let pkg_leaf = pkg_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
+        let pkg_leaf = pkg_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         let mutation_state = self
             .current_mutation_state(&seed.target_protocol)
             .or_else(|| self.current_mutation_state(pkg_leaf))
@@ -4160,17 +4759,30 @@ impl MarkovInvariantSynthesizer {
             .cloned();
 
         let live_acc = crate::accumulation_engine::TenAccumulationMetrics {
-            rounding_remainder_sum: if haystack.contains("round") || haystack.contains("fee") || haystack.contains("swap") {
+            rounding_remainder_sum: if haystack.contains("round")
+                || haystack.contains("fee")
+                || haystack.contains("swap")
+            {
                 100_000
             } else {
                 0
             },
-            version_mix: if haystack.contains("upgrade") || haystack.contains("v2") { 2 } else { 1 },
+            version_mix: if haystack.contains("upgrade") || haystack.contains("v2") {
+                2
+            } else {
+                1
+            },
             cross_protocol_path_count: domain_match.matched_coupling_partners.len() as u32,
             ..Default::default()
         };
-        let top_coupling_id = domain_match.matched_coupling_ids.first().map(String::as_str);
-        let top_verif_rule_id = domain_match.matched_verification_rule_ids.first().map(String::as_str);
+        let top_coupling_id = domain_match
+            .matched_coupling_ids
+            .first()
+            .map(String::as_str);
+        let top_verif_rule_id = domain_match
+            .matched_verification_rule_ids
+            .first()
+            .map(String::as_str);
 
         let smt_plan = if mutation_state.is_some() {
             synthesize_grounded_smt2_from_source_with_mutation(
@@ -4354,10 +4966,7 @@ impl MarkovInvariantSynthesizer {
         kuzu_hints: &[String],
         magic_numbers: &[String],
     ) -> RecombinedMultiTierPlan {
-        let pkg_leaf = pkg_path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
+        let pkg_leaf = pkg_path.file_name().and_then(|s| s.to_str()).unwrap_or("");
 
         let mutation_state = if let Some(p) = pivot {
             Some(self.observe_pivot_and_sheaf_hotspots(&seed.target_protocol, p, hotspots))
@@ -4408,13 +5017,9 @@ impl MarkovInvariantSynthesizer {
                 h.adjoint_sensitivity,
                 mutation_gen,
             );
-            let base_slug = build_recombination_base_slug(&h.source_module, &h.target_module, iface);
-            let slug = format!(
-                "{}_{}_g{}",
-                base_slug,
-                tier_short_tag(tier),
-                mutation_gen
-            );
+            let base_slug =
+                build_recombination_base_slug(&h.source_module, &h.target_module, iface);
+            let slug = format!("{}_{}_g{}", base_slug, tier_short_tag(tier), mutation_gen);
             if falsified_slugs.contains(&slug) || falsified_slugs.contains(&base_slug) {
                 skipped_falsified_count += 1;
                 continue;
@@ -4481,12 +5086,7 @@ impl MarkovInvariantSynthesizer {
                     );
                     let base_slug =
                         build_recombination_base_slug(&seed.target_module, &partner_mod, iface);
-                    let slug = format!(
-                        "{}_{}_g{}",
-                        base_slug,
-                        tier_short_tag(tier),
-                        mutation_gen
-                    );
+                    let slug = format!("{}_{}_g{}", base_slug, tier_short_tag(tier), mutation_gen);
                     if falsified_slugs.contains(&slug) || falsified_slugs.contains(&base_slug) {
                         skipped_falsified_count += 1;
                         continue;
@@ -4839,8 +5439,14 @@ fn synthesize_recombined_grounded_smt2(
 
     let interface_smt_body = match interface_kind {
         "FlashLoan-Receipt" => {
-            let fee_bps = consts.iter().copied().find(|&c| c > 0 && c <= 1000).unwrap_or(30);
-            let min_borrow = 1000u64.saturating_sub((mutation_gen as u64).min(5) * 100).max(100);
+            let fee_bps = consts
+                .iter()
+                .copied()
+                .find(|&c| c > 0 && c <= 1000)
+                .unwrap_or(30);
+            let min_borrow = 1000u64
+                .saturating_sub((mutation_gen as u64).min(5) * 100)
+                .max(100);
             format!(
                 "(declare-const receipt_pool_id (_ BitVec 256))\n\
                  (declare-const expected_pool_id (_ BitVec 256))\n\
@@ -4853,8 +5459,12 @@ fn synthesize_recombined_grounded_smt2(
             )
         }
         "Oracle-Timestamp" => {
-            let max_stale = 60_000u64.saturating_sub((mutation_gen as u64).min(5) * 5_000).max(5_000);
-            let max_conf_bps = 200u64.saturating_sub((mutation_gen as u64).min(5) * 20).max(25);
+            let max_stale = 60_000u64
+                .saturating_sub((mutation_gen as u64).min(5) * 5_000)
+                .max(5_000);
+            let max_conf_bps = 200u64
+                .saturating_sub((mutation_gen as u64).min(5) * 20)
+                .max(25);
             format!(
                 "(declare-const clock_ms (_ BitVec 256))\n\
                  (declare-const publish_ms (_ BitVec 256))\n\
@@ -4874,7 +5484,9 @@ fn synthesize_recombined_grounded_smt2(
         }
         _ => {
             let scale_shift = extract_shift_amount(&body).unwrap_or(64).clamp(1, 255);
-            let max_drift_bps = 50u64.saturating_sub((mutation_gen as u64).min(4) * 10).max(5);
+            let max_drift_bps = 50u64
+                .saturating_sub((mutation_gen as u64).min(4) * 10)
+                .max(5);
             format!(
                 "(declare-const raw_amount (_ BitVec 256))\n\
                  (declare-const scaled_amount (_ BitVec 256))\n\
@@ -4905,7 +5517,10 @@ fn synthesize_recombined_grounded_smt2(
         smt2,
         source_sha256,
         extracted_consts,
-        archetype_id: format!("RECOMBINED_{}", sanitize_move_ident(interface_kind).to_ascii_uppercase()),
+        archetype_id: format!(
+            "RECOMBINED_{}",
+            sanitize_move_ident(interface_kind).to_ascii_uppercase()
+        ),
         bound_target,
         source_path: src_path.display().to_string(),
     }
@@ -4917,10 +5532,8 @@ mod tests {
 
     #[test]
     fn adaptive_zero_crash_mutation_tightens_qf_bv_256_bounds_in_smt2_and_oracle() {
-        let tmp = std::env::temp_dir().join(format!(
-            "shadow_pkg47_adaptive_smt_{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("shadow_pkg47_adaptive_smt_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("sources")).expect("create sources");
         std::fs::write(
@@ -4956,15 +5569,8 @@ mod tests {
             0,
         );
 
-        let plan_gen0 = synth.synthesize_next_plan(
-            &tmp,
-            &seed_swap,
-            &policy,
-            &archive,
-            &[],
-            &[],
-            &[],
-        );
+        let plan_gen0 =
+            synth.synthesize_next_plan(&tmp, &seed_swap, &policy, &archive, &[], &[], &[]);
         let smt_gen0 = plan_gen0.smt_plan.smt2_str().expect("grounded gen0 smt2");
         assert!(smt_gen0.contains("(assert (bvuge amount_in (_ bv1000 256)))"));
         assert!(!smt_gen0.contains("adaptive_mutation_gen="));
@@ -4975,17 +5581,13 @@ mod tests {
         assert_eq!(state_gen1.zero_crash_cycles, 2);
         assert_eq!(state_gen1.oracle_mutation_generation, 1);
 
-        let plan_gen1 = synth.synthesize_next_plan(
-            &tmp,
-            &seed_swap,
-            &policy,
-            &archive,
-            &[],
-            &[],
-            &[],
-        );
+        let plan_gen1 =
+            synth.synthesize_next_plan(&tmp, &seed_swap, &policy, &archive, &[], &[], &[]);
         let smt_gen1 = plan_gen1.smt_plan.smt2_str().expect("grounded gen1 smt2");
-        assert_ne!(smt_gen0, smt_gen1, "SMT2 must mutate after >= 2 zero-crash cycles");
+        assert_ne!(
+            smt_gen0, smt_gen1,
+            "SMT2 must mutate after >= 2 zero-crash cycles"
+        );
         assert!(smt_gen1.contains("adaptive_mutation_gen=1"));
         assert!(
             smt_gen1.contains("(assert (bvuge amount_in (_ bv500 256)))"),
@@ -5002,7 +5604,8 @@ mod tests {
         assert!(oracle_src.contains("SHADOW_MUTATION_GEN: u64 = 1"));
 
         // Also verify Q64.64 shift QF_BV 256 mutation
-        let shlw_gen0 = synthesize_grounded_smt2_from_source(&tmp, "pool", "checked_shlw", &[], &[]);
+        let shlw_gen0 =
+            synthesize_grounded_smt2_from_source(&tmp, "pool", "checked_shlw", &[], &[]);
         let shlw_gen1 = synthesize_grounded_smt2_from_source_with_mutation(
             &tmp,
             "pool",
@@ -5022,10 +5625,8 @@ mod tests {
 
     #[test]
     fn bq_backup_dir_skips_empty_dir_and_loads_direct_data_root() {
-        let tmp = std::env::temp_dir().join(format!(
-            "shadow_domain_root_direct_{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("shadow_domain_root_direct_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("knowledge").join("seed")).unwrap();
         std::fs::create_dir_all(tmp.join("cloud_results_backup").join("bigquery")).unwrap();
@@ -5079,10 +5680,8 @@ mod tests {
 
     #[test]
     fn closed_loop_pivot_and_sheaf_recombination_mutates_oracle_and_smt2_and_skips_falsified() {
-        let tmp = std::env::temp_dir().join(format!(
-            "shadow_pkg55_recombine_{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("shadow_pkg55_recombine_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("sources")).expect("create sources");
         std::fs::write(
@@ -5110,7 +5709,11 @@ mod tests {
         .expect("write pivot jsonl");
 
         let signals = MarkovInvariantSynthesizer::load_strategy_pivot_signals(&pivot_path);
-        assert_eq!(signals.len(), 1, "invalid JSONL lines must be skipped fail-closed");
+        assert_eq!(
+            signals.len(),
+            1,
+            "invalid JSONL lines must be skipped fail-closed"
+        );
         let pivot = &signals[0];
 
         let hotspots = vec![
@@ -5161,9 +5764,16 @@ mod tests {
         assert_eq!(plan1.selected_interface, "FlashLoan-Receipt");
         assert_eq!(plan1.tier, "T3_CROSS_PROTOCOL_FLASH_PTB");
         assert_eq!(plan1.skipped_falsified_count, 0);
-        assert!(plan1.move_oracle_source.contains(&format!("module 0xdeadbeef::shadow_oracle_{};", plan1.recombination_slug)));
-        assert!(plan1.move_oracle_source.contains("SHADOW_MUTATION_GEN: u64 = 1"));
-        assert!(plan1.move_oracle_source.contains("receipt_pool_id != expected_pool_id"));
+        assert!(plan1.move_oracle_source.contains(&format!(
+            "module 0xdeadbeef::shadow_oracle_{};",
+            plan1.recombination_slug
+        )));
+        assert!(plan1
+            .move_oracle_source
+            .contains("SHADOW_MUTATION_GEN: u64 = 1"));
+        assert!(plan1
+            .move_oracle_source
+            .contains("receipt_pool_id != expected_pool_id"));
 
         let smt1 = plan1.smt_plan.smt2_str().expect("grounded recombined smt1");
         assert!(smt1.contains(";; [BYTECODE_GROUNDED_SMT2]"));
@@ -5224,7 +5834,9 @@ mod tests {
             "expected PUMA rules from edge_memory/move_rules.metta (src={:?})",
             src_path
         );
-        assert!(rules.iter().any(|r| r.name == "validate-hot-potato-consumption"));
+        assert!(rules
+            .iter()
+            .any(|r| r.name == "validate-hot-potato-consumption"));
         assert!(rules.iter().any(|r| r.name == "validate-capability-safety"));
 
         let matches = super::match_puma_rules_for_target(
@@ -5234,8 +5846,14 @@ mod tests {
             "public fun borrow_flash(pool: &mut Pool, cap: &AdminCap): Receipt { public_transfer(r); }",
         );
         assert!(!matches.is_empty(), "expected matched PUMA rules");
-        assert!(matches.iter().any(|m| m.tag == "puma:validate-hot-potato-consumption"));
-        assert!(matches.iter().any(|m| m.tag == "puma:validate-capability-safety"));
-        assert!(matches.iter().any(|m| m.tag == "puma:validate-transfer-safety"));
+        assert!(matches
+            .iter()
+            .any(|m| m.tag == "puma:validate-hot-potato-consumption"));
+        assert!(matches
+            .iter()
+            .any(|m| m.tag == "puma:validate-capability-safety"));
+        assert!(matches
+            .iter()
+            .any(|m| m.tag == "puma:validate-transfer-safety"));
     }
 }

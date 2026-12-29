@@ -773,13 +773,26 @@ public fun new<T: drop, V: drop>(ctx: &mut TxContext, t2: &Test<T, V>, t: &Test<
 
     #[test]
     fn test_build() {
+        // PKG-161-TRIAGE: the former hardcoded "/home/mio/bitslab/movy-oss/..." path
+        // only existed on the upstream author's machine and failed everywhere else.
+        // hello3 IS a real in-repo fixture: resolve it relative to this crate's
+        // manifest (crates/movy-sui -> workspace root -> test-data/onchain/hello3),
+        // so the build test runs on every checkout without skips or deletions.
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../test-data/onchain/hello3");
+        assert!(
+            fixture.join("Move.toml").is_file(),
+            "in-repo fixture missing: {}",
+            fixture.display()
+        );
         let out = SuiCompiledPackage::build(
-            &PathBuf::from("/home/mio/bitslab/movy-oss/test-data/onchain/hello3"),
+            &fixture,
             false,
             true,
             &BuildIsolation::default(),
         )
         .unwrap();
+        let _ = out;
     }
 
     fn unique_temp_dir() -> PathBuf {

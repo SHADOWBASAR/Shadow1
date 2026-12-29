@@ -71,7 +71,10 @@ impl DualGraphNode {
     }
 
     /// Exports canonical `shadow_graph_model::ProvenanceMetadata` for this node.
-    pub fn to_provenance_metadata(&self, tool_version: &str) -> shadow_graph_model::ProvenanceMetadata {
+    pub fn to_provenance_metadata(
+        &self,
+        tool_version: &str,
+    ) -> shadow_graph_model::ProvenanceMetadata {
         shadow_graph_model::ProvenanceMetadata {
             source_ref: self.source_ref.clone(),
             observed_at: self.observed_at.to_string(),
@@ -127,9 +130,11 @@ impl DualGraphState {
         let src_s = src.into();
         let dst_s = dst.into();
         let rel_s = relation.into();
-        if self.protocol_edges.iter().any(|e| {
-            e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s
-        }) {
+        if self
+            .protocol_edges
+            .iter()
+            .any(|e| e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s)
+        {
             return;
         }
         self.protocol_edges.push(DualGraphEdge {
@@ -156,9 +161,11 @@ impl DualGraphState {
         let src_s = src.into();
         let dst_s = dst.into();
         let rel_s = relation.into();
-        if let Some(existing) = self.execution_edges.iter_mut().find(|e| {
-            e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s
-        }) {
+        if let Some(existing) = self
+            .execution_edges
+            .iter_mut()
+            .find(|e| e.source_id == src_s && e.target_id == dst_s && e.relation == rel_s)
+        {
             existing.assertion_status = assertion_status;
             existing.created_at = created_at;
             return;
@@ -210,8 +217,8 @@ impl DualGraphState {
         let source_backend = source_detail
             .map(crate::storage_router::graph_source_backend_from_detail)
             .unwrap_or_else(|| {
-                let lbug_arrow = crate::kuzu_cache::resolve_shadow_ipc_root()
-                    .join("lbug_l2_w1_w10.arrow");
+                let lbug_arrow =
+                    crate::kuzu_cache::resolve_shadow_ipc_root().join("lbug_l2_w1_w10.arrow");
                 let lbug_db = std::env::var("SHADOW_LADYBUG_DB_PATH")
                     .ok()
                     .map(std::path::PathBuf::from)
@@ -227,7 +234,12 @@ impl DualGraphState {
         } else {
             "kuzu_l2_shm_v2"
         };
-        let fn_node_id = format!("{}::{}::{}", protocol.trim(), module.trim(), function.trim());
+        let fn_node_id = format!(
+            "{}::{}::{}",
+            protocol.trim(),
+            module.trim(),
+            function.trim()
+        );
         if let Some(existing) = self.protocol_nodes.get_mut(&fn_node_id) {
             existing.source_ref = source_ref.to_string();
         } else {
@@ -292,7 +304,12 @@ impl DualGraphState {
         priority_hint: f64,
         observed_at: u64,
     ) -> Vec<AutoComboCandidate> {
-        let target_id = format!("{}::{}::{}", protocol.trim(), module.trim(), function.trim());
+        let target_id = format!(
+            "{}::{}::{}",
+            protocol.trim(),
+            module.trim(),
+            function.trim()
+        );
         let exec_node_id = format!("EXEC::{}::{}", arm.trim(), target_id);
         let mut props = HashMap::new();
         props.insert("arm".to_string(), arm.to_string());
@@ -386,8 +403,7 @@ impl DualGraphState {
         let body = serde_json::to_string_pretty(self)
             .map_err(|e| format!("serialize DualGraphState: {}", e))?;
         let tmp = path.with_extension(format!("json.tmp.{}", std::process::id()));
-        std::fs::write(&tmp, body)
-            .map_err(|e| format!("write({}): {}", tmp.display(), e))?;
+        std::fs::write(&tmp, body).map_err(|e| format!("write({}): {}", tmp.display(), e))?;
         std::fs::rename(&tmp, path).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("rename({} -> {}): {}", tmp.display(), path.display(), e)
@@ -590,8 +606,7 @@ ORDER BY priority_hint DESC LIMIT 250
                 .protocol_edges
                 .iter()
                 .filter(|pe| {
-                    pe.source_id == edge.source_id
-                        && pe.relation == "LEGACY_UNVERSIONED_ENTRYPOINT"
+                    pe.source_id == edge.source_id && pe.relation == "LEGACY_UNVERSIONED_ENTRYPOINT"
                 })
                 .map(|pe| pe.target_id.clone())
                 .chain(self.protocol_nodes.values().filter_map(|n| {
@@ -781,7 +796,8 @@ ORDER BY priority_hint DESC LIMIT 250
         if has_bit(u, v) || has_bit(v, u) {
             return true;
         }
-        (0..n).any(|mid| (has_bit(u, mid) && has_bit(mid, v)) || (has_bit(v, mid) && has_bit(mid, u)))
+        (0..n)
+            .any(|mid| (has_bit(u, mid) && has_bit(mid, v)) || (has_bit(v, mid) && has_bit(mid, u)))
     }
 
     /// Parses Movy `call-graph`, `type-graph`, or `export-repo-info` JSON payloads via
@@ -896,7 +912,10 @@ ORDER BY priority_hint DESC LIMIT 250
     pub fn to_csr_adjacency_matrix(&self) -> (Vec<String>, shadow_graph_projection::CsrMatrixF64) {
         let mut node_ids: Vec<String> = self.protocol_nodes.keys().cloned().collect();
         for edge in &self.protocol_edges {
-            if matches!(edge.assertion_status, AssertionStatus::Contradicted | AssertionStatus::Stale) {
+            if matches!(
+                edge.assertion_status,
+                AssertionStatus::Contradicted | AssertionStatus::Stale
+            ) {
                 continue;
             }
             if !node_ids.iter().any(|x| x == &edge.source_id) {
@@ -921,10 +940,17 @@ ORDER BY priority_hint DESC LIMIT 250
                 },
             );
         }
-        let idx_map: HashMap<&str, usize> = node_ids.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+        let idx_map: HashMap<&str, usize> = node_ids
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (s.as_str(), i))
+            .collect();
         let mut adj_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
         for edge in &self.protocol_edges {
-            if matches!(edge.assertion_status, AssertionStatus::Contradicted | AssertionStatus::Stale) {
+            if matches!(
+                edge.assertion_status,
+                AssertionStatus::Contradicted | AssertionStatus::Stale
+            ) {
                 continue;
             }
             if let (Some(&src), Some(&dst)) = (
@@ -1047,7 +1073,7 @@ pub struct CrossPackageUpgradeDiff {
     pub old_digest: String,
     pub new_digest: String,
     pub stale_edges_marked: usize,
-    pub missing_version_guards: Vec<String>,       // Defect D2
+    pub missing_version_guards: Vec<String>, // Defect D2
     pub schema_desync_shared_objects: Vec<String>, // Defect D5
     pub visibility_widened_functions: Vec<String>, // Defect C3
     pub affected_downstream_packages: Vec<String>,
@@ -1093,8 +1119,14 @@ mod dual_graph_crates_wiring_tests {
         }"#;
         let ingested_tg = dg.ingest_movy_adapter_graph(type_graph_json, 341_905_794, "0x1eab");
         assert_eq!(ingested_tg, 3);
-        assert!(dg.protocol_edges.iter().any(|e| e.relation == "CONSUMES_HOT_POTATO"));
-        assert!(dg.protocol_edges.iter().any(|e| e.relation == "CROSS_PROTOCOL_FLASH_FLOW"));
+        assert!(dg
+            .protocol_edges
+            .iter()
+            .any(|e| e.relation == "CONSUMES_HOT_POTATO"));
+        assert!(dg
+            .protocol_edges
+            .iter()
+            .any(|e| e.relation == "CROSS_PROTOCOL_FLASH_FLOW"));
 
         let prov = dg
             .build_provenance_metadata("0x1eab::pool::swap", "v0.0.4-sovereign")

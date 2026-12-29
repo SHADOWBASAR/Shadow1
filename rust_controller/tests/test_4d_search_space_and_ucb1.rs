@@ -1,6 +1,4 @@
-use shadow_rust_controller::result_schema::{
-    ExecutionStatus, NormalizedResult, PropertyStatus,
-};
+use shadow_rust_controller::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
 use shadow_rust_controller::scheduler::{ToolArm, Ucb1Bandit};
 use shadow_rust_controller::search_planner::SearchPlanner;
 use shadow_rust_controller::search_space_4d::{

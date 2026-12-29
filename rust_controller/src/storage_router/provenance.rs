@@ -118,24 +118,76 @@ impl ClosedLoopCycleReceipt {
     }
 }
 
-
 impl StorageRouter {
     fn parse_closed_loop_receipt_row(r: &serde_json::Value) -> ClosedLoopCycleReceipt {
         ClosedLoopCycleReceipt {
-            run_id: r.get("run_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            target: r.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            invariant_id: r.get("invariant_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            leontief_prior: r.get("leontief_prior").and_then(|v| v.as_f64()).unwrap_or(0.0),
-            ucb_arm: r.get("ucb_arm").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            verifier_family: r.get("verifier_family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            verdict: r.get("verdict").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            patched_control: r.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN").to_string(),
-            next_decision: r.get("next_decision").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            payload_sha256: r.get("payload_sha256").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            recorded_at_ms: r.get("recorded_at_ms").and_then(|v| v.as_i64()).unwrap_or(0),
-            generation_id: r.get("generation_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            snapshot_sha256: r.get("snapshot_sha256").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            checkpoint_seq: r.get("checkpoint_seq").and_then(|v| v.as_u64()).unwrap_or(0),
+            run_id: r
+                .get("run_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            target: r
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            invariant_id: r
+                .get("invariant_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            leontief_prior: r
+                .get("leontief_prior")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0),
+            ucb_arm: r
+                .get("ucb_arm")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            verifier_family: r
+                .get("verifier_family")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            verdict: r
+                .get("verdict")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            patched_control: r
+                .get("patched_control")
+                .and_then(|v| v.as_str())
+                .unwrap_or("NOT_RUN")
+                .to_string(),
+            next_decision: r
+                .get("next_decision")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            payload_sha256: r
+                .get("payload_sha256")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            recorded_at_ms: r
+                .get("recorded_at_ms")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
+            generation_id: r
+                .get("generation_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            snapshot_sha256: r
+                .get("snapshot_sha256")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            checkpoint_seq: r
+                .get("checkpoint_seq")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0),
         }
     }
 
@@ -207,7 +259,10 @@ impl StorageRouter {
     }
 
     /// Fetches a persisted `ClosedLoopCycleReceipt` by deterministic `run_id`.
-    pub fn get_closed_loop_receipt(&self, run_id: &str) -> Result<Option<ClosedLoopCycleReceipt>, String> {
+    pub fn get_closed_loop_receipt(
+        &self,
+        run_id: &str,
+    ) -> Result<Option<ClosedLoopCycleReceipt>, String> {
         if run_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
             return Ok(None);
         }
@@ -223,7 +278,10 @@ impl StorageRouter {
     }
 
     /// Reads the most recent `limit` `ClosedLoopCycleReceipt` records for closed-loop steering.
-    pub fn list_recent_closed_loop_receipts(&self, limit: usize) -> Result<Vec<ClosedLoopCycleReceipt>, String> {
+    pub fn list_recent_closed_loop_receipts(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<ClosedLoopCycleReceipt>, String> {
         if !self.effective_ipc_bus_db_path().exists() {
             return Ok(Vec::new());
         }
@@ -235,6 +293,9 @@ impl StorageRouter {
              ORDER BY recorded_at_ms DESC LIMIT ?",
             serde_json::json!([limit.clamp(1, 64) as i64]),
         )?;
-        Ok(rows.iter().map(Self::parse_closed_loop_receipt_row).collect())
+        Ok(rows
+            .iter()
+            .map(Self::parse_closed_loop_receipt_row)
+            .collect())
     }
 }

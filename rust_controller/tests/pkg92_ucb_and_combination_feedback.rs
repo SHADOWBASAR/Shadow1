@@ -86,8 +86,11 @@ fn test_pkg93_calibration_only_patched_control_distinct_digest_contract() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("shadow_pkg93_cal_{}_{}", std::process::id(), nanos));
-    let ctrl_dir = dir.join("patched_controls").join("calibration_checked_shlw");
+    let dir =
+        std::env::temp_dir().join(format!("shadow_pkg93_cal_{}_{}", std::process::id(), nanos));
+    let ctrl_dir = dir
+        .join("patched_controls")
+        .join("calibration_checked_shlw");
     std::fs::create_dir_all(&ctrl_dir).unwrap();
 
     let unpatched = "0x1111111111111111111111111111111111111111111111111111111111111111";

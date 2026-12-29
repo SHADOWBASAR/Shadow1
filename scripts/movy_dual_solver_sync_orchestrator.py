@@ -26,6 +26,7 @@ import shutil
 import hashlib
 import sqlite3
 import shlex
+import socket
 import posixpath
 import subprocess
 import threading
@@ -791,7 +792,17 @@ def _resolve_movy_build_root() -> str:
         )
     root.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
-        os.chmod(root, 0o700)
+        # PKG-161-CODERABBIT: a SHARED /dev/shm build dir owned by another UID makes
+        # os.chmod raise PermissionError AT MODULE IMPORT, breaking every pure
+        # analysis/audit call. The chmod is a best-effort hardening, never an import
+        # gate: skip it (with a stderr note) when the shared dir is not ours.
+        try:
+            os.chmod(root, 0o700)
+        except PermissionError:
+            sys.stderr.write(
+                f"[MOVY-ORCHESTRATOR] WARNING: shared MOVY_BUILD_ROOT {root} is owned by "
+                "another UID; skipping chmod(0o700) (best-effort hardening only).\n"
+            )
     return str(root)
 
 
@@ -2023,7 +2034,7 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
     and immediately reap the stopped own child so no defunct (zombie) PID survives the recycle."""
     if pid <= 1 or pid == os.getpid():
         return False
-    if reason.startswith("rotation_slice="):
+    if reason.startswith("rotation_slice=") or reason.startswith("event="):
         child = _STARTED_WORKER_CHILDREN.get(pid)
         poll = getattr(child, "poll", None)
         if poll is not None:
@@ -2050,7 +2061,7 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
         _WORKER_PLANNED_STOP_REASON.pop(pid, None)
         log(f"WARNING: Error terminating worker '{target}' (PID {pid}): {exc}")
         return False
-    if reason.startswith("rotation_slice="):
+    if reason.startswith("rotation_slice=") or reason.startswith("event="):
         # Only a still-running worker whose stop signal was actually sent is a
         # planned rotation. Never mark an already exited child retroactively.
         # main() runs run_single_pass and the fast sweep sequentially; no reaper
@@ -2330,6 +2341,613 @@ def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = Non
     return selectors
 
 
+# --- PKG-160-P0A: E03002 `unbound module '0xDEADBEEF::oracle'` fix (Writer -> Compiler -> Reader) ---
+# Writer: rust_controller `emit_recombined_move_oracle_atomic` (main.rs, PKG-58) persists
+#         invariant_synthesizer output as `<ipc>/oracles/shadow_oracle_<target>.move`, whose
+#         modules declare `module 0xdeadbeef::shadow_oracle_<ident>;` + `use 0xdeadbeef::oracle;`.
+# Compiler: movy `stage_standalone_extra_sources_package` (crates/movy/src/sui/env.rs) copies each
+#         --extra-sources file into a dependency-free temp package (`sources/0_<name>.move` —
+#         exactly the observed `0_shadow_oracle_*.move` staging name).
+# Reader:  passing ONLY the shadow_oracle file leaves `0xdeadbeef::oracle` unbound => E03002.
+# Fix: co-stage the canonical base oracle module (the movy_adapter_oracles
+#         `generate_extra_sources_oracle_module` contract: `module 0xdeadbeef::oracle` with
+#         `crash_because` / `assert_or_crash` / `MovyContext`) and pass BOTH files via the
+#         comma-delimited --extra-sources value. One module per file (Move 2024 rule), so the
+#         base module must be a separate file, never inlined into the shadow_oracle file.
+_DEADBEEF_ORACLE_BASE_MODULE_NAME = "oracle.move"
+_DEADBEEF_ORACLE_ADDR_REF = "0xdeadbeef::oracle"
+
+_DEADBEEF_ORACLE_BASE_MODULE_SOURCE = (
+    "// Canonical SHADOW base oracle module (mirrors crates_movy_adapted/movy_adapter_oracles\n"
+    "// generate_extra_sources_oracle_module: same crash_because / assert_or_crash / MovyContext contract).\n"
+    "// Staged by movy_dual_solver_sync_orchestrator (PKG-160-P0A) so shadow_oracle_<target>.move\n"
+    "// files that `use 0xdeadbeef::oracle;` compile in movy's standalone --extra-sources package.\n"
+    "module 0xdeadbeef::oracle {\n"
+    "    public struct MovyContext has drop {\n"
+    "        epoch: u64,\n"
+    "        sender: address,\n"
+    "    }\n\n"
+    "    public fun crash_because(code: u64): ! {\n"
+    "        abort code\n"
+    "    }\n\n"
+    "    public fun assert_or_crash(condition: bool, code: u64) {\n"
+    "        if (!condition) {\n"
+    "            crash_because(code);\n"
+    "        }\n"
+    "    }\n"
+    "}\n"
+)
+
+
+def _oracle_source_references_deadbeef(oracle_path: str) -> bool:
+    """True when the staged oracle source actually references `0xdeadbeef::oracle`
+    (any casing; `use 0xdeadbeef::oracle;` or `0xdeadbeef::oracle::crash_because`)."""
+    try:
+        with open(oracle_path, "r", encoding="utf-8", errors="ignore") as fh:
+            return _DEADBEEF_ORACLE_ADDR_REF in fh.read().lower()
+    except OSError:
+        return False
+
+
+def _ensure_deadbeef_oracle_base_module(ipc_dir: str) -> str:
+    """Idempotently stage the canonical `module 0xdeadbeef::oracle` base file next to the
+    shadow_oracle files and return its path. Single writer per file: the base module is
+    written ONLY when absent (atomic tmp+rename), never overwritten (the rust_controller
+    writer owns regeneration semantics; this staging is a bounded, idempotent bootstrap)."""
+    base_dir = posixpath.join(ipc_dir, "oracles")
+    base_path = posixpath.join(base_dir, _DEADBEEF_ORACLE_BASE_MODULE_NAME)
+    if os.path.isfile(base_path):
+        return base_path
+    try:
+        os.makedirs(base_dir, exist_ok=True)
+        tmp_path = base_path + f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+        with open(tmp_path, "x", encoding="utf-8") as fh:
+            fh.write(_DEADBEEF_ORACLE_BASE_MODULE_SOURCE)
+        os.replace(tmp_path, base_path)
+    except OSError:
+        # Fail-closed on racing staging: if another writer created it meanwhile, use it;
+        # otherwise return the (possibly missing) path and let the compiler skip it loudly.
+        for stray in (tmp_path,):
+            try:
+                if os.path.isfile(stray):
+                    os.unlink(stray)
+            except OSError:
+                pass
+        if not os.path.isfile(base_path):
+            return base_path
+    return base_path
+
+
+def _resolve_oracle_extra_sources_value(oracle_path: str, ipc_dir: str) -> str:
+    """Build the comma-delimited --extra-sources value for `oracle_path`.
+
+    E03002 fix: when the shadow_oracle source references `0xdeadbeef::oracle`, the
+    canonical base oracle module is co-staged and BOTH files are passed. A missing
+    base module after staging keeps the single-file value (the Move compiler then
+    reports the unbound module loudly instead of silently skipping the oracle)."""
+    if not _oracle_source_references_deadbeef(oracle_path):
+        return oracle_path
+    base_path = _ensure_deadbeef_oracle_base_module(ipc_dir)
+    if os.path.isfile(base_path):
+        return f"{oracle_path},{base_path}"
+    return oracle_path
+
+
+def _augment_existing_extra_sources_value(cmd_argv: list[str], ipc_dir: str) -> list[str] | None:
+    """Idempotently augment EVERY already-present --extra-sources value.
+
+    For each comma-delimited path that references `0xdeadbeef::oracle`, the canonical
+    base `oracle.move` is co-staged and appended exactly once. Unknown/other sources
+    are preserved untouched; already-augmented values stay byte-identical (None means
+    no change, so the exact launched argv stays stable across monitor passes)."""
+    changed = False
+    out = list(cmd_argv)
+    idx = 1
+    while idx < len(out):
+        tok = str(out[idx])
+        if tok == "--extra-sources" and idx + 1 < len(out):
+            parts = [p for p in str(out[idx + 1]).split(",") if p.strip()]
+            new_parts: list[str] = []
+            base_staged: str | None = None
+            for part in parts:
+                new_parts.append(part)
+                if os.path.isfile(part) and _oracle_source_references_deadbeef(part):
+                    if base_staged is None:
+                        base_staged = _ensure_deadbeef_oracle_base_module(ipc_dir)
+                    if os.path.isfile(base_staged) and base_staged not in parts and base_staged not in new_parts:
+                        new_parts.append(base_staged)
+            joined = ",".join(new_parts)
+            if joined != str(out[idx + 1]):
+                out[idx + 1] = joined
+                changed = True
+            idx += 2
+            continue
+        if tok.startswith("--extra-sources="):
+            raw_val = tok.split("=", 1)[1]
+            parts = [p for p in raw_val.split(",") if p.strip()]
+            new_parts: list[str] = []
+            base_staged: str | None = None
+            for part in parts:
+                new_parts.append(part)
+                if os.path.isfile(part) and _oracle_source_references_deadbeef(part):
+                    if base_staged is None:
+                        base_staged = _ensure_deadbeef_oracle_base_module(ipc_dir)
+                    if os.path.isfile(base_staged) and base_staged not in parts and base_staged not in new_parts:
+                        new_parts.append(base_staged)
+            joined = "=".join(("--extra-sources", ",".join(new_parts)))
+            if joined != tok:
+                out[idx] = joined
+                changed = True
+            idx += 1
+            continue
+        idx += 1
+    return out if changed else None
+
+
+# --- PKG-160-P0A: persistent cold-hydration lock (exactly ONE cold hydration at a time) ---
+# The VM1 root cause was 6 workers cold-hydrating simultaneously against
+# graphql.mainnet.sui.io => 429 thundering herd => 60s crash loop. This lock is a
+# cross-process owner lease (O_EXCL) with heartbeat, bounded timeout, stale-owner
+# takeover and a durable receipt; it never deletes anything outside its own lock files.
+COLD_HYDRATION_LOCK_NAME = "movy_cold_hydration.lock"
+COLD_HYDRATION_RECEIPT_NAME = "movy_cold_hydration_receipt.json"
+DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS = 900.0
+DEFAULT_COLD_HYDRATION_STALE_OWNER_SECS = 600.0
+
+
+def _cold_hydration_lock_paths(ipc_dir: str | None = None) -> tuple[str, str]:
+    eff_ipc = str(ipc_dir or SHM_IPC)
+    return (
+        os.path.join(eff_ipc, COLD_HYDRATION_LOCK_NAME),
+        os.path.join(eff_ipc, COLD_HYDRATION_RECEIPT_NAME),
+    )
+
+
+def _read_cold_hydration_lock_owner(lock_path: str) -> dict[str, Any] | None:
+    try:
+        with open(lock_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _shadow_pid_alive(pid: int) -> bool:
+    """Cross-platform liveness probe, fail-closed on UNKNOWN. NEVER uses
+    os.kill(pid, 0) on Windows: sig 0 == signal.CTRL_C_EVENT there, so the
+    "probe" would inject a real Ctrl+C into the owner process (observed:
+    pytest runs aborted with STATUS_CONTROL_C_EXIT from exactly this call).
+
+    Death is ONLY proven by an explicit not-existing signal (POSIX ESRCH /
+    Windows ERROR_INVALID_PARAMETER from OpenProcess); every other failure
+    (POSIX EPERM, Windows ERROR_ACCESS_DENIED, any probe exception) means
+    UNKNOWN and is treated as ALIVE so a protected-but-live owner is never
+    reclaimed (PKG-160-REVIEW-REST3)."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            ERROR_ACCESS_DENIED = 5
+            ERROR_INVALID_PARAMETER = 87
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not handle:
+                # distinguish the failure: only a provably nonexistent pid is dead;
+                # access denied on a live protected process must stay "alive"
+                last_error = int(kernel32.GetLastError())
+                if last_error == ERROR_INVALID_PARAMETER:
+                    return False  # pid does not exist: provably dead
+                return True  # access denied / unknown: fail-closed alive
+            try:
+                exit_code = ctypes.c_ulong()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return int(exit_code.value) == STILL_ACTIVE
+                return True  # query failed but handle exists: assume alive (fail-closed)
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return True  # cannot probe: never steal a possibly-live owner (fail-closed)
+    try:
+        os.kill(pid, 0)  # POSIX: sig 0 is a real no-op probe
+        return True
+    except OSError as exc:
+        import errno
+
+        if getattr(exc, "errno", None) == errno.ESRCH:
+            return False  # no such process: provably dead
+        # EPERM (protected/other-user process) or any other error: UNKNOWN -> alive
+        return True
+
+
+def _cold_hydration_owner_alive(owner: dict[str, Any] | None) -> bool:
+    if not owner:
+        return False
+    try:
+        pid = int(owner.get("pid") or 0)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if str(owner.get("host") or "") and str(owner["host"]) != socket.gethostname():
+        return True  # foreign host: never steal (cross-VM safety, fail-closed)
+    return _shadow_pid_alive(pid)
+
+
+def _cold_hydration_owner_fresh(owner: dict[str, Any] | None, now: float) -> bool:
+    try:
+        heartbeat = float((owner or {}).get("heartbeat_epoch") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return heartbeat > 0.0 and (now - heartbeat) <= DEFAULT_COLD_HYDRATION_STALE_OWNER_SECS
+
+
+COLD_HYDRATION_HEARTBEAT_INTERVAL_SECS = 60.0
+COLD_HYDRATION_RECOVERY_MUTEX_SUFFIX = ".recovery"
+
+
+@contextlib.contextmanager
+def _cold_hydration_recovery_mutex(lock_path: str, *, timeout_secs: float = 10.0):
+    """PKG-160-COLD-LOCK-ATOMIC-RECOVERY: REAL OS-level recovery mutex on
+    `<lock>.recovery` serializing the whole critical section (stale-read ->
+    identity/dead-check -> stale unlink -> O_EXCL re-claim -> owner write).
+
+    Windows: msvcrt.locking LK_NBLCK; POSIX: fcntl.flock LOCK_EX|LOCK_NB. The
+    acquisition is BOUNDED (PKG-161-CODERABBIT): a non-blocking probe retried
+    until `timeout_secs` (default 10s) elapses, then a fail-closed OSError —
+    the claim deadline is never bypassed by an indefinite blocking wait, and
+    release/heartbeat skip honestly instead of hanging. NEVER the private_flock
+    no-op and never just JSON bookkeeping. The mutex file itself is durable
+    metadata (never deleted; no DB/store is ever touched)."""
+    mutex_path = f"{lock_path}{COLD_HYDRATION_RECOVERY_MUTEX_SUFFIX}"
+    fd = os.open(mutex_path, os.O_CREAT | os.O_RDWR, 0o640)
+    deadline = time.monotonic() + max(0.0, float(timeout_secs))
+    acquired = False
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # non-blocking probe
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquired = True
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise  # bounded fail-closed: never an indefinite wait
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _refresh_cold_hydration_heartbeat(
+    lock_path: str, owner_doc: dict[str, Any]
+) -> None:
+    """Refresh heartbeat_epoch IN PLACE (tmp+rename) so a LIVE owner is never
+    mistaken for a stale one during long hydrations (> 600s).
+
+    PKG-160-REVIEW-REST3: the refresh re-reads the CURRENT lock content first and
+    replaces it only on an EXACT owner identity match (pid+host+nonce); a
+    successor's lock (reclaimed after our death) is never overwritten by our
+    late heartbeat.
+
+    PKG-160-COLD-LOCK-ATOMIC-RECOVERY: the read-check-replace runs INSIDE the
+    OS-level recovery mutex, so a concurrent reclaim can never interleave
+    between our check and our replace."""
+    try:
+        with _cold_hydration_recovery_mutex(lock_path):
+            current = _read_cold_hydration_lock_owner(lock_path)
+            if not _cold_hydration_owner_matches(current, owner_doc):
+                return  # ownership changed (successor): never touch the successor's lock
+            owner_doc["heartbeat_epoch"] = time.time()
+            tmp_path = f"{lock_path}.hb.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                json.dump(owner_doc, fh)
+            os.replace(tmp_path, lock_path)
+    except OSError:
+        pass  # heartbeat refresh is best-effort; release still guards ownership
+
+
+def _cold_hydration_owner_matches(current: dict[str, Any] | None, owner_doc: dict[str, Any]) -> bool:
+    """Exact owner identity (pid + host + nonce): release/reclaim only ever touches
+    the lock file while it STILL belongs to this exact acquisition — a successor's
+    lock (reclaimed after our death) is never deleted by a late release."""
+    if not current:
+        return False
+    return (
+        int(current.get("pid") or 0) == int(owner_doc.get("pid") or -1)
+        and str(current.get("host") or "") == str(owner_doc.get("host") or "")
+        and str(current.get("owner_nonce") or "") == str(owner_doc.get("owner_nonce") or "")
+    )
+
+
+def _cold_hydration_owner_identity(owner: dict[str, Any] | None) -> tuple | None:
+    """Hashable owner identity (pid, host, nonce) for exact stale-finding comparison."""
+    if not owner:
+        return None
+    try:
+        return (int(owner.get("pid") or 0), str(owner.get("host") or ""), str(owner.get("owner_nonce") or ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _reclaim_dead_owner_lock(lock_path: str, stale_owner: dict[str, Any] | None) -> bool:
+    """Atomically ownership-bound reclaim of a PROVABLY dead owner's lock file.
+
+    PKG-160-REVIEW-REST3 reclaim race fix: the lock content is RE-READ immediately
+    before the unlink and must still carry the EXACT identity (pid+host+nonce) of
+    the owner that was diagnosed dead. If another recovery claimant already won
+    the O_EXCL race (fresh owner, different nonce), the unlink is skipped — a
+    winner's brand-new lock is never deleted by a second, slower claimant."""
+    current = _read_cold_hydration_lock_owner(lock_path)
+    if _cold_hydration_owner_identity(current) != _cold_hydration_owner_identity(stale_owner):
+        return False  # content changed (new owner claimed it): never unlink
+    try:
+        os.unlink(lock_path)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def cold_hydration_lock(
+    ipc_dir: str | None = None,
+    *,
+    purpose: str = "master_snapshot",
+    timeout_secs: float | None = None,
+    poll_secs: float = 2.0,
+):
+    """Persistent, cross-process single-writer gate for Movy cold hydration.
+
+    Contract: exactly one cold hydration process at a time per IPC dir. Waits up to
+    `timeout_secs` (default 900, env SHADOW_MOVY_COLD_HYDRATION_LOCK_TIMEOUT_SECS) for
+    the current owner; fail-closed `ColdHydrationLockError` on timeout. While held, a
+    daemon heartbeat thread refreshes heartbeat_epoch every 60s, so a LIVE owner is
+    NEVER reclaimed even beyond the 600s stale horizon. Reclaim happens ONLY for a
+    provably DEAD same-host owner pid (never a heartbeat-stale-but-alive one, never a
+    foreign host). Release deletes the lock file only on EXACT owner identity match
+    (pid+host+nonce) — a successor's lock can never be deleted by a late release. A
+    durable receipt is written on release. Never deletes env.bin or any run output."""
+    lock_path, receipt_path = _cold_hydration_lock_paths(ipc_dir)
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    if timeout_secs is None:
+        raw = os.environ.get("SHADOW_MOVY_COLD_HYDRATION_LOCK_TIMEOUT_SECS", "").strip()
+        try:
+            timeout_secs = float(raw) if raw else DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS
+        except ValueError:
+            timeout_secs = DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS
+    deadline = time.monotonic() + max(0.0, float(timeout_secs))
+    owner_doc: dict[str, Any] = {
+        "pid": os.getpid(),
+        "host": socket.gethostname(),
+        "purpose": str(purpose),
+        "acquired_epoch": time.time(),
+        "heartbeat_epoch": time.time(),
+        "owner_nonce": uuid.uuid4().hex,
+    }
+    while True:
+        try:
+            # Atomic O_EXCL claim on the lock file itself: exactly one winner,
+            # no check-then-replace TOCTOU between competing hydration processes.
+            with open(lock_path, "x", encoding="utf-8") as fh:
+                json.dump(owner_doc, fh)
+            break
+        except FileExistsError:
+            current: dict[str, Any] | None = None  # bound before the mutex: a mutex
+            # timeout must not crash the honest busy-timeout message below
+            # PKG-160-COLD-LOCK-ATOMIC-RECOVERY: the ENTIRE recovery critical section
+            # (stale-read -> identity/dead-check -> identity-bound stale unlink ->
+            # O_EXCL re-claim -> owner write) runs under the OS-level recovery mutex
+            # on `<lock>.recovery`, so two recovery claimants can never interleave
+            # their read/unlink/claim steps: the first claimant completes its fresh
+            # O_EXCL claim BEFORE the second ever re-reads the stale owner.
+            reclaimed_now = False
+            try:
+                with _cold_hydration_recovery_mutex(
+                    lock_path, timeout_secs=max(0.1, deadline - time.monotonic())
+                ):
+                    current = _read_cold_hydration_lock_owner(lock_path)
+                    same_host = str((current or {}).get("host") or "") == socket.gethostname()
+                    if current is not None and same_host and not _shadow_pid_alive(int(current.get("pid") or 0)):
+                        # PROVABLY DEAD owner (ESRCH / ERROR_INVALID_PARAMETER only) on
+                        # THIS host: identity-bound removal of ONLY the lock file, then
+                        # the O_EXCL re-claim + owner write INSIDE the same mutex. A
+                        # heartbeat-stale but ALIVE owner (EPERM / access-denied /
+                        # unknown) is never stolen; a foreign host is never stolen.
+                        _reclaim_dead_owner_lock(lock_path, current)
+                        try:
+                            with open(lock_path, "x", encoding="utf-8") as fh:
+                                json.dump(owner_doc, fh)
+                            reclaimed_now = True
+                        except FileExistsError:
+                            pass  # another claimant won inside an earlier mutex turn
+                    elif current is None:
+                        # PKG-161-CODERABBIT: the lock file exists but carries NO valid
+                        # owner JSON (a claimant crashed between the exclusive create and
+                        # json.dump, leaving an empty/corrupt file). Under the recovery
+                        # mutex it is provably ORPHANED (no readable owner => nobody can
+                        # hold it): remove ONLY this corrupt lock file and re-claim, so a
+                        # single crash cannot wedge every later hydration into a timeout.
+                        try:
+                            os.unlink(lock_path)
+                        except OSError:
+                            pass
+                        try:
+                            with open(lock_path, "x", encoding="utf-8") as fh:
+                                json.dump(owner_doc, fh)
+                            reclaimed_now = True
+                        except FileExistsError:
+                            pass
+            except OSError:
+                pass  # mutex unavailable: fall through to the bounded retry/timeout
+            if reclaimed_now:
+                break
+            if time.monotonic() >= deadline:
+                raise ColdHydrationLockError(
+                    f"cold hydration lock busy after {timeout_secs}s (owner={current})"
+                )
+            time.sleep(max(0.05, poll_secs))
+    receipt: dict[str, Any] = {
+        "schema_version": "pkg160-cold-hydration-receipt-v1",
+        "owner_pid": os.getpid(),
+        "host": socket.gethostname(),
+        "purpose": str(purpose),
+        "owner_nonce": owner_doc["owner_nonce"],
+        "acquired_epoch": owner_doc["acquired_epoch"],
+    }
+    heartbeat_stop = threading.Event()
+
+    def _heartbeat() -> None:
+        while not heartbeat_stop.wait(COLD_HYDRATION_HEARTBEAT_INTERVAL_SECS):
+            _refresh_cold_hydration_heartbeat(lock_path, owner_doc)
+
+    heartbeat_thread = threading.Thread(target=_heartbeat, name="movy-cold-hydration-hb", daemon=True)
+    heartbeat_thread.start()
+    try:
+        yield receipt
+    finally:
+        heartbeat_stop.set()
+        heartbeat_thread.join(timeout=5.0)
+        receipt["released_epoch"] = time.time()
+        # PKG-160-COLD-LOCK-RELEASE-FAIL-CLOSED: the release runs BEFORE the durable
+        # receipt is written, so a fail-closed release error (mutex unavailable /
+        # unlink failed) is part of the durable receipt, not lost after the fact.
+        # Owner-bound release UNDER the recovery mutex: unlink ONLY if the lock file
+        # still carries OUR exact acquisition identity; a reclaimed successor's lock
+        # stays untouched. The mutex makes the read-check-unlink pair atomic against
+        # a concurrent recovery claimant.
+        # PKG-160-COLD-LOCK-RELEASE-FAIL-CLOSED: if the recovery mutex cannot be
+        # acquired (OSError / exhausted LK_LOCK retries), there is NO unprotected
+        # fallback — the lock file is left in place untouched, the failure is
+        # reported honestly in the receipt, and a later dead-owner recovery may
+        # clean up. NEVER an unguarded os.unlink on this path.
+        try:
+            with _cold_hydration_recovery_mutex(lock_path):
+                current = _read_cold_hydration_lock_owner(lock_path)
+                if _cold_hydration_owner_matches(current, owner_doc):
+                    try:
+                        os.unlink(lock_path)
+                    except OSError as unlink_exc:
+                        receipt["release_error"] = f"unlink_failed:{unlink_exc.__class__.__name__}"
+        except OSError as mutex_exc:
+            receipt["release_error"] = (
+                f"recovery_mutex_unavailable:{mutex_exc.__class__.__name__}; "
+                "lock intentionally left in place (fail-closed, no unprotected unlink)"
+            )
+        # durable receipt AFTER the release: includes any fail-closed release error
+        try:
+            tmp_receipt = f"{receipt_path}.tmp.{os.getpid()}"
+            with open(tmp_receipt, "w", encoding="utf-8") as fh:
+                json.dump(receipt, fh, indent=2)
+            os.replace(tmp_receipt, receipt_path)
+        except OSError:
+            pass
+
+
+class ColdHydrationLockError(RuntimeError):
+    """Raised when the persistent cold-hydration lock cannot be acquired in time."""
+
+
+def _normalize_vm1_worker_budgets(
+    max_workers: int,
+    nonfuzz_requested: int | None,
+    fuzz_requested: int | None,
+) -> tuple[int, int, list[str]]:
+    """PKG-160-REVIEW-REST3: clamp VM1 worker budgets HONESTLY instead of crashing.
+
+    Invariants (by construction, never by a production assert):
+    - max_workers >= 1 (a smaller/negative global budget becomes 1);
+    - nonfuzz slots in 0..max_workers-1 (MAX=1 => 0 nonfuzz);
+    - fuzz budget in 1..max_workers-nonfuzz (never starves nonfuzz at MAX>=2);
+    - every clamp is reported in a receipt list for the monitor summary."""
+    clamps: list[str] = []
+    max_w = int(max_workers)
+    if max_w < 1:
+        clamps.append(f"max_workers:{max_w}->1")
+        max_w = 1
+    nonfuzz = 2 if nonfuzz_requested is None else int(nonfuzz_requested)
+    if nonfuzz < 0:
+        clamps.append(f"nonfuzz_slots:{nonfuzz}->0")
+        nonfuzz = 0
+    if nonfuzz > max_w - 1:
+        clamps.append(f"nonfuzz_slots:{nonfuzz}->{max_w - 1}")
+        nonfuzz = max_w - 1
+    if fuzz_requested is None:
+        fuzz = max_w - nonfuzz
+    else:
+        fuzz = int(fuzz_requested)
+    if fuzz < 1:
+        clamps.append(f"fuzz_budget:{fuzz}->1")
+        fuzz = 1
+    if fuzz > max_w - nonfuzz:
+        clamps.append(f"fuzz_budget:{fuzz}->{max_w - nonfuzz}")
+        fuzz = max_w - nonfuzz
+    return fuzz, nonfuzz, clamps
+
+
+def _is_cold_hydration_target(target: str) -> bool:
+    """True when `<MOVY_RUNS>/<target>/output_latest/env.bin` is absent => a cold start.
+
+    PKG-160 note: a PRESENT env.bin is a fast-restore hint, never proof of offline
+    completeness — the GQL backstore loads missing package objects on demand but does
+    not persist them into env.bin (byte-level finding, cetus env 2026-12-28)."""
+    return not os.path.isfile(os.path.join(MOVY_RUNS, str(target), "output_latest", "env.bin"))
+
+
+def _warm_fuzz_time_limit_arg(slice_secs) -> str:
+    """PKG-162-P0-1 (Coordinator-Triage 29.12.): long-lived warm fuzz workers must never
+    self-terminate on a Movy-internal --time-limit (movy-fuzz exits its loop when the
+    limit elapses). Default therefore OMITS the flag for the warm fleet; only a real
+    AntiLoop/Sophia event recycles a worker (PKG-161-STAGE-B contract). Operators can
+    still request a bounded window via SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS (positive
+    integer seconds); any invalid value fails closed instead of silently reverting to
+    a timer that would kill warm RAM. `slice_secs` is kept as the bounded-context
+    argument so explicit bounded callers keep a single source of truth."""
+    env_val = os.environ.get("SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS", "").strip()
+    if env_val:
+        try:
+            bounded = int(env_val)
+        except ValueError:
+            raise ValueError(
+                "SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS must be a positive integer (seconds)"
+            )
+        if bounded <= 0:
+            raise ValueError(
+                "SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS must be a positive integer (seconds)"
+            )
+        return f"--time-limit {bounded} "
+    return ""
+
+
 def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
     """Build worker argv dynamically so `--extra-sources` Move oracles, Supra-DIIM `--privilege-functions`,
     and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time.
@@ -2362,19 +2980,55 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
     eff_ipc = ipc_dir or SHM_IPC
     movy_sub = _movy_cli_subcommand(cmd_argv)
     slug = _sanitize_oracle_target_slug(target)
-    oracle_candidates = [os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
+    oracle_candidates = [posixpath.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
     if eff_ipc != SHM_IPC:
-        oracle_candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
+        oracle_candidates.append(posixpath.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
     if slug != target:
-        oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
+        oracle_candidates.append(posixpath.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
     oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
     extra_flags: list[str] = []
+    # PKG-160-REVIEW: the production command builders ALREADY embed --extra-sources
+    # (get_target_oracle_extra_sources_arg at command construction), so the absent-flag
+    # path alone never fires for them. The resolver is therefore IDEMPOTENT for BOTH
+    # cases: (a) flag absent -> inject the resolved value; (b) flag present -> normalize
+    # the existing comma-delimited value: every listed source that references
+    # 0xdeadbeef::oracle gets the canonical co-staged base oracle.move appended EXACTLY
+    # ONCE (no duplicates, other sources untouched, order preserved).
+    if oracle_path and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--extra-sources"]:
+        resolved_value = _resolve_oracle_extra_sources_value(oracle_path, eff_ipc)
+        has_extra_sources_flag = "--extra-sources" in cmd_argv or any(
+            str(tok).startswith("--extra-sources=") for tok in cmd_argv
+        )
+        if not has_extra_sources_flag:
+            extra_flags.extend(["--extra-sources", resolved_value])
+        else:
+            augmented = _augment_existing_extra_sources_value(cmd_argv, eff_ipc)
+            if augmented is not None:
+                cmd_argv = augmented
+
+    # PKG-160-P0A: inject --graphql-deployment idempotently for the GQL-capable
+    # production subcommands (never replay-seed/trace-tx/analysis) unless the
+    # command already carries it or the operator disabled injection. The GQL
+    # backstore resolves missing package objects on demand; without the flag a
+    # cold worker crashes with `can not load 0x...` (db.rs) instead.
+    #
+    # PKG-161-CODERABBIT: the injection applies the SAME conditions as the command
+    # builders — it must NEVER re-add the flag for a gRPC-only local fork
+    # (`_is_grpc_only_local_fork` on the command's -r RPC) or a fully warm offline
+    # snapshot (`_is_warm_offline_snapshot` on the command's -o output dir), and it
+    # honors the builder-level kill switch SHADOW_DISABLE_GRAPHQL_DEPLOYMENT as well.
     if (
-        oracle_path
-        and "--extra-sources" not in cmd_argv
-        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--extra-sources"]
+        "--graphql-deployment" not in cmd_argv
+        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--graphql-deployment"]
+        and os.environ.get("SHADOW_MOVY_DISABLE_GQL_INJECTION", "").strip() != "1"
+        and os.environ.get("SHADOW_DISABLE_GRAPHQL_DEPLOYMENT", "").strip() != "1"
+        and not _is_grpc_only_local_fork(_movy_flag_values(cmd_argv, ("-r", "--rpc"))[0] if _movy_flag_values(cmd_argv, ("-r", "--rpc")) else None)
+        and not _is_warm_offline_snapshot(
+            (_movy_flag_values(cmd_argv, ("-o", "--output"))[0] or ""),
+            MAINNET_LATEST_CHECKPOINT,
+        )
     ):
-        extra_flags.extend(["--extra-sources", oracle_path])
+        extra_flags.append("--graphql-deployment")
 
     if (
         "--privilege-functions" not in cmd_argv
@@ -2507,6 +3161,19 @@ def build_movy_worker_env(
     child_env.setdefault("SHADOW_MOVY_Z3_MAX_MEMORY_MB", "8192")
     child_env.setdefault("SHADOW_MOVY_MAX_Z3_WORKERS", "8")
     child_env.setdefault("MOVY_MAX_STARTUP_SEEDS", "64")
+    # PKG-161-STAGE-B warm-RAM support: per-target RocksCachedStore dir survives worker
+    # restarts (operator override wins; default pins a stable per-target cache dir so
+    # the 30-45+ GiB warm store is reloaded, not rebuilt). RLIMIT_AS_GB=0 (explicit
+    # opt-out via env) removes any artificial virtual-address cap — already honored
+    # by _effective_worker_rlimit_as_gb / _apply_worker_rlimit_as (<= 0 => no cap).
+    rocks_override = str(os.environ.get("SHADOW_MOVY_ROCKS_CACHE_DIR", "")).strip()
+    if rocks_override:
+        child_env.setdefault("SHADOW_MOVY_ROCKS_CACHE_DIR", rocks_override)
+    elif target:
+        child_env.setdefault(
+            "SHADOW_MOVY_ROCKS_CACHE_DIR",
+            posixpath.join(MOVY_RUNS, str(target), "rocks_cache"),
+        )
     for force_key in ("MOVY_FORCE_REMOVAL", "MOVY_FORCE_REMOVAl"):
         child_env[force_key] = "false"
     return child_env
@@ -2610,7 +3277,19 @@ def build_rotating_17_plus_triplet_commands(
 # - SuiTargetArgs flags (extra-sources, trace-movy-init) exist on fuzz/fuzz-one/test/
 #   build-deploy/static-analysis (env.rs SuiTargetArgs);
 # - --pyth-vaa-prefix exists only on fuzz (fuzz.rs SuiFuzzArgs);
+# - --graphql-deployment exists ONLY on fuzz (fuzz.rs:439 SuiFuzzArgs), fuzz-one
+#   (fuzz_one.rs:36) and test (test.rs:45) — build-deploy/static-analysis carry NO
+#   graphql_deployment clap field (review-verified 2026-12-28) and MUST NOT receive it;
 # - replay-seed (replay.rs) / trace-tx (trace.rs) / analysis accept no injected flags.
+# - replay-seed (replay.rs) / trace-tx (trace.rs) / analysis accept no injected flags.
+#
+# PKG-160-P0A: --graphql-deployment is the PROVEN effective path for the 6 production
+# fuzz workers (VM1 live proof 2026-12-28: deepbook + cetus 180s runs, both 0 panic /
+# 0 can-not-load, 43 transient GQL 429s retried with backoff). The GQL backstore loads
+# missing package objects ON DEMAND but does NOT persist them into env.bin — a
+# persisted env.bin is therefore NEVER proof of offline completeness. Injection is
+# idempotent (skipped when the flag is already present), scoped to the three subcommands
+# that really own the clap field, and fail-closed (unknown subcommand => no injection).
 _MOVY_INJECTABLE_FLAG_SUBCOMMANDS: dict[str, frozenset[str]] = {
     "--include-functions": frozenset({"fuzz", "fuzz-one", "test"}),
     "--exclude-functions": frozenset({"fuzz", "fuzz-one", "test"}),
@@ -2618,6 +3297,7 @@ _MOVY_INJECTABLE_FLAG_SUBCOMMANDS: dict[str, frozenset[str]] = {
     "--extra-sources": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
     "--trace-movy-init": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
     "--pyth-vaa-prefix": frozenset({"fuzz"}),
+    "--graphql-deployment": frozenset({"fuzz", "fuzz-one", "test"}),
 }
 
 
@@ -4237,6 +4917,8 @@ def build_multi_role_movy_commands(
     """
     eff_rpc = rpc_url or PARALLAX_RPC
     slice_secs = max(60, int(time_limit_secs if time_limit_secs is not None else WORKER_ROTATION_SECS))
+    # PKG-162-P0-1: warm fleet default omits --time-limit; env opt-in restores a bounded window.
+    time_limit_arg = _warm_fuzz_time_limit_arg(slice_secs)
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_ipc = ipc_dir or SHM_IPC
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
@@ -4282,7 +4964,7 @@ def build_multi_role_movy_commands(
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {base_onchains} {history_arg_mr}{objects_arg_mr}{include_arg_mr}"
             f"--exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk "
-            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} {time_limit_arg}"
         )
 
     ext = build_extended_movy_role_commands(
@@ -4520,30 +5202,50 @@ def rank_and_rotate_movy_targets(
 
     active_slice = [ordered_targets[(cursor + offset) % len(ordered_targets)] for offset in range(window)]
     thompson_selection: list[dict[str, Any]] = []
+    thompson_gate: dict[str, Any] | None = None
     if os.environ.get("SHADOW_ENABLE_THOMPSON_WORKERS", "0").strip() == "1":
+        # PKG-161-REVIEW-PRODUCTION-BLOCKERS: the production Thompson path NEVER
+        # fabricates synthetic alpha/beta priors (the former synthetic-posterior call
+        # with alpha=1+score/beta=1 is REMOVED). Posterior sampling runs exclusively
+        # through resolve_thompson_worker_mode + select_persistent_worker_arms with a REAL
+        # persistent bandit state (verified execution outcomes); without a valid state the
+        # gate closes fail-closed and the deterministic UCB active_slice stays in place.
         try:
-            from src.sui_audit_workflow.unified_math_prob_core import select_parallel_worker_arms_thompson
-
-            score_by_target = {target: score for score, _idx, target in scored}
-            thompson_selection = select_parallel_worker_arms_thompson(
-                [
-                    {
-                        "arm_id": target,
-                        "mean": score_by_target.get(target, 0.0),
-                        "pulls": visit_counts.get(target, 0),
-                        "alpha": 1.0 + max(0.0, score_by_target.get(target, 0.0)),
-                        "beta": 1.0,
-                    }
-                    for target in score_by_target
-                ],
-                window,
-                rng_seed=int(os.environ.get("SHADOW_THOMPSON_SEED", "0")),
+            from src.sui_audit_workflow.scheduler import EventResetUcbBandit
+            from src.sui_audit_workflow.unified_math_prob_core import (
+                resolve_thompson_worker_mode,
+                select_persistent_worker_arms,
             )
-            if thompson_selection:
-                active_slice = [(entry["arm_id"], pool[entry["arm_id"]]) for entry in thompson_selection]
+
+            persistent_state_path = (
+                os.environ.get("SHADOW_THOMPSON_BANDIT_STATE", "").strip()
+                or str(Path(eff_ipc) / "persistent_bandit_state.json")
+            )
+            gate = resolve_thompson_worker_mode(persistent_state_path)
+            thompson_gate = gate
+            if gate["thompson_workers_enabled"]:
+                bandit = EventResetUcbBandit(state_path=persistent_state_path)
+                for _score, _idx, target in scored:
+                    bandit.register_arm(target)
+                selection_result = select_persistent_worker_arms(
+                    bandit,
+                    window,
+                    rng_seed=int(os.environ.get("SHADOW_THOMPSON_SEED", "0")),
+                    state_path=persistent_state_path,
+                )
+                selection = [
+                    entry for entry in (selection_result.get("selection") or [])
+                    if str(entry.get("arm_id")) in pool
+                ]
+                if selection:
+                    active_slice = [(str(entry["arm_id"]), pool[str(entry["arm_id"])]) for entry in selection]
+                    thompson_selection = selection
+            # gate closed => keep the deterministic UCB active_slice (honest fallback,
+            # reason recorded in meta; NO synthetic posterior, NO gate bypass)
         except Exception as exc:
-            log(f"[THOMPSON_WORKERS] fallback to deterministic rotation: {type(exc).__name__}: {exc}")
+            log(f"[THOMPSON_WORKERS] deterministic UCB fallback: {type(exc).__name__}: {exc}")
             thompson_selection = []
+            thompson_gate = {"mode": "fallback", "thompson_workers_enabled": False, "reason": f"{type(exc).__name__}: {exc}"}
     for act_t, _ in active_slice:
         visit_counts[act_t] = visit_counts.get(act_t, 0) + 1
     meta = {
@@ -4555,6 +5257,12 @@ def rank_and_rotate_movy_targets(
         "rotation_advanced": rotation_advanced,
         "active_targets": [t for t, _ in active_slice],
         "thompson_selection": thompson_selection,
+        "thompson_gate": {
+            "mode": (thompson_gate or {}).get("mode"),
+            "enabled": bool((thompson_gate or {}).get("thompson_workers_enabled")),
+            "reason": (thompson_gate or {}).get("reason"),
+            "state_path": (thompson_gate or {}).get("state_path"),
+        },
         "ranked_order": [t for t, _ in ordered_targets],
         "jetson_receipt_consumed": bool(verified_jetson_dir is not None),
         "visit_counts": visit_counts,
@@ -4575,6 +5283,161 @@ def rank_and_rotate_movy_targets(
     except Exception:
         pass
     return active_slice, meta
+
+
+#: Generic worker-class tokens that must NEVER rotate a real worker target
+#: (a concrete protocol/triplet target name is always required).
+_MOVY_EVENT_GENERIC_TARGET_BLACKLIST = frozenset({
+    "all", "any", "fuzz", "fuzz_all", "pool", "worker", "workers",
+    "target", "targets", "movy", "default", "none", "unknown",
+})
+
+
+def _is_valid_event_target_name(target: str) -> bool:
+    """Concrete target name only: charset-constrained, >= 3 chars, and not a
+    generic worker-class token."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,}", target):
+        return False
+    return target not in _MOVY_EVENT_GENERIC_TARGET_BLACKLIST
+
+
+def _movy_event_rotation_targets(ipc_dir: str | None = None) -> set[str]:
+    """PKG-161-REVIEW: strictly validated event-rotation targets — the ONLY legitimate
+    reason to recycle a long-lived warm-RAM Movy worker.
+
+    Validation contract (fail-closed on EVERY field):
+    - `<ipc>/falsified_recombinations.json`: recombination slugs rotate a worker ONLY
+      on an exact target-name match or an explicit alias-table entry (see
+      `_MOVY_EVENT_TARGET_ALIASES`). OPEN: the Sophia/exhausted event WRITER is not
+      implemented by this package — `movy_rotation_events.json` is the agreed contract
+      a future event pipeline writes; this reader is ready, the writer side stays OPEN.
+    - `<ipc>/movy_rotation_events.json`: every entry must be a DICT with
+      (a) a concrete `target` name matching `^[a-z0-9][a-z0-9_.-]{2,}$` (generic or
+          short strings are rejected),
+      (b) a `reason` in the allowlist {hypothesis_falsified, antiloop_exhausted},
+      (c) a positive integer `epoch`/`generation` (stale epochs lose against the
+          newest entry per target — only the CURRENT hypothesis rotates),
+      (d) an optional `hypothesis_id` that must be non-empty when present.
+    Bare strings, wrong reasons, missing/generic targets and stale epochs NEVER recycle.
+    NO timer, NO cursor, NO etime, NO bidirectional substring matching."""
+    eff_ipc = Path(ipc_dir or SHM_IPC)
+    events: dict[str, int] = {}
+    # falsified recombinations: exact-name or alias-table only (no epoch signal:
+    # epoch 0 — still dedup-protected once processed)
+    try:
+        for slug in _load_falsified_recombination_slugs(eff_ipc):
+            events[slug] = 0
+    except Exception:
+        pass
+    events_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events.json")
+    if events_path.is_file():
+        try:
+            parsed = json.loads(events_path.read_text(encoding="utf-8"))
+            entries = parsed.get("events") if isinstance(parsed, dict) else None
+            if not isinstance(entries, list):
+                entries = []
+            newest_epoch_by_target: dict[str, int] = {}
+            candidate_events: dict[str, int] = {}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue  # bare/generic strings never rotate a worker
+                target = str(entry.get("target") or "").strip().lower()
+                reason = str(entry.get("reason") or "").strip().lower()
+                raw_epoch = entry.get("epoch", entry.get("generation"))
+                hypothesis_id = str(entry.get("hypothesis_id") or "").strip()
+                if not _is_valid_event_target_name(target):
+                    continue
+                if reason not in ("hypothesis_falsified", "antiloop_exhausted"):
+                    continue
+                try:
+                    epoch_val = int(raw_epoch)
+                except (TypeError, ValueError):
+                    continue
+                if epoch_val <= 0:
+                    continue
+                if "hypothesis_id" in entry and not hypothesis_id:
+                    continue
+                prev = newest_epoch_by_target.get(target, -1)
+                if epoch_val < prev:
+                    continue  # stale epoch: an older event never rotates the current hypothesis
+                newest_epoch_by_target[target] = epoch_val
+                candidate_events[target] = epoch_val
+            events.update(candidate_events)
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
+    # PKG-161-CODERABBIT dedup: an event that was already acted on (worker recycled
+    # for exactly this target+epoch) must NEVER re-fire on a later monitor pass —
+    # otherwise every pass would also kill the REPLACEMENT worker of the same target.
+    processed_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events_processed.json")
+    if processed_path.is_file():
+        try:
+            parsed = json.loads(processed_path.read_text(encoding="utf-8"))
+            processed = parsed.get("processed") if isinstance(parsed, dict) else parsed
+            for entry in processed or []:
+                if isinstance(entry, dict):
+                    t = str(entry.get("target") or "").strip().lower()
+                    try:
+                        e = int(entry.get("epoch", 0))
+                    except (TypeError, ValueError):
+                        e = 0
+                    if t and t in events and events[t] <= e:
+                        events.pop(t, None)  # this (target, epoch) already rotated
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
+    return events
+
+
+def _mark_rotation_event_processed(target: str, epoch: int, ipc_dir: str | None = None) -> None:
+    """Best-effort durable marker that (target, epoch) was already rotated."""
+    try:
+        eff_ipc = Path(ipc_dir or SHM_IPC)
+        processed_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events_processed.json")
+        entries: list[dict[str, Any]] = []
+        if processed_path.is_file():
+            try:
+                parsed = json.loads(processed_path.read_text(encoding="utf-8"))
+                raw = parsed.get("processed") if isinstance(parsed, dict) else parsed
+                entries = [e for e in (raw or []) if isinstance(e, dict)]
+            except (OSError, json.JSONDecodeError):
+                entries = []
+        entries.append({
+            "target": str(target or "").strip().lower(),
+            "epoch": int(epoch),
+            "processed_epoch_ts": time.time(),
+        })
+        processed_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f"{processed_path}.tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"processed": entries[-500:]}, fh)
+        os.replace(tmp, processed_path)
+    except OSError:
+        pass  # best-effort: a failed marker only risks one extra rotation, never a kill-loop
+
+
+#: Explicit alias table: recombination slug -> worker target(s). Extending it is a
+#: deliberate, reviewed act (never a heuristic substring guess). Empty by default.
+_MOVY_EVENT_TARGET_ALIASES: dict[str, frozenset[str]] = {}
+
+
+def _target_matches_rotation_event(target: str, event_targets: "set[str] | dict[str, int]") -> bool:
+    """PKG-161-REVIEW: EXACT match (or explicit alias table) only — never a
+    bidirectional substring guess that arbitrary/generic event strings could
+    abuse into recycling a warm worker. Accepts the epoch dict form."""
+    t = str(target or "").strip().lower()
+    if not t or not event_targets:
+        return False
+    keys = set(event_targets.keys()) if isinstance(event_targets, dict) else set(event_targets)
+    if t in keys:
+        return True
+    aliases = _MOVY_EVENT_TARGET_ALIASES.get(t, frozenset())
+    return bool(aliases & keys)
+
+
+def _rotation_event_epoch(target: str, event_targets: "set[str] | dict[str, int]") -> int:
+    """Newest epoch for a matched target (0 when the event source has no epoch)."""
+    if isinstance(event_targets, dict):
+        return int(event_targets.get(str(target or "").strip().lower(), 0) or 0)
+    return 0
 
 
 def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
@@ -4702,19 +5565,40 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     fuzz_limit = _movy_fuzz_process_limit()
     fuzz_disabled = node_role == "azure_heavy_verifier" or fuzz_limit == 0
     active_fuzz_count = 0
+    # PKG-160-P0A start stagger: at most ONE cold-hydration worker spawn per monitor
+    # pass (default ~60s cadence). Six simultaneous cold starts against
+    # graphql.mainnet.sui.io caused the 429 thundering herd and the 60s defunct
+    # crash loop on VM1; staggered cold starts let each worker finish hydration
+    # (or fail loudly alone) before the next one begins. Warm targets (existing
+    # per-target output_latest/env.bin fast-restore hint) start immediately.
+    cold_spawn_budget_this_pass = int(
+        os.environ.get("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "1").strip() or "1"
+    )
+    cold_spawns_started_this_pass = 0
     if fuzz_disabled:
-        # VM2 (and any MOVY_FUZZ_PROCS=0 role) must not retain a legacy native
-        # fuzz process merely because the newly selected pool is non-fuzz.
+        # PKG-160-P0A (owner update 2026-12-28): azure_heavy_verifier (VM2 135.222.208.253)
+        # now runs 0x Movy processes of ANY subcommand — the full Movy fleet moved to
+        # VM1 57.162.26.130 (all 10 subcommands). Existing Movy processes are gracefully
+        # recycled (SIGTERM-based _gracefully_recycle_worker, no file deletion); orthogonal
+        # frameworks (Skry/Revela/Knowdit/MoveScanner/sui-prover/PARALLAX/Ladybug/Kuzu)
+        # are owned by other services and are NOT touched here. MOVY_FUZZ_PROCS=0 on any
+        # other role keeps the legacy behavior and recycles only fuzz processes.
+        heavy_full_movy_zero = node_role == "azure_heavy_verifier"
         for pid_key, process in list(movy_processes.items()):
             process_argv = process.get("argv") or []
-            if _movy_cli_subcommand(process_argv) != "fuzz":
+            proc_sub = _movy_cli_subcommand(process_argv)
+            if proc_sub != "fuzz" and not heavy_full_movy_zero:
                 continue
             proc_out = process.get("output_dir") or ""
             old_target = os.path.basename(os.path.dirname(proc_out)) or f"pid_{pid_key}"
             disable_reason = (
-                "fuzz_disabled:azure_heavy_verifier"
-                if node_role == "azure_heavy_verifier"
-                else "fuzz_disabled:MOVY_FUZZ_PROCS=0"
+                "movy_zero:azure_heavy_verifier"
+                if heavy_full_movy_zero
+                else (
+                    "fuzz_disabled:azure_heavy_verifier"
+                    if node_role == "azure_heavy_verifier"
+                    else "fuzz_disabled:MOVY_FUZZ_PROCS=0"
+                )
             )
             stopped = _gracefully_recycle_worker(
                 int(process["pid"]), old_target, disable_reason
@@ -4722,7 +5606,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             if stopped:
                 movy_processes.pop(pid_key, None)
                 active_count = max(0, active_count - 1)
-                proc_info[old_target] = {"status": "FUZZ_DISABLED", "pid": int(process["pid"])}
+                proc_info[old_target] = {
+                    "status": "MOVY_ZERO_RECYCLED" if heavy_full_movy_zero else "FUZZ_DISABLED",
+                    "pid": int(process["pid"]),
+                }
             else:
                 proc_info[old_target] = {
                     "status": "FUZZ_DISABLE_STOP_FAILED",
@@ -4738,13 +5625,31 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         and TARGET_COMMANDS == _ORIGINAL_TARGET_COMMANDS_SNAPSHOT
         and os.environ.get("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0") == "1"
     )
+    # PKG-161-CODERABBIT: per-class budgets (fuzz/nonfuzz) enforced against RUNNING
+    # workers at the spawn gate, not only against the plan. None disables the
+    # class gate (non-VM1 roles keep the plain global budget).
+    class_budgets: dict[str, int] | None = None
     if targets is not None:
         monitored_items = list(targets.items())
-    elif node_role == "azure_heavy_verifier" or fuzz_limit == 0:
-        # Azure Heavy Verifier runs 0x `movy sui fuzz` processes (preserving existing movy_runs/ on disk)
-        # while running non-fuzz Movy analytical/replay/trace tools (`export-repo-info`, `static-analysis`,
-        # `replay-seed`, `fuzz-one`, `trace-tx`, `test`, `build-deploy`, `call-graph`, `type-graph`)
-        # alongside Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
+    elif node_role == "azure_heavy_verifier":
+        # PKG-160-P0A (owner update 2026-12-28): VM2 = 0x Movy — empty monitored worker
+        # plan, no Movy subcommand of any kind. Orthogonal frameworks are other services'
+        # scope; on-disk movy_runs/ outputs are preserved (never deleted). Running Movy
+        # processes were already gracefully recycled in the fuzz_disabled block above.
+        monitored_items = []
+        proc_info["_node_role"] = "azure_heavy_verifier"
+        proc_info["_movy_fleet"] = {
+            "movy_worker_plan": [],
+            "movy_worker_count": 0,
+            "monitored_subcommands": [],
+            "native_fuzz_process_limit": fuzz_limit,
+            "role_scope": "movy_zero:azure_heavy_verifier",
+            "note": "all 10 Movy subcommands run on VM1 (gcp_primary_multirole) per 2026-12-28 parity order",
+        }
+    elif fuzz_limit == 0:
+        # MOVY_FUZZ_PROCS=0 on any NON-azure_heavy_verifier role keeps the bounded
+        # non-fuzz Movy cycle (`export-repo-info`, `static-analysis`, `replay-seed`,
+        # `trace-tx`) with real-input prerequisite gates (no zombie one-shots).
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
         non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(
             lcov_dir=lcov_dir_env,
@@ -4752,17 +5657,16 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             test_ty=os.environ.get("SHADOW_MOVY_TEST_TY"),
             defect_cluster=os.environ.get("SHADOW_DEFECT_CLUSTER"),
         )
-        if node_role != "azure_heavy_verifier":
-            # Every role honors MOVY_FUZZ_PROCS=0 with a bounded non-fuzz cycle.
-            # Replay/trace builders require real seed/env/digest inputs, and the
-            # pre-spawn prerequisite gate revalidates them before every launch.
-            non_fuzz_pool = {
-                name: cmd
-                for name, cmd in non_fuzz_pool.items()
-                if _movy_cli_subcommand(shlex.split(cmd)) in {
-                    "static-analysis", "replay-seed", "trace-tx"
-                }
+        # Every role honors MOVY_FUZZ_PROCS=0 with a bounded non-fuzz cycle.
+        # Replay/trace builders require real seed/env/digest inputs, and the
+        # pre-spawn prerequisite gate revalidates them before every launch.
+        non_fuzz_pool = {
+            name: cmd
+            for name, cmd in non_fuzz_pool.items()
+            if _movy_cli_subcommand(shlex.split(cmd)) in {
+                "static-analysis", "replay-seed", "trace-tx"
             }
+        }
         # PKG-148: default is the FULL deduplicated non-fuzz fleet (all 9 subcommands, fuzz
         # excluded), not 4 slots; operators can still bound concurrency via SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS.
         max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", str(len(non_fuzz_pool))))
@@ -4779,11 +5683,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             "configured_slots": max(0, max_heavy_non_fuzz),
             "active_targets": [target for target, _cmd in monitored_items],
             "native_fuzz_process_limit": fuzz_limit,
-            "role_scope": (
-                "azure_heavy_verifier"
-                if node_role == "azure_heavy_verifier"
-                else "MOVY_FUZZ_PROCS=0"
-            ),
+            "role_scope": "MOVY_FUZZ_PROCS=0",
         }
     elif node_role == "gcp_primary_multirole":
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
@@ -4791,9 +5691,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             lcov_dir=lcov_dir_env,
             include_extended_roles=True,
         )
-        # Keep the 6 core fuzz targets plus additional continuous fuzz targets from
-        # the 17+triplet pool so all MAX_ACTIVE_MOVY_WORKERS slots stay live instead
-        # of filling slots 7-12 with one-shot/missing-seed subcommands that exit as zombies.
+        # Fuzz pool for the scored rotator: the 6 core fuzz targets plus the continuous
+        # fuzz targets from the 17+triplet pool (the non-fuzz subcommands are added by the
+        # dedicated VM1 non-fuzz rotator below, so no slot is ever wasted on one-shot
+        # missing-seed subcommands that would exit as zombies).
         merged_pool: dict[str, str] = {
             k: v for k, v in multi_pool.items() if " sui fuzz " in f" {v} "
         }
@@ -4820,8 +5721,104 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         for k, v in rotated_pool.items():
             if k not in merged_pool:
                 merged_pool[k] = v
-        monitored_items = list(merged_pool.items())[:MAX_ACTIVE_MOVY_WORKERS]
+        # PKG-160-P0A (owner update 2026-12-28): VM1 runs ALL Movy subcommands.
+        # 1) Fuzz pool: scored 21-target rotation via rank_and_rotate_movy_targets
+        #    (Leontief/SBF priors + persistent movy_rotation_state.json; NO blind
+        #    [:MAX] head slice, NO fuzz-only head truncation beyond the configured
+        #    MAX_ACTIVE_MOVY_WORKERS budget). Thompson arm selection stays opt-in via
+        #    SHADOW_ENABLE_THOMPSON_WORKERS=1 (persistent reward state required — never
+        #    enabled blind by default).
+        # PKG-160-REVIEW-REST3: honest normalization instead of a production-path
+        # assert — operators can misconfigure budgets; the monitor must clamp and
+        # report, never crash. MAX>=1, nonfuzz 0..MAX-1, fuzz 1..MAX-nonfuzz.
+        vm1_nonfuzz_slots_env = os.environ.get("SHADOW_VM1_NONFUZZ_ROTATOR_SLOTS", "2").strip() or "2"
+        try:
+            vm1_nonfuzz_requested = int(vm1_nonfuzz_slots_env)
+        except ValueError:
+            vm1_nonfuzz_requested = 2
+        vm1_fuzz_budget_env = os.environ.get("SHADOW_VM1_FUZZ_BUDGET", "").strip()
+        try:
+            vm1_fuzz_requested = int(vm1_fuzz_budget_env) if vm1_fuzz_budget_env else None
+        except ValueError:
+            vm1_fuzz_requested = None
+        vm1_fuzz_budget, vm1_nonfuzz_slots, vm1_budget_clamps = _normalize_vm1_worker_budgets(
+            MAX_ACTIVE_MOVY_WORKERS, vm1_nonfuzz_requested, vm1_fuzz_requested
+        )
+        active_slice, rot_meta = rank_and_rotate_movy_targets(
+            merged_pool,
+            ipc_dir=SHM_IPC,
+            max_workers=vm1_fuzz_budget,
+            now_ts=now_ts,
+            rotation_interval_secs=int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(WORKER_ROTATION_SECS))),
+        )
+        # PKG-161-STAGE-B: NO timer/cursor/etime kills. Long-lived warm-RAM fuzz
+        # workers (30-45+ GiB RocksCachedStore/LibAFL corpus live in RSS) are recycled
+        # ONLY on a real AntiLoop/Sophia event (hypothesis falsified or exhausted).
+        # `SHADOW_WORKER_ROTATION_SECS` no longer kills anything: the scored active
+        # slice only selects which target a FREE slot spawns next; a running worker
+        # outside the slice stays warm until an event (or its own honest exit).
+        vm1_event_targets = _movy_event_rotation_targets(SHM_IPC)
+        for pid_key, process in list(movy_processes.items()):
+            proc_sub_vm1 = _movy_cli_subcommand(process.get("argv") or [])
+            if proc_sub_vm1 != "fuzz":
+                continue
+            proc_out = process.get("output_dir")
+            old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
+            if not _target_matches_rotation_event(old_target, vm1_event_targets):
+                continue  # no event: keep the warm worker alive (never a timer kill)
+            log(
+                f"[VM1_EVENT_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}) recycled on a real "
+                f"AntiLoop/Sophia event (hypothesis falsified/exhausted); its slot returns to the "
+                f"scored active slice {rot_meta['active_targets']}"
+            )
+            if _gracefully_recycle_worker(
+                int(process["pid"]), old_target, "event=antiloop_or_sophia_hypothesis_falsified_or_exhausted"
+            ):
+                _mark_rotation_event_processed(
+                    old_target, _rotation_event_epoch(old_target, vm1_event_targets), SHM_IPC
+                )
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {"status": "EVENT_ROTATED_OUT", "pid": int(process["pid"])}
+        # 2) Continuous non-fuzz rotator: analysis type-graph/call-graph/export-repo-info,
+        #    static-analysis, test, trace-tx, build-deploy, replay-seed/fuzz-one — built
+        #    from the real-input builders (prerequisite gates revalidate seeds/env/digests
+        #    before every launch, so missing-seed one-shots never respawn as zombies).
+        #    Rotated continuously; bounded by vm1_nonfuzz_slots (computed above with the
+        #    budget split).
+        vm1_nonfuzz_pool = build_azure_heavy_non_fuzz_movy_commands(
+            lcov_dir=lcov_dir_env,
+            object_mapping=os.environ.get("SHADOW_MOVY_OBJECT_MAPPING"),
+            test_ty=os.environ.get("SHADOW_MOVY_TEST_TY"),
+            defect_cluster=os.environ.get("SHADOW_DEFECT_CLUSTER"),
+        )
+        vm1_nonfuzz_items = _rotate_non_fuzz_pool_items(
+            vm1_nonfuzz_pool, vm1_nonfuzz_slots, now_ts=now_ts
+        ) if vm1_nonfuzz_slots else []
+        monitored_items = list(active_slice) + list(vm1_nonfuzz_items)
+        # hard plan invariant, enforced by construction (clamped budgets), never by
+        # a production assert: total planned Movy processes <= global budget
         proc_info["_node_role"] = "gcp_primary_multirole"
+        class_budgets = {"fuzz": vm1_fuzz_budget, "nonfuzz": vm1_nonfuzz_slots}
+        proc_info["_vm1_fleet"] = {
+            "fuzz_pool_size": len(merged_pool),
+            "fuzz_active_targets": [t for t, _ in active_slice],
+            "fuzz_budget": vm1_fuzz_budget,
+            "nonfuzz_budget": vm1_nonfuzz_slots,
+            "total_planned_workers": len(monitored_items),
+            "global_worker_budget": MAX_ACTIVE_MOVY_WORKERS,
+            "budget_clamps": vm1_budget_clamps,
+            "rotation_meta": {k: rot_meta.get(k) for k in (
+                "cursor", "total_targets", "window_size", "rotation_interval_secs",
+                "rotation_advanced", "active_targets", "thompson_selection",
+            )},
+            "nonfuzz_pool_size": len(vm1_nonfuzz_pool),
+            "nonfuzz_rotation_slots": vm1_nonfuzz_slots,
+            "nonfuzz_active_targets": [t for t, _ in vm1_nonfuzz_items],
+            "monitored_subcommands": sorted({
+                _movy_cli_subcommand(shlex.split(c)) for _, c in monitored_items
+            }),
+        }
     elif node_role == "gcp_secondary_hybrid":
         hybrid_pool = build_gcp_secondary_hybrid_commands()
         monitored_items = list(hybrid_pool.items())[:min(4, MAX_ACTIVE_MOVY_WORKERS)]
@@ -4835,25 +5832,27 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             now_ts=now_ts,
             rotation_interval_secs=int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(WORKER_ROTATION_SECS))),
         )
-        active_out_dirs = {
-            _movy_output_dir(shlex.split(cmd))
-            for _, cmd in active_slice
-        }
+        # PKG-161-STAGE-B: event-only rotation (NO timer/etime kill). Warm workers stay
+        # alive unless an AntiLoop/Sophia event falsifies/exhausts their hypothesis.
+        event_targets = _movy_event_rotation_targets(SHM_IPC)
         for pid_key, process in list(movy_processes.items()):
             proc_out = process.get("output_dir")
-            etime_secs = _parse_ps_etime_seconds(process.get("etime", ""))
-            if proc_out not in active_out_dirs and etime_secs >= rot_meta["rotation_interval_secs"]:
-                old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
-                log(
-                    f"[17PROTO_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}, etime={process.get('etime')}) "
-                    f"yields slot to rotated active slice {rot_meta['active_targets']}"
+            old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
+            if not _target_matches_rotation_event(old_target, event_targets):
+                continue
+            log(
+                f"[EVENT_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}) recycled on a real "
+                f"AntiLoop/Sophia event; slot returns to the scored active slice {rot_meta['active_targets']}"
+            )
+            if _gracefully_recycle_worker(
+                int(process["pid"]), old_target, "event=antiloop_or_sophia_hypothesis_falsified_or_exhausted"
+            ):
+                _mark_rotation_event_processed(
+                    old_target, _rotation_event_epoch(old_target, event_targets), SHM_IPC
                 )
-                if _gracefully_recycle_worker(
-                    int(process["pid"]), old_target, f"rotation_slice={rot_meta['rotation_interval_secs']}s"
-                ):
-                    movy_processes.pop(pid_key, None)
-                    active_count = max(0, active_count - 1)
-                    proc_info[old_target] = {"status": "ROTATED_OUT", "pid": int(process["pid"])}
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {"status": "EVENT_ROTATED_OUT", "pid": int(process["pid"])}
         monitored_items = active_slice
     else:
         monitored_items = list(TARGET_COMMANDS.items())
@@ -4866,6 +5865,22 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             else:
                 allowed_items.append((target, cmd_str))
         monitored_items = allowed_items
+
+    if targets is None and monitored_items is not None:
+        # PKG-161-CODERABBIT: monitor ALL running workers, not only the active slice.
+        # Long-lived warm workers outside the current plan keep their RSS/stagnation/
+        # cold-start checks; the plan alone decides NEW spawns. Running workers are
+        # ADOPTED with their own argv so the anchor match prevents any duplicate spawn.
+        plan_targets = {t for t, _cmd in monitored_items}
+        for pid_key, process in sorted(movy_processes.items()):
+            proc_argv = process.get("argv") or []
+            proc_out = process.get("output_dir") or ""
+            run_target = os.path.basename(os.path.dirname(proc_out)) or f"pid_{pid_key}"
+            if run_target in plan_targets or not proc_argv:
+                continue
+            adopted_cmd = " ".join(shlex.quote(str(tok)) for tok in proc_argv)
+            monitored_items.append((run_target, adopted_cmd))
+            proc_info.setdefault(run_target, {"status": "ADOPTED_OUT_OF_PLAN", "pid": int(process.get("pid") or 0)})
 
     for target, cmd_str in monitored_items:
         configured_argv = shlex.split(cmd_str)
@@ -5034,6 +6049,19 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                     _WORKER_COLDSTART_SEEN.pop(target, None)
 
                 rotate_worker_log_if_oversized(os.path.join(MOVY_RUNS, f"{target}.log"))
+                # PKG-161-CODERABBIT: a truncating rotation of a RUNNING worker's log
+                # invalidates the stored generation offset — reset it to the new EOF
+                # so a complete summary is never misread as a harness crash
+                # (log_start_offset > log_end) and quarantine is never triggered by
+                # the rotation itself.
+                _matched_pid = int(process.get("pid") or 0)
+                if _matched_pid in _WORKER_LOG_START_OFFSET:
+                    try:
+                        _WORKER_LOG_START_OFFSET[_matched_pid] = os.path.getsize(
+                            os.path.join(MOVY_RUNS, f"{target}.log")
+                        )
+                    except OSError:
+                        _WORKER_LOG_START_OFFSET[_matched_pid] = 0
                 proc_info[target] = {key: value for key, value in process.items() if key not in ("output_dir", "anchor", "argv")}
                 if output_dir is None:
                     _WORKER_LAUNCH_ARGV.setdefault(target, list(cmd_argv))
@@ -5119,9 +6147,31 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                         proc_info[target]["recycled_reason"] = recycled_reason
                     continue
             budget = check_system_resource_budget()
-            if not budget["within_budget"] or active_count >= MAX_ACTIVE_MOVY_WORKERS:
+            # PKG-161-CODERABBIT: per-class budget against RUNNING workers — a fuzz
+            # spawn may never occupy a reserved nonfuzz slot (and vice versa) just
+            # because the global count is still below MAX.
+            class_gate_reason = None
+            if class_budgets is not None:
+                sub_of_target = _movy_cli_subcommand(cmd_argv)
+                klass = "fuzz" if sub_of_target == "fuzz" else "nonfuzz"
+                running_of_class = sum(
+                    1
+                    for p in movy_processes.values()
+                    if (_movy_cli_subcommand(p.get("argv") or []) == "fuzz") == (klass == "fuzz")
+                )
+                if running_of_class >= class_budgets[klass]:
+                    class_gate_reason = klass
+            if (
+                not budget["within_budget"]
+                or active_count >= MAX_ACTIVE_MOVY_WORKERS
+                or class_gate_reason is not None
+            ):
                 proc_info[target] = {
-                    "status": "THROTTLED_RESOURCE_BUDGET",
+                    "status": (
+                        f"CLASS_BUDGET_FULL_{class_gate_reason}"
+                        if class_gate_reason is not None
+                        else "THROTTLED_RESOURCE_BUDGET"
+                    ),
                     "ram_used_pct": budget["ram_used_pct"],
                     "shm_used_pct": budget["shm_used_pct"],
                     "active_movy_workers": active_count,
@@ -5178,6 +6228,26 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 )
                 continue
             log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
+            # PKG-160-P0A: stagger cold starts (no per-target output_latest/env.bin yet).
+            # Warm fast-restore targets bypass the gate. Fail-closed: a staggered target
+            # is reported honestly and retried on the next monitor pass.
+            if _is_cold_hydration_target(target):
+                if cold_spawns_started_this_pass >= cold_spawn_budget_this_pass:
+                    proc_info[target] = {
+                        "status": "STAGGERED_COLD_START",
+                        "cold_spawns_this_pass": cold_spawns_started_this_pass,
+                        "budget": cold_spawn_budget_this_pass,
+                        "reason": "pkg160_cold_hydration_stagger",
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    log(
+                        f"[STAGGER] Cold start for '{target}' deferred to the next pass "
+                        f"(cold spawn budget {cold_spawn_budget_this_pass}/pass already used); "
+                        f"avoids graphql.mainnet.sui.io 429 thundering herd."
+                    )
+                    continue
+                cold_spawns_started_this_pass += 1
             try:
                 os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
                 os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
@@ -5602,10 +6672,15 @@ def _main():
     if not db_path:
         print(json.dumps({"ok": False, "mode": "missing_db_path"}))
         return
-    from edge_memory.ladybug_graph_engine import LadybugGraphEngine
-    from edge_memory.tree_sitter_move_ingest import ladybug_writer_lock
+    from edge_memory.ladybug_graph_engine import LadybugGraphEngine, ladybug_fair_writer_lock
+    from edge_memory.ladybug_graph_engine import LadybugWriterLockError
 
-    lock_root = Path(str(payload.get("ipc_root") or Path(db_path).parent))
+    # PKG-161-CODERABBIT: the writer lock root is derived from the DB PATH for EVERY
+    # operation (ingest_skry, sync_ladybug_graph, ...) — a per-store lock. Deriving it
+    # from the caller's ipc_root instead split one physical Ladybug store across TWO
+    # independent lock trees (queue/owner files under different roots), allowing two
+    # concurrent writers on the same store. ipc_root remains available for exports.
+    lock_root = Path(db_path).parent
 
     if op == "ingest_skry":
         skry_edges = payload.get("skry_edges") or []
@@ -5627,10 +6702,14 @@ def _main():
             if dst and rel_type in ("CHECKS_SENDER", "GUARDS", "UPGRADED_FROM"):
                 function_names.add(dst[3:] if dst.startswith("FN-") else dst)
         functions = [(f"skry:{name}", name, "", "") for name in sorted(function_names) if name]
-        lock_cm = ladybug_writer_lock(lock_root, timeout_secs=30.0)
-        lock_acquired = lock_cm.__enter__()
-        if not lock_acquired:
-            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
+        # PKG-160-P0A: fair FIFO single-writer lock (queue-aware budget, default 900s
+        # via SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS) instead of the 30s timeout race;
+        # legit >30s write work is never killed, timeouts still fail closed.
+        try:
+            lock_cm = ladybug_fair_writer_lock(lock_root)
+            lock_cm.__enter__()
+        except LadybugWriterLockError as lock_exc:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable", "error": str(lock_exc)}))
             return
         engine = LadybugGraphEngine(db_path, max_num_threads=2)
         try:
@@ -5660,10 +6739,14 @@ def _main():
     if op == "sync_ladybug_graph":
         source_generation = str(payload.get("source_generation") or "")
         cpg_bundle = payload.get("cpg_bundle") or {}
-        lock_cm = ladybug_writer_lock(lock_root, timeout_secs=30.0)
-        lock_acquired = lock_cm.__enter__()
-        if not lock_acquired:
-            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable"}))
+        # PKG-160-P0A: fair FIFO single-writer lock (queue-aware budget, default 900s
+        # via SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS) instead of the 30s timeout race;
+        # legit >30s write work is never killed, timeouts still fail closed.
+        try:
+            lock_cm = ladybug_fair_writer_lock(lock_root)
+            lock_cm.__enter__()
+        except LadybugWriterLockError as lock_exc:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable", "error": str(lock_exc)}))
             return
         engine = LadybugGraphEngine(db_path, max_num_threads=2)
         try:
@@ -5728,10 +6811,29 @@ if __name__ == "__main__":
 """
 
 
-def _run_ladybug_isolated_subprocess(operation: str, payload: dict, timeout_secs: float = 30.0) -> dict:
+def _ladybug_write_subproc_timeout_default() -> float:
+    """PKG-160-P0A queue-aware parent budget: default 900s (env
+    SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT) instead of the old hard 30s kill that
+    aborted legit waiting/writing work behind a busy single-writer lock."""
+    raw = os.environ.get("SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT", "").strip()
+    try:
+        return float(raw) if raw else 900.0
+    except ValueError:
+        return 900.0
+
+
+def _run_ladybug_isolated_subprocess(
+    operation: str,
+    payload: dict,
+    timeout_secs: float | None = None,
+) -> dict:
     """Run LadybugDB in its own bounded process, never importing Kùzu there."""
     req_payload = dict(payload or {})
     req_payload.setdefault("workspace_dir", str(WORKSPACE_DIR))
+    if timeout_secs is None:
+        # PKG-160-P0A queue-aware default (900s / SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT);
+        # bounded => still fail-closed, but never a hard 30s kill during legit queue waits.
+        timeout_secs = _ladybug_write_subproc_timeout_default()
     with _LADYBUG_SUBPROC_LOCK:
         try:
             proc = subprocess.run(
@@ -6849,6 +7951,9 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
             driver.close()
         except Exception as e:
             neo4j_status = f"OFFLINE_OR_UNAVAILABLE: {e.__class__.__name__}"
+            # PKG-161-CODERABBIT: carry the concrete cause in the exported field too
+            # (not only in the status string) so write/connect failures are diagnosable.
+            neo4j_error = str(e)
             log(f"Neo4j/Bolt sync status: offline or withheld ({e.__class__.__name__})")
     else:
         if neo4j_auth_error is None:
@@ -12339,22 +13444,30 @@ def run_online_hydration_tick(
     }
 
     if IS_VM and os.path.isfile("/usr/local/bin/movy"):
+        # PKG-160-P0A: exactly ONE cold hydration at a time (persistent cross-process
+        # lock with owner/heartbeat/timeout + durable receipt). A busy lock fails CLOSED
+        # as HYDRATION_LOCK_BUSY instead of stacking a second graphql.mainnet.sui.io
+        # client (the 6-worker 429 thundering-herd root cause).
         try:
-            sub = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=(
-                    float(subprocess_timeout_s)
-                    if subprocess_timeout_s is not None
-                    else max(15, int(time_limit_s) + 10)
-                ),
-            )
-            result["exit_code"] = sub.returncode
-            if (out_shm / "env.bin").is_file():
-                shutil.copy2(str(out_shm / "env.bin"), str(out_prod / "env.bin"))
-                result["status"] = "HYDRATED_SUCCESS"
-                result["bytes"] = (out_shm / "env.bin").stat().st_size
+            with cold_hydration_lock(purpose="master_snapshot_tick"):
+                sub = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=(
+                        float(subprocess_timeout_s)
+                        if subprocess_timeout_s is not None
+                        else max(15, int(time_limit_s) + 10)
+                    ),
+                )
+                result["exit_code"] = sub.returncode
+                if (out_shm / "env.bin").is_file():
+                    shutil.copy2(str(out_shm / "env.bin"), str(out_prod / "env.bin"))
+                    result["status"] = "HYDRATED_SUCCESS"
+                    result["bytes"] = (out_shm / "env.bin").stat().st_size
+        except ColdHydrationLockError as lock_exc:
+            result["status"] = "HYDRATION_LOCK_BUSY"
+            result["lock_error"] = str(lock_exc)
         except Exception as exc:
             result["status"] = f"HYDRATION_FAILED:{exc.__class__.__name__}"
     return result
@@ -13927,6 +15040,17 @@ def run_single_pass():
             full_report["online_hydration"] = hydration_status
         if queue_sync_status is not None:
             full_report["heavy_verifier_queue_sync"] = queue_sync_status
+        # PKG-161-CODERABBIT: export_full_status already wrote the status file BEFORE
+        # these enrichments — in daemon mode the augmented report was never re-saved,
+        # so local_grpc_hydration & co. were permanently missing from the status file.
+        # Re-write the FULLY augmented report atomically after the enrichment.
+        try:
+            _tmp_status = f"{STATUS_EXPORT_PATH}.tmp.{os.getpid()}"
+            with open(_tmp_status, "w", encoding="utf-8") as f:
+                json.dump(full_report, f, indent=2, default=str)
+            os.replace(_tmp_status, STATUS_EXPORT_PATH)
+        except OSError:
+            pass  # best-effort: the returned report still carries every field
     log("=== PASS COMPLETE ===")
     return full_report
 

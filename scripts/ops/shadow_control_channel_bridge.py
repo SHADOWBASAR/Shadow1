@@ -688,14 +688,20 @@ def apply_observation_feedback(
                     changed = True
                 new_columns.append(",".join(reordered))
             if changed:
+                # PKG161-CODERABBIT-TRIAGE (source generation): the feedback
+                # reorder persists ONLY the selector columns.  updated_at_ms
+                # is the SOURCE generation timestamp guarded by the upsert
+                # (excluded.updated_at_ms > existing); bumping it to the
+                # observation time made a later, genuinely newer source
+                # generation with a smaller timestamp fail the guard and be
+                # silently rejected.  The source generation stays untouched;
+                # the reordering itself is visible in the CSV columns.
                 con.execute(
                     """UPDATE ipc_movy_control
-                       SET privilege_fns_csv=?, include_functions_csv=?,
-                           updated_at_ms=?
+                       SET privilege_fns_csv=?, include_functions_csv=?
                        WHERE target_name=?""",
                     (
                         new_columns[0], new_columns[1],
-                        max(int(updated_at_ms), latest_observation_ms.get(target, 0)),
                         target,
                     ),
                 )
@@ -769,7 +775,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--verify-rust-contract", action="store_true",
         help="Only verify Rust/Python bus schema parity; no database is opened.",
     )
+    parser.add_argument(
+        "--process-observation-run-id", action="append", default=None,
+        help="PKG-161: trigger the observation event chain for one framework run_id"
+             " (repeatable). Explicit event trigger, no timer loop.",
+    )
+    parser.add_argument(
+        "--observation-memory-dir", type=Path, default=None,
+        help="Memory dir for the PKG-161 observation event graph stores.",
+    )
     args = parser.parse_args(argv)
+    if args.process_observation_run_id:
+        # PKG161-CODERABBIT-TRIAGE (ipc-dir guard): validate --ipc-dir BEFORE
+        # the observation branch uses it; the generic requirement check below
+        # ran only after this branch and a missing --ipc-dir crashed with a
+        # raw TypeError (Path(None)) instead of the contract error message.
+        if args.ipc_dir is None:
+            parser.error("--ipc-dir is required with --process-observation-run-id")
+        if args.observation_memory_dir is None:
+            parser.error("--observation-memory-dir is required with --process-observation-run-id")
+        from edge_memory.sync_unified_multi_graph import process_framework_observation_event
+
+        bus = Path(args.ipc_dir) / BUS_FILENAME
+        results = []
+        ok = True
+        for run_id in args.process_observation_run_id:
+            res = process_framework_observation_event(
+                bus, args.observation_memory_dir, ipc_dir=args.ipc_dir, run_id=run_id
+            )
+            ok = ok and bool(res.get("ok"))
+            results.append(res)
+        print(json.dumps({"status": "OBSERVATION_EVENTS_TRIGGERED", "ok": ok,
+                          "results": results}, sort_keys=True, default=str), flush=True)
+        return 0 if ok else 1
     if args.verify_rust_contract:
         parity = verify_rust_control_contract()
         print(json.dumps(parity, sort_keys=True), flush=True)

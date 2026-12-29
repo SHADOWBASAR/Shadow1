@@ -60,6 +60,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -253,6 +254,25 @@ def _ingest_dual_graph_into_ladybug(
             "r.properties_json = row.properties_json",
             {"rows": edges},
         )
+    # PKG161-CODERABBIT-TRIAGE (identity parity): count how many of the
+    # identities THIS run imported are actually present in the store.  The
+    # caller verifies these per-run identity counts instead of comparing
+    # whole-store totals, which falsely failed on any store that also holds
+    # rows from other sources/runs.
+    nodes_present = 0
+    if node_rows:
+        rows = engine._exec(
+            "UNWIND $ids AS id MATCH (d:DualGraphNode {node_id: id}) RETURN count(d)",
+            {"ids": [str(r["node_id"]) for r in node_rows]},
+        ) or [[0]]
+        nodes_present = int(rows[0][0])
+    edges_present = 0
+    if edges:
+        rows = engine._exec(
+            "UNWIND $ids AS id MATCH ()-[r:DualGraphEdge {edge_id: id}]->() RETURN count(r)",
+            {"ids": [str(e["edge_id"]) for e in edges]},
+        ) or [[0]]
+        edges_present = int(rows[0][0])
     security_written = 0
     for src, dst in security_properties:
         try:
@@ -277,6 +297,8 @@ def _ingest_dual_graph_into_ladybug(
         "distinct_endpoint_nodes": len(node_rows),
         "dual_nodes_merged": len(node_rows),
         "dual_edges_merged": len(edges),
+        "identities_present_nodes": nodes_present,
+        "identities_present_edges": edges_present,
         "edges_skipped_missing_endpoint": skipped_missing_endpoint,
         "security_properties_written": security_written,
     }
@@ -468,13 +490,17 @@ def _run_ladybug_stage(stage_args: Mapping[str, Any]) -> Dict[str, Any]:
     finally:
         ro_engine.close()
 
-    dual_after = int(after_summary.get("rel:DualGraphEdge", -1))
-    dual_node_after = int(after_summary.get("node:DualGraphNode", -1))
-    if dual_after != dual_stats["dual_edges_merged"] or dual_node_after != dual_stats["distinct_endpoint_nodes"]:
+    # PKG161-CODERABBIT-TRIAGE (identity parity): the DualGraph
+    # Writer->Reader check verifies the identities imported by THIS cycle
+    # (per-run presence counts), not whole-store totals -- a store that also
+    # holds rows from other runs or writers no longer fails the parity gate.
+    edges_present = int(dual_stats.get("identities_present_edges", -1))
+    nodes_present = int(dual_stats.get("identities_present_nodes", -1))
+    if edges_present != dual_stats["dual_edges_merged"] or nodes_present != dual_stats["distinct_endpoint_nodes"]:
         raise RuntimeError(
-            "DualGraph Writer->Reader parity failed: "
-            f"edges {dual_after} != {dual_stats['dual_edges_merged']}, "
-            f"nodes {dual_node_after} != {dual_stats['distinct_endpoint_nodes']}"
+            "DualGraph Writer->Reader parity failed (imported identities): "
+            f"edges {edges_present} != {dual_stats['dual_edges_merged']}, "
+            f"nodes {nodes_present} != {dual_stats['distinct_endpoint_nodes']}"
         )
     return {
         "before_summary": dict(before_summary),
@@ -497,31 +523,42 @@ def _run_ladybug_stage(stage_args: Mapping[str, Any]) -> Dict[str, Any]:
 def _spawn_ladybug_stage(stage_args: Mapping[str, Any]) -> Dict[str, Any]:
     """Run the Ladybug stage in an isolated child process (kuzu-free process image)."""
     ipc = Path(stage_args["ipc_dir"])
-    in_path = ipc / LADYBUG_STAGE_REQUEST
-    out_path = ipc / LADYBUG_STAGE_RESULT
+    # PKG161-CODERABBIT-TRIAGE (per-cycle stage files): the request/result
+    # handshake uses UNIQUE per-cycle filenames instead of the fixed shared
+    # names, so two concurrent cycles (or the observation trigger) in the
+    # same IPC dir can never read or clobber each other's stage files.
+    # Both files are removed after the result is read.
+    stage_token = f"{os.getpid():d}-{uuid.uuid4().hex[:12]}"
+    in_path = ipc / f"ladybug_stage_request_{stage_token}.json"
+    out_path = ipc / f"ladybug_stage_result_{stage_token}.json"
     _atomic_write_json(in_path, stage_args)
-    if out_path.exists():
-        out_path.unlink()
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "scripts.ops.shadow_graph_feedback_loop",
-            "--ladybug-stage",
-            str(in_path),
-            str(out_path),
-        ],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        timeout=LADYBUG_STAGE_TIMEOUT_SECONDS,
-    )
-    if proc.returncode != 0 or not out_path.is_file():
-        tail = ((proc.stderr or "") + (proc.stdout or ""))[-2000:]
-        raise RuntimeError(
-            f"isolated Ladybug stage failed (rc={proc.returncode}): {tail}"
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "scripts.ops.shadow_graph_feedback_loop",
+                "--ladybug-stage",
+                str(in_path),
+                str(out_path),
+            ],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=LADYBUG_STAGE_TIMEOUT_SECONDS,
         )
-    return json.loads(out_path.read_text(encoding="utf-8"))
+        if proc.returncode != 0 or not out_path.is_file():
+            tail = ((proc.stderr or "") + (proc.stdout or ""))[-2000:]
+            raise RuntimeError(
+                f"isolated Ladybug stage failed (rc={proc.returncode}): {tail}"
+            )
+        return json.loads(out_path.read_text(encoding="utf-8"))
+    finally:
+        for path in (in_path, out_path):
+            try:
+                path.unlink()
+            except OSError:
+                pass
 
 
 def _project_observation_idempotent(
@@ -574,14 +611,42 @@ def _project_observation_idempotent(
                     "Conflicting immutable framework observation identity for "
                     f"run_id {observation['run_id']}: persisted {tuple(row)} != {expected}"
                 )
+            # PKG161-CODERABBIT-TRIAGE (resume arrow verification): the
+            # resume path must VERIFY the Arrow projection instead of
+            # reporting the SQLite row count as arrow_rows.  A missing or
+            # truncated projection (crash between bus insert and Arrow
+            # rewrite) fails closed here instead of being claimed as present.
+            arrow_path = Path(ipc) / "framework_observations_pkg99.arrow"
+            arrow_rows_total = 0
+            arrow_rows_this_run = 0
+            if arrow_path.is_file():
+                import pyarrow.ipc as pa_ipc
+
+                # The observation projection is written as an Arrow IPC FILE
+                # (ARROW1 magic), not a stream -- open it accordingly.
+                with pa_ipc.open_file(arrow_path) as arrow_reader:
+                    arrow_table = arrow_reader.read_all()
+                arrow_rows_total = int(arrow_table.num_rows)
+                if "run_id" in arrow_table.schema.names:
+                    arrow_rows_this_run = int(
+                        sum(1 for v in arrow_table["run_id"].to_pylist() if v == str(observation["run_id"]))
+                    )
+            if arrow_rows_this_run < 1:
+                raise RuntimeError(
+                    "Arrow projection missing for immutable framework observation "
+                    f"run_id {observation['run_id']}: {arrow_path} holds "
+                    f"{arrow_rows_this_run} matching rows of {arrow_rows_total}; "
+                    "fail closed instead of claiming ALREADY_PROJECTED_IDENTICAL"
+                )
             return {
                 "status": "ALREADY_PROJECTED_IDENTICAL",
                 "run_id": str(observation["run_id"]),
                 "sqlite_rows": int(total),
-                "arrow_rows": int(total),
+                "arrow_rows": arrow_rows_total,
+                "arrow_rows_this_run": arrow_rows_this_run,
                 "readback": dict(zip(identity_fields, row)),
                 "bus_path": str(bus),
-                "arrow_path": str(Path(ipc) / "framework_observations_pkg99.arrow"),
+                "arrow_path": str(arrow_path),
                 "evidence_tier": "E1_OBSERVATION_ONLY",
             }
     from edge_memory.sync_unified_multi_graph import (  # lazy: loads kuzu (parent only)
@@ -633,9 +698,16 @@ def derive_next_framework_combination(
     rl = _release_learning()
     module_fn = str(prior_row.get("module_fn") or "").strip()
     protocol = str(prior_row.get("doc_package_key") or "").strip()
-    target_key = str(prior_row.get("target_key") or "").strip() or rl.leontief_execution_target_key(
-        protocol, module_fn
-    )
+    # PKG161-CODERABBIT-TRIAGE (execution key identity): the combination
+    # carries the SAME complete execution target key
+    # (protocol::module::function) that the UCB queue selected and the
+    # steering bus publishes; the prior row's own target_key field is only a
+    # fallback when the execution identity cannot be composed.
+    target_key = (
+        rl.leontief_execution_target_key(protocol, module_fn)
+        if protocol or module_fn
+        else ""
+    ) or str(prior_row.get("target_key") or "").strip()
     super_arm = str(steering_profile["super_arm"])
     framework_id = f"shadow_graph_feedback_loop:{super_arm}:{'+'.join(steering_profile['movy_flags'])}"
     return {
@@ -741,19 +813,13 @@ def _run_leontief_ucb_queue(
     sum_raw = sum(entry["raw_pulls"] for entry in queue.entries)
     sum_discounted = math.fsum(entry["discounted_pulls"] for entry in queue.entries)
     bus_rows = rl._pkg148_bus_assignment_rows(assignments, exploitation)
-    protocol_by_execution_key = {
-        str(entry["target_key"]): str(entry.get("doc_package_key") or "")
-        for entry in queue.entries
-    }
-    bus_rows = [
-        dict(
-            row,
-            target_key=protocol_by_execution_key.get(
-                str(row.get("target_key") or ""), str(row.get("target_key") or "")
-            ),
-        )
-        for row in bus_rows
-    ]
+    # PKG161-CODERABBIT-TRIAGE (execution keys): the published bus rows keep
+    # the FULL execution target keys (protocol::module::function).  The
+    # previous rewrite to the bare doc_package_key collapsed every function
+    # of a package onto one key and broke the Rust live-steering contract,
+    # which full-string matches the complete protocol::module::function
+    # identity (mission_filter::LeontiefUcb1LiveRankedCandidate) -- package
+    # level keys selected the wrong function or never matched at all.
     if not bus_rows:
         raise RuntimeError("bounded consumer window is empty - no next check combination")
 
@@ -808,10 +874,18 @@ def run_graph_feedback_cycle(
     """Execute one full real Arrow-IPC -> Ladybug -> Leontief/UCB -> combination cycle."""
     t0 = time.perf_counter()
     rl = _release_learning()
-    root = Path(repo_root) if repo_root is not None else REPO_ROOT
-    ipc = Path(ipc_dir)
+    # PKG161-CODERABBIT-TRIAGE (absolute paths): resolve every caller path
+    # BEFORE the process switch.  The Ladybug child runs with cwd=REPO_ROOT;
+    # a relative ipc_dir/db_path passed by the parent would silently point
+    # to a different location in the child than in this process.
+    root = (Path(repo_root) if repo_root is not None else REPO_ROOT).resolve()
+    ipc = Path(ipc_dir).resolve()
     ipc.mkdir(parents=True, exist_ok=True)
-    db_path = Path(ladybug_db_path) if ladybug_db_path is not None else ipc / "ladybug_graph_feedback.lbug"
+    db_path = (
+        Path(ladybug_db_path).resolve()
+        if ladybug_db_path is not None
+        else ipc / "ladybug_graph_feedback.lbug"
+    )
     bus_path = ipc / BUS_FILENAME
 
     # ---- Stage 1: real inputs (read-only, fail-closed loaders) ----
@@ -1100,6 +1174,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--alpha", type=float, default=0.85)
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--buffer-pool-mb", type=int, default=128)
+    parser.add_argument(
+        "--observation-drain", type=int, default=0,
+        help="PKG-161: explicitly drain up to N pending framework-observation events"
+             " (event trigger after the cycle; no timer loop).",
+    )
+    parser.add_argument("--observation-memory-dir", default=None,
+                        help="Memory dir for the PKG-161 observation event stores.")
     args = parser.parse_args(argv)
 
     if args.ladybug_stage:
@@ -1119,6 +1200,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         top_k=args.top_k,
         buffer_pool_mb=args.buffer_pool_mb,
     )
+    if args.observation_drain and args.observation_memory_dir:
+        # PKG-161: explicit event trigger after the cycle (never a timer loop).
+        from edge_memory.sync_unified_multi_graph import process_pending_framework_observation_events
+
+        drain = process_pending_framework_observation_events(
+            Path(args.ipc_dir) / "shadow_ipc_bus.sqlite3",
+            Path(args.observation_memory_dir),
+            ipc_dir=args.ipc_dir,
+            limit=args.observation_drain,
+        )
+        report["observation_events"] = drain
+    elif args.observation_drain:
+        report["observation_events"] = {
+            "ok": False, "status": "SKIPPED_MISSING_MEMORY_DIR",
+            "reason": "--observation-drain requires --observation-memory-dir",
+        }
     combination = report["next_framework_combination"]
     print(f"[{TASK_ID}] status={report['status']} elapsed={report['elapsed_secs']}s")
     print(

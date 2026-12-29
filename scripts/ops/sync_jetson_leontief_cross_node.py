@@ -18,6 +18,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -304,6 +305,114 @@ def validate_staged_jetson_artifacts(
     }
 
 
+
+# ---------------------------------------------------------------------------
+# PKG161 P1-6 (Astra-2): evidence lanes for the cross-node bridge.
+# Observations, UCB1 assignments, REWARD events and closed-loop effect
+# receipts are exported from the source IPC bus READ-ONLY (mode=ro,
+# query_only=ON -- zero writes on the source, F-28), each lane digest-bound
+# (SHA-256 over the canonical JSON row set) and generation-bound (the
+# canonical Leontief generation identity travels with every lane file).
+# Idempotency: the output file name is deterministic
+# (evidence_<lane>_<digest16>.json); re-running with unchanged rows leaves
+# the existing file byte-identical and reports UNCHANGED -- a changed row
+# set produces a NEW additive file, never a rewrite or reset.
+# ---------------------------------------------------------------------------
+EVIDENCE_LANE_TABLES = {
+    "observations": (
+        "SELECT run_id, framework_id, target_slug, module_fn, defect_class,"
+        " reward_class, observed_delta, source_sha256, observed_at_ms"
+        " FROM ipc_framework_observations ORDER BY run_id"
+    ),
+    "assignments": (
+        "SELECT generation_id, rank, target_key, is_exploration, channel"
+        " FROM leontief_ucb1_assignment ORDER BY generation_id, rank"
+    ),
+    "rewards": (
+        "SELECT event_id, run_id, event_kind, artifact_digest, payload_json"
+        " FROM ipc_observation_events WHERE event_kind LIKE 'REWARD%'"
+        " ORDER BY event_id"
+    ),
+    "effect_receipts": (
+        "SELECT run_id, target, invariant_id, leontief_prior, ucb_arm,"
+        " verifier_family, verdict, patched_control, next_decision,"
+        " payload_sha256, recorded_at_ms, generation_id, snapshot_sha256,"
+        " checkpoint_seq FROM ipc_closed_loop_receipts ORDER BY run_id"
+    ),
+}
+
+
+def _evidence_canonical_json(rows: list[dict[str, Any]]) -> str:
+    return json.dumps(rows, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def export_evidence_lanes(
+    ipc_bus: Path, out_dir: Path, generation: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Export the four evidence lanes read-only, digest- and generation-bound.
+
+    Honest MISSING: a lane whose table is absent on the source bus is
+    reported MISSING, never as an empty measured set.
+    """
+    if not Path(ipc_bus).is_file():
+        return {
+            "status": "MISSING_BUS",
+            "bus_path": str(ipc_bus),
+            "lanes": {},
+        }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    uri = "file:" + str(Path(ipc_bus).resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=5.0)
+    lanes: dict[str, Any] = {}
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        con.row_factory = sqlite3.Row
+        tables = {
+            r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for lane, query in EVIDENCE_LANE_TABLES.items():
+            table = query.split(" FROM ", 1)[1].split(" ", 1)[0].strip()
+            if table not in tables:
+                lanes[lane] = {"status": "MISSING", "reason": f"{table} not present on the source bus"}
+                continue
+            rows = [dict(r) for r in con.execute(query)]
+            digest = hashlib.sha256(_evidence_canonical_json(rows).encode("utf-8")).hexdigest()
+            payload = {
+                "lane": lane,
+                "generation": {
+                    "generation_id": str(generation.get("generation_id") or ""),
+                    "snapshot_sha256": str(generation.get("snapshot_sha256") or ""),
+                    "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
+                },
+                "row_count": len(rows),
+                "digest": digest,
+                "rows": rows,
+            }
+            fname = f"evidence_{lane}_{digest[:16]}.json"
+            fpath = out_dir / fname
+            body = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+            if fpath.is_file() and fpath.read_text(encoding="utf-8") == body:
+                lanes[lane] = {"status": "UNCHANGED", "file": fname, "digest": digest, "row_count": len(rows)}
+            else:
+                tmp = out_dir / f".{fname}.tmp.{os.getpid()}"
+                tmp.write_text(body, encoding="utf-8")
+                os.replace(tmp, fpath)
+                lanes[lane] = {"status": "EXPORTED", "file": fname, "digest": digest, "row_count": len(rows)}
+    finally:
+        con.close()
+    return {
+        "status": "EXPORTED_LANES",
+        "bus_path": str(ipc_bus),
+        "generation": {
+            "generation_id": str(generation.get("generation_id") or ""),
+            "snapshot_sha256": str(generation.get("snapshot_sha256") or ""),
+            "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
+        },
+        "lanes": lanes,
+    }
+
+
 def write_receipt_atomically(stage_dir: Path, receipt: dict[str, Any]) -> Path:
     dest = stage_dir / "jetson_delivery_receipt.json"
     tmp = stage_dir / f".jetson_delivery_receipt.json.tmp.{os.getpid()}"
@@ -375,6 +484,10 @@ def build_atomic_bundle_tar(
         if canonical_export is not None:
             # Keep the immutable VM generation anchor separate from the live base.
             tf.add(canonical_export, arcname=CANONICAL_ARTIFACT_FILE)
+        # PKG161 P1-6: the digest- and generation-bound evidence lanes travel
+        # in the SAME atomic bundle (additive, deterministic file names).
+        for evidence_file in sorted(stage_dir.glob("evidence_*.json")):
+            tf.add(evidence_file, arcname=evidence_file.name)
 
 
 def _remote_install_script() -> str:
@@ -409,6 +522,13 @@ def _remote_install_script() -> str:
         "  mv -f \"$f\" \"$IPC_ROOT/jetson/.${base}.tmp.$$\"; "
         "  mv -f \"$IPC_ROOT/jetson/.${base}.tmp.$$\" \"$IPC_ROOT/jetson/${base}\"; "
         "fi; "
+        "for evf in \"$TMPD\"/evidence_*.json; do "
+        "  if [ -f \"$evf\" ]; then evbase=$(basename \"$evf\"); "
+        "  if [ -f \"$IPC_ROOT/jetson/$evbase\" ]; then cp -a \"$IPC_ROOT/jetson/$evbase\" \"$HIST/ipc/$evbase\"; fi; "
+        "  cp -f \"$evf\" \"$IPC_ROOT/jetson/.${evbase}.tmp.$$\"; "
+        "  mv -f \"$IPC_ROOT/jetson/.${evbase}.tmp.$$\" \"$IPC_ROOT/jetson/$evbase\"; "
+        "  sha256sum \"$IPC_ROOT/jetson/$evbase\"; fi; "
+        "done; "
         "rm -rf \"$TMPD\"; "
         "echo JETSON_BACKUP=$HIST; "
         "if [ -f \"$IPC_ROOT/jetson/canonical_vm_leontief_atlas_priors.arrow\" ]; then sha256sum \"$IPC_ROOT/jetson/canonical_vm_leontief_atlas_priors.arrow\"; fi; "
@@ -565,6 +685,13 @@ def main(argv: list[str] | None = None) -> int:
         "--receipt-out",
         default=str(DEFAULT_RECEIPT_OUT),
     )
+    parser.add_argument(
+        "--evidence-bus",
+        default="",
+        help="PKG161 P1-6: source IPC bus (shadow_ipc_bus.sqlite3) to export the"
+             " four evidence lanes (observations/assignments/rewards/effect-"
+             "receipts) read-only, digest- and generation-bound, idempotent",
+    )
     args = parser.parse_args(argv)
     if not args.canonical_export:
         parser.error(
@@ -593,6 +720,15 @@ def main(argv: list[str] | None = None) -> int:
             expected_checkpoint=args.checkpoint,
             canonical_generation=canonical_generation,
         )
+        # PKG161 P1-6: export the evidence lanes from the source bus (read-
+        # only) into the SAME atomic bundle; lane digests join the verified
+        # remote hash manifest and the delivery receipt.
+        evidence_lanes: dict[str, Any] = {}
+        if args.evidence_bus:
+            evidence_lanes = export_evidence_lanes(
+                Path(args.evidence_bus), stage_dir, canonical_generation
+            )
+            receipt["evidence_lanes"] = evidence_lanes
         receipt_path = write_receipt_atomically(stage_dir, receipt)
         tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
         build_atomic_bundle_tar(stage_dir, tar_path, Path(args.canonical_export))
@@ -610,6 +746,10 @@ def main(argv: list[str] | None = None) -> int:
             "jetson_delivery_receipt.json": sha256_file(receipt_path),
             CANONICAL_ARTIFACT_FILE: canonical_generation["canonical_export_sha256"],
         }
+        for lane_info in (evidence_lanes.get("lanes") or {}).values():
+            lane_file = lane_info.get("file")
+            if lane_file and (stage_dir / str(lane_file)).is_file():
+                expected_hashes[str(lane_file)] = sha256_file(stage_dir / str(lane_file))
 
         deliveries: dict[str, Any] = {}
         if not args.skip_azure:

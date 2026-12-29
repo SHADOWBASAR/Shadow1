@@ -154,12 +154,16 @@ module 0x1::helper {
             "target_block_id": callee_block,
             "evidence_kind": "movescanner_cfg",
         }],
+        # PKG-160 P1-A2 grounding contract: taint facts are accepted ONLY from
+        # TreeTrace/IR/Skry-class tools, so this record carries its own
+        # per-record source_tool (MoveScanner stays valid for calls/CFG).
         "taint_flows": [{
             "flow_id": "TAINT-PKG150",
             "source": "amount",
             "sink": "price",
             "source_cpg_id": caller,
             "sink_cpg_id": callee,
+            "source_tool": "treetrace",
         }],
     }
     with lbe.LadybugGraphEngine(database, max_num_threads=1) as engine:
@@ -171,7 +175,7 @@ module 0x1::helper {
         assert _count(engine, "CFG_NEXT", rel=True) == 1
         assert _count(engine, "TaintFlow") == 1
         taint_kind = engine._exec("MATCH (t:TaintFlow) RETURN t.taint_kind")[0][0]
-        assert taint_kind.startswith("grounded:movescanner:")
+        assert taint_kind.startswith("grounded:treetrace:")
 
 
 def test_grammar_architecture_is_checked_before_library_load(tmp_path: Path) -> None:

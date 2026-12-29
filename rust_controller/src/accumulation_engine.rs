@@ -132,7 +132,11 @@ impl SignedU256 {
         let rem = self.limbs[0];
         let int_limbs = [self.limbs[1], self.limbs[2], self.limbs[3], 0];
         let int_part = Self {
-            negative: if int_limbs == [0; 4] { false } else { self.negative },
+            negative: if int_limbs == [0; 4] {
+                false
+            } else {
+                self.negative
+            },
             limbs: int_limbs,
         };
         (int_part, rem)
@@ -242,13 +246,19 @@ impl FiveWindowAccumulator {
     pub fn canonical_window(window: TemporalZoomLevel) -> TemporalZoomLevel {
         match window {
             TemporalZoomLevel::IntraPtbAtomic => TemporalZoomLevel::IntraPtb,
-            TemporalZoomLevel::MacroDrift30Days => TemporalZoomLevel::DriftWindow10To1000Checkpoints,
+            TemporalZoomLevel::MacroDrift30Days => {
+                TemporalZoomLevel::DriftWindow10To1000Checkpoints
+            }
             TemporalZoomLevel::CrossVersionUpgradeV1ToVn => TemporalZoomLevel::CrossVersionUpgrade,
             other => other,
         }
     }
 
-    pub fn try_record_step_u256(&mut self, window: TemporalZoomLevel, delta: SignedU256) -> Result<(), String> {
+    pub fn try_record_step_u256(
+        &mut self,
+        window: TemporalZoomLevel,
+        delta: SignedU256,
+    ) -> Result<(), String> {
         let canon = Self::canonical_window(window);
         if self.ring_buffer.len() >= self.capacity {
             if let Some((evicted_win, evicted_delta)) = self.ring_buffer.pop_front() {
@@ -264,10 +274,13 @@ impl FiveWindowAccumulator {
                 }
             }
         }
-        let curr = self.window_totals.entry(canon).or_insert_with(SignedU256::zero);
-        let updated = curr.checked_add(&delta).ok_or_else(|| {
-            format!("Overflow in 256-bit accumulator for window {:?}", canon)
-        })?;
+        let curr = self
+            .window_totals
+            .entry(canon)
+            .or_insert_with(SignedU256::zero);
+        let updated = curr
+            .checked_add(&delta)
+            .ok_or_else(|| format!("Overflow in 256-bit accumulator for window {:?}", canon))?;
         *curr = updated;
         self.ring_buffer.push_back((window, delta));
         Ok(())
@@ -275,7 +288,10 @@ impl FiveWindowAccumulator {
 
     pub fn get_window_total(&self, window: TemporalZoomLevel) -> SignedU256 {
         let canon = Self::canonical_window(window);
-        self.window_totals.get(&canon).copied().unwrap_or_else(SignedU256::zero)
+        self.window_totals
+            .get(&canon)
+            .copied()
+            .unwrap_or_else(SignedU256::zero)
     }
 
     pub fn net_u256_for_window(&self, window: TemporalZoomLevel) -> SignedU256 {
@@ -284,7 +300,10 @@ impl FiveWindowAccumulator {
 
     pub fn window_steps(&self, window: TemporalZoomLevel) -> usize {
         let canon = Self::canonical_window(window);
-        self.ring_buffer.iter().filter(|(w, _)| Self::canonical_window(*w) == canon).count()
+        self.ring_buffer
+            .iter()
+            .filter(|(w, _)| Self::canonical_window(*w) == canon)
+            .count()
     }
 }
 
@@ -316,20 +335,41 @@ impl AccumulationTracker {
 
     /// Net anomalous value extraction: Δaccum = Σ(ΔValue_k - GasCost_k - LegitimateFee_k).
     pub fn net_accumulated_extraction_mist(&self) -> i64 {
-        i64::try_from(self.net_accumulated_extraction_exact_mist()).expect("net extraction exceeds legacy i64; use exact accessor")
+        i64::try_from(self.net_accumulated_extraction_exact_mist())
+            .expect("net extraction exceeds legacy i64; use exact accessor")
     }
 
     /// Exact signed net for the legacy i64 input domain (three terms fit in i128).
     pub fn net_accumulated_extraction_exact_mist(&self) -> i128 {
-        self.delta_value_mist as i128 - self.gas_cost_mist as i128 - self.legitimate_fee_mist as i128
+        self.delta_value_mist as i128
+            - self.gas_cost_mist as i128
+            - self.legitimate_fee_mist as i128
     }
 
     /// Check every register before committing, so overflow cannot partially update state.
-    pub fn try_record_step(&mut self, delta_v: i64, gas: i64, fee: i64, rounding_dust: i64) -> Result<(), &'static str> {
-        let value = self.delta_value_mist.checked_add(delta_v).ok_or("value accumulation overflow")?;
-        let gas_sum = self.gas_cost_mist.checked_add(gas).ok_or("gas accumulation overflow")?;
-        let fees = self.legitimate_fee_mist.checked_add(fee).ok_or("fee accumulation overflow")?;
-        let dust = self.rounding_remainder_sum.checked_add(rounding_dust).ok_or("dust accumulation overflow")?;
+    pub fn try_record_step(
+        &mut self,
+        delta_v: i64,
+        gas: i64,
+        fee: i64,
+        rounding_dust: i64,
+    ) -> Result<(), &'static str> {
+        let value = self
+            .delta_value_mist
+            .checked_add(delta_v)
+            .ok_or("value accumulation overflow")?;
+        let gas_sum = self
+            .gas_cost_mist
+            .checked_add(gas)
+            .ok_or("gas accumulation overflow")?;
+        let fees = self
+            .legitimate_fee_mist
+            .checked_add(fee)
+            .ok_or("fee accumulation overflow")?;
+        let dust = self
+            .rounding_remainder_sum
+            .checked_add(rounding_dust)
+            .ok_or("dust accumulation overflow")?;
         self.delta_value_mist = value;
         self.gas_cost_mist = gas_sum;
         self.legitimate_fee_mist = fees;
@@ -339,58 +379,110 @@ impl AccumulationTracker {
     }
 
     pub fn record_step(&mut self, delta_v: i64, gas: i64, fee: i64, rounding_dust: i64) {
-        self.try_record_step(delta_v, gas, fee, rounding_dust).expect("accumulation overflow; no step committed");
+        self.try_record_step(delta_v, gas, fee, rounding_dust)
+            .expect("accumulation overflow; no step committed");
     }
 
     fn detect_micro_drain(&mut self) {
-        if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_exact_mist() > 0 {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::MicroDrain) {
+        if self.rounding_remainder_sum > 100_000 && self.net_accumulated_extraction_exact_mist() > 0
+        {
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::MicroDrain)
+            {
                 self.detected_patterns.push(HiddenAttackPattern::MicroDrain);
             }
         }
     }
 
     /// Muster 2: StatePriming - Biases pool reserve before real exploit within 1-10 checkpoints.
-    pub fn record_state_priming(&mut self, checkpoint_delta: u64, ratio_shift: f64, subsequent_leverage: f64) {
-        if checkpoint_delta >= 1 && checkpoint_delta <= 10 && ratio_shift.abs() < 0.05 && subsequent_leverage > 2.0 {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::StatePriming) {
-                self.detected_patterns.push(HiddenAttackPattern::StatePriming);
+    pub fn record_state_priming(
+        &mut self,
+        checkpoint_delta: u64,
+        ratio_shift: f64,
+        subsequent_leverage: f64,
+    ) {
+        if checkpoint_delta >= 1
+            && checkpoint_delta <= 10
+            && ratio_shift.abs() < 0.05
+            && subsequent_leverage > 2.0
+        {
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::StatePriming)
+            {
+                self.detected_patterns
+                    .push(HiddenAttackPattern::StatePriming);
             }
         }
     }
 
     /// Muster 3: SplitExecution - Multiple wallets depositing/withdrawing on same SharedObject within same epoch.
-    pub fn record_split_execution(&mut self, distinct_wallets_count: usize, _shared_object_id: &str) {
+    pub fn record_split_execution(
+        &mut self,
+        distinct_wallets_count: usize,
+        _shared_object_id: &str,
+    ) {
         if distinct_wallets_count >= 2 && self.net_accumulated_extraction_exact_mist() > 0 {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::SplitExecution) {
-                self.detected_patterns.push(HiddenAttackPattern::SplitExecution);
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::SplitExecution)
+            {
+                self.detected_patterns
+                    .push(HiddenAttackPattern::SplitExecution);
             }
         }
     }
 
     /// Muster 4: CrossProtocolFeedback - Price shift in DEX triggers delayed liquidation in Lending pool.
-    pub fn record_cross_protocol_feedback(&mut self, dex_price_shift_bps: u64, oracle_lag_ms: u64, liquidation_triggered: bool) {
+    pub fn record_cross_protocol_feedback(
+        &mut self,
+        dex_price_shift_bps: u64,
+        oracle_lag_ms: u64,
+        liquidation_triggered: bool,
+    ) {
         if dex_price_shift_bps > 50 && oracle_lag_ms >= 5000 && liquidation_triggered {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::CrossProtocolFeedback) {
-                self.detected_patterns.push(HiddenAttackPattern::CrossProtocolFeedback);
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::CrossProtocolFeedback)
+            {
+                self.detected_patterns
+                    .push(HiddenAttackPattern::CrossProtocolFeedback);
             }
         }
     }
 
     /// Muster 5: UpgradeRegression - Object with v_old struct layout passed into v_new function.
     pub fn record_upgrade_regression(&mut self, struct_version: &str, function_version: &str) {
-        if struct_version != function_version && !struct_version.is_empty() && !function_version.is_empty() {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::UpgradeRegression) {
-                self.detected_patterns.push(HiddenAttackPattern::UpgradeRegression);
+        if struct_version != function_version
+            && !struct_version.is_empty()
+            && !function_version.is_empty()
+        {
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::UpgradeRegression)
+            {
+                self.detected_patterns
+                    .push(HiddenAttackPattern::UpgradeRegression);
             }
         }
     }
 
     /// Muster 6: InsiderLike - Statistical extraction anomaly vs normal arbitrage null-hypothesis.
-    pub fn record_insider_like(&mut self, expected_arb_yield_mist: i64, actual_extracted_mist: i64) {
-        if actual_extracted_mist as i128 > expected_arb_yield_mist as i128 * 3 && actual_extracted_mist > 500_000_000 {
-            if !self.detected_patterns.contains(&HiddenAttackPattern::InsiderLike) {
-                self.detected_patterns.push(HiddenAttackPattern::InsiderLike);
+    pub fn record_insider_like(
+        &mut self,
+        expected_arb_yield_mist: i64,
+        actual_extracted_mist: i64,
+    ) {
+        if actual_extracted_mist as i128 > expected_arb_yield_mist as i128 * 3
+            && actual_extracted_mist > 500_000_000
+        {
+            if !self
+                .detected_patterns
+                .contains(&HiddenAttackPattern::InsiderLike)
+            {
+                self.detected_patterns
+                    .push(HiddenAttackPattern::InsiderLike);
             }
         }
     }
@@ -436,9 +528,12 @@ impl TenAccumulationMetrics {
         let vec = self.to_signed_u256_vector();
         if self.rounding_remainder_sum.abs() > 0 {
             Some(("M6_ROUNDING_REMAINDER_MICRO_DRAIN", vec[5]))
-        } else if self.cumulative_share_drift.is_finite() && self.cumulative_share_drift.abs() > 1e-9 {
+        } else if self.cumulative_share_drift.is_finite()
+            && self.cumulative_share_drift.abs() > 1e-9
+        {
             Some(("M3_SHARE_DRIFT_Q64", vec[2]))
-        } else if self.cumulative_debt_drift.is_finite() && self.cumulative_debt_drift.abs() > 1e-9 {
+        } else if self.cumulative_debt_drift.is_finite() && self.cumulative_debt_drift.abs() > 1e-9
+        {
             Some(("M4_DEBT_DRIFT_Q64", vec[3]))
         } else if self.oracle_age_and_deviation.is_finite() && self.oracle_age_and_deviation > 0.0 {
             Some(("M5_ORACLE_AGE_DEVIATION", vec[4]))
@@ -540,30 +635,35 @@ impl TemporalAccumulationStoreCluster {
                 continue;
             }
             recorded_any_nonzero_delta = true;
-            let _ = self.intra_ptb_store.try_record_step(delta_mist, 5_000_000, 0, 0);
+            let _ = self
+                .intra_ptb_store
+                .try_record_step(delta_mist, 5_000_000, 0, 0);
             let _ = self.short_checkpoint_store.try_record_step(
                 delta_mist,
                 5_000_000,
                 0,
                 rounding_dust_mist,
             );
-            let _ = self.medium_drift_store.try_record_step(
-                delta_mist / 10,
-                0,
-                0,
-                rounding_dust_mist,
-            );
+            let _ =
+                self.medium_drift_store
+                    .try_record_step(delta_mist / 10, 0, 0, rounding_dust_mist);
             let version_delta = if version_mix_count > 1 { delta_mist } else { 0 };
-            let _ = self.cross_version_store.try_record_step(version_delta, 0, 0, 0);
+            let _ = self
+                .cross_version_store
+                .try_record_step(version_delta, 0, 0, 0);
             if cross_protocol_hops > 1 {
-                let _ = self.cross_integration_store.try_record_step(delta_mist, 0, 0, 0);
+                let _ = self
+                    .cross_integration_store
+                    .try_record_step(delta_mist, 0, 0, 0);
             }
 
             let u256_delta = SignedU256::from_i128(delta_mist as i128);
             let _ = five_win.try_record_step_u256(TemporalZoomLevel::IntraPtb, u256_delta);
             let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::ShortTermCheckpoints,
-                SignedU256::from_i128((delta_mist as i128).saturating_mul(checkpoints_replayed.max(1) as i128)),
+                SignedU256::from_i128(
+                    (delta_mist as i128).saturating_mul(checkpoints_replayed.max(1) as i128),
+                ),
             );
             let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::DriftWindow10To1000Checkpoints,
@@ -578,7 +678,9 @@ impl TemporalAccumulationStoreCluster {
 
         // Record round-level reserve delta ONCE per round (never multiplied by trace_deltas.len())
         if recorded_any_nonzero_delta && reserve_delta_mist != 0 {
-            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
+            let _ = self
+                .epoch_boundary_store
+                .try_record_step(reserve_delta_mist, 0, 0, 0);
             let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::MediumTermEpochs,
                 SignedU256::from_i128(reserve_delta_mist as i128),
@@ -589,9 +691,18 @@ impl TemporalAccumulationStoreCluster {
         if trace_deltas_mist.iter().all(|&d| d == 0)
             && (reserve_delta_mist != 0 || rounding_dust_mist != 0 || checkpoints_replayed > 0)
         {
-            let _ = self.short_checkpoint_store.try_record_step(reserve_delta_mist, 0, 0, rounding_dust_mist);
-            let _ = self.medium_drift_store.try_record_step(0, 0, 0, rounding_dust_mist);
-            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
+            let _ = self.short_checkpoint_store.try_record_step(
+                reserve_delta_mist,
+                0,
+                0,
+                rounding_dust_mist,
+            );
+            let _ = self
+                .medium_drift_store
+                .try_record_step(0, 0, 0, rounding_dust_mist);
+            let _ = self
+                .epoch_boundary_store
+                .try_record_step(reserve_delta_mist, 0, 0, 0);
             let _ = five_win.try_record_step_u256(TemporalZoomLevel::IntraPtb, SignedU256::zero());
             let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::ShortTermCheckpoints,
@@ -607,7 +718,11 @@ impl TemporalAccumulationStoreCluster {
             );
             let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::CrossVersionUpgrade,
-                SignedU256::from_i128(if version_mix_count > 1 { reserve_delta_mist as i128 } else { 0 }),
+                SignedU256::from_i128(if version_mix_count > 1 {
+                    reserve_delta_mist as i128
+                } else {
+                    0
+                }),
             );
         }
 
@@ -641,7 +756,8 @@ impl TemporalAccumulationStoreCluster {
         self.metrics_10d = TenAccumulationMetrics {
             cumulative_value_delta: w1_u256
                 .to_i128_saturating()
-                .clamp(i64::MIN as i128, i64::MAX as i128) as i64,
+                .clamp(i64::MIN as i128, i64::MAX as i128)
+                as i64,
             cumulative_reserve_delta: reserve_sum.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
             cumulative_share_drift: share_q64_decoded,
             cumulative_debt_drift: debt_q64_decoded,
@@ -654,4 +770,3 @@ impl TemporalAccumulationStoreCluster {
         };
     }
 }
-

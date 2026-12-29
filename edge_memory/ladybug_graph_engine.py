@@ -56,7 +56,9 @@ import re
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -298,6 +300,578 @@ def import_ladybug_module() -> tuple[Any, str]:
         except ImportError:
             continue
     raise ImportError("Neither 'ladybug' (0.24.0+) nor 'real_ladybug' is installed.")
+# =============================================================================
+# PKG-160 P1-A: fair cross-process single-writer lock contract for Ladybug stores
+# =============================================================================
+# Exactly one active writer per Ladybug store. Base mutex stays the legacy flock
+# file of edge_memory.tree_sitter_move_ingest.ladybug_writer_lock so legacy and new
+# writers keep excluding each other on POSIX. On top: FIFO ticket queue, owner
+# lease with pid/generation/heartbeat/commits, durable committed generation, stale
+# owner + dead waiter recovery (lock metadata files ONLY -- never store/WAL, F-28),
+# bounded fail-closed wait (no blanket 30s kill during legitimate write work).
+# Windows note: private_flock is a no-op there, so legacy callers had NO real
+# cross-process protection; the queue/owner protocol provides it for cooperating
+# callers of ladybug_fair_writer_lock() on all platforms.
+LADYBUG_WRITE_LOCK_NAME = "ladybug_cpg_v27.write.lock"
+LADYBUG_WRITE_QUEUE_DIR_NAME = "ladybug_cpg_v27.write.queue"
+LADYBUG_WRITE_OWNER_FILE_NAME = "ladybug_cpg_v27.write.owner"
+LADYBUG_WRITE_GENERATION_FILE_NAME = "ladybug_cpg_v27.write.generation"
+DEFAULT_LADYBUG_WRITER_MAX_WAIT_SECS = 900.0
+DEFAULT_LADYBUG_WRITER_STALE_OWNER_SECS = 180.0
+DEFAULT_LADYBUG_WRITER_HEARTBEAT_SECS = 15.0
+
+
+class LadybugWriterLockError(RuntimeError):
+    """Fail-closed fair-writer-lock error; never triggers DB/WAL mutation or reset."""
+
+    def __init__(self, kind: str, message: str, **details: Any) -> None:
+        super().__init__(message)
+        self.kind = str(kind)
+        self.details: Dict[str, Any] = dict(details)
+
+
+def _ladybug_writer_pid_alive(pid: Any) -> bool:
+    """Best-effort portable liveness check (never a reason to touch the store)."""
+    try:
+        pid_i = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid_i <= 0:
+        return False
+    if pid_i == os.getpid():
+        return True
+    if os.name == "nt":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        try:
+            kernel32 = ctypes.windll.kernel32
+        except Exception:
+            return True
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid_i)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return code.value == STILL_ACTIVE
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid_i, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _ladybug_write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+
+
+def _ladybug_read_json(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        obj = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+    except (OSError, ValueError):
+        return None
+    return obj if isinstance(obj, dict) else None
+
+
+def _ladybug_queue_dir(lock_root: Path) -> Path:
+    queue = Path(lock_root) / LADYBUG_WRITE_QUEUE_DIR_NAME
+    queue.mkdir(parents=True, exist_ok=True)
+    return queue
+
+
+def _ladybug_queue_tickets(queue_dir: Path) -> List[str]:
+    try:
+        names = [p.name for p in queue_dir.iterdir() if p.is_file() and p.name.endswith(".ticket")]
+    except OSError:
+        return []
+    return sorted(names)
+
+
+def _ladybug_generation_value(lock_root: Path) -> int:
+    raw = _ladybug_read_json(Path(lock_root) / LADYBUG_WRITE_GENERATION_FILE_NAME)
+    if raw is not None:
+        try:
+            return max(0, int(raw.get("committed_generation", 0)))
+        except (TypeError, ValueError):
+            return 0
+    try:
+        return max(0, int((Path(lock_root) / LADYBUG_WRITE_GENERATION_FILE_NAME).read_text(encoding="utf-8", errors="ignore").strip() or 0))
+    except (OSError, ValueError):
+        return 0
+
+
+def _ladybug_write_generation(lock_root: Path, value: int) -> None:
+    _ladybug_write_json_atomic(
+        Path(lock_root) / LADYBUG_WRITE_GENERATION_FILE_NAME,
+        {"committed_generation": int(value), "updated_epoch": time.time()},
+    )
+
+
+class LadybugWriterLease:
+    """Active single-writer lease handle (the one owner of a Ladybug store)."""
+
+    def __init__(self, lock_root: Path, ticket: str) -> None:
+        self.lock_root = Path(lock_root)
+        self.ticket = str(ticket)
+        self.acquired = False
+        self.commits = 0
+        self.generation = 0
+        self._io_lock = threading.Lock()
+
+    def _owner_payload(self) -> Dict[str, Any]:
+        now = time.time()
+        return {
+            "owner_pid": os.getpid(),
+            "ticket": self.ticket,
+            "acquired_epoch": now,
+            "heartbeat_epoch": now,
+            "generation": self.generation,
+            "commits": self.commits,
+        }
+
+    def refresh_heartbeat(self) -> bool:
+        """Touch the owner lease so waiters see live progress (False when lost)."""
+        if not self.acquired:
+            return False
+        owner_path = self.lock_root / LADYBUG_WRITE_OWNER_FILE_NAME
+        with self._io_lock:
+            current = _ladybug_read_json(owner_path)
+            if current is None or current.get("ticket") != self.ticket:
+                return False
+            current["heartbeat_epoch"] = time.time()
+            current["generation"] = self.generation
+            current["commits"] = self.commits
+            _ladybug_write_json_atomic(owner_path, current)
+        return True
+
+    def record_commit(self, note: str = "") -> int:
+        """Advance the durable committed generation; readers verify freshness with it."""
+        if not self.acquired:
+            raise LadybugWriterLockError(
+                "not_owner", "record_commit requires the active single writer lease"
+            )
+        with self._io_lock:
+            owner_path = self.lock_root / LADYBUG_WRITE_OWNER_FILE_NAME
+            current = _ladybug_read_json(owner_path)
+            # PKG161-CODERABBIT: verify ownership BEFORE any durable write --
+            # a released/lost lease must never bump the persisted generation.
+            if current is None or current.get("ticket") != self.ticket:
+                self.acquired = False
+                raise LadybugWriterLockError(
+                    "not_owner",
+                    "record_commit refused: the writer lease is no longer owned by this ticket",
+                )
+            self.generation = _ladybug_generation_value(self.lock_root) + 1
+            _ladybug_write_generation(self.lock_root, self.generation)
+            self.commits += 1
+            if current is not None and current.get("ticket") == self.ticket:
+                current["heartbeat_epoch"] = time.time()
+                current["generation"] = self.generation
+                current["commits"] = self.commits
+                if note:
+                    current["last_commit_note"] = str(note)[:200]
+                _ladybug_write_json_atomic(owner_path, current)
+        return self.generation
+
+
+def read_ladybug_writer_state(lock_root: Path | str) -> Dict[str, Any]:
+    """Reader-side view of the fair single-writer contract (never opens the store)."""
+    root = Path(lock_root)
+    owner = _ladybug_read_json(root / LADYBUG_WRITE_OWNER_FILE_NAME)
+    queue_dir = root / LADYBUG_WRITE_QUEUE_DIR_NAME
+    tickets = _ladybug_queue_tickets(queue_dir) if queue_dir.is_dir() else []
+    owner_pid = (owner or {}).get("owner_pid")
+    return {
+        "lock_root": str(root),
+        "owner": owner,
+        "owner_pid": owner_pid,
+        "owner_alive": _ladybug_writer_pid_alive(owner_pid) if owner is not None else False,
+        "queue_depth": len(tickets),
+        "committed_generation": _ladybug_generation_value(root),
+    }
+
+
+def _ladybug_heartbeat_loop(
+    lease: "LadybugWriterLease", stop_event: threading.Event, interval_secs: float
+) -> None:
+    while not stop_event.wait(max(0.05, float(interval_secs))):
+        try:
+            if not lease.refresh_heartbeat():
+                return
+        except Exception:
+            return
+
+
+def _ladybug_legacy_flock(lock_root: Path, *, blocking: bool):
+    """Same base mutex file as the legacy ladybug_writer_lock (POSIX interop)."""
+    from scripts.ops.monotonic_bus_and_lbug_sync import private_flock  # lazy: no import cycle
+
+    return private_flock(Path(lock_root), LADYBUG_WRITE_LOCK_NAME, blocking=blocking)
+
+
+@contextlib.contextmanager
+def ladybug_fair_writer_lock(
+    lock_root: Path | str,
+    *,
+    max_wait_secs: Optional[float] = None,
+    stale_owner_secs: float = DEFAULT_LADYBUG_WRITER_STALE_OWNER_SECS,
+    heartbeat_interval_secs: float = DEFAULT_LADYBUG_WRITER_HEARTBEAT_SECS,
+    poll_interval_secs: float = 0.2,
+):
+    """Fair FIFO single-writer lock for a Ladybug store (PKG-160 P1-A).
+
+    Contract (Writer -> Reader):
+    - exactly one active writer per store: legacy flock base mutex on POSIX
+      plus an O_EXCL-claimed owner lease everywhere (incl. Windows);
+    - fair FIFO ticket queue instead of competing 30s timeout races;
+    - no blanket 30s kill: waiters queue up to max_wait_secs (default 900s,
+      env SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS) while the owner heartbeats;
+    - fail-closed LadybugWriterLockError on timeout / lost queue; stale-owner
+      and dead-waiter recovery removes ONLY lock metadata files;
+    - readers use read_ladybug_writer_state() for the live owner and the
+      durable committed generation;
+    - NEVER deletes or resets the store, WAL or checkpoints (F-28).
+    """
+    root = Path(lock_root)
+    queue_dir = _ladybug_queue_dir(root)
+    owner_path = root / LADYBUG_WRITE_OWNER_FILE_NAME
+    if max_wait_secs is None:
+        raw = os.environ.get("SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS", "").strip()
+        try:
+            max_wait_secs = float(raw) if raw else DEFAULT_LADYBUG_WRITER_MAX_WAIT_SECS
+        except ValueError:
+            max_wait_secs = DEFAULT_LADYBUG_WRITER_MAX_WAIT_SECS
+    deadline = time.monotonic() + max(0.0, float(max_wait_secs))
+    poll = max(0.02, float(poll_interval_secs))
+
+    seq = 0
+    for name in _ladybug_queue_tickets(queue_dir):
+        try:
+            seq = max(seq, int(name.split(".", 1)[0]))
+        except ValueError:
+            continue
+    ticket_id = f"{seq + 1:012d}.{uuid.uuid4().hex}"
+    ticket_path = queue_dir / (ticket_id + ".ticket")
+    _ladybug_write_json_atomic(
+        ticket_path, {"pid": os.getpid(), "seq": seq + 1, "created_epoch": time.time()}
+    )
+
+    lease = LadybugWriterLease(root, ticket_id + ".ticket")
+    flock_cm = None
+    heartbeat_stop = threading.Event()
+    heartbeat_thread: Optional[threading.Thread] = None
+    acquired = False
+    try:
+        while True:
+            tickets = _ladybug_queue_tickets(queue_dir)
+            if (ticket_id + ".ticket") not in tickets:
+                raise LadybugWriterLockError(
+                    "queue_lost", "writer ticket vanished from the fair queue", ticket=ticket_id
+                )
+            if not tickets:
+                raise LadybugWriterLockError(
+                    "queue_lost", "fair writer queue drained unexpectedly", ticket=ticket_id
+                )
+            head = tickets[0]
+            if head == ticket_id + ".ticket":
+                flock_cm = _ladybug_legacy_flock(root, blocking=False)
+                flock_acquired = bool(flock_cm.__enter__())
+                if flock_acquired:
+                    owner = _ladybug_read_json(owner_path)
+                    if owner is not None and not _ladybug_writer_pid_alive(owner.get("owner_pid")):
+                        # Stale owner (crashed writer): remove ONLY lease metadata,
+                        # then retry the atomic O_EXCL claim on the next iteration.
+                        with contextlib.suppress(OSError):
+                            owner_path.unlink()
+                        owner = None
+                    elif owner is None and owner_path.exists():
+                        # PKG161-CODERABBIT: a crash between the O_EXCL create and
+                        # the payload write leaves an unreadable claim that would
+                        # block every future writer forever.  Recover it ONLY after
+                        # the stale window (lock metadata only -- never the store,
+                        # WAL or checkpoints; F-28).
+                        try:
+                            age = time.time() - owner_path.stat().st_mtime
+                        except OSError:
+                            age = 0.0
+                        if age > stale_owner_secs:
+                            with contextlib.suppress(OSError):
+                                owner_path.unlink()
+                    if owner is None and not owner_path.exists():
+                        # Atomic O_EXCL claim: on Windows private_flock is a no-op,
+                        # so this is the real single-writer gate (no check-then-write
+                        # TOCTOU between competing claimants).
+                        lease.generation = _ladybug_generation_value(root)
+                        try:
+                            claim_fd = os.open(
+                                str(owner_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                            )
+                        except FileExistsError:
+                            claim_fd = None  # another claimant won; keep queuing
+                        if claim_fd is not None:
+                            try:
+                                with os.fdopen(claim_fd, "w", encoding="utf-8") as stream:
+                                    json.dump(
+                                        lease._owner_payload(), stream, sort_keys=True
+                                    )
+                                    stream.flush()
+                                    os.fsync(stream.fileno())
+                            except BaseException:
+                                with contextlib.suppress(OSError):
+                                    owner_path.unlink()
+                                raise
+                            lease.acquired = True
+                            acquired = True
+                            break
+                    # Fresh foreign owner (or lost O_EXCL race): release the
+                    # flock and keep queuing fairly.
+                    with contextlib.suppress(Exception):
+                        flock_cm.__exit__(None, None, None)
+                    flock_cm = None
+            else:
+                head_path = queue_dir / head
+                head_info = _ladybug_read_json(head_path)
+                head_pid = (head_info or {}).get("pid") if head_info is not None else None
+                try:
+                    head_pid_i = int(head_pid) if head_pid is not None else None
+                except (TypeError, ValueError):
+                    head_pid_i = -1
+                if (
+                    head_info is not None
+                    and head_pid_i is not None
+                    and head_pid_i > 0
+                    and head_pid_i != os.getpid()
+                    and not _ladybug_writer_pid_alive(head_pid_i)
+                ):
+                    with contextlib.suppress(OSError):
+                        head_path.unlink()
+                    continue
+            if time.monotonic() >= deadline:
+                owner = _ladybug_read_json(owner_path)
+                raise LadybugWriterLockError(
+                    "timeout",
+                    "fair Ladybug writer lock timed out (fail-closed; store untouched)",
+                    ticket=ticket_id,
+                    queue_head=head,
+                    queue_depth=len(_ladybug_queue_tickets(queue_dir)),
+                    owner_pid=(owner or {}).get("owner_pid"),
+                    max_wait_secs=float(max_wait_secs),
+                )
+            time.sleep(poll)
+        if heartbeat_interval_secs and heartbeat_interval_secs > 0:
+            heartbeat_thread = threading.Thread(
+                target=_ladybug_heartbeat_loop,
+                args=(lease, heartbeat_stop, heartbeat_interval_secs),
+                daemon=True,
+                name="ladybug-writer-heartbeat-" + ticket_id,
+            )
+            heartbeat_thread.start()
+        yield lease
+    finally:
+        heartbeat_stop.set()
+        if heartbeat_thread is not None:
+            heartbeat_thread.join(timeout=max(1.0, float(heartbeat_interval_secs) * 2))
+        if acquired:
+            current = _ladybug_read_json(owner_path)
+            if current is not None and current.get("ticket") == lease.ticket:
+                with contextlib.suppress(OSError):
+                    owner_path.unlink()
+            # PKG161-CODERABBIT: invalidate the lease on context exit so a
+            # later record_commit() fails closed instead of writing without
+            # ownership.
+            lease.acquired = False
+        if flock_cm is not None:
+            with contextlib.suppress(Exception):
+                flock_cm.__exit__(None, None, None)
+        with contextlib.suppress(OSError):
+            ticket_path.unlink()
+
+
+
+
+# =============================================================================
+# PKG-160 P1-A2: grounded graph-depth provenance contract
+# =============================================================================
+# Tree-Sitter syntax facts may ONLY produce AstNode/AST_CHILD and explicitly
+# unverified CfgBlock records.  CFG_NEXT / DATA_DEP are accepted exclusively
+# from grounded MoveScanner / Revela / compiler-IR / cpg_bundle evidence, and
+# every taint fact (TaintFlow, TAINT_SOURCE_OF, TAINT_REACHES, TAINT_SINKS_INTO)
+# exclusively from TreeTrace / IR / Skry -- always with a non-empty
+# source_generation.  Ungrounded facts raise fail-closed; nothing is written,
+# counted as productive, or reset (F-28).
+
+LADYBUG_GROUNDED_DEPTH_TOOLS: frozenset = frozenset({
+    "movescanner", "move-scanner", "move_scanner", "revela", "ir", "compiler",
+    "move_compiler", "move-compiler", "movy-ir", "cpg_bundle", "cpg-bundle",
+    "treetrace", "tree-tracer", "tree_tracer", "skry",
+    # real upgrade-history sources (Move.lock pins / on-chain upgrade receipts)
+    "move-lock", "move_lock", "onchain-upgrade", "on_chain_upgrade",
+})
+LADYBUG_GROUNDED_TAINT_TOOLS: frozenset = frozenset({
+    "treetrace", "tree-tracer", "tree_tracer", "ir", "movy-ir", "skry",
+})
+W11_PREDICATE_VERSION = "W11-v1"
+W11_STATUS_ROW_KEY = "__W11_STATUS__"
+
+
+class UngroundedDepthFactError(ValueError):
+    """A depth/taint fact lacks grounded provenance or source_generation (fail-closed)."""
+
+
+def validate_depth_fact_provenance(kind: str, provenance: str, source_generation: str) -> None:
+    """Enforce the grounded-evidence contract for one fact kind (PKG-160 P1-A2)."""
+    tool = str(provenance or "").strip().lower()
+    generation = str(source_generation or "").strip()
+    if not generation:
+        raise UngroundedDepthFactError(f"{kind}: source_generation is required")
+    if not tool:
+        raise UngroundedDepthFactError(f"{kind}: provenance tool is required")
+    kind_u = str(kind or "").upper()
+    allowed = LADYBUG_GROUNDED_TAINT_TOOLS if kind_u.startswith("TAINT") else LADYBUG_GROUNDED_DEPTH_TOOLS
+    if tool not in allowed:
+        raise UngroundedDepthFactError(
+            f"{kind}: provenance '{provenance}' is not grounded (allowed: {sorted(allowed)}); "
+            "tree-sitter syntax facts may never assert control-flow, dataflow or taint"
+        )
+
+
+def parse_move_lock_pinned_packages(lock_text: str) -> List[Dict[str, str]]:
+    """Parse REAL Move.lock pinned-package blocks; never invents history.
+
+    Returns one record per '[pinned.<environment>.<package_id>]' block:
+    {package_id, environment, manifest_digest, revision, source_kind}.
+    Blocks without a manifest_digest are skipped (honest, no heuristics).
+    """
+    import re as _re
+
+    records: List[Dict[str, str]] = []
+    header = _re.compile(r"^\[pinned\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_:.-]+)\]\s*$")
+    digest_re = _re.compile(r'^manifest_digest\s*=\s*"([0-9A-Fa-f]+)"')
+    rev_re = _re.compile(r'(git|subdir|registry)\s*=\s*"([^"]+)"')
+    current: Optional[Dict[str, str]] = None
+    for raw_line in str(lock_text or "").splitlines():
+        line = raw_line.strip()
+        # PKG161-CODERABBIT: ANY TOML section header closes the previous pin
+        # block, so a manifest_digest in a following non-pin section can never
+        # be attributed to the previous package.
+        if line.startswith("["):
+            if current is not None and current.get("manifest_digest"):
+                records.append(current)
+            current = None
+            match = header.match(line)
+            if match is None:
+                continue
+            current = {
+                "environment": match.group(1),
+                "package_id": match.group(2),
+                "manifest_digest": "",
+                "revision": "",
+                "source_kind": "pinned",
+            }
+            continue
+        if current is None:
+            continue
+        digest_match = digest_re.match(line)
+        if digest_match:
+            current["manifest_digest"] = digest_match.group(1).upper()
+            continue
+        rev_match = rev_re.search(line)
+        if rev_match and not current["revision"]:
+            current["revision"] = rev_match.group(2)
+    if current is not None and current.get("manifest_digest"):
+        records.append(current)
+    return records
+
+
+def build_upgrade_entries_from_move_locks(
+    snapshots: Sequence[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Build UPGRADED_FROM entries from an ordered series of real Move.lock snapshots.
+
+    A package gets an upgrade entry only when it is pinned in at least two
+    snapshots with DIFFERENT manifest digests -- no '*_v2' name heuristics, no
+    invented digests.  Snapshots without real pinned digests contribute
+    nothing; the result reports them as OPEN.
+    """
+    ordered: List[Dict[str, Any]] = []
+    open_snapshots: List[str] = []
+    for snapshot in snapshots or []:
+        text = str(snapshot.get("text") or "")
+        if not text and snapshot.get("path"):
+            try:
+                text = Path(snapshot["path"]).read_text(encoding="utf-8", errors="ignore")
+            except OSError as exc:
+                open_snapshots.append(f"{snapshot.get('path')}:{exc.__class__.__name__}")
+                continue
+        pinned = parse_move_lock_pinned_packages(text)
+        if not pinned:
+            open_snapshots.append(str(snapshot.get("path") or snapshot.get("source_generation") or "snapshot"))
+            continue
+        ordered.append({
+            "source_generation": str(snapshot.get("source_generation") or ""),
+            "source_revision": str(snapshot.get("revision") or ""),
+            "pinned": pinned,
+        })
+    # PKG161-CODERABBIT: group by (package, environment) -- two environments
+    # inside ONE snapshot are different pins, never an upgrade -- and pair
+    # only entries from DIFFERENT snapshots.
+    by_key: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for snap_index, snap in enumerate(ordered):
+        for pinned in snap["pinned"]:
+            by_key.setdefault((pinned["package_id"], pinned["environment"]), []).append({
+                **pinned,
+                "snapshot_index": snap_index,
+                "source_generation": snap["source_generation"],
+                "source_revision": snap["source_revision"],
+            })
+    entries: List[Dict[str, str]] = []
+    open_packages: List[str] = []
+    for (package_id, environment), history in sorted(by_key.items()):
+        if len(history) < 2:
+            open_packages.append(package_id)
+            continue
+        for older, newer in zip(history, history[1:]):
+            if int(newer.get("snapshot_index", 0)) == int(older.get("snapshot_index", 0)):
+                open_packages.append(package_id)  # same snapshot: never an upgrade
+                continue
+            if older["manifest_digest"] and newer["manifest_digest"] and older["manifest_digest"] != newer["manifest_digest"]:
+                entries.append({
+                    "package_id": package_id,
+                    "from_manifest_digest": older["manifest_digest"],
+                    "to_manifest_digest": newer["manifest_digest"],
+                    "from_revision": older.get("revision") or older.get("source_revision") or "",
+                    "to_revision": newer.get("revision") or newer.get("source_revision") or "",
+                    "from_source_generation": older.get("source_generation") or "",
+                    "to_source_generation": newer.get("source_generation") or "",
+                })
+            else:
+                open_packages.append(package_id)
+    return {
+        "entries": entries,
+        "open_snapshots": open_snapshots,
+        "open_packages": sorted(set(open_packages)),
+        "status": "SOURCED" if entries else "OPEN",
+    }
 
 
 def _extension_unavailable(exc: Exception) -> str:
@@ -2334,12 +2908,15 @@ class LadybugGraphEngine:
             remaining = max(0, remaining - len(rows))
 
         for hops in range(3, max_hops + 1):
-            sequences = {
-                tuple("CALLS_CPG" for _ in range(hops)),
-                tuple("TAINT_REACHES" for _ in range(hops)),
-                tuple("CALLS_CPG" if idx % 2 == 0 else "TAINT_REACHES" for idx in range(hops)),
-                tuple("TAINT_REACHES" if idx % 2 == 0 else "CALLS_CPG" for idx in range(hops)),
-            }
+            # PKG161-CODERABBIT: cover BOTH call relations -- CALLS_CPG (repo
+            # projection) and CPG_CALLS (bundle ingest) -- without double
+            # counting (distinct edge types are distinct facts).
+            sequences = set()
+            for call_rel in ("CALLS_CPG", "CPG_CALLS"):
+                sequences.add(tuple(call_rel for _ in range(hops)))
+                sequences.add(tuple(call_rel if idx % 2 == 0 else "TAINT_REACHES" for idx in range(hops)))
+                sequences.add(tuple("TAINT_REACHES" if idx % 2 == 0 else call_rel for idx in range(hops)))
+            sequences.add(tuple("TAINT_REACHES" for _ in range(hops)))
             for sequence in sorted(sequences):
                 run("cpg_exploit_chain", "CpgNode", "cpg_id", sequence)
             run(
@@ -2394,6 +2971,16 @@ class LadybugGraphEngine:
         numbers) is protected in both modes.
         """
         digest = str(source_generation or "")
+        # PKG161-CODERABBIT: taint facts on the PUBLIC entry need a non-empty
+        # source_generation (fail-closed; grounded provenance goes through
+        # ingest_cpg_depth_facts).  The PKG-148 historical migration of
+        # already-grounded kuzu snapshots is the only exempt path.
+        if (taint_flows or taint_reaches_edges) and not _historical_migration and not digest:
+            raise UngroundedDepthFactError(
+                "TAINT: ingest_movy_repo_graph requires a non-empty source_generation "
+                "for taint facts; use ingest_cpg_depth_facts with grounded provenance "
+                "(the historical PKG-148 migration is the only exempt path)"
+            )
         stats: Dict[str, Any] = {
             "contracts_ingested": 0,
             "functions_ingested": 0,
@@ -3040,6 +3627,25 @@ class LadybugGraphEngine:
             "first_fixed": _optional_int(prop.get("first_fixed")),
             "is_stale": bool(prop.get("is_stale", False)),
         }
+        # PKG161-CODERABBIT: validate the vector BEFORE the first write (the
+        # metadata MERGE) so an invalid vector can never leave a half-written
+        # record behind.
+        vector = prop.get("semantic_vec_1536")
+        vector_values: Optional[List[float]] = None
+        if vector is not None:
+            vector_values = [float(v) for v in vector]
+            if len(vector_values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in vector_values):
+                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
+        new_target = str(prop.get("target_cpg_id") or "")
+        # PKG161-CODERABBIT: when the property's target CpgNode changes, the
+        # replaced L2_EVIDENCE_FOR bridge to the OLD target is invalidated
+        # (edge-level correction of an obsolete mapping -- never a store
+        # reset; F-28).  The current target bridge is rebuilt by
+        # ensure_cross_layer_bridges().
+        prior_target = self._exec(
+            "MATCH (s:SecurityProperty {prop_id: $prop_id}) RETURN s.target_cpg_id",
+            {"prop_id": prop_id},
+        )
         self._exec(
             """MERGE (s:SecurityProperty {prop_id: $prop_id})
                SET s.class_id = $class_id, s.protocol = $protocol,
@@ -3049,14 +3655,16 @@ class LadybugGraphEngine:
                    s.is_stale = $is_stale""",
             params,
         )
-        vector = prop.get("semantic_vec_1536")
-        if vector is not None:
-            values = [float(v) for v in vector]
-            if len(values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in values):
-                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
+        if prior_target and str(prior_target[0][0] or "") and str(prior_target[0][0]) != new_target:
+            self._exec(
+                "MATCH (c:CpgNode)-[r:L2_EVIDENCE_FOR]->(s:SecurityProperty {prop_id: $prop_id}) "
+                "WHERE c.cpg_id <> $keep DELETE r",
+                {"prop_id": prop_id, "keep": new_target},
+            )
+        if vector_values is not None:
             self._exec(
                 "MATCH (s:SecurityProperty {prop_id: $prop_id}) SET s.semantic_vec_1536 = $vec",
-                {"prop_id": prop_id, "vec": values},
+                {"prop_id": prop_id, "vec": vector_values},
             )
 
     @staticmethod
@@ -3120,28 +3728,56 @@ class LadybugGraphEngine:
     def _iter_knowledge_source_records(path: Path | str) -> Iterable[Dict[str, Any]]:
         """Stream JSONL/GZIP rows and extract known JSON collections."""
         source = Path(path)
-        lower_name = source.name.lower()
-        if lower_name.endswith((".jsonl", ".ndjson", ".json.gz", ".jsonl.gz", ".ndjson.gz")):
-            opener = gzip.open if lower_name.endswith(".gz") else open
-            with opener(source, "rt", encoding="utf-8") as handle:
-                for line_number, line in enumerate(handle, start=1):
-                    if not line.strip():
-                        continue
-                    value = json.loads(line)
-                    if not isinstance(value, dict):
-                        raise ValueError(f"{source}:{line_number}: expected JSON object")
-                    yield value
+        for record in LadybugGraphEngine._iter_knowledge_records_from_bytes(
+            source.read_bytes(), source.name, source.stem
+        ):
+            yield record
+
+    @staticmethod
+    def _iter_knowledge_records_from_bytes(
+        data: bytes, filename: str, stem: str = ""
+    ) -> Iterable[Dict[str, Any]]:
+        """PKG161-CODERABBIT (#4): iterate records from EXACTLY the given bytes.
+
+        Byte-variant of _iter_knowledge_source_records: the manifest-verified
+        snapshot is imported without re-opening the source path, so a file
+        swapped between verification and import can never enter the store
+        under the verified provenance.  Format selection mirrors the path
+        variant 1:1.
+        """
+        lower_name = str(filename).lower()
+        stem = stem or Path(str(filename)).stem
+        # PKG161-CODERABBIT re-triage: .json.gz is the ESTABLISHED repo
+        # contract for a gzip-compressed JSONL stream (tests/
+        # test_ladybug_v28_superset_knowledge.py writes batch.json.gz as
+        # JSONL lines); the #15 finding premise does not hold for this
+        # codebase, so the original line-oriented handling is preserved.
+        line_oriented = lower_name.endswith(
+            (".jsonl", ".ndjson", ".json.gz", ".jsonl.gz", ".ndjson.gz")
+        )
+        # PKG161-CODERABBIT: only line-oriented formats use the JSONL parser;
+        # .json.gz is compressed JSON and shares the .json collection path.
+        raw = bytes(data)
+        if lower_name.endswith(".gz"):
+            raw = gzip.decompress(raw)
+        if line_oriented:
+            for line_number, line in enumerate(raw.decode("utf-8").splitlines(), start=1):
+                if not line.strip():
+                    continue
+                value = json.loads(line)
+                if not isinstance(value, dict):
+                    raise ValueError(f"{filename}:{line_number}: expected JSON object")
+                yield value
             return
         if lower_name.endswith((".sql", ".md", ".txt")):
-            text = source.read_text(encoding="utf-8", errors="replace")
             yield {
-                "doc_id": source.stem,
-                "title": source.stem,
-                "summary": text,
+                "doc_id": stem,
+                "title": stem,
+                "summary": raw.decode("utf-8", errors="replace"),
                 "kind": "source_document",
             }
             return
-        value = json.loads(source.read_text(encoding="utf-8"))
+        value = json.loads(raw.decode("utf-8"))
 
         def extract(obj: Any) -> Iterable[Dict[str, Any]]:
             if isinstance(obj, list):
@@ -3267,6 +3903,15 @@ class LadybugGraphEngine:
                 "is_stale": bool(record.get("is_stale", False)),
             }
         rows = list(rows_by_id.values())
+        # PKG161-CODERABBIT: validate ALL vectors BEFORE the first metadata
+        # write so an invalid vector can never leave half-written records.
+        for record in records:
+            vector = record.get("semantic_vec_1536")
+            if vector is None:
+                continue
+            values = [float(v) for v in vector]
+            if len(values) != LADYBUG_VECTOR_DIM_SEMANTIC or not all(math.isfinite(v) for v in values):
+                raise ValueError("semantic_vec_1536 must contain exactly 1536 finite values")
         if rows:
             self._exec(
                 """UNWIND $rows AS row
@@ -3528,10 +4173,26 @@ class LadybugGraphEngine:
         return node_id, digest
 
     def _import_knowledge_file(
-        self, path: Path | str, *, store_name: str, source_revision: str = ""
+        self,
+        path: Path | str,
+        *,
+        store_name: str,
+        source_revision: str = "",
+        verified_bytes: Optional[bytes] = None,
     ) -> Dict[str, Any]:
         source = Path(path).resolve()
-        revision = source_revision or hashlib.sha256(source.read_bytes()).hexdigest()
+        # PKG161-CODERABBIT (#4): with verified_bytes the EXACT verified
+        # snapshot is imported -- the path is never re-opened for content, so
+        # revision digest, rows and bytes always describe the same generation.
+        if verified_bytes is not None:
+            raw_verified = bytes(verified_bytes)
+            revision = source_revision or hashlib.sha256(raw_verified).hexdigest()
+            record_iter = self._iter_knowledge_records_from_bytes(
+                raw_verified, source.name, source.stem
+            )
+        else:
+            revision = source_revision or hashlib.sha256(source.read_bytes()).hexdigest()
+            record_iter = self._iter_knowledge_source_records(source)
         counts: Dict[str, int] = {}
         records_read = 0
         pending_domain: List[Dict[str, Any]] = []
@@ -3543,7 +4204,7 @@ class LadybugGraphEngine:
                 )
                 pending_domain.clear()
 
-        for record in self._iter_knowledge_source_records(source):
+        for record in record_iter:
             records_read += 1
             node_type = self._knowledge_node_type(record, store_name)
             counts[node_type] = counts.get(node_type, 0) + 1
@@ -3631,9 +4292,29 @@ class LadybugGraphEngine:
                     errors.append({"path": entry["path"], "status": entry["status"]})
                     continue
                 try:
+                    # PKG161-CODERABBIT (#4): read the source EXACTLY ONCE for
+                    # import and bind it to the verification-time digest: a
+                    # file swapped between manifest verification and import
+                    # fails closed here and can never be imported unverified
+                    # under the verified provenance.
+                    entry_path = Path(entry["path"])
+                    entry_bytes = entry_path.read_bytes()
+                    expected = str(entry.get("actual_sha256") or entry.get("sha256") or "").lower()
+                    actual = hashlib.sha256(entry_bytes).hexdigest()
+                    canonical = _canonical_knowledge_bytes(entry_path, entry_bytes)
+                    canonical_actual = hashlib.sha256(canonical).hexdigest()
+                    if actual != expected and canonical_actual != expected:
+                        errors.append({
+                            "path": entry["path"],
+                            "status": "SWAPPED_AFTER_VERIFICATION",
+                            "expected_sha256": expected,
+                            "actual_sha256": actual,
+                        })
+                        continue
                     file_results.append(
                         self._import_knowledge_file(
-                            entry["path"], store_name=store_name, source_revision=source_revision
+                            entry["path"], store_name=store_name,
+                            source_revision=source_revision, verified_bytes=entry_bytes,
                         )
                     )
                 except Exception as exc:
@@ -3739,10 +4420,14 @@ class LadybugGraphEngine:
                         break
             expression = text[start:end]
             rule_name = match.group(1)
+            # PKG161-CODERABBIT: identity PER EQUATION, not per rule name --
+            # multiple definitions of the same rule name are all preserved
+            # (no overwrite) and each write is an actually stored record.
+            equation_id = hashlib.sha256(f"{rule_name}\0{expression}".encode("utf-8")).hexdigest()[:12]
             self._upsert_knowledge_node(
                 "DomainPatternNode",
                 {
-                    "pattern_id": "PUMA-" + rule_name,
+                    "pattern_id": "PUMA-" + rule_name + "-" + equation_id,
                     "pattern_code": rule_name,
                     "category": "puma_metta",
                     "title": "PUMA MeTTa rule " + rule_name,
@@ -3993,6 +4678,745 @@ class LadybugGraphEngine:
         corpus = [[("" if value is None else str(value)) for value in row] for row in rows]
         digest, algo = _digest_canonical(corpus, algorithm)
         return digest, algo, len(corpus)
+
+    # ------------------------------------------------------------------
+    # PKG-160 P1-A2: grounded graph-depth writers + versioned readers
+    # ------------------------------------------------------------------
+
+    def _ensure_pkg160_depth_tables(self) -> None:
+        """Idempotently create the additive PKG-160 depth/L2-context tables.
+
+        Dedicated CPG stores (ladybug_cpg_v27.lbug) keep exactly CPG_ALL_TABLES
+        (schema isolation), so receipts/W11 live only in non-dedicated L2/depth
+        contexts.  Additive + idempotent; never resets anything (F-28).
+        """
+        if Path(self.db_path).name.lower() == DEDICATED_CPG_STORE_FILENAME:
+            raise RuntimeError(
+                "PKG-160 P1-A2 depth/L2 tables (receipts, W11) are not part of the "
+                "dedicated CPG store ladybug_cpg_v27.lbug (schema isolation)"
+            )
+        self._exec(
+            """CREATE NODE TABLE IF NOT EXISTS CPGDepthFactNode(
+                receipt_id STRING, fact_kind STRING, facts_written INT64, facts_rejected INT64,
+                provenance STRING, source_generation STRING, source_revision STRING, scope STRING,
+                committed_generation INT64, imported_at STRING, content_digest STRING,
+                PRIMARY KEY(receipt_id))"""
+        )
+        self._exec(
+            """CREATE NODE TABLE IF NOT EXISTS W11PredicateNode(
+                w11_id STRING, predicate_version STRING, w_key STRING, module STRING,
+                function STRING, status STRING, evidence STRING, provenance STRING,
+                source_generation STRING, source_revision STRING, scope STRING,
+                imported_at STRING, content_digest STRING, PRIMARY KEY(w11_id))"""
+        )
+        if hasattr(self, "_table_columns_cache"):
+            self._table_columns_cache.clear()
+
+    def _pkg160_receipt(
+        self,
+        fact_kind: str,
+        facts_written: int,
+        facts_rejected: int,
+        *,
+        provenance: str,
+        source_generation: str,
+        source_revision: str,
+        scope: str,
+    ) -> str:
+        """Write the deterministic, idempotent depth-fact receipt node."""
+        receipt_id = "DEPTH-" + hashlib.sha256(
+            "|".join([
+                str(fact_kind), str(provenance), str(source_generation),
+                str(source_revision), str(scope),
+            ]).encode("utf-8")
+        ).hexdigest()[:24]
+        digest = hashlib.sha256(
+            f"{receipt_id}|{facts_written}|{facts_rejected}".encode("utf-8")
+        ).hexdigest()
+        self._exec(
+            """MERGE (r:CPGDepthFactNode {receipt_id: $rid})
+               SET r.fact_kind = $kind, r.facts_written = $written, r.facts_rejected = $rejected,
+                   r.provenance = $prov, r.source_generation = $gen, r.source_revision = $rev,
+                   r.scope = $scope, r.imported_at = $ts, r.content_digest = $dig""",
+            {
+                "rid": receipt_id, "kind": str(fact_kind), "written": int(facts_written),
+                "rejected": int(facts_rejected), "prov": str(provenance),
+                "gen": str(source_generation), "rev": str(source_revision),
+                "scope": str(scope), "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "dig": digest,
+            },
+        )
+        return receipt_id
+
+    def ingest_cpg_depth_facts(
+        self,
+        *,
+        provenance: str,
+        source_generation: str,
+        source_revision: str = "",
+        scope: str = "",
+        cpg_nodes: Optional[Any] = None,
+        ast_nodes: Optional[Any] = None,
+        cfg_blocks: Optional[Any] = None,
+        taint_flows: Optional[Any] = None,
+        cfg_next_edges: Optional[Any] = None,
+        data_dep_edges: Optional[Any] = None,
+        taint_reaches_edges: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Versioned grounded Writer for CFG_NEXT / DATA_DEP / TAINT_* (PKG-160 P1-A2).
+
+        Contract:
+        - provenance gate: cfg_next/data_dep only from MoveScanner/Revela/IR/
+          compiler/cpg_bundle/TreeTrace/Skry-class tools; every taint fact only
+          from TreeTrace/IR/Skry.  Tree-Sitter syntax provenance raises
+          UngroundedDepthFactError BEFORE anything is written (fail-closed).
+        - every fact requires a non-empty source_generation; detached endpoints
+          are counted, never invented (delegated to ingest_movy_repo_graph).
+        - idempotent MERGE + deterministic receipt (CPGDepthFactNode) carrying
+          provenance / generation / revision / scope.
+        """
+        if cfg_next_edges:
+            validate_depth_fact_provenance("CFG_NEXT", provenance, source_generation)
+        if data_dep_edges:
+            validate_depth_fact_provenance("DATA_DEP", provenance, source_generation)
+        if taint_flows or taint_reaches_edges:
+            validate_depth_fact_provenance("TAINT", provenance, source_generation)
+        # PKG-160 REVIEW FIX: preflight the store/schema contract BEFORE any
+        # write access -- a dedicated CPG store must fail without a single
+        # partial mutation (facts are never written ahead of the guaranteed
+        # RuntimeError from the schema-isolation guard).
+        self._ensure_pkg160_depth_tables()
+        base = self.ingest_movy_repo_graph(
+            cpg_nodes=cpg_nodes,
+            ast_nodes=ast_nodes,
+            cfg_blocks=cfg_blocks,
+            taint_flows=taint_flows,
+            cfg_next_edges=cfg_next_edges,
+            data_dep_edges=data_dep_edges,
+            taint_reaches_edges=taint_reaches_edges,
+            source_generation=source_generation,
+        )
+        written = sum(
+            int(base.get(key, 0))
+            for key in (
+                "cfg_next_edges_ingested", "data_dep_edges_ingested",
+                "taint_flows_ingested", "taint_reaches_edges_ingested",
+                "cpg_nodes_ingested", "ast_nodes_ingested", "cfg_blocks_ingested",
+            )
+        )
+        rejected = sum(
+            int(base.get(key, 0))
+            for key in (
+                "cfg_next_edges_skipped_missing_endpoint", "data_dep_edges_skipped_missing_endpoint",
+                "taint_reaches_edges_skipped_missing_endpoint",
+            )
+        )
+        receipt_id = self._pkg160_receipt(
+            "CPG_DEPTH",
+            written,
+            rejected,
+            provenance=provenance,
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        return {
+            "status": "WRITTEN",
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
+            "scope": str(scope),
+            "facts_written": written,
+            "facts_rejected_missing_endpoint": rejected,
+            "receipt_id": receipt_id,
+            "base_stats": base,
+        }
+
+    def ingest_upgrade_history(
+        self,
+        entries: Sequence[Dict[str, Any]],
+        *,
+        provenance: str,
+        source_generation: str,
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """UPGRADED_FROM strictly from real Move.lock / on-chain upgrade history.
+
+        Each entry needs package_id + from/to manifest digests (or on-chain
+        package digests) that DIFFER; endpoints must already exist as
+        ProgramNodes (from_node_id/to_node_id or FN- ids).  Missing or
+        self-identical history stays OPEN with zero edges -- no '*_v2' name
+        heuristics, no invented digests, no reset (F-28).
+        """
+        validate_depth_fact_provenance("UPGRADED_FROM", provenance, source_generation)
+        self._ensure_pkg160_depth_tables()
+        edges_written = 0
+        rejected: List[Dict[str, str]] = []
+        open_entries: List[str] = []
+        for entry in entries or []:
+            package_id = str(entry.get("package_id") or "").strip()
+            from_digest = str(entry.get("from_manifest_digest") or entry.get("from_digest") or "").strip()
+            to_digest = str(entry.get("to_manifest_digest") or entry.get("to_digest") or "").strip()
+            from_node = str(entry.get("from_node_id") or "").strip()
+            to_node = str(entry.get("to_node_id") or "").strip()
+            if not package_id or not from_digest or not to_digest or from_digest.upper() == to_digest.upper():
+                open_entries.append(package_id or "<missing-package-id>")
+                continue
+            if not from_node:
+                from_node = f"PKG-{package_id}@{from_digest[:12]}"
+            if not to_node:
+                to_node = f"PKG-{package_id}@{to_digest[:12]}"
+            if not from_node.startswith(("FN-", "MOD-", "PKG-")):
+                from_node = f"PKG-{from_node}"
+            if not to_node.startswith(("FN-", "MOD-", "PKG-")):
+                to_node = f"PKG-{to_node}"
+            # PKG161-CODERABBIT: write UPGRADED_FROM from the NEW version to
+            # the OLD one, exactly like mark_stale_on_upgrade() -- the legacy
+            # version is the upgrade target lineage source.
+            found = self._exec(
+                "MATCH (a:ProgramNode {node_id: $src}), (b:ProgramNode {node_id: $dst}) "
+                "RETURN a.node_id, b.node_id",
+                {"src": to_node, "dst": from_node},
+            )
+            if not found:
+                rejected.append({"package_id": package_id, "reason": "missing_program_endpoint"})
+                continue
+            self._exec(
+                "MATCH (a:ProgramNode {node_id: $src}), (b:ProgramNode {node_id: $dst}) "
+                "MERGE (a)-[r:UPGRADED_FROM]->(b) "
+                "SET r.old_digest = $old_d, r.new_digest = $new_d, r.upgraded_at = $ts",
+                {
+                    "src": to_node, "dst": from_node,
+                    "old_d": from_digest, "new_d": to_digest,
+                    "ts": str(entry.get("upgraded_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
+                },
+            )
+            edges_written += 1
+        receipt_id = self._pkg160_receipt(
+            "UPGRADED_FROM",
+            edges_written,
+            len(rejected) + len(open_entries),
+            provenance=provenance,
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        status = "SOURCED" if edges_written else "OPEN"
+        return {
+            "status": status,
+            "edges_written": edges_written,
+            "entries_open": open_entries,
+            "entries_rejected": rejected,
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "receipt_id": receipt_id,
+        }
+
+    def ingest_movy_repo_info_functions(
+        self,
+        functions: Sequence[Dict[str, Any]],
+        calls: Sequence[Dict[str, Any]],
+        *,
+        provenance: str = "movy-repo-info",
+        source_generation: str = "",
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """MovyFunctionNode / MovyCallsEdge writer from read_repo_info_graph_facts.
+
+        Idempotent MERGE; a call edge is written only when BOTH function nodes
+        exist (missing endpoints counted, never invented).
+        """
+        if not str(source_generation or "").strip():
+            raise UngroundedDepthFactError("MovyFunctionNode: source_generation is required")
+        # PKG-160 REVIEW FIX: preflight the store/schema contract BEFORE any
+        # write access (dedicated CPG store -> RuntimeError, zero mutation).
+        self._ensure_pkg160_depth_tables()
+        digest = str(source_generation)
+        functions_ingested = 0
+        id_by_repo_id: Dict[str, str] = {}
+        for fn in functions or []:
+            repo_id = str(fn.get("repo_id") or fn.get("id") or "").strip()
+            module_id = str(fn.get("module_id") or fn.get("module_name") or "").strip()
+            function_name = str(fn.get("function_name") or fn.get("name") or "").strip()
+            if not repo_id or not function_name:
+                continue
+            node_id = str(fn.get("node_id") or "").strip() or (
+                f"MOVYFN-{module_id or 'module'}::{function_name}#{repo_id}"
+            )
+            id_by_repo_id[repo_id] = node_id
+            self._exec(
+                """MERGE (f:MovyFunctionNode {id: $nid})
+                   SET f.module_id = $mod, f.package_id = $pkg, f.module_name = $mod,
+                       f.function_name = $fn, f.visibility = $vis, f.is_entry = $entry,
+                       f.takes_mut_state = $mut, f.content_digest = $dig""",
+                {
+                    "nid": node_id, "mod": module_id,
+                    "pkg": str(fn.get("package_id") or ""), "fn": function_name,
+                    "vis": str(fn.get("visibility") or ""),
+                    "entry": bool(fn.get("is_entry", False)),
+                    "mut": bool(fn.get("takes_mut_state", False)), "dig": digest,
+                },
+            )
+            functions_ingested += 1
+        calls_ingested = 0
+        calls_skipped = 0
+        for call in calls or []:
+            caller_id = id_by_repo_id.get(str(call.get("caller_repo_id") or call.get("caller_id") or ""))
+            callee_id = id_by_repo_id.get(str(call.get("callee_repo_id") or call.get("callee_id") or ""))
+            if not caller_id or not callee_id:
+                calls_skipped += 1
+                continue
+            self._exec(
+                "MATCH (a:MovyFunctionNode {id: $src}), (b:MovyFunctionNode {id: $dst}) "
+                "MERGE (a)-[r:MovyCallsEdge]->(b) SET r.call_site = $site",
+                {
+                    "src": caller_id, "dst": callee_id,
+                    "site": str(call.get("call_site") or "repo-info:function_call"),
+                },
+            )
+            calls_ingested += 1
+        receipt_id = self._pkg160_receipt(
+            "MOVY_REPO_INFO",
+            functions_ingested + calls_ingested,
+            calls_skipped,
+            provenance=provenance,
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        return {
+            "status": "WRITTEN",
+            "functions_ingested": functions_ingested,
+            "calls_ingested": calls_ingested,
+            "calls_skipped_missing_endpoint": calls_skipped,
+            "receipt_id": receipt_id,
+        }
+
+    def ingest_cognitive_bridge_facts(
+        self,
+        *,
+        sophia_episodes: Optional[Sequence[Dict[str, Any]]] = None,
+        cognee_feedback: Optional[Sequence[Dict[str, Any]]] = None,
+        dual_graph_nodes: Optional[Sequence[Dict[str, Any]]] = None,
+        domain_patterns: Optional[Sequence[Dict[str, Any]]] = None,
+        multi_defect_combos: Optional[Sequence[Dict[str, Any]]] = None,
+        verified_bounties: Optional[Sequence[Dict[str, Any]]] = None,
+        pattern_matches_cpg: Optional[Sequence[Dict[str, Any]]] = None,
+        causal_chain_edges: Optional[Sequence[Dict[str, Any]]] = None,
+        provenance: str,
+        source_generation: str,
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """Cognitive bridges ONLY from actually existing stores/receipts.
+
+        Records are written verbatim (no synthesis); PATTERN_MATCHES_CPG and
+        CausalChainEdge require BOTH endpoints to exist (counted skips, never
+        invented).  Missing stores stay empty at the CALLER (honest MISSING
+        statuses); this writer never fabricates productive claims.
+        """
+        if not str(source_generation or "").strip():
+            raise UngroundedDepthFactError("CognitiveBridge: source_generation is required")
+        # PKG-160 REVIEW FIX: preflight the store/schema contract BEFORE any
+        # write access (dedicated CPG store -> RuntimeError, zero mutation).
+        self._ensure_pkg160_depth_tables()
+        imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        stats: Dict[str, Any] = {
+            "sophia_episodes": 0, "cognee_feedback": 0, "dual_graph_nodes": 0,
+            "domain_patterns": 0, "multi_defect_combos": 0, "verified_bounties": 0,
+            "pattern_matches_cpg": 0, "causal_chain_edges": 0,
+            "pattern_matches_skipped_missing_endpoint": 0,
+            "causal_chain_skipped_missing_endpoint": 0,
+        }
+        for ep in sophia_episodes or []:
+            episode_id = str(ep.get("episode_id") or "").strip()
+            if not episode_id:
+                continue
+            self._exec(
+                """MERGE (e:SophiaEpisode {episode_id: $eid})
+                   SET e.topology_hash = $th, e.invariant_id = $inv, e.target_descriptor = $td,
+                       e.verdict = $verdict, e.confidence = $conf, e.hit_count = $hits,
+                       e.created_at = $created, e.notes = $notes, e.negative_cache = $neg,
+                       e.content_digest = $dig, e.source_path = $prov,
+                       e.source_revision = $rev""",
+                {
+                    "eid": episode_id, "th": str(ep.get("topology_hash") or ""),
+                    "inv": str(ep.get("invariant_id") or ""),
+                    "td": str(ep.get("target_descriptor") or ""),
+                    "verdict": str(ep.get("verdict") or ""),
+                    "conf": float(ep.get("confidence") or 0.0),
+                    "hits": int(ep.get("hit_count") or 0),
+                    "created": str(ep.get("created_at") or ""),
+                    "notes": str(ep.get("notes") or "")[:500],
+                    "neg": bool(ep.get("negative_cache", False)),
+                    "dig": str(source_generation), "prov": str(provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                },
+            )
+            stats["sophia_episodes"] += 1
+        for insight in cognee_feedback or []:
+            insight_id = str(insight.get("insight_id") or "").strip()
+            if not insight_id:
+                continue
+            self._exec(
+                """MERGE (c:CogneeFeedbackNode {insight_id: $iid})
+                   SET c.strategy_arm = $arm, c.failure_category = $cat,
+                       c.ucb1_penalty_delta = $delta, c.consecutive_contradictions = $cc,
+                       c.harness_repair_rule = $rule, c.content_digest = $dig,
+                       c.source_path = $prov, c.imported_at = $ts""",
+                {
+                    "iid": insight_id, "arm": str(insight.get("strategy_arm") or ""),
+                    "cat": str(insight.get("failure_category") or ""),
+                    "delta": float(insight.get("ucb1_penalty_delta") or 0.0),
+                    "cc": int(insight.get("consecutive_contradictions") or 0),
+                    "rule": str(insight.get("harness_repair_rule") or "")[:500],
+                    "dig": str(source_generation), "prov": str(provenance), "ts": imported_at,
+                },
+            )
+            stats["cognee_feedback"] += 1
+        for node in dual_graph_nodes or []:
+            node_id = str(node.get("node_id") or "").strip()
+            if not node_id:
+                continue
+            self._exec(
+                """MERGE (d:DualGraphNode {node_id: $nid})
+                   SET d.graph_plane = $plane, d.map_layer = $layer, d.node_label = $label,
+                       d.protocol_name = $proto, d.package_version = $ver, d.channel = $chan,
+                       d.title = $title, d.properties_json = $props, d.content_sha256 = $sha""",
+                {
+                    "nid": node_id, "plane": str(node.get("graph_plane") or ""),
+                    "layer": str(node.get("map_layer") or ""), "label": str(node.get("node_label") or ""),
+                    "proto": str(node.get("protocol_name") or ""), "ver": str(node.get("package_version") or ""),
+                    "chan": str(node.get("channel") or ""), "title": str(node.get("title") or ""),
+                    "props": str(node.get("properties_json") or "")[:2000],
+                    "sha": str(node.get("content_sha256") or hashlib.sha256(str(node_id).encode("utf-8")).hexdigest()),
+                },
+            )
+            stats["dual_graph_nodes"] += 1
+        for pattern in domain_patterns or []:
+            pattern_id = str(pattern.get("pattern_id") or "").strip()
+            if not pattern_id:
+                continue
+            self._exec(
+                """MERGE (p:DomainPatternNode {pattern_id: $pid})
+                   SET p.pattern_code = $code, p.category = $cat, p.title = $title,
+                       p.entry_protocol = $proto, p.module_name = $mod, p.function_name = $fn,
+                       p.triplet_channel = $chan, p.move_defect_class = $cls, p.severity = $sev,
+                       p.formal_invariant = $inv, p.target_cpg_id = $cpg,
+                       p.content_digest = $dig, p.source_path = $prov,
+                       p.source_revision = $rev, p.imported_at = $ts, p.is_stale = false""",
+                {
+                    "pid": pattern_id, "code": str(pattern.get("pattern_code") or ""),
+                    "cat": str(pattern.get("category") or ""), "title": str(pattern.get("title") or ""),
+                    "proto": str(pattern.get("entry_protocol") or ""), "mod": str(pattern.get("module_name") or ""),
+                    "fn": str(pattern.get("function_name") or ""), "chan": str(pattern.get("triplet_channel") or ""),
+                    "cls": str(pattern.get("move_defect_class") or ""), "sev": str(pattern.get("severity") or ""),
+                    "inv": str(pattern.get("formal_invariant") or ""), "cpg": str(pattern.get("target_cpg_id") or ""),
+                    "dig": str(source_generation), "prov": str(provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                },
+            )
+            stats["domain_patterns"] += 1
+        for combo in multi_defect_combos or []:
+            combo_id = str(combo.get("combo_id") or "").strip()
+            if not combo_id:
+                continue
+            self._exec(
+                """MERGE (m:MultiDefectComboNode {combo_id: $cid})
+                   SET m.tier = $tier, m.class_1_producer = $c1, m.class_2_propagator = $c2,
+                       m.class_3_monetizer = $c3, m.triplet_signature = $sig,
+                       m.shared_channel = $chan, m.target_protocols = $protos,
+                       m.combination_title = $title, m.linked_pattern_code = $lpc,
+                       m.linked_template_id = $ltid, m.bounty_quality_score = $bqs,
+                       m.ucb1_bandit_score = $ucb, m.content_digest = $dig,
+                       m.source_path = $prov, m.source_revision = $rev,
+                       m.imported_at = $ts, m.is_stale = false""",
+                {
+                    "cid": combo_id, "tier": str(combo.get("tier") or ""),
+                    "c1": str(combo.get("class_1_producer") or ""), "c2": str(combo.get("class_2_propagator") or ""),
+                    "c3": str(combo.get("class_3_monetizer") or ""), "sig": str(combo.get("triplet_signature") or ""),
+                    "chan": str(combo.get("shared_channel") or ""), "protos": str(combo.get("target_protocols") or ""),
+                    "title": str(combo.get("combination_title") or ""), "lpc": str(combo.get("linked_pattern_code") or ""),
+                    "ltid": str(combo.get("linked_template_id") or ""),
+                    "bqs": float(combo.get("bounty_quality_score") or 0.0),
+                    "ucb": float(combo.get("ucb1_bandit_score") or 0.0),
+                    "dig": str(source_generation), "prov": str(provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                },
+            )
+            stats["multi_defect_combos"] += 1
+        for bounty in verified_bounties or []:
+            bounty_id = str(bounty.get("bounty_id") or "").strip()
+            if not bounty_id:
+                continue
+            self._exec(
+                """MERGE (v:VerifiedBounty {bounty_id: $bid})
+                   SET v.protocol_name = $proto, v.defect_class = $cls, v.p_score = $p,
+                       v.content_digest = $dig, v.source_path = $prov""",
+                {
+                    "bid": bounty_id, "proto": str(bounty.get("protocol_name") or ""),
+                    "cls": str(bounty.get("defect_class") or ""),
+                    "p": float(bounty.get("p_score") or 0.0),
+                    "dig": str(source_generation), "prov": str(provenance),
+                },
+            )
+            stats["verified_bounties"] += 1
+        for match in pattern_matches_cpg or []:
+            pattern_id = str(match.get("pattern_id") or "").strip()
+            cpg_id = str(match.get("cpg_id") or "").strip()
+            if not pattern_id or not cpg_id:
+                stats["pattern_matches_skipped_missing_endpoint"] += 1
+                continue
+            found = self._exec(
+                "MATCH (p:DomainPatternNode {pattern_id: $pid}), (c:CpgNode {cpg_id: $cid}) "
+                "RETURN p.pattern_id, c.cpg_id",
+                {"pid": pattern_id, "cid": cpg_id},
+            )
+            if not found:
+                stats["pattern_matches_skipped_missing_endpoint"] += 1
+                continue
+            self._exec(
+                "MATCH (p:DomainPatternNode {pattern_id: $pid}), (c:CpgNode {cpg_id: $cid}) "
+                "MERGE (p)-[r:PATTERN_MATCHES_CPG]->(c) SET r.content_digest = $dig",
+                {"pid": pattern_id, "cid": cpg_id, "dig": str(source_generation)},
+            )
+            stats["pattern_matches_cpg"] += 1
+        for chain in causal_chain_edges or []:
+            src_class = str(chain.get("src_class_id") or "").strip()
+            dst_class = str(chain.get("dst_class_id") or "").strip()
+            if not src_class or not dst_class:
+                stats["causal_chain_skipped_missing_endpoint"] += 1
+                continue
+            found = self._exec(
+                "MATCH (a:DefectClassNode {class_id: $src}), (b:DefectClassNode {class_id: $dst}) "
+                "RETURN a.class_id, b.class_id",
+                {"src": src_class, "dst": dst_class},
+            )
+            if not found:
+                stats["causal_chain_skipped_missing_endpoint"] += 1
+                continue
+            self._exec(
+                "MATCH (a:DefectClassNode {class_id: $src}), (b:DefectClassNode {class_id: $dst}) "
+                "MERGE (a)-[r:CausalChainEdge]->(b) SET r.causal_type = $ctype",
+                {"src": src_class, "dst": dst_class, "ctype": str(chain.get("causal_type") or "")},
+            )
+            stats["causal_chain_edges"] += 1
+        written = sum(v for k, v in stats.items() if not k.endswith("missing_endpoint"))
+        rejected = sum(v for k, v in stats.items() if k.endswith("missing_endpoint"))
+        receipt_id = self._pkg160_receipt(
+            "COGNITIVE_BRIDGE",
+            written,
+            rejected,
+            provenance=provenance,
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        return {"status": "WRITTEN", **stats, "receipt_id": receipt_id,
+                "provenance": str(provenance), "source_generation": str(source_generation)}
+
+    def ingest_w11_predicate_state(
+        self,
+        *,
+        rows: Optional[Sequence[Dict[str, Any]]] = None,
+        status: str = "",
+        open_reason: str = "",
+        provenance: str = "",
+        source_generation: str = "",
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """W11 as a SEPARATE versioned predicate (never mixed into W1..W10).
+
+        rows require provenance + source_generation (fail-closed otherwise).
+        When the fachliche source is missing the caller passes status='OPEN'
+        with open_reason; the OPEN state is recorded explicitly and read back
+        by read_w11_predicate_state() -- it is never silently counted as
+        productive coverage.
+        """
+        self._ensure_pkg160_depth_tables()
+        imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        status_u = str(status or "").strip().upper()
+        if rows:
+            if status_u == "OPEN":
+                raise UngroundedDepthFactError("W11: OPEN status cannot carry rows")
+            if not str(provenance or "").strip() or not str(source_generation or "").strip():
+                raise UngroundedDepthFactError("W11: rows require provenance and source_generation")
+        written = 0
+        for row in rows or []:
+            w_key = str(row.get("w_key") or "").strip()
+            if not w_key or w_key == W11_STATUS_ROW_KEY:
+                continue
+            w11_id = "W11-" + hashlib.sha256(
+                "|".join([
+                    W11_PREDICATE_VERSION, w_key,
+                    str(row.get("module") or ""), str(row.get("function") or ""),
+                    str(source_generation),
+                ]).encode("utf-8")
+            ).hexdigest()[:20]
+            self._exec(
+                """MERGE (w:W11PredicateNode {w11_id: $wid})
+                   SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
+                       w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
+                       w.provenance = $prov, w.source_generation = $gen,
+                       w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts""",
+                {
+                    "wid": w11_id, "ver": W11_PREDICATE_VERSION, "key": w_key,
+                    "mod": str(row.get("module") or ""), "fn": str(row.get("function") or ""),
+                    "ev": str(row.get("evidence") or "")[:1000], "prov": str(provenance),
+                    "gen": str(source_generation), "rev": str(source_revision),
+                    "scope": str(scope), "ts": imported_at,
+                },
+            )
+            written += 1
+        if status_u == "OPEN":
+            status_id = "W11-STATUS-" + hashlib.sha256(
+                f"{W11_PREDICATE_VERSION}|{scope}|OPEN".encode("utf-8")
+            ).hexdigest()[:20]
+            self._exec(
+                """MERGE (w:W11PredicateNode {w11_id: $wid})
+                   SET w.predicate_version = $ver, w.w_key = $key, w.status = 'OPEN',
+                       w.evidence = $ev, w.scope = $scope, w.imported_at = $ts""",
+                {
+                    "wid": status_id, "ver": W11_PREDICATE_VERSION,
+                    "key": W11_STATUS_ROW_KEY, "ev": str(open_reason or "fachliche Quelle fehlt")[:1000],
+                    "scope": str(scope), "ts": imported_at,
+                },
+            )
+        final_status = "SOURCED" if written else (status_u or "OPEN")
+        return {
+            "predicate_version": W11_PREDICATE_VERSION,
+            "status": final_status,
+            "rows_written": written,
+            "open_reason": str(open_reason or "") if final_status == "OPEN" else "",
+        }
+
+    def read_w11_predicate_state(self) -> Dict[str, Any]:
+        """Reader for the separate versioned W11 predicate (never W1..W10)."""
+        try:
+            rows = self._exec(
+                "MATCH (w:W11PredicateNode) RETURN w.w11_id, w.predicate_version, w.w_key, "
+                "w.module, w.function, w.status, w.evidence, w.provenance, w.source_generation, "
+                "w.source_revision, w.scope ORDER BY w.w11_id"
+            )
+        except Exception:
+            return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
+        records = [
+            {
+                "w11_id": str(r[0]), "predicate_version": str(r[1]), "w_key": str(r[2]),
+                "module": str(r[3]), "function": str(r[4]), "status": str(r[5]),
+                "evidence": str(r[6]), "provenance": str(r[7]),
+                "source_generation": str(r[8]), "source_revision": str(r[9]),
+                "scope": str(r[10]),
+            }
+            for r in rows
+        ]
+        status_rows = [r for r in records if r["w_key"] == W11_STATUS_ROW_KEY]
+        sourced = [r for r in records if r["w_key"] != W11_STATUS_ROW_KEY]
+        # PKG161-CODERABBIT: the ACTIVE status per scope is decided by the
+        # NEWEST record of that scope (historical rows are retained but never
+        # override a newer OPEN report).
+        scopes: Dict[str, str] = {}
+        open_reasons: Dict[str, str] = {}
+        ordered = sorted(records, key=lambda r: str(r.get("imported_at") or ""))
+        for record in ordered:
+            scope_key = record.get("scope") or ""
+            if record["w_key"] == W11_STATUS_ROW_KEY:
+                scopes[scope_key] = "OPEN"
+                open_reasons[scope_key] = record.get("evidence") or ""
+            else:
+                scopes[scope_key] = "SOURCED"
+        if any(v == "SOURCED" for v in scopes.values()):
+            status = "SOURCED"
+        elif scopes:
+            status = "OPEN"
+        else:
+            status = "MISSING"
+        open_scope = next((k for k, v in scopes.items() if v == "OPEN"), "")
+        return {
+            "predicate_version": W11_PREDICATE_VERSION,
+            "status": status,
+            "rows": sourced,
+            "scope_status": dict(scopes),
+            "open_reason": open_reasons.get(open_scope, ""),
+        }
+
+    def read_cpg_depth_state(self) -> Dict[str, Any]:
+        """Reader-side Writer->Reader->Effect view of the PKG-160 depth contract.
+
+        Honest counts (0 when a table/edge set does not exist yet), latest
+        receipts with provenance/generation/revision/scope, upgrade-history and
+        W11 status.  NEVER claims productive live counts as verified -- callers
+        must bind receipts to source evidence themselves (E1/E2/E3 honesty).
+        """
+        def _count(query: str) -> int:
+            try:
+                rows = self._exec(query)
+                return int(rows[0][0]) if rows else 0
+            except Exception as exc:
+                # PKG161-CODERABBIT: only PROVEN missing tables count as 0;
+                # connection/query errors propagate instead of being reported
+                # as empty tables.
+                if "does not exist" in str(exc).lower():
+                    return 0
+                raise
+
+        receipts: List[Dict[str, Any]] = []
+        try:
+            for row in self._exec(
+                "MATCH (r:CPGDepthFactNode) RETURN r.receipt_id, r.fact_kind, "
+                "r.facts_written, r.facts_rejected, r.provenance, r.source_generation, "
+                "r.source_revision, r.scope ORDER BY r.receipt_id"
+            ):
+                receipts.append({
+                    "receipt_id": str(row[0]), "fact_kind": str(row[1]),
+                    "facts_written": int(row[2] or 0), "facts_rejected": int(row[3] or 0),
+                    "provenance": str(row[4]), "source_generation": str(row[5]),
+                    "source_revision": str(row[6]), "scope": str(row[7]),
+                })
+        except Exception:
+            receipts = []
+        upgrade_sample: List[Dict[str, Any]] = []
+        try:
+            for row in self._exec(
+                "MATCH (a:ProgramNode)-[r:UPGRADED_FROM]->(b:ProgramNode) "
+                "RETURN a.node_id, b.node_id, r.old_digest, r.new_digest, r.upgraded_at "
+                "LIMIT 50"
+            ):
+                # Direction: a = NEW version, b = legacy/old version.
+                upgrade_sample.append({
+                    "new_node_id": str(row[0]), "legacy_node_id": str(row[1]),
+                    "old_digest": str(row[2]), "new_digest": str(row[3]),
+                    "upgraded_at": str(row[4]),
+                })
+        except Exception:
+            upgrade_sample = []
+        return {
+            "counts": {
+                "cfg_next_edges": _count("MATCH ()-[r:CFG_NEXT]->() RETURN count(r)"),
+                "data_dep_edges": _count("MATCH ()-[r:DATA_DEP]->() RETURN count(r)"),
+                "taint_flows": _count("MATCH (t:TaintFlow) RETURN count(t)"),
+                "taint_source_edges": _count("MATCH ()-[r:TAINT_SOURCE_OF]->() RETURN count(r)"),
+                "taint_sink_edges": _count("MATCH ()-[r:TAINT_SINKS_INTO]->() RETURN count(r)"),
+                "taint_reaches_edges": _count("MATCH ()-[r:TAINT_REACHES]->() RETURN count(r)"),
+                "upgraded_from_edges": _count("MATCH ()-[r:UPGRADED_FROM]->() RETURN count(r)"),
+                "movy_function_nodes": _count("MATCH (f:MovyFunctionNode) RETURN count(f)"),
+                "movy_calls_edges": _count("MATCH ()-[r:MovyCallsEdge]->() RETURN count(r)"),
+                "sophia_episodes": _count("MATCH (e:SophiaEpisode) RETURN count(e)"),
+                "cognee_feedback_nodes": _count("MATCH (c:CogneeFeedbackNode) RETURN count(c)"),
+                "dual_graph_nodes": _count("MATCH (d:DualGraphNode) RETURN count(d)"),
+                "domain_pattern_nodes": _count("MATCH (p:DomainPatternNode) RETURN count(p)"),
+                "multi_defect_combo_nodes": _count("MATCH (m:MultiDefectComboNode) RETURN count(m)"),
+                "verified_bounties": _count("MATCH (v:VerifiedBounty) RETURN count(v)"),
+                "pattern_matches_cpg": _count("MATCH ()-[r:PATTERN_MATCHES_CPG]->() RETURN count(r)"),
+                "causal_chain_edges": _count("MATCH ()-[r:CausalChainEdge]->() RETURN count(r)"),
+            },
+            "receipts": receipts,
+            "upgrade_history_sample": upgrade_sample,
+            "w11": self.read_w11_predicate_state(),
+        }
 
     def _l2_effect_snapshot(self) -> Dict[str, Any]:
         """Deterministic Writer/Reader effect queries over the migrated data."""
@@ -5153,6 +6577,12 @@ class LadybugGraphEngine:
         )
         call_counts = grouped(
             "MATCH (c:CpgNode)-[:CALLS_CPG]->(d:CpgNode) RETURN c.cpg_id, count(d)"
+        )
+        # PKG161-CODERABBIT: the bundle ingest writes CPG_CALLS; count it as
+        # its own projection key (never merged with CALLS_CPG to avoid double
+        # counting).
+        cpg_call_counts = grouped(
+            "MATCH (c:CpgNode)-[:CPG_CALLS]->(d:CpgNode) RETURN c.cpg_id, count(d)"
         )
         program_counts = grouped(
             "MATCH (c:CpgNode)-[:CPG_IMPLEMENTS_PROGRAM]->(p:ProgramNode) RETURN c.cpg_id, count(p)"

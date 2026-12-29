@@ -592,7 +592,12 @@ fn spawn_persistent_sqlite_worker(py_bin: &str) -> Result<PersistentSqliteWorker
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Failed to spawn persistent SQLite WAL worker ({}): {}", py_bin, e))?;
+        .map_err(|e| {
+            format!(
+                "Failed to spawn persistent SQLite WAL worker ({}): {}",
+                py_bin, e
+            )
+        })?;
     let stdin = child
         .stdin
         .take()
@@ -659,7 +664,9 @@ impl StorageRouter {
                     match worker.rx.recv_timeout(std::time::Duration::from_secs(12)) {
                         Ok(Ok(resp_line)) if !resp_line.trim().is_empty() => {
                             let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
-                                .map_err(|e| format!("Invalid SQLite WAL worker response: {}", e))?;
+                                .map_err(|e| {
+                                    format!("Invalid SQLite WAL worker response: {}", e)
+                                })?;
                             if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
                                 return Ok(parsed);
                             }
@@ -688,7 +695,10 @@ impl StorageRouter {
                 let _ = worker.child.wait();
                 *guard = None;
                 if attempt == 1 {
-                    return Err("Persistent SQLite WAL worker communication failed after respawn".to_string());
+                    return Err(
+                        "Persistent SQLite WAL worker communication failed after respawn"
+                            .to_string(),
+                    );
                 }
             }
         }
@@ -700,8 +710,13 @@ impl StorageRouter {
     pub fn init_ipc_bus_schema(&self) -> Result<PathBuf, String> {
         let bus_path = self.effective_ipc_bus_db_path();
         if let Some(parent) = bus_path.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("Failed creating IPC bus directory {}: {}", parent.display(), e))?;
+            std::fs::create_dir_all(parent).map_err(|e| {
+                format!(
+                    "Failed creating IPC bus directory {}: {}",
+                    parent.display(),
+                    e
+                )
+            })?;
         }
         self.sqlite_wal_rpc(serde_json::json!({
             "db_path": bus_path.display().to_string(),
@@ -712,7 +727,11 @@ impl StorageRouter {
     }
 
     /// Executes an immediate SQLite WAL write (`BEGIN IMMEDIATE ... COMMIT`) on `shadow_ipc_bus.sqlite3`.
-    pub fn ipc_bus_exec_immediate(&self, sql: &str, params: serde_json::Value) -> Result<u64, String> {
+    pub fn ipc_bus_exec_immediate(
+        &self,
+        sql: &str,
+        params: serde_json::Value,
+    ) -> Result<u64, String> {
         let bus_path = self.init_ipc_bus_schema()?;
         let resp = self.sqlite_wal_rpc(serde_json::json!({
             "db_path": bus_path.display().to_string(),
@@ -724,7 +743,11 @@ impl StorageRouter {
     }
 
     /// Executes a read-only WAL query on `shadow_ipc_bus.sqlite3`.
-    pub fn ipc_bus_query(&self, sql: &str, params: serde_json::Value) -> Result<Vec<serde_json::Value>, String> {
+    pub fn ipc_bus_query(
+        &self,
+        sql: &str,
+        params: serde_json::Value,
+    ) -> Result<Vec<serde_json::Value>, String> {
         let bus_path = self.init_ipc_bus_schema()?;
         let resp = self.sqlite_wal_rpc(serde_json::json!({
             "db_path": bus_path.display().to_string(),
@@ -742,7 +765,9 @@ impl StorageRouter {
     /// Enqueues a candidate (`PENDING`, `E1`) idempotently into `ipc_validation_queue`.
     pub fn enqueue_validation_job(&self, job: &IpcValidationJobInput) -> Result<bool, String> {
         if crate::parallax_fork::CapabilityGuard::is_struct_or_type_identifier(&job.target_function)
-            || !crate::parallax_fork::CapabilityGuard::is_valid_callable_function_name(&job.target_function)
+            || !crate::parallax_fork::CapabilityGuard::is_valid_callable_function_name(
+                &job.target_function,
+            )
         {
             return Ok(false);
         }
@@ -858,27 +883,94 @@ impl StorageRouter {
             if updated > 0 {
                 claimed.push(IpcValidationQueueRow {
                     queue_id: qid,
-                    job_id: row.get("job_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    property_id: row.get("property_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    target_protocol: row.get("target_protocol").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    target_module: row.get("target_module").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    target_function: row.get("target_function").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    package_digest: row.get("package_digest").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    job_id: row
+                        .get("job_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    property_id: row
+                        .get("property_id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    target_protocol: row
+                        .get("target_protocol")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    target_module: row
+                        .get("target_module")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    target_function: row
+                        .get("target_function")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    package_digest: row
+                        .get("package_digest")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     checkpoint: row.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(0),
-                    primary_tool: row.get("primary_tool").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    primary_family: row.get("primary_family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    secondary_tool: row.get("secondary_tool").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                    secondary_family: row.get("secondary_family").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                    witness_families_mask: row.get("witness_families_mask").and_then(|v| v.as_u64()).unwrap_or(0),
-                    non_vacuous_verified: row.get("non_vacuous_verified").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    primary_tool: row
+                        .get("primary_tool")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    primary_family: row
+                        .get("primary_family")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    secondary_tool: row
+                        .get("secondary_tool")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    secondary_family: row
+                        .get("secondary_family")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    witness_families_mask: row
+                        .get("witness_families_mask")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
+                    non_vacuous_verified: row
+                        .get("non_vacuous_verified")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0)
+                        == 1,
                     status: "CLAIMED".to_string(),
-                    patched_control_executed: row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
-                    patched_control: row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN").to_string(),
-                    evidence_tier: row.get("evidence_tier").and_then(|v| v.as_str()).unwrap_or("E1").to_string(),
-                    net_delta_usd: row.get("net_delta_usd").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    patched_control_executed: row
+                        .get("patched_control_executed")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0)
+                        == 1,
+                    patched_control: row
+                        .get("patched_control")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("NOT_RUN")
+                        .to_string(),
+                    evidence_tier: row
+                        .get("evidence_tier")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("E1")
+                        .to_string(),
+                    net_delta_usd: row
+                        .get("net_delta_usd")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0),
                     patched_profit_usd: row.get("patched_profit_usd").and_then(|v| v.as_f64()),
-                    bayes_confidence: row.get("bayes_confidence").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                    verifier_signoff: row.get("verifier_signoff").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    bayes_confidence: row
+                        .get("bayes_confidence")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0),
+                    verifier_signoff: row
+                        .get("verifier_signoff")
+                        .and_then(|v| v.as_i64())
+                        .unwrap_or(0)
+                        == 1,
                 });
             }
         }
@@ -910,12 +1002,24 @@ impl StorageRouter {
                 outcome.witness_families_mask as i64,
                 if outcome.non_vacuous_verified { 1 } else { 0 },
                 outcome.status,
-                if outcome.patched_control_executed { 1 } else { 0 },
+                if outcome.patched_control_executed {
+                    1
+                } else {
+                    0
+                },
                 outcome.patched_control,
                 outcome.evidence_tier,
-                if outcome.net_delta_usd.is_finite() { outcome.net_delta_usd } else { 0.0 },
+                if outcome.net_delta_usd.is_finite() {
+                    outcome.net_delta_usd
+                } else {
+                    0.0
+                },
                 outcome.patched_profit_usd.filter(|v| v.is_finite()),
-                if outcome.bayes_confidence.is_finite() { outcome.bayes_confidence } else { 0.0 },
+                if outcome.bayes_confidence.is_finite() {
+                    outcome.bayes_confidence
+                } else {
+                    0.0
+                },
                 if outcome.verifier_signoff { 1 } else { 0 },
                 now_ms,
                 outcome.job_id
@@ -943,14 +1047,22 @@ impl StorageRouter {
             )
             .ok()?;
         let row = rows.first()?;
-        let executed = row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
+        let executed = row
+            .get("patched_control_executed")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0)
+            == 1;
         if !executed {
             return None;
         }
         if let Some(p) = row.get("patched_profit_usd").and_then(|v| v.as_f64()) {
             return Some(p);
         }
-        match row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN") {
+        match row
+            .get("patched_control")
+            .and_then(|v| v.as_str())
+            .unwrap_or("NOT_RUN")
+        {
             "ZERO_LOSS_PASS" => Some(0.0),
             _ => None,
         }
@@ -969,8 +1081,12 @@ impl StorageRouter {
         top_k: usize,
     ) -> HelixQuerySummary {
         let candidates = [
-            self.config.base_data_dir.join("data/memory/helix_graph_vector.sqlite3"),
-            self.config.base_data_dir.join("memory/helix_graph_vector.sqlite3"),
+            self.config
+                .base_data_dir
+                .join("data/memory/helix_graph_vector.sqlite3"),
+            self.config
+                .base_data_dir
+                .join("memory/helix_graph_vector.sqlite3"),
             self.config.base_data_dir.join("helix_graph_vector.sqlite3"),
             PathBuf::from("data/memory/helix_graph_vector.sqlite3"),
         ];
@@ -997,7 +1113,10 @@ impl StorageRouter {
             serde_json::json!([job_id]),
         )
         .ok()
-        .and_then(|rows| rows.first().and_then(|r| r.get("verifier_signoff").and_then(|v| v.as_i64())))
+        .and_then(|rows| {
+            rows.first()
+                .and_then(|r| r.get("verifier_signoff").and_then(|v| v.as_i64()))
+        })
         .unwrap_or(0)
             == 1
     }
@@ -1065,7 +1184,10 @@ impl StorageRouter {
     }
 
     /// Persists framework observations into `ipc_framework_observations` STRICT table.
-    pub fn record_framework_observation(&self, rec: &IpcFrameworkObservationRecord) -> Result<(), String> {
+    pub fn record_framework_observation(
+        &self,
+        rec: &IpcFrameworkObservationRecord,
+    ) -> Result<(), String> {
         self.ipc_bus_exec_immediate(
             "INSERT OR REPLACE INTO ipc_framework_observations (
                 run_id, framework_id, target_slug, module_fn, defect_class,
@@ -1085,7 +1207,10 @@ impl StorageRouter {
         )?;
         Ok(())
     }
-    pub fn get_latest_stream_telemetry(&self, channel_name: &str) -> Result<Option<IpcStreamTelemetryRecord>, String> {
+    pub fn get_latest_stream_telemetry(
+        &self,
+        channel_name: &str,
+    ) -> Result<Option<IpcStreamTelemetryRecord>, String> {
         let rows = self.ipc_bus_query(
             "SELECT stream_id, channel_name, producer_fw, consumer_fw,
                     rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec,
@@ -1097,17 +1222,48 @@ impl StorageRouter {
         )?;
         if let Some(r) = rows.first() {
             Ok(Some(IpcStreamTelemetryRecord {
-                stream_id: r.get("stream_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                channel_name: r.get("channel_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                producer_fw: r.get("producer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                consumer_fw: r.get("consumer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                rows_transferred: r.get("rows_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
-                bytes_transferred: r.get("bytes_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
-                rows_per_sec: r.get("rows_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                bytes_per_sec: r.get("bytes_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                stream_id: r
+                    .get("stream_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                channel_name: r
+                    .get("channel_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                producer_fw: r
+                    .get("producer_fw")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                consumer_fw: r
+                    .get("consumer_fw")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                rows_transferred: r
+                    .get("rows_transferred")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0),
+                bytes_transferred: r
+                    .get("bytes_transferred")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0),
+                rows_per_sec: r
+                    .get("rows_per_sec")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0),
+                bytes_per_sec: r
+                    .get("bytes_per_sec")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0),
                 p50_us: r.get("p50_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
                 p99_us: r.get("p99_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                recorded_at_ms: r.get("recorded_at_ms").and_then(|v| v.as_i64()).unwrap_or(0),
+                recorded_at_ms: r
+                    .get("recorded_at_ms")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0),
             }))
         } else {
             Ok(None)
@@ -1115,7 +1271,11 @@ impl StorageRouter {
     }
 
     /// Checks whether a bytecode-grounded, non-vacuous SAT witness exists in `ipc_smt_witnesses`.
-    pub fn has_grounded_smt_witness(&self, package_digest: &str, formula_sha256: &str) -> Result<bool, String> {
+    pub fn has_grounded_smt_witness(
+        &self,
+        package_digest: &str,
+        formula_sha256: &str,
+    ) -> Result<bool, String> {
         let rows = self.ipc_bus_query(
             "SELECT 1 AS hit FROM ipc_smt_witnesses
              WHERE package_digest = ? AND formula_sha256 = ?
@@ -1192,7 +1352,10 @@ impl StorageRouter {
     }
 
     /// Updates `ipc_controller_heartbeat` in `shadow_ipc_bus.sqlite3` for `:9090` / `:9101` telemetry.
-    pub fn update_ipc_controller_heartbeat(&self, hb: &IpcControllerHeartbeat) -> Result<(), String> {
+    pub fn update_ipc_controller_heartbeat(
+        &self,
+        hb: &IpcControllerHeartbeat,
+    ) -> Result<(), String> {
         let now_ms = chrono::Utc::now().timestamp_millis();
         self.ipc_bus_exec_immediate(
             "INSERT OR REPLACE INTO ipc_controller_heartbeat (
@@ -1212,7 +1375,11 @@ impl StorageRouter {
                 hb.e3_bounties_total as i64,
                 hb.falsified_fp_total as i64,
                 hb.unproven_total as i64,
-                if hb.last_validation_score.is_finite() { hb.last_validation_score } else { 0.0 },
+                if hb.last_validation_score.is_finite() {
+                    hb.last_validation_score
+                } else {
+                    0.0
+                },
                 now_ms
             ]),
         )?;

@@ -1,8 +1,9 @@
 {
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-27T03:42:54.532946+00:00",
-  "verified_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
-  "active_pkg": "PKG-158",
+  "updated_at": "2026-12-29T00:19:00+00:00",
+  "verified_commit": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+  "active_pkg": "PKG-162",
+  "worktree_dirty": true,
   "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
   "pkg154_status": "FINAL_HANDOFF_REVIEW_PASS_CI_BASELINE_FAILURE",
   "pkg154_ci": {
@@ -26,13 +27,18 @@
   },
   "regenerated_index_counts": {
     "files": 6983,
-    "symbols": 6946,
-    "ast_catalog_entries": 4862,
-    "call_edges": 95,
+    "symbols": 8212,
+    "ast_catalog_entries": 8212,
+    "call_edges": 140,
+    "dataflow_and_schemas": 27,
     "bound_local_crates": 28,
     "monitor_module": "pub mod monitor;",
-    "python_sui_audit_workflow_modules": 26,
-    "python_edge_memory_modules": 12
+    "python_sui_audit_workflow_modules": 32,
+    "python_edge_memory_modules": 14,
+    "source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "worktree_dirty": true,
+    "rebuild_exit": 0,
+    "rebuild_scope": "scripts/indexing/build_worktree_ast_and_wiring_index.py --no-codex-export --no-full-catalog-export; files remains the legacy curated file count and was not recomputed by this AST builder"
   },
   "document": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "generator_status": "MANUALLY_EXTENDED_AND_CURATED (scripts/ops/build_lossless_master_router.py initial base on 2026-11-23; direct re-generation disallowed to protect docs/00-NAVIGATION-HUB.md and preserve v23.1 PKG-125 curated anchors)",
@@ -79,7 +85,14 @@
     "section_61_master_plan_full_consolidation": "docs/00-MASTER-ARCHITECTURE-PLAN.md#L5496",
     "section_61_7_mermaid_library_23_diagrams": "docs/00-MASTER-ARCHITECTURE-PLAN.md#L5857",
     "section_62_master_plan_v29_1_pkg157": "docs/00-MASTER-ARCHITECTURE-PLAN.md#L6388",
-    "chapter_56_implementation_plan_v29_1": "implementation_plan.md#L5371"
+    "chapter_56_implementation_plan_v29_1": "implementation_plan.md#L5371",
+    "pkg159_full_architecture_tree_2026_12_27": "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md",
+    "section_62_2_master_plan_pkg159_tree": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-62-2-pkg159-full-architecture-tree",
+    "chapter_56_3_implementation_plan_pkg159_tree": "implementation_plan.md#section-56-3-pkg159-full-architecture-tree",
+    "pkg159_full_plan_extraction_2026_12_27": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.md",
+    "pkg159_full_plan_extraction_json_2026_12_27": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+    "section_62_3_master_plan_pkg159_extraction": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-62-3-pkg159-full-plan-cap32-40-extraction",
+    "chapter_56_4_implementation_plan_pkg159_extraction": "implementation_plan.md#section-56-4-pkg159-full-plan-cap32-40-extraction"
   },
   "cluster_overview": {
     "A_vision_4maps_atlas_evolution": {
@@ -4140,5 +4153,215 @@
   },
   "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
   "pkg158_status": "MERGED_WITH_REVIEW_HARDENING",
-  "pkg158_report": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md"
+  "pkg158_report": "docs/reports/2026-12-27-pkg158-m24-merge-and-execution.md",
+  "pkg159_architecture_tree_2026_12_27": {
+    "task_id": "PKG159-ARCHITECTURE-TREE",
+    "status": "BUILT_LIVE_BOUND_AND_ANTI_FP_CORRECTED",
+    "source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync)",
+    "document": "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md",
+    "scope": "3 Ebenen (Python-Kognition -> Rust Thin Dispatch -> Movy/Framework/Fork-Ausfuehrung), 4 Nodes, Movy 10 Workspace-Crates + 7 Adapter, 8 orthogonale Frameworks, LadybugDB v0.24 + Kognitiver Ring, Leontief/UCB, Rust 28 bound local Crates, Python-Module, SQLite/Arrow-Steuerkanal, PARALLAX :9002/:9006/:9005, offene Luecken inkl. der drei Brueche",
+    "linked_from": [
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-62-2-pkg159-full-architecture-tree",
+      "implementation_plan.md#section-56-3-pkg159-full-architecture-tree"
+    ],
+    "no_second_m24_copy": true,
+    "worktree_index_rebuild_2026_12_27": {
+      "command": ".venv/Scripts/python.exe scripts/indexing/build_worktree_ast_and_wiring_index.py --rebuild --no-codex-export --no-full-catalog-export --requested-anchor de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+      "exit_code": 0,
+      "bound_to_observed_head": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+      "requested_anchor_matches_head": true,
+      "codex_or_full_catalog_export": "none (both no-export flags set; catalog counters computed in memory only, no file written)",
+      "corrected_channels": [
+        "ipc_json_movy_objects",
+        "ipc_json_tree_traces",
+        "ipc_json_fuzz_meta",
+        "ipc_csv_ucb_combination_feedback",
+        "arrow_ucb_combination_feedback",
+        "jetson_cross_node_leontief_priors",
+        "openclaw_gateway_18789_18790"
+      ],
+      "superseded_native_arrow_endpoints_documented_not_active": true,
+      "gateway_port_drift": "dual listener 18789+18790 LISTEN with same OwningProcess PID 23568 (readbacks 2026-12-27 06:39/06:48 CET); config/agent-runtime.json endpoint 18790; coordinator global route 18789; canonical assignment OFFEN",
+      "pinned_regression_updated": "tests/test_worktree_ast_4tables_query.py now requires the real JSON/CSV/Arrow contracts, the superseded-endpoint anti-FP guard and the dual-listener drift facts",
+      "e2_e3_promotion": "none; full_loop_accepted=false"
+    },
+    "three_breaks": [
+      "Ladybug-Tiefe/Kognitionsbruecken=0: CFG_NEXT=0, DATA_DEP=0, TAINT_*=0, UPGRADED_FROM=0; Brueckentabellen VerifiedBounty/SophiaEpisode/CogneeFeedbackNode/DualGraphNode/MovyFunctionNode alle 0; W2 (33-44 Zeilen) und W9 (0-10 Zeilen) duenn",
+      "VM-Memory-Pfad-Split: /opt/shadow/current/data/memory/ vs. /srv/shadow/prod/data/memory/ fuer asi_arch_memory.db, cognee_feedback.json, graphnosis.gai",
+      "AST-/Kapsel-Revisionsdrift: Index war an 046d8fd8 gebunden (PKG-158-Merge-Dirtystand inkl. UU mcp_server.py), Kapselzeiger 7d2d77b1/6f2f38e0/5533a11e/c36b3293 vs. HEAD de3307f6; PKG-159-Rebuild mit --rebuild --no-codex-export --no-full-catalog-export --requested-anchor de3307f63c5d376ec8a4f048bd967a17903d1f5a korrigiert NUR den Anker — reine HEAD-Inventur (Index scannt Worktree inkl. uncommitteter Dateien) und Kapseldrift (observed_head 7d2d77b1, PKG-148D-Zaehler, pkg154 5533a11e) bleiben echte offene Luecken"
+    ],
+    "movy_skill_commits_head": "de3307f6 (pkg159 movy06 master skills + devops/Grafana); e454759a/f8b80e0d/94a856f2/a3d091f4 (master skills: ci-quality-devops-clis, frameworks-grpc-bus, ladybug-cognitive-graphs, azure-ops-devtest-devops, devtest-otlp-grafana, role-skill-and-mcp-dispatch); 5de42642 (pkg158 ssot); 046d8fd8 (pkg158 m24 merge)",
+    "vm_live_commits": "VM1 172.191.172.47 Release 3ddd4b2a; VM2 20.121.136.17 Release 7d2d77b1 (Kapselbeobachtung 01:40Z: 197aa340)",
+    "azure_live_gaps_2026_12_27": [
+      "Release-Drift VM1 3ddd4b2a vs. VM2 7d2d77b1; einheitliches Deploy OFFEN",
+      "ipc_movy_control VM1=0 / VM2=46; VM1-Steuerkanal wirkungslos bis N4-Cutover",
+      "ipc_framework_observations=0 auf beiden VMs (Rust->Python-Rueckkanal offen)",
+      "VM-Memory-Pfad-Split mit unterschiedlichen Schemas und Kopien (/opt/shadow/current/data/memory/ vs. /srv/shadow/prod/data/memory/)",
+      "Ladybug-Lesepfad WAL/Checkpoint instabil",
+      ":9101 Prometheus-Exporter nur Stubs ohne Samples"
+    ],
+    "anti_fp_corrections_2026_12_27": [
+      "movy_objects/tree_traces/fuzz_meta sind JSON/CSV-Pfade, keine nativen Arrow-Kanaele; Zero-JSON nur Migrationsziel, JSON/CSV-Kompatibilitaet aktiv (Legacy combination_feedback_delta.jsonl bleibt lesbar)",
+      "Rust schreibt ipc_ucb_combination_feedback.csv (main.rs::append_ucb_combination_feedback, PKG-92 B8 fail-closed); Python projiziert ucb_combination_feedback.arrow (sync_unified_multi_graph.py: Generation-SHA-Schnitt, Validierung, atomare Publikation, Reader konsumiert exakt die publizierte Generation; next-arm ueber _record_outcome/_upsert_assignments)",
+      "leontief_ucb1_assignment: Zeilenstaende (22.572/17.280) generationenscharf von Wirkung getrennt; queue/witness-Zeilen sind Inventar, keine Beweise",
+      "VM2-Ladybug-Kanten 932.071 (01:40Z, Guest 197aa340) vs. 932.296 (M-24/PKG-158-Sicht, Guest 7d2d77b1) als Revisionsdrift mit Zeitpunkt/Guest-HEAD, nicht als eine aktuelle Zahl",
+      "8 statt 5 statische Movy-Detektoren (unused_const/unused_private_fun/unused_struct ergaenzt); build-deploy/trace-tx/test mit :9005 ergaenzt; Rex-/ItyFuzz-Adapter OFFEN/UNSUPPORTED; Event-Reset (aktive Ziel-Spec) vs. Discounted UCB1 (Gamma 0,95, Framework-Budget) als getrennte Rollen",
+      "knowledge_stores_active=2/5 (5 deklarierte Stores, Dateizaehlung 4/4/3/5/15, Rust-Mapping 4 Store-Klassen); DuckPGQ=LIVE read-only, ArcadeDB/FalkorDB=OFFEN/UNSUPPORTED klassifiziert",
+      "Rust-Pfade kuzu_cache/storage_router/mission_filter als /mod.rs fuehrt; Revela-Bridge real unter scripts/revela_onchain_decompiler_bridge.py (Matrix-Deklaration scripts/ops/... stale); Jetson-Skripte unter scripts/ops; Gateway-Doppel-Listener 18789+18790 beide LISTEN mit derselben OwningProcess-PID 23568 (Live-Socket-Readback 2026-12-27 06:39 CET, unabhaengig bestaetigt 06:48 CET); config/agent-runtime.json Endpoint http://127.0.0.1:18790/v1/chat/completions, Coordinator-Vertrag globale Route 18789 — kanonische Route-Zuordnung OFFEN; ADX untracked/KQL OFFEN",
+      "W1..W11 im §62-Einleitungstext zu W1..W10 mit W11 OFFEN korrigiert"
+    ],
+    "planned_kuzu_and_feedback_sections": "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md §13 (Kuzu-Funktionen in Ladybug/Neo4j mit Writer->Reader->Effect und Messwert-Spalte; Python-Rueckkopplungspfad Rust CSV -> Python Arrow -> Assignments -> next-arm) und §14 (Messwert-/SSOT-Pflichten fuer JSON/SSOT, Workboard, Memory, Markdown/AGENTS)",
+    "no_completeness_claim_without_measurements": true,
+    "foreign_dirty_files_preserved": true,
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet transactions; F-27/F-28 preserved (28 bound local crates + pub mod monitor); no Movy/graph production-code change; no commit; documentation and index only"
+  },
+  "pkg159_full_plan_cap32_40_extraction": {
+    "task_id": "PKG159-FULL-PLAN-CAP32-40",
+    "ssot_integration_task": "PKG159-SSOT-FULL-PLAN-INTEGRATION",
+    "status": "VERIFIED_EXTRACTION_UNCOMMITTED",
+    "commit_pending": true,
+    "source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, dirty)",
+    "report": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.md",
+    "report_json": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+    "tests": {
+      "path": "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+      "result": "21 passed Exit 0 (re-anchored; 33 combined with M24/memory tests)",
+      "json_parse": "Exit 0"
+    },
+    "commit_attribution": {
+      "c1_lanpc_and_audit": "8362821e0f805f0786712ee631745fc3884d4acd (2026-12-27 01:54:27 +01:00)",
+      "c2_ssot_routers": "0584eb6bc41c605c665184d565cd704e76530ec4 (2026-12-27 02:38:53 +01:00)",
+      "c3_master_plan_consolidation": "e2103a8ff6ec734deb9a4c35d080e6689003735c (2026-12-27 03:00:27 +01:00)",
+      "note": "M-24/62.1/56.2 from later PKG-157/158 commits (f5fbe9f8, 046d8fd8, 5de42642); 62.2/62.3/56.3/56.4 uncommitted worktree additions"
+    },
+    "sha_manifest": {
+      "implementation_plan_md": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7 (1.004.304 B, 5.552 lines, 55 chunks + 7-line integration pass, complete; pre_integration 1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B)",
+      "master_architecture_plan_md": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1 (831.125 B, 6.488 lines, 64 chunks + 7-line integration pass, complete; pre_integration EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5)",
+      "extraction_md": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03 (82.531 B, 335 lines)",
+      "extraction_json": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553 (55.020 B)",
+      "worktree_ast_and_wiring_index": "985315C999AB227DA2AA97F6BC942C0B948ECC62A0C5047B4B06CE2545DEC882 (1.830.946 B, de3307f6 binding, dirty=true, framework-writer rebuild run 7d05e6c5)"
+    },
+    "read_intervals": {
+      "implementation_plan": "1-5.545 original + 5.546-5.552 integration (covered=5.552, complete=true)",
+      "master_plan": "1-6.481 original + 6.482-6.488 integration (covered=6.488, complete=true)",
+      "caps32_40_and_sections_readme": "100% full text (CAP32..CAP40 + docs/plans/sections/README.md)"
+    },
+    "integration_reanchor": {
+      "additive_only": true,
+      "plan_pre_integration": "1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B (1.001.896 B, 5.545 lines)",
+      "master_pre_integration": "EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5 (827.504 B, 6.481 lines)",
+      "plan_post_integration": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7 (1.004.304 B, 5.552 lines; §56.4 5546-5552)",
+      "master_post_integration": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1 (831.125 B, 6.488 lines; §62.3 6482-6488)",
+      "report_md_sha256": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03",
+      "report_json_sha256": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553"
+    },
+    "coverage": [
+      "CAP32-CAP40 single matrices",
+      "Kuzu->LadybugDB/Neo4j Soll-Ist (S/W/D/R per function; depth+cognitive bridges=0; W11 PUBLIC_PACKAGE_ENTRY OFFEN)",
+      "Python/sui_audit_workflow feedback chains K1-K6",
+      "UCB mapping (7 bandit variants, 6 outcome classes, reward formula, B2 fix)",
+      "Performance/measurement matrix (classes A-E)",
+      "Movy/framework inventory (10 crates, 10 subcommands, core types, handoffs)"
+    ],
+    "linked_inventories": [
+      "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md",
+      "docs/reports/2026-12-27-pkg159-leontief-ucb-ladybug-capability-matrix.md",
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json#/pkg159_current_2026_12_27"
+    ],
+    "routers": [
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-62-3-pkg159-full-plan-cap32-40-extraction",
+      "implementation_plan.md#section-56-4-pkg159-full-plan-cap32-40-extraction"
+    ],
+    "p0_backlog": [
+      "P0-1 fill Ladybug depth (CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM) and cognitive bridge tables (all =0; W2 33-44 / W9 0-10 rows)",
+      "P0-2 fill W11 PUBLIC_PACKAGE_ENTRY",
+      "P0-3 repair live UCB chain (leontief_ucb1_writer=SKIPPED_LIVE_INPUTS_MISSING; arrow_blend=GENERATION_MISMATCH_SKIPPED)",
+      "P0-4 unify VM memory path split /opt/shadow/current/data/memory/ vs /srv/shadow/prod/data/memory/",
+      "P0-5 unify VM1/VM2 stand (3ddd4b2a/197aa340 vs de3307f6) + merge feat/openclaw-sync -> feat/movy-01-06-integration"
+    ],
+    "scope_limits": [
+      "STAGE-17/18/19 and CAP41-CAP44 not fully read (existence/size verified; consolidated in CAP38-40)",
+      "large engine files (ladybug_graph_engine.py, kuzu_cpg_engine.py, sync_unified_multi_graph.py, shadow_multi_graph_feedback_daemon.py, unified_math_prob_core.py) only structurally/excerpt-verified",
+      "remote live numbers are owner/coordinator readbacks (class C)"
+    ],
+    "evidence_boundary": "E2=0, E3=0, full_loop_accepted=false, 0 mainnet transactions; extraction is E1 (SHA-bound read evidence); no runtime/E2/E3 acceptance; uncommitted worktree state (commit_pending=true)"
+  },
+  "pkg159_ersin3_worktree_sync_2026_12_28": {
+    "task_id": "PKG159-ERSIN3-WORKTREE-SYNC",
+    "date": "2026-12-28",
+    "status": "SSOT_CONFIG_SYNCED_UNCOMMITTED",
+    "active_topology": {
+      "vm1_primary": "shadow-vm1 azureuser@57.162.26.130 (eastus2 Z1, Standard_E8bds_v6)",
+      "vm2_secondary": "shadow-vm2 azureuser@135.222.208.253 (eastus Z1, Standard_E8nds_v6)",
+      "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+      "tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+      "resource_group": "rg-shadow-prod",
+      "jetson": "or@192.168.178.36",
+      "lan_pc": "ff@192.168.178.61",
+      "bridge": "57.162.26.130 <-> 135.222.208.253 live status OK error_count 0"
+    },
+    "cloud_fabric": {
+      "foundry_iq": "https://aisearchshadowhkobqlgs7bi4sf2.search.windows.net (shadow1-docs-code-iq)",
+      "cosmos": "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/ (shadow-memory)",
+      "foundry": "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/ (shadow-prod-proj)",
+      "otlp_dce": "https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com (live export skipped_no_endpoint, not active)"
+    },
+    "azure_devops": "https://dev.azure.com/basarersin3/shadow (Pipeline #1 SHADOWBASAR.Shadow1; agent shadowvm2-ci Pool Default online; runs require agentPool=Default until the definition is adapted)",
+    "migration_readback": "PKG159-MIGRATION-READBACK 2026-12-28: SSH/Bridge/Ports/Kapazitaet GO; ALT VM1 SSH timeout historical only",
+    "devops_preflight": "PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28: VM1 Movy fuzz NO-GO (0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; not 6/6 live); OTLP skipped_no_endpoint; MoveScanner missing old+new; checkpoint_full and ipc_framework_observations open",
+    "progress_pointer": "docs/progress.json#/pkg159_ersin3_worktree_sync_2026_12_28",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg160_p0a_p1a2_execution_2026_12_28":   {
+    "task_id": "PKG160-SSOT-REPORT-FINAL",
+    "status": "SSOT_ANCHORED_UNCOMMITTED",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "report": "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md",
+    "progress_pointer": "docs/progress.json#/pkg160_p0a_p1a2_execution_2026_12_28",
+    "routers": [
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-62-4-pkg160-p0a-p1a2-execution",
+      "implementation_plan.md#section-56-5-pkg160-p0a-p1a2-execution"
+    ],
+    "coordinator_verified": "80/80 Movy+Orchestrator (26 orchestrator tests), 36/36 OTLP+ADX, 53/53 SSOT gates, AST 8098/135/24/28 with trace/gitops/doc/diff Exit0 (not regenerated in PKG160), P1A2 specialist 93/93 with coordinator re-confirmation of 11 graph depth + 9 writer",
+    "orchestrator_summary": "persistent cold-hydration lock (max 1 cold spawn), GQL idempotent with kill-switch, VM1 scored 21-target rotation + nonfuzz rotator (deepbook 180s=11383, cetus 180s=19656, 0 panic; production inactive 0/6 NOT deployed), VM2 0 movy in code, Ladybug fair lock 900s, Oracle co-staging; Thompson opt-in only, NO persistent reward state",
+    "cheat_scenario_summary": "5 natives + 3 pure kernels (dormant honest), movy 0.0.4 in code; native cargo proof OPEN (gcc/link.exe missing, docker engine down, persistent target volume present); later_ms/Move registration/exec.rs open; NO native full P0 claimed",
+    "vm_runtime": "VM1 formal/static inactive disabled, VM2 heavy active, both guests HEAD 7d2d77b1 stale vs de3307f6",
+    "dcr_v2": "dcr-108ee57da0314debb4c5c03200b32ed5 deployed; RBAC both MIs confirmed; HTTP-204/LAW verification after RBAC open",
+    "devops_ci": "canonical https://dev.azure.com/basarers/shadow agent shadow-vm2-new-ci online (old basarersin3 agent parallel, historical); pipeline#7 rust failed; GitHub startup_failure; GitLab failed; Sonar main green/branch not; CodeRabbit env ready, VMs signed out",
+    "cloud_fabric": "Foundry IQ 907 docs, Cosmos 219 symbols, reindex open",
+    "next_step": "Clean merge 6a4faa1f/8c3fc611/abaed15d + v11 host path fix, full gates, independent review, VM2 staging then VM1 canary; NO deploy claimed",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg161_162_observation_triage_and_ranker_2026_12_29": {
+    "task_id": "PKG161-CODERABBIT-TRIAGE-OBSERVATION + PKG161-FINAL-RACE + PKG161-ASTRA-FINAL + ASTRA2-P0/P1 + PKG162-RANKER-PREP",
+    "status": "OBSERVATION_BUS_AND_RANKER_PREPARED_UNCOMMITTED",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "progress_pointer": "docs/progress.json#/pkg161_162_observation_triage_and_ranker_2026_12_29",
+    "master_plan_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#§63",
+    "observation_channel": "rust_controller/src/main.rs sole productive writer -> scripts/ops/shadow_control_channel_bridge.py read-only -> edge_memory/sync_unified_multi_graph.py GraphCommit/RewardCommitted/PolicyUpdate",
+    "bus_contract": "schemas/sqlite_ipc_bus_8tables.sql = verbatim mirror of SHADOW_IPC_BUS_SCHEMA_SQL (v27.0-pkg161-buscontract); Rust sole observation writer",
+    "evidence_lanes": "scripts/ops/sync_jetson_leontief_cross_node.py::export_evidence_lanes -> digest/generation-bound evidence_*.json -> atomic bundle -> Azure IPC staging with SHA-256 readback",
+    "ranker": "src/sui_audit_workflow/framework_observation_ranker.py prepared with real opt-in caller; Default OFF (SHADOW_ENABLE_OBSERVATION_RANKER=1 required); live pool/provenance/subtool and restart-safe idempotency only",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg162_petri_closure_design_2026_12_29": {
+    "task_id": "PKG162-PETRI-CLOSURE-DESIGN-AND-GATEB-PLAN",
+    "status": "DESIGN_TEST_CONTRACT_ONLY_NO_PRODUCTIVE_WIRING",
+    "design_report": "docs/reports/2026-12-29-pkg162-petri-closure-design.md",
+    "gateb_execution_plan": "docs/reports/2026-12-29-pkg162-petri-gateb-execution-plan.md",
+    "test_contract": "tests/test_pkg162_petri_closure_contract.py",
+    "progress_pointer": "docs/progress.json#/pkg161_162_observation_triage_and_ranker_2026_12_29",
+    "activation": "DESIGN ONLY; no productive writer, no activation and no Writer->Reader->Effect claim before Gate-B; planned existing rust_controller module with 0 new crates",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
 }

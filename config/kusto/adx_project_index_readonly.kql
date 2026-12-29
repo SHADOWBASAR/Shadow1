@@ -1,0 +1,71 @@
+// SHADOW ADX project index — READ-ONLY queries (2026-12-26)
+// Execute exactly ONE numbered block at a time and bind all parameters.
+// Use the resolved ADX cluster/database only; no management, ingestion, export or cross-cluster commands.
+
+// 1) Recent index runs and per-table counts. Bind UTC window.
+declare query_parameters(startUtc:datetime, endUtc:datetime);
+IndexRuns
+| where IngestedUtc between (startUtc .. endUtc)
+| summarize arg_max(IngestedUtc, CommitSha, SourceDirty, Repository, ContentDigest, Status, DryRun, StartedUtc, CompletedUtc, DocumentCount, CountsByTable, Error) by RunId
+| project IngestedUtc, RunId, CommitSha, SourceDirty, Repository, ContentDigest, Status, DryRun, StartedUtc, CompletedUtc, DocumentCount, CountsByTable, Error
+| order by IngestedUtc desc
+| take 50
+
+// 2) Full-text/project-path search. searchTerm must be non-empty; commitFilter may be empty.
+declare query_parameters(startUtc:datetime, endUtc:datetime, searchTerm:string, commitFilter:string);
+ProjectDocuments
+| where IngestedUtc between (startUtc .. endUtc)
+| where isempty(commitFilter) or CommitSha == commitFilter
+| where Text has searchTerm or SymbolName has searchTerm or Path has searchTerm
+| project IngestedUtc, RunId, CommitSha, DocumentId, DocType, Path, SourceUri, Title, SymbolName, SymbolKind, CrateName, ModulePath, Line, EvidenceTier, Text
+| order by IngestedUtc desc
+| take 50
+
+// 3) Native ADX vector cosine similarity. Bind queryVector as a numeric dynamic array matching the index dimensions.
+declare query_parameters(startUtc:datetime, endUtc:datetime, queryVector:dynamic, commitFilter:string);
+ProjectDocuments
+| where IngestedUtc between (startUtc .. endUtc)
+| where isempty(commitFilter) or CommitSha == commitFilter
+| where isnotnull(Embedding) and array_length(Embedding) > 0
+| extend Score = series_cosine_similarity(Embedding, queryVector)
+| where isnotnull(Score)
+| project IngestedUtc, RunId, CommitSha, DocumentId, DocType, Path, SourceUri, Title, SymbolName, ModulePath, Score
+| order by Score desc
+| take 20
+
+// 4) Function/symbol lookup. symbolFilter and layerFilter are required/optional respectively.
+declare query_parameters(startUtc:datetime, endUtc:datetime, symbolFilter:string, layerFilter:string);
+ProjectSymbols
+| where IngestedUtc between (startUtc .. endUtc)
+| where Symbol == symbolFilter or Symbol contains symbolFilter
+| where isempty(layerFilter) or Layer == layerFilter
+| project IngestedUtc, RunId, CommitSha, SymbolId, Symbol, Kind, Layer, CrateOrPackage, Path, Line, Status
+| order by Layer asc, Path asc, Line asc
+| take 100
+
+// 5) Caller/callee neighborhood for a path, symbol or mechanism fragment.
+declare query_parameters(startUtc:datetime, endUtc:datetime, edgeFilter:string);
+ProjectCallEdges
+| where IngestedUtc between (startUtc .. endUtc)
+| where Caller contains edgeFilter or Callee contains edgeFilter or Mechanism contains edgeFilter
+| project IngestedUtc, RunId, CommitSha, EdgeId, Caller, Callee, EdgeType, Mechanism, Status, Notes
+| order by Caller asc, Callee asc
+| take 100
+
+// 6) Writer -> Reader -> schema/protection contract lookup.
+declare query_parameters(startUtc:datetime, endUtc:datetime, dataflowFilter:string);
+ProjectDataflows
+| where IngestedUtc between (startUtc .. endUtc)
+| where ChannelId contains dataflowFilter or Writer contains dataflowFilter or SchemaContract contains dataflowFilter
+| project IngestedUtc, RunId, CommitSha, ChannelId, Kind, PathOrEndpoint, Writer, Readers, SchemaContract, Status, ProtectionRule
+| order by ChannelId asc
+| take 100
+
+// 7) Blast-radius and acceptance-test lookup for a code target.
+declare query_parameters(startUtc:datetime, endUtc:datetime, targetFilter:string);
+ProjectBlastRadius
+| where IngestedUtc between (startUtc .. endUtc)
+| where Target contains targetFilter or Layer contains targetFilter
+| project IngestedUtc, RunId, CommitSha, Target, Layer, DirectCallers, DownstreamConsumers, ProtectedInvariants, AcceptanceTests, Status
+| order by Target asc
+| take 100

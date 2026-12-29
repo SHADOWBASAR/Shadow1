@@ -406,15 +406,22 @@ def _parse_skry_json_output_checked(raw_stdout: str) -> tuple[list[dict[str, Any
         if raw_stdout[pos + end:].strip():
             continue
         if isinstance(obj, list):
-            return [x for x in obj if isinstance(x, dict)], None
+            if any(not isinstance(item, dict) for item in obj):
+                return [], "INVALID_SKRY_FINDING_ITEMS"
+            return obj, None
         if isinstance(obj, dict):
             for key in SKRY_LIST_KEYS:
                 val = obj.get(key)
                 if isinstance(val, list):
-                    return [x for x in val if isinstance(x, dict)], None
-            # Valid Skry JSON wrapper with 0 items
+                    if any(not isinstance(item, dict) for item in val):
+                        return [], "INVALID_SKRY_FINDING_ITEMS"
+                    return val, None
+            # Only an explicit numeric zero establishes an empty result.
+            # Positive/malformed totals without items are incomplete, not clean.
             if "total" in obj:
-                return [], None
+                if type(obj["total"]) in (int, float) and obj["total"] == 0:
+                    return [], None
+                return [], "MISSING_SKRY_FINDING_ITEMS"
     return [], "NO_VALID_SKRY_JSON_DOCUMENT"
 
 
@@ -1373,6 +1380,8 @@ def write_static_kuzu_facts(
     facts_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Persist deduplicated structured static facts to JSONL."""
+    from hashlib import sha256
+
     out_path = facts_path or STATIC_KUZU_FACTS_PATH
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -1383,7 +1392,12 @@ def write_static_kuzu_facts(
         mod = str(f.get("module") or "unknown")
         fn = str(f.get("function") or "unknown")
         sev = str(f.get("severity") or "INFO").upper()
-        pid = f"PAT_SKRY_{target_name.upper()}_{mod.upper()}_{rule.upper().replace('-', '_')}"[:120]
+        # Keep the consumer prefix and bounded ID, but bind identity to the
+        # exact function too; module/rule-only IDs silently replace siblings.
+        identity = json.dumps([target_name, mod, fn, rule], ensure_ascii=False, separators=(",", ":"))
+        identity_digest = sha256(identity.encode("utf-8")).hexdigest()[:24]
+        prefix = f"PAT_SKRY_{target_name.upper()}_{mod.upper()}_{rule.upper().replace('-', '_')}"
+        pid = f"{prefix[:95]}_{identity_digest}"
         new_records.append(
             {
                 "ts": ts,

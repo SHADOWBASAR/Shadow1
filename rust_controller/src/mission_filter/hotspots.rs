@@ -183,7 +183,11 @@ pub fn expand_hotspot_and_coupling_priorities(
         }
         for p in proto_tokens {
             push_unique(p.clone());
-            for partner in knowledge_index.coupled_partner_tokens_for_protocol(&p).into_iter().take(4) {
+            for partner in knowledge_index
+                .coupled_partner_tokens_for_protocol(&p)
+                .into_iter()
+                .take(4)
+            {
                 push_unique(partner);
             }
         }

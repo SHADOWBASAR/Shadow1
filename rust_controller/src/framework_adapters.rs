@@ -164,9 +164,18 @@ impl Default for UnifiedFrameworkController {
         active_runners.insert(ToolArm::MoveScanner, "local://move-scanner".to_string());
         active_runners.insert(ToolArm::SkryDatalog, "local://skry-datalog".to_string());
         active_runners.insert(ToolArm::Knowdit, "local://knowdit-semantics".to_string());
-        active_runners.insert(ToolArm::ParallaxForkReplay, "local://parallax-fork".to_string());
-        active_runners.insert(ToolArm::SkryTreeSitter, "local://tree-sitter-move".to_string());
-        active_runners.insert(ToolArm::SuiEdssSensor, "local://sui-edss-sensor".to_string());
+        active_runners.insert(
+            ToolArm::ParallaxForkReplay,
+            "local://parallax-fork".to_string(),
+        );
+        active_runners.insert(
+            ToolArm::SkryTreeSitter,
+            "local://tree-sitter-move".to_string(),
+        );
+        active_runners.insert(
+            ToolArm::SuiEdssSensor,
+            "local://sui-edss-sensor".to_string(),
+        );
 
         Self { active_runners }
     }
@@ -182,32 +191,44 @@ impl UnifiedFrameworkController {
                 solver_family: "DYNAMIC_FUZZ_MOVY_V004".to_string(),
                 reliability_score: 0.96,
                 timeout_secs: 120,
-                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state".to_string(),
-                swarm_mitigation: "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds".to_string(),
+                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state"
+                    .to_string(),
+                swarm_mitigation:
+                    "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds"
+                        .to_string(),
             },
             ToolArm::MovyConcolic => CapabilityProfile {
                 framework: VerificationFramework::ConcolicConcolic,
                 solver_family: "CONCOLIC_TREETRACER_BV256".to_string(),
                 reliability_score: 0.95,
                 timeout_secs: 120,
-                oracle_hole: "Nonlinear U256 shift/division branches require QF_BV256 solver window".to_string(),
-                swarm_mitigation: "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
+                oracle_hole:
+                    "Nonlinear U256 shift/division branches require QF_BV256 solver window"
+                        .to_string(),
+                swarm_mitigation:
+                    "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
             },
             ToolArm::SuiMoveProver => CapabilityProfile {
                 framework: VerificationFramework::AsymptoticSuiProver,
                 solver_family: "FORMAL_BOOGIE_SUI_PROVER".to_string(),
                 reliability_score: 0.94,
                 timeout_secs: 120,
-                oracle_hole: "Cross-package dynamic fields require companion spec contracts".to_string(),
-                swarm_mitigation: "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay".to_string(),
+                oracle_hole: "Cross-package dynamic fields require companion spec contracts"
+                    .to_string(),
+                swarm_mitigation:
+                    "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay"
+                        .to_string(),
             },
             ToolArm::Z3Cvc5Smt => CapabilityProfile {
                 framework: VerificationFramework::BoogieZ3Cvc5Smt,
                 solver_family: "SMT_QF_BV256_Z3_CVC5".to_string(),
                 reliability_score: 0.97,
                 timeout_secs: 120,
-                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses".to_string(),
-                swarm_mitigation: "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay".to_string(),
+                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses"
+                    .to_string(),
+                swarm_mitigation:
+                    "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay"
+                        .to_string(),
             },
             ToolArm::CertoraCvlm => CapabilityProfile {
                 framework: VerificationFramework::CertoraCvlm,
@@ -215,52 +236,80 @@ impl UnifiedFrameworkController {
                 reliability_score: 0.91,
                 timeout_secs: 120,
                 oracle_hole: "Parametric CVLM rules require ghost reserve bindings".to_string(),
-                swarm_mitigation: "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline".to_string(),
+                swarm_mitigation:
+                    "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline"
+                        .to_string(),
             },
             ToolArm::RevelaDecompile => CapabilityProfile {
                 framework: VerificationFramework::RevelaSuiDecompiler,
                 solver_family: "STATIC_BYTECODE_DECOMPILER_REVELA".to_string(),
                 reliability_score: 0.93,
                 timeout_secs: 90,
-                oracle_hole: "Decompiled AST alone is an E1 structural hint without execution witness".to_string(),
-                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing".to_string(),
+                oracle_hole:
+                    "Decompiled AST alone is an E1 structural hint without execution witness"
+                        .to_string(),
+                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing"
+                    .to_string(),
             },
             ToolArm::ParallaxForkReplay => CapabilityProfile {
                 framework: VerificationFramework::ParallaxSuiFork,
                 solver_family: "FORK_REPLAY_PARALLAX_CHECKPOINT".to_string(),
                 reliability_score: 0.98,
                 timeout_secs: 90,
-                oracle_hole: "Requires concrete candidate PTB and verified mainnet checkpoint state".to_string(),
-                swarm_mitigation: "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation".to_string(),
+                oracle_hole:
+                    "Requires concrete candidate PTB and verified mainnet checkpoint state"
+                        .to_string(),
+                swarm_mitigation:
+                    "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation"
+                        .to_string(),
             },
             ToolArm::SkryTreeSitter | ToolArm::SkryDatalog => CapabilityProfile {
                 framework: VerificationFramework::SkryTreeSitterMove,
                 solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
                 reliability_score: 0.90,
                 timeout_secs: 120,
-                oracle_hole: "Static taint/CPG reachability cannot confirm dynamic exploitability alone".to_string(),
-                swarm_mitigation: "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs".to_string(),
+                oracle_hole:
+                    "Static taint/CPG reachability cannot confirm dynamic exploitability alone"
+                        .to_string(),
+                swarm_mitigation:
+                    "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs"
+                        .to_string(),
             },
             ToolArm::Knowdit => CapabilityProfile {
                 framework: VerificationFramework::SkryTreeSitterMove,
                 solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
                 reliability_score: 0.90,
                 timeout_secs: 90,
-                oracle_hole: "Static taint/CPG reachability cannot confirm dynamic exploitability alone".to_string(),
-                swarm_mitigation: "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs".to_string(),
+                oracle_hole:
+                    "Static taint/CPG reachability cannot confirm dynamic exploitability alone"
+                        .to_string(),
+                swarm_mitigation:
+                    "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs"
+                        .to_string(),
             },
             ToolArm::SuiEdssSensor | ToolArm::MoveScanner => CapabilityProfile {
                 framework: VerificationFramework::SuiGrpcEdss,
                 solver_family: "STATIC_EDSS_MOVESCANNER".to_string(),
                 reliability_score: 0.89,
                 timeout_secs: 90,
-                oracle_hole: "Template pattern match requires dynamic or formal second witness".to_string(),
-                swarm_mitigation: "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer".to_string(),
+                oracle_hole: "Template pattern match requires dynamic or formal second witness"
+                    .to_string(),
+                swarm_mitigation:
+                    "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer"
+                        .to_string(),
             },
         }
     }
 
-    /// Checks whether two ToolArms belong to strictly disjoint solver families according to `shadow_capability_registry`.
+    /// Checks whether two ToolArms belong to strictly disjoint solver families.
+    ///
+    /// PKG-162-P0-2 (Coordinator-Triage 2026-12-29): semantic hardening — family-name
+    /// inequality alone is NOT an independence proof (Skry vs MoveScanner carry
+    /// different family names but are both static structural hints; Movy fuzz and
+    /// Movy concolic share the Movy execution substrate). Two arms now count as
+    /// disjoint witness families only when BOTH their canonical family name differs
+    /// AND their evidence modality differs. A patched/unpatched pair shares one arm
+    /// and is a control pair, never two independent families.
     pub fn are_disjoint_solver_families(primary: ToolArm, secondary: ToolArm) -> bool {
         if primary == secondary {
             return false;
@@ -268,6 +317,7 @@ impl UnifiedFrameworkController {
         let p_prof = Self::capability_profile(primary);
         let s_prof = Self::capability_profile(secondary);
         p_prof.solver_family != s_prof.solver_family
+            && evidence_modality(primary) != evidence_modality(secondary)
     }
 
     /// Resolves the effective timeout in seconds, falling back to `shadow_capability_registry::CapabilityProfile.timeout_secs`.
@@ -333,18 +383,19 @@ impl UnifiedFrameworkController {
                 .to_string(),
         ];
         if !output_matches_request {
-            limitations.push("Output job or tool does not match the execution request.".to_string());
+            limitations
+                .push("Output job or tool does not match the execution request.".to_string());
         }
         if secondary_tool.is_some() {
-            limitations.push("A secondary tool name is not an independent execution result.".to_string());
+            limitations
+                .push("A secondary tool name is not an independent execution result.".to_string());
         }
-        let counterexample_witness = if output_matches_request
-            && execution_status == ExecutionStatus::Completed
-        {
-            out.counterexample_trace.clone()
-        } else {
-            None
-        };
+        let counterexample_witness =
+            if output_matches_request && execution_status == ExecutionStatus::Completed {
+                out.counterexample_trace.clone()
+            } else {
+                None
+            };
 
         NormalizedResult {
             job_id: req.job_id.clone(),
@@ -398,7 +449,10 @@ impl UnifiedFrameworkController {
     }
 
     /// Prepares exact CLI arguments for Certora CVLM (`cvl-move-proto`) rule verification.
-    pub fn build_cvl_move_proto_cli_args(req: &FrameworkExecutionRequest, rule_name: &str) -> Vec<String> {
+    pub fn build_cvl_move_proto_cli_args(
+        req: &FrameworkExecutionRequest,
+        rule_name: &str,
+    ) -> Vec<String> {
         let mut args = vec![
             "prove".to_string(),
             "--package-path".to_string(),
@@ -419,7 +473,10 @@ impl UnifiedFrameworkController {
     }
 
     /// Prepares exact CLI arguments for `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic fuzzing.
-    pub fn build_ityfuzz_sui_cli_args(req: &FrameworkExecutionRequest, touch_channel: &str) -> Vec<String> {
+    pub fn build_ityfuzz_sui_cli_args(
+        req: &FrameworkExecutionRequest,
+        touch_channel: &str,
+    ) -> Vec<String> {
         let mut args = vec![
             "sui".to_string(),
             "--target-package".to_string(),
@@ -439,7 +496,8 @@ impl UnifiedFrameworkController {
         args
     }
 
-    pub const DEFAULT_PURE_GRPC_ENDPOINT: &'static str = "quicknode,none,https://fullnode.mainnet.sui.io:443";
+    pub const DEFAULT_PURE_GRPC_ENDPOINT: &'static str =
+        "quicknode,none,https://fullnode.mainnet.sui.io:443";
     pub const DEFAULT_MAINNET_CHECKPOINT: u64 = 341905794;
     pub const DEFAULT_MAINNET_EPOCH: u64 = 1304;
     pub const DEFAULT_MAINNET_EPOCH_MS: u64 = 1730500000000;
@@ -447,60 +505,204 @@ impl UnifiedFrameworkController {
     /// Verified Mainnet GraphQL Shared Object Catalog (Live Stand 06.11.2026)
     pub fn verified_mainnet_shared_objects() -> &'static [(&'static str, &'static str)] {
         &[
-            ("cetus_global_config", "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"),
-            ("cetus_clmm_pool_usdc_sui", "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab"),
-            ("cetus_clmm_pool_usdc_sui_alt", "0x03d7739b33fe221a830ff101042fa81fd19188feca04a335f7dea4e37c0fca81"),
-            ("deepbook_v3_registry", "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d"),
-            ("deepbook_v3_pool_sui_usdc", "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407"),
-            ("scallop_market_core", "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9"),
-            ("scallop_version", "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7"),
-            ("suilend_lending_market_main", "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1"),
-            ("navi_storage_reserve", "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe"),
-            ("pyth_state", "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8"),
-            ("wormhole_state", "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c"),
-            ("x_oracle_state", "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f"),
-            ("sui_clock", "0x0000000000000000000000000000000000000000000000000000000000000006"),
+            (
+                "cetus_global_config",
+                "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+            ),
+            (
+                "cetus_clmm_pool_usdc_sui",
+                "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+            ),
+            (
+                "cetus_clmm_pool_usdc_sui_alt",
+                "0x03d7739b33fe221a830ff101042fa81fd19188feca04a335f7dea4e37c0fca81",
+            ),
+            (
+                "deepbook_v3_registry",
+                "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+            ),
+            (
+                "deepbook_v3_pool_sui_usdc",
+                "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+            ),
+            (
+                "scallop_market_core",
+                "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
+            ),
+            (
+                "scallop_version",
+                "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+            ),
+            (
+                "suilend_lending_market_main",
+                "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+            ),
+            (
+                "navi_storage_reserve",
+                "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+            ),
+            (
+                "pyth_state",
+                "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+            ),
+            (
+                "wormhole_state",
+                "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+            ),
+            (
+                "x_oracle_state",
+                "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",
+            ),
+            (
+                "sui_clock",
+                "0x0000000000000000000000000000000000000000000000000000000000000006",
+            ),
         ]
     }
 
     /// Verified Mainnet DeFi Protocol & Oracle Package Catalog (Live Stand 06.11.2026)
     pub fn verified_mainnet_protocol_packages() -> &'static [(&'static str, &'static str)] {
         &[
-            ("cetus_clmm", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"),
-            ("cetus_clmm_v12", "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40"),
-            ("cetus_clmm_v15", "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084"),
-            ("deepbook_v3", "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"),
-            ("deepbook_v8", "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748"),
-            ("amm_interface", "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50"),
-            ("scallop_protocol", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"),
-            ("suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"),
-            ("navi_mainnet_upgraded", "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5"),
-            ("navi_mainnet_original", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"),
-            ("turbos_clmm", "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302"),
-            ("kriya_clmm", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"),
-            ("bucket_protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"),
-            ("aftermath_amm", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c"),
-            ("pyth_mainnet", "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91"),
-            ("pyth_original", "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"),
-            ("pyth_v1", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"),
-            ("pyth_lazer_oracle", "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10"),
-            ("deepbook_predict_oracle", "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a"),
-            ("wormhole_core", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"),
-            ("wormhole_token_bridge", "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d"),
-            ("kiosk_rules", "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3"),
-            ("kiosk_card_rules", "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7"),
-            ("switchboard_std", "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470"),
-            ("switchboard_v2", "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655"),
-            ("switchboard_oracle", "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73"),
-            ("supra_oracle", "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321"),
-            ("x_oracle", "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"),
-            ("x_oracle_published_at", "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a"),
-            ("typus_dov", "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044"),
-            ("nemo_yield", "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153"),
-            ("haedal_lst", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"),
-            ("volo_lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"),
-            ("bluefin_perps", "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9"),
-            ("flowx_clmm", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0"),
+            (
+                "cetus_clmm",
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            ),
+            (
+                "cetus_clmm_v12",
+                "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40",
+            ),
+            (
+                "cetus_clmm_v15",
+                "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084",
+            ),
+            (
+                "deepbook_v3",
+                "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            ),
+            (
+                "deepbook_v8",
+                "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+            ),
+            (
+                "amm_interface",
+                "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50",
+            ),
+            (
+                "scallop_protocol",
+                "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+            ),
+            (
+                "suilend",
+                "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            ),
+            (
+                "navi_mainnet_upgraded",
+                "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
+            ),
+            (
+                "navi_mainnet_original",
+                "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            ),
+            (
+                "turbos_clmm",
+                "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+            ),
+            (
+                "kriya_clmm",
+                "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            ),
+            (
+                "bucket_protocol",
+                "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+            ),
+            (
+                "aftermath_amm",
+                "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+            ),
+            (
+                "pyth_mainnet",
+                "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
+            ),
+            (
+                "pyth_original",
+                "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+            ),
+            (
+                "pyth_v1",
+                "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+            ),
+            (
+                "pyth_lazer_oracle",
+                "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10",
+            ),
+            (
+                "deepbook_predict_oracle",
+                "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a",
+            ),
+            (
+                "wormhole_core",
+                "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            ),
+            (
+                "wormhole_token_bridge",
+                "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+            ),
+            (
+                "kiosk_rules",
+                "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            ),
+            (
+                "kiosk_card_rules",
+                "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            ),
+            (
+                "switchboard_std",
+                "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
+            ),
+            (
+                "switchboard_v2",
+                "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+            ),
+            (
+                "switchboard_oracle",
+                "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+            ),
+            (
+                "supra_oracle",
+                "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+            ),
+            (
+                "x_oracle",
+                "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+            ),
+            (
+                "x_oracle_published_at",
+                "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a",
+            ),
+            (
+                "typus_dov",
+                "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044",
+            ),
+            (
+                "nemo_yield",
+                "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153",
+            ),
+            (
+                "haedal_lst",
+                "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            ),
+            (
+                "volo_lst",
+                "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+            ),
+            (
+                "bluefin_perps",
+                "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9",
+            ),
+            (
+                "flowx_clmm",
+                "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
+            ),
         ]
     }
 
@@ -514,11 +716,12 @@ impl UnifiedFrameworkController {
         object_mappings: &[(String, String)],
         test_types: &[String],
     ) -> Vec<String> {
-        let effective_rpc = if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
-            Self::DEFAULT_PURE_GRPC_ENDPOINT
-        } else {
-            rpc_url
-        };
+        let effective_rpc =
+            if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
+                Self::DEFAULT_PURE_GRPC_ENDPOINT
+            } else {
+                rpc_url
+            };
         let effective_checkpoint = if checkpoint == 0 {
             Self::DEFAULT_MAINNET_CHECKPOINT
         } else {
@@ -530,11 +733,10 @@ impl UnifiedFrameworkController {
             (1296, 1730300000000)
         };
 
-        let is_local_fork = effective_rpc.contains(":9002") || effective_rpc.contains(":9005") || effective_rpc.contains(":9006");
-        let mut args = vec![
-            "sui".to_string(),
-            "fuzz".to_string(),
-        ];
+        let is_local_fork = effective_rpc.contains(":9002")
+            || effective_rpc.contains(":9005")
+            || effective_rpc.contains(":9006");
+        let mut args = vec!["sui".to_string(), "fuzz".to_string()];
         if !is_local_fork {
             args.push("--graphql-deployment".to_string());
         }
@@ -763,7 +965,14 @@ impl UnifiedFrameworkController {
     pub fn harvest_dof_objects_for_movy(
         shared_objects: &[(&str, u64)],
         dofs: &[movy_adapter_dof::HydratedDynamicField],
-    ) -> Result<(movy_adapter_dof::MovyObjectsMappingBuilder, std::path::PathBuf, std::path::PathBuf), &'static str> {
+    ) -> Result<
+        (
+            movy_adapter_dof::MovyObjectsMappingBuilder,
+            std::path::PathBuf,
+            std::path::PathBuf,
+        ),
+        &'static str,
+    > {
         let harvester = movy_adapter_dof::DofCheckpointHarvester::from_canonical_checkpoint();
         let df_dir = harvester.dynamic_fields_dir();
         let env_dir = harvester.env_snapshots_dir();
@@ -818,10 +1027,7 @@ pub struct CertoraCvlmAdapterHook {
 
 impl CertoraCvlmAdapterHook {
     pub fn new(property_id: &str, target_module: &str, cvlm_assert_expr: &str) -> Self {
-        let rule_name = format!(
-            "cvlm_rule_{}",
-            property_id.to_lowercase().replace('-', "_")
-        );
+        let rule_name = format!("cvlm_rule_{}", property_id.to_lowercase().replace('-', "_"));
         Self {
             rule_name: rule_name.clone(),
             target_module: target_module.to_string(),
@@ -858,7 +1064,10 @@ impl ItyFuzzSuiAdapterHook {
         touch_channel: &str,
         defect_signature: &str,
     ) -> Self {
-        let harness_id = format!("ityfuzz_sui_{}", property_id.to_lowercase().replace('-', "_"));
+        let harness_id = format!(
+            "ityfuzz_sui_{}",
+            property_id.to_lowercase().replace('-', "_")
+        );
         Self {
             harness_id: harness_id.clone(),
             target_protocols: target_protocols.clone(),
@@ -1193,7 +1402,11 @@ impl MovyStaticAnalysisConfig {
         ]
     }
 
-    pub fn build_cli_args_with_output(&self, local_package: &str, output_path: &str) -> Vec<String> {
+    pub fn build_cli_args_with_output(
+        &self,
+        local_package: &str,
+        output_path: &str,
+    ) -> Vec<String> {
         vec![
             "sui".to_string(),
             "static-analysis".to_string(),
@@ -1209,11 +1422,11 @@ impl MovyStaticAnalysisConfig {
 /// Strictly enforces that `-f` / `--force-removal` is NEVER used.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MovySnapshotStoreConfig {
-    pub cached_snapshot_path: String, // env.bin (184 MB)
-    pub fuzz_meta_path: String,       // fuzz_meta.json (649 MB)
-    pub rocks_store_read_only: bool,  // RocksCachedStore::open_cf_for_read_only
-    pub restore_snapshot: bool,       // CachedStore::restore_snapshot
-    pub dex_forked_replay: bool,      // DexForkedReplayStore
+    pub cached_snapshot_path: String,     // env.bin (184 MB)
+    pub fuzz_meta_path: String,           // fuzz_meta.json (649 MB)
+    pub rocks_store_read_only: bool,      // RocksCachedStore::open_cf_for_read_only
+    pub restore_snapshot: bool,           // CachedStore::restore_snapshot
+    pub dex_forked_replay: bool,          // DexForkedReplayStore
     pub sui_grpc_client_endpoint: String, // :9002 (CP 339738000) or :9005 (CP 341905794)
 }
 
@@ -1398,10 +1611,7 @@ impl CetusDynamicTickDecoder {
 pub struct NaviHealthFactorAnalyzer;
 
 impl NaviHealthFactorAnalyzer {
-    pub fn calculate_health_factor(
-        collaterals: &[(u64, u64, u64)],
-        debts: &[(u64, u64)],
-    ) -> f64 {
+    pub fn calculate_health_factor(collaterals: &[(u64, u64, u64)], debts: &[(u64, u64)]) -> f64 {
         let mut total_collateral_weighted: u128 = 0;
         for &(amt, price, threshold) in collaterals {
             let val = (amt as u128) * (price as u128);
@@ -1443,9 +1653,15 @@ impl DeepBookFlashLoanPtbBuilder {
         let fee = (amount * fee_bps) / 10000;
         let repayment = amount + fee;
         let commands = vec![
-            format!("0: deepbook::pool::borrow_flashloan_base({}, {}) -> (coin, receipt)", pool_id, amount),
+            format!(
+                "0: deepbook::pool::borrow_flashloan_base({}, {}) -> (coin, receipt)",
+                pool_id, amount
+            ),
             "1: cetus::clmm::swap_exact_in(coin) -> swapped_coin".to_string(),
-            format!("2: deepbook::pool::return_flashloan_base({}, swapped_coin, receipt)", pool_id),
+            format!(
+                "2: deepbook::pool::return_flashloan_base({}, swapped_coin, receipt)",
+                pool_id
+            ),
         ];
 
         DeepBookFlashLoanPtb {
@@ -1504,9 +1720,15 @@ impl FullForkPtbVerifier {
     pub fn resolve_bigquery_defect_class(property_id: &str, signature: &str) -> &'static str {
         if signature.contains("A1") || property_id.contains("ARITH") || property_id.contains("M1") {
             "A1_BitShift_Precision_Loss"
-        } else if signature.contains("D1") || property_id.contains("DOF") || property_id.contains("M4") {
+        } else if signature.contains("D1")
+            || property_id.contains("DOF")
+            || property_id.contains("M4")
+        {
             "D1_Dynamic_Field_Orphan"
-        } else if signature.contains("E1") || property_id.contains("STALE") || property_id.contains("ORACLE") {
+        } else if signature.contains("E1")
+            || property_id.contains("STALE")
+            || property_id.contains("ORACLE")
+        {
             "E1_Oracle_Staleness_Depeg"
         } else if signature.contains("F1") || property_id.contains("FLASH") {
             "F1_Flash_Loan_Insolvency"
@@ -1635,7 +1857,12 @@ impl FullForkPtbVerifier {
         } else {
             ("REJECTED_INSUFFICIENT_DELTA", -0.150)
         };
-        (technical_verified, economic_bounty_eligible, status, cognee_delta)
+        (
+            technical_verified,
+            economic_bounty_eligible,
+            status,
+            cognee_delta,
+        )
     }
 
     pub fn classify_fork_replay_outcome(
@@ -1707,15 +1934,14 @@ impl FullForkPtbVerifier {
         if !is_synthetic {
             // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
             if let Some(raw_bytes) = candidate_ptb_bcs {
-                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(raw_bytes) {
+                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(
+                    raw_bytes,
+                ) {
                     let funded_sender =
                         crate::parallax_fork::ParallaxForkRunner::resolve_funded_fork_sender(None);
                     let sim_client = SuiSimulationClient::new(endpoint_kind);
-                    let _envelope = sim_client.build_replay_payload(
-                        raw_bytes,
-                        &funded_sender,
-                        50_000_000,
-                    );
+                    let _envelope =
+                        sim_client.build_replay_payload(raw_bytes, &funded_sender, 50_000_000);
                     let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                         transaction_bytes: raw_bytes.to_vec(),
                         sender: funded_sender.clone(),
@@ -1724,8 +1950,7 @@ impl FullForkPtbVerifier {
                     };
                     // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
                     match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                        endpoint,
-                        &grpc_req,
+                        endpoint, &grpc_req,
                     )
                     .await
                     {
@@ -1739,12 +1964,13 @@ impl FullForkPtbVerifier {
                                     Some(&funded_sender),
                                     2.15,
                                 );
-                            let is_defect_abort = !status_ok && Self::is_targeted_defect_abort(
-                                &resp.execution_status,
-                                resp.error_message.as_deref(),
-                                property_id,
-                                signature,
-                            );
+                            let is_defect_abort = !status_ok
+                                && Self::is_targeted_defect_abort(
+                                    &resp.execution_status,
+                                    resp.error_message.as_deref(),
+                                    property_id,
+                                    signature,
+                                );
                             let has_concrete_effects = !resp.events.is_empty()
                                 || !resp.return_values.is_empty()
                                 || sim_ev_usd > 0.0
@@ -1753,11 +1979,8 @@ impl FullForkPtbVerifier {
                                 grpc_status = "vm_success".to_string();
                                 live_fork_confirmed = true;
                                 // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
-                                fork_verified_delta_usd = if sim_ev_usd > 0.0 {
-                                    sim_ev_usd
-                                } else {
-                                    0.0
-                                };
+                                fork_verified_delta_usd =
+                                    if sim_ev_usd > 0.0 { sim_ev_usd } else { 0.0 };
                             } else if is_defect_abort {
                                 grpc_status = "defect_abort_confirmed".to_string();
                                 live_fork_confirmed = true;
@@ -1767,23 +1990,32 @@ impl FullForkPtbVerifier {
                                     .as_deref()
                                     .map(sanitize_fork_error_detail)
                                     .filter(|s| !s.is_empty())
-                                    .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
+                                    .or_else(|| {
+                                        Some(sanitize_fork_error_detail(&resp.execution_status))
+                                    });
                             } else if !status_ok || resp.error_message.is_some() {
-                                grpc_status = format!("vm_status:{}", sanitize_fork_error_detail(&resp.execution_status));
+                                grpc_status = format!(
+                                    "vm_status:{}",
+                                    sanitize_fork_error_detail(&resp.execution_status)
+                                );
                                 vm_error_detail = resp
                                     .error_message
                                     .as_deref()
                                     .map(sanitize_fork_error_detail)
                                     .filter(|s| !s.is_empty())
-                                    .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
+                                    .or_else(|| {
+                                        Some(sanitize_fork_error_detail(&resp.execution_status))
+                                    });
                             } else {
                                 grpc_status = "vm_success_no_effects".to_string();
-                                vm_error_detail = Some("no_events_return_values_or_state_effects".to_string());
+                                vm_error_detail =
+                                    Some("no_events_return_values_or_state_effects".to_string());
                             }
                         }
                         Err(grpc_err) => {
                             grpc_status = "grpc_error".to_string();
-                            vm_error_detail = Some(sanitize_fork_error_detail(&grpc_err.to_string()));
+                            vm_error_detail =
+                                Some(sanitize_fork_error_detail(&grpc_err.to_string()));
                         }
                     }
                 } else {
@@ -1854,7 +2086,9 @@ impl FullForkPtbVerifier {
                 strict_verdict.classification = "TECHNICAL_WITNESS_CONFIRMED".to_string();
                 strict_verdict.rejection_reason = None;
             }
-        } else if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
+        } else if strict_verdict.economic_bounty_eligible
+            && !full_fork_verdict.economic_bounty_eligible
+        {
             strict_verdict.economic_bounty_eligible = false;
             strict_verdict.gate_c_passed = false;
             strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
@@ -1916,13 +2150,22 @@ mod tests {
 
     #[test]
     fn test_movy_snapshot_store_assert_safe_cli_arguments() {
-        let safe_args = vec!["sui".to_string(), "fuzz".to_string(), "-o".to_string(), "/tmp/out".to_string()];
+        let safe_args = vec![
+            "sui".to_string(),
+            "fuzz".to_string(),
+            "-o".to_string(),
+            "/tmp/out".to_string(),
+        ];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&safe_args).is_ok());
 
         let unsafe_args_short = vec!["sui".to_string(), "fuzz".to_string(), "-f".to_string()];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&unsafe_args_short).is_err());
 
-        let unsafe_args_long = vec!["sui".to_string(), "fuzz".to_string(), "--force-removal".to_string()];
+        let unsafe_args_long = vec![
+            "sui".to_string(),
+            "fuzz".to_string(),
+            "--force-removal".to_string(),
+        ];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&unsafe_args_long).is_err());
     }
 
@@ -1939,7 +2182,10 @@ mod tests {
 
         let static_config = MovyStaticAnalysisConfig::default();
         let static_args = static_config.build_cli_args("./my_pkg");
-        assert_eq!(static_args, vec!["sui", "static-analysis", "-l", "./my_pkg"]);
+        assert_eq!(
+            static_args,
+            vec!["sui", "static-analysis", "-l", "./my_pkg"]
+        );
     }
 
     #[test]
@@ -1960,7 +2206,8 @@ mod tests {
         let req = FrameworkExecutionRequest {
             job_id: "job-movy-001".to_string(),
             target_protocol: "cetus".to_string(),
-            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+                .to_string(),
             target_module: "clmm".to_string(),
             tool: ToolArm::MovyFuzzer,
             property_spec_id: "M1".to_string(),
@@ -1982,7 +2229,10 @@ mod tests {
 
         assert!(args.contains(&"-r".to_string()));
         let r_idx = args.iter().position(|a| a == "-r").unwrap();
-        assert_eq!(args[r_idx + 1], "quicknode,none,https://fullnode.mainnet.sui.io:443");
+        assert_eq!(
+            args[r_idx + 1],
+            "quicknode,none,https://fullnode.mainnet.sui.io:443"
+        );
 
         assert!(!args.contains(&"-g".to_string()));
         assert!(args.contains(&"--graphql-deployment".to_string()));
@@ -2005,9 +2255,15 @@ mod tests {
         assert!(!args_9005.contains(&"--graphql-deployment".to_string()));
 
         assert!(args.contains(&"--objects".to_string()));
-        assert!(args.contains(&"0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string()));
-        assert!(args.contains(&"0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1".to_string()));
-        assert!(args.contains(&"0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe".to_string()));
+        assert!(args.contains(
+            &"0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string()
+        ));
+        assert!(args.contains(
+            &"0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1".to_string()
+        ));
+        assert!(args.contains(
+            &"0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe".to_string()
+        ));
         assert!(args.contains(&"--lcov".to_string()));
     }
 
@@ -2078,7 +2334,8 @@ mod tests {
             3,
             1450.0,
             "http://127.0.0.1:9005",
-        ).await;
+        )
+        .await;
 
         assert_eq!(record.execution_status, "PENDING_FORK_REPLAY");
         assert!(!record.kuzu_cfg_edge_updated);
@@ -2086,11 +2343,7 @@ mod tests {
 
         // Executed-and-failed fork replay must still reject strictly
         let executed_fail = FullForkPtbVerifier::classify_fork_replay_outcome_with_exec(
-            false,
-            false,
-            3,
-            1450.0,
-            true,
+            false, false, 3, 1450.0, true,
         );
         assert_eq!(executed_fail.2, "REJECTED_UNVERIFIED_FORK_REPLAY");
         assert!(executed_fail.3 < 0.0);
@@ -2137,12 +2390,7 @@ mod tests {
         assert!(oracle_src.contains("module 0xdeadbeef::oracle"));
 
         assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
-            "cetus",
-            1_000,
-            1_500,
-            10_000,
-            10_030,
-            500,
+            "cetus", 1_000, 1_500, 10_000, 10_030, 500,
         )
         .unwrap());
         assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
@@ -2169,6 +2417,107 @@ mod tests {
         assert!(df_dir.ends_with("dynamic_fields"));
         assert!(env_dir.ends_with("env_snapshots"));
 
-        assert!(UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0xbad", 9)], &[]).is_err());
+        assert!(
+            UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0xbad", 9)], &[]).is_err()
+        );
+    }
+}
+
+/// PKG-162-P0-2 (Coordinator-Triage 2026-12-29): Evidence modality of a tool arm.
+///
+/// Family-name inequality alone is NOT an independence proof: Skry and MoveScanner
+/// carry different family names but are both static structural hints; Z3/cvc5/
+/// Bitwuzla on the same formula are one symbolic family; a patched/unpatched pair
+/// shares one arm and is a control pair, never two independent families. Gate-B
+/// witness families must differ in their evidence MODALITY as well as in their
+/// canonical family name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvidenceModality {
+    /// Movy execution substrate (fuzz + concolic share the Movy engine).
+    MovyExecution,
+    /// Bytecode-grounded symbolic solving (Z3/cvc5/Bitwuzla QF_BV256 racer).
+    SymbolicSmt,
+    /// Formal proof systems (sui-prover/Boogie, Certora CVLM).
+    FormalProof,
+    /// Checkpoint-bound fork replay (PARALLAX :9002/:9006).
+    ReplayControl,
+    /// Static structural hints (Skry, MoveScanner, Knowdit, Revela, EDSS).
+    StaticStructure,
+}
+
+/// Maps a tool arm to its evidence modality (PKG-162-P0-2).
+pub fn evidence_modality(tool: ToolArm) -> EvidenceModality {
+    match tool {
+        ToolArm::MovyFuzzer | ToolArm::MovyConcolic => EvidenceModality::MovyExecution,
+        ToolArm::Z3Cvc5Smt => EvidenceModality::SymbolicSmt,
+        ToolArm::SuiMoveProver | ToolArm::CertoraCvlm => EvidenceModality::FormalProof,
+        ToolArm::ParallaxForkReplay => EvidenceModality::ReplayControl,
+        ToolArm::RevelaDecompile
+        | ToolArm::SkryTreeSitter
+        | ToolArm::SkryDatalog
+        | ToolArm::Knowdit
+        | ToolArm::SuiEdssSensor
+        | ToolArm::MoveScanner => EvidenceModality::StaticStructure,
+    }
+}
+
+#[cfg(test)]
+mod pkg162_pret8_tests {
+    use super::*;
+
+    #[test]
+    fn pkg162_p02_static_vs_static_is_never_disjoint_even_with_different_names() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::MoveScanner,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::RevelaDecompile,
+            ToolArm::Knowdit,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_movy_fuzz_and_concolic_share_substrate() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::MovyConcolic,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_same_arm_and_same_family_are_never_disjoint() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::ParallaxForkReplay,
+            ToolArm::ParallaxForkReplay,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryTreeSitter,
+            ToolArm::SkryDatalog,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::Knowdit,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_cross_modality_pairs_stay_disjoint() {
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::SuiMoveProver,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::SkryDatalog,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::Z3Cvc5Smt,
+            ToolArm::SuiMoveProver,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::ParallaxForkReplay,
+            ToolArm::MovyFuzzer,
+        ));
     }
 }

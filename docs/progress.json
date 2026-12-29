@@ -102,7 +102,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-27T03:42:54.532946+00:00",
+  "updated_at": "2026-12-29T01:20:00+01:00",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -1946,7 +1946,7 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-158",
+  "active_pkg": "PKG-160",
   "completed_through_pkg": "PKG-153",
   "git_head": "5533a11e",
   "git_head_full": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
@@ -3440,7 +3440,7 @@
       "note": "Worktree source index only; dirty anchor and symbol/caller counts are not Primary guest provenance or runtime/E2/E3 acceptance."
     }
   },
-  "active_work_order": "PKG-158-M24-AND-EXECUTION",
+  "active_work_order": "PKG160-SSOT-REPORT-FINAL",
   "pkg157_n4_n5_n7_t8_n9_matrix_2026_12_27": {
     "version": "PKG-157",
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
@@ -3575,5 +3575,226 @@
     "full_loop_accepted": false,
     "mainnet_transactions": 0,
     "database_resets": 0
+  },
+  "pkg159_full_plan_cap32_40_extraction_2026_12_27": {
+    "date": "2026-12-27",
+    "task_id": "PKG159-FULL-PLAN-CAP32-40",
+    "ssot_integration_task": "PKG159-SSOT-FULL-PLAN-INTEGRATION",
+    "status": "VERIFIED_EXTRACTION_UNCOMMITTED",
+    "commit_pending": true,
+    "source_revision": "de3307f63c5d376ec8a4f048bd967a17903d1f5a",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, dirty)",
+    "report": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.md",
+    "report_json": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+    "architecture_tree": "docs/architecture/2026-12-27-pkg159-full-architecture-tree.md",
+    "capability_matrix": "docs/reports/2026-12-27-pkg159-leontief-ucb-ladybug-capability-matrix.md",
+    "tests": {
+      "extraction_contract": "tests/test_pkg159_full_plan_cap32_40_extraction.py: 21 passed Exit 0 (re-anchored; 33 combined with M24/memory tests)",
+      "json_parse": "Exit 0"
+    },
+    "read_coverage": {
+      "implementation_plan": "1-5.545 original + 5.546-5.552 integration (covered=5.552, complete=true)",
+      "master_plan": "1-6.481 original + 6.482-6.488 integration (covered=6.488, complete=true)",
+      "caps32_40": "100% full text (CAP32..CAP40 + docs/plans/sections/README.md)"
+    },
+    "commit_attribution": {
+      "c1": "8362821e0f805f0786712ee631745fc3884d4acd (LAN-PC .61 + architecture/OpenClaw audit, 2026-12-27 01:54:27 +01:00)",
+      "c2": "0584eb6bc41c605c665184d565cd704e76530ec4 (SSOT/router reconciliation, 2026-12-27 02:38:53 +01:00)",
+      "c3": "e2103a8ff6ec734deb9a4c35d080e6689003735c (61-62/ch.56 consolidation +912/+113, 2026-12-27 03:00:27 +01:00)",
+      "later_m24": "f5fbe9f8/046d8fd8/5de42642 (PKG-157/158); 62.2/62.3/56.3/56.4 uncommitted worktree additions"
+    },
+    "sha_manifest_summary": {
+      "implementation_plan_md": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7 (1.004.304 B, 5.552 lines; pre_integration 1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B)",
+      "master_architecture_plan_md": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1 (831.125 B, 6.488 lines; pre_integration EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5)",
+      "extraction_md": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03 (82.531 B)",
+      "extraction_json": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553 (55.020 B)",
+      "worktree_ast_and_wiring_index": "985315C999AB227DA2AA97F6BC942C0B948ECC62A0C5047B4B06CE2545DEC882 (1.830.946 B, de3307f6, dirty=true)"
+    },
+    "integration_reanchor": {
+      "additive_only": true,
+      "plan_pre_integration": "1B67CCA43C28669DB7A716374AB2B93449E84D68C4164FCA25D0A42AD615C09B",
+      "master_pre_integration": "EFD21FBD0EBFFA5C11957F265594B1B88CDC9DFC33EB4CCF71A3B475CC8B41B5",
+      "plan_post_integration": "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7",
+      "master_post_integration": "AE0E54885DCF2CBC54FA4DAAB5C5E32FC25809EA83297144CADC5AF3BBB427F1",
+      "report_md_sha256": "1900B1A7C7ADF8C1DF8964AA1881034FE05A07DA2A044B57042E11F632613D03",
+      "report_json_sha256": "2DEB8FED66D3BA092E3D733768F80ABCDFD94C95441859624ABDF36AE00E5553"
+    },
+    "coverage_summary": [
+      "CAP32-CAP40 single matrices (complete)",
+      "Kuzu->LadybugDB/Neo4j Soll-Ist: S/W/D/R per function; depth CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM + cognitive bridges all =0; W11 PUBLIC_PACKAGE_ENTRY OFFEN",
+      "Python/sui_audit_workflow feedback chains K1-K6 (K1: ipc_ucb_combination_feedback.csv -> ucb_combination_feedback.arrow -> STRICT-WAL leontief_ucb1_* -> mission_filter/mod.rs:2785)",
+      "UCB mapping: 7 bandit variants, 6 outcome classes, reward formula, B2 fix, CLASS2/CLASS4 support gate",
+      "Performance matrix classes A (dated) / B (local) / C (owner readback) / D (model) / E (unverified)",
+      "Movy inventory: 10 crates, 10 subcommands, core types, inter-framework handoffs"
+    ],
+    "evidence_limits": [
+      "large engine files only structurally/excerpt-verified",
+      "remote live numbers are owner/coordinator readbacks (class C)"
+    ],
+    "p0_backlog": "P0-1 Ladybug-Tiefe/kognitive Bruecken fuellen; P0-2 W11 PUBLIC_PACKAGE_ENTRY fuellen; P0-3 Live-UCB-Kette reparieren (leontief_ucb1_writer=SKIPPED_LIVE_INPUTS_MISSING, arrow_blend=GENERATION_MISMATCH_SKIPPED); P0-4 VM-Memory-Pfad-Split vereinheitlichen; P0-5 VM1/VM2-Stand vereinheitlichen + Merge feat/openclaw-sync -> feat/movy-01-06-integration",
+    "reconstruction_note_2026_12_28": "Entry reconstructed during PKG160 recovery from docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json#/pkg159_current_2026_12_27 mirror and visible pre-incident fragments; field values verified against that mirror",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0
+  },
+  "pkg159_ersin3_worktree_sync_2026_12_28": {
+    "date": "2026-12-28",
+    "task_id": "PKG159-ERSIN3-WORKTREE-SYNC",
+    "status": "SSOT_CONFIG_SYNCED_UNCOMMITTED",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "scope": "Synchronize the 10 active SSOT/router files to the basar.ersin3 target topology; WORKTREE_AST_AND_WIRING_INDEX rebuilt via its designated generator; no commit/push, no VM/service/DB/gateway/credential mutation",
+    "active_topology": {
+      "vm1_primary": "shadow-vm1 azureuser@57.162.26.130 (eastus2 Z1, Standard_E8bds_v6, key vm2_key.pem)",
+      "vm2_secondary": "shadow-vm2 azureuser@135.222.208.253 (eastus Z1, Standard_E8nds_v6, key shadowvm2_key.pem)",
+      "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+      "tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+      "resource_group": "rg-shadow-prod",
+      "jetson": "or@192.168.178.36",
+      "lan_pc": "ff@192.168.178.61",
+      "bridge": "57.162.26.130 <-> 135.222.208.253 live status OK error_count 0"
+    },
+    "cloud_fabric": {
+      "foundry_iq": "https://aisearchshadowhkobqlgs7bi4sf2.search.windows.net (index shadow1-docs-code-iq)",
+      "cosmos": "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/ (DB shadow-memory)",
+      "foundry": "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/ (project shadow-prod-proj)",
+      "otlp_dce": "https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com (live export currently skipped_no_endpoint, NOT active)"
+    },
+    "azure_devops": {
+      "url": "https://dev.azure.com/basarersin3/shadow",
+      "pipeline": "SHADOWBASAR.Shadow1 (#1)",
+      "agent": "shadowvm2-ci (Pool Default) online on shadow-vm2",
+      "note": "runs require agentPool=Default until the pipeline definition is adapted"
+    },
+    "llm": "azure-basarersin2-0756/*; shado222 spared",
+    "migration_readback": "PKG159-MIGRATION-READBACK 2026-12-28: SSH/Bridge/Ports/Kapazitaet GO; Bridge live status OK error_count 0; ALT VM1 SSH timeout is a historical pre-migration check report only (no active target)",
+    "devops_preflight": "PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28: VM1 Movy fuzz NO-GO (0 running processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; NOT 6/6 live); OTLP live export skipped_no_endpoint; MoveScanner missing on old and new VMs; checkpoint_full and ipc_framework_observations open",
+    "files_updated": [
+      "AGENTS.md",
+      "config/azure-targets.json",
+      "config/environments.json",
+      "config/grafana_cloud_free_scrape.yaml",
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "docs/coordination.json",
+      "docs/progress.json",
+      "docs/00-PROGRESS.md",
+      "docs/openclaw_queue.json",
+      "docs/00-MASTER-INDEX.json",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (generator rebuild)"
+    ],
+    "historical_note": "Pre-migration VMs (old VM1/VM2) are preserved untouched per F-28 and are NOT active or rollback deployment targets; their mentions were removed from the active SSOT routers and remain only in dated historical records/reports.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg160_p0a_p1a2_execution_2026_12_28": {
+    "date": "2026-12-28",
+    "task_id": "PKG160-SSOT-REPORT-FINAL",
+    "status": "SSOT_ANCHORED_UNCOMMITTED",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, HEAD de3307f63c5d376ec8a4f048bd967a17903d1f5a, dirty)",
+    "report": "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md",
+    "scope": "Final PKG-160 P0A/P1A2 execution report and SSOT anchoring; no commit/push, no code/VM/cloud/DB/credential mutation; final AST rebuild NOT regenerated (already Exit0)",
+    "coordinator_verified": {
+      "movy_orchestrator_tests": "80/80 (incl. 26 orchestrator tests, see orchestrator block)",
+      "otlp_adx_tests": "36/36",
+      "ssot_gates": "53/53",
+      "ast_index": "8098 symbols, 135 call edges, 24 dataflow edges, 28 bound local crates (bound_local_crates_count() == 28); trace/gitops/doc/diff gates all Exit0",
+      "p1a2_specialist": "93/93 (11 graph depth + 9 writer + 30 ast + 30 adapter + 13 pkg150); coordinator independently re-confirmed 11 graph depth + 9 writer"
+    },
+    "orchestrator": {
+      "cold_hydration": "persistent lock, max 1 cold spawn",
+      "gql": "idempotent with kill-switch",
+      "vm1": "scored 21-target rotation + nonfuzz rotator; GQL single controls deepbook 180s=11383 and cetus 180s=19656 with 0 panic; production inactive 0/6 NOT deployed",
+      "vm1_formal_static": "inactive/disabled",
+      "vm2": "0 movy in code; heavy role active",
+      "ladybug": "fair lock 900s",
+      "oracle": "co-staging oracle.move + 0_shadow...",
+      "thompson_sampling": "opt-in only, NO persistent reward state; NOT claimed as closed score loop"
+    },
+    "cheat_scenario": {
+      "implemented": "5 natives + 3 pure kernels; dormant registration honestly documented",
+      "movy_version_in_code": "movy 0.0.4 (zero-belobog preserved)",
+      "native_cargo_proof": "OPEN: host gcc/link.exe missing; docker engine down after 3 interruptions despite persistent target volume",
+      "still_open": [
+        "later_ms",
+        "Move registration",
+        "exec.rs proof"
+      ],
+      "claim": "NO native full P0 claimed; E2=0, E3=0"
+    },
+    "vm_runtime": {
+      "guest_head_both": "7d2d77b1 (stale vs worktree de3307f6); drift remains open, not a deploy proof",
+      "vm1_production_orchestrator": "inactive, 0/6, not deployed"
+    },
+    "dcr_v2": {
+      "id": "dcr-108ee57da0314debb4c5c03200b32ed5 deployed; DCE from creation; RBAC both managed identities confirmed",
+      "open": "HTTP-204/LAW verification after RBAC not yet executed"
+    },
+    "devops_ci": {
+      "canonical": "https://dev.azure.com/basarers/shadow; agent shadow-vm2-new-ci online; old basarersin3 agent parallel (historical, no active target)",
+      "pipeline7_rust": "failed",
+      "github_clean_index": "startup_failure",
+      "gitlab": "failed",
+      "sonar": "main green, branch not green",
+      "coderabbit": "env shadow1-rust-python-env ready but both VMs signed out"
+    },
+    "cloud_fabric": {
+      "foundry_iq_docs": 907,
+      "cosmos_symbols": 219,
+      "reindex": "open"
+    },
+    "open_blockers": [
+      "checkpoint_full",
+      "MoveScanner (missing old+new)",
+      "VM memory path split",
+      "ipc_framework_observations",
+      "scoring persistent rewards",
+      "PARALLAX patched control",
+      "HackenProof testnet PoC",
+      "native cargo proof (gcc/link.exe + docker engine)",
+      "later_ms / Move registration / exec.rs",
+      "HTTP-204/LAW verification after RBAC",
+      "Foundry/Cosmos reindex",
+      "CI: pipeline#7, GitHub, GitLab, Sonar branch, CodeRabbit VM sign-in"
+    ],
+    "next_step": "Clean merge 6a4faa1f/8c3fc611/abaed15d + v11 host path fix, then full gates, independent review, VM2 staging, then VM1 canary; NO deploy claimed before gated evidence",
+    "files_written": [
+      "docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md (new)",
+      "docs/progress.json",
+      "docs/coordination.json",
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "docs/openclaw_queue.json",
+      "docs/00-PROGRESS.md",
+      "docs/00-MASTER-INDEX.json",
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md (additive router 62.4)",
+      "implementation_plan.md (additive router 56.5)",
+      "AGENTS.md (canonical reference)"
+    ],
+    "recovery_incident_2026_12_28": "During PKG160 anchoring, an append to docs/progress.json was accidentally performed on a TRUNCATED read (214.689 B pre-incident file was overwritten with 55.715 B). Recovery (same session): restored from git HEAD de3307f6 base, re-applied uncommitted PKG159 entries (pkg159_ersin3_worktree_sync_2026_12_28 from exact captured text; pkg159_full_plan_cap32_40_extraction_2026_12_27 reconstructed from the capsule mirror docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json#/pkg159_current_2026_12_27 plus visible fragments, marked with reconstruction_note), then re-applied the PKG160 entry. Parse + duplicate-key gates re-run after recovery (results in gates block). No other files were affected. Incident disclosed honestly; no data invented.",
+    "gates": {
+      "json_parse_duplicate_key": "Exit 0 - all 5 JSON SSOT files parse OK with zero duplicate keys (docs/progress.json 71 keys, docs/coordination.json 33, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json 29, docs/openclaw_queue.json 36, docs/00-MASTER-INDEX.json 32)",
+      "trace_gitops_doc_diff": "AST rebuild gates already Exit0 from final rebuild (NOT regenerated in PKG160 per task)",
+      "git_diff_check": "Exit 0 - git diff --check clean (only LF->CRLF autocrlf warnings, no whitespace errors)",
+      "ssot_tests": "tests/test_swarm_and_architecture_memory_sync.py + tests/test_pkg159_full_plan_cap32_40_extraction.py: 33 passed, 2 FAILED with real exit code 1 - test_manifest_sha256_anchors fails on implementation_plan.md sha256 drift 13E950E6...->CF5485AC... caused by additive router section 56.5; test_post_ersin3_topology_sync_section fails on AGENTS.md sha/bytes/line drift caused by the canonical PKG160 reference. Both are EXPECTED drift: PKG160 legitimately changed files whose PKG159-era state is pinned in docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json. Re-anchoring that extraction manifest is OUTSIDE the PKG160 write scope and is deferred to the coordinator/next package (together with the 53-gate SSOT suite re-run)."
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0
+  },
+  "pkg161_162_observation_triage_and_ranker_2026_12_29": {
+    "task_id": "PKG161-CODERABBIT-TRIAGE-OBSERVATION + PKG161-FINAL-RACE + PKG161-ASTRA-FINAL + ASTRA2-P0/P1 + PKG162-RANKER-PREP",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync, dirty, kein Commit/Deploy)",
+    "triage": "24/24 validiert; 19 minimale Fixes mit Negativtests (engine-Feld, Drain-Fenster, Bolt-URI, RO-Probe, Depth-Override, Store-Effekte-vor-PROCESSED, Manifest-RO, Staging-Shards, V1/V2-Uhr, stabiler Arm-Digest, Quellgeneration, ipc-dir-Guard, Identitäts-Parität, Arrow-Resume, Dry-Run-Umfang, Dry-Run-Verbraucher, Stage-Isolation, Execution-Keys, Pfade absolut); 5 verworfen mit Codegrund",
+    "atomic_reward_phase": "echter OS-Kernel-Mutex pro State-Pfad (Windows msvcrt/POSIX flock, persistente Lockdatei ohne Stale-Unlink, Release nur eigenes Handle), Outbox-Intent pending_apply -> Replay -> PROCESSED zuletzt; Crash-Fenster retry-fähig ohne verfrühte Policy-Wirkung, kein Doppelpull; unabhängige Parallel-Race-Rereview GO",
+    "bus_contract": "schemas/sqlite_ipc_bus_8tables.sql = verbatim Mirror SHADOW_IPC_BUS_SCHEMA_SQL (v27.0-pkg161-buscontract) + Writer-Ownership (Rust einziger Observation-Writer); Roundtrip-Test",
+    "evidence_lanes": "sync_jetson_leontief_cross_node exportiert Observations/Assignments/Rewards/Effect-Receipts read-only, digest-/generationsgebunden, idempotent, im atomaren Bundle",
+    "stateful_oracle": "protokollgebunden (state_object/bound_fields/Klassifikation aus echter Feldnutzung; assert_post_<fn>_protocol_bound; pkg72 erweitert; E0277-Fix, rustfmt Exit 0)",
+    "ranker": "vorbereitet, Default OFF (SHADOW_ENABLE_OBSERVATION_RANKER); Live pool_arms/provenanz/subtool; seen_keys + ucb1_scheduler_snapshot restart-sicher in pkg161_v1 (additive Migration); Nicht-APPLIED-Accounting",
+    "exitcodes": "pkg161+triage+prep 29 passed Exit0; ranker chain 14 Exit0; contract+lanes 10 Exit0; swarm 14; bridge/loader 43; feedback 9; Rust-Lib kompiliert, Testlink benoetigt SQLITE3_LIB_DIR/sqlite3.dll",
+    "open_honest": "T8, VM1-Services, cetus inline Objekte, Upstream-Doppelregistrierung, OTLP-LAW, E2=0 E3=0 full_loop_accepted=false",
+    "master_plan_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#§63"
   }
 }

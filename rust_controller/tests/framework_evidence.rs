@@ -49,7 +49,10 @@ fn secondary_name_is_not_independent_evidence() {
     );
 
     assert_eq!(normalized.execution_status, ExecutionStatus::Completed);
-    assert_eq!(normalized.property_status, PropertyStatus::ViolationCandidate);
+    assert_eq!(
+        normalized.property_status,
+        PropertyStatus::ViolationCandidate
+    );
     assert!(!normalized.dual_tool_confirmation);
     assert!(normalized.secondary_tool.is_empty());
     assert!(normalized.package_digest.is_empty());
@@ -84,7 +87,10 @@ fn mismatched_or_failed_output_cannot_be_a_candidate() {
     assert_eq!(normalized.execution_status, ExecutionStatus::Failed);
     assert_eq!(normalized.property_status, PropertyStatus::Inconclusive);
     assert!(normalized.counterexample_witness.is_none());
-    assert!(normalized.limitations.iter().any(|s| s.contains("does not match")));
+    assert!(normalized
+        .limitations
+        .iter()
+        .any(|s| s.contains("does not match")));
 
     out.job_id = req.job_id.clone();
     out.exit_code = 1;
@@ -136,7 +142,10 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
         "specs/pool.move",
         &["-t", "30"],
     );
-    assert_eq!(prover_cmd, vec!["sui-prover", "--path", "specs/pool.move", "-t", "30"]);
+    assert_eq!(
+        prover_cmd,
+        vec!["sui-prover", "--path", "specs/pool.move", "-t", "30"]
+    );
     assert!(matches!(
         UnifiedFrameworkController::check_sui_prover_available("/nonexistent/bin/sui-prover"),
         Err(AdapterExecutionStatus::ToolUnavailable(_))
@@ -148,7 +157,9 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
         vacuous_requires_check: false,
         solver_family: "Z3_BV256".to_string(),
     };
-    assert!(UnifiedFrameworkController::is_non_vacuous_prover_telemetry(&non_vacuous));
+    assert!(UnifiedFrameworkController::is_non_vacuous_prover_telemetry(
+        &non_vacuous
+    ));
     let vacuous = SuiProverTelemetry {
         vacuous_requires_check: true,
         ..non_vacuous
@@ -161,8 +172,12 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
         Path::new("build/cetus/pool.mv"),
     );
     assert_eq!(revela_args, vec!["--bytecode", "build/cetus/pool.mv"]);
-    assert!(RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[0xa1, 0x1c, 0xeb, 0x0b, 0x06]));
-    assert!(!RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[0xde, 0xad, 0xc0, 0xde]));
+    assert!(RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[
+        0xa1, 0x1c, 0xeb, 0x0b, 0x06
+    ]));
+    assert!(!RevelaDecompilerAdapter::is_valid_move_magic_bytes(&[
+        0xde, 0xad, 0xc0, 0xde
+    ]));
 
     // 3. SuiCompilerAdapter digest determinism + missing module rejection
     let d1 = UnifiedFrameworkController::compute_compiled_package_digest(&[
@@ -175,7 +190,9 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
     ]);
     assert_eq!(d1, d2);
     assert!(d1.starts_with("sha256:"));
-    assert!(VmExecutionBridge::compute_package_bytecode_digest(Path::new("/nonexistent/pkg")).is_err());
+    assert!(
+        VmExecutionBridge::compute_package_bytecode_digest(Path::new("/nonexistent/pkg")).is_err()
+    );
 
     // 4. SuiSimulationClient HTTP/2 endpoint resolution, offline fail-closed & live SETTINGS probe
     assert_eq!(
@@ -207,11 +224,9 @@ fn wired_adapters_enforce_real_cli_contracts_and_honest_unavailability() {
         sock.write_all(&settings_frame).unwrap();
         sock.flush().unwrap();
     });
-    let probe = VmExecutionBridge::probe_http2_endpoint_via_adapter(
-        &format!("http://{}", live_addr),
-        400,
-    )
-    .expect("live HTTP/2 SETTINGS endpoint should probe cleanly");
+    let probe =
+        VmExecutionBridge::probe_http2_endpoint_via_adapter(&format!("http://{}", live_addr), 400)
+            .expect("live HTTP/2 SETTINGS endpoint should probe cleanly");
     assert!(probe.http2_settings_frame_received);
     server.join().unwrap();
 
@@ -263,7 +278,8 @@ async fn cvlm_blocked_stub_and_missing_helpers_fail_honestly_without_false_witne
         0,
         0,
     );
-    let cvlm_res = ArmedSeedDispatcher::dispatch_arm_with_seed(ToolArm::CertoraCvlm, &seed, false).await;
+    let cvlm_res =
+        ArmedSeedDispatcher::dispatch_arm_with_seed(ToolArm::CertoraCvlm, &seed, false).await;
     if cvlm_res.exit_code != 0 || cvlm_res.execution_status == ExecutionStatus::Unsupported {
         assert_eq!(cvlm_res.execution_status, ExecutionStatus::Unsupported);
         assert!(!cvlm_res.has_witness);

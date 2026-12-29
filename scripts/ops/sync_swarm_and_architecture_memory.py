@@ -3,7 +3,7 @@
 Track B + E-1 Hardening: Machine-readable Anti-Compact Memory Capsule,
 Deterministic Zero-Token Swarm Worker Compactor (`--compact-workers`),
 Full Code/Framework AST + Architecture Chunk Exporter, and Azure Foundry IQ
-(`shadow-memory-search`) + Cosmos DB (`shadow-memory-cosmos`, 4 containers) +
+(config-derived Azure AI Search, currently `aisearchshadowhkobqlgs7bi4sf2`) + Cosmos DB (config-derived, currently `cosmosshadowhkobqlgs7bi4sf2`, 4 chunk containers) +
 Azure DevOps / GitHub Wiki Sync.
 
 CLI Actions:
@@ -19,10 +19,10 @@ CLI Actions:
   --export-jsonl-chunks Chunks Master Plan, Full Architecture Plan, Worktree AST Blueprint,
                         Code/Framework Module Cards, OpenClaw research pilots, and full
                         Swarm decisions into SHA-256 JSONL records (`status=ACTIVE_CORE`).
-  --sync-cosmos         Routes & upserts chunks to Azure Cosmos DB `shadow-memory-cosmos`
+  --sync-cosmos         Routes & upserts chunks to the config-derived Azure Cosmos DB (currently `cosmosshadowhkobqlgs7bi4sf2` / `shadow-memory`)
                         (`plan_chunks`, `decisions`, `progress`, `sessions` w/ `/agentId`).
   --sync-foundry-iq     Batches (100/req) & indexes chunks with 1536-d `contentVector`
-                        (`shadow1-resource.cognitiveservices.azure.com`) to `shadow-memory-search`.
+                        (config-derived, currently `https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/`) to the config-derived Azure AI Search index (currently `shadow1-docs-code-iq`).
   --build-wiki          Generates `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`
                         as Git-based Azure DevOps Code-Wiki & GitHub Wiki portal.
   --query               Fast local <50 ms query across exported Architecture, Swarm & Code AST chunks.
@@ -66,8 +66,26 @@ def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") 
             pass
     return default
 
-COSMOS_ENDPOINT = "https://shadow-memory-cosmos.documents.azure.com:443/"
-COSMOS_DATABASE = "agent-memory"
+def _load_json_config(rel_path: str) -> Dict[str, Any]:
+    """Read a canonical repo JSON config read-only (fail-safe: {} on any error)."""
+    try:
+        return json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+AZURE_TARGETS: Dict[str, Any] = _load_json_config("config/azure-targets.json")
+COORDINATION: Dict[str, Any] = _load_json_config("docs/coordination.json")
+_AZ_FABRIC: Dict[str, Any] = (AZURE_TARGETS.get("memory_and_ai_fabric") or {}) if isinstance(AZURE_TARGETS, dict) else {}
+_AZ_VM: Dict[str, Any] = (AZURE_TARGETS.get("vm") or {}) if isinstance(AZURE_TARGETS, dict) else {}
+_AZ_HEAVY: Dict[str, Any] = (AZURE_TARGETS.get("heavy_verifier_vm") or {}) if isinstance(AZURE_TARGETS, dict) else {}
+_AZ_DEVOPS: Dict[str, Any] = (COORDINATION.get("devops") or {}) if isinstance(COORDINATION, dict) else {}
+AZURE_DEVOPS_URL = str(_AZ_DEVOPS.get("url") or "https://dev.azure.com/basarersin3/shadow")
+
+# Cloud fabric endpoints derive from the canonical config (config/azure-targets.json);
+# fallbacks equal the current basar.ersin3 topology and never encode pre-migration targets.
+COSMOS_ENDPOINT = str(_AZ_FABRIC.get("cosmos_endpoint") or "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/")
+COSMOS_DATABASE = str(_AZ_FABRIC.get("cosmos_database") or "shadow-memory")
 COSMOS_CONTAINER = "plan_chunks"
 COSMOS_CONTAINERS_PK = {
     "plan_chunks": "/project",
@@ -76,12 +94,12 @@ COSMOS_CONTAINERS_PK = {
     "sessions": "/agentId",
 }
 
-SEARCH_ENDPOINT = "https://shadow-memory-search.search.windows.net"
-SEARCH_INDEX = "shadow-plan"
-FOUNDRY_OPENAI_ENDPOINT = "https://shadow1-resource.cognitiveservices.azure.com"
+SEARCH_ENDPOINT = str(_AZ_FABRIC.get("ai_search_endpoint") or "https://aisearchshadowhkobqlgs7bi4sf2.search.windows.net")
+SEARCH_INDEX = str(((_AZ_FABRIC.get("ai_search_indexes") or ["shadow1-docs-code-iq"])[:1] or ["shadow1-docs-code-iq"])[0])
+FOUNDRY_OPENAI_ENDPOINT = str(_AZ_FABRIC.get("foundry_indexing_endpoint") or "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/")
 FOUNDRY_EMBED_DEPLOYMENT = "text-embedding-3-small"
-AZURE_SUBSCRIPTION_ID = "c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a"
-AZURE_RESOURCE_GROUP = "shadow"
+AZURE_SUBSCRIPTION_ID = str(AZURE_TARGETS.get("subscription_id") or "198c9da7-113e-4f0e-a1b1-174e2e3184e2")
+AZURE_RESOURCE_GROUP = str(AZURE_TARGETS.get("resource_group") or "rg-shadow-prod")
 HEAVY_TRANSCRIPT_BYTES_THRESHOLD = 300 * 1024  # 300 KB (~75k+ raw JSONL chars)
 
 KNOWN_BRAIN_DIRS = [
@@ -255,12 +273,50 @@ def _parse_stages_readme(readme_path: Optional[Path] = None) -> Tuple[List[str],
 def backup_swarm(
     brain_dir: Optional[Path] = None,
     output_backup_dir: Optional[Path] = None,
+    dry_run: bool = True,
 ) -> Dict[str, Any]:
-    """Function 1: Deterministic incremental backup of all swarm files and worktree fingerprint."""
+    """Function 1: Deterministic incremental backup of all swarm files and worktree fingerprint.
+
+    dry_run=True (default, fail-safe) performs ZERO writes (no backup directory, no git
+    fingerprint files); pass dry_run=False (or --live) to actually write the backup.
+    """
     brain = brain_dir or find_brain_dir()
     swarm_dir = (brain / ".system_generated" / "swarm") if brain_dir else find_live_swarm_dir()
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d_%H%M%S")
     target_dir = output_backup_dir or (REPO_ROOT / "artifacts" / "swarm_backups" / f"swarm_backup_{timestamp}")
+    if dry_run:
+        # PKG161-CODERABBIT-TRIAGE (dry-run scope): the planned file list
+        # mirrors the REAL backup scope exactly (swarm files + coordinator
+        # transcript + full plan + the four git fingerprint artifacts +
+        # BACKUP_MANIFEST.json), not just the four swarm files.
+        planned = [
+            fname
+            for fname in ("board.jsonl", "members.json", "plan.json", "swarm.json")
+            if swarm_dir and (swarm_dir / fname).exists()
+        ]
+        if brain is not None:
+            transcript = brain / ".system_generated" / "logs" / "transcript.jsonl"
+            if transcript.exists():
+                planned.append("coordinator_transcript.jsonl")
+            full_plan = brain / "shadow1_full_architecture_master_plan.md"
+            if full_plan.exists():
+                planned.append("shadow1_full_architecture_master_plan.md")
+        planned.extend(
+            [
+                "git_worktrees.txt",
+                "git_recent_45_commits.txt",
+                "git_status_porcelain.txt",
+                "working_tree_dirty.patch",
+                "BACKUP_MANIFEST.json",
+            ]
+        )
+        return {
+            "status": "DRY_RUN_SUCCESS",
+            "would_write": str(target_dir),
+            "planned_files": planned,
+            "file_count": len(planned),
+            "note": "dry-run: no backup or repository writes performed; scope mirrors the live backup",
+        }
     target_dir.mkdir(parents=True, exist_ok=True)
 
     manifest: List[Dict[str, Any]] = []
@@ -311,6 +367,8 @@ def backup_swarm(
                 cwd=str(REPO_ROOT),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=15,
             )
             outfile.write_text(res.stdout, encoding="utf-8")
@@ -343,10 +401,16 @@ def backup_swarm(
 
 def compact_workers(
     output_path: Optional[Path] = None,
+    dry_run: bool = True,
 ) -> Dict[str, Any]:
-    """Deterministically compacts all Swarm member histories at 0 LLM token cost (F-28 safe)."""
+    """Deterministically compacts all Swarm member histories at 0 LLM token cost (F-28 safe).
+
+    dry_run=True (default, fail-safe) computes the compaction in memory and performs ZERO
+    repository writes (no SWARM_WORKER_COMPACT_CAPSULES.json, no docs/memory/members/*.json).
+    """
     target = output_path or (REPO_ROOT / "docs" / "memory" / "SWARM_WORKER_COMPACT_CAPSULES.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
     brain_root = find_brain_dir().parent
     swarm_dir = find_live_swarm_dir()
 
@@ -457,7 +521,7 @@ def compact_workers(
         }
         capsules.append(member_item)
 
-        if output_path is None:
+        if output_path is None and not dry_run:
             members_dir = REPO_ROOT / "docs" / "memory" / "members"
             members_dir.mkdir(parents=True, exist_ok=True)
             private_payload = {
@@ -480,7 +544,7 @@ def compact_workers(
                     "Elephant-Goldfish (egm-*)",
                     "Context7 (context7_context7)",
                     "Neo4j (27 skills)",
-                    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+                    "azureMcpServer (cosmosshadowhkobqlgs7bi4sf2/sessions + aisearchshadowhkobqlgs7bi4sf2)",
                     "sui-shadow-audit-local",
                     ".agents/skills/shadow-*",
                 ],
@@ -502,6 +566,15 @@ def compact_workers(
         "f28_compliance": "0_KILLED_ALL_HEAVY_WORKERS_PARKED_AT_0_IDLE_TOKENS",
         "workers": capsules,
     }
+    if dry_run:
+        return {
+            "status": "DRY_RUN_SUCCESS",
+            "would_write": str(target),
+            "total_members": len(capsules),
+            "heavy_compacted_archive_count": heavy_frozen_count,
+            "light_reusable_worker_count": light_reusable_count,
+            "note": "dry-run: compaction computed in memory, no compact/member capsule writes performed",
+        }
     target.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     return {
         "status": "SUCCESS",
@@ -515,10 +588,17 @@ def compact_workers(
 def build_capsule(
     output_path: Optional[Path] = None,
     latest_board_seq: Optional[int] = None,
+    dry_run: bool = True,
 ) -> Dict[str, Any]:
-    """Function 2: Build `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (<150 lines, 0 secrets)."""
+    """Function 2: Build the compact memory capsule (<150 lines, 0 secrets).
+
+    dry_run=True (default, fail-safe) builds and validates the capsule in memory and performs
+    ZERO repository writes; the maintained repo capsule stays untouched. Topology/DevOps
+    values derive from the canonical configs (config/azure-targets.json, docs/coordination.json).
+    """
     target = output_path or (REPO_ROOT / "docs" / "memory" / "SWARM_AND_ARCHITECTURE_CAPSULE.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
 
     resolved_seq = int(latest_board_seq) if latest_board_seq is not None else _detect_live_board_head()
     live_swarm = find_live_swarm_dir()
@@ -575,48 +655,59 @@ def build_capsule(
             },
         },
         "cloud_and_hardware_topology": {
-            "azure_heavy_vm": {
-                "sku": "Standard_E8ds_v4",
-                "ip": _resolve_env_host("PRODUCTION_AZURE", "SHADOW_AZURE_HOST"),
-                "region": "eastus",
-                "zone": "1",
-                "resource_group": "SHADOW-CONTROL_GROUP",
-                "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)",
-            },
+            "azure_primary_vm": (
+                f"{_AZ_VM.get('name', 'shadow-vm1')} {_AZ_VM.get('public_ip', '57.162.26.130')}"
+                f" ({_AZ_VM.get('region', 'eastus2')} Z{_AZ_VM.get('zone', '1')},"
+                f" {_AZ_VM.get('sku', 'Standard_E8bds_v6')}, {_AZ_VM.get('resource_group', 'rg-shadow-prod')},"
+                " azure_primary_multirole; Movy fuzz configured 6 but PKG159 preflight NO-GO:"
+                " 0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101 - no 6/6-live claim)"
+            ),
+            "azure_heavy_vm": (
+                f"{_AZ_HEAVY.get('name', 'shadow-vm2')} {_AZ_HEAVY.get('public_ip', '135.222.208.253')}"
+                f" ({_AZ_HEAVY.get('region', 'eastus')} Z{_AZ_HEAVY.get('zone', '1')},"
+                f" {_AZ_HEAVY.get('sku', 'Standard_E8nds_v6')}, MOVY_FUZZ_PROCS=0 heavy verifier,"
+                " 9 non-fuzz slots, shadowvm2-ci DevOps agent online Pool Default)"
+            ),
+            "bridge_vm1_vm2": "57.162.26.130 <-> 135.222.208.253 live status OK error_count 0",
             "gcp_control_vm": {
                 "name": "shadow-control",
+                "status": "SUSPENDED_HISTORICAL (no active GCP runtime; superseded by the basar.ersin3 dual-VM topology 2026-12-28)",
                 "project": "project-6edb9a2f-24f9-4dec-a8c",
                 "zone": "europe-west3-a",
                 "transport": "IAP",
             },
             "azure_cosmos_memory": {
-                "account": "shadow-memory-cosmos",
-                "db": "agent-memory",
+                "account": str(_AZ_FABRIC.get("cosmos_db_account") or "cosmosshadowhkobqlgs7bi4sf2"),
+                "db": COSMOS_DATABASE,
                 "containers": ["plan_chunks", "decisions", "progress", "sessions"],
             },
             "azure_foundry_iq_search": {
-                "service": "shadow-memory-search",
-                "index": "shadow-plan",
+                "service": str(_AZ_FABRIC.get("ai_search_service") or "aisearchshadowhkobqlgs7bi4sf2"),
+                "index": SEARCH_INDEX,
                 "endpoint": FOUNDRY_OPENAI_ENDPOINT,
                 "model": "text-embedding-3-small",
                 "dimensions": 1536,
             },
             "azure_foundry_resource": {
-                "resource": "shadow1-resource",
-                "project": "shadow1",
-                "region": "swedencentral",
+                "resource": str(_AZ_FABRIC.get("foundry_indexing_resource") or "foundryshadowhkobqlgs7bi4sf2"),
+                "project": str(_AZ_FABRIC.get("foundry_indexing_project") or "shadow-prod-proj"),
+                "region": str(_AZ_FABRIC.get("foundry_region") or "eastus"),
             },
+            "azure_devops": (
+                f"{AZURE_DEVOPS_URL} (Pipeline #1 SHADOWBASAR.Shadow1, agent shadowvm2-ci Pool Default;"
+                " runs require agentPool=Default until the definition is adapted)"
+            ),
         "edge_and_lan": {
             "tier1_jetson": f"{_resolve_env_host('EDGE_JETSON_GPU', 'SHADOW_JETSON_HOST')}:22",
             "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
             "tier2_neo4j_pc": f"{_resolve_env_host('LAN_PC_NEO4J', 'SHADOW_PC_HOST')}:7474/:7687",
         },
         "pkg_floor": {
-            "active_pkg": "PKG-70",
-            "completed_through_pkg": "PKG-69",
+            "active_pkg": str(COORDINATION.get("active_pkg") or "PKG-159"),
+            "completed_through_pkg": str(COORDINATION.get("completed_through_pkg") or "PKG-158"),
         },
             "dual_cloud_vector_and_kql": {
-                "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
+                "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; HISTORICAL_REFERENCE, not the active Azure runtime)",
                 "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)",
             },
         },
@@ -651,6 +742,14 @@ def build_capsule(
     if line_count >= 150:
         raise ValueError(f"Capsule line count {line_count} exceeds maximum allowed of 150 lines")
 
+    if dry_run:
+        return {
+            "status": "DRY_RUN_SUCCESS",
+            "would_write": str(target),
+            "lines": line_count,
+            "capsule": capsule,
+            "note": "dry-run: capsule built and validated in memory, no repository write performed",
+        }
     target.write_text(serialized, encoding="utf-8")
     return {
         "status": "SUCCESS",
@@ -993,13 +1092,15 @@ def extract_swarm_decision_chunks(
     return chunks
 
 
-def export_jsonl_chunks(
-    output_path: Optional[Path] = None,
-) -> Dict[str, Any]:
-    """Function 3: Chunk Master Plan, Blueprint, AST, OpenClaw Pilots, Ledger & full Board into staging JSONL."""
-    out_file = output_path or (REPO_ROOT / "artifacts" / "memory_staging" / "architecture_and_swarm_chunks.jsonl")
-    out_file.parent.mkdir(parents=True, exist_ok=True)
+def _build_all_chunks() -> List[Dict[str, Any]]:
+    """Compute the full export chunk set IN MEMORY (no writes).
 
+    PKG161-CODERABBIT-TRIAGE (dry-run consumers): shared builder for
+    export_jsonl_chunks and every staging-file consumer.  With the new
+    fail-safe dry_run default the export no longer writes the staging JSONL,
+    so consumers with a missing staging file must build the same chunk set
+    in memory instead of reading a file that was never written.
+    """
     all_chunks: List[Dict[str, Any]] = []
 
     master_path = REPO_ROOT / "docs" / "00-MASTER-ARCHITECTURE-PLAN.md"
@@ -1043,7 +1144,36 @@ def export_jsonl_chunks(
 
     all_chunks.extend(extract_code_and_ledger_chunks())
     all_chunks.extend(extract_swarm_decision_chunks())
+    return all_chunks
 
+
+def export_jsonl_chunks(
+    output_path: Optional[Path] = None,
+    dry_run: bool = True,
+) -> Dict[str, Any]:
+    """Function 3: Chunk Master Plan, Blueprint, AST, OpenClaw Pilots, Ledger & full Board into staging JSONL.
+
+    dry_run=True (default, fail-safe) computes all chunks in memory and performs ZERO
+    repository writes (no staging JSONL, no .tmp file).
+    """
+    out_file = output_path or (REPO_ROOT / "artifacts" / "memory_staging" / "architecture_and_swarm_chunks.jsonl")
+    if not dry_run:
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+
+    all_chunks = _build_all_chunks()
+
+    if dry_run:
+        type_counts_dry: Dict[str, int] = {}
+        for c in all_chunks:
+            at = c["artifact_type"]
+            type_counts_dry[at] = type_counts_dry.get(at, 0) + 1
+        return {
+            "status": "DRY_RUN_SUCCESS",
+            "would_write": str(out_file),
+            "chunk_count": len(all_chunks),
+            "types": type_counts_dry,
+            "note": "dry-run: chunks computed in memory, no repository write performed",
+        }
     tmp_out = out_file.with_suffix(".jsonl.tmp")
     with open(tmp_out, "w", encoding="utf-8") as f:
         for chunk in all_chunks:
@@ -1092,9 +1222,11 @@ def sync_cosmos(
         if staging.exists():
             chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
         else:
-            export_res = export_jsonl_chunks()
-            staging = Path(export_res["output_path"])
-            chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
+            # PKG161-CODERABBIT-TRIAGE (dry-run consumers): the staging file
+            # may legitimately be absent (fail-safe dry-run export default).
+            # Build the identical chunk set in memory instead of calling the
+            # no-longer-writing export and reading a file that never exists.
+            chunks = _build_all_chunks()
 
     active_chunks = [c for c in chunks if c.get("status", "ACTIVE_CORE") == "ACTIVE_CORE"]
     archived_skipped = len(chunks) - len(active_chunks)
@@ -1158,15 +1290,16 @@ def sync_foundry_iq(
     chunks: Optional[List[Dict[str, Any]]] = None,
     dry_run: bool = True,
 ) -> Dict[str, Any]:
-    """Function 3B: Generate 1536-d embeddings & batch-index ALL chunks (100/batch) into `shadow-memory-search`."""
+    """Function 3B: Generate 1536-d embeddings & batch-index ALL chunks (100/batch) into the config-derived Azure AI Search index."""
     if chunks is None:
         staging = REPO_ROOT / "artifacts" / "memory_staging" / "architecture_and_swarm_chunks.jsonl"
         if staging.exists():
             chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
         else:
-            export_res = export_jsonl_chunks()
-            staging = Path(export_res["output_path"])
-            chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
+            # PKG161-CODERABBIT-TRIAGE (dry-run consumers): same in-memory
+            # builder fallback as sync_cosmos (staging absent under the
+            # fail-safe dry-run export default).
+            chunks = _build_all_chunks()
 
     active_chunks = [c for c in chunks if c.get("status", "ACTIVE_CORE") == "ACTIVE_CORE"]
     archived_skipped = len(chunks) - len(active_chunks)
@@ -1267,14 +1400,19 @@ def sync_foundry_iq(
 def query_local_chunks(query: str, limit: int = 8) -> Dict[str, Any]:
     """Fast <50 ms local keyword/symbol search over exported Architecture, Code AST & Ledger chunks."""
     staging = REPO_ROOT / "artifacts" / "memory_staging" / "architecture_and_swarm_chunks.jsonl"
-    if not staging.exists():
-        export_jsonl_chunks()
+    if staging.exists():
+        chunk_source: List[Dict[str, Any]] = [
+            json.loads(line)
+            for line in staging.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip()
+        ]
+    else:
+        # PKG161-CODERABBIT-TRIAGE (dry-run consumers): same in-memory
+        # builder fallback as the cloud sync consumers (see sync_cosmos).
+        chunk_source = _build_all_chunks()
     terms = [t.lower() for t in query.split() if t.strip()]
     scored: List[Tuple[int, Dict[str, Any]]] = []
-    for line in staging.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not line.strip():
-            continue
-        c = json.loads(line)
+    for c in chunk_source:
         hay = f"{c.get('title', '')} {c.get('source', '')} {c.get('content', '')}".lower()
         score = sum(3 if t in c.get("title", "").lower() else (1 if t in hay else 0) for t in terms)
         if score > 0:
@@ -1299,19 +1437,27 @@ def query_local_chunks(query: str, limit: int = 8) -> Dict[str, Any]:
 
 def build_wiki(
     output_path: Optional[Path] = None,
+    dry_run: bool = True,
 ) -> Dict[str, Any]:
-    """Function 4: Generate `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`."""
-    target = output_path or (REPO_ROOT / "docs" / "wiki" / "00-SHADOW-Architecture-and-Swarm-Wiki.md")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Function 4: Generate the swarm wiki portal.
 
-    azure_host = _resolve_env_host("PRODUCTION_AZURE", "SHADOW_AZURE_HOST")
+    dry_run=True (default, fail-safe) renders the wiki in memory and performs ZERO repository
+    writes. Topology/DevOps values derive from the canonical configs (config/azure-targets.json,
+    docs/coordination.json); pre-migration targets are never generated as active values.
+    """
+    target = output_path or (REPO_ROOT / "docs" / "wiki" / "00-SHADOW-Architecture-and-Swarm-Wiki.md")
+    if not dry_run:
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+    azure_host = str(_AZ_VM.get("public_ip") or _resolve_env_host("PRODUCTION_AZURE", "SHADOW_AZURE_HOST"))
+    azure_heavy_host = str(_AZ_HEAVY.get("public_ip") or "135.222.208.253")
     jetson_host = _resolve_env_host("EDGE_JETSON_GPU", "SHADOW_JETSON_HOST")
     pc_host = _resolve_env_host("LAN_PC_NEO4J", "SHADOW_PC_HOST")
     gcp_host = _resolve_env_host("PRODUCTION_GCP", "SHADOW_GCP_HOST")
 
     wiki_content = """# 🛡️ Project SHADOW — Architecture, Governance & Swarm Wiki Portal
 > **Sovereign Cognitive Adaptive Move/Sui Verification & Multi-Protocol Audit System**  
-> *1:1 Compatible with Azure DevOps Code-Wiki (`https://dev.azure.com/shadowbug/shadow/_wiki`) and GitHub Wiki / Repo-Docs.*
+> *1:1 Compatible with Azure DevOps Code-Wiki (`__AZDO_WIKI_URL__`) and GitHub Wiki / Repo-Docs.*
 
 ---
 
@@ -1384,7 +1530,7 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 - **Sophia III (`asi_arch_memory.db`):** 6-Tupel Episodengedächtnis (`FALSIFIED` Negativcache $\\neq$ `UNPROVEN`).
 - **Cognee ECL (`cognee_ecl_feedback.py`):** Bounded FP-Penalty `[-0.40, 0.0]`, niemals Prüfstatus-Autorität.
 - **Neo4j (`:7687`), Google BigQuery (`shadow_asi_arch`, `373.740` Raum) & Cloud Spanner.**
-- **Azure Cosmos DB (`shadow-memory-cosmos/agent-memory`) & Foundry IQ (`shadow-memory-search/shadow-plan`):** 4 Container (`plan_chunks`, `decisions`, `progress`, `sessions`) + 1536-d Vektorindex über Architektur, Board & Code-AST.
+- **Azure Cosmos DB (`__COSMOS_ACCOUNT__/__COSMOS_DB__`) & Foundry IQ (`__SEARCH_SERVICE__/__SEARCH_INDEX__`):** 4 Container (`plan_chunks`, `decisions`, `progress`, `sessions`) + 1536-d Vektorindex über Architektur, Board & Code-AST.
 
 ---
 
@@ -1392,9 +1538,10 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 - **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`__JETSON_HOST__:22`).
 - **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`__PC_HOST__:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
-  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`__AZURE_HOST__`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
-  - **GCP VM `shadow-control`:** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `__GCP_HOST__`, `12 vCPU / 96 GiB RAM`, IAP).
-- **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
+  - **Azure VM1 `shadow-vm1` (Primary, Multi-Role):** `Standard_E8bds_v6` (`__AZURE_HOST__`, `eastus2`, Zone `1`, `8 vCPU / 64 GiB RAM`, 512 GB `/srv/shadow` + 440 GB NVMe; Movy-Fuzz konfiguriert `6`, aktuell NO-GO nach PKG159-Preflight: `0` Prozesse, `6x RESTART_QUARANTINED HARNESS_CRASH exit 101`).
+  - **Azure VM2 `shadow-vm2` (Heavy Verifier):** `Standard_E8nds_v6` (`__AZURE_HEAVY_HOST__`, `eastus`, Zone `1`, `MOVY_FUZZ_PROCS=0`, `9` Non-Fuzz-Slots, DevOps-Agent `shadowvm2-ci` Pool `Default` online; Bridge zu VM1 live status OK `error_count 0`).
+  - **GCP VM `shadow-control` (HISTORICAL/SUSPENDED, keine aktive GCP-Runtime):** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `__GCP_HOST__`, `12 vCPU / 96 GiB RAM`, IAP).
+- **Tier 4 — Cloud Knowledge & CI Portals:** `__SEARCH_SERVICE__` + `__FOUNDRY_RES__.cognitiveservices.azure.com` (`eastus`), `__COSMOS_ACCOUNT__`, Azure DevOps (`__AZDO_URL__`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---
 
@@ -1437,15 +1584,31 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 ## 12. Ungebremste Vollintegration `§25–§26`: `33` Plan-Ordner-Dateien, `41` Atlas-/Proaktiv-Leontief-Dateien, Multi-Graph/Hypergraphen, `28+28` Rust-Module & Dual-Cloud Vektorindex
 - **Alle `33` Plan-, Triaden- & Audit-Dokumente synchronisiert:** Vollständig gelistet in [docs/plans/antigravity-20261124/README.md](../plans/antigravity-20261124/README.md) mit SHA-256 in [source-manifest.json](../plans/antigravity-20261124/source-manifest.json).
 - **`41` reale Atlas- & Proaktiv-Leontief-Dateien:** `20` in `research/quality_atlas/`, `11` in `atlas_batch_pilot/`, `version_map_pilot/`, `telemetry_presence_check/` + `10` aktive Laufzeit-Engines; das **3-Schichten-Supra-DIIM** ($L_{\\text{liq}} \\times L_{\\text{orc}} \\times L_{\\text{obj}}$, $\\gamma_{\\text{crit}} = 0{,}5114$, Lag $\\tau$) + Eisenberg-Noe steuert `Movy` & Prover aktiv vor dem Lauf.
-- **Dual-Cloud Semantischer Code-, AST- & Domänen-Index (`< 50 ms`):** **GCP Vertex AI Vector Search + `VertexAiRagMemoryService` (`RagCorpus`) + Vertex Context Cache (`shadow-4map-context`, `85 %` Token-Ersparnis) + BigQuery ISO GQL `VECTOR_SEARCH`** parallel zu **Azure AI Foundry IQ (`shadow-memory-search`, `1536-d` + Semantic Reranker) + Cosmos DB (`agent-memory`)** und **Azure Kusto (`shadow-telemetry-law`)**.
+- **Dual-Cloud Semantischer Code-, AST- & Domänen-Index (`< 50 ms`):** **GCP Vertex AI Vector Search + `VertexAiRagMemoryService` (`RagCorpus`) + Vertex Context Cache (`shadow-4map-context`, `85 %` Token-Ersparnis) + BigQuery ISO GQL `VECTOR_SEARCH`** parallel zu **Azure AI Foundry IQ (`__SEARCH_SERVICE__`, `1536-d` + Semantic Reranker) + Cosmos DB (`__COSMOS_DB__`)** und **Azure Kusto (`shadow-telemetry-law`)**.
 """
 
     wiki_content = (
         wiki_content.replace("__AZURE_HOST__", azure_host)
+        .replace("__AZURE_HEAVY_HOST__", azure_heavy_host)
         .replace("__JETSON_HOST__", jetson_host)
         .replace("__PC_HOST__", pc_host)
         .replace("__GCP_HOST__", gcp_host)
+        .replace("__AZDO_URL__", AZURE_DEVOPS_URL)
+        .replace("__AZDO_WIKI_URL__", AZURE_DEVOPS_URL + "/_wiki")
+        .replace("__COSMOS_ACCOUNT__", str(_AZ_FABRIC.get("cosmos_db_account") or "cosmosshadowhkobqlgs7bi4sf2"))
+        .replace("__COSMOS_DB__", COSMOS_DATABASE)
+        .replace("__SEARCH_SERVICE__", str(_AZ_FABRIC.get("ai_search_service") or "aisearchshadowhkobqlgs7bi4sf2"))
+        .replace("__SEARCH_INDEX__", SEARCH_INDEX)
+        .replace("__FOUNDRY_RES__", str(_AZ_FABRIC.get("foundry_indexing_resource") or "foundryshadowhkobqlgs7bi4sf2"))
     )
+    if dry_run:
+        return {
+            "status": "DRY_RUN_SUCCESS",
+            "would_write": str(target),
+            "lines": len(wiki_content.splitlines()),
+            "bytes": len(wiki_content.encode("utf-8")),
+            "note": "dry-run: wiki rendered in memory, no repository write performed",
+        }
     target.write_text(wiki_content, encoding="utf-8")
     return {
         "status": "SUCCESS",
@@ -1466,13 +1629,20 @@ def main() -> int:
     parser.add_argument("--build-wiki", action="store_true", help="Build Git/DevOps Wiki markdown portal")
     parser.add_argument("--query", type=str, help="Query local exported Architecture, Code AST & Ledger chunks")
     parser.add_argument("--all", action="store_true", help="Run backup, worker-compact, capsule, chunking, wiki, and dry-run syncs")
-    parser.add_argument("--dry-run", action="store_true", default=True, help="Run without mutating cloud resources")
-    parser.add_argument("--live", action="store_true", help="Enable live cloud writes (requires Entra ID login)")
+    parser.add_argument("--dry-run", action="store_true", default=True, help="Run without ANY writes (repository artifacts and cloud resources); this is the default")
+    parser.add_argument("--live", action="store_true", help="Enable live writes: repository artifacts (backup/capsule/member capsules/chunks/wiki) and cloud resources (requires Entra ID login)")
     parser.add_argument("--brain-dir", type=str, help="Custom brain directory path")
     parser.add_argument("--latest-board-seq", type=int, default=None, help="Override latest swarm board sequence number")
     args = parser.parse_args()
 
     dry_run = not args.live
+
+    # Fail-safe stdout: the CLI must stay usable on Windows cp1252 consoles even when
+    # results contain non-ASCII topology text (capsule/wiki content).
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
     if not any([
         args.backup_swarm,
@@ -1492,16 +1662,16 @@ def main() -> int:
 
     if args.backup_swarm or args.all:
         brain = Path(args.brain_dir) if args.brain_dir else None
-        results["backup_swarm"] = backup_swarm(brain_dir=brain)
+        results["backup_swarm"] = backup_swarm(brain_dir=brain, dry_run=dry_run)
 
     if args.compact_workers or args.all:
-        results["compact_workers"] = compact_workers()
+        results["compact_workers"] = compact_workers(dry_run=dry_run)
 
     if args.build_capsule or args.all:
-        results["build_capsule"] = build_capsule(latest_board_seq=args.latest_board_seq)
+        results["build_capsule"] = build_capsule(latest_board_seq=args.latest_board_seq, dry_run=dry_run)
 
     if args.export_jsonl_chunks or args.all:
-        results["export_jsonl_chunks"] = export_jsonl_chunks()
+        results["export_jsonl_chunks"] = export_jsonl_chunks(dry_run=dry_run)
 
     if args.sync_cosmos or args.all:
         results["sync_cosmos"] = sync_cosmos(dry_run=dry_run)
@@ -1510,7 +1680,7 @@ def main() -> int:
         results["sync_foundry_iq"] = sync_foundry_iq(dry_run=dry_run)
 
     if args.build_wiki or args.all:
-        results["build_wiki"] = build_wiki()
+        results["build_wiki"] = build_wiki(dry_run=dry_run)
 
     if args.query:
         results["query"] = query_local_chunks(args.query)

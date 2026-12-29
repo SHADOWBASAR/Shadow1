@@ -3,9 +3,7 @@
 //! - b-ucb-audit: Auditing UCB reward zeroing (0.0 for Timeout, Error, Unavailable, NotApplicable, Mock, ungrounded, filter drops).
 //! - c-knowdit-alias: Canonical Knowdit_Semantics alias resolution and tool/family normalization.
 
-use shadow_rust_controller::result_schema::{
-    ExecutionStatus, NormalizedResult, PropertyStatus,
-};
+use shadow_rust_controller::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
 use shadow_rust_controller::scheduler::{
     canonical_capability_alias, compute_grounded_execution_reward, ToolArm, Ucb1Bandit,
 };
@@ -141,14 +139,32 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 1. Timeout status or verdict
     assert_eq!(
         compute_grounded_execution_reward(
-            "Timeout", 124, "Timeout", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Timeout",
+            124,
+            "Timeout",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "Timeout must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Timeout", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Timeout",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "Timeout verdict must yield 0.0 reward"
@@ -157,14 +173,32 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 2. Error status or verdict
     assert_eq!(
         compute_grounded_execution_reward(
-            "Failed", 1, "ToolError", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Failed",
+            1,
+            "ToolError",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "ToolError must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Error", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Error",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "Error verdict must yield 0.0 reward"
@@ -173,14 +207,32 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 3. Unavailable (ToolUnavailable, TargetUnavailable)
     assert_eq!(
         compute_grounded_execution_reward(
-            "ToolUnavailable", 127, "Unavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "ToolUnavailable",
+            127,
+            "Unavailable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "ToolUnavailable status must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "TargetUnavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "TargetUnavailable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "TargetUnavailable verdict must yield 0.0 reward"
@@ -189,7 +241,16 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 4. NotApplicable
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "NotApplicable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "NotApplicable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "NotApplicable verdict must yield 0.0 reward"
@@ -198,21 +259,48 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 5. Mock
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "MOCK", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "MOCK",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "MOCK provenance must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "MOCK_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "MOCK_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "MOCK_SPEC provenance must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Mock", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Mock",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "Mock verdict must yield 0.0 reward"
@@ -221,14 +309,32 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
     // 6. Ungrounded
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "MODEL_TEMPLATE_UNGROUNDED", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "MODEL_TEMPLATE_UNGROUNDED",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "MODEL_TEMPLATE_UNGROUNDED must yield 0.0 reward"
     );
     assert_eq!(
         compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "UNGROUNDED_MODEL", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "UNGROUNDED_MODEL",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         ),
         0.0,
         "UNGROUNDED_MODEL must yield 0.0 reward"
@@ -245,7 +351,16 @@ fn test_pkg74_ucb_zero_reward_for_all_disqualified_outcomes() {
 
     // 8. Grounded valid execution with witness -> strictly positive reward
     let reward = compute_grounded_execution_reward(
-        "Completed", 0, "Verified", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        "Completed",
+        0,
+        "Verified",
+        "TARGET_BOUND_COMPANION_SPEC",
+        true,
+        5000,
+        32.0,
+        1000,
+        60_000,
+        0.0,
     );
     assert!(
         reward > 0.0 && reward <= 1.0,

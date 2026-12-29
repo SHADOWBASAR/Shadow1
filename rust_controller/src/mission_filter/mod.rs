@@ -92,7 +92,6 @@ pub use cpg_boost::*;
 pub use hotspots::*;
 pub use leontief_match::*;
 
-
 /// Explicit observable rejection reason for targets dropped by the production DeFi filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FilterDropReason {
@@ -163,7 +162,12 @@ pub fn record_filter_drop(reason: FilterDropReason, detail: &str) {
     let n = counter.fetch_add(1, Ordering::Relaxed) + 1;
     // Log only on powers of two to keep journald bounded on high-volume corpora.
     if n.is_power_of_two() {
-        eprintln!("[MissionFilter Drop] reason={} count={} sample_target={}", reason.as_str(), n, detail);
+        eprintln!(
+            "[MissionFilter Drop] reason={} count={} sample_target={}",
+            reason.as_str(),
+            n,
+            detail
+        );
     }
 }
 
@@ -188,7 +192,15 @@ impl FilterDropStats {
             rejected_module_substring: substr,
             test_function: test_fn,
             unverified_module_hint: hint,
-            total_drops: empty + sys + stdlib + belobog + exact + test_mod + substr + test_fn + hint,
+            total_drops: empty
+                + sys
+                + stdlib
+                + belobog
+                + exact
+                + test_mod
+                + substr
+                + test_fn
+                + hint,
         }
     }
 
@@ -549,7 +561,9 @@ pub fn encode_leontief_atlas_priors_sbf(
 }
 
 /// Parses native `.sbf` binary buffer with strict magic and bounds checking.
-pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<LeontiefAtlasPrior>), String> {
+pub fn parse_leontief_atlas_priors_sbf(
+    bytes: &[u8],
+) -> Result<(SbfHeader, Vec<LeontiefAtlasPrior>), String> {
     if bytes.len() < 68 {
         return Err("SBF buffer too small for header".to_string());
     }
@@ -589,14 +603,17 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
         offset += doc_len;
 
         if offset + 2 > bytes.len() {
-            return Err("SBF buffer truncated while reading move_package_digest length".to_string());
+            return Err(
+                "SBF buffer truncated while reading move_package_digest length".to_string(),
+            );
         }
         let dig_len = u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()) as usize;
         offset += 2;
         if offset + dig_len > bytes.len() {
             return Err("SBF buffer truncated while reading move_package_digest".to_string());
         }
-        let move_package_digest = String::from_utf8_lossy(&bytes[offset..offset + dig_len]).to_string();
+        let move_package_digest =
+            String::from_utf8_lossy(&bytes[offset..offset + dig_len]).to_string();
         offset += dig_len;
 
         if offset + 2 > bytes.len() {
@@ -666,20 +683,23 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
 
 /// Extracts `snapshot_sha256` and `checkpoint_seq` metadata from raw Arrow IPC file bytes.
 pub fn extract_arrow_ipc_generation_metadata(bytes: &[u8]) -> Option<(String, u64)> {
-    if bytes.len() < 18
-        || &bytes[0..8] != b"ARROW1\0\0"
-        || &bytes[bytes.len() - 6..] != b"ARROW1"
-    {
+    if bytes.len() < 18 || &bytes[0..8] != b"ARROW1\0\0" || &bytes[bytes.len() - 6..] != b"ARROW1" {
         return None;
     }
     let read_u16 = |buf: &[u8], off: usize| -> Option<u16> {
-        Some(u16::from_le_bytes(buf.get(off..off.checked_add(2)?)?.try_into().ok()?))
+        Some(u16::from_le_bytes(
+            buf.get(off..off.checked_add(2)?)?.try_into().ok()?,
+        ))
     };
     let read_u32 = |buf: &[u8], off: usize| -> Option<u32> {
-        Some(u32::from_le_bytes(buf.get(off..off.checked_add(4)?)?.try_into().ok()?))
+        Some(u32::from_le_bytes(
+            buf.get(off..off.checked_add(4)?)?.try_into().ok()?,
+        ))
     };
     let read_i32 = |buf: &[u8], off: usize| -> Option<i32> {
-        Some(i32::from_le_bytes(buf.get(off..off.checked_add(4)?)?.try_into().ok()?))
+        Some(i32::from_le_bytes(
+            buf.get(off..off.checked_add(4)?)?.try_into().ok()?,
+        ))
     };
 
     // The first message in an Arrow IPC file is the Schema message. Parse its
@@ -864,45 +884,48 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
             .ok_or_else(|| "Unexpected EOF reading f64 in Arrow FlatBuffer".to_string())
     };
 
-    let get_field_off = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
-        let vtable_off = read_i32(meta, table_pos)? as i64;
-        let vtable_pos_i64 = table_pos as i64 - vtable_off;
-        if vtable_pos_i64 < 0 || vtable_pos_i64 as usize + 4 > meta.len() {
-            return Err("vtable position out of bounds".to_string());
-        }
-        let vtable_pos = vtable_pos_i64 as usize;
-        let vtable_len = read_u16(meta, vtable_pos)? as usize;
-        let field_entry_offset = 4 + fidx * 2;
-        if field_entry_offset + 2 > vtable_len {
-            return Ok(None);
-        }
-        let offset_in_table = read_u16(meta, vtable_pos + field_entry_offset)? as usize;
-        if offset_in_table == 0 {
-            Ok(None)
-        } else {
-            Ok(Some(table_pos + offset_in_table))
-        }
-    };
+    let get_field_off =
+        |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
+            let vtable_off = read_i32(meta, table_pos)? as i64;
+            let vtable_pos_i64 = table_pos as i64 - vtable_off;
+            if vtable_pos_i64 < 0 || vtable_pos_i64 as usize + 4 > meta.len() {
+                return Err("vtable position out of bounds".to_string());
+            }
+            let vtable_pos = vtable_pos_i64 as usize;
+            let vtable_len = read_u16(meta, vtable_pos)? as usize;
+            let field_entry_offset = 4 + fidx * 2;
+            if field_entry_offset + 2 > vtable_len {
+                return Ok(None);
+            }
+            let offset_in_table = read_u16(meta, vtable_pos + field_entry_offset)? as usize;
+            if offset_in_table == 0 {
+                Ok(None)
+            } else {
+                Ok(Some(table_pos + offset_in_table))
+            }
+        };
 
-    let get_subtable_pos = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
-        if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
-            let rel_offset = read_u32(meta, field_pos)? as usize;
-            Ok(Some(field_pos + rel_offset))
-        } else {
-            Ok(None)
-        }
-    };
+    let get_subtable_pos =
+        |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
+            if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
+                let rel_offset = read_u32(meta, field_pos)? as usize;
+                Ok(Some(field_pos + rel_offset))
+            } else {
+                Ok(None)
+            }
+        };
 
-    let get_vector_pos = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<(usize, usize)>, String> {
-        if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
-            let rel_offset = read_u32(meta, field_pos)? as usize;
-            let vec_start = field_pos + rel_offset;
-            let count = read_u32(meta, vec_start)? as usize;
-            Ok(Some((vec_start + 4, count)))
-        } else {
-            Ok(None)
-        }
-    };
+    let get_vector_pos =
+        |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<(usize, usize)>, String> {
+            if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
+                let rel_offset = read_u32(meta, field_pos)? as usize;
+                let vec_start = field_pos + rel_offset;
+                let count = read_u32(meta, vec_start)? as usize;
+                Ok(Some((vec_start + 4, count)))
+            } else {
+                Ok(None)
+            }
+        };
 
     let read_string = |meta: &[u8], str_ref_pos: usize| -> Result<String, String> {
         let rel_offset = read_u32(meta, str_ref_pos)? as usize;
@@ -1024,10 +1047,14 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                 }
 
                 // Decode columns according to schema_fields
-                let mut str_cols: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
-                let mut f64_cols: std::collections::HashMap<String, Vec<f64>> = std::collections::HashMap::new();
-                let mut i64_cols: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
-                let mut bool_cols: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
+                let mut str_cols: std::collections::HashMap<String, Vec<String>> =
+                    std::collections::HashMap::new();
+                let mut f64_cols: std::collections::HashMap<String, Vec<f64>> =
+                    std::collections::HashMap::new();
+                let mut i64_cols: std::collections::HashMap<String, Vec<i64>> =
+                    std::collections::HashMap::new();
+                let mut bool_cols: std::collections::HashMap<String, Vec<bool>> =
+                    std::collections::HashMap::new();
 
                 let mut buf_idx = 0;
                 for (col_name, type_id) in &schema_fields {
@@ -1074,17 +1101,23 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                     }
 
                     match col_name.as_str() {
-                        "doc_package_key" | "move_package_digest" | "module_fn" | "snapshot_sha256" | "generation_id" => {
+                        "doc_package_key"
+                        | "move_package_digest"
+                        | "module_fn"
+                        | "snapshot_sha256"
+                        | "generation_id" => {
                             let _v_buf = buffers[buf_idx];
                             let o_buf = buffers[buf_idx + 1];
                             let d_buf = buffers[buf_idx + 2];
 
-                            let offsets_slice = body
-                                .get(o_buf.0..o_buf.0 + o_buf.1)
-                                .ok_or_else(|| format!("Offsets buffer out of bounds for column {}", col_name))?;
-                            let data_slice = body
-                                .get(d_buf.0..d_buf.0 + d_buf.1)
-                                .ok_or_else(|| format!("Data buffer out of bounds for column {}", col_name))?;
+                            let offsets_slice =
+                                body.get(o_buf.0..o_buf.0 + o_buf.1).ok_or_else(|| {
+                                    format!("Offsets buffer out of bounds for column {}", col_name)
+                                })?;
+                            let data_slice =
+                                body.get(d_buf.0..d_buf.0 + d_buf.1).ok_or_else(|| {
+                                    format!("Data buffer out of bounds for column {}", col_name)
+                                })?;
 
                             let is_large = *type_id == 20
                                 || (offsets_slice.len() >= (n_rows + 1) * 8
@@ -1112,14 +1145,20 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                             }
                             str_cols.insert(col_name.clone(), col_vals);
                         }
-                        "stage_effort_x" | "adjoint_y" | "bounded_e1_prior" | "e1_prior_bonus"
-                        | "spectral_radius_hat" | "kappa_cond" | "condition_number" => {
+                        "stage_effort_x"
+                        | "adjoint_y"
+                        | "bounded_e1_prior"
+                        | "e1_prior_bonus"
+                        | "spectral_radius_hat"
+                        | "kappa_cond"
+                        | "condition_number" => {
                             let _v_buf = buffers[buf_idx];
                             let d_buf = buffers[buf_idx + 1];
 
-                            let data_slice = body
-                                .get(d_buf.0..d_buf.0 + d_buf.1)
-                                .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+                            let data_slice =
+                                body.get(d_buf.0..d_buf.0 + d_buf.1).ok_or_else(|| {
+                                    format!("Values buffer out of bounds for column {}", col_name)
+                                })?;
 
                             let mut col_vals: Vec<f64> = Vec::with_capacity(n_rows);
                             if data_slice.len() >= n_rows * 8 {
@@ -1136,17 +1175,24 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                                     col_vals.push(val);
                                 }
                             } else if n_rows > 0 {
-                                return Err(format!("Values buffer truncated for float column {}", col_name));
+                                return Err(format!(
+                                    "Values buffer truncated for float column {}",
+                                    col_name
+                                ));
                             }
                             f64_cols.insert(col_name.clone(), col_vals);
                         }
-                        "checkpoint_seq" | "imported_at_unix" | "describes_code_at_cp" | "modeled_effect_lag_ticks" => {
+                        "checkpoint_seq"
+                        | "imported_at_unix"
+                        | "describes_code_at_cp"
+                        | "modeled_effect_lag_ticks" => {
                             let _v_buf = buffers[buf_idx];
                             let d_buf = buffers[buf_idx + 1];
 
-                            let data_slice = body
-                                .get(d_buf.0..d_buf.0 + d_buf.1)
-                                .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+                            let data_slice =
+                                body.get(d_buf.0..d_buf.0 + d_buf.1).ok_or_else(|| {
+                                    format!("Values buffer out of bounds for column {}", col_name)
+                                })?;
 
                             let mut col_vals: Vec<i64> = Vec::with_capacity(n_rows);
                             if data_slice.len() >= n_rows * 8 {
@@ -1170,7 +1216,10 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                                     col_vals.push(val);
                                 }
                             } else if n_rows > 0 {
-                                return Err(format!("Values buffer truncated for int column {}", col_name));
+                                return Err(format!(
+                                    "Values buffer truncated for int column {}",
+                                    col_name
+                                ));
                             }
                             i64_cols.insert(col_name.clone(), col_vals);
                         }
@@ -1178,9 +1227,10 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                             let _v_buf = buffers[buf_idx];
                             let d_buf = buffers[buf_idx + 1];
 
-                            let data_slice = body
-                                .get(d_buf.0..d_buf.0 + d_buf.1)
-                                .ok_or_else(|| format!("Bitpack buffer out of bounds for column {}", col_name))?;
+                            let data_slice =
+                                body.get(d_buf.0..d_buf.0 + d_buf.1).ok_or_else(|| {
+                                    format!("Bitpack buffer out of bounds for column {}", col_name)
+                                })?;
 
                             let needed_bytes = (n_rows + 7) / 8;
                             if data_slice.len() < needed_bytes {
@@ -1377,7 +1427,12 @@ pub fn load_leontief_atlas_priors_with_generation(
     expected_checkpoint_seq: Option<u64>,
     expected_snapshot_sha: Option<&str>,
 ) -> Vec<LeontiefAtlasPrior> {
-    load_leontief_atlas_priors_and_generation(ipc_dir, expected_checkpoint_seq, expected_snapshot_sha).0
+    load_leontief_atlas_priors_and_generation(
+        ipc_dir,
+        expected_checkpoint_seq,
+        expected_snapshot_sha,
+    )
+    .0
 }
 
 /// Loads validated Leontief/Atlas priors from native `.sbf` / `.arrow` binary buffers
@@ -1427,8 +1482,7 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
         if expected_generation_id.is_some_and(|expected| expected != generation_id) {
             eprintln!(
                 "[Atlas Prior] generation_id mismatch (actual={}, expected={:?}) - fail-closed",
-                generation_id,
-                expected_generation_id
+                generation_id, expected_generation_id
             );
             return Vec::new();
         }
@@ -1437,7 +1491,9 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
             .filter(|prior| {
                 (prior.generation_id.is_empty() || prior.generation_id == generation_id)
                     && (prior.snapshot_sha256.is_empty()
-                        || prior.snapshot_sha256.eq_ignore_ascii_case(&binding.snapshot_sha256))
+                        || prior
+                            .snapshot_sha256
+                            .eq_ignore_ascii_case(&binding.snapshot_sha256))
                     && (prior.checkpoint_seq == 0 || prior.checkpoint_seq == binding.checkpoint_seq)
             })
             .map(|mut prior| {
@@ -1456,7 +1512,11 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
         let bytes = match std::fs::read(&sbf_path) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("[Atlas Prior SBF] Failed reading {}: {} (fail-closed)", sbf_path.display(), e);
+                eprintln!(
+                    "[Atlas Prior SBF] Failed reading {}: {} (fail-closed)",
+                    sbf_path.display(),
+                    e
+                );
                 return (Vec::new(), None);
             }
         };
@@ -1468,7 +1528,9 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
                 }
                 let valid_gen = match expected_checkpoint_seq {
                     Some(expected_cp) => header.checkpoint_seq >= expected_cp,
-                    None => header.checkpoint_seq > 0 || !header.snapshot_sha256.iter().all(|&b| b == 0),
+                    None => {
+                        header.checkpoint_seq > 0 || !header.snapshot_sha256.iter().all(|&b| b == 0)
+                    }
                 };
                 let valid_sha = match expected_snapshot_sha {
                     Some(expected_sha) => hex_sha.eq_ignore_ascii_case(expected_sha),
@@ -1504,7 +1566,11 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
                 }
             }
             Err(e) => {
-                eprintln!("[Atlas Prior SBF] Corrupt .sbf file {}: {} (fail-closed)", sbf_path.display(), e);
+                eprintln!(
+                    "[Atlas Prior SBF] Corrupt .sbf file {}: {} (fail-closed)",
+                    sbf_path.display(),
+                    e
+                );
                 return (Vec::new(), None);
             }
         }
@@ -1516,7 +1582,11 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
         let bytes = match std::fs::read(&arrow_path) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!("[Atlas Prior Arrow] Failed reading {}: {} (fail-closed)", arrow_path.display(), e);
+                eprintln!(
+                    "[Atlas Prior Arrow] Failed reading {}: {} (fail-closed)",
+                    arrow_path.display(),
+                    e
+                );
                 return (Vec::new(), None);
             }
         };
@@ -1559,21 +1629,24 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
                     );
                     return (Vec::new(), None);
                 }
-                let loaded: Vec<LeontiefAtlasPrior> =
-                    bind_records(records, &binding);
+                let loaded: Vec<LeontiefAtlasPrior> = bind_records(records, &binding);
                 let binding = (!loaded.is_empty()).then(|| binding);
                 return (loaded, binding);
             }
             Err(e) => {
-                eprintln!("[Atlas Prior Arrow] Corrupt .arrow file {}: {} (fail-closed)", arrow_path.display(), e);
+                eprintln!(
+                    "[Atlas Prior Arrow] Corrupt .arrow file {}: {} (fail-closed)",
+                    arrow_path.display(),
+                    e
+                );
                 return (Vec::new(), None);
             }
         }
     }
 
     // 3. Persistent Fallback: SHADOW_DATA_ROOT/memory/ (read-only; survives controller restart SHM wipe)
-    let data_root = std::env::var("SHADOW_DATA_ROOT")
-        .unwrap_or_else(|_| "/opt/shadow/current".to_string());
+    let data_root =
+        std::env::var("SHADOW_DATA_ROOT").unwrap_or_else(|_| "/opt/shadow/current".to_string());
     let fallback_dir = std::path::Path::new(&data_root).join("memory");
     if ipc_dir != fallback_dir {
         let fallback_sbf = fallback_dir.join("leontief_atlas_priors.sbf");
@@ -1677,23 +1750,125 @@ pub struct CanonicalProtocolGrounding {
 
 /// Canonical 17 Sui DeFi/Oracle protocols (`package_digest`, `checkpoint`, default `module`, `function`).
 pub const CANONICAL_17_PROTOCOL_GROUNDING: &[(&str, &str, u64, &str, &str)] = &[
-    ("cetus_clmm", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", 341_905_794, "pool", "flash_swap"),
-    ("navi_prime", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca", 341_905_794, "lending", "borrow_coin"),
-    ("scallop_protocol", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", 341_905_794, "borrow", "borrow"),
-    ("suilend", "0xf95b06141ed4a174f239417323bde3f209b972cadfb93ab4c13a172882f96370", 341_905_794, "lending_market", "borrow"),
-    ("deepbook", "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809", 341_905_794, "pool", "place_limit_order"),
-    ("turbos_finance", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 341_905_794, "pool", "swap"),
-    ("aftermath_finance", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", 341_905_794, "swap", "swap_exact_in"),
-    ("bucket_protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", 341_905_794, "buck", "borrow"),
-    ("kriya_dex", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66", 341_905_794, "spot_dex", "swap_token_x"),
-    ("bluefin_spot", "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267", 341_905_794, "pool", "flash_swap"),
-    ("flowx_clmm", "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d", 341_905_794, "pool", "swap"),
-    ("haedal_staking", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d", 341_905_794, "staking", "request_stake_coin"),
-    ("volo_lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55", 341_905_794, "native_pool", "stake_non_entry"),
-    ("nemo_protocol", "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e", 341_905_794, "market", "swap_exact_pt_for_sy"),
-    ("typus_finance", "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a", 341_905_794, "dov_single", "deposit"),
-    ("pyth_oracle", "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a4e", 341_905_794, "price_info", "get_price_info_from_price_info_object"),
-    ("x_oracle", "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee", 341_905_794, "x_oracle", "update_price"),
+    (
+        "cetus_clmm",
+        "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        341_905_794,
+        "pool",
+        "flash_swap",
+    ),
+    (
+        "navi_prime",
+        "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+        341_905_794,
+        "lending",
+        "borrow_coin",
+    ),
+    (
+        "scallop_protocol",
+        "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+        341_905_794,
+        "borrow",
+        "borrow",
+    ),
+    (
+        "suilend",
+        "0xf95b06141ed4a174f239417323bde3f209b972cadfb93ab4c13a172882f96370",
+        341_905_794,
+        "lending_market",
+        "borrow",
+    ),
+    (
+        "deepbook",
+        "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        341_905_794,
+        "pool",
+        "place_limit_order",
+    ),
+    (
+        "turbos_finance",
+        "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+        341_905_794,
+        "pool",
+        "swap",
+    ),
+    (
+        "aftermath_finance",
+        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+        341_905_794,
+        "swap",
+        "swap_exact_in",
+    ),
+    (
+        "bucket_protocol",
+        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+        341_905_794,
+        "buck",
+        "borrow",
+    ),
+    (
+        "kriya_dex",
+        "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+        341_905_794,
+        "spot_dex",
+        "swap_token_x",
+    ),
+    (
+        "bluefin_spot",
+        "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
+        341_905_794,
+        "pool",
+        "flash_swap",
+    ),
+    (
+        "flowx_clmm",
+        "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d",
+        341_905_794,
+        "pool",
+        "swap",
+    ),
+    (
+        "haedal_staking",
+        "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+        341_905_794,
+        "staking",
+        "request_stake_coin",
+    ),
+    (
+        "volo_lst",
+        "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+        341_905_794,
+        "native_pool",
+        "stake_non_entry",
+    ),
+    (
+        "nemo_protocol",
+        "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e",
+        341_905_794,
+        "market",
+        "swap_exact_pt_for_sy",
+    ),
+    (
+        "typus_finance",
+        "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+        341_905_794,
+        "dov_single",
+        "deposit",
+    ),
+    (
+        "pyth_oracle",
+        "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a4e",
+        341_905_794,
+        "price_info",
+        "get_price_info_from_price_info_object",
+    ),
+    (
+        "x_oracle",
+        "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee",
+        341_905_794,
+        "x_oracle",
+        "update_price",
+    ),
 ];
 
 /// Resolves concrete `package_digest`, `checkpoint`, and `module::function` across all 17
@@ -1746,7 +1921,9 @@ pub fn resolve_canonical_17_protocol_grounding(
 
     // 1. Live Mainnet registry override (`sui_mainnet_live_registry.json`)
     for reg_path in [
-        data_dir.join("knowledge").join("sui_mainnet_live_registry.json"),
+        data_dir
+            .join("knowledge")
+            .join("sui_mainnet_live_registry.json"),
         Path::new("data/knowledge/sui_mainnet_live_registry.json").to_path_buf(),
     ] {
         if let Ok(raw) = std::fs::read_to_string(&reg_path) {
@@ -1877,7 +2054,8 @@ pub fn resolve_canonical_17_protocol_grounding(
                             let key_head = matched.0.split('_').next().unwrap_or(matched.0);
                             if (!norm.is_empty() && kn == norm)
                                 || k.to_ascii_lowercase().contains(matched.0)
-                                || (key_head.len() >= 4 && k.to_ascii_lowercase().contains(key_head))
+                                || (key_head.len() >= 4
+                                    && k.to_ascii_lowercase().contains(key_head))
                             {
                                 let fns_opt = v
                                     .get("functions")
@@ -1926,18 +2104,24 @@ pub fn resolve_canonical_17_protocol_grounding(
         } else {
             "kuzu_l2_w1_w10_arrow_legacy_fallback"
         });
-        let mut kuzu = crate::kuzu_cache::KuzuHintCache::new(ipc_dir.join("kuzu_l2_w1_w10_index.json"))
-            .with_arrow_path(ap.clone());
+        let mut kuzu =
+            crate::kuzu_cache::KuzuHintCache::new(ipc_dir.join("kuzu_l2_w1_w10_index.json"))
+                .with_arrow_path(ap.clone());
         if let Some(res) = kuzu.lookup_arrow_only(&module_name, &function_name) {
             if res.outcome == crate::kuzu_cache::KuzuReadOutcome::FreshIndex
                 || res.outcome == crate::kuzu_cache::KuzuReadOutcome::CachedL2
             {
                 if !res.hints.is_empty() {
-                    origins.push(if crate::storage_router::graph_source_backend_from_detail(&res.source_detail) == "ladybug" {
-                        "ladybug_w1_w10_hints"
-                    } else {
-                        "kuzu_w1_w10_hints_legacy_fallback"
-                    });
+                    origins.push(
+                        if crate::storage_router::graph_source_backend_from_detail(
+                            &res.source_detail,
+                        ) == "ladybug"
+                        {
+                            "ladybug_w1_w10_hints"
+                        } else {
+                            "kuzu_w1_w10_hints_legacy_fallback"
+                        },
+                    );
                 }
             }
         }
@@ -2106,7 +2290,9 @@ fn has_core_defi_or_oracle_operation(module_lc: &str, fn_lc: &str) -> bool {
         "authorize",
         "emergency",
     ];
-    CORE_OPS.iter().any(|kw| fn_lc.contains(kw) || module_lc.contains(kw))
+    CORE_OPS
+        .iter()
+        .any(|kw| fn_lc.contains(kw) || module_lc.contains(kw))
 }
 
 /// Identifies whether the given protocol string corresponds to a verified production DeFi or Oracle protocol.
@@ -2147,7 +2333,8 @@ pub fn is_zero_value_migration_or_event_stub(protocol: &str, module: &str, funct
     if fn_lc.is_empty() {
         return false;
     }
-    if is_non_defi_utility_or_stub_module(&mod_leaf) || is_non_defi_utility_or_stub_function(&fn_lc) {
+    if is_non_defi_utility_or_stub_module(&mod_leaf) || is_non_defi_utility_or_stub_function(&fn_lc)
+    {
         return true;
     }
     canonical_protocol_token(protocol) == "supra"
@@ -2185,7 +2372,8 @@ pub fn is_admin_or_setup_non_defi_target(protocol: &str, module: &str, function:
             mod_leaf.as_str(),
             "acl" | "factory" | "utils" | "cap" | "governance"
         );
-        if is_defi_sec_fn || is_defi_sec_mod || has_core_defi_or_oracle_operation(&mod_leaf, &fn_lc) {
+        if is_defi_sec_fn || is_defi_sec_mod || has_core_defi_or_oracle_operation(&mod_leaf, &fn_lc)
+        {
             return false;
         }
     }
@@ -2339,19 +2527,18 @@ pub fn select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
     let mut best_under_cap: Option<(AdaptiveMissionSelection, f64)> = None;
     let mut best_over_cap: Option<(AdaptiveMissionSelection, f64)> = None;
     let mut best_stub_fallback: Option<(AdaptiveMissionSelection, f64)> = None;
-    let live_rank_tiebreak_better =
-        |best: &Option<(AdaptiveMissionSelection, f64)>,
-         cand: &AdaptiveMissionSelection,
-         live_ranked_boost: f64| -> bool {
-            match best {
-                None => true,
-                Some((b, best_live)) => {
-                    cand.mission_score > b.mission_score
-                        || (cand.mission_score == b.mission_score
-                            && live_ranked_boost > *best_live)
-                }
+    let live_rank_tiebreak_better = |best: &Option<(AdaptiveMissionSelection, f64)>,
+                                     cand: &AdaptiveMissionSelection,
+                                     live_ranked_boost: f64|
+     -> bool {
+        match best {
+            None => true,
+            Some((b, best_live)) => {
+                cand.mission_score > b.mission_score
+                    || (cand.mission_score == b.mission_score && live_ranked_boost > *best_live)
             }
-        };
+        }
+    };
 
     for (_pool_label, pool_indices) in ordered_pools {
         if pool_indices.is_empty() {
@@ -2485,8 +2672,7 @@ pub fn select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
                 &cand_seed.target_module,
                 &cand_seed.target_function,
             );
-            let is_grounded = grounded_mission_keys
-                .is_some_and(|set| set.contains(&grounded_key));
+            let is_grounded = grounded_mission_keys.is_some_and(|set| set.contains(&grounded_key));
             let grounded_bonus = if is_grounded && !is_stub { 0.55 } else { 0.0 };
             let reachability = verify_mission_entrypoint_reachability(cand_seed);
             let reachability_penalty = if !reachability.is_externally_callable {
@@ -2524,7 +2710,8 @@ pub fn select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
             let graph_breakdown = graph_action_ctx
                 .map(|ctx| compute_graph_action_boost(ctx, cand_seed, total_visits, None))
                 .unwrap_or_default();
-            let focused_norm = (shadow_search_planner::FOCUSED_MISSION_SPACE as usize).max(pool_len);
+            let focused_norm =
+                (shadow_search_planner::FOCUSED_MISSION_SPACE as usize).max(pool_len);
             let base_prior = 1.00 - (step as f64 / (focused_norm as f64 * 4.0));
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
             let cand_score = (base_prior
@@ -2560,11 +2747,8 @@ pub fn select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
                 }
             } else if is_grounded {
                 if total_visits < MAX_VISITS_SOFT_CAP {
-                    if live_rank_tiebreak_better(
-                        &best_grounded_under_cap,
-                        &cand,
-                        live_ranked_boost,
-                    ) {
+                    if live_rank_tiebreak_better(&best_grounded_under_cap, &cand, live_ranked_boost)
+                    {
                         best_grounded_under_cap = Some((cand, live_ranked_boost));
                     }
                 } else if live_rank_tiebreak_better(
@@ -2708,8 +2892,16 @@ pub fn load_verified_jetson_leontief_priors(
         }
     }
     let generation = receipt_val.get("generation").and_then(|v| v.as_u64())?;
-    let expected_arrow_sha = receipt_val.get("arrow_sha256")?.as_str()?.trim().to_ascii_lowercase();
-    let expected_sbf_sha = receipt_val.get("sbf_sha256")?.as_str()?.trim().to_ascii_lowercase();
+    let expected_arrow_sha = receipt_val
+        .get("arrow_sha256")?
+        .as_str()?
+        .trim()
+        .to_ascii_lowercase();
+    let expected_sbf_sha = receipt_val
+        .get("sbf_sha256")?
+        .as_str()?
+        .trim()
+        .to_ascii_lowercase();
     if expected_arrow_sha.len() != 64 || expected_sbf_sha.len() != 64 {
         return None;
     }
@@ -2748,7 +2940,11 @@ pub fn load_verified_jetson_leontief_priors(
     if arrow_checkpoint != Some(cp) {
         return None;
     }
-    let sbf_snapshot_sha = hdr.snapshot_sha256.iter().map(|b| format!("{:02x}", b)).collect::<String>();
+    let sbf_snapshot_sha = hdr
+        .snapshot_sha256
+        .iter()
+        .map(|b| format!("{:02x}", b))
+        .collect::<String>();
     if !arrow_snapshot_sha
         .as_deref()
         .is_some_and(|sha| sha.eq_ignore_ascii_case(&sbf_snapshot_sha))
@@ -2757,7 +2953,10 @@ pub fn load_verified_jetson_leontief_priors(
     }
     let valid_priors: Vec<LeontiefAtlasPrior> = records
         .into_iter()
-        .filter(|p| to_leontief_prior_snapshot(p).passes_five_guards() && validate_and_cap_leontief_e1_prior(p, 0).is_some())
+        .filter(|p| {
+            to_leontief_prior_snapshot(p).passes_five_guards()
+                && validate_and_cap_leontief_e1_prior(p, 0).is_some()
+        })
         .collect();
     if valid_priors.is_empty() {
         return None;
@@ -2924,8 +3123,18 @@ struct LeontiefUcb1BusColumnSpec {
     pk: i64,
 }
 
-const fn col(name: &'static str, column_type: &'static str, notnull: bool, pk: i64) -> LeontiefUcb1BusColumnSpec {
-    LeontiefUcb1BusColumnSpec { name, column_type, notnull, pk }
+const fn col(
+    name: &'static str,
+    column_type: &'static str,
+    notnull: bool,
+    pk: i64,
+) -> LeontiefUcb1BusColumnSpec {
+    LeontiefUcb1BusColumnSpec {
+        name,
+        column_type,
+        notnull,
+        pk,
+    }
 }
 
 /// Exact STRICT column layout of `leontief_ucb1_generation` (shared contract).
@@ -3123,7 +3332,8 @@ fn verify_leontief_ucb1_bus_schema(conn: &rusqlite::Connection) -> Result<(), St
 /// SELECT column list of `leontief_ucb1_generation` shared by the CR4
 /// reader queries (globally newest `write_seq` first, then the exact
 /// expected generation fallback).
-const LEONTIEF_UCB1_GENERATION_SELECT_COLUMNS: &str = "generation_id, write_seq, checkpoint_seq, status, reward_policy, gamma,
+const LEONTIEF_UCB1_GENERATION_SELECT_COLUMNS: &str =
+    "generation_id, write_seq, checkpoint_seq, status, reward_policy, gamma,
         exploration_reserve_ratio, primal_rel_l1, primal_rel_linf,
         adjoint_rel_l1, adjoint_rel_linf, receipts_verified,
         effect_sequences_differ, effect_improved_boosted_targets,
@@ -3166,7 +3376,10 @@ pub fn load_verified_leontief_ucb1_next_assignments(
     ipc_dir: &Path,
     expected_generation: &crate::scheduler_mmode::QueueGeneration,
 ) -> Option<LeontiefUcb1LiveAssignments> {
-    let expected_sha = expected_generation.snapshot_sha256.trim().to_ascii_lowercase();
+    let expected_sha = expected_generation
+        .snapshot_sha256
+        .trim()
+        .to_ascii_lowercase();
     if !is_64_hex_sha256(&expected_sha) {
         eprintln!(
             "[LeontiefSparseUcb1] expected generation snapshot_sha256 is not a 64-hex sha (fail-closed)"
@@ -3565,8 +3778,7 @@ pub fn load_verified_leontief_ucb1_next_assignments(
         return None;
     }
     if !(gen.exploration_reserve_ratio.is_finite()
-        && (gen.exploration_reserve_ratio
-            - crate::scheduler_mmode::UCB1_EXPLORATION_RESERVE_RATIO)
+        && (gen.exploration_reserve_ratio - crate::scheduler_mmode::UCB1_EXPLORATION_RESERVE_RATIO)
             .abs()
             <= 1e-12)
     {
@@ -3626,10 +3838,9 @@ pub fn load_verified_leontief_ucb1_next_assignments(
             return None;
         }
     };
-    let assignment_rows = match stmt.query_map(
-        rusqlite::params![gen.generation_id],
-        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-    ) {
+    let assignment_rows = match stmt.query_map(rusqlite::params![gen.generation_id], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+    }) {
         Ok(rows) => rows,
         Err(e) => {
             eprintln!(
@@ -3654,9 +3865,7 @@ pub fn load_verified_leontief_ucb1_next_assignments(
             }
         };
         if rank < 0 {
-            eprintln!(
-                "[LeontiefSparseUcb1] assignment rank {rank} is negative (fail-closed)"
-            );
+            eprintln!("[LeontiefSparseUcb1] assignment rank {rank} is negative (fail-closed)");
             return None;
         }
         let key = raw_key.trim();
@@ -3725,7 +3934,10 @@ pub fn prepend_leontief_ucb1_live_candidates(
         {
             continue;
         }
-        if prepend.iter().any(|existing| existing.eq_ignore_ascii_case(key)) {
+        if prepend
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(key))
+        {
             continue;
         }
         prepend.push(key.clone());
@@ -3822,13 +4034,15 @@ pub fn leontief_ucb1_live_ranked_bonus(
     sorted_ranks.sort_unstable();
     let mut best = 0.0f64;
     for candidate in live_ranked_candidates {
-        if candidate.target_key.eq_ignore_ascii_case(mission_target_key) {
+        if candidate
+            .target_key
+            .eq_ignore_ascii_case(mission_target_key)
+        {
             let effective_rank = sorted_ranks
                 .iter()
                 .position(|&rank| rank == candidate.rank)
                 .unwrap_or(len - 1);
-            let bonus =
-                LEONTIEF_UCB1_LIVE_RANK0_BONUS * (len - effective_rank) as f64 / len as f64;
+            let bonus = LEONTIEF_UCB1_LIVE_RANK0_BONUS * (len - effective_rank) as f64 / len as f64;
             best = best.max(bonus);
         }
     }
@@ -4085,7 +4299,8 @@ mod mission_filter_reachability_tests {
 
         // Removing fallback file and calling with fallback_mem directly must return empty without recursion
         std::fs::remove_file(&sbf_path).unwrap();
-        let empty_loaded = load_leontief_atlas_priors_with_generation(&fallback_mem, Some(341_905_794), None);
+        let empty_loaded =
+            load_leontief_atlas_priors_with_generation(&fallback_mem, Some(341_905_794), None);
         assert!(empty_loaded.is_empty());
 
         match prev_env {
@@ -4138,14 +4353,22 @@ mod mission_filter_reachability_tests {
 
     #[test]
     fn test_pyth_migrate_event_and_supra_stubs_lose_to_defi_value_flow_hotspots() {
-        assert!(is_zero_value_migration_or_event_stub("Pyth", "migrate", "migrate"));
+        assert!(is_zero_value_migration_or_event_stub(
+            "Pyth", "migrate", "migrate"
+        ));
         assert!(is_zero_value_migration_or_event_stub(
             "Pyth",
             "event",
             "emit_price_feed_update"
         ));
-        assert!(is_zero_value_migration_or_event_stub("Supra", "rule", "set_price"));
-        assert!(!is_zero_value_migration_or_event_stub("kriya", "spot_dex", "swap"));
+        assert!(is_zero_value_migration_or_event_stub(
+            "Supra",
+            "rule",
+            "set_price"
+        ));
+        assert!(!is_zero_value_migration_or_event_stub(
+            "kriya", "spot_dex", "swap"
+        ));
 
         let pyth_migrate = ConcreteExecutionSeed4D::new_canonical(
             "Pyth",
@@ -4419,7 +4642,8 @@ mod mission_filter_reachability_tests {
 
         // 1. SBF v1 encode + parse round-trip verifies canonical SBF_END1 + SHA-256 trailer
         let sbf_bytes = encode_leontief_atlas_priors_sbf(&priors, &[0x77u8; 32], 341_905_794, 42);
-        let (_, decoded) = parse_leontief_atlas_priors_sbf(&sbf_bytes).expect("valid SBF trailer must parse");
+        let (_, decoded) =
+            parse_leontief_atlas_priors_sbf(&sbf_bytes).expect("valid SBF trailer must parse");
         assert_eq!(decoded.len(), priors.len());
 
         let mut corrupted = sbf_bytes.clone();
@@ -4507,11 +4731,15 @@ mod mission_filter_reachability_tests {
             return;
         }
         let bytes = std::fs::read(arrow_path).expect("read leontief_atlas_priors.arrow");
-        let (sha_opt, cp_opt, records) =
-            parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("38-col Arrow IPC must parse cleanly");
+        let (sha_opt, cp_opt, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes)
+            .expect("38-col Arrow IPC must parse cleanly");
         assert!(sha_opt.is_some(), "expected snapshot_sha256 metadata");
         assert_eq!(cp_opt, Some(341_905_794));
-        assert_eq!(records.len(), 196, "expected 196 rows in leontief_atlas_priors.arrow");
+        assert_eq!(
+            records.len(),
+            196,
+            "expected 196 rows in leontief_atlas_priors.arrow"
+        );
         assert_eq!(records[0].doc_package_key, "NAVI_Prime");
         assert!(records[0].bounded_e1_prior > 0.0);
     }

@@ -114,6 +114,33 @@ jobs:
             tests/test_pkg153b_ladybug_w1_w10_and_movy_offline.py \
             tests/test_pkg154_unified_components_and_combinations.py \
             tests/test_pkg157_framework_dependencies.py \
+            tests/test_pkg158_execution_contract.py \
+            tests/test_pkg158_m24_contract.py \
+            tests/test_pkg158_memory_path_and_graph_depth.py \
+            tests/test_pkg158_review_hardening.py \
+            tests/test_pkg159_framework_wiring.py \
+            tests/test_pkg159_full_plan_cap32_40_extraction.py \
+            tests/test_pkg159_math_graph_matrix.py \
+            tests/test_pkg159_movy_function_inventory.py \
+            tests/test_pkg159_otlp_dcr_contract.py \
+            tests/test_pkg159_otlp_dcr_diagnostics.py \
+            tests/test_pkg159_otlp_exporter.py \
+            tests/test_pkg159_otlp_test_table.py \
+            tests/test_pkg160_ladybug_graph_depth.py \
+            tests/test_pkg160_ladybug_regressions.py \
+            tests/test_pkg160_ladybug_single_writer.py \
+            tests/test_pkg160_orchestrator_hydration_and_oracle.py \
+            tests/test_pkg161_coderabbit_triage.py \
+            tests/test_pkg161_cross_node_evidence_lanes.py \
+            tests/test_pkg161_ipc_bus_schema_contract.py \
+            tests/test_pkg161_monitoring_cockpit.py \
+            tests/test_pkg161_observation_graph.py \
+            tests/test_pkg161_persistent_ucb.py \
+            tests/test_pkg161_warm_ram_roles.py \
+            tests/test_pkg162_observation_ranker.py \
+            tests/test_pkg162_petri_closure_contract.py \
+            tests/test_pkg162_pret8_fixes.py \
+            tests/test_pkg162_ranker_integration_prep.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \

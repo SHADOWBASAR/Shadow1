@@ -13,11 +13,11 @@
 //!   4. VerifikationswissenStore (Unsat-Cores, Z3/cvc5 Theoreme, MSL Specs)
 //!   5. GraphwissenStore (Kùzu CPG Kanten ACQUIRES_MUT etc.)
 
+use crate::framework_adapters::KnowledgeStoreClass;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use crate::framework_adapters::KnowledgeStoreClass;
 
 static NEO4J_L3_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -289,9 +289,11 @@ pub fn resolve_graph_backend_mode() -> GraphBackendMode {
     {
         Some("arcadedb") | Some("arcade") => GraphBackendMode::ArcadeDb,
         Some("neo4j") => GraphBackendMode::Neo4j,
-        Some("none") | Some("kuzu") | Some("kuzu_embedded") | Some("disabled") | Some("offline") => {
-            GraphBackendMode::Disabled
-        }
+        Some("none")
+        | Some("kuzu")
+        | Some("kuzu_embedded")
+        | Some("disabled")
+        | Some("offline") => GraphBackendMode::Disabled,
         _ => GraphBackendMode::Auto,
     }
 }
@@ -372,7 +374,9 @@ pub fn resolve_shadow_data_root() -> PathBuf {
 /// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` -> `SHADOW_IPC_DIR` ->
 /// `/dev/shm/shadow_ipc` -> `<SHADOW_DATA_ROOT>/memory/shadow_ipc`).
 pub fn resolve_shadow_ipc_root() -> PathBuf {
-    if let Some(p) = env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR")) {
+    if let Some(p) =
+        env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR"))
+    {
         return p;
     }
     if Path::new("/dev/shm").is_dir() {
@@ -592,8 +596,11 @@ pub fn resolve_shadow_checkpoint_root() -> PathBuf {
 impl StorageRouterConfig {
     /// Primary LadybugDB CPG path. The legacy `kuzu_db_path` remains untouched as a fallback.
     pub fn ladybug_db_path(&self) -> PathBuf {
-        env_nonempty_path("SHADOW_LADYBUG_DB_PATH")
-            .unwrap_or_else(|| self.base_data_dir.join("memory").join("ladybug_cpg_v27.lbug"))
+        env_nonempty_path("SHADOW_LADYBUG_DB_PATH").unwrap_or_else(|| {
+            self.base_data_dir
+                .join("memory")
+                .join("ladybug_cpg_v27.lbug")
+        })
     }
 
     /// Builds configuration honoring explicit `SHADOW_*` isolation environment variables
@@ -663,7 +670,8 @@ impl StorageRouterConfig {
             neo4j_bolt_url,
             neo4j_http_url,
             neo4j_user: std::env::var("NEO4J_USER").unwrap_or_else(|_| "neo4j".to_string()),
-            neo4j_password: std::env::var("NEO4J_PASSWORD").unwrap_or_else(|_| "shadow2026!".to_string()),
+            neo4j_password: std::env::var("NEO4J_PASSWORD")
+                .unwrap_or_else(|_| "shadow2026!".to_string()),
             active_mode: if isolated_mode {
                 DataPlaneMode::LocalKuzuOffline
             } else {
@@ -744,7 +752,11 @@ impl StorageRouter {
         {
             return false;
         }
-        let s = self.config.sophia_db_path.to_string_lossy().to_ascii_lowercase();
+        let s = self
+            .config
+            .sophia_db_path
+            .to_string_lossy()
+            .to_ascii_lowercase();
         let tmp = std::env::temp_dir().to_string_lossy().to_ascii_lowercase();
         if s.starts_with("/tmp") || (!tmp.is_empty() && s.starts_with(&tmp)) || s.contains("test") {
             return false;
@@ -785,7 +797,9 @@ impl StorageRouter {
         if self.config.sophia_db_path.exists() {
             db_paths.push(self.config.sophia_db_path.clone());
         }
-        let env_sophia = resolve_shadow_data_root().join("memory").join("asi_arch_memory.db");
+        let env_sophia = resolve_shadow_data_root()
+            .join("memory")
+            .join("asi_arch_memory.db");
         if env_sophia.exists() && !db_paths.iter().any(|x| x == &env_sophia) {
             db_paths.push(env_sophia);
         }
@@ -812,11 +826,16 @@ impl StorageRouter {
 
     /// Resolves the canonical physical filesystem directory for any of the 5 knowledge stores.
     pub fn resolve_store_path(&self, store: KnowledgeStoreClass) -> PathBuf {
-        self.config.base_data_dir.join("knowledge_stores").join(store.directory_name())
+        self.config
+            .base_data_dir
+            .join("knowledge_stores")
+            .join(store.directory_name())
     }
 
     /// Maps `KnowledgeStoreClass` to the canonical `shadow_graph_store::KnowledgeStoreKind` enum.
-    pub fn resolve_store_kind(store: KnowledgeStoreClass) -> shadow_graph_store::KnowledgeStoreKind {
+    pub fn resolve_store_kind(
+        store: KnowledgeStoreClass,
+    ) -> shadow_graph_store::KnowledgeStoreKind {
         store.to_store_kind()
     }
 
@@ -827,13 +846,19 @@ impl StorageRouter {
 
     /// Switches data plane mode to Neo4j failover if BigQuery returns network timeout / egress block.
     pub fn switch_to_neo4j_failover(&mut self, reason: &str) {
-        eprintln!("[STORAGE-ROUTER] Cloud BigQuery unreachable ({}); switching to local Neo4j failover", reason);
+        eprintln!(
+            "[STORAGE-ROUTER] Cloud BigQuery unreachable ({}); switching to local Neo4j failover",
+            reason
+        );
         self.config.active_mode = DataPlaneMode::Neo4jFailover;
     }
 
     /// Switches data plane mode to embedded KùzuDB if Neo4j is also unreachable.
     pub fn switch_to_kuzu_embedded(&mut self, reason: &str) {
-        eprintln!("[STORAGE-ROUTER] Neo4j unreachable ({}); switching to local KùzuDB embedded failover", reason);
+        eprintln!(
+            "[STORAGE-ROUTER] Neo4j unreachable ({}); switching to local KùzuDB embedded failover",
+            reason
+        );
         self.config.active_mode = DataPlaneMode::KuzuEmbedded;
     }
 
@@ -865,7 +890,11 @@ impl StorageRouter {
             "python3",
         ];
         let py_bin = env_py
-            .or_else(|| root_venv_lin.filter(|p| p.exists()).map(|p| p.display().to_string()))
+            .or_else(|| {
+                root_venv_lin
+                    .filter(|p| p.exists())
+                    .map(|p| p.display().to_string())
+            })
             .or_else(|| {
                 python_candidates
                     .iter()
@@ -1000,7 +1029,11 @@ impl StorageRouter {
             .ok()
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| self.config.neo4j_password.clone());
-        let endpoint = format!("{}/api/v1/command/{}", arcade_url.trim_end_matches('/'), db_name);
+        let endpoint = format!(
+            "{}/api/v1/command/{}",
+            arcade_url.trim_end_matches('/'),
+            db_name
+        );
         let payload = serde_json::json!({
             "language": "opencypher",
             "command": statement,
@@ -1096,7 +1129,10 @@ impl StorageRouter {
                 if Self::probe_tcp_endpoint_async(&arcade, 100).await {
                     return (true, arcade);
                 }
-                (false, format!("{} / {}", self.config.neo4j_http_url, arcade))
+                (
+                    false,
+                    format!("{} / {}", self.config.neo4j_http_url, arcade),
+                )
             }
         }
     }
@@ -1228,14 +1264,22 @@ impl StorageRouter {
 
     /// Persists Movy `export-repo-info` SQLite modules, functions, call edges, structs, and oracles
     /// into Kùzu (`kuzu_db` + `kuzu_cpg.db`) via `KuzuCpgEngine` and atomic IPC staging (`F-04`).
-    pub fn ingest_movy_sqlite_to_kuzu(&self, sqlite_path: &Path) -> Result<serde_json::Value, String> {
+    pub fn ingest_movy_sqlite_to_kuzu(
+        &self,
+        sqlite_path: &Path,
+    ) -> Result<serde_json::Value, String> {
         if !sqlite_path.exists() {
             return Err(format!("SQLite file not found: {}", sqlite_path.display()));
         }
         let file_sha256 = {
             use sha2::{Digest, Sha256};
-            let bytes = std::fs::read(sqlite_path)
-                .map_err(|e| format!("Failed reading SQLite file '{}': {}", sqlite_path.display(), e))?;
+            let bytes = std::fs::read(sqlite_path).map_err(|e| {
+                format!(
+                    "Failed reading SQLite file '{}': {}",
+                    sqlite_path.display(),
+                    e
+                )
+            })?;
             let mut h = Sha256::new();
             h.update(&bytes);
             format!("{:x}", h.finalize())
@@ -1533,8 +1577,13 @@ except Exception as e:
             .map_err(|e| format!("Failed to invoke python for Sophia episode record: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
-        serde_json::from_str(last_line).map_err(|e| format!("Failed to parse Sophia response JSON: {}", e))
+        let last_line = stdout
+            .lines()
+            .rev()
+            .find(|l| l.trim().starts_with('{'))
+            .unwrap_or(stdout.trim());
+        serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse Sophia response JSON: {}", e))
     }
 
     /// Records a daemon iteration across Sophia III SQLite (`sophia_episodes` + `cognee_telemetry_events`)
@@ -1624,7 +1673,8 @@ except Exception as e:
                 || trimmed.starts_with("REF-")
                 || trimmed.starts_with("EVID-")
                 || trimmed.starts_with("checkpoint_");
-            let is_hex_digest = trimmed.len() == 64 && trimmed.chars().all(|c| c.is_ascii_hexdigit());
+            let is_hex_digest =
+                trimmed.len() == 64 && trimmed.chars().all(|c| c.is_ascii_hexdigit());
             if (is_path_or_uri || is_prefixed_ref || is_hex_digest)
                 && !out.iter().any(|x| x == trimmed)
             {
@@ -2243,7 +2293,9 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
             .map(|p| p.display().to_string())
             .collect();
         if db_paths.is_empty() {
-            return Err("No Sophia SQLite database path available for strategy_bandit_state".to_string());
+            return Err(
+                "No Sophia SQLite database path available for strategy_bandit_state".to_string(),
+            );
         }
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let payload = serde_json::json!({
@@ -2332,8 +2384,13 @@ print(json.dumps({"errors": errors}))
         );
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.args(["-c", &py_script, &payload.to_string()]);
-        let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
-            .map_err(|e| format!("Failed/timed out persisting strategy_bandit_state ({}): {}", py_bin, e))?;
+        let out =
+            run_command_with_timeout(cmd, std::time::Duration::from_secs(15)).map_err(|e| {
+                format!(
+                    "Failed/timed out persisting strategy_bandit_state ({}): {}",
+                    py_bin, e
+                )
+            })?;
         if !out.status.success() {
             return Err(format!(
                 "strategy_bandit_state persist exited {}: {}",
@@ -2350,7 +2407,10 @@ print(json.dumps({"errors": errors}))
                             .iter()
                             .filter_map(|e| e.as_str().map(|s| s.to_string()))
                             .collect();
-                        return Err(format!("strategy_bandit_state SQLite errors: {}", msg.join(" | ")));
+                        return Err(format!(
+                            "strategy_bandit_state SQLite errors: {}",
+                            msg.join(" | ")
+                        ));
                     }
                 }
             }
@@ -2408,8 +2468,13 @@ print(json.dumps({"state": found, "errors": errors}))
         );
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.args(["-c", &py_script, &payload.to_string()]);
-        let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
-            .map_err(|e| format!("Failed/timed out loading strategy_bandit_state ({}): {}", py_bin, e))?;
+        let out =
+            run_command_with_timeout(cmd, std::time::Duration::from_secs(15)).map_err(|e| {
+                format!(
+                    "Failed/timed out loading strategy_bandit_state ({}): {}",
+                    py_bin, e
+                )
+            })?;
         if !out.status.success() {
             return Err(format!(
                 "strategy_bandit_state load exited {}: {}",
@@ -2429,7 +2494,10 @@ print(json.dumps({"state": found, "errors": errors}))
                         .collect();
                     eprintln!("[BANDIT-SQLITE] Read errors: {}", msg.join(" | "));
                     if val.get("state").map(|s| s.is_null()).unwrap_or(true) {
-                        return Err(format!("strategy_bandit_state read errors: {}", msg.join(" | ")));
+                        return Err(format!(
+                            "strategy_bandit_state read errors: {}",
+                            msg.join(" | ")
+                        ));
                     }
                 }
             }
@@ -2451,12 +2519,22 @@ print(json.dumps({"state": found, "errors": errors}))
         } else {
             0.0
         };
-        let lower_scope = format!("{} {} {}", finding.coverage_scope, finding.target_module, finding.property_id).to_lowercase();
+        let lower_scope = format!(
+            "{} {} {}",
+            finding.coverage_scope, finding.target_module, finding.property_id
+        )
+        .to_lowercase();
         let dynamic_channel = if lower_scope.contains("oracle") || lower_scope.contains("pyth") {
             "Oracle"
-        } else if lower_scope.contains("cap") || lower_scope.contains("admin") || lower_scope.contains("auth") {
+        } else if lower_scope.contains("cap")
+            || lower_scope.contains("admin")
+            || lower_scope.contains("auth")
+        {
             "Berechtigung"
-        } else if lower_scope.contains("position") || lower_scope.contains("tick") || lower_scope.contains("liquidat") {
+        } else if lower_scope.contains("position")
+            || lower_scope.contains("tick")
+            || lower_scope.contains("liquidat")
+        {
             "Position"
         } else {
             "Betrag"
@@ -2526,8 +2604,12 @@ print(json.dumps({"state": found, "errors": errors}))
         auth_token: Option<&str>,
     ) -> Result<String, String> {
         // Enforce 7-Rule Anti-FP Gate verification before writeback
-        finding.explain_gate_verdict(false)
-            .map_err(|e| format!("GATE_REJECTION: Finding {} rejected by 7-Rule Gate: {}", finding.job_id, e))?;
+        finding.explain_gate_verdict(false).map_err(|e| {
+            format!(
+                "GATE_REJECTION: Finding {} rejected by 7-Rule Gate: {}",
+                finding.job_id, e
+            )
+        })?;
 
         let finding_val = serde_json::json!({
             "job_id": finding.job_id,
@@ -2552,8 +2634,12 @@ print(json.dumps({"state": found, "errors": errors}))
         });
 
         let mut primary_bq_status: Option<String> = None;
-        if self.config.active_mode == DataPlaneMode::BigQueryPrimary && !cloud_sync.is_bq_disabled() {
-            match cloud_sync.stream_to_bigquery(&[finding_val.clone()], auth_token).await {
+        if self.config.active_mode == DataPlaneMode::BigQueryPrimary && !cloud_sync.is_bq_disabled()
+        {
+            match cloud_sync
+                .stream_to_bigquery(&[finding_val.clone()], auth_token)
+                .await
+            {
                 Ok(res) => {
                     primary_bq_status = Some(format!("BigQuery: {}", res.status));
                 }
@@ -2569,7 +2655,10 @@ print(json.dumps({"state": found, "errors": errors}))
         } else {
             format!("{}::{}", finding.target_protocol, finding.target_module)
         };
-        let mod_state_id = format!("{}::{}::state", finding.target_protocol, finding.target_module);
+        let mod_state_id = format!(
+            "{}::{}::state",
+            finding.target_protocol, finding.target_module
+        );
         let proto_state_id = format!("{}::protocol_state", finding.target_protocol);
         let mut raw_ev_refs = finding.evidence_refs.clone();
         if let Some(ref rep_ref) = finding.reproduction_ref {
@@ -2650,12 +2739,22 @@ print(json.dumps({"state": found, "errors": errors}))
                 "python"
             };
             let db_list_json = serde_json::to_string(
-                &db_targets.iter().map(|p| p.display().to_string()).collect::<Vec<_>>()
-            ).unwrap_or_else(|_| "[]".to_string());
+                &db_targets
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_else(|_| "[]".to_string());
             let mut sqlite_rec = finding_val.clone();
             if let Some(obj) = sqlite_rec.as_object_mut() {
-                obj.insert("delta_accum_usd".to_string(), serde_json::json!(finding.delta_accum_usd));
-                obj.insert("checkpoint".to_string(), serde_json::json!(finding.target_version));
+                obj.insert(
+                    "delta_accum_usd".to_string(),
+                    serde_json::json!(finding.delta_accum_usd),
+                );
+                obj.insert(
+                    "checkpoint".to_string(),
+                    serde_json::json!(finding.target_version),
+                );
             }
             let rec_json = sqlite_rec.to_string();
             let script = format_python_with_sqlite_wal(
@@ -2732,7 +2831,10 @@ for db_path in db_paths:
                     );
                 }
                 Err(e) => {
-                    eprintln!("[SOPHIA-SQLITE] failed to spawn verified_findings_v4 mirror: {}", e);
+                    eprintln!(
+                        "[SOPHIA-SQLITE] failed to spawn verified_findings_v4 mirror: {}",
+                        e
+                    );
                 }
                 _ => {}
             }
@@ -2740,7 +2842,10 @@ for db_path in db_paths:
 
         // Append to sync_delta_log.jsonl only when primary BigQuery delivery failed over
         if let Some(bq) = primary_bq_status {
-            Ok(format!("{} + Neo4j({}) + Kuzu + SophiaSQLite", bq, neo4j_ok))
+            Ok(format!(
+                "{} + Neo4j({}) + Kuzu + SophiaSQLite",
+                bq, neo4j_ok
+            ))
         } else {
             if !skip_default_prod_side_effects {
                 let _ = self.append_delta_log(&finding_val);
@@ -2765,11 +2870,15 @@ for db_path in db_paths:
         property_status: &str,
         error_message: &str,
     ) -> Result<CogneeFeedbackSummary, String> {
-        let cognee_write_path = if Self::is_cargo_test_process() && self.is_default_workspace_sophia() {
-            std::env::temp_dir().join(format!("shadow_router_test_cognee_{}.json", std::process::id()))
-        } else {
-            self.config.cognee_feedback_path.clone()
-        };
+        let cognee_write_path =
+            if Self::is_cargo_test_process() && self.is_default_workspace_sophia() {
+                std::env::temp_dir().join(format!(
+                    "shadow_router_test_cognee_{}.json",
+                    std::process::id()
+                ))
+            } else {
+                self.config.cognee_feedback_path.clone()
+            };
         let read_path = if cognee_write_path.exists() {
             &cognee_write_path
         } else {
@@ -2802,7 +2911,8 @@ for db_path in db_paths:
                 .and_then(|arr| {
                     arr.iter().find(|item| {
                         item.get("run_id").and_then(|r| r.as_str()) == Some(run_id)
-                            && item.get("strategy_arm").and_then(|a| a.as_str()) == Some(strategy_arm)
+                            && item.get("strategy_arm").and_then(|a| a.as_str())
+                                == Some(strategy_arm)
                     })
                 })
             {
@@ -2877,71 +2987,83 @@ for db_path in db_paths:
             )
         } else {
             let err_lower = error_message.to_lowercase();
-            let (category, explanation, harness_rule, base_penalty) =
-                if err_lower.contains("pause") || err_lower.contains("emergency") {
-                    (
+            let (category, explanation, harness_rule, base_penalty) = if err_lower.contains("pause")
+                || err_lower.contains("emergency")
+            {
+                (
                         "ADMIN_PAUSE_CAP_FP",
                         "Invariant violated under admin emergency pause state; should be guarded by !is_paused.",
                         "add_precondition: requires !package::state::is_emergency_paused(shared_state);",
                         -0.10_f64,
                     )
-                } else if err_lower.contains("oracle") || err_lower.contains("staleness") || err_lower.contains("timestamp") {
-                    (
+            } else if err_lower.contains("oracle")
+                || err_lower.contains("staleness")
+                || err_lower.contains("timestamp")
+            {
+                (
                         "ORACLE_CONFIDENCE_LAG_FP",
                         "Oracle price deviation allowed by legitimate confidence interval / staleness threshold.",
                         "tighten_staleness_guard: requires clock.timestamp_ms - oracle.publish_time <= max_allowed_lag;",
                         -0.12_f64,
                     )
-                } else if err_lower.contains("missing function") || err_lower.contains("init_market") {
-                    (
-                        "MISSING_HARNESS_HELPER",
-                        "Fuzzer harness requires test initialization helper function.",
-                        "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
-                        -0.05_f64,
-                    )
-                } else if err_lower.contains("rejected_rule2") || err_lower.contains("fork_replay") {
-                    (
-                        "FORK_REPLAY_UNREPRODUCED",
-                        "Candidate was not reproduced with anomalous extraction on PARALLAX Sui fork.",
-                        "require_fork_state_replay_with_positive_net_extraction",
-                        -0.08_f64,
-                    )
-                } else if err_lower.contains("rejected_rule1") || err_lower.contains("solver_echo") {
-                    (
-                        "SINGLE_TOOL_OR_ECHO_FP",
-                        "Candidate lacked independent cross-family dual-tool corroboration.",
-                        "require_cross_family_corroboration",
-                        -0.09_f64,
-                    )
-                } else if err_lower.contains("rejected_rule3") || err_lower.contains("economic_unviable") || err_lower.contains("rounding_noise") {
-                    (
-                        "ECONOMIC_UNVIABLE_OR_ROUNDING",
-                        "Measured net extraction did not exceed gas cost and rounding noise floor.",
-                        "require_positive_net_extraction_above_gas",
-                        -0.08_f64,
-                    )
-                } else if err_lower.contains("rejected_rule4") || err_lower.contains("capability_authorization") {
-                    (
-                        "CAPABILITY_AUTH_SANITY_FP",
-                        "Candidate depended on synthetic capability or unauthorized admin assumptions.",
-                        "forbid_synthetic_admin_capability",
-                        -0.10_f64,
-                    )
-                } else if err_lower.contains("rejected_rule6") || err_lower.contains("rejected_rule7") || err_lower.contains("bounty_gate") {
-                    (
+            } else if err_lower.contains("missing function") || err_lower.contains("init_market") {
+                (
+                    "MISSING_HARNESS_HELPER",
+                    "Fuzzer harness requires test initialization helper function.",
+                    "inject_helper_function: fun init_market_for_testing(ctx: &mut TxContext);",
+                    -0.05_f64,
+                )
+            } else if err_lower.contains("rejected_rule2") || err_lower.contains("fork_replay") {
+                (
+                    "FORK_REPLAY_UNREPRODUCED",
+                    "Candidate was not reproduced with anomalous extraction on PARALLAX Sui fork.",
+                    "require_fork_state_replay_with_positive_net_extraction",
+                    -0.08_f64,
+                )
+            } else if err_lower.contains("rejected_rule1") || err_lower.contains("solver_echo") {
+                (
+                    "SINGLE_TOOL_OR_ECHO_FP",
+                    "Candidate lacked independent cross-family dual-tool corroboration.",
+                    "require_cross_family_corroboration",
+                    -0.09_f64,
+                )
+            } else if err_lower.contains("rejected_rule3")
+                || err_lower.contains("economic_unviable")
+                || err_lower.contains("rounding_noise")
+            {
+                (
+                    "ECONOMIC_UNVIABLE_OR_ROUNDING",
+                    "Measured net extraction did not exceed gas cost and rounding noise floor.",
+                    "require_positive_net_extraction_above_gas",
+                    -0.08_f64,
+                )
+            } else if err_lower.contains("rejected_rule4")
+                || err_lower.contains("capability_authorization")
+            {
+                (
+                    "CAPABILITY_AUTH_SANITY_FP",
+                    "Candidate depended on synthetic capability or unauthorized admin assumptions.",
+                    "forbid_synthetic_admin_capability",
+                    -0.10_f64,
+                )
+            } else if err_lower.contains("rejected_rule6")
+                || err_lower.contains("rejected_rule7")
+                || err_lower.contains("bounty_gate")
+            {
+                (
                         "MISSING_INVARIANT_OR_EVIDENCE",
                         "Candidate failed formal invariant strictness, witness, or 0.85 bounty threshold.",
                         "bind_target_invariant_and_immutable_evidence",
                         -0.08_f64,
                     )
-                } else {
-                    (
-                        "OVERCONSTRAINED_SPEC",
-                        "Solver refuted property under edge boundary conditions.",
-                        "relax_postcondition_or_verify_revert_semantics",
-                        -0.08_f64,
-                    )
-                };
+            } else {
+                (
+                    "OVERCONSTRAINED_SPEC",
+                    "Solver refuted property under edge boundary conditions.",
+                    "relax_postcondition_or_verify_revert_semantics",
+                    -0.08_f64,
+                )
+            };
 
             let multiplier = if curr_cc >= 3 { 2.5 } else { 1.0 };
             let raw_delta = base_penalty * multiplier;
@@ -2955,7 +3077,8 @@ for db_path in db_paths:
                 .unwrap_or(0.0);
             // Apply temporal decay (gamma = 0.95) to prevent permanent UCB1 arm starvation
             let decayed_prev = prev_pen * 0.95;
-            let updated_pen = ((decayed_prev + delta).clamp(-0.40, -0.15) * 10000.0).round() / 10000.0;
+            let updated_pen =
+                ((decayed_prev + delta).clamp(-0.40, -0.15) * 10000.0).round() / 10000.0;
             (category, explanation, harness_rule, delta, updated_pen)
         };
 
@@ -3218,22 +3341,24 @@ print(json.dumps({"errors": errors}))
                 continue;
             }
             match serde_json::from_str::<serde_json::Value>(trimmed) {
-                Ok(val) => match crate::cloud_sync::CloudSyncClient::validate_bigquery_row_barrier(&val) {
-                    Ok(()) => {
-                        valid_lines.push(trimmed.to_string());
-                        valid_records.push(val);
+                Ok(val) => {
+                    match crate::cloud_sync::CloudSyncClient::validate_bigquery_row_barrier(&val) {
+                        Ok(()) => {
+                            valid_lines.push(trimmed.to_string());
+                            valid_records.push(val);
+                        }
+                        Err(reason) => {
+                            quarantined_entries.push(
+                                serde_json::json!({
+                                    "quarantined_at": chrono::Utc::now().to_rfc3339(),
+                                    "reason": reason,
+                                    "original_record": val
+                                })
+                                .to_string(),
+                            );
+                        }
                     }
-                    Err(reason) => {
-                        quarantined_entries.push(
-                            serde_json::json!({
-                                "quarantined_at": chrono::Utc::now().to_rfc3339(),
-                                "reason": reason,
-                                "original_record": val
-                            })
-                            .to_string(),
-                        );
-                    }
-                },
+                }
                 Err(parse_err) => {
                     quarantined_entries.push(
                         serde_json::json!({
@@ -3261,10 +3386,13 @@ print(json.dumps({"errors": errors}))
                     .create(true)
                     .append(true)
                     .open(&q_path)
-                    .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
+                    .map_err(|e| {
+                        format!("Failed to open quarantine log {}: {}", q_path.display(), e)
+                    })?;
                 for qline in &q_entries_clone {
-                    writeln!(q_file, "{}", qline)
-                        .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
+                    writeln!(q_file, "{}", qline).map_err(|e| {
+                        format!("Failed to write quarantine log {}: {}", q_path.display(), e)
+                    })?;
                 }
                 // Rewrite active delta log immediately with ONLY valid pending records
                 let remaining = if v_lines_clone.is_empty() {
@@ -3272,8 +3400,12 @@ print(json.dumps({"errors": errors}))
                 } else {
                     format!("{}\n", v_lines_clone.join("\n"))
                 };
-                std::fs::write(&sync_path, remaining)
-                    .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
+                std::fs::write(&sync_path, remaining).map_err(|e| {
+                    format!(
+                        "Failed to rewrite active sync_delta_log after quarantine: {}",
+                        e
+                    )
+                })?;
                 Ok(())
             })
             .await
@@ -3290,7 +3422,10 @@ print(json.dumps({"errors": errors}))
         }
 
         let count = valid_records.len();
-        match cloud_sync.stream_to_bigquery(&valid_records, auth_token).await {
+        match cloud_sync
+            .stream_to_bigquery(&valid_records, auth_token)
+            .await
+        {
             Ok(res) => {
                 if res.rows_inserted > 0 {
                     let _ = tokio::fs::write(&self.config.sync_delta_log_path, "").await;
@@ -3316,34 +3451,37 @@ print(json.dumps({"errors": errors}))
             }
         }
 
-        let bounties = findings.iter().map(|f| {
-            serde_json::json!({
-                "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
-                "target_slice_ast": format!("{}::{}", f.target_protocol, f.target_module),
-                "relevant_graph_neighborhood": vec![
-                    format!("Protocol: {}", f.target_protocol),
-                    format!("Digest: {}", f.package_digest),
-                    format!("Version: {}", f.target_version)
-                ],
-                "candidate_property_spec": {
-                    "property_id": f.property_id,
-                    "p_bounty_score": f.p_bounty_score,
-                    "verdict": format!("{:?}", f.property_status),
-                    "primary_tool": f.evaluated_tool,
-                    "secondary_tool": f.secondary_tool,
-                    "evidence_refs": f.evidence_refs
-                },
-                "sophia_trajectory_and_negative_cache": vec![
-                    format!("reproduction_ref: {:?}", f.reproduction_ref),
-                    format!("patched_gt_false_positives: {}", f.patched_gt_false_positives),
-                    format!("vacuous_requires_check: {}", f.vacuous_requires_check)
-                ],
-                "strict_output_schema": "candidate-finding.schema.json",
-                "finding_id": f.job_id,
-                "witness": f.counterexample_witness,
-                "telemetry": f.telemetry
+        let bounties = findings
+            .iter()
+            .map(|f| {
+                serde_json::json!({
+                    "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
+                    "target_slice_ast": format!("{}::{}", f.target_protocol, f.target_module),
+                    "relevant_graph_neighborhood": vec![
+                        format!("Protocol: {}", f.target_protocol),
+                        format!("Digest: {}", f.package_digest),
+                        format!("Version: {}", f.target_version)
+                    ],
+                    "candidate_property_spec": {
+                        "property_id": f.property_id,
+                        "p_bounty_score": f.p_bounty_score,
+                        "verdict": format!("{:?}", f.property_status),
+                        "primary_tool": f.evaluated_tool,
+                        "secondary_tool": f.secondary_tool,
+                        "evidence_refs": f.evidence_refs
+                    },
+                    "sophia_trajectory_and_negative_cache": vec![
+                        format!("reproduction_ref: {:?}", f.reproduction_ref),
+                        format!("patched_gt_false_positives: {}", f.patched_gt_false_positives),
+                        format!("vacuous_requires_check: {}", f.vacuous_requires_check)
+                    ],
+                    "strict_output_schema": "candidate-finding.schema.json",
+                    "finding_id": f.job_id,
+                    "witness": f.counterexample_witness,
+                    "telemetry": f.telemetry
+                })
             })
-        }).collect::<Vec<_>>();
+            .collect::<Vec<_>>();
 
         let payload = serde_json::json!({
             "timestamp_utc": chrono::Utc::now().to_rfc3339(),
@@ -3360,7 +3498,9 @@ print(json.dumps({"errors": errors}))
     pub fn is_failover_active(&self) -> bool {
         matches!(
             self.config.active_mode,
-            DataPlaneMode::Neo4jFailover | DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
+            DataPlaneMode::Neo4jFailover
+                | DataPlaneMode::KuzuEmbedded
+                | DataPlaneMode::LocalKuzuOffline
         )
     }
 
@@ -3395,15 +3535,24 @@ print(json.dumps({"errors": errors}))
                         if let Ok(content) = std::fs::read_to_string(&path) {
                             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
                                 if let Some(id) = val.get("id").and_then(|v| v.as_str()) {
-                                    let title = val.get("title").and_then(|v| v.as_str()).unwrap_or("Invariant");
-                                    let summary = val.get("summary").and_then(|v| v.as_str()).unwrap_or("");
-                                    let guidance = val.get("defensive_guidance").and_then(|v| v.as_str()).unwrap_or("");
+                                    let title = val
+                                        .get("title")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("Invariant");
+                                    let summary =
+                                        val.get("summary").and_then(|v| v.as_str()).unwrap_or("");
+                                    let guidance = val
+                                        .get("defensive_guidance")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("");
                                     let mut spec = crate::property_spec::PropertySpec::new(
                                         id,
                                         format!("{}: {}", title, summary),
                                         format!("defensive_guidance: {}", guidance),
                                     );
-                                    if let Some(domains) = val.get("domains").and_then(|d| d.as_array()) {
+                                    if let Some(domains) =
+                                        val.get("domains").and_then(|d| d.as_array())
+                                    {
                                         for d in domains {
                                             if let Some(s) = d.as_str() {
                                                 spec.preconditions.push(format!("domain:{}", s));
@@ -3420,15 +3569,24 @@ print(json.dumps({"errors": errors}))
         }
 
         // 2. Load from advanced_domain_catalog.json (DOM-001..DOM-082+)
-        let domain_cat = self.config.base_data_dir.join("knowledge/advanced_domain_catalog.json");
+        let domain_cat = self
+            .config
+            .base_data_dir
+            .join("knowledge/advanced_domain_catalog.json");
         if domain_cat.exists() {
             if let Ok(content) = std::fs::read_to_string(&domain_cat) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
                     if let Some(patterns) = val.get("patterns").and_then(|p| p.as_array()) {
                         for pat in patterns {
                             if let Some(pid) = pat.get("pattern_id").and_then(|v| v.as_str()) {
-                                let desc = pat.get("description").and_then(|v| v.as_str()).unwrap_or("");
-                                let inv = pat.get("formal_invariant").and_then(|v| v.as_str()).unwrap_or("post >= pre");
+                                let desc = pat
+                                    .get("description")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("");
+                                let inv = pat
+                                    .get("formal_invariant")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("post >= pre");
                                 let spec = crate::property_spec::PropertySpec::new(pid, desc, inv);
                                 specs.push(spec);
                             }
@@ -3485,12 +3643,23 @@ print(json.dumps({"errors": errors}))
     pub fn is_sophia_mission_negative_cached(&self, key: &SophiaMissionKey) -> bool {
         let key_hash = key.compute_hash();
         let digest = key.package_digest.trim();
-        self.is_sophia_negative_cached(&key_hash, if digest.is_empty() { key.property_id.trim() } else { digest })
+        self.is_sophia_negative_cached(
+            &key_hash,
+            if digest.is_empty() {
+                key.property_id.trim()
+            } else {
+                digest
+            },
+        )
     }
 
     /// Queries Sophia III SQLite (`asi_arch_memory.db`) in `< 1 ms` to determine whether a topology/invariant
     /// has already been refuted and marked in `negative_cache` (for the matching `package_digest` and non-STALE provenance).
-    pub fn is_sophia_negative_cached(&self, topology_hash: &str, package_digest_or_inv: &str) -> bool {
+    pub fn is_sophia_negative_cached(
+        &self,
+        topology_hash: &str,
+        package_digest_or_inv: &str,
+    ) -> bool {
         let existing: Vec<String> = self
             .resolve_sophia_db_paths(false)
             .into_iter()
@@ -3578,7 +3747,10 @@ print(json.dumps({"hit": hit, "errors": errors}))
                     if let Ok(val) = serde_json::from_str::<serde_json::Value>(last) {
                         if let Some(errs) = val.get("errors").and_then(|v| v.as_array()) {
                             if !errs.is_empty() {
-                                eprintln!("[SOPHIA-SQLITE] negative_cache lookup errors: {:?}", errs);
+                                eprintln!(
+                                    "[SOPHIA-SQLITE] negative_cache lookup errors: {:?}",
+                                    errs
+                                );
                             }
                         }
                         return val.get("hit").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -3593,7 +3765,10 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 );
             }
             Err(e) => {
-                eprintln!("[SOPHIA-SQLITE] failed to spawn negative_cache lookup: {}", e);
+                eprintln!(
+                    "[SOPHIA-SQLITE] failed to spawn negative_cache lookup: {}",
+                    e
+                );
             }
         }
         false
@@ -3661,13 +3836,22 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 }
                 if let Some(rows) = val.get("rows").and_then(|r| r.as_array()) {
                     for r in rows {
-                        if let Some(rel) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str())) {
+                        if let Some(rel) = r.as_str().or_else(|| r.get(0).and_then(|x| x.as_str()))
+                        {
                             if !rel.trim().is_empty() {
                                 hints.push(format!("kuzu_rel:{}", rel.trim()));
                             }
                         }
-                        let fn_name = r.get(1).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
-                        let mod_name = r.get(2).and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+                        let fn_name = r
+                            .get(1)
+                            .and_then(|x| x.as_str())
+                            .map(str::trim)
+                            .unwrap_or("");
+                        let mod_name = r
+                            .get(2)
+                            .and_then(|x| x.as_str())
+                            .map(str::trim)
+                            .unwrap_or("");
                         if !fn_name.is_empty() {
                             let qualified = if fn_name.contains("::") || mod_name.is_empty() {
                                 fn_name.to_string()
@@ -3783,8 +3967,12 @@ print(json.dumps({"hit": hit, "errors": errors}))
                                 } else {
                                     delta.clamp(0.0, 0.25)
                                 };
-                                state.target_penalty_offsets.insert(arm_or_target.to_string(), clamped);
-                                state.arm_penalty_offsets.insert(arm_or_target.to_string(), clamped);
+                                state
+                                    .target_penalty_offsets
+                                    .insert(arm_or_target.to_string(), clamped);
+                                state
+                                    .arm_penalty_offsets
+                                    .insert(arm_or_target.to_string(), clamped);
                                 *state
                                     .target_episode_counts
                                     .entry(arm_or_target.to_string())
@@ -3949,19 +4137,28 @@ print(json.dumps({
                                     eprintln!("[SOPHIA-SQLITE] load_persisted_feedback_state errors: {:?}", errs);
                                 }
                             }
-                            state.sophia_episodes_loaded = val.get("ep_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                            state.cognee_events_loaded = val.get("ev_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                            state.sophia_episodes_loaded =
+                                val.get("ep_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                            state.cognee_events_loaded =
+                                val.get("ev_loaded").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                             if let Some(tc) = val.get("target_counts").and_then(|v| v.as_object()) {
                                 for (k, v) in tc {
                                     if let Some(c) = v.as_u64() {
-                                        *state.target_episode_counts.entry(k.clone()).or_insert(0) += c;
+                                        *state
+                                            .target_episode_counts
+                                            .entry(k.clone())
+                                            .or_insert(0) += c;
                                     }
                                 }
                             }
-                            if let Some(tp) = val.get("target_penalties").and_then(|v| v.as_object()) {
+                            if let Some(tp) =
+                                val.get("target_penalties").and_then(|v| v.as_object())
+                            {
                                 for (k, v) in tp {
                                     if let Some(pen) = v.as_f64() {
-                                        state.target_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, 0.25));
+                                        state
+                                            .target_penalty_offsets
+                                            .insert(k.clone(), pen.clamp(-0.40, 0.25));
                                     }
                                 }
                             }
@@ -3972,10 +4169,14 @@ print(json.dumps({
                                     }
                                 }
                             }
-                            if let Some(rd_map) = val.get("refuted_digests").and_then(|v| v.as_object()) {
+                            if let Some(rd_map) =
+                                val.get("refuted_digests").and_then(|v| v.as_object())
+                            {
                                 for (k, v) in rd_map {
                                     if let Some(d) = v.as_str() {
-                                        state.refuted_topology_digests.insert(k.clone(), d.to_string());
+                                        state
+                                            .refuted_topology_digests
+                                            .insert(k.clone(), d.to_string());
                                     }
                                 }
                             }
@@ -3986,16 +4187,22 @@ print(json.dumps({
                                             let pulls = arr[0].as_u64().unwrap_or(0);
                                             let rew = arr[1].as_f64().unwrap_or(0.0);
                                             if pulls > 0 {
-                                                state.arm_pulls_and_rewards.insert(k.clone(), (pulls, rew));
+                                                state
+                                                    .arm_pulls_and_rewards
+                                                    .insert(k.clone(), (pulls, rew));
                                             }
                                         }
                                     }
                                 }
                             }
-                            if let Some(ap_map) = val.get("arm_penalties").and_then(|v| v.as_object()) {
+                            if let Some(ap_map) =
+                                val.get("arm_penalties").and_then(|v| v.as_object())
+                            {
                                 for (k, v) in ap_map {
                                     if let Some(pen) = v.as_f64() {
-                                        state.arm_penalty_offsets.insert(k.clone(), pen.clamp(-0.40, -0.15));
+                                        state
+                                            .arm_penalty_offsets
+                                            .insert(k.clone(), pen.clamp(-0.40, -0.15));
                                     }
                                 }
                             }
@@ -4089,17 +4296,24 @@ print(json.dumps({
         };
         let effective_mission_score = (mission_score
             + neo4j_boost
-            + if elite_bonus.is_finite() { elite_bonus.clamp(0.0, 0.5) } else { 0.0 }
+            + if elite_bonus.is_finite() {
+                elite_bonus.clamp(0.0, 0.5)
+            } else {
+                0.0
+            }
             - neo4j_visit_decay)
             .clamp(0.05, 2.5);
 
         let structural_weight_count = kuzu_hints
             .iter()
-            .filter(|h| h.starts_with("W") || h.starts_with("kuzu_rel:") || h.starts_with("fn_hint:"))
+            .filter(|h| {
+                h.starts_with("W") || h.starts_with("kuzu_rel:") || h.starts_with("fn_hint:")
+            })
             .count() as u64;
         let kuzu_boost = (structural_weight_count * 35).min(210);
 
-        let scaled_base = (((effective_mission_score.max(0.1) + arm_ucb1_score.max(0.1)) * 350.0) as u64
+        let scaled_base = (((effective_mission_score.max(0.1) + arm_ucb1_score.max(0.1)) * 350.0)
+            as u64
             + kuzu_boost)
             .clamp(100, 1000);
         let mut function_scores = std::collections::BTreeMap::new();
@@ -4309,12 +4523,18 @@ print(json.dumps({
                     .cloned()
                 {
                     if !payload_obj.contains_key("nonlinear_boost_factor") {
-                        if let Some(bf) = nm_obj.get("nonlinear_boost_factor").filter(|v| !v.is_null()) {
+                        if let Some(bf) = nm_obj
+                            .get("nonlinear_boost_factor")
+                            .filter(|v| !v.is_null())
+                        {
                             payload_obj.insert("nonlinear_boost_factor".to_string(), bf.clone());
                         }
                     }
                     if !payload_obj.contains_key("nonlinear_loop_centrality") {
-                        if let Some(lc) = nm_obj.get("nonlinear_loop_centrality").filter(|v| !v.is_null()) {
+                        if let Some(lc) = nm_obj
+                            .get("nonlinear_loop_centrality")
+                            .filter(|v| !v.is_null())
+                        {
                             payload_obj.insert("nonlinear_loop_centrality".to_string(), lc.clone());
                         }
                     }
@@ -4328,18 +4548,26 @@ print(json.dumps({
                     if let Some(lc) = payload_obj.get("nonlinear_loop_centrality").cloned() {
                         nm.insert("nonlinear_loop_centrality".to_string(), lc);
                     }
-                    payload_obj.insert("nonlinear_metrics".to_string(), serde_json::Value::Object(nm));
+                    payload_obj.insert(
+                        "nonlinear_metrics".to_string(),
+                        serde_json::Value::Object(nm),
+                    );
                 }
             }
-            let field_is_empty = |obj: &serde_json::Map<String, serde_json::Value>, k: &str| -> bool {
-                match obj.get(k) {
-                    None | Some(serde_json::Value::Null) => true,
-                    Some(serde_json::Value::String(s)) => s.trim().is_empty(),
-                    _ => false,
-                }
-            };
+            let field_is_empty =
+                |obj: &serde_json::Map<String, serde_json::Value>, k: &str| -> bool {
+                    match obj.get(k) {
+                        None | Some(serde_json::Value::Null) => true,
+                        Some(serde_json::Value::String(s)) => s.trim().is_empty(),
+                        _ => false,
+                    }
+                };
             if field_is_empty(payload_obj, "flash_venue") {
-                if let Some(fv) = crate::vm_execution_bridge::VmExecutionBridge::derive_flash_wrapper_for_target(target_name) {
+                if let Some(fv) =
+                    crate::vm_execution_bridge::VmExecutionBridge::derive_flash_wrapper_for_target(
+                        target_name,
+                    )
+                {
                     payload_obj.insert("flash_venue".to_string(), serde_json::Value::String(fv));
                 }
             }
@@ -4356,13 +4584,22 @@ print(json.dumps({
                 }
             }
             if field_is_empty(payload_obj, "pyth_vaa_prefix") {
-                if let Some(vaa) = crate::vm_execution_bridge::VmExecutionBridge::derive_pyth_vaa_prefix_for_target(target_name) {
+                if let Some(vaa) =
+                    crate::vm_execution_bridge::VmExecutionBridge::derive_pyth_vaa_prefix_for_target(
+                        target_name,
+                    )
+                {
                     if PythFeedTelemetry::is_valid_signed_vaa_hex(&vaa) {
-                        payload_obj.insert("pyth_vaa_prefix".to_string(), serde_json::Value::String(vaa));
+                        payload_obj.insert(
+                            "pyth_vaa_prefix".to_string(),
+                            serde_json::Value::String(vaa),
+                        );
                     }
                 }
             }
-            let existing_doc_val = existing_doc.as_ref().map(|m| serde_json::Value::Object(m.clone()));
+            let existing_doc_val = existing_doc
+                .as_ref()
+                .map(|m| serde_json::Value::Object(m.clone()));
             let pyth_tel = PythFeedTelemetry::resolve_from_ipc_or_env(
                 &ipc_dir,
                 existing_doc_val.as_ref(),
@@ -4380,7 +4617,8 @@ print(json.dumps({
                 "pyth_freshness_epoch_ms".to_string(),
                 serde_json::json!(pyth_tel.freshness_epoch_ms),
             );
-            let mut pyth_tel_val = serde_json::to_value(&pyth_tel).unwrap_or_else(|_| serde_json::json!({}));
+            let mut pyth_tel_val =
+                serde_json::to_value(&pyth_tel).unwrap_or_else(|_| serde_json::json!({}));
             if pyth_tel.is_price_usable() {
                 if let serde_json::Value::Object(ref mut pm) = pyth_tel_val {
                     let obj_id = std::fs::read_to_string(ipc_dir.join("pyth_feed_telemetry.json"))
@@ -4396,20 +4634,31 @@ print(json.dumps({
                             existing_doc_val
                                 .as_ref()
                                 .and_then(|d| d.get("pyth_feed_telemetry"))
-                                .and_then(|d| d.get("onchain_object_id").or_else(|| d.get("price_info_object_id")))
+                                .and_then(|d| {
+                                    d.get("onchain_object_id")
+                                        .or_else(|| d.get("price_info_object_id"))
+                                })
                                 .and_then(|v| v.as_str())
                                 .map(str::to_owned)
                         });
                     if let Some(oid) = obj_id {
-                        pm.insert("onchain_object_id".to_string(), serde_json::Value::String(oid));
+                        pm.insert(
+                            "onchain_object_id".to_string(),
+                            serde_json::Value::String(oid),
+                        );
                     }
                 }
             }
             payload_obj.insert("pyth_feed_telemetry".to_string(), pyth_tel_val);
             if field_is_empty(payload_obj, "extra_oracle_source") {
                 let oracle_candidates = [
-                    ipc_dir.join("oracles").join(format!("shadow_oracle_{}.move", target_name)),
-                    PathBuf::from(format!("/dev/shm/shadow_ipc/oracles/shadow_oracle_{}.move", target_name)),
+                    ipc_dir
+                        .join("oracles")
+                        .join(format!("shadow_oracle_{}.move", target_name)),
+                    PathBuf::from(format!(
+                        "/dev/shm/shadow_ipc/oracles/shadow_oracle_{}.move",
+                        target_name
+                    )),
                 ];
                 if let Some(found) = oracle_candidates.into_iter().find(|p| p.is_file()) {
                     payload_obj.insert(
@@ -4457,9 +4706,7 @@ print(json.dumps({
             }
 
             let data_parent = resolve_movy_runs_dir();
-            let live_out_dir = data_parent
-                .join(target_name)
-                .join("output_latest");
+            let live_out_dir = data_parent.join(target_name).join("output_latest");
             if live_out_dir.is_dir() {
                 let out_tmp = live_out_dir.join("movy_control.json.tmp");
                 let out_dst = live_out_dir.join("movy_control.json");
@@ -4570,7 +4817,9 @@ print(json.dumps({
             );
             obj.insert(
                 "source_backend".to_string(),
-                serde_json::Value::String(graph_source_backend_from_detail(source_detail).to_string()),
+                serde_json::Value::String(
+                    graph_source_backend_from_detail(source_detail).to_string(),
+                ),
             );
             obj.insert(
                 "graph_hint_policy".to_string(),
@@ -4589,7 +4838,9 @@ print(json.dumps({
     /// Reads real (non-mock) `auto_combos` published by Python L0–L9 cognition into
     /// `<ipc_dir>/movy_control_*.json` so Cycle 1 cross-protocol PTB synthesis can emit
     /// concrete multi-protocol seeds immediately even before Neo4j accumulates new combos (`PKG-21A`).
-    pub fn load_ipc_auto_combo_candidates(ipc_dir: &Path) -> Vec<crate::dual_graph::AutoComboCandidate> {
+    pub fn load_ipc_auto_combo_candidates(
+        ipc_dir: &Path,
+    ) -> Vec<crate::dual_graph::AutoComboCandidate> {
         let mut out = Vec::new();
         let Ok(entries) = std::fs::read_dir(ipc_dir) else {
             return out;
@@ -4712,25 +4963,39 @@ impl PythFeedTelemetry {
 
     /// Structural layout only; cryptographic signature verification is separate.
     pub fn is_valid_signed_vaa_hex(raw: &str) -> bool {
-        let cleaned = raw.trim().strip_prefix("0x")
+        let cleaned = raw
+            .trim()
+            .strip_prefix("0x")
             .or_else(|| raw.trim().strip_prefix("0X"))
             .unwrap_or(raw.trim());
-        if cleaned.len() % 2 != 0 { return false; }
-        let Some(bytes) = (0..cleaned.len()).step_by(2)
+        if cleaned.len() % 2 != 0 {
+            return false;
+        }
+        let Some(bytes) = (0..cleaned.len())
+            .step_by(2)
             .map(|i| u8::from_str_radix(&cleaned[i..i + 2], 16).ok())
-            .collect::<Option<Vec<_>>>() else { return false; };
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
         fn wormhole_v1(bytes: &[u8]) -> bool {
-            if bytes.len() < 6 || bytes[0] != 1 || bytes[5] == 0 { return false; }
+            if bytes.len() < 6 || bytes[0] != 1 || bytes[5] == 0 {
+                return false;
+            }
             let signatures_end = 6 + bytes[5] as usize * 66;
             bytes.len() >= signatures_end + 51
                 && bytes[6..signatures_end].iter().any(|byte| *byte != 0)
         }
         if bytes.starts_with(b"PNAU") {
-            bytes.len() >= 130 && bytes[4] >= 1
-                && bytes[6..].iter().enumerate().any(|(offset, byte)| {
-                    *byte == 1 && wormhole_v1(&bytes[6 + offset..])
-                })
-        } else { wormhole_v1(&bytes) }
+            bytes.len() >= 130
+                && bytes[4] >= 1
+                && bytes[6..]
+                    .iter()
+                    .enumerate()
+                    .any(|(offset, byte)| *byte == 1 && wormhole_v1(&bytes[6 + offset..]))
+        } else {
+            wormhole_v1(&bytes)
+        }
     }
 
     /// Returns `true` ONLY when prices are backed by actual observed evidence (`F-D`):
@@ -4757,14 +5022,18 @@ impl PythFeedTelemetry {
                     && !self.feed_ids.is_empty()
                     && self.freshness_epoch_ms > 0
                     && !self.hermes_ready_only
-                    && self.observed_price_usd.is_some_and(|p| p.is_finite() && p > 0.0)
+                    && self
+                        .observed_price_usd
+                        .is_some_and(|p| p.is_finite() && p > 0.0)
             }
             "ONCHAIN_PYTH_PRICE_INFO" => {
                 self.checkpoint >= 341_905_794
                     && !self.feed_ids.is_empty()
                     && self.freshness_epoch_ms > 0
                     && !self.hermes_ready_only
-                    && self.observed_price_usd.is_some_and(|p| p.is_finite() && p > 0.0)
+                    && self
+                        .observed_price_usd
+                        .is_some_and(|p| p.is_finite() && p > 0.0)
             }
             _ => false,
         }
@@ -4775,7 +5044,9 @@ impl PythFeedTelemetry {
         existing_control: Option<&serde_json::Value>,
         checkpoint: u64,
     ) -> Self {
-        let env_vaa = std::env::var("SHADOW_PYTH_VAA_HEX").ok().unwrap_or_default();
+        let env_vaa = std::env::var("SHADOW_PYTH_VAA_HEX")
+            .ok()
+            .unwrap_or_default();
         if Self::is_valid_signed_vaa_hex(&env_vaa) {
             return Self {
                 status: Self::STATUS_HERMES_VERIFIED_VAA.to_string(),
@@ -4794,7 +5065,10 @@ impl PythFeedTelemetry {
             .and_then(|d| d.get("pyth_feed_telemetry"))
             .filter(|c| {
                 !matches!(
-                    c.get("status").and_then(|v| v.as_str()).unwrap_or("").trim(),
+                    c.get("status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim(),
                     "" | Self::STATUS_AUTH_REQUIRED_401 | Self::STATUS_TELEMETRY_MISSING
                 )
             })
@@ -4807,7 +5081,9 @@ impl PythFeedTelemetry {
             std::fs::read_to_string(ipc_dir.join("pyth_vaa_cache.json"))
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
-            existing_control.and_then(|d| d.get("pyth_feed_telemetry")).cloned(),
+            existing_control
+                .and_then(|d| d.get("pyth_feed_telemetry"))
+                .cloned(),
         ]
         .into_iter()
         .flatten()
@@ -4873,7 +5149,10 @@ impl PythFeedTelemetry {
                     status: Self::STATUS_HERMES_VERIFIED_VAA.to_string(),
                     feed_ids,
                     freshness_epoch_ms,
-                    checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
+                    checkpoint: candidate
+                        .get("checkpoint")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(checkpoint),
                     vaa_verified: evidence_complete,
                     hermes_ready_only: !evidence_complete,
                     vaa_hex: if valid_vaa {
@@ -4890,7 +5169,10 @@ impl PythFeedTelemetry {
                     status: Self::STATUS_AUTH_REQUIRED_401.to_string(),
                     feed_ids,
                     freshness_epoch_ms,
-                    checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
+                    checkpoint: candidate
+                        .get("checkpoint")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(checkpoint),
                     vaa_verified: false,
                     hermes_ready_only: true,
                     vaa_hex: None,
@@ -4899,17 +5181,26 @@ impl PythFeedTelemetry {
                 };
             }
             if st == Self::STATUS_ONCHAIN_CP_341905794 || st == "ONCHAIN_PYTH_PRICE_INFO" {
-                let onchain_id = candidate.get("onchain_object_id")
+                let onchain_id = candidate
+                    .get("onchain_object_id")
                     .or_else(|| candidate.get("price_info_object_id"))
                     .and_then(|id| id.as_str())
                     .map(|id| id.trim().to_string())
                     .filter(|id| !id.is_empty());
                 let object_id = onchain_id.is_some();
                 return Self {
-                    status: if object_id { st } else { Self::STATUS_TELEMETRY_MISSING }.to_string(),
+                    status: if object_id {
+                        st
+                    } else {
+                        Self::STATUS_TELEMETRY_MISSING
+                    }
+                    .to_string(),
                     feed_ids,
                     freshness_epoch_ms,
-                    checkpoint: candidate.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(checkpoint),
+                    checkpoint: candidate
+                        .get("checkpoint")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(checkpoint),
                     vaa_verified: false,
                     hermes_ready_only,
                     vaa_hex: None,
@@ -4920,7 +5211,10 @@ impl PythFeedTelemetry {
         }
 
         if let Ok(env_st) = std::env::var("SHADOW_PYTH_FEED_STATUS") {
-            if env_st.trim().eq_ignore_ascii_case(Self::STATUS_AUTH_REQUIRED_401) {
+            if env_st
+                .trim()
+                .eq_ignore_ascii_case(Self::STATUS_AUTH_REQUIRED_401)
+            {
                 return Self {
                     status: Self::STATUS_AUTH_REQUIRED_401.to_string(),
                     feed_ids: Vec::new(),
@@ -5067,12 +5361,15 @@ pub fn verify_grpc_hydration_receipt(
         &receipt.rpc_url,
         &receipt.hydrated_objects,
     );
-    let preimage_matches =
-        !preimage_missing && !preimage_count_mismatch && digest_clean.eq_ignore_ascii_case(&recomputed_digest);
+    let preimage_matches = !preimage_missing
+        && !preimage_count_mismatch
+        && digest_clean.eq_ignore_ascii_case(&recomputed_digest);
 
     let digest_valid = digest_shape_ok && preimage_matches;
     let matched_checkpoint = receipt.checkpoint == expected_checkpoint && digest_valid;
-    let is_local_grpc = receipt.source_mode.eq_ignore_ascii_case("LOCAL_GRPC_HYDRATED");
+    let is_local_grpc = receipt
+        .source_mode
+        .eq_ignore_ascii_case("LOCAL_GRPC_HYDRATED");
 
     let mut warnings = Vec::new();
     if receipt.checkpoint != expected_checkpoint {
@@ -5144,7 +5441,8 @@ mod tests {
         let router = StorageRouter::new(cfg);
 
         assert!(!router.is_sophia_negative_cached("missing_hash", "missing_inv"));
-        let hints = router.query_kuzu_w1_w10_structural_hints("oracle_pool", "liquidate_with_flash");
+        let hints =
+            router.query_kuzu_w1_w10_structural_hints("oracle_pool", "liquidate_with_flash");
         assert!(
             hints.is_empty(),
             "Unavailable Kuzu DB must return honest empty hints (never fabricated W1-W10 guesses), got {:?}",
@@ -5154,7 +5452,8 @@ mod tests {
 
     #[test]
     fn test_write_movy_ipc_control_and_load_persisted_feedback_state() {
-        let tmp_base = std::env::temp_dir().join(format!("shadow_router_ipc_test_{}", std::process::id()));
+        let tmp_base =
+            std::env::temp_dir().join(format!("shadow_router_ipc_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp_base);
         std::fs::create_dir_all(tmp_base.join("memory")).unwrap();
 
@@ -5181,8 +5480,14 @@ mod tests {
 
         let router = StorageRouter::new(cfg);
         let fb_state = router.load_persisted_feedback_state();
-        assert_eq!(fb_state.arm_penalty_offsets.get("Movy_Fuzzer"), Some(&-0.28));
-        assert_eq!(fb_state.target_penalty_offsets.get("Cetus::pool::swap"), Some(&-0.32));
+        assert_eq!(
+            fb_state.arm_penalty_offsets.get("Movy_Fuzzer"),
+            Some(&-0.28)
+        );
+        assert_eq!(
+            fb_state.target_penalty_offsets.get("Cetus::pool::swap"),
+            Some(&-0.32)
+        );
 
         let seed = crate::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
             "Cetus",
@@ -5237,7 +5542,12 @@ mod tests {
             .expect("boosted IPC control file should be written");
         let boosted_val: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&boosted_path).unwrap()).unwrap();
-        assert!(boosted_val["function_scores"]["pool::rebalance"].as_u64().unwrap() >= 100);
+        assert!(
+            boosted_val["function_scores"]["pool::rebalance"]
+                .as_u64()
+                .unwrap()
+                >= 100
+        );
         assert_eq!(boosted_val["neo4j_visits"], 2);
         assert_eq!(boosted_val["kuzu_hints_count"], 2);
         assert!(boosted_val["priority_functions"].is_array());
@@ -5285,9 +5595,7 @@ mod tests {
         let cfg = StorageRouterConfig::from_env();
         assert!(matches!(
             cfg.bq_project.as_str(),
-            "shadow-511912"
-                | "project-6edb9a2f-24f9-4dec-a8c"
-                | "cs-poc-ztew0bop6s0tpsplajemt7d"
+            "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c" | "cs-poc-ztew0bop6s0tpsplajemt7d"
         ));
         assert_eq!(cfg.bq_dataset, shadow_graph_store::ACTIVE_BIGQUERY_DATASET);
         assert_eq!(
@@ -5321,7 +5629,8 @@ mod tests {
         assert!(cypher.contains("-[:WRITES]->(mod_state)"));
         assert!(cypher.contains("-[:READS]->(proto_state)"));
 
-        let tmp_base = std::env::temp_dir().join(format!("shadow_router_movy_graph_{}", std::process::id()));
+        let tmp_base =
+            std::env::temp_dir().join(format!("shadow_router_movy_graph_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp_base);
         std::fs::create_dir_all(&tmp_base).unwrap();
         let cg_path = tmp_base.join("movy_call_graph.json");
@@ -5344,7 +5653,8 @@ mod tests {
 
     #[test]
     fn test_f33_write_movy_ipc_control_non_destructive_merge_and_checkpoint_norm() {
-        let tmp_base = std::env::temp_dir().join(format!("shadow_router_f33_merge_{}", std::process::id()));
+        let tmp_base =
+            std::env::temp_dir().join(format!("shadow_router_f33_merge_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp_base);
         let ipc_dir = tmp_base.join("ipc");
         let oracles_dir = ipc_dir.join("oracles");
@@ -5447,14 +5757,8 @@ mod tests {
             std::process::id()
         ));
         let _ = std::fs::remove_file(&missing);
-        let empty = super::query_helix_graph_vector_readonly_at(
-            &missing,
-            "cetus",
-            "pool",
-            "swap",
-            0.50,
-            5,
-        );
+        let empty =
+            super::query_helix_graph_vector_readonly_at(&missing, "cetus", "pool", "swap", 0.50, 5);
         assert_eq!(empty.helix_hits, 0);
         assert_eq!(empty.status, "UNAVAILABLE");
 
@@ -5510,19 +5814,25 @@ conn.close()
             .args(["-c", seed_script, &db_path.to_string_lossy()])
             .output()
             .expect("seed temp helix sqlite3");
-        assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
-
-        let res = super::query_helix_graph_vector_readonly_at(
-            &db_path,
-            "cetus",
-            "pool",
-            "swap",
-            0.90,
-            5,
+        assert!(
+            out.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
         );
+
+        let res =
+            super::query_helix_graph_vector_readonly_at(&db_path, "cetus", "pool", "swap", 0.90, 5);
         assert_eq!(res.status, "OK");
-        assert!(res.helix_hits >= 1, "expected helix_hits >= 1, got {:?}", res);
-        assert!(res.max_similarity >= 0.99, "expected exact HDC match, got {:?}", res);
+        assert!(
+            res.helix_hits >= 1,
+            "expected helix_hits >= 1, got {:?}",
+            res
+        );
+        assert!(
+            res.max_similarity >= 0.99,
+            "expected exact HDC match, got {:?}",
+            res
+        );
         assert!(res.cluster_dedup_score > 0.0 && res.cluster_dedup_score <= 1.0);
         let _ = std::fs::remove_file(&db_path);
     }

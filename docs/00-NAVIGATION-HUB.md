@@ -239,3 +239,14 @@ Für TGMS/TOKI/ReplaySCM/COAT, bitemporale Strukturrevision, Leontief-/HDC-Zahle
 ## SHADOW v25.0 (`PKG-128` / `STAGE-24`, 2026-12-20)
 - **Stage:** [STAGE-24](plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md) | **CAP44 § 44.10:** [CAP44](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md) | **Backup/Graphen:** [BACKUP_AND_GRAPH_LOCATIONS_20261220.md](BACKUP_AND_GRAPH_LOCATIONS_20261220.md) | **OpenClaw:** [openclaw_handoff_20261220.md](../artifacts/openclaw_handoff_20261220.md)
 - Dual-Azure Spot-SSD (`20.91.202.61` `swedencentral` + `48.217.232.252` `eastus`), Jetson Orin (`192.168.178.36`), Netzwerk-PC (`192.168.178.41`), 9 DBs/Memory, Foundry IQ (`aisearchshadow22220783ba`) & OpenClaw headless `openclaw-node.service` -> `:18789`. `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+
+---
+
+## Stand 2026-12-29 (PKG-161/162)
+
+- [Master-Plan §63](00-MASTER-ARCHITECTURE-PLAN.md) – Observation-Triage 24/24, Busvertrag v27.0-pkg161, Evidence-Lanes, protokollgebundener Stateful-Oracle, atomare Reward-Phase, Ranker OFF.
+- [Implementation-Plan Kapitel 57](../implementation_plan.md) – implementierungsgenauer Gegenpart.
+- [README Stand 2026-12-29](../README.md) – Projektbaum, verifizierte Exitcodes, offene Punkte.
+- [Bus-Vertrag](../schemas/sqlite_ipc_bus_8tables.sql) – versiongebundener Mirror der Rust-Quellwahrheit + Writer-Ownership.
+- Tests: `tests/test_pkg161_observation_graph.py`, `tests/test_pkg161_coderabbit_triage.py`, `tests/test_pkg161_ipc_bus_schema_contract.py`, `tests/test_pkg161_cross_node_evidence_lanes.py`, `tests/test_pkg162_observation_ranker.py`, `tests/test_pkg162_ranker_integration_prep.py`.

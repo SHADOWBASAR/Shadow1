@@ -23,9 +23,7 @@ use shadow_rust_controller::result_schema::{
     apply_phi_anti_fp_filter, classify_exit_code_status, ExecutionStatus, NormalizedResult,
     PropertyStatus, StrictGateVerdict,
 };
-use shadow_rust_controller::scheduler::{
-    compute_grounded_execution_reward, ToolArm, Ucb1Bandit,
-};
+use shadow_rust_controller::scheduler::{compute_grounded_execution_reward, ToolArm, Ucb1Bandit};
 use shadow_rust_controller::storage_router::{
     run_command_with_timeout, DataPlaneMode, SophiaMissionKey, StorageRouter, StorageRouterConfig,
 };
@@ -254,7 +252,8 @@ fn test_v13_b1_exit_code_mapping_unavailable_arm_masking_and_target_fail_closed(
         bandit.update_reward(arm, 0.0);
     }
     for _ in 0..40 {
-        let (arm, _, _) = bandit.select_arm_contextual_scored("CAP_01_FLASH_HORN", true, true, true);
+        let (arm, _, _) =
+            bandit.select_arm_contextual_scored("CAP_01_FLASH_HORN", true, true, true);
         assert_ne!(
             arm,
             ToolArm::CertoraCvlm,
@@ -359,7 +358,8 @@ async fn test_v13_b2_cognee_idempotency_penalty_clamp_and_sqlite_bandit_persiste
 
     // Also run record_daemon_iteration_with_mission_key for the SAME job_id -> STILL 1 cognee_telemetry_events row!
     let mk = SophiaMissionKey {
-        package_digest: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+        package_digest: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+            .to_string(),
         checkpoint_or_state_hash: "cp_339738000".to_string(),
         property_id: "PROP_SWAP_IDEM".to_string(),
         object_type_binding_hash: "obj_binding_idem".to_string(),
@@ -417,7 +417,11 @@ async fn test_v13_b2_cognee_idempotency_penalty_clamp_and_sqlite_bandit_persiste
             if arm == ToolArm::CertoraCvlm {
                 continue;
             }
-            let rew = if arm == ToolArm::Z3Cvc5Smt { 0.95 } else { 0.05 };
+            let rew = if arm == ToolArm::Z3Cvc5Smt {
+                0.95
+            } else {
+                0.05
+            };
             live_bandit.update_reward(arm, rew);
             if arm == ToolArm::MovyFuzzer {
                 live_bandit.apply_cognee_fp_penalty(ToolArm::MovyFuzzer, 3);
@@ -499,7 +503,10 @@ async fn test_v13_b2_cognee_idempotency_penalty_clamp_and_sqlite_bandit_persiste
         .output()
         .await
         .expect("python sqlite check");
-    let hist_count: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0);
+    let hist_count: u64 = String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(0);
     assert_eq!(
         hist_count, step_idx as u64,
         "Expected {} rows in strategy_bandit_history",
@@ -515,7 +522,8 @@ async fn test_v13_b3_six_tuple_mission_key_cache_hit_provenance_and_invalidation
     let router = isolated_router_in(&tmp);
 
     let base_mk = SophiaMissionKey {
-        package_digest: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+        package_digest: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+            .to_string(),
         checkpoint_or_state_hash: "cp_339738000".to_string(),
         property_id: "PROP_CETUS_SWAP_01".to_string(),
         object_type_binding_hash: "obj_binding_v1".to_string(),
@@ -547,7 +555,8 @@ async fn test_v13_b3_six_tuple_mission_key_cache_hit_provenance_and_invalidation
 
     // 2. Changing ANY single one of the 6 fields MUST miss negative cache & force re-evaluation!
     let mut diff_pkg = base_mk.clone();
-    diff_pkg.package_digest = "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084".to_string();
+    diff_pkg.package_digest =
+        "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084".to_string();
     assert!(!router.is_sophia_mission_negative_cached(&diff_pkg));
 
     let mut diff_cp = base_mk.clone();
@@ -656,7 +665,8 @@ fn test_v13_b4_e2_sub_threshold_technical_bug_separated_from_fp_and_gate_a_prefi
     dos_finding.package_digest =
         "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string();
     dos_finding.evidence_refs = vec!["/mnt/disks/shadow-data/crashes/dos_freeze.json".to_string()];
-    dos_finding.counterexample_witness = Some(serde_json::json!({"abort_code": 9001, "freeze": true}));
+    dos_finding.counterexample_witness =
+        Some(serde_json::json!({"abort_code": 9001, "freeze": true}));
     dos_finding.delta_accum_usd = 0.0;
     dos_finding.gas_cost_usd = 0.05;
 
@@ -726,7 +736,10 @@ fn test_v13_b4_e2_sub_threshold_technical_bug_separated_from_fp_and_gate_a_prefi
             assert_eq!(verdict, TargetIsolationVerdict::ConfirmedMainnet);
         } else {
             assert!(
-                matches!(verdict, TargetIsolationVerdict::RejectedUnverifiedTarget { .. }),
+                matches!(
+                    verdict,
+                    TargetIsolationVerdict::RejectedUnverifiedTarget { .. }
+                ),
                 "Spoof/unverified digest '{}' MUST be RejectedUnverifiedTarget, got {:?}",
                 spoof,
                 verdict
@@ -799,7 +812,10 @@ fn test_v13_b5_kuzu_timeout_and_neo4j_evidence_linkage_and_dual_graph_label() {
         0.80,
         "CLEAN_EXECUTION",
         "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
-        &["MISSION-cetus-1".to_string(), "/tmp/trace_1.json".to_string()],
+        &[
+            "MISSION-cetus-1".to_string(),
+            "/tmp/trace_1.json".to_string(),
+        ],
     );
     assert!(
         !clean_cypher.contains("FindingCandidateNode"),
@@ -884,7 +900,9 @@ async fn test_v13_b6_bigquery_legacy_delta_quarantine_unblocks_valid_entries() {
     let direct_err = client
         .stream_to_bigquery(&[legacy_row.clone()], None)
         .await
-        .expect_err("Direct streaming of legacy unconfirmed row must hit SECURITY_FILTER_BARRIER_VIOLATION");
+        .expect_err(
+            "Direct streaming of legacy unconfirmed row must hit SECURITY_FILTER_BARRIER_VIOLATION",
+        );
     assert!(direct_err.contains("SECURITY_FILTER_BARRIER_VIOLATION"));
 
     // Write legacy poison row BEFORE valid confirmed row in sync_delta_log.jsonl
@@ -899,7 +917,11 @@ async fn test_v13_b6_bigquery_legacy_delta_quarantine_unblocks_valid_entries() {
     assert_eq!(replayed, 1);
 
     let q_path = router.quarantine_delta_log_path();
-    assert!(q_path.exists(), "Quarantine log must be created at {:?}", q_path);
+    assert!(
+        q_path.exists(),
+        "Quarantine log must be created at {:?}",
+        q_path
+    );
     let q_text = std::fs::read_to_string(&q_path).unwrap();
     assert!(q_text.contains("UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC_001"));
     assert!(q_text.contains("SECURITY_FILTER_BARRIER_VIOLATION"));
