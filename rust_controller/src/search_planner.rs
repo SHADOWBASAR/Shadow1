@@ -1141,6 +1141,326 @@ impl SearchPlanner {
     }
 }
 
+
+// ============================================================================
+// PKG-165 T1: Beam Search over multi-stage Producer -> Propagator -> Monetizer
+// investigation paths (architecture plan §12.3, research direction 4).
+//
+// Honesty rules (§12.3 protection rule):
+// - The evaluation function consumes ONLY verified signals. Unverified proxy
+//   signals (static hints, raw coverage estimates, uncalibrated novelty) are
+//   structurally unrepresentable in BeamStageVerifiedSignals and therefore can
+//   never inflate a path score.
+// - Missing verified evidence scores exactly 0.0 (never fabricated, never a
+//   negative penalty).
+// - A solver path-feasibility pre-check of Some(false) (UNSAT for the composed
+//   path constraints, §12.3 planning question 1) discards the expansion
+//   immediately.
+// - The expansion budget is honest: exhaustion is reported as
+//   BeamSearchStatus::BudgetExhausted, never as a silently wrong ranking.
+// - Non-finite signal values prune the affected expansion fail-closed.
+// - Fully deterministic: ranking is (score desc, joined mission ids asc).
+// ============================================================================
+
+/// One stage candidate inside the beam: a mission/defect-class hypothesis for
+/// exactly one causal role (Producer, Propagator or Monetizer).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeamStageCandidate {
+    pub mission_id: String,
+    pub role: CausalRole,
+    pub protocol: String,
+    pub defect_class: String,
+    pub shared_object_field: String,
+}
+
+/// Gate-verified evidence for one stage candidate. Every field must come from
+/// a verified control (gate-verified findings, calibration pairs, solver
+/// feasibility pre-checks); None/0 mean "no verified evidence", never a
+/// fabricated or proxy value.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BeamStageVerifiedSignals {
+    /// Number of gate-verified findings (>= E1) that touched this stage's
+    /// defect class on this protocol.
+    pub verified_finding_count: u32,
+    /// Calibration-pair anchored prior (CALIB-01..16) if one exists for this
+    /// defect class; clamped to [0, 1] when used.
+    pub calibrated_prior: Option<f64>,
+    /// Z3/cvc5 path-feasibility pre-check for the composed path constraints
+    /// (§12.3 planning question 1): Some(false) = proven infeasible (UNSAT),
+    /// Some(true) = satisfiable, None = not checked.
+    pub solver_path_feasible: Option<bool>,
+}
+
+impl Default for BeamStageVerifiedSignals {
+    fn default() -> Self {
+        Self {
+            verified_finding_count: 0,
+            calibrated_prior: None,
+            solver_path_feasible: None,
+        }
+    }
+}
+
+/// Per-component score provenance of one completed beam path.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct BeamScoreBreakdown {
+    pub verified_finding_score: f64,
+    pub calibrated_prior_score: f64,
+    pub solver_feasibility_bonus: f64,
+}
+
+/// A complete 3-stage beam path (Producer -> Propagator -> Monetizer).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeamSearchPath {
+    pub producer_mission_id: String,
+    pub propagator_mission_id: String,
+    pub monetizer_mission_id: String,
+    pub protocols: Vec<String>,
+    pub cross_protocol: bool,
+    pub verified_score: f64,
+    pub score_breakdown: BeamScoreBreakdown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum BeamSearchStatus {
+    Completed,
+    BudgetExhausted,
+}
+
+/// Deterministic beam-search outcome with full pruning/budget accounting.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BeamSearchOutcome {
+    pub status: BeamSearchStatus,
+    pub beam_width: usize,
+    pub expansions: usize,
+    pub completed_paths: usize,
+    pub pruned_invalid_links: usize,
+    pub pruned_solver_infeasible: usize,
+    pub pruned_nonfinite_signals: usize,
+    pub paths: Vec<BeamSearchPath>,
+}
+
+/// Internal partial beam entry (1..=3 stages filled).
+#[derive(Debug, Clone)]
+struct BeamPartial {
+    stages: Vec<BeamStageCandidate>,
+    finding_score: f64,
+    prior_score: f64,
+}
+
+impl BeamPartial {
+    fn total_score(&self) -> f64 {
+        self.finding_score + self.prior_score
+    }
+
+    fn sort_key(&self) -> String {
+        self.stages
+            .iter()
+            .map(|s| s.mission_id.as_str())
+            .collect::<Vec<_>>()
+            .join("|")
+    }
+}
+
+impl SearchPlanner {
+    /// PKG-165 T1: deterministic beam search over multi-stage
+    /// Producer -> Propagator -> Monetizer investigation paths.
+    ///
+    /// Chain validity between consecutive stages mirrors the canonical
+    /// filters: a non-empty shared state-object field (Filter 2 causal role
+    /// binding) or a cross-protocol topology link (Filter 3,
+    /// `is_cross_protocol_link`). Reuse of the same mission_id inside one
+    /// path and solver-infeasible expansions are pruned and accounted.
+    pub fn beam_search_causal_mission_paths(
+        candidates: &[BeamStageCandidate],
+        verified_signals: &std::collections::HashMap<String, BeamStageVerifiedSignals>,
+        beam_width: usize,
+        max_expansions: usize,
+    ) -> BeamSearchOutcome {
+        let beam_width = beam_width.clamp(1, 64);
+        let budget = max_expansions.max(1);
+        let mut expansions = 0usize;
+        let mut pruned_invalid_links = 0usize;
+        let mut pruned_solver_infeasible = 0usize;
+        let mut pruned_nonfinite_signals = 0usize;
+        let mut budget_exhausted = false;
+
+        let empty_signals = BeamStageVerifiedSignals::default();
+        let signals_of = |id: &str| verified_signals.get(id).copied().unwrap_or(empty_signals);
+
+        // (finding, prior) components of one stage; None => non-finite input
+        // signal => fail-closed prune of this expansion.
+        let stage_components = |c: &BeamStageCandidate| -> Option<(f64, f64)> {
+            let s = signals_of(&c.mission_id);
+            let finding = (s.verified_finding_count.min(50) as f64) / 50.0;
+            let prior = s
+                .calibrated_prior
+                .map(|p| p.clamp(0.0, 1.0))
+                .unwrap_or(0.0);
+            if finding.is_finite() && prior.is_finite() {
+                Some((finding, prior))
+            } else {
+                None
+            }
+        };
+
+        let sort_partials = |v: &mut Vec<BeamPartial>| {
+            v.sort_by(|a, b| {
+                b.total_score()
+                    .partial_cmp(&a.total_score())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.sort_key().cmp(&b.sort_key()))
+            });
+        };
+
+        let linked = |u: &BeamStageCandidate, v: &BeamStageCandidate| {
+            let field_u = u.shared_object_field.trim();
+            let field_v = v.shared_object_field.trim();
+            let field_linked = !field_u.is_empty()
+                && !field_v.is_empty()
+                && field_u.eq_ignore_ascii_case(field_v);
+            field_linked || SearchPlanner::is_cross_protocol_link(&u.protocol, &v.protocol)
+        };
+
+        // Stage 1: Producer seeds.
+        let mut beam: Vec<BeamPartial> = Vec::new();
+        for c in candidates.iter().filter(|c| c.role == CausalRole::Producer) {
+            if expansions >= budget {
+                budget_exhausted = true;
+                break;
+            }
+            expansions += 1;
+            if signals_of(&c.mission_id).solver_path_feasible == Some(false) {
+                pruned_solver_infeasible += 1;
+                continue;
+            }
+            match stage_components(c) {
+                Some((finding, prior)) => beam.push(BeamPartial {
+                    stages: vec![c.clone()],
+                    finding_score: finding,
+                    prior_score: prior,
+                }),
+                None => pruned_nonfinite_signals += 1,
+            }
+        }
+        sort_partials(&mut beam);
+        beam.truncate(beam_width);
+
+        // Stages 2 + 3: Propagator, then Monetizer.
+        for stage_role in [CausalRole::Propagator, CausalRole::Monetizer] {
+            if beam.is_empty() {
+                break;
+            }
+            let mut next: Vec<BeamPartial> = Vec::new();
+            'expansion: for partial in beam.iter() {
+                for c in candidates.iter().filter(|c| c.role == stage_role) {
+                    if expansions >= budget {
+                        budget_exhausted = true;
+                        break 'expansion;
+                    }
+                    expansions += 1;
+                    if signals_of(&c.mission_id).solver_path_feasible == Some(false) {
+                        pruned_solver_infeasible += 1;
+                        continue;
+                    }
+                    if partial.stages.iter().any(|s| s.mission_id == c.mission_id) {
+                        pruned_invalid_links += 1;
+                        continue;
+                    }
+                    let last = partial.stages.last().expect("partial is never empty");
+                    if !linked(last, c) {
+                        pruned_invalid_links += 1;
+                        continue;
+                    }
+                    match stage_components(c) {
+                        Some((finding, prior)) => {
+                            let mut stages = partial.stages.clone();
+                            stages.push(c.clone());
+                            next.push(BeamPartial {
+                                stages,
+                                finding_score: partial.finding_score + finding,
+                                prior_score: partial.prior_score + prior,
+                            });
+                        }
+                        None => pruned_nonfinite_signals += 1,
+                    }
+                }
+            }
+            sort_partials(&mut next);
+            next.truncate(beam_width);
+            beam = next;
+        }
+
+        // Completion: only full 3-stage partials become paths (guaranteed by
+        // construction; the filter is a defensive fail-closed guard).
+        let mut paths: Vec<BeamSearchPath> = Vec::new();
+        for partial in beam.into_iter() {
+            if partial.stages.len() != 3 {
+                continue;
+            }
+            let BeamPartial {
+                stages,
+                finding_score,
+                prior_score,
+            } = partial;
+            let all_feasible = stages
+                .iter()
+                .all(|s| signals_of(&s.mission_id).solver_path_feasible == Some(true));
+            let bonus = if all_feasible { 1.0 } else { 0.0 };
+            let mut protocols: Vec<String> = Vec::new();
+            for s in &stages {
+                if !protocols.iter().any(|x| x.eq_ignore_ascii_case(&s.protocol)) {
+                    protocols.push(s.protocol.clone());
+                }
+            }
+            paths.push(BeamSearchPath {
+                producer_mission_id: stages[0].mission_id.clone(),
+                propagator_mission_id: stages[1].mission_id.clone(),
+                monetizer_mission_id: stages[2].mission_id.clone(),
+                cross_protocol: protocols.len() > 1,
+                protocols,
+                verified_score: finding_score + prior_score + bonus,
+                score_breakdown: BeamScoreBreakdown {
+                    verified_finding_score: finding_score,
+                    calibrated_prior_score: prior_score,
+                    solver_feasibility_bonus: bonus,
+                },
+            });
+        }
+        paths.sort_by(|a, b| {
+            b.verified_score
+                .partial_cmp(&a.verified_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    format!(
+                        "{}|{}|{}",
+                        a.producer_mission_id, a.propagator_mission_id, a.monetizer_mission_id
+                    )
+                    .cmp(&format!(
+                        "{}|{}|{}",
+                        b.producer_mission_id, b.propagator_mission_id, b.monetizer_mission_id
+                    ))
+                })
+        });
+        let completed_paths = paths.len();
+        BeamSearchOutcome {
+            status: if budget_exhausted {
+                BeamSearchStatus::BudgetExhausted
+            } else {
+                BeamSearchStatus::Completed
+            },
+            beam_width,
+            expansions,
+            completed_paths,
+            pruned_invalid_links,
+            pruned_solver_infeasible,
+            pruned_nonfinite_signals,
+            paths,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

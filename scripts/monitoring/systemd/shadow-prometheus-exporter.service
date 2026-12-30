@@ -1,0 +1,23 @@
+[Unit]
+Description=SHADOW Master Prometheus Metrics Exporter (:9101)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+# PKG-165 T6 canonical template: prod paths only; legacy path defaults are forbidden.
+# SHADOW_REPO_DIR pins the exporter's checkout resolution to the prod repo checkout.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_ROOT=/srv/shadow/prod/ipc
+Environment=SHADOW_TMP_ROOT=/srv/shadow/prod/tmp
+Environment=SHADOW_REPO_DIR=/srv/shadow/prod/repo
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/monitoring/shadow_prometheus_exporter.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,34 @@
 {
+  "pkg165_t8_ssot_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "status": "COMPLETED_WAVE_A_T8_DOCS_SSOT_INDEX_PARITY_SYNCED_CLOUD_REINDEX_DEFERRED_TO_FREEZE",
+    "executed_at_utc": "2026-12-30T11:28:30+00:00",
+    "agent": "shadow-indexer",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 0625aec32b465c66bcbb9df7723f041051e42a2e, dirty, no commit/push/deploy)",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "previous_state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+    "vm_readback_e1_2026_12_30": {
+      "method": "read-only ssh BatchMode (azureuser; key files vm2_key.pem / shadowvm2_key.pem referenced by name only; ACL-restricted temp copies outside the repo; 0 secrets written)",
+      "vm1_shadow_vm1_20_7_147_218": {"rc": 0, "hostname": "shadow-vm1", "uptime": "21 hours", "shadow_units_active": 15, "movy_units": "shadow-pkg164-movy-fuzz@1..4 (op01) + shadow-pkg164-op-fuzzone/-replayseed/-test/-tracetx/-staticanalysis/-builddeploy/-exportrepoinfo/-callgraph/-typegraph (op02-op10, all 10 Movy subcommands) + shadow-pkg164-rust-controller + shadow-prometheus-exporter", "movy_processes_pgrep": 11, "nvme": "nvme1n1 mounted at /mnt/nvme-scratch", "swap": "16G swapfile on /mnt/nvme-scratch active", "prod_dirs": "/srv/shadow/prod data/ipc/movy_runs/runs/tmp populated", "prod_repo_and_shadow_env": "ABSENT (T6 pending)", "staging": "/srv/shadow/staging/pkg162-ersin5-20261229/repo present, no .git (git rev-parse: fatal: not a git repository)"},
+      "vm2_shadow_vm2_20_84_49_17": {"rc": 0, "hostname": "shadow-vm2", "shadow_units_active": 9, "movy_unit_count": 0, "units": "shadow-parallax-9002/9005/9006, shadow-dual-solver-smt-racer (Z3+cvc5+Bitwuzla), shadow-leontief-ucb-loop, shadow-multi-graph-feedback-daemon, shadow-vm2-static-decompile-loop, shadow-prometheus-exporter", "ado_agent": "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci active/running", "nvme": "nvme0n1 mounted at /mnt/nvme-scratch", "swap": "16G swapfile active", "prod_dirs": "/srv/shadow/prod data/ipc/movy_runs/prover_specs/runs/tmp", "prod_repo_and_shadow_env": "ABSENT (T6 pending)", "staging": "present, no .git"},
+      "evidence_boundary": "unit presence and process counts are E1 measurements only; no E2/E3 acceptance derived; shadow_movy_executions_total > 0 verification reserved for T2/T10"
+    },
+    "files_written": ["docs/00-MASTER-ARCHITECTURE-PLAN.md", "implementation_plan.md", "README.md", "docs/00-NAVIGATION-HUB.md", "docs/00-PROGRESS.md", "docs/progress.json", "docs/coordination.json", "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json", "docs/00-MASTER-INDEX.json", "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json", "config/frameworks.json", "config/azure-targets.json", "config/environments.json", "schemas/framework_capabilities_catalog.json", "state/deploy-matrix.json"],
+    "keywords_registered": ["PonDeReplay", "Verite", "qFHRR", "ConformalHDC", "20.7.147.218", "20.84.49.17", "basarersin5", "shadow7780953", "sonarcloud.io", "PKG-163", "PKG-164", "PKG-165"],
+    "old_path_audit": {
+      "removed_from_active_entries": ["worktrees/vm_runtime_checkout: /mnt/disks/shadow-data/Shadow1 superseded; entry rewritten to ersin5 reality; old values archived under historical_gcp_shadow_control"],
+      "active_config_fixes": ["config/azure-targets.json: ADO org basarers -> basarersin5 + tenant fa8d125a + agent shadow-vm2-ersin5-ci online + hostnames shadow-vm1/shadow-vm2", "config/environments.json: GATE_AND_CI gitlab antifalse-group -> shadow7780953, sonar project -> sonarcloud.io/shadowbasar-1, schema_version -> contract 2026-11-27", "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json: LAN bolt 192.168.178.41:7687 -> 192.168.178.61:17687"],
+      "remaining_occurrences_context": "all remaining /mnt/disks/shadow-data and /opt/shadow/current occurrences sit inside dated historical blocks (v13/v14/pkg receipts, historical_snapshots, dated notes, superseded archives) or declared historical receipts (coordination current_execution pkg_queue per legacy_dispatch_semantics); no active entry carries an old path"
+    },
+    "validations": {"validate_5_main_jsons_rc": 0, "environments_schema_baseline_errors": 1, "environments_schema_fix": "schema_version set to contract const 2026-11-27 (superseded value 2026-11-29 archived)", "json_parse_valid_all_10": true},
+    "deferred_to_freeze_t9": ["cloud reindex: scripts/indexing/index_shadow_to_foundry_iq_and_cosmos.py on AI Search aisearchshadowhkchd3hcrbvel3u + Cosmos cosmosshadowhkchd3hcrbvel3u", "state/deploy-matrix.json freeze_commit_sha (freeze commit created by T9)", "WORKTREE_AST_AND_WIRING_INDEX.json full regeneration on clean freeze commit", "repo hygiene, clean atomic commits, 2-branch merge, 3-remote push"],
+    "protections": {"F27": "no code file modified by T8; pub mod monitor; verified present in rust_controller/src/lib.rs 2026-12-30; 28 bound local crates contract untouched", "F28": "0 DB/graph resets, 0 swarm kills, stopped ersin3 VMs untouched, no credential/gateway/ACL change", "mainnet": 0},
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0
+  },
   "pkg162_ersin5_ssot_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR",
     "status": "COMPLETED_PRE_FINAL_STAGING_SYNC_AND_TEST_REANCHOR",
@@ -653,7 +683,7 @@
           "dirty": true,
           "last_verified_controller_binary_sha256": "aa55be9855ecaa0f1113e205f64d8f04e4a5abd06288fab5b4277bde954f29d3",
           "note": "Synced 10/10 bundle files from e9aabd4 + verified_findings_bq_mirror.json (41K); pre-canary backup at /mnt/disks/shadow-data/backups/pkg21_pre_canary_20261122/ (SHA256SUMS.txt).",
-          "last_verified_movy_binary_sha256": "f83536faa4178fdf4b1cc23fe4e589399d7a3c9ce935a728789e75c7fe341a32"
+          "last_verified_movy_binary_sha256": "f83536faa4178fdf4b1cc23fe4e589399c7a3c9ce935a728789e75c7fe341a32"
         },
         "openclaw_ssot_checkout": {
           "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
@@ -876,7 +906,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-29T14:57:57.525353+00:00",
+  "updated_at": "2026-12-30T11:28:30+00:00",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -916,16 +946,20 @@
       "current_revision_not_remeasured": true
     },
     "vm_runtime_checkout": {
-      "host": "shadow-control (shadow-511912, europe-west3-a)",
-      "path": "/mnt/disks/shadow-data/Shadow1",
-      "branch": "main",
-      "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
-      "dirty": true,
-      "last_verified_controller_binary_sha256": "aa55be9855ecaa0f1113e205f64d8f04e4a5abd06288fab5b4277bde954f29d3",
-      "note": "Synced 10/10 bundle files from e9aabd4 + verified_findings_bq_mirror.json (41K); pre-canary backup at /mnt/disks/shadow-data/backups/pkg21_pre_canary_20261122/ (SHA256SUMS.txt).",
-      "last_verified_movy_binary_sha256": "f83536faa4178fdf4b1cc23fe4e589399d7a3c9ce935a728789e75c7fe341a32",
-      "historical_snapshot_only": true,
-      "current_revision_not_remeasured": true
+      "status": "SUPERSEDED_NO_ACTIVE_VM_GIT_CHECKOUT_ON_ERSIN5",
+      "superseded_note": "GCP shadow-control checkout was the pre-Azure runtime (dated PKG-21/22 era, host deallocated historical). Ersin5 VMs have no active git checkout at 2026-12-30: staging is bundle+overlay without .git; /srv/shadow/prod/repo (real .git checkout of the freeze commit) is PKG-165 T6/T9 pending. Verbatim legacy values (incl. the superseded GCP disk path) remain archived in pkg162_resync_superseded_active_values_2026_12_29#/values/worktrees/vm_runtime_checkout; PKG-165 T8 removed the old path from this active entry.",
+      "ersin5_staging_bundle": "/srv/shadow/staging/pkg162-ersin5-20261229/repo (both VMs; base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no .git; verified by PKG-165 T8 SSH readback 2026-12-30)",
+      "ersin5_prod_repo_target": "/srv/shadow/prod/repo (real .git checkout of the freeze commit; PENDING T6/T9; measured absent 2026-12-30)",
+      "historical_gcp_shadow_control": {
+        "host": "shadow-control (shadow-511912, europe-west3-a)",
+        "path": "[superseded legacy GCP data-disk path; verbatim value archived in pkg162_resync_superseded_active_values_2026_12_29#/values/worktrees/vm_runtime_checkout/path]",
+        "branch": "main",
+        "head": "a1a0df417b7eedc99553ff2125047e83d785d071",
+        "dirty": true,
+        "last_verified_controller_binary_sha256": "aa55be9855ecaa0f1113e205f64d8f04e4a5abd06288fab5b4277bde954f29d3",
+        "last_verified_movy_binary_sha256": "f83536faa4178fdf4b1cc23fe4e589399c7a3c9ce935a728789e75c7fe341a32",
+        "note": "[legacy note with superseded GCP backup paths redacted by PKG-165 T8 old-path audit; verbatim archived in pkg162_resync_superseded_active_values_2026_12_29]"
+      }
     },
     "openclaw_ssot_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
@@ -939,8 +973,8 @@
     "active_azure_topology_pointer": "config/azure-targets.json"
   },
   "canonical_progress": "PKG-162 PRE_FINAL: R1 VM2 131 PASS RC0; R123 counterexamples require owner fixes; R4 13/14 native runs RC0, pkg30 pyarrow RC101; Movy v2 4/4 RC0. Ersin5-Dual-VM (20.7.147.218/20.84.49.17) SSOT-synced 2026-12-29, STAGING/kein GO (Runbook §6-Gates), alte VMs gestoppt; 3 SSOT-Test-Suiten re-ankert (echte RCs im Reanchor-Report). Runtime/CI/G0/release open; E2=E3=0/full_loop_accepted=false.",
-  "current_phase": "PKG162_ERSIN5_STAGING_SSOT_SYNCED_AND_TEST_REANCHORED_PRE_FINAL",
-  "current_execution_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+  "current_phase": "PKG165_WAVE_A_T8_DOCS_SSOT_INDEX_PARITY_SYNCED",
+  "current_execution_pointer": "docs/progress.json#/pkg165_t8_ssot_2026_12_30",
   "pkg150_ro_gate_and_commit_2026_12_25": {
     "pkg_range": "PKG-150",
     "task_id": "PKG150-STEP-C-COMMIT-20261225",
@@ -2728,8 +2762,8 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-162",
-  "completed_through_pkg": "PKG-153",
+  "active_pkg": "PKG-165",
+  "completed_through_pkg": "PKG-164",
   "git_head": "56d5a0b3",
   "git_head_full": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
   "pkg70_anchor_20261129": {

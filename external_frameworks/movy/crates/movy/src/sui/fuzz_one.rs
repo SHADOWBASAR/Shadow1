@@ -88,37 +88,96 @@ impl SuiFuzzOneArgs {
                 MovyError::from(eyre!("failed to write lcov {}: {e}", path.display()))
             })?;
         }
-        // Preserve `sui fuzz-one`'s historical "any failure → Err"
-        // exit contract. `--machine-output` lives on `sui test`; this
-        // path stays human-only.
+        // `sui fuzz-one` reports each target function's outcome honestly and
+        // only treats a genuine oracle crash as a finding that keeps the
+        // non-zero exit contract. A `SequenceBuildFailure` (no valid call
+        // sequence could be built) or an `ExecutionFailure` such as
+        // `CommandArgumentError::TypeMismatch` (the generated arguments did
+        // not match the callee's parameter types, e.g.
+        // `0x04e20ddf…::batch_price_attestation::deserialize`) is an expected
+        // input/target property of fuzzing an on-chain target, not a target
+        // bug. Those are classified and printed, never converted into a hard
+        // crash/panic path. `--machine-output` lives on `sui test`; this path
+        // stays human-only.
+        let mut first_finding: Option<String> = None;
         for entry in &report.functions {
-            match &entry.outcome {
-                movy_types::test_report::Outcome::Ok => {
-                    println!("ok {}", entry.function);
-                }
-                other => {
-                    return Err(eyre!(
-                        "{}: {}",
-                        entry.function,
-                        match other {
-                            movy_types::test_report::Outcome::SequenceBuildFailure =>
-                                "unable to construct a test sequence".to_string(),
-                            movy_types::test_report::Outcome::ExecutionFailure {
-                                status_debug,
-                                ..
-                            } => format!("execution failed (status: {status_debug})"),
-                            movy_types::test_report::Outcome::OracleCrash { reason, .. } =>
-                                format!(
-                                    "oracle crash: {}",
-                                    reason.as_deref().unwrap_or("<no reason>")
-                                ),
-                            movy_types::test_report::Outcome::Ok => unreachable!(),
-                        }
-                    )
-                    .into());
-                }
+            let line = format_fuzz_one_outcome(&entry.function, &entry.outcome);
+            println!("{line}");
+            if matches!(
+                entry.outcome,
+                movy_types::test_report::Outcome::OracleCrash { .. }
+            ) {
+                first_finding.get_or_insert(line);
             }
         }
+        if let Some(finding) = first_finding {
+            return Err(eyre!("oracle crash: {finding}").into());
+        }
         Ok(())
+    }
+}
+
+/// Render one `sui fuzz-one` per-function outcome line.
+///
+/// The classification is deliberately honest: `ok` for a clean run,
+/// `input-error` for a sequence/argument-type problem (an input/target
+/// mismatch, not a finding), and `oracle-crash` for a real oracle finding.
+/// `input-error` lines never fail the command; only `oracle-crash` does.
+fn format_fuzz_one_outcome(function: &str, outcome: &movy_types::test_report::Outcome) -> String {
+    use movy_types::test_report::Outcome;
+    match outcome {
+        Outcome::Ok => format!("ok {function}"),
+        Outcome::SequenceBuildFailure => {
+            format!("input-error {function}: unable to construct a test sequence")
+        }
+        Outcome::ExecutionFailure { status_debug, .. } => {
+            format!("input-error {function}: execution failed (status: {status_debug})")
+        }
+        Outcome::OracleCrash { reason, .. } => format!(
+            "oracle-crash {function}: {}",
+            reason.as_deref().unwrap_or("<no reason>")
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_fuzz_one_outcome;
+    use movy_types::test_report::Outcome;
+
+    // Negative test: the observed `batch_price_attestation::deserialize`
+    // `CommandArgumentError::TypeMismatch` is an input/target error and must
+    // be classified as such, never as an oracle finding.
+    #[test]
+    fn type_mismatch_execution_failure_is_classified_as_input_error() {
+        let outcome = Outcome::ExecutionFailure {
+            status_debug: "Failure { error: CommandArgumentError { arg_idx: 0, kind: TypeMismatch }, command: Some(3) }".to_string(),
+            sequence: String::new(),
+            trace: None,
+        };
+        let line = format_fuzz_one_outcome(
+            "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91::batch_price_attestation::deserialize",
+            &outcome,
+        );
+        assert!(line.starts_with("input-error "), "{line}");
+        assert!(!line.starts_with("oracle-crash"), "{line}");
+    }
+
+    #[test]
+    fn sequence_build_failure_is_classified_as_input_error() {
+        let line = format_fuzz_one_outcome("0x1::m::f", &Outcome::SequenceBuildFailure);
+        assert!(line.starts_with("input-error "), "{line}");
+    }
+
+    #[test]
+    fn oracle_crash_is_classified_as_finding() {
+        let outcome = Outcome::OracleCrash {
+            reason: Some("boom".to_string()),
+            sequence: String::new(),
+            trace: None,
+        };
+        let line = format_fuzz_one_outcome("0x1::m::f", &outcome);
+        assert!(line.starts_with("oracle-crash "), "{line}");
+        assert!(line.contains("boom"), "{line}");
     }
 }

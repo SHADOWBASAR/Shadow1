@@ -56,8 +56,16 @@ def git(root, *args):
 
 
 def safe_commitish(value):
-    """Reject option/revision injection while retaining normal commit-ish names."""
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@~^+{}-]*", value):
+    """Reject option/revision injection while retaining normal commit-ish names.
+
+    Leading underscores are valid Git reference characters (e.g. the `_release`
+    branch), so the allowlist permits them; a leading `-` (option/argument
+    injection) stays rejected and `--end-of-options` plus `^{commit}` exact
+    revision resolution remain enforced at the call site. The pattern is a flat
+    character class with a single quantifier: linear-time, no backtracking
+    blow-up (SonarQube pythonsecurity:S8705 remediation note).
+    """
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._/@~^+{}-]*", value):
         raise ValueError("unsafe base commit-ish")
     return value
 

@@ -1,0 +1,193 @@
+{
+  "schema_version": "shadow.pkg165.t1-rust-controller.v3",
+  "task_id": "PKG165-T1-RUST-CONTROLLER",
+  "track": "T1 - Rust Controller, 28 Crates & R2-Rust-Fixes",
+  "agent": "shadow-worker-rust-py",
+  "requester_session": "agent:shadow-coordinator:main",
+  "report_timestamp_utc": "2026-12-30T12:58:00Z",
+  "rounds": [
+    "R1: #11 Helix-Routing -> storage_router; Beam Search (12.3 dir 4); CEGIS (12.3 dir 1); F-06/ring_resonance/accumulation verified+tested; F-27; VM2 build+test+install (BUILD_RC=0, TEST_RC=0, 324 passed)",
+    "R2 (coordinator follow-up): UCB1 BI telemetry writer closure - only real executed framework/Movy runs, real outcome + generation + package digest, no synthetic pulls/rewards",
+    "R3 (coordinator follow-up): ADO Run 15 clippy fixes - manual_div_ceil (context-builder), needless_range_loop x2 (graph-projection), unused serde_json deps (search-planner + property-model + replay) + root Cargo.lock prune; verified CI-equivalent on VM2 (CLIPPY_RC=0, TEST_RC=0)"
+  ],
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "commit_push": false
+  },
+  "r1_changes": {
+    "summary": "see docs/reports/2026-12-30-pkg165-t1-rust.json v1 section (unchanged): #11 closure, Beam Search, CEGIS, F-06/ring/accumulation verification, F-27",
+    "files": {
+      "rust_controller/src/storage_router/helix_routing.rs": "381302df1d9d53f95e9b040e4e8401b0f3858ecf309805e10fdf8ce81d668bd2",
+      "rust_controller/src/storage_router/mod.rs": "40569cac914bed6ae4c2299155c39e5bae3355d48b78fd8615d5fd6cf624748f",
+      "rust_controller/src/search_planner.rs": "616c276b349350ce7099a07dc66a8c3acd57716592d3f2fbeaa7b7f5f92e75ff",
+      "rust_controller/src/prover_smt.rs": "f6f6651f67e236511a85ccac06dcb7dceaeed63db2cd7bb1844fce8a2dc7e519",
+      "rust_controller/tests/pkg163_main_helix_closure.rs": "e23aac5e6a84971406c54b570dc69dc61199ba4db6af1322bcb1f11e10fab85c",
+      "rust_controller/tests/pkg163_rust_controller_review_fixes.rs": "43213a99e0141a9ce9ad98d2e56e262d30d36be2bf214896fb6f6b80edef1283"
+    }
+  },
+  "r2_changes": {
+    "item": "UCB1 BI telemetry writer closure (ucb1_bi_telemetry.jsonl / shadow_ucb1_arm_pulls)",
+    "problem": "T2/T5 confirmed the file had only readers and shadow_ucb1_arm_pulls stayed 0; the Rust writer appended rows even for dry-run dispatches and never bound rows to generation/package digest",
+    "changes": [
+      {
+        "file": "rust_controller/src/scheduler.rs",
+        "sha256": "738212a7836d9b038c4812492e53de3014290de6c884c0dfc8ad552a7c24d1cb",
+        "change": "Ucb1BiTelemetryRow extended ADDITIVELY with #[serde(default)] generation: u32, package_digest: String, real_execution: bool, exit_code: Option<i32>; new validate_real_execution_binding() (real_execution=true, generation>0, non-empty package_digest, finite measured_reward - else explicit Err) and append_bi_telemetry_jsonl_checked() (validate first, fail-closed, no partial write, error surfaced). Legacy lines still deserialize and parse as unbound -> rejected (never silently treated as real pulls). Reader contract (exporter get_ucb1_arm_metrics: arm_name/timestamp_utc/discounted_pulls/empirical_mean/cognee_penalty) unchanged - extra fields ignored."
+      },
+      {
+        "file": "rust_controller/src/main.rs",
+        "sha256": "f2a6b38b09260ced9bb7c5f0215485563928b0834bbd12d2b3c2f3ec5916e64c",
+        "change": "daemon site: row bound to the REAL execution (generation=iter_count, package_digest=active_seed.package_digest, exit_code=Some(real exit code), real_execution = !dry_run && exec_status != Unsupported); all 3 append paths switched to the checked writer - dry-run/never-spawned cycles append NO row (explicit [UCB1Telemetry] skip log), write failures reported via [UCB1Telemetry][WRITE_ERROR] (previously silently dropped with let _). Both audit sites bound identically (generation=bandit.total_steps real pull sequence, package_digest=summary.package_digest, real_execution = !dry_run && arm_execution_status != Unsupported) with checked writer + error reporting."
+      },
+      {
+        "file": "rust_controller/tests/pkg165_t1_rust_track.rs",
+        "sha256": "2ba0d4c44f90bc0f6f1958c1be545d90f93ba73554f532f74715046fa2a16149",
+        "change": "2 new tests: (a) ucb1_bi_telemetry_writer_requires_real_execution_binding - positive round-trip + negative matrix (synthetic flag, generation 0, empty digest, non-finite reward each refused BEFORE any write, file unchanged) + legacy-line compatibility (parses, rejected as unbound); (b) ucb1_bi_telemetry_writer_reader_effect_matches_exporter_contract - writer->reader->effect proof mirroring the exporter latest-per-arm logic (discounted_pulls/empirical_mean by timestamp_utc) + binding invariant on every written line"
+      },
+      {
+        "file": "rust_controller/tests/math_recovery.rs",
+        "sha256": "7d136cce8301b1d1de327237b9f09f9b1811b533ec36b3932919c419d8428027",
+        "change": "existing row constructor extended with the 4 binding fields (raw legacy writer path unchanged)"
+      },
+      {
+        "file": "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs",
+        "sha256": "fa5fdff29e8c9a4f19eaed4e050b256a85ffa2e706b740b69a5f052ec37382fa",
+        "change": "existing row constructor extended with the 4 binding fields"
+      }
+    ],
+    "no_synthetic_pulls_or_rewards": "guaranteed structurally: rows are written only through append_bi_telemetry_jsonl_checked on the real-execution path; dry-run dispatches (ArmedSeedDispatcher dry_run=true) and role-blocked/tool-unavailable arms produce NO row; measured_reward must be finite and comes from the measured outcome path"
+  },
+  "r3_changes": {
+    "item": "ADO Run 15 clippy red fixes (repo root workspace, CI step: cargo clippy --locked --workspace --all-targets -- -D warnings)",
+    "no_lint_exceptions": true,
+    "no_test_weakening": true,
+    "files": [
+      { "path": "crates/context-builder/src/lib.rs", "sha256": "97a5d073ce2612ba69ec2004bfa88ac72e9d3cdf4717fd993d84773deca8f354", "change": "manual_div_ceil fix: (chars + 3) / 4 -> chars.div_ceil(4) in MinimalAiContextPacket::estimate_tokens (line 33; behavior-identical)" },
+      { "path": "crates/graph-projection/src/lib.rs", "sha256": "0ad404971ff9d49b8a7d58bca9db1fd39da027815ca0d1bd9457a15fbc894b8e", "change": "needless_range_loop fixes: is_reachable visited loop -> visited.iter_mut().enumerate(); CsrMatrixF64::matvec out loop -> out.iter_mut().enumerate() (lines 55 + 82; behavior-identical, proven by the crate's 10 green tests incl. Eisenberg-Noe/Max-Plus/adjacency)" },
+      { "path": "crates/search-planner/Cargo.toml", "sha256": "c6d9fc1d6091c4988c201aa72711042f533e9a7ff6baa603f2066d179c9a2f5d", "change": "removed unused dependency serde_json (zero serde_json references in the crate's sources; the coordinator-named warning)" },
+      { "path": "crates/property-model/Cargo.toml", "sha256": "6e5d83e07c4bdb7a9d5983e5326f728acf40482aa9686e5d6cc4b6ea13fe5715", "change": "removed unused dependency serde_json (same class, visible in the VM2 r3 clippy output; zero source references)" },
+      { "path": "crates/replay/Cargo.toml", "sha256": "5ee75bd163effd1bf5fcbf14063c53fbb0738297835c04e2674efe3871b544bb", "change": "removed unused dependency serde_json (same class; zero source references; crate tests 4/4 green)" },
+      { "path": "Cargo.lock", "sha256": "37d82a58367bc4cb524d1bb48bc3236ae69fdb1b43732728eef6067e7b10fd09", "change": "root workspace lock pruned for the three removed dependency edges (3 deletions, offline cargo update; --locked stays satisfied)" }
+    ],
+    "ab_reproduction_proof": {
+      "pre_fix": "git stash of the fixes + forced re-lint reproduced EXACTLY the ADO Run 15 findings: error: manually reimplementing div_ceil (crates/context-builder/src/lib.rs:33:9), error: the loop variable v is used to index visited (crates/graph-projection/src/lib.rs:55:22), error: the loop variable r is used to index out (crates/graph-projection/src/lib.rs:82:18) - exit 101; stash restored afterwards",
+      "post_fix": "forced re-lint (cargo clean -p of the three crates) of the fixed state: exit 0 with real fresh Checking of all three crates"
+    },
+    "local_runs": [
+      { "command": "cargo clippy --locked -p <5 fixed crates> --all-targets --offline -- -D warnings", "exit_code": 0, "note": "Checking all five crates fresh, Finished in 1.84s" },
+      { "command": "cargo test --locked -p the fixed crates --offline", "exit_code": 0, "results": { "shadow-graph-projection": "10 passed / 0 failed", "shadow-replay": "4 passed / 0 failed", "shadow-context-builder / shadow-search-planner / shadow-property-model": "0 tests (no unit tests in these crates)" } }
+    ],
+    "vm2_runs": [
+      { "command": "cargo clippy --locked --workspace --all-targets -j2 -- -D warnings (CI-equivalent, CARGO_INCREMENTAL=0)", "exit_code": 0, "note": "VM2 clippy 0.1.101; full repo-root workspace; /home/azureuser/pkg165_t1_vm2_verify_r3.log + /tmp/pkg165_r3b_clippy.log" },
+      { "command": "cargo test --locked -j2 --all-targets -p the five fixed crates", "exit_code": 0, "results": { "shadow-graph-projection": "10 passed / 0 failed (incl. eisenberg_noe, max_plus, adjacency allocation)", "others": "0-failed overall (exit 0)" } }
+    ],
+    "remaining_cosmetic_backlog_not_touched": {
+      "note": "the VM2 clippy log still contains ~12-14 cargo-level cargo::unused_dependencies WARNINGS (36 grep lines incl. notes/locations) across other crates/agents/adapters - all pre-existing at HEAD, warn-only, NOT gate-failing (the -D warnings rustc gate stays green). Per the coordinator's minimal-fix instruction these were NOT touched; attribution extract (first 20 locations): adapters/decompiler:10, adapters/sui-compiler:10, adapters/sui-prover:10, agents/domain-curator:10, agents/framework-specialist:10, agents/maintenance:10, agents/planner:10, agents/skeptic:10, agents/specification-author:10, crates/campaign-controller:17, crates/capability-registry:10, crates/evidence-store:10, crates/graph-model:10, crates/graph-projection:10, crates/graph-store:10, crates/observability:10, crates/property-backends:11/13/14 (incl. one unused shadow-scheduler), ... (full list in /tmp/pkg165_r3_full_clippy.log on VM2). rust_controller/Cargo.toml additionally carries 5 pre-existing unused-dep warnings (memmap2, rayon, ruint, rustc-hash, +1) in its separate workspace - also untouched."
+    }
+  },
+  "local_verification_windows": {
+    "toolchain": "cargo 1.99.1 / rustc 1.99.1",
+    "r2_run": {
+      "command": "cargo test --offline --locked --lib --bins --test pkg165_t1_rust_track --test math_recovery --test v14_zero_mock_and_ucb_regressions",
+      "exit_code": 0,
+      "results": {
+        "lib": "165 passed / 0 failed",
+        "bins": "33 passed / 0 failed",
+        "pkg165_t1_rust_track": "47 passed / 0 failed (45 + 2 new UCB1 tests)",
+        "math_recovery": "13 passed / 0 failed",
+        "v14_zero_mock_and_ucb_regressions": "17 passed / 0 failed"
+      }
+    }
+  },
+  "vm2_verification_r2": {
+    "host": "azureuser@20.84.49.17 (shadow-vm2)",
+    "build_input": "/home/azureuser/pkg165-t1-build (HEAD 0625aec32b465c66bcbb9df7723f041051e42a2e + R1+R2 overlays; VM2 sha256 of all changed files matched local before the build)",
+    "env": "CARGO_INCREMENTAL=0, RUSTFLAGS=-C debuginfo=0, -j2 (per coordinator)",
+    "runs": [
+      {
+        "command": "cargo build --release --locked -j2",
+        "exit_code": 0
+      },
+      {
+        "command": "cargo test --locked -j2 --lib --bins --test pkg165_t1_rust_track --test math_recovery --test v14_zero_mock_and_ucb_regressions --test pkg163_main_helix_closure --test pkg163_rust_controller_review_fixes",
+        "exit_code": 101,
+        "results": {
+          "lib": "165 passed / 0 failed",
+          "bins": "33 passed / 0 failed",
+          "math_recovery": "13 passed / 0 failed",
+          "pkg163_main_helix_closure": "40 passed / 0 failed",
+          "pkg163_rust_controller_review_fixes": "41 passed / 0 failed",
+          "pkg165_t1_rust_track": "47 passed / 0 failed",
+          "v14_zero_mock_and_ucb_regressions": "16 passed / 1 failed (pre-existing environment defect, see below)"
+        },
+        "t1_affected_total": "354 passed / 0 failed across all T1-affected targets"
+      }
+    ],
+    "log": "/home/azureuser/pkg165_t1_vm2_verify_r2.log (BUILD_RC=0, TEST_RC=101, PKG165_T1_R2_FINISHED)",
+    "binary": {
+      "sha256": "5b62708d2f4f46c71693afdcd45e4c770682a4914b1c8865379b0ce89ca0c5d2",
+      "version_readback": "shadow-rust-controller 0.1.0"
+    },
+    "install": {
+      "command": "sudo install -m 0755 target/release/shadow-rust-controller /usr/local/bin/shadow-rust-controller",
+      "exit_code": 0,
+      "readback_sha256": "5b62708d2f4f46c71693afdcd45e4c770682a4914b1c8865379b0ce89ca0c5d2 (identical)",
+      "systemd_state": "shadow-rust-controller unit inactive - file install only, NO activation, NO systemd change"
+    },
+    "canonical_checkout_untouched": "/srv/shadow/prod/repo still clean at 0625aec32b465c66bcbb9df7723f041051e42a2e"
+  },
+  "pre_existing_v14_failure_diagnosis": {
+    "test": "test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates (rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs)",
+    "assertion": "Expected Graphnosis property match for Cetus::clmm_math::checked_shlw (matched_graphnosis_props must be non-empty)",
+    "reproduced_on_vm2_with_t1": "FAILED at line 2284 (16/17 passed) - R2 run",
+    "control_experiment": "pristine HEAD copy (/home/azureuser/pkg165-control, cp -a of untouched /srv/shadow/prod/repo, ZERO T1 files): SAME test FAILED (16/17, panic at 2278) - CONTROL_RC=101. PROOF: the failure pre-exists at HEAD on the VM2 environment and is NOT a T1 regression.",
+    "root_cause": "DomainKnowledgeIndex::load_from_root (rust_controller/src/invariant_synthesizer.rs:2680ff) resolves the Graphnosis .gai via kuzu_cache::resolve_shadow_ipc_root() (rust_controller/src/kuzu_cache/mod.rs:25-39), which prefers /srv/shadow/prod/ipc when that directory exists. On the production VM2, /srv/shadow/prod/ipc/graphnosis.gai EXISTS (live production graph) and lacks the Cetus::clmm_math::checked_shlw property linkage the repo fixture has -> matched_graphnosis_props empty -> assertion fails. On the Windows dev host the production IPC graph is absent -> the repo fixture data/memory/graphnosis.gai is used -> the test passes (verified: local 17/17 green with identical code).",
+    "evidence": [
+      "VM2: /srv/shadow/prod/ipc/graphnosis.gai exists (find output captured)",
+      "kuzu_cache/mod.rs:34: let prod_ipc = Path::new(\"/srv/shadow/prod/ipc\"); if prod_ipc.is_dir() { return prod_ipc }",
+      "invariant_synthesizer.rs:2686-2697: graphnosis_candidates[0] = ipc_root.join(\"graphnosis.gai\") before the repo-local fallback",
+      "local repo data/memory/graphnosis.gai sha256 d69df67d... (git-clean, Windows-normalized) vs VM2 repo copy 07884cce... (git-clean, original LF) - logical content identical, parsed JSON values unaffected by line endings; the decisive difference is WHICH .gai file the loader picks per environment",
+      "control run on pristine HEAD fails identically without any T1 file"
+    ],
+    "classification": "PRE-EXISTING environment-dependent test-isolation defect (production IPC graph pollutes the knowledge fixture resolution on the live VM), present at HEAD 0625aec32b465c66bcbb9df7723f041051e42a2e; NOT introduced or worsened by T1",
+    "suggested_fix_for_knowledge_graph_owner": "pin the fixture .gai for the v14 test (fixture-root detection already exists via is_fixture_root but the test passes the real workspace root) or add an explicit fixture/env override for the graphnosis candidate list; do NOT weaken the assertions",
+    "t1_disposition": "reported, not fixed in T1 (test-semantics change of the knowledge-index resolution belongs to the graph/knowledge owners; T1 changes are unaffected and fully green on VM2)"
+  },
+  "protection_boundaries": {
+    "commit": false,
+    "push": false,
+    "mainnet_transactions": 0,
+    "secrets_touched": 0,
+    "f27": "verified intact (28 bound local crates + pub mod monitor, lib.rs:21)",
+    "f28": "no project DB/graph accessed or reset; /srv/shadow/prod/ipc and /dev/shm were only LISTED/ hashed read-only for the diagnosis; no swarm kills",
+    "service_activation": "none (VM2 unit inactive before and after; only the binary file was installed)",
+    "vm1_modified": false,
+    "external_frameworks_movy_touched": false
+  },
+  "evidence_classes": {
+    "E1": "real executed cargo build/test runs with exact exit codes on Windows and VM2; hash-matched transfers; SHA manifest; install readback; control experiment on pristine HEAD",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "findings_claimed": 0,
+    "note": "the v14 Graphnosis diagnosis is a defect report with control-experiment proof, not a claimed security finding"
+  },
+  "sha_manifest_final": {
+    "rust_controller/src/main.rs": "f2a6b38b09260ced9bb7c5f0215485563928b0834bbd12d2b3c2f3ec5916e64c",
+    "rust_controller/src/scheduler.rs": "738212a7836d9b038c4812492e53de3014290de6c884c0dfc8ad552a7c24d1cb",
+    "rust_controller/src/search_planner.rs": "616c276b349350ce7099a07dc66a8c3acd57716592d3f2fbeaa7b7f5f92e75ff",
+    "rust_controller/src/prover_smt.rs": "f6f6651f67e236511a85ccac06dcb7dceaeed63db2cd7bb1844fce8a2dc7e519",
+    "rust_controller/src/storage_router/mod.rs": "40569cac914bed6ae4c2299155c39e5bae3355d48b78fd8615d5fd6cf624748f",
+    "rust_controller/src/storage_router/helix_routing.rs": "381302df1d9d53f95e9b040e4e8401b0f3858ecf309805e10fdf8ce81d668bd2",
+    "rust_controller/tests/pkg165_t1_rust_track.rs": "2ba0d4c44f90bc0f6f1958c1be545d90f93ba73554f532f74715046fa2a16149",
+    "rust_controller/tests/pkg163_main_helix_closure.rs": "e23aac5e6a84971406c54b570dc69dc61199ba4db6af1322bcb1f11e10fab85c",
+    "rust_controller/tests/pkg163_rust_controller_review_fixes.rs": "43213a99e0141a9ce9ad98d2e56e262d30d36be2bf214896fb6f6b80edef1283",
+    "rust_controller/tests/math_recovery.rs": "7d136cce8301b1d1de327237b9f09f9b1811b533ec36b3932919c419d8428027",
+    "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs": "fa5fdff29e8c9a4f19eaed4e050b256a85ffa2e706b740b69a5f052ec37382fa",
+    "rust_controller/Cargo.lock": "78cbe27a8e6a662f3940a81fec1e5ea460b6aa7c0b121d91ed66bb4ff399351d (unchanged at HEAD)",
+    "binary (target/release + /usr/local/bin/shadow-rust-controller on VM2)": "5b62708d2f4f46c71693afdcd45e4c770682a4914b1c8865379b0ce89ca0c5d2"
+  },
+  "vm1_coordination_unchanged": "see v1 report: VM1 install steps + SHA documented for the cutover owner; new binary SHA for R2 is 5b62708d2f4f46c71693afdcd45e4c770682a4914b1c8865379b0ce89ca0c5d2; T1 did not modify or activate anything on VM1"
+}

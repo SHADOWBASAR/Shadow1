@@ -1131,6 +1131,200 @@ impl ProverSmtRunner {
     }
 }
 
+// ============================================================================
+// PKG-165 T1: CEGIS — Counterexample-Guided Inductive Synthesis (architecture
+// plan §12.3, research direction 1; prover_smt.rs <-> property-backends
+// compiler.rs).
+//
+// Protection rule (§12.3): CEGIS needs a reliable checker and must NEVER
+// simply delete the safety assertion when a counterexample turns out to be a
+// false positive. This engine therefore:
+// - only ADDS refinement constraints derived from a counterexample
+//   (refinement_constraints grows monotonically);
+// - keeps the original assertion text immutable for the whole loop;
+// - stops with FALSE_POSITIVE_SUSPECTED when the false-positive detector
+//   flags a counterexample (e.g. the patched negative control reproduces the
+//   same failure), leaving the assertion untouched for gate/human review;
+// - never upgrades an inconclusive checker result (Unknown/timeout) to
+//   Verified;
+// - reports budget exhaustion honestly (BudgetExhausted, never a fake pass).
+// ============================================================================
+
+/// One CEGIS synthesis candidate: a safety assertion plus the monotonic set
+/// of counterexample-derived refinement constraints.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CegisCandidate {
+    pub property_id: String,
+    /// Original safety assertion (SMT2/MSL/Boogie text). IMMUTABLE during the
+    /// loop: the engine never weakens or deletes it.
+    pub assertion_text: String,
+    /// Constraints ADDED from counterexamples (monotonically growing; each
+    /// entry is the exact counterexample model/trace the checker produced).
+    pub refinement_constraints: Vec<String>,
+    pub generation: u32,
+}
+
+impl CegisCandidate {
+    pub fn new(property_id: impl Into<String>, assertion_text: impl Into<String>) -> Self {
+        Self {
+            property_id: property_id.into(),
+            assertion_text: assertion_text.into(),
+            refinement_constraints: Vec::new(),
+            generation: 0,
+        }
+    }
+}
+
+/// Abstract checker verdict for one candidate. The real Z3/cvc5/Boogie path
+/// feeds this via `cegis_verdict_from_prover_report`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CegisCheckVerdict {
+    /// Checker proved the candidate (no violating model exists).
+    Verified,
+    /// Checker produced a concrete violating model/trace.
+    Counterexample { model_text: String },
+    /// Checker inconclusive (timeout/unknown); never treated as verified.
+    Unknown { reason: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CegisStatus {
+    Verified,
+    Refuted,
+    Unknown,
+    BudgetExhausted,
+    FalsePositiveSuspected,
+}
+
+/// One CEGIS iteration record for honest provenance.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CegisStepRecord {
+    pub generation: u32,
+    pub verdict: String,
+    pub refinement_constraint_added: Option<String>,
+}
+
+/// Final CEGIS outcome with the full iteration history.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CegisOutcome {
+    pub property_id: String,
+    pub status: CegisStatus,
+    pub iterations: u32,
+    pub final_candidate: CegisCandidate,
+    pub steps: Vec<CegisStepRecord>,
+}
+
+/// Adapts a real `ProverVerificationReport` (sui-prover/Boogie/Z3 run) into a
+/// `CegisCheckVerdict`: passed -> Verified, counterexample trace present ->
+/// Counterexample, otherwise Unknown (never fabricated as verified).
+pub fn cegis_verdict_from_prover_report(report: &ProverVerificationReport) -> CegisCheckVerdict {
+    if report.verification_passed {
+        CegisCheckVerdict::Verified
+    } else if let Some(trace) = &report.counterexample_trace {
+        CegisCheckVerdict::Counterexample {
+            model_text: trace.clone(),
+        }
+    } else {
+        CegisCheckVerdict::Unknown {
+            reason: "prover report neither passed nor carried a counterexample trace".to_string(),
+        }
+    }
+}
+
+/// Deterministic, budget-bounded CEGIS loop.
+///
+/// `oracle` is the checker: feed it the real solver path via
+/// `cegis_verdict_from_prover_report` or a direct Z3/cvc5 call that honors
+/// `candidate.refinement_constraints` (blocking already-seen models).
+/// `false_positive_detector` optionally inspects a counterexample model and
+/// flags suspected false positives (e.g. patched negative-control
+/// reproduction); a flagged counterexample stops the loop with
+/// `CegisStatus::FalsePositiveSuspected` and the assertion stays intact.
+///
+/// Refinement semantics: each real counterexample is recorded verbatim as an
+/// added refinement constraint; the assertion text never changes. If the
+/// checker reproduces the exact same counterexample although it is already
+/// excluded, no progress is possible and the candidate is honestly
+/// `CegisStatus::Refuted` (kept intact for review).
+pub fn run_cegis_loop<F, G>(
+    initial: CegisCandidate,
+    mut oracle: F,
+    max_iterations: u32,
+    mut false_positive_detector: Option<G>,
+) -> CegisOutcome
+where
+    F: FnMut(&CegisCandidate) -> CegisCheckVerdict,
+    G: FnMut(&str) -> bool,
+{
+    let max_iterations = max_iterations.max(1);
+    let mut candidate = initial;
+    let mut steps: Vec<CegisStepRecord> = Vec::new();
+    let mut seen_counterexamples: Vec<String> = Vec::new();
+    let mut iterations = 0u32;
+    let status = loop {
+        if iterations >= max_iterations {
+            break CegisStatus::BudgetExhausted;
+        }
+        iterations += 1;
+        let checked_generation = candidate.generation;
+        match oracle(&candidate) {
+            CegisCheckVerdict::Verified => {
+                steps.push(CegisStepRecord {
+                    generation: checked_generation,
+                    verdict: "VERIFIED".to_string(),
+                    refinement_constraint_added: None,
+                });
+                break CegisStatus::Verified;
+            }
+            CegisCheckVerdict::Unknown { reason } => {
+                steps.push(CegisStepRecord {
+                    generation: checked_generation,
+                    verdict: format!("UNKNOWN: {reason}"),
+                    refinement_constraint_added: None,
+                });
+                break CegisStatus::Unknown;
+            }
+            CegisCheckVerdict::Counterexample { model_text } => {
+                if let Some(detector) = false_positive_detector.as_mut() {
+                    if detector(&model_text) {
+                        steps.push(CegisStepRecord {
+                            generation: checked_generation,
+                            verdict: "COUNTEREXAMPLE_FP_SUSPECTED".to_string(),
+                            refinement_constraint_added: None,
+                        });
+                        break CegisStatus::FalsePositiveSuspected;
+                    }
+                }
+                if seen_counterexamples.iter().any(|m| m == &model_text) {
+                    steps.push(CegisStepRecord {
+                        generation: checked_generation,
+                        verdict: "COUNTEREXAMPLE_REPEAT_NO_PROGRESS".to_string(),
+                        refinement_constraint_added: None,
+                    });
+                    break CegisStatus::Refuted;
+                }
+                seen_counterexamples.push(model_text.clone());
+                candidate.refinement_constraints.push(model_text.clone());
+                candidate.generation += 1;
+                steps.push(CegisStepRecord {
+                    generation: checked_generation,
+                    verdict: "COUNTEREXAMPLE".to_string(),
+                    refinement_constraint_added: Some(model_text),
+                });
+            }
+        }
+    };
+    CegisOutcome {
+        property_id: candidate.property_id.clone(),
+        status,
+        iterations,
+        final_candidate: candidate,
+        steps,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

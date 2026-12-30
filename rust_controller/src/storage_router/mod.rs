@@ -21,11 +21,13 @@ use std::time::{Duration, Instant};
 
 static NEO4J_L3_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 
+pub mod helix_routing;
 pub mod ladybug_ipc;
 pub mod neo4j_ro;
 pub mod provenance;
 pub mod sqlite_bus;
 
+pub use helix_routing::*;
 pub use ladybug_ipc::*;
 pub(crate) use neo4j_ro::resolve_canonical_neo4j_http;
 pub use provenance::*;

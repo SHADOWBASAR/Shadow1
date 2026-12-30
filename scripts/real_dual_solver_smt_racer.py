@@ -128,6 +128,21 @@ GROUNDED_SMT_QUEUE_DIR = os.environ.get(
     "SHADOW_GROUNDED_SMT_QUEUE",
     os.path.join(SHM_DIR, "grounded_smt_queue"),
 )
+# PKG-165-T3: optional cross-VM pull of the peer grounded `.smt2` queue over the
+# Ersin5 VNet (VM1 10.41.1.4 <-> VM2 10.40.1.4).  Disabled unless the peer host is
+# configured; transport failures are logged and recorded, never fabricated.
+PEER_PULL_HOST = os.environ.get("SHADOW_SMT_RACER_PEER_HOST", "").strip()
+PEER_PULL_USER = os.environ.get("SHADOW_SMT_RACER_PEER_USER", "azureuser").strip() or "azureuser"
+PEER_PULL_PORT = os.environ.get("SHADOW_SMT_RACER_PEER_PORT", "22").strip() or "22"
+PEER_PULL_KEY = os.environ.get("SHADOW_SMT_RACER_PEER_KEY", "").strip()
+PEER_PULL_QUEUE = os.environ.get(
+    "SHADOW_SMT_RACER_PEER_QUEUE", "/dev/shm/shadow_ipc/grounded_smt_queue"
+).rstrip("/")
+PEER_PULL_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_PEER_TIMEOUT_S", "30"))
+# Per-solver wall-clock cap; defaults keep the exact legacy 5s race budget and are
+# tightened via unit Environment (2500ms) for the PKG-165 first-winner contract.
+SOLVER_TIME_LIMIT_MS = max(500, int(os.environ.get("SHADOW_SMT_RACER_SOLVER_TIME_LIMIT_MS", "5000")))
+SOLVER_SUBPROC_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_SUBPROC_TIMEOUT_S", "6.0"))
 METRICS_PATH = os.path.join(MOVY_RUNS_DIR, "solver_racing_metrics.json")
 LOG_PATH = os.path.join(MOVY_RUNS_DIR, "solver_worker.log")
 SHM_WITNESS_PATH = os.path.join(SHM_DIR, "solver_witnesses.json")
@@ -777,7 +792,7 @@ def run_solver(cmd: list, solver_name: str) -> dict:
             "raw_output": f"ToolUnavailable: {exe}",
         }
     try:
-        run_kwargs: dict = {"capture_output": True, "text": True, "timeout": 6.0}
+        run_kwargs: dict = {"capture_output": True, "text": True, "timeout": SOLVER_SUBPROC_TIMEOUT_S}
         if os.name == "posix":
             run_kwargs["preexec_fn"] = _apply_solver_rlimit_as
         proc = subprocess.run([resolved_exe, *cmd[1:]], **run_kwargs)
@@ -846,15 +861,16 @@ def _bitwuzla_binary_available() -> bool:
 def _race_smt2_with_optional(smt_path: str, include_bitwuzla: bool = True) -> tuple[dict, dict, dict | None]:
     """Race cvc5/Z3 and optionally Bitwuzla without changing the legacy 2-tuple API."""
     use_bitwuzla = bool(include_bitwuzla and _bitwuzla_binary_available())
+    solver_cap_s = SOLVER_TIME_LIMIT_MS / 1000.0
     with concurrent.futures.ThreadPoolExecutor(max_workers=3 if use_bitwuzla else 2) as pool:
-        f_cvc5 = pool.submit(run_solver, [CVC5_BIN, "--lang=smt2", "--tlimit=5000", smt_path], "cvc5-1.4.2")
+        f_cvc5 = pool.submit(run_solver, [CVC5_BIN, "--lang=smt2", f"--tlimit={SOLVER_TIME_LIMIT_MS}", smt_path], "cvc5-1.4.2")
         f_z3 = pool.submit(
             run_solver,
-            [Z3_BIN, "-smt2", "-T:5", f"-memory:{SOLVER_MEMORY_MB}", smt_path],
+            [Z3_BIN, "-smt2", f"-T:{solver_cap_s:g}", f"-memory:{SOLVER_MEMORY_MB}", smt_path],
             "z3-4.11.2",
         )
         f_bitwuzla = (
-            pool.submit(run_solver, [BITWUZLA_BIN, "--lang=smt2", "--time=5", smt_path], "bitwuzla")
+            pool.submit(run_solver, [BITWUZLA_BIN, "--lang=smt2", f"--time={solver_cap_s:g}", smt_path], "bitwuzla")
             if use_bitwuzla
             else None
         )
@@ -1668,6 +1684,74 @@ def run_grounded_race_cycle(
     }
 
 
+def _count_smt2_files(directory: str) -> int:
+    try:
+        return sum(1 for name in os.listdir(directory) if name.endswith(".smt2"))
+    except OSError:
+        return 0
+
+
+def pull_peer_grounded_queue_once(metrics: dict) -> dict:
+    """PKG-165-T3: pull real grounded `.smt2` from the peer VM over the VNet.
+
+    Fail-open by design: transport problems are logged and recorded in the
+    metrics document; they never fabricate races and never stop the local racer.
+    Only new files are transferred (rsync -a, no deletion), and the racer's
+    mtime-based `seen` bookkeeping guarantees each pulled theorem races once.
+    """
+    status: dict = {
+        "enabled": bool(PEER_PULL_HOST),
+        "host": PEER_PULL_HOST,
+        "rc": None,
+        "pulled_new_files": 0,
+        "error": "",
+        "elapsed_ms": 0.0,
+    }
+    if not PEER_PULL_HOST:
+        return status
+    if shutil.which("rsync") is None:
+        status["error"] = "rsync_unavailable"
+        metrics["peer_pull"] = {**status, "last_pull_ts": int(time.time())}
+        return status
+    ssh_cmd = (
+        f"ssh -p {PEER_PULL_PORT} -o StrictHostKeyChecking=accept-new "
+        f"-o ConnectTimeout=8 -o BatchMode=yes"
+    )
+    if PEER_PULL_KEY:
+        ssh_cmd += f" -i {PEER_PULL_KEY}"
+    remote = f"{PEER_PULL_USER}@{PEER_PULL_HOST}:{PEER_PULL_QUEUE}/"
+    cmd = [
+        "rsync", "-a", "--timeout=20", "--max-size=4M", "-e", ssh_cmd,
+        remote, GROUNDED_SMT_QUEUE_DIR.rstrip("/") + "/",
+    ]
+    before = _count_smt2_files(GROUNDED_SMT_QUEUE_DIR)
+    t0 = time.perf_counter()
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=PEER_PULL_TIMEOUT_S + 10.0)
+        status["rc"] = proc.returncode
+        if proc.returncode != 0:
+            status["error"] = (proc.stderr or proc.stdout or "")[-240:]
+    except subprocess.TimeoutExpired:
+        status["rc"] = -1
+        status["error"] = "PEER_PULL_TIMEOUT"
+    except OSError as exc:
+        status["rc"] = -2
+        status["error"] = f"{exc.__class__.__name__}: {exc}"[:240]
+    status["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
+    after = _count_smt2_files(GROUNDED_SMT_QUEUE_DIR)
+    status["pulled_new_files"] = max(0, after - before)
+    if status["pulled_new_files"] > 0:
+        log(
+            f"Peer pull from {PEER_PULL_USER}@{PEER_PULL_HOST}:{PEER_PULL_QUEUE} "
+            f"transferred {status['pulled_new_files']} new grounded .smt2 file(s) "
+            f"(rc={status['rc']}, {status['elapsed_ms']}ms)"
+        )
+    elif status["rc"] not in (0, None):
+        log(f"Warning: peer grounded queue pull failed (rc={status['rc']}): {status['error']}")
+    metrics["peer_pull"] = {**status, "last_pull_ts": int(time.time())}
+    return status
+
+
 def main():
     os.makedirs(SMT_DIR, exist_ok=True)
     os.makedirs(GROUNDED_SMT_QUEUE_DIR, exist_ok=True)
@@ -1734,6 +1818,11 @@ def main():
             pass
 
     while True:
+        if PEER_PULL_HOST:
+            try:
+                pull_peer_grounded_queue_once(metrics)
+            except Exception as exc:  # defensive: the pull must never kill the racer
+                log(f"Warning: unexpected peer pull error: {exc}")
         res = run_grounded_race_cycle(metrics, seen_mtimes)
         time.sleep(10.0 if res["raced"] == 0 else 5.0)
 

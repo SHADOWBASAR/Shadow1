@@ -398,5 +398,90 @@
       "rex": "READ_ONLY_STATIC_DB_WRITE_DISABLED",
       "belobog": "EXCLUDED"
     }
+  },
+  "runtime_placement_pkg165": {
+    "status": "WAVE_A_T2_T3_IN_PROGRESS_LIVE_UNITS_MEASURED_E1_2026_12_30",
+    "vm1": {
+      "public_ip": "20.7.147.218",
+      "private_ip": "10.41.1.4",
+      "name": "shadow-vm1",
+      "movy_subcommands": 10,
+      "live_units": "shadow-pkg164-movy-fuzz@1..4 + op-fuzzone/-replayseed/-test/-tracetx/-staticanalysis/-builddeploy/-exportrepoinfo/-callgraph/-typegraph + shadow-pkg164-rust-controller + shadow-prometheus-exporter",
+      "movy_processes": 11
+    },
+    "vm2": {
+      "public_ip": "20.84.49.17",
+      "private_ip": "10.40.1.4",
+      "name": "shadow-vm2",
+      "movy_workers": 0,
+      "live_units": "parallax-9002/9005/9006, dual-solver-smt-racer, leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter",
+      "ado_ci_agent": "shadow-vm2-ersin5-ci active/running"
+    },
+    "supersedes": "runtime_placement_pkg162 (dated ersin3 target contract; preserved untouched)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  },
+  "pkg165_capability_components": [
+    {
+      "name": "PonDeReplay",
+      "kind": "replay/evidence harness",
+      "layer": "src/sui_audit_workflow/** + research/quality_atlas/**",
+      "track": "T5",
+      "status": "TARGET_IN_PROGRESS_NO_PRODUCTIVE_EFFECT_CLAIM"
+    },
+    {
+      "name": "Verite",
+      "kind": "replay/evidence harness",
+      "layer": "src/sui_audit_workflow/** + research/quality_atlas/**",
+      "track": "T5",
+      "status": "TARGET_IN_PROGRESS_NO_PRODUCTIVE_EFFECT_CLAIM"
+    },
+    {
+      "name": "qFHRR",
+      "kind": "conformal q-family risk ranking (with GHRR)",
+      "layer": "unified_math_prob_core.py environment",
+      "track": "T5",
+      "status": "TARGET_IN_PROGRESS_NO_PRODUCTIVE_COUNTS"
+    },
+    {
+      "name": "ConformalHDC",
+      "kind": "conformal hyperdimensional-computing calibration",
+      "layer": "unified_math_prob_core.py environment",
+      "track": "T5",
+      "status": "TARGET_IN_PROGRESS_NO_PRODUCTIVE_COUNTS"
+    }
+  ],
+  "pkg165_t8_sync_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:37:52+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "keywords_registered": [
+      "PonDeReplay",
+      "Verite",
+      "qFHRR",
+      "ConformalHDC",
+      "20.7.147.218",
+      "20.84.49.17",
+      "basarersin5",
+      "shadow7780953",
+      "sonarcloud.io",
+      "PKG-163",
+      "PKG-164",
+      "PKG-165"
+    ],
+    "ci_platforms": {
+      "azure_devops": "https://dev.azure.com/basarersin5/shadow",
+      "gitlab": "https://gitlab.com/shadow7780953/Shadow1 (ID 90887827)",
+      "sonarqube": "https://sonarcloud.io (org shadowbasar-1)",
+      "coderabbit": "SHADOWBASAR (env shadow1-rust-python-env)",
+      "github": "SHADOWBASAR/Shadow1 (origin)"
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
   }
 }

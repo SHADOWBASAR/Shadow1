@@ -25,6 +25,12 @@ use shadow_rust_controller::ring_resonance::{
     analyze_ring_divergence, verify_ring_divergence_control_artifact, RingDivergenceRequest,
 };
 use shadow_rust_controller::scheduler::{ArmSelectionOutcome, ToolArm, Ucb1BiTelemetryRow};
+// PKG-165 T1 (#11): Helix storage routing is delegated to the storage_router
+// module (storage_router::helix_routing); the orchestrator only consumes it.
+use shadow_rust_controller::storage_router::helix_routing::{
+    append_helix_storage_routing_receipt, decide_helix_storage_routing,
+    merge_helix_storage_routing, HelixStorageRoutingDecision,
+};
 use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
 use shadow_rust_controller::vm_execution_bridge::{
     movy_subcommand_spawn_decision_for_role, tool_arm_spawn_decision_for_role, MovySubcommand,
@@ -342,158 +348,6 @@ pub fn tick_closed_round_transient_cooldowns(
         }
     }
     ticked
-}
-
-/// PKG-163 REVIEW FIX (routing receipts): appends one Helix storage-routing
-/// receipt line to `<telemetry_dir>/helix_storage_routing.jsonl`. Every failure
-/// (serialization, directory creation, open, append) is returned as a `String`
-/// error so the daemon reports a failed routing receipt instead of silently
-/// dropping it.
-pub fn append_helix_storage_routing_receipt(
-    telemetry_dir: &std::path::Path,
-    record: &serde_json::Value,
-) -> Result<(), String> {
-    use std::io::Write;
-    let raw = serde_json::to_string(record)
-        .map_err(|error| format!("serialize helix routing receipt: {}", error))?;
-    let route_path = telemetry_dir.join("helix_storage_routing.jsonl");
-    let parent = route_path
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("."));
-    std::fs::create_dir_all(parent).map_err(|error| {
-        format!(
-            "create helix routing receipt dir {}: {}",
-            parent.display(),
-            error
-        )
-    })?;
-    let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&route_path)
-        .map_err(|error| {
-            format!(
-                "open helix routing receipt {}: {}",
-                route_path.display(),
-                error
-            )
-        })?;
-    writeln!(file, "{}", raw).map_err(|error| {
-        format!(
-            "append helix routing receipt {}: {}",
-            route_path.display(),
-            error
-        )
-    })?;
-    Ok(())
-}
-
-pub const HELIX_NOVELTY_ARCHIVE_THRESHOLD: f64 = 0.25;
-
-/// Additional storage routing after the mandatory verified-finding writeback.
-/// Novel candidates enter the MAP-Elites archive; duplicates stay available as
-/// primary evidence and receive a dedup-review receipt instead of an archive boost.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum HelixStorageRoute {
-    MapElitesNoveltyArchive,
-    HelixDedupReview,
-    PrimaryEvidenceOnly,
-}
-
-impl HelixStorageRoute {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::MapElitesNoveltyArchive => "MAP_ELITES_NOVELTY_ARCHIVE",
-            Self::HelixDedupReview => "HELIX_DEDUP_REVIEW",
-            Self::PrimaryEvidenceOnly => "PRIMARY_EVIDENCE_ONLY",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HelixStorageRoutingDecision {
-    pub source_job_id: String,
-    pub route: HelixStorageRoute,
-    pub s_novel: f64,
-    pub max_similarity: f64,
-    pub cluster_dedup_score: f64,
-    pub top_node_ids: Vec<String>,
-}
-
-impl HelixStorageRoutingDecision {
-    pub const fn permits_map_elites_archive(&self) -> bool {
-        matches!(self.route, HelixStorageRoute::MapElitesNoveltyArchive)
-    }
-}
-
-/// Consumes the actual read-only Helix query summary. S_novel is the remaining
-/// distance from the stronger of structural similarity and cluster dedup; it is
-/// used only for archive routing, never as a reward, bandit pull or Leontief prior.
-/// Missing, malformed or non-finite measurements receive zero novelty credit.
-pub fn decide_helix_storage_routing(
-    summary: &shadow_rust_controller::storage_router::HelixQuerySummary,
-    source_job_id: &str,
-) -> HelixStorageRoutingDecision {
-    let measurements_valid = summary.status.eq_ignore_ascii_case("OK")
-        && summary.max_similarity.is_finite()
-        && summary.cluster_dedup_score.is_finite()
-        && (0.0..=1.0).contains(&summary.max_similarity)
-        && (0.0..=1.0).contains(&summary.cluster_dedup_score);
-    if !measurements_valid {
-        return HelixStorageRoutingDecision {
-            source_job_id: source_job_id.to_string(),
-            route: HelixStorageRoute::PrimaryEvidenceOnly,
-            s_novel: 0.0,
-            max_similarity: 0.0,
-            cluster_dedup_score: 0.0,
-            top_node_ids: Vec::new(),
-        };
-    }
-    let max_similarity = summary.max_similarity.clamp(0.0, 1.0);
-    let cluster_dedup_score = summary.cluster_dedup_score.clamp(0.0, 1.0);
-    let s_novel = (1.0 - max_similarity.max(cluster_dedup_score)).clamp(0.0, 1.0);
-    let route = if s_novel >= HELIX_NOVELTY_ARCHIVE_THRESHOLD {
-        HelixStorageRoute::MapElitesNoveltyArchive
-    } else {
-        HelixStorageRoute::HelixDedupReview
-    };
-    HelixStorageRoutingDecision {
-        source_job_id: source_job_id.to_string(),
-        route,
-        s_novel,
-        max_similarity,
-        cluster_dedup_score,
-        top_node_ids: summary.top_node_ids.clone(),
-    }
-}
-
-/// Multiple verified candidates share one execution trace. A real Helix reading
-/// supersedes an unavailable reading; otherwise the most novel real candidate
-/// determines whether this trace earns an archive insertion.
-pub fn merge_helix_storage_routing(
-    current: &mut Option<HelixStorageRoutingDecision>,
-    candidate: HelixStorageRoutingDecision,
-) {
-    let replace = match current.as_ref() {
-        None => true,
-        Some(existing)
-            if existing.route == HelixStorageRoute::PrimaryEvidenceOnly
-                && candidate.route != HelixStorageRoute::PrimaryEvidenceOnly =>
-        {
-            true
-        }
-        Some(existing)
-            if existing.route != HelixStorageRoute::PrimaryEvidenceOnly
-                && candidate.route == HelixStorageRoute::PrimaryEvidenceOnly =>
-        {
-            false
-        }
-        Some(existing) => candidate.s_novel > existing.s_novel,
-    };
-    if replace {
-        *current = Some(candidate);
-    }
 }
 
 /// Python-owned control row read by Rust through a genuinely read-only SQLite
@@ -3812,6 +3666,78 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     hotspot_priority_candidates.len(), dynamic_feedback_priorities.len(),
                     p_accept_from_s3, expected_steps_s0
                 );
+                // PKG-165 T1 (architecture plan §12.3, research direction 4):
+                // deterministic Beam Search over multi-stage Producer ->
+                // Propagator -> Monetizer investigation paths. Stage candidates
+                // come from the real dual-graph auto-combo candidates; the
+                // shared-object field is unknown for these nodes, so linking
+                // relies on the real Filter-3 cross-protocol topology only.
+                // Verified signals start empty (0 verified findings, no CALIB
+                // prior, no solver pre-check) and are never fabricated: the
+                // engine scores only gate-verified evidence
+                // (search_planner::BeamStageVerifiedSignals).
+                let beam_stage_candidates: Vec<
+                    shadow_rust_controller::search_planner::BeamStageCandidate,
+                > = auto_combo_candidates
+                    .iter()
+                    .flat_map(|combo| {
+                        let stage = |id: &str,
+                                     role: shadow_rust_controller::search_planner::CausalRole| {
+                            shadow_rust_controller::search_planner::BeamStageCandidate {
+                                mission_id: id.trim().to_string(),
+                                role,
+                                protocol: id
+                                    .split("::")
+                                    .next()
+                                    .unwrap_or(id)
+                                    .trim()
+                                    .to_string(),
+                                defect_class: String::new(),
+                                shared_object_field: String::new(),
+                            }
+                        };
+                        [
+                            stage(
+                                &combo.producer_id,
+                                shadow_rust_controller::search_planner::CausalRole::Producer,
+                            ),
+                            stage(
+                                &combo.propagator_id,
+                                shadow_rust_controller::search_planner::CausalRole::Propagator,
+                            ),
+                            stage(
+                                &combo.monetizer_id,
+                                shadow_rust_controller::search_planner::CausalRole::Monetizer,
+                            ),
+                        ]
+                    })
+                    .collect();
+                let beam_verified_signals: std::collections::HashMap<
+                    String,
+                    shadow_rust_controller::search_planner::BeamStageVerifiedSignals,
+                > = std::collections::HashMap::new();
+                let beam_outcome =
+                    shadow_rust_controller::search_planner::SearchPlanner::beam_search_causal_mission_paths(
+                        &beam_stage_candidates,
+                        &beam_verified_signals,
+                        8,
+                        512,
+                    );
+                println!(
+                    "[BeamSearch] status={:?} beam_width={} expansions={} completed={} invalid_links={} solver_infeasible={} nonfinite={} top_cross_protocol={}",
+                    beam_outcome.status,
+                    beam_outcome.beam_width,
+                    beam_outcome.expansions,
+                    beam_outcome.completed_paths,
+                    beam_outcome.pruned_invalid_links,
+                    beam_outcome.pruned_solver_infeasible,
+                    beam_outcome.pruned_nonfinite_signals,
+                    beam_outcome
+                        .paths
+                        .first()
+                        .map(|p| p.cross_protocol)
+                        .unwrap_or(false)
+                );
 
                 // 3. Sophia III Anti-Loop & Persisted Negative Cache Refresh (SQLite + JSON + Neo4j)
                 let mission_key = format!("MISSION-{}-{}", package.replace('/', "_"), iter_count);
@@ -6008,6 +5934,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 &active_seed.target_module,
                                                 &active_seed.target_function,
                                                 &active_seed.package_digest,
+                                            );
+                                            // PKG-165 T1 (§12.3 research direction 1): CEGIS
+                                            // record for the real QF_BV256 verification. The
+                                            // oracle is the actual verify_spec result adapted
+                                            // via cegis_verdict_from_prover_report; exactly
+                                            // one real check is available per cycle
+                                            // (max_iterations=1), a real counterexample is
+                                            // recorded verbatim as an added refinement
+                                            // constraint, and the assertion text stays
+                                            // immutable (never weakened or deleted).
+                                            let cegis_outcome =
+                                                shadow_rust_controller::prover_smt::run_cegis_loop(
+                                                    shadow_rust_controller::prover_smt::CegisCandidate::new(
+                                                        compiled_artifacts.property_id.clone(),
+                                                        compiled_artifacts
+                                                            .smtlib2_qf_bv256_theorem
+                                                            .clone(),
+                                                    ),
+                                                    |_| shadow_rust_controller::prover_smt::cegis_verdict_from_prover_report(&res),
+                                                    1,
+                                                    None::<fn(&str) -> bool>,
+                                                );
+                                            println!(
+                                                "[CEGIS] property={} status={:?} iterations={} refinements={}",
+                                                cegis_outcome.property_id,
+                                                cegis_outcome.status,
+                                                cegis_outcome.iterations,
+                                                cegis_outcome.final_candidate.refinement_constraints.len()
                                             );
                                             if !dry_run {
                                                 let formula_sha = compute_sha256_hex(
@@ -10223,6 +10177,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     witness_status,
                     duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
+                    // PKG-165 T1 (UCB1 BI writer closure): the row is bound to
+                    // the REALLY executed framework run - the daemon
+                    // generation (iteration), the executed 4D seed target's
+                    // package digest, the real process exit code, and a
+                    // real-execution flag that is false for dry-run dispatches
+                    // and never-spawned (role-blocked / tool-unavailable)
+                    // arms. The checked writer below refuses unbound rows.
+                    generation: u32::try_from(iter_count).unwrap_or(0),
+                    package_digest: active_seed.package_digest.clone(),
+                    real_execution: !dry_run
+                        && !matches!(exec_status_enum, ExecutionStatus::Unsupported),
+                    exit_code: Some(exit_code),
                 };
                 {
                     let telem_row_clone = telem_row.clone();
@@ -10248,9 +10214,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                         };
+                        // PKG-165 T1: the UCB1 BI telemetry row is appended
+                        // ONLY for really executed runs (checked writer with
+                        // real-execution binding); dry-run or never-spawned
+                        // cycles append NO row (no synthetic pulls/rewards),
+                        // and every write failure is reported, never dropped.
+                        let append_ucb1_checked = |path: &std::path::Path| {
+                            if telem_row_clone.real_execution {
+                                if let Err(error) =
+                                    telem_row_clone.append_bi_telemetry_jsonl_checked(path)
+                                {
+                                    eprintln!("[UCB1Telemetry][WRITE_ERROR] {}", error);
+                                }
+                            } else {
+                                println!(
+                                    "[UCB1Telemetry] no row for {}: no real framework execution this cycle (dry-run or unspawned arm)",
+                                    path.display()
+                                );
+                            }
+                        };
                         if use_explicit_telem_dir {
                             if std::fs::create_dir_all(&eff_telem_dir).is_ok() {
-                                let _ = telem_row_clone.append_bi_telemetry_jsonl(
+                                append_ucb1_checked(
                                     &eff_telem_dir.join("ucb1_bi_telemetry.jsonl"),
                                 );
                                 append_jsonl(
@@ -10264,7 +10249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         } else {
                             if std::fs::create_dir_all(&resolved_memory_dir).is_ok() {
-                                let _ = telem_row_clone.append_bi_telemetry_jsonl(
+                                append_ucb1_checked(
                                     &resolved_memory_dir.join("ucb1_bi_telemetry.jsonl"),
                                 );
                                 append_jsonl(
@@ -10274,7 +10259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                             let ops_telem_dir = std::path::Path::new("artifacts/telemetry");
                             if std::fs::create_dir_all(ops_telem_dir).is_ok() {
-                                let _ = telem_row_clone.append_bi_telemetry_jsonl(
+                                append_ucb1_checked(
                                     &ops_telem_dir.join("ucb1_bi_telemetry.jsonl"),
                                 );
                                 append_jsonl(
@@ -11059,6 +11044,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     witness_status,
                     duration_ms: summary.duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
+                    // PKG-165 T1 (UCB1 BI writer closure): audit rows carry the
+                    // same real-execution binding - the bandit's real pull
+                    // sequence (total_steps) as generation, the executed
+                    // package digest, and a real-execution flag that is false
+                    // for dry-run or never-spawned audit arms.
+                    generation: u32::try_from(bandit.total_steps).unwrap_or(0),
+                    package_digest: summary.package_digest.clone(),
+                    real_execution: !dry_run
+                        && !matches!(
+                            summary.arm_execution_status,
+                            ExecutionStatus::Unsupported
+                        ),
+                    exit_code: None,
                 };
                 let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
                     let _ = tokio::fs::create_dir_all(&audit_telem_dir).await;
@@ -11067,7 +11065,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
                 };
                 let _ = tokio::task::spawn_blocking(move || {
-                    telem_row.append_bi_telemetry_jsonl(&telem_path)
+                    // PKG-165 T1: checked writer - unbound rows are refused,
+                    // failures reported, never silently dropped.
+                    if telem_row.real_execution {
+                        if let Err(error) = telem_row.append_bi_telemetry_jsonl_checked(&telem_path)
+                        {
+                            eprintln!("[UCB1Telemetry][WRITE_ERROR] {}", error);
+                        }
+                    } else {
+                        println!(
+                            "[UCB1Telemetry] no row for {}: no real framework execution (dry-run or unspawned arm)",
+                            telem_path.display()
+                        );
+                    }
                 })
                 .await;
             } else {
@@ -11128,6 +11138,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         witness_status: vf_status,
                         duration_ms: summary.duration_ms,
                         timestamp_utc: Utc::now().to_rfc3339(),
+                        // PKG-165 T1 (UCB1 BI writer closure): per-finding rows
+                        // inherit the same real-execution binding (the audit
+                        // executed exactly this package).
+                        generation: u32::try_from(bandit.total_steps).unwrap_or(0),
+                        package_digest: summary.package_digest.clone(),
+                        real_execution: !dry_run
+                            && !matches!(
+                                summary.arm_execution_status,
+                                ExecutionStatus::Unsupported
+                            ),
+                        exit_code: None,
                     };
                     let telem_path =
                         if storage_args.isolated || storage_args.telemetry_dir.is_some() {
@@ -11137,7 +11158,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
                         };
                     let _ = tokio::task::spawn_blocking(move || {
-                        telem_row.append_bi_telemetry_jsonl(&telem_path)
+                        // PKG-165 T1: checked writer - unbound rows are
+                        // refused, failures reported, never silently dropped.
+                        if telem_row.real_execution {
+                            if let Err(error) =
+                                telem_row.append_bi_telemetry_jsonl_checked(&telem_path)
+                            {
+                                eprintln!("[UCB1Telemetry][WRITE_ERROR] {}", error);
+                            }
+                        } else {
+                            println!(
+                                "[UCB1Telemetry] no row for {}: no real framework execution (dry-run or unspawned arm)",
+                                telem_path.display()
+                            );
+                        }
                     })
                     .await;
                 }
@@ -13239,7 +13273,8 @@ pub fn record_falsified_recombination_if_applicable(
 
 /// Builds the ordered, deduplicated list of coupled protocols for `ToolArm::ParallaxForkReplay`
 /// from `target_protocol`, `matched_coupling_partners`, and `auto_combo_candidates` (`PKG-07 / F-06`).
-fn collect_coupled_replay_protocols(
+/// PKG-165 T1: public so the F-06 wiring semantics are directly regression-tested.
+pub fn collect_coupled_replay_protocols(
     target_protocol: &str,
     matched_coupling_partners: &[String],
     auto_combo_candidates: &[shadow_rust_controller::dual_graph::AutoComboCandidate],

@@ -93,11 +93,29 @@ impl PackageWalk {
         let mut function_metadata: Vec<MoveFunctionMetadata> = Vec::new();
 
         for root in &search_roots {
-            let package = SuiCompiledPackage::build_checked(
+            // Analysis-only build. Three deliberate deviations from the
+            // published `build_checked` path, all safe here because nothing is
+            // published from this walk:
+            //   * `allow_empty = true` tolerates legitimately empty non-test
+            //     module sets (dev-dependency fixtures whose modules are all
+            //     `#[test_only]`, e.g. `test_coin`).
+            //   * `with_unpublished = false` keeps the module set to the root
+            //     package's OWN modules (`root_compiled_units`). Bundling
+            //     unpublished dependencies (`with_unpublished = true`) filters to
+            //     `root_address || 0x0`, which silently DROPS the root modules of
+            //     an unpublished package that uses a non-zero named address (e.g.
+            //     `navi_prime = 0x8920…`, `shadow_canary_pkg = 0xca0a`): the root
+            //     modules then vanish from the exported package structure.
+            //   * `verify_deps = false` skips the fail-closed "dependency … does
+            //     not have a published address" guard, which would otherwise
+            //     reject the same 0x0-addressed local mock fixtures (e.g.
+            //     `navi_prime_mock_specs -> navi_prime_mock`) that `movy sui
+            //     test`/`fuzz` handle fine.
+            let package = SuiCompiledPackage::build_checked_allow_empty(
                 root,
                 test_mode,
                 false,
-                true,
+                false,
                 &movy_sui::compile::BuildIsolation::default(),
             )?;
             for module in package.all_modules_iter() {

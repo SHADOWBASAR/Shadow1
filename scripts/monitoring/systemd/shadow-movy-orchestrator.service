@@ -1,0 +1,24 @@
+[Unit]
+Description=SHADOW Movy Orchestrator (10 Subcommands, VM1 azure_primary_multirole)
+After=network-online.target shadow-rust-controller.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+# PKG-165 T6 canonical template: prod paths only; Movy runtime is owned by PKG164-t1 (VM1).
+# 0 Mainnet-TX: fuzz runs strictly against the local fork on 127.0.0.1:9002 (read-only chain state).
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py
+KillMode=control-group
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

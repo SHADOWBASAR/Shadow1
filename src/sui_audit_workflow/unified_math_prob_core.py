@@ -352,6 +352,13 @@ def _sheaf_restriction_matrix(value: Any, name: str) -> np.ndarray:
     return matrix
 
 
+# PKG165-T5 (#32): structural-zero pruning tolerance for the sheaf CSR
+# assembly. Values with |value| <= SHEAF_STRUCTURAL_ZERO_ABS_TOL are treated
+# as structural zeros (math.isclose zero comparison, never a bare != 0.0);
+# this stays strictly tighter than the downstream Laplacian tol (1e-9).
+SHEAF_STRUCTURAL_ZERO_ABS_TOL: float = 1e-12
+
+
 def build_cellular_sheaf_coboundary(
     vertex_stalk_dims: Sequence[int],
     edges: Sequence[Sequence[int]],
@@ -363,7 +370,9 @@ def build_cellular_sheaf_coboundary(
     block of delta is [R_{u->e} | -R_{v->e}] with the given restriction
     maps, so delta x stacks R_{u->e} x_u - R_{v->e} x_v per edge. The
     assembly is purely triplet-based (COO -> CSR with duplicate summation);
-    no global dense matrix is ever built.
+    no global dense matrix is ever built. Structural zeros are pruned with
+    the shared math.isclose tolerance SHEAF_STRUCTURAL_ZERO_ABS_TOL
+    (PKG165-T5 #32), so numerical dust never inflates the CSR nnz.
     """
     from scipy.sparse import csr_matrix
 
@@ -402,13 +411,13 @@ def build_cellular_sheaf_coboundary(
         for local_row in range(edge_dim):
             for local_col in range(dims[u]):
                 value = float(map_u[local_row, local_col])
-                if value != 0.0:
+                if not math.isclose(value, 0.0, abs_tol=SHEAF_STRUCTURAL_ZERO_ABS_TOL):
                     rows.append(edge_offset + local_row)
                     cols.append(int(vertex_offsets[u]) + local_col)
                     data.append(value)
             for local_col in range(dims[v]):
                 value = -float(map_v[local_row, local_col])
-                if value != 0.0:
+                if not math.isclose(value, 0.0, abs_tol=SHEAF_STRUCTURAL_ZERO_ABS_TOL):
                     rows.append(edge_offset + local_row)
                     cols.append(int(vertex_offsets[v]) + local_col)
                     data.append(value)

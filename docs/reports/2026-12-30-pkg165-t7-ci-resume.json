@@ -1,0 +1,163 @@
+{
+  "schema": "shadow.pkg165.t7-ci-resume.v1",
+  "task_id": "PKG165-T7-CI-RESUME",
+  "generated_local": "2026-12-30 ~13:55 CET",
+  "freeze_commit": {
+    "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "subject": "test(pkg163): bind E2 priors fixture to authoritative gate",
+    "committed": "2026-12-30T02:09:21+01:00",
+    "branch": "feat/openclaw-sync",
+    "local_head_verified": true
+  },
+  "remote_state": {
+    "origin_github": {
+      "url": "https://github.com/SHADOWBASAR/Shadow1.git",
+      "feat_openclaw_sync": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "main": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "method": "git ls-remote (live), fetch RC=0"
+    },
+    "gitlab": {
+      "url": "https://gitlab.com/shadow7780953/Shadow1.git",
+      "feat_openclaw_sync": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "main": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "method": "git ls-remote (live), fetch RC=0"
+    },
+    "azure_git": {
+      "url": "https://dev.azure.com/basarersin5/shadow/_git/shadow",
+      "repo_id": "eb5c37db-1fb1-44c4-8044-96badfd2760a",
+      "feat_openclaw_sync_objectId": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "method": "az devops invoke (area git, resource refs) RC=0; git fetch azure FAILED non-interactive (GCM prompt: User canceled authentication)"
+    },
+    "main_vs_freeze": "main 2a3a89a7 is 12 commits ahead; 0625aec3 is strict ancestor (rev-list 12/0)",
+    "push_decision": "0625aec3 fehlt auf keinem Remote -> KEIN Push ausgefunden (Bedingung 'fehlt auf einem Remote' nicht erfuellt); kein Force, keine Dirty-Dateien bewegt"
+  },
+  "e2_test_vm2": {
+    "worktree": "/srv/shadow/prod/repo (VM2 shadow-vm2, azureuser@20.84.49.17)",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "branch": "feat/openclaw-sync",
+    "shallow": "false",
+    "dirty_tracked": 0,
+    "note": "literal 'real-worktree' unter /srv/shadow/staging/pkg163-final-r2-20261230 steht auf Backup-Head 56d5a0b3 (pre-PKG162) und ist NICHT der Freeze-Stand",
+    "python": "/srv/shadow/venvs/shadow/bin/python (Python 3.12.3)",
+    "test": "tests/test_arcadedb_ladybug_leontief_closed_loop.py::test_e2_zero_dollar_technical_finding_feeds_back_into_leontief_priors (def at line 106)",
+    "result": "1 passed in 3.13s",
+    "test_rc": 0,
+    "production_logic_or_verifier_changed": false
+  },
+  "quality_parallel": {
+    "sonar_secrets": {
+      "cli": "sonar analyze secrets (sonar.exe)",
+      "scope": "54 Dateien: 44 uncommitted-diff (git diff --name-only) + 10 neue untracked Quellcode-Dateien (.py/.rs/.service)",
+      "batches": "7 (je 8/8/8/8/8/8/6 Dateien)",
+      "all_batch_rc": 0,
+      "secrets_found": 0,
+      "logs": "_pkg165_t7_sonar_secrets_batch_1..7.log"
+    },
+    "coderabbit": {
+      "cli": "coderabbit review --agent --type uncommitted (Syntax akzeptiert, reviewType=uncommitted)",
+      "attempt1": "durch 900s Tool-Timeout abgebrochen (Review verworfen)",
+      "retry": "background session, exitCode 0, complete:review_completed",
+      "findings_total": 17,
+      "severity": {
+        "critical": 0,
+        "major": 4,
+        "minor": 12,
+        "trivial": 1
+      },
+      "major": [
+        ".gitlab-ci.yml | Sicherheitsscans laufen in MR-Pipelines nicht (AST_ENABLE_MR_PIPELINES)",
+        "external_frameworks/movy/crates/movy-analysis/src/export_call_graph.rs | Root-Module aktualisierter Pakete fehlen im Call Graph",
+        "scripts/leontief_ucb_loop.py | Tatsaechlich gewaehlte CLI-Verzeichnisse vor ersten Schreiboperationen verwenden",
+        "src/sui_audit_workflow/petri_closure_engine.py | maxu pro Uebergang einzeln erzwingen"
+      ],
+      "scope_note": "Findings betreffen den UNCOMMITTETEN Arbeitsstand, nicht den Freeze-Commit",
+      "log": "_pkg165_t7_coderabbit_retry.log"
+    }
+  },
+  "pipelines": {
+    "gitlab": {
+      "pipeline_iid": 7,
+      "pipeline_id": 3262287369,
+      "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "ref": "feat/openclaw-sync",
+      "source": "push",
+      "status": "success",
+      "jobs": "6/6 success (index-and-guards 63s, multi-graph-and-leontief-parity 69s, rust-controller-and-crates-verify 268s, telemetry-ipc-and-atlas-contracts 42s, shadow-clean-index 31s, security-and-release-gate 25s)",
+      "action": "verifiziert (commitgebunden), kein neuer Trigger noetig"
+    },
+    "azure_devops": {
+      "org": "basarersin5",
+      "project": "shadow",
+      "pipeline": 1,
+      "run14": {
+        "sha": "0625aec3",
+        "reason": "manual",
+        "result": "failed",
+        "finished": "2026-12-30T10:57:55Z"
+      },
+      "run15_triggered": {
+        "command": "az pipelines run --id 1 --branch feat/openclaw-sync --parameters agentPool=Default",
+        "trigger_rc": 0,
+        "id": 15,
+        "build": "20261230.6",
+        "sourceVersion": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+        "repository": "GitHub SHADOWBASAR/Shadow1 (Connection 876c8573-907c-4363-96b6-8e486f761b81)",
+        "result": "failed",
+        "failed_tasks": [
+          "Clippy (Bash exit 101)",
+          "Offline Python, graph, scheduler, and MCP tests (Bash exit 1)"
+        ],
+        "green": [
+          "bicep-Stage",
+          "Ersin5 Bicep build",
+          "Graph projection format check",
+          "Checkout/Caches"
+        ]
+      },
+      "clippy_errors": [
+        "shadow-context-builder: manually reimplementing div_ceil",
+        "shadow-graph-projection: loop variable v used to index visited",
+        "shadow-graph-projection: loop variable r used to index out",
+        "warning: shadow-search-planner manifest unused dependency serde_json"
+      ],
+      "pytest_offline": "10 failed, 999 passed, 4 skipped, 5 deselected in 209.81s",
+      "pytest_failed_tests": [
+        "tests/test_telemetry_and_storage_resync.py::test_rust_main_calls_storage_router_delta_replay",
+        "tests/test_pkg158_execution_contract.py::test_lanpc_sync_script_merge_resolution_keeps_active_topology",
+        "tests/test_pkg158_execution_contract.py::test_pkg78_test_merge_resolution_keeps_active_probe_topology",
+        "tests/test_pkg158_execution_contract.py::test_live_probe_topology_matches_active_ips ('20.7.147.218' != '57.162.26.130')",
+        "tests/test_pkg158_execution_contract.py::test_config_environments_json_active_topology_is_consistent",
+        "tests/test_pkg158_memory_path_and_graph_depth.py::test_resolve_default_cpg_db_path_priority (Agent-VM hat /srv/shadow/prod-Daten)",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_manifest_sha256_anchors (drift docs/plans/sections/README.md)",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_ersin3_topology_sync_section (drift config/grafana_cloud_free_scrape.yaml)",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_pkg160_execution_section (drift docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json)",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_pkg162_ersin5_ssot_sync_section (drift docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json)"
+      ],
+      "e2_test_in_failures": false,
+      "logs": "_pkg165_t7_ado_log19.raw (Clippy), _pkg165_t7_ado_log36.raw (pytest)"
+    },
+    "github_actions": {
+      "status": "Billing-Lock (dokumentiert, kein Codefehler)",
+      "evidence": "Runs auf feat/openclaw-sync-Push (01:09 UTC) und main: completed/failure nach 7-19s; gh run view --log -> 'log not found' RC=1; actions permissions enabled=true; Free-Minutes-Limit 0 (Owner-Billing-Entscheidung); GitLab Ultimate + ADO decken CI"
+    }
+  },
+  "remaining_errors": [
+    "ADO rot beim Freeze-Commit 0625aec3: Clippy 3 Lint-Fehler (shadow-context-builder div_ceil; shadow-graph-projection needless_range_loop x2) + 10 Offline-Pytest-Fehler (Topologie-IPs 57.162.26.130->20.7.147.218, sha256-Drift WORKTREE_AST_AND_WIRING_INDEX.json/grafana_cloud_free_scrape.yaml/README.md, main.rs replay-Delta-Log-Assert, CPG-DB-Pfad env-abhaengig) — Fixes liegen in Wave-A-Dirty-Dateien und/oder main (12 Commits voraus)",
+    "git fetch/push non-interaktiv zum azure-Remote blockiert (GCM-Prompt); az rest + azure-devops MCP AAD 'Identity not materialized' — ADO nur via az devops CLI (PAT) erreichbar",
+    "CodeRabbit MCP Sign-In weiterhin blockiert (CLI ist Live-Ersatz)",
+    "SonarCloud EU Projekt-Bind weiterhin Owner-2-Klick-offen",
+    "GitHub Actions Billing-Lock (Owner-Entscheidung)"
+  ],
+  "protections": {
+    "merge": false,
+    "production_cutover": false,
+    "push_executed": false,
+    "force_push": false,
+    "dirty_files_committed": false,
+    "production_logic_changed": false,
+    "verifier_changed": false,
+    "secrets_found": 0,
+    "secrets_printed": 0,
+    "f27_f28": "unangetastet (keine Swarm-/DB-Aktionen)"
+  }
+}

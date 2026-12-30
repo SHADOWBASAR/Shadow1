@@ -199,7 +199,7 @@ def test_live_memory_capsule_in_repo_is_valid() -> None:
     assert ersin5["full_loop_accepted"] is False
     v30_1 = cloud["active_topology_v30_1_2026_12_29"]
     assert "20.7.147.218" in v30_1["vm1_primary"] and "20.84.49.17" in v30_1["vm2_secondary"]
-    assert data["active_pkg"] == "PKG-162"  # maintained capsule (parallel track, 2026-12-29)
+    assert data["active_pkg"] == "PKG-165"  # maintained capsule; PKG165-T8 reanchored 2026-12-30 (PKG-162 stays dated history)
     sync_section = data["pkg159_ersin3_worktree_sync_2026_12_28"]
     assert "NO-GO" in sync_section["devops_preflight"]
     assert sync_section["E2"] == 0 and sync_section["E3"] == 0

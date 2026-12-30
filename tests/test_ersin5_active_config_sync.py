@@ -48,8 +48,11 @@ def test_azure_targets_active_ersin5_scalars():
     assert az["tenant_id"] == "fa8d125a-ecdd-4f88-abd4-377aa1a76090"
     assert az["resource_group"] == "rg-shadow-prod"
     assert az["region"] == "eastus2" and az["secondary_region"] == "eastus"
-    assert az["verified_on"] == "2026-12-29"
-    assert "ERSIN5" in az["status"] and "STAGING" in az["status"]
+    # PKG171-T8-REANCHOR (2026-12-30): T8 verified_on/updated_at refresh.
+    assert az["verified_on"] == "2026-12-30"
+    # PKG171-T8-REANCHOR: status moved from STAGING to the measured PKG164 service-suite
+    # state; the honest NO_FINAL_RELEASE gate stays asserted.
+    assert "ERSIN5" in az["status"] and "NO_FINAL_RELEASE" in az["status"]
 
 
 def test_azure_targets_vm1_ersin5():
@@ -135,11 +138,13 @@ def test_azure_targets_sync_block_honesty_and_pending():
 
 def test_azure_targets_ado_agent_and_jetson_honesty():
     az = _load("config/azure-targets.json")
-    # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL: the CI agent is PREPARED on the new VM2
-    # (registration still pending owner authentication - no CI claim beyond preparation).
+    # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL + PKG165-T8 (2026-12-30): the CI agent is
+    # ONLINE on the new VM2 (measured systemctl readback; the earlier
+    # PREPARED_ON_VM2_REGISTRATION_PENDING status is superseded and dated).
     agent = az["memory_and_ai_fabric"]["azure_devops_agent"]
-    assert "PREPARED_ON_VM2_REGISTRATION_PENDING" in agent
-    assert "pending owner authentication" in agent
+    assert "ONLINE" in agent
+    assert "shadow-vm2-ersin5-ci" in agent
+    assert "superseded" in agent
     ej = az["runtime_health"]["edge_jetson"]
     assert "status 255" in ej and "NOT reconfigured" in ej
     assert "57.162.26.130" in ej
@@ -154,7 +159,9 @@ def test_environments_planes_ersin5():
     p1 = env["planes"]["PRODUCTION_AZURE_PRIMARY"]
     assert "20.7.147.218" in p1["host"] and "f0378b3f" in p1["host"]
     assert p1["vm_id"] == "ac0cda72-b870-46dc-b8dc-f4306c36faee"
-    assert "STAGING_ONLY" in p1["operational_status"]
+    # PKG171-T8-REANCHOR: T8 reanchored the plane to the measured E1 service-suite state
+    # (unit presence is E1, not role/throughput acceptance).
+    assert "ERSIN5_RUNNING_PKG164_SERVICE_SUITE_20261230" in p1["operational_status"]
     # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL: two active monitoring/OTLP units on both
     # VMs (coordinator-verified E1 2026-12-29); production units stay absent (staging only).
     assert p1["active_services_and_timers"] == [
@@ -192,9 +199,10 @@ def test_environments_sync_block_and_untouched_dated_blocks():
     assert "pkg162_current_topology_ssot_2026_12_29" in env
     assert "pkg162_merge_provenance" in env
     ado = env["planes"]["GATE_AND_CI"]["ci_pipelines"]["azure_devops"]
-    assert ado.startswith("https://dev.azure.com/basarers/shadow")
-    # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL: ersin5 CI agent prepared on the new VM2;
-    # registration pending owner authentication; historical agents dated (no CI claim).
-    assert "PREPARED on shadow-vm2" in ado
-    assert "PENDING owner authentication" in ado
+    # PKG171-T8-REANCHOR: canonical ADO org is basarersin5 since the PKG-163/T8 sync.
+    assert ado.startswith("https://dev.azure.com/basarersin5/shadow")
+    # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL + PKG165-T8 (2026-12-30): the ersin5 CI agent
+    # is ONLINE on the new VM2; historical agents stay dated.
+    assert "ONLINE" in ado
+    assert "shadow-vm2-ersin5-ci" in ado
     assert "255" in env["planes"]["EDGE_JETSON_GPU"]["push_target_status_2026_12_29"]

@@ -380,8 +380,11 @@ def test_pkg161_162_modules_channels_and_master_anchors(loaded_index: dict) -> N
     master = json.loads((REPO_ROOT / "docs" / "00-MASTER-INDEX.json").read_text(encoding="utf-8"))
     # PKG162-SSOT-TEST-REANCHOR (2026-12-29): verified_commit tracks the observed HEAD
     # (56d5a0b3 backup commit), not the PKG159-era de3307f6.
-    assert master["verified_commit"] == "56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
-    assert master["active_pkg"] == "PKG-162"
+    # PKG171-T8-REANCHOR (2026-12-30): verified_commit tracks the observed HEAD;
+    # the T8 SSOT sync reanchored it to the 0625aec3 freeze commit.
+    assert master["verified_commit"] == "0625aec32b465c66bcbb9df7723f041051e42a2e"
+    # PKG171-T8-REANCHOR: T8 SSOT set active_pkg to PKG-165.
+    assert master["active_pkg"] == "PKG-165"
     assert master["worktree_dirty"] is True
     for anchor in (
         "pkg160_p0a_p1a2_execution_2026_12_28",

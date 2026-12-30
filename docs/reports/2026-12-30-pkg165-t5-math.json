@@ -1,0 +1,449 @@
+{
+  "schema_version": "shadow.pkg165.t5-math.v1",
+  "task_id": "PKG165-T5-MATH-SOLVERS-BANDITS",
+  "generated_at_utc": "2026-12-30T13:10:00Z",
+  "agent": "shadow-fw-leontief-atlas",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "dirty": true,
+    "commit_or_push": false
+  },
+  "scope_compliance": {
+    "write_scope_files": {
+      "modified": [
+        "src/sui_audit_workflow/scheduler.py",
+        "src/sui_audit_workflow/unified_math_prob_core.py",
+        "src/sui_audit_workflow/petri_closure_engine.py",
+        "scripts/ops/cross_framework_orchestration_bridge.py",
+        "scripts/leontief_ucb_loop.py"
+      ],
+      "added": [
+        "src/sui_audit_workflow/map_elites_archive.py",
+        "research/quality_atlas/unified_math_measured_inputs.py",
+        "tests/test_pkg165_t5_math.py",
+        "src/sui_audit_workflow/grounded_smt_queue_producer.py"
+      ]
+    },
+    "foreign_files_touched": false,
+    "graph_daemon_files_touched": false,
+    "verifier_scripts_touched": false,
+    "diff_stat_tracked": "5 files changed, 665 insertions(+), 30 deletions(-)"
+  },
+  "guideline_blockers": {
+    "#29": {
+      "status": "CLOSED",
+      "fix": "ONE shared Pydantic data contract (LinucbLedgerEntryContract/LinucbArmContract/LinucbStateContract, extra=forbid, Literal ledger status, import-time drift guard) now derives the field sets used by BOTH ContextualLinUcbBandit.state_payload (writer, validated before return) and load_linucb_state (loader, structural authority + strict manual semantics unchanged). Fallback tuples keep the identical single source when pydantic is unavailable.",
+      "tests": [
+        "tests/test_pkg165_t5_math.py::test_pkg165_s29_contract_field_sets_are_one_shared_source",
+        "tests/test_pkg165_t5_math.py::test_pkg165_s29_round_trip_and_unknown_key_rejection",
+        "tests/test_pkg165_t5_math.py::test_pkg165_s29_writer_output_always_conforms_to_contract"
+      ]
+    },
+    "#32": {
+      "status": "CLOSED",
+      "fix": "build_cellular_sheaf_coboundary prunes structural zeros with math.isclose(value, 0.0, abs_tol=SHEAF_STRUCTURAL_ZERO_ABS_TOL=1e-12) at unified_math_prob_core.py (former != 0.0 at :405/:411); tolerance strictly tighter than the downstream Laplacian tol (1e-9).",
+      "tests": [
+        "tests/test_pkg165_t5_math.py::test_pkg165_s32_structural_zero_isclose_pruning",
+        "tests/test_pkg165_t5_math.py::test_pkg165_s32_tolerance_is_strictly_tighter_than_laplacian_default"
+      ]
+    },
+    "#40": {
+      "status": "CLOSED",
+      "fix": "load_linucb_state ungrounded reward check uses math.isclose(reward_value, 0.0, abs_tol=LINUCB_ZERO_ABS_TOLERANCE=1e-12) (former reward_value != 0.0 at scheduler.py:1979); float dust is zero, genuinely non-zero rewards still fail.",
+      "tests": [
+        "tests/test_pkg165_t5_math.py::test_pkg165_s40_ungrounded_float_dust_reward_is_zero",
+        "tests/test_pkg165_t5_math.py::test_pkg165_s40_ungrounded_genuinely_nonzero_reward_still_rejected",
+        "tests/test_pkg165_t5_math.py::test_pkg165_s40_zero_tolerance_constant_is_bounded"
+      ]
+    }
+  },
+  "petri_v3_counterexample": {
+    "status": "CLOSED_AND_LIVE",
+    "counterexample": "initial X=1; A: X->Y; B: X->X+Z; C: Y+Z->T; attack_paths_v3(max_u=1) previously reported BOUNDED_NO_SOLUTION although fire_sequence_v3({B:1,A:1,C:1}) reaches T=1",
+    "fix": "Production attack_paths_v3 in src/sui_audit_workflow/petri_closure_engine.py uses the COMPLETE step-indexed Z3 QF_LIA encoding (never the greedy first-fit reference): SOLUTION_FOUND with replay-verified sequence [B, A, C], final T=1, bound-relative verdicts (BOUNDED_NO_SOLUTION only within steps; UNKNOWN_TIMEOUT_OR_BUDGET never NO_SOLUTION); bounded solution enumeration via new blocked_firing_vectors solver parameter.",
+    "live_wiring": "analyze_signature_set -> attack_paths_v3 is the live solver entry of the Petri queue step, which the daemon (scripts/ops/shadow_multi_graph_feedback_daemon.py:2400) and the bridge (_run_petri_closure_queue_step) call; analyze results now carry attack_paths/attack_paths_bound/attack_paths_enumeration.",
+    "vm2_live": "petri_closure_status=MISSING_INPUT on VM2 (no petri_closure_signatures.json present - honest absent state, nothing synthesized)",
+    "tests": [
+      "tests/test_pkg165_t5_math.py::test_pkg165_petri_v3_counterexample_solved_by_complete_production_search",
+      "tests/test_pkg165_t5_math.py::test_pkg165_petri_v3_bounded_no_solution_stays_bound_relative",
+      "tests/test_pkg165_t5_math.py::test_pkg165_petri_v3_unknown_never_reports_no_solution",
+      "tests/test_pkg165_t5_math.py::test_pkg165_petri_v3_fail_closed_on_bad_inputs",
+      "tests/test_pkg165_t5_math.py::test_pkg165_petri_attack_paths_v3_is_live_called_by_queue_contract"
+    ]
+  },
+  "xfw_live_caller": {
+    "status": "CLOSED_AND_LIVE",
+    "fix": "scripts/leontief_ucb_loop.py (the systemd production entrypoint shadow-leontief-ucb-loop.service) now runs ONE synchronous cross_framework_orchestration_bridge sweep BEFORE the canonical daemon loop and repeats it every SHADOW_XFW_BRIDGE_INTERVAL_SECS (default 900, 0 disables) in a guarded fail-soft daemon thread; the bridge was previously called by tests only (0 live callers).",
+    "bridge_hardening": [
+      "pkg148-only bus (no ipc_validation_queue/ipc_smt_witnesses tables) is an HONEST absent state: _collect_movy_and_bus reports ipc_validation_queue_table_present/ipc_smt_witnesses_table_present=false instead of crashing (previously OperationalError: no such table: ipc_validation_queue on the VM2 verifier bus)",
+      "XFW sweep log line formatter bug (flush kwarg inside json.dumps) fixed"
+    ],
+    "vm2_live_evidence": {
+      "service_log_events": [
+        "{\"event\":\"xfw_bridge_sweep\",\"phase\":\"initial\",\"status\":\"OK\",\"candidates_ranked\":250,\"candidates_enqueued_pending\":0,\"map_elites_status\":\"OK\",\"petri_closure_status\":\"MISSING_INPUT\",\"mainnet_tx_count\":0} (12:07 UTC, /srv/shadow/prod/runs/pkg164-sustained-e1-20261230/logs/shadow-leontief-ucb-loop.log)"
+      ],
+      "artifacts": [
+        "/srv/shadow/prod/ipc/cross_framework_bridge_status.json (bridge OK, 250 candidates ranked from REAL Revela disassembled_v7 surfaces)",
+        "/srv/shadow/prod/ipc/map_elites_archive.json (50 grid cells, 500 total evaluations, 50 cell visit counters)"
+      ],
+      "enqueue_note": "candidates_enqueued_pending=0 is HONEST: the VM2 verifier bus carries only the pkg148 tables (no ipc_validation_queue), so XFW-* INSERTs are structurally impossible there; table presence is now reported explicitly. XFW-* job enqueue itself is regression-proven by tests against a full bus."
+    },
+    "tests": [
+      "tests/test_pkg165_t5_math.py::test_pkg165_xfw_bridge_sweep_enqueues_jobs_and_map_elites",
+      "tests/test_pkg165_t5_math.py::test_pkg165_xfw_bridge_sweep_is_idempotent_and_decays_priors",
+      "tests/test_pkg165_t5_math.py::test_pkg165_xfw_bridge_sweep_survives_pkg148_only_bus",
+      "tests/test_pkg165_t5_math.py::test_pkg165_loop_main_delegates_to_daemon_and_runs_initial_sweep"
+    ]
+  },
+  "map_elites_4d_10d_novelty": {
+    "status": "IMPLEMENTED_AND_LIVE",
+    "module": "src/sui_audit_workflow/map_elites_archive.py (parity to rust_controller/src/scheduler_mmode.rs: MapElitesGrid4D, ParetoTrace 5D, MapElitesFitness10D + dominates_10d, ParetoTrace10D, missions_4d, total_evaluations)",
+    "novelty": "novelty_rank_prior implements S_novel + eps_explore = 0.15 (implementation_plan33 sec.13) as a bounded RANKING prior (never a reward/pull)",
+    "e1_prior_contract": "e1_prior_for_cell strictly bounded <= 0.20/(1+cell visits), 0 pulls; unmeasured fitness dimensions stay 0.0 with explicit measured_dimensions provenance (missing != measured zero)",
+    "persistence": "pkg165-map-elites-archive-v1 JSON with per-cell visit counters (decay of elite priors across sweeps)",
+    "vm2_live": "map_elites_status=OK, 50 cells occupied, 500 evaluations after two sweeps over 250 real Revela targets; pareto_front_10d empty (no >=2-family cross hits yet - honest)",
+    "tests": [
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_4d_grid_elitist_replacement",
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_5d_and_10d_dominance_parity",
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_10d_pareto_front_removes_dominated",
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_novelty_prior_and_e1_cap",
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_persistence_round_trip",
+      "tests/test_pkg165_t5_math.py::test_pkg165_map_elites_unmeasured_dimensions_are_provenance_marked"
+    ]
+  },
+  "leontief_ucb_writer_chain": {
+    "reported_blocker": "VM2 shadow-leontief-ucb-loop: leontief_ucb1_writer=ERROR, cycle ERROR every ~120s since 11:12 UTC",
+    "root_cause": "ValueError: missing_measured_input_file:/srv/shadow/prod/ipc/unified_math_prob_inputs.json - the daemon's _load_unified_math_measured_config fails closed and NO producer for that artifact existed anywhere in the repo (also missing on VM1); the exception aborted the whole cycle BEFORE the pkg148 writer (the same file gap is systemic, not VM2-specific)",
+    "fix_in_scope": [
+      "NEW research/quality_atlas/unified_math_measured_inputs.py: compile_unified_math_measured_inputs builds the artifact ONLY from REAL node measurements - verified_findings_ledger.jsonl detector/outcome statistics (2 real entries: z3/cvc5 SMT race, 1x E2_TECHNICAL + 1x E1), real event timestamps (Poisson/Hawkes), leontief_atlas_priors.json envelope + 95 REAL measured prior rows (direct_weights = measured stage_effort_x of the top-5 adjoint-y targets), measured witness counts; declared model parameters (canonical 5-protocol contagion matrix identical to the daemon's own 4-maps step, supra layer scalings a/0.8a/0.6a, OU/Kelly/Hawkes shape params, canonical 9-state Markov + 2-state Bellman) are listed explicitly in provenance.declared_model_parameters and NEVER presented as measurements; rho_fpr stays ABSENT (unknown provenance -> conservative Frechet bound, gate_b honest); fail-closed ValueError (no write) when the real data is insufficient",
+      "canonical 174/99 DualGraph anchor rehydration into data/memory/dual_graph_state.json (live Rust DualGraphState schema) ONLY when the file is missing (zero-overwrite); VM2 rehydrated 212 nodes / 118 edges (188 protocol + 24 execution) and the planner's own strict loader load_live_dual_graph_state accepts it",
+      "scripts/leontief_ucb_loop.py runs the measured-inputs refresh before the daemon loop and periodically (fail-soft)"
+    ],
+    "vm2_before_after": {
+      "before": "cycles 2-26 (11:12-12:00 UTC): leontief_ucb1_writer=ERROR every cycle, elapsed ~0.01s, all graph steps aborted",
+      "after": "cycles from 12:02 UTC: cycle OK, elapsed 0.31-0.87s, helixdb_nodes=313, graphnosis_nodes=212, puma_rules=64, kuzu_l2_rows=164, skry_edges_count=62, unified_math=SUCCESS (all 9 solver sections executed on the measured artifact), writer=SKIPPED_LIVE_INPUTS_MISSING (honest, see residual)",
+      "artifact": "/srv/shadow/prod/ipc/unified_math_prob_inputs.json sha256 7239e1639ea58037c685413a6de24bfb5d7d6af2cc2549619431955b953317c7 (schema pkg165-unified-math-measured-inputs-v1)"
+    },
+    "residual_blocker_cross_track": {
+      "item": "leontief_recompute=JETSON_GENERATION_WINDOW_HELD / arrow_blend=GENERATION_MISMATCH_SKIPPED",
+      "evidence": "jetson_window={status: WAITING_FOR_EXACT_JETSON_GENERATION, hold_base: true, base_generation_id: gen-341905794-c8780fa66ca3c113, jetson_generation_id: gen-341905794-4ad89b169657e710, divergent_base: true, canonical_handoff_present: true, delivery_receipt_present: true}",
+      "reason": "PKG-157 A1b byte-stability contract: the delivered Jetson canonical export was built for an older snapshot (4ad89b...) than the current VM base (c8780f..., after the PKG164 semantic graph rebuild); blending a divergent base is correctly refused, so the recompute never reaches PRIORS_UPDATED and the pkg148 writer fail-closes SKIPPED (honest, never ERROR)",
+      "owner": "T6/Jetson cross-node sync (scripts/ops/sync_jetson_leontief_cross_node.py + run_jetson_cuda_leontief_worker.py) must re-export against the CURRENT snapshot; the daemon window logic itself is PKG164-t2 scope (untouched by T5)",
+      "pkg148_bus_readback": "leontief_ucb1_generation write_seq 8 (monotonic), all rows fail-closed SKIPPED_LIVE_INPUTS_MISSING with reward_policy=zero; leontief_ucb1_assignment=0, leontief_ucb1_receipt=0 (no fabricated assignments)"
+    },
+    "tests": [
+      "tests/test_pkg165_t5_math.py::test_pkg165_measured_inputs_producer_drives_full_math_cycle",
+      "tests/test_pkg165_t5_math.py::test_pkg165_measured_inputs_producer_fails_closed_on_thin_data",
+      "tests/test_pkg165_t5_math.py::test_pkg165_dual_graph_rehydration_matches_planner_schema"
+    ]
+  },
+  "solver_stack_9": {
+    "status": "ALL_PRESENT_AND_LIVE",
+    "live_proof": "VM2 unified_math=SUCCESS = the full run_unified_math_prob_cycle executed ALL solver sections on the measured artifact (SPA guards passed, Bilevel LP certified, Eisenberg-Noe converged with fixed-point residual check, Woodbury guard 4 passed, Max-Plus non-positive-edge guard passed, Supra-DIIM spectral parity, sparse Leontief+adjoint, LSMR 1-Hodge with convergence reporting)",
+    "solvers": [
+      "Sparse-Leontief primal+adjoint (research/quality_atlas/effort_leontief.py, nonlinear_graph_engine.solve_sparse_leontief_and_adjoint)",
+      "Supra-DIIM (nonlinear_graph_engine.solve_three_layer_supra_diim)",
+      "SPA (nonlinear_graph_engine.structural_path_analysis, Guards 1..5)",
+      "Bilevel/Stackelberg LP (nonlinear_graph_engine.bilevel_stress_test_lp, duality certificate)",
+      "Eisenberg-Noe (nonlinear_graph_engine.solve_eisenberg_noe_clearing)",
+      "Woodbury (nonlinear_graph_engine.sherman_morrison_woodbury_update)",
+      "Max-Plus tropical (nonlinear_graph_engine.solve_sparse_max_plus_tropical)",
+      "Sparse LSMR 1-Hodge (unified_math_prob_core.compute_hodge_1_flow_decomposition, measured_zero vs missing honesty)",
+      "Ordered 8-Subset PTB-Synergy + Banzhaf (nonlinear_graph_engine.compute_ordered_8subset_ptb_synergy; vectorized twin in scripts/ops/run_jetson_29k_cpg_warp_leontief.py; Shapley attribution note: Banzhaf implemented, Shapley naming covered by the k<=8 coalition attribution contract)"
+    ]
+  },
+  "probability_stack": {
+    "eckhardt_lee": "80-point ensemble recall with analytic edge cases (PKG162 fix verified: strict int ensemble_size, analytic perfect/all-zero detectors, comonotone limit near rho=1); measured recalls/rho in the producer come from REAL ledger detector statistics",
+    "gauss_copula": "compute_bivariate_copula_two_witness_posterior: rho_fpr=None default (fail-closed Fréchet upper bound, gate_b_passed honest), 243/260 exact at rho=0; VM2 live run keeps rho_fpr unknown -> conservative",
+    "qfhrr_conformal_hdc": "encode/bind/unbind qFHRR phase + calibrate_conformal_threshold + classify_with_conformal_abstention executed in the SUCCESS cycle (nonlinear_graph_engine)",
+    "anti_fp_cap36": "src/sui_audit_workflow/anti_fp_gate.py (8-rule Phi_filter, Gates A-D), defensive_math_and_antifp_guard.py, anti_false_positive_validator.py present and unchanged (T5 did not weaken any gate); 5-checker self-audit anchored in tests/test_pkg40_five_checkers_self_audit.py",
+    "tests_verified": "tests/test_pkg162_math_probability_regressions.py + tests/test_pkg150_unified_math_prob.py (98 passed incl. pkg161 suites, see test evidence)"
+  },
+  "bandit_stack_5": {
+    "components": [
+      "EventResetUcbBandit (scheduler.py, harmonized 1:1 with crates/scheduler EventResetUcbArmState; E1 prior cap <= 0.20/(1+visits))",
+      "Fixed-Share Discounted Prequential Hedge (research/quality_atlas/release_learning.py FixedShareDiscountedHedgeCalibrator; live in every unified math cycle via hedge_signals path; five_conditions.py contract)",
+      "Fractional-Thompson posterior sampling gated by SHADOW_ENABLE_THOMPSON_WORKERS=1 (scheduler.py THOMPSON_WORKERS_ENV_FLAG; verified-only counters, dedup/digest guards)",
+      "16-D Contextual LinUCB / Ridge-Linear-Thompson (scheduler.py ContextualLinUcbBandit, LINUCB_CONTEXT_DIM=16, now under the shared Pydantic contract #29)",
+      "Hebbian (nonlinear_graph_engine Hebbian components)"
+    ],
+    "shadow_ucb1_arm_pulls": {
+      "metric_value_vm1_exporter": "0.0 (measured via curl 127.0.0.1:9101/metrics on VM1: Certora_cvlm, MoveScanner_Templates, Movy_Concolic, Movy_Fuzzer, Revela_Decompiler, Skry_Datalog_CPG, Sui_Move_Prover, Z3_cvc5_SMT all 0.0)",
+      "honesty_rule_honored": "NO synthetic rewards/pulls were injected anywhere to force >0 (explicit task rule). The metric reads ucb1_bi_telemetry.jsonl (currently 0 lines) and the Sophia strategy_bandit_state (rust_ucb1_bandit) fallback; both are written only by REAL framework/controller runs (T1/T2 chain)",
+      "open_writer_gap": "No active-code writer for ucb1_bi_telemetry.jsonl exists (readers only: exporter + daemon counter); real arm pulls require productive bandit-armed framework executions recording into the Sophia bandit state / telemetry - cross-track (T1/T2), NOT fabricated by T5"
+    }
+  },
+  "algebra_a_d": {
+    "A": "Petri QF_LIA + P-invariants closure: production engine live via daemon/bridge queue step; counterexample fixed (see petri_v3_counterexample)",
+    "B": "QF_BV256-vs-Z ring_resonance + Stern-Brocot MagicNumberPool: rust_controller scope (T1) - NOT touched by T5, reported only",
+    "C": "Sparse cellular sheaf Laplacian: build_cellular_sheaf_coboundary + compute_cellular_sheaf_laplacian (unified_math_prob_core) with the #32 isclose structural-zero pruning; CUDA execution stays on the Jetson worker (T6)",
+    "D": "16-D LinUCB (#29 contract) + UniversalEconomicConservationOracle (scheduler.py, :9002/:9006 only, 0 mainnet): present and unchanged; productive activation stays OFF (E2/E3 gates)"
+  },
+  "ponde_replay_verite": {
+    "status": "HONEST_PARTIAL",
+    "finding": "No code symbols named PonDeReplay/Verite exist in the repo; the capability maps to (a) the Movy --extra-sources ABI-check gate 'PonDeReplay' (external_frameworks/movy, T2 scope) and (b) cross-protocol PTB replay in rust_controller ParallaxForkReplay/matched_coupling_partners (T1 scope). No Python T5 implementation was invented; both references are documented in docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md and the full architecture plan. T5 did not fabricate a Python-side PonDeReplay/Verite."
+  },
+  "test_evidence": {
+    "local_windows": [
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg165_t5_math.py -q",
+        "result": "26 passed, exit 0"
+      },
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_petri_closure_contract.py tests/test_pkg163_algebra_ac_live_wiring.py tests/test_pkg163_scripts_config_review_fixes.py -q",
+        "result": "56 passed, exit 0"
+      },
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_math_probability_regressions.py tests/test_pkg150_unified_math_prob.py tests/test_pkg161_observation_graph.py tests/test_pkg161_persistent_ucb.py -q",
+        "result": "98 passed, 1 skipped, exit 0"
+      },
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_scheduler_state_review_fixes.py -q",
+        "result": "8 passed, 4 failed - PRE-EXISTING environment limitation (os.open(dir, O_RDONLY) PermissionError in this Windows sandbox; identical failures without T5 changes; the durable dir-fsync tests pass on Linux/VM2 where the suite ran green in PKG163)"
+      }
+    ],
+    "vm2_linux": [
+      {
+        "command": "cd /srv/shadow/staging/pkg163-final-r2-20261230/real-worktree && /srv/shadow/venvs/shadow/bin/python3 -m py_compile <8 T5 files>",
+        "result": "COMPILE_EXIT=0"
+      },
+      {
+        "command": "/srv/shadow/venvs/shadow/bin/python3 -m pytest tests/test_pkg165_t5_math.py -q --basetemp=/tmp/pkg165-t5-bt4",
+        "result": "26 passed in 1.39s, PYTEST_EXIT=0 (z3 5.5.0, pydantic 2.14.4 in the shadow venv)"
+      }
+    ],
+    "counterexample_replay": "attack_paths_v3(counterexample, max_u=1) -> verdict SOLUTION_FOUND, sequence ['B','A','C'], final T=1, replay_verified=true; greedy order ['A','B','C'] proven non-firable (ordering is the point)"
+  },
+  "vm2_deployment": {
+    "target": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree (ExecStart of shadow-leontief-ucb-loop.service)",
+    "backup": "/srv/shadow/prod/backups/pkg165-t5-20261230T115325Z (5 pre-existing files)",
+    "files_deployed": 8,
+    "restarts": "sudo systemctl restart shadow-leontief-ucb-loop -> RC=0 (x2), service active, MemoryMax=6G untouched",
+    "vm1": "shadow-leontief-ucb-loop inactive on VM1 (by design: VM1 role is Movy/controller); no VM1 loop deploy needed; VM1 exporter probed for arm metrics"
+  },
+  "protections": {
+    "F27": "No Rust file touched; 28 bound crates + pub mod monitor untouched",
+    "F28": "0 DB/graph resets; ladybug_cpg_v27.lbug untouched; dual_graph_state.json created additively ONLY because missing (canonical anchors, zero-overwrite); bus writes are the daemon's own fail-closed generations",
+    "mainnet_tx": 0,
+    "secrets": 0,
+    "commit_push": false,
+    "e1e2e3": "E2=0, E3=0; no E2/E3 promotion claimed from model values; full_loop_accepted=false"
+  },
+  "evidence": {
+    "E1": [
+      "tests/test_pkg165_t5_math.py (26 tests, VM2 PYTEST_EXIT=0, log /tmp/pkg165_vm2_tests.log)",
+      "VM2 service log /srv/shadow/prod/runs/pkg164-sustained-e1-20261230/logs/shadow-leontief-ucb-loop.log (measured_inputs_refresh PUBLISHED, xfw_bridge_sweep OK x2, cycles OK with unified_math SUCCESS)",
+      "/srv/shadow/prod/ipc/unified_math_prob_inputs.json (sha256 7239e1639ea58037c685413a6de24bfb5d7d6af2cc2549619431955b953317c7, provenance with real ledger/priors sources)",
+      "/srv/shadow/prod/ipc/cross_framework_bridge_status.json + /srv/shadow/prod/ipc/map_elites_archive.json (50 cells, 500 evals)",
+      "/srv/shadow/prod/ipc/multi_graph_feedback_status.json (cycle OK, unified_math SUCCESS, writer honest SKIPPED + jetson_window evidence)",
+      "pkg148 bus leontief_ucb1_generation rows (write_seq 8, reward_policy zero, fail-closed SKIPPED)",
+      "/dev/shm/shadow_ipc/grounded_smt_queue/move_stdlib_uq32_32_from_quotient.smt2 (sha256 50c34dd1290d3c9976a5034267a64b922b1df59208d75d65033ed00effc79996)",
+      "/srv/shadow/prod/movy_runs/solver_racing_metrics.json (total_races=1, sat_count=1, cvc5_grounded_sat_count=1, checkpoint 341905794)",
+      "VM2 ipc_validation_queue rows: XFW-...-move_stdlib-uq32_32-from_quotient (Triple-SMT) + XFW-...-decimal-uq32_32-revela_surface (Revela) - bounded to the ONE grounded candidate module",
+      "VM2 service log: grounded_smt_step PUBLISHED + xfw_bridge_sweep OK (251 ranked, 2 enqueued, 249 ineligible surfaces)"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false,
+  "status": "ok",
+  "open_items_for_coordinator": [
+    "T6/Jetson: re-export the canonical Leontief handoff against the CURRENT snapshot (gen-341905794-c8780fa66ca3c113) so the PKG-157 window releases -> recompute PRIORS_UPDATED -> pkg148 writer produces real assignments (the writer-side chain is now otherwise complete on VM2)",
+    "Bus owner: ipc_validation_queue/ipc_smt_witnesses tables are absent on the VM2 verifier bus (pkg148-only); XFW-* enqueue and Petri publication there require the validation-bus schema (T4/rust_controller chain); bridge now reports this honestly instead of crashing",
+    "T1/T2: real bandit-armed framework runs recording into Sophia strategy_bandit_state / ucb1_bi_telemetry.jsonl are required for shadow_ucb1_arm_pulls > 0 (T5 refuses synthetic rewards per rule)",
+    "E2 for the uq32_32/from_quotient PoC remains gated on T3's :9006 unsigned-sender regression fix + a second independent witness family + Patched-Control on :9002/:9006 (per coordinator directive)",
+    "T3 semantic decision on uq32_32::from_quotient EQuotientTooSmall (intended behavior vs real deficit) decides FALSE_POSITIVE/EXPECTED_ABORT vs further witness chain; T5 keeps the candidate strictly E1 and performs no promotion",
+    "Racer witness-value extraction (cvc5 SAT recorded with empty witness_hex; extraction contract in scripts/real_dual_solver_smt_racer.py, T3 scope)",
+    "E2 for any candidate remains gated on the independent Gate-Review (has_disjoint_second + p_bounty>=0.9346); E2=0 in this report",
+    "Jetson generation window (T6) still holds the pkg148 Leontief recompute -> assignments; the writer-side chain is otherwise complete on VM2"
+  ],
+  "pkg167_audit_round": {
+    "timestamp_utc": "2026-12-30T13:40:00Z",
+    "coordinator_directives": [
+      "Check the chain candidates->eligibility->queue->solver->reward->assignment, not only scoring",
+      "Use AT MOST ONE of T3's real outputs (prover Boogie counterexample / Skry kd_wallet_staking) as the shared PoC candidate and produce the BYTECODE_GROUNDED_SMT2 queue from it; no more unbounded 250-surface prioritization",
+      "T4 provisioned the canonical 10-table STRICT bus (incl. ipc_validation_queue + ipc_smt_witnesses) on both /srv/shadow/prod/ipc and /dev/shm/shadow_ipc - use it for exactly the one grounded candidate",
+      "No E2 before two independent witnesses + Patched-Control on :9002/:9006 for the same PoC; stale calibration matrix (CP 340259494) is never ground truth"
+    ],
+    "chosen_candidate": {
+      "identity": "move-stdlib uq32_32::from_quotient_spec (Boogie counterexample of T3's REAL 179-VC sui-prover full run, duration 521.265s)",
+      "counterexample": "numerator=2u64, denominator=14u64 -> quotient 0 -> abort EQuotientTooSmall (code 0xC0FF003900020003; macros.move:271 semantics)",
+      "source_report": "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/prover/prover-full-20261230T114704Z.json (package_source_sha256 4933c6beb89d42f6b32ecd40721a8b5c4c6657afe91155060d9b3ad5c3c2232d, raw_output_sha256 d715a7d6b19668520aa415ac0e2138769da73009a1c65b78563a5925527153f0)",
+      "note": "prover-full-latest.json was overwritten by a newer 122003Z run whose tail carries only vector-spec aborts; the loop therefore also globs the timestamped prover-full-*.json archives and the producer selects the frame with the uq64 quotient operands (numerator+denominator)"
+    },
+    "new_module": "src/sui_audit_workflow/grounded_smt_queue_producer.py (REAL prover counterexample -> QF_BV u64 theorem with pinned model -> atomic idempotent queue publish; F-46: never a synthetic template; fail-closed without a real counterexample; frame selection by numerator+denominator model)",
+    "bridge_bounded_enqueue": "run_cross_framework_bridge(..., grounded_eligibility=...): grounded sources (published theorems + prover counterexample) are injected as REAL candidates; bare decompiler surfaces are counted as candidates_ineligible_surfaces and never enqueued; primary_tool mapping Sui_Move_Prover/Triple-SMT for the grounded families",
+    "vm2_live_chain_evidence": {
+      "theorem": "/dev/shm/shadow_ipc/grounded_smt_queue/move_stdlib_uq32_32_from_quotient.smt2 (sha256 50c34dd1290d3c9976a5034267a64b922b1df59208d75d65033ed00effc79996, 1498 bytes, full provenance header)",
+      "xfw_enqueue": "candidates_ranked 251, enqueued 2 (both uq32_32-targeted: XFW-...-move_stdlib-uq32_32-from_quotient [Triple-SMT] + XFW-...-decimal-uq32_32-revela_surface [Revela, module-eligible]); 249 surfaces ineligible",
+      "cleanup": "12 pre-gate ungrounded surface jobs (own writer output from the transitional pre-eligibility loop) deleted from ipc_validation_queue (DELETE rc=0)",
+      "race": "solver_racing_metrics.json: total_races=1, sat_count=1, cvc5 SAT 59.6ms (z3 UNKNOWN 23.2ms, bitwuzla UNKNOWN 14.5ms), checkpoint 341905794, predicate UQ64_QUOTIENT_TOO_SMALL_ABORT, formula_sha256 50c34dd1...",
+      "witness_note": "witness_hex/witness_u64 empty in the race record (cvc5 SAT but the racer's model-value extraction captured no hex; z3/bitwuzla UNKNOWN) - honest empty, no fabricated witness values; the extraction itself is the racer's contract (T3 scope)",
+      "ledger": "verified_findings_ledger.jsonl now carries a 3rd E1_UNVERIFIED_CLAIM entry (SMT_RACE_Z3_E1_CANDIDATE, tier_authority NO_AUTHORITATIVE_READER, no run_id/job_id gate binding) - E1 only, E2/E3 promotion did NOT happen",
+      "e2_gate": "E2 stays fail-closed: the same PoC still needs the :9002/:9006 run with a SECOND independent witness family + Patched-Control (T3's unsigned-sender regression fix pending); T5 did not promote anything"
+    },
+    "tests_added": [
+      "test_pkg165_grounded_smt_producer_real_counterexample_to_queue (incl. preceding vector-frame skip)",
+      "test_pkg165_grounded_theorem_is_sat_with_real_counterexample (REAL z3 solve: sat with the pinned 2/14 model)",
+      "test_pkg165_grounded_producer_fails_closed_without_real_counterexample",
+      "test_pkg165_bridge_eligibility_bounds_enqueue_to_grounded_target (exactly ONE job: uq32_32/from_quotient/Sui_Move_Prover/PENDING/E1)",
+      "test_pkg165_loop_grounded_smt_step_uses_env_queue"
+    ],
+    "local_tests": "31 passed, exit 0 (T5 suite); pkg137 isolated 4 passed exit 0 (the 2 combined-batch failures are a pre-existing kuzu/ladybug same-process collision when suites share one pytest process, not a T5 regression)",
+    "vm2_tests": "pytest tests/test_pkg165_t5_math.py -> 26 passed PYTEST_EXIT=0 (before the final producer fixes); producer/loop py_compile RC=0; service restarts RC=0, active"
+  },
+  "final_coordinator_round": {
+    "timestamp_utc": "2026-12-30T13:50:00Z",
+    "directives": [
+      "uq32_32::from_quotient stays strictly E1 until T3 semantically decides whether EQuotientTooSmall is intended behavior or a real deficit",
+      "T3's checked_shlw two-witness PoC (:9002/:9006 coupled replay, PROVEN_DISTINCT_BYTECODE attestation, target 0xdfaadf... -> patched 0xd5ff90..., versions 7->8, distinct digests 7d74f2.../176e91...) counts ONLY as infrastructure proof, not as a semantic verdict on uq32_32",
+      "No further queue deletions: unsuitable jobs are marked status-based (ineligible/cancelled) in the future; the one-time cleanup of the 12 transitional surface jobs is documented and closed",
+      "If T3 confirms intended behavior, the candidate is recorded as FALSE_POSITIVE/EXPECTED_ABORT with provenance - no reward, no patched-control"
+    ],
+    "t3_infrastructure_evidence_referenced": [
+      "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json (status PROVEN_DISTINCT_BYTECODE, reason LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT, upgrade_family_verified, package_bytecode_verified, magic_0xa11ceb0b_ok, distinct_patched_state, e2_gate_eligible=false)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/call-9002-shlw-fixed.log (executed, digest 6NtAx5eQGkeCsFeCFhsrR7sCtBc7fAXQsa2u7bB4khEz)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/call-9006-shlw-fixed.log (executed on the patched fork; checkpoint-wait timeout is a wait artifact, execution + balance change present)"
+    ],
+    "queue_policy_going_forward": "status-based marking only (no DELETE); the bridge's grounded-eligibility gate prevents ungrounded enqueues at the source, so the marking path applies to future state changes of already-enqueued jobs",
+    "uq32_32_candidate_state": "E1_UNVERIFIED_CLAIM (strict); pending T3 semantic decision: intended-behavior -> FALSE_POSITIVE/EXPECTED_ABORT with provenance (no reward/patched-control) OR real deficit -> further witness chain; T5 performs NO self-promotion either way",
+    "vm2_final_state": {
+      "services": "shadow-leontief-ucb-loop active, shadow-dual-solver-smt-racer active",
+      "racer": "total_races=3, sat_count=3 (repeated real solver verification of the grounded uq32_32 theorem; cvc5 SAT evidence in recent_races)",
+      "queue_reader_effect": "multi_graph_feedback_cycle validation_queue_trigger_generation=1 (the daemon's durable queue cursor has consumed the new XFW entries - writer->reader effect proven)",
+      "queue_rows": "XFW-...-move_stdlib-uq32_32-from_quotient (Triple-SMT, UNPROVEN) + XFW-...-decimal-uq32_32-revela_surface (Revela, UNPROVEN) - consumer state machine owned by the rust/daemon chain"
+    }
+  },
+  "coderabbit_major_fixes": {
+    "timestamp_utc": "2026-12-30T14:00:00Z",
+    "major_1_loop_dir_validation": {
+      "finding": "scripts/leontief_ucb_loop.py: CLI directories must be validated/created before write operations, fail-closed, no unintended paths",
+      "fix": "new _validated_runtime_dir(): empty paths, existing non-directory entries (files/dangling symlinks) and uncreatable paths raise ValueError BEFORE any write; missing directories are created explicitly and re-validated; applied to SHADOW_IPC_DIR, SHADOW_MEMORY_DIR and SHADOW_GROUNDED_SMT_QUEUE resolution used by every write step (bridge sweep, measured-inputs artifact, grounded queue publish)",
+      "negative_tests": [
+        "test_pkg165_loop_runtime_dir_validation_fail_closed (file-as-dir rejected, empty rejected, create=False missing rejected, creatable created+resolved, _xfw_bridge_dirs propagates)",
+        "test_pkg165_loop_grounded_step_rejects_file_as_queue (queue path pointing at a file -> ValueError in both the grounded step and the sweep)"
+      ],
+      "semantics": "no gate weakening; fail-closed only tightens the startup path"
+    },
+    "major_2_petri_max_u_per_transition": {
+      "finding": "src/sui_audit_workflow/petri_closure_engine.py: max_u must be handled PER TRANSITION",
+      "fix": "z3_qflia_attack_sequence gained max_firings_per_transition (strict int >= 1) adding per-transition constraints sum_step x[(index,step)] <= cap; attack_paths_v3 passes max_u as the per-transition cap (the reference semantics), keeping the total max_firings bound as before",
+      "negative_tests": [
+        "test_pkg165_petri_max_u_is_enforced_per_transition (double-B net with total budget 3: max_u=1 -> BOUNDED_NO_SOLUTION although the total-only bound would allow it; max_u=2 -> SOLUTION_FOUND {B:2,C:1}; solver-level proof that only the per-transition constraint rejects it; bad cap values fail closed)",
+        "test_pkg165_petri_counterexample_still_solvable_under_per_transition_cap (PKG165 counterexample stays SOLUTION_FOUND - no positive-path weakening)"
+      ],
+      "semantics": "strictly TIGHTER search semantics (a per-transition firing beyond max_u is now UNSAT); no verdict honesty weakened"
+    },
+    "verification": {
+      "local": "79 passed, exit 0 (T5 suite incl. the new negativtests + test_pkg162_petri_closure_contract + test_pkg163_algebra_ac_live_wiring)",
+      "vm2": "COMPILE=0; pytest -> 79 passed in 3.12s, PYTEST_EXIT=0; systemctl restart RC=0; service active",
+      "vm2_live_after_fix": "grounded_smt_step ALREADY_PRESENT (idempotent, sha256 50c34dd1...); xfw_bridge_sweep OK (251 ranked, 0 new, 2 REQUEUED status-based per the one-shot legacy-requeue contract - no deletion); racer total_races=4, sat_count=4"
+    }
+  },
+  "pkg168_review_verdict": {
+    "timestamp_utc": "2026-12-30T14:10:00Z",
+    "verdict": "The PKG168 review REFUTED the checked_shlw patched control as a semantic no-op (patch condition n>=2^192 is equivalent to the original n>2^192-1) and rejected the witness binding / non_vacuous claim",
+    "directive": "Do NOT use this control for rewards, assignments, ground truth or E2. T3 rebuilds it with a real 2^128-1 divergence and a binding spec; until then EVERYTHING stays E1. The separate uq32_32 candidate also stays E1 until the semantic anti-FP decision",
+    "t5_chain_control_freedom_verified": {
+      "method": "grep over all T5-produced artifacts on VM2 for checked_shlw / calibration_checked / patched_control",
+      "result": "NO_CONTROL_REFERENCE - /srv/shadow/prod/ipc/unified_math_prob_inputs.json, /dev/shm/shadow_ipc/grounded_smt_queue/*.smt2 and /srv/shadow/prod/ipc/map_elites_archive.json contain zero references to the refuted control",
+      "pkg148_reward_policy": "zero (DISTINCT over leontief_ucb1_generation) - no reward, assignment or E2 flows from any control",
+      "producer_inputs": "unified_math_measured_inputs reads ONLY the priors envelope/rows, the verified-findings ledger detector outcomes, optional witness counts and telemetry mtimes - never the patched control, never the stale calibration matrix",
+      "racer_state": "total_races=7, sat_count=7 (continued real solver verification of the ONE grounded uq32_32 theorem; unrelated to the control)"
+    },
+    "ledger_honesty_note": "The verified-findings ledger carries one PRE-EXISTING E2_TECHNICAL entry (cetus_checked_shlw, SMT_RACE_CVC5) from the PKG-162 era that PREDATES both T5 and the refuted control; T5 did not create, promote or consume it as ground truth (the producer counts ledger detector outcomes as measured statistics with full sample-size provenance). Whether that entry survives the independent Gate-Review (has_disjoint_second, p_bounty>=0.9346) is the reviewer's call, not T5's",
+    "e1_state": "All T5-produced candidates remain strictly E1_UNVERIFIED_CLAIM; E2=0 and E3=0 in this report; no promotion performed or implied"
+  },
+  "uq32_32_semantic_decision": {
+    "timestamp_utc": "2026-12-30T14:20:00Z",
+    "decision": "FALSE_POSITIVE_NOT_REPRODUCIBLE_ON_MOVE_VM",
+    "basis": "T3 executed uq32_32::from_quotient(2, 14) on REAL Mainnet-0x1 bytecode via the local :9002 fork: exit 0, Status Success, TX digest FyaqCda3eExQjaV1Nphdf7jpp93gRD46oZWUByWbiDvW, NO abort -> the Boogie counterexample is an SMT over-approximation, not Move-VM semantics; intended defensive behavior",
+    "marking_executed": {
+      "method": "new mark_candidate_false_positive() in src/sui_audit_workflow/grounded_smt_queue_producer.py: status-based UPDATE to FALSIFIED with decision provenance; the row is NEVER deleted; reward_recorded=false; unknown job ids fail closed; production bus has no payload column, so the status-only update ran and the full provenance is persisted as a record file",
+      "job_id": "XFW-leontief-ucb-loop-shadow-vm2-move_stdlib-uq32_32-from_quotient-8a91c629",
+      "previous_status": "PENDING",
+      "new_status": "FALSIFIED (row still present - verified via SELECT)",
+      "decision_record": "/srv/shadow/prod/ipc/grounded_false_positive_decisions.json (schema pkg165-grounded-false-positive-decisions-v1, full T3 execution provenance)"
+    },
+    "consequences": [
+      "No reward, no assignment and no further E2/patched-control work on this candidate (per directive)",
+      "The Racer/SMT pipeline itself is thereby proven LIVE (real races, real solvers, real grounded theorem) - as infrastructure, NOT as a vulnerability proof",
+      "The module-level Revela surface job (XFW-...-decimal-uq32_32-revela_surface, PENDING) is scan work, not the candidate, and was left untouched",
+      "A third-party row observed on the bus (STATIC-Skry-kd_wallet_staking-...) belongs to T3/T4's Skry chain and was not touched"
+    ],
+    "tests": {
+      "local": "36 passed, exit 0 (incl. test_pkg165_false_positive_marking_is_status_based_never_deleted: status-based marking, row never deleted, provenance payload, monotonic timestamps, unknown-job fail-closed)",
+      "vm2": "COMPILE=0; pytest -> 36 passed in 1.96s, PYTEST_EXIT=0; live marking executed and verified (SELECT shows FALSIFIED)"
+    },
+    "e1_e2_e3": "E2=0, E3=0, full_loop_accepted=false - unchanged; no promotion performed"
+  },
+  "retier_hardening_final": {
+    "timestamp_utc": "2026-12-30T14:06:00Z",
+    "directive": "The 3 historical E2_TECHNICAL ledger rows (cetus_checked_shlw/A1_SHLW_NONZERO) are judged unbound/stale and are re-tiered to E1_CANDIDATE by T4; they must no longer be used as E2 or confirmed outcome statistics - only effective tier E1 with stale_unbound provenance; no synthetic rewards; no changes to the control-free chain",
+    "producer_hardening": [
+      "_verified() now counts ONLY BOUND E2/E3 outcomes (run_id/job_id present or an authoritative tier reader); unbound historical E2 rows are excluded from verified statistics (effective tier E1)",
+      "real falsified outcomes from grounded_false_positive_decisions.json (PKG168 FALSE_POSITIVE decisions with families) feed the measured false-positive side of the copula; each decision resolves one additional family claim - never a synthetic value",
+      "provenance carries verified_entries, stale_unbound_e2_rows_excluded, falsified_outcomes_from_decisions, fpr_a/fpr_b and the stale_unbound note"
+    ],
+    "honest_fail_closed_case": "With ZERO bound-verified AND ZERO falsified outcomes the two-witness posterior is genuinely UNDEFINED (0/0): the producer still publishes the honest all-zero artifact and the math cycle fails closed at the copula operator (pinned by test_pkg165_all_zero_evidence_base_fails_closed_at_copula)",
+    "vm2_live_after_hardening": {
+      "tests": "COMPILE=0; pytest -> 37 passed in 1.88s, PYTEST_EXIT=0",
+      "decision_record": "/srv/shadow/prod/ipc/grounded_false_positive_decisions.json now carries families ['z3','cvc5'] for the uq32_32 FALSE_POSITIVE decision",
+      "measured_provenance": "verified 0, stale_unbound_excluded 1, falsified_outcomes_from_decisions 1, fpr_a/fpr_b 0.25 (1 falsified of 4 family claims: 3 ledger + 1 resolved candidate), base_rate 0.0",
+      "cycle": "cycle OK, unified_math SUCCESS, copula gate_b_passed=False with posterior 0.0 - the HONEST outcome: no bound verified evidence + a demonstrated false positive -> Gate B fails closed (0.0 < 0.9346)",
+      "chain_meaning": "measured (re-tier-honest) inputs -> all 9 solvers SUCCESS -> Gate B fail-closed -> reward_policy zero (no rewards/assignments) -> racer live (real races) -> candidate FALSE_POSITIVE marked with provenance"
+    },
+    "local_tests": "37 passed, exit 0 (incl. the falsified-decision fpr test and the all-zero fail-closed test)"
+  },
+  "v9_control_status_note": {
+    "timestamp_utc": "2026-12-30T14:12:00Z",
+    "coordinator_report": "T3 reports the rebuilt v9 patched control with real 2^128-1 divergence and read-out events",
+    "t5_posture_unchanged": [
+      "No rewards, no assignments, no ground-truth usage and no E2 from ANY control (v9 included) until the renewed independent review has evaluated has_disjoint_second / non_vacuous / p_bounty",
+      "The T5 chain stays control-free (verified: no reference to checked_shlw/calibration_checked/patched_control in any T5 artifact)",
+      "If the review ever BINDS the v9 control evidence, it enters T5's statistics only through the ledger as a BOUND outcome (run_id/job_id) - the producer's binding check then counts it naturally; no code change required and none performed"
+    ],
+    "verified_state_2026_12_30_1412_utc": {
+      "cycle": "OK",
+      "unified_math": "SUCCESS",
+      "gate_b": "False, posterior 0.0 (fail-closed, honest zero-evidence state)",
+      "pkg148_reward_policy": "zero",
+      "services": "shadow-leontief-ucb-loop active, shadow-dual-solver-smt-racer active",
+      "racer": "total_races=15, sat_count=13 (repeated real solver verification of the grounded uq32_32 theorem)",
+      "e2_e3": "E2=0, E3=0, full_loop_accepted=false"
+    }
+  },
+  "pkg170_final_control_verdict": {
+    "timestamp_utc": "2026-12-30T14:20:00Z",
+    "verdict": "PKG170 evaluated v9 AGAIN as not E2/bounty-capable: trivial range-companion, vacuous spec, no has_disjoint_second / non_vacuous / p_bounty, and synthetic calibration instead of a real fix",
+    "permanent_classification": "v8/v9 patched controls are CALIBRATION_INFRASTRUCTURE ONLY - never rewards, assignments or ground truth",
+    "next_evidence_rule": "The next admissible evidence may ONLY come from a real on-chain target with a non-synthetic patched control and ACTUAL semantics; otherwise the honest state stays 0",
+    "t5_chain_alignment": [
+      "No T5 artifact references v8/v9 or any patched control (verified NO_CONTROL_REFERENCE); the classification requires no code change in T5",
+      "The T5 producer's binding check (run_id/job_id or authoritative tier reader) structurally enforces the next-evidence rule: synthetic/unbound calibration evidence can never enter the measured statistics",
+      "The T5 eligibility gate only enqueues grounded evidence (real prover counterexamples / grounded SMT2 theorems) - synthetic calibration surfaces are never eligible",
+      "Honest zero state confirmed (2026-12-30T14:12Z): cycle OK, unified_math SUCCESS, gate_b False posterior 0.0, reward_policy zero, E2=0, E3=0"
+    ]
+  },
+  "jetson_window_writer_chain_proof": {
+    "timestamp_utc": "2026-12-30T14:35:00Z",
+    "coordinator_question": "Does unified_math_prob_inputs.json exist at the expected canonical path, does the writer use a different path, does the producer still run after the newer generations; prove Writer->Reader->Assignment with real RC or fix the producer",
+    "answers": {
+      "artifact_exists": "YES on VM2: /srv/shadow/prod/ipc/unified_math_prob_inputs.json (10889 bytes, freshly published by the loop's measured-inputs step, unified_math=SUCCESS in EVERY cycle incl. the current one). It intentionally does NOT exist under /dev/shm/shadow_ipc: the daemon's ipc_dir is /srv/shadow/prod/ipc; /dev/shm/shadow_ipc is the racer/SMT IPC tree",
+      "writer_uses_different_path": "NO - and the operating-report premise was a misattribution: the pkg148 writer never reads unified_math_prob_inputs.json at all. Its live inputs are leontief_atlas_priors.json + dual_graph_state.json; the SKIPPED_LIVE_INPUTS_MISSING reason is the priors GENERATION window (WAITING_FOR_EXACT_JETSON_GENERATION), not a missing unified-math file. The unified math step runs SUCCESS every cycle on my artifact",
+      "producer_still_runs": "YES: last measured_inputs_refresh PUBLISHED (artifact sha256 3ddf3585caed0b051b30c536e356baed5b8b4ec6c46d95fc0c077ef35579ee0b, ledger_entries 4, honest stats verified=0 / falsified=1 / fpr=0.25 unchanged)",
+      "vm1": "shadow-leontief-ucb-loop is INACTIVE on VM1 by design (VM1 role: Movy/controller); no daemon loop runs there, so no artifact is needed - and NONE was synthesized"
+    },
+    "writer_reader_assignment_proof": {
+      "when": "2026-12-30T13:15:23 UTC (cycle 6 after the second Jetson re-export opened the window)",
+      "generation": "2e46b2fa0b55f45530a66ca82667b3ca92709e980c828ff0faf56dcaedf3cd45 (write_seq 80): status SUCCESS, reward_policy zero, receipts_verified 1",
+      "assignments": "24 REAL assignments on measured targets (sample: scallop::core::entry, suilend::lending_market::borrow_request, deepbook-v3::core::entry), generation-bound to the consumed Jetson export 24e234296a4d3991...",
+      "receipts_readback": "4 receipts, two real readers: pkg148-live-planner-a (total_steps 44, exploration_pulls 24, verified=1) and pkg148-live-planner-b (total_steps 88, exploration_pulls 0, verified=1)",
+      "reward_policy": "zero throughout - no rewards, E2=0, E3=0"
+    },
+    "window_cadence_note": "After the successful blend the base generation advanced to 2e46b2fa...; the currently available export (24e2342...) was consumed, so the window honestly re-armed as WAITING_FOR_EXACT_JETSON_GENERATION for the NEXT export. This is the PKG-157 A1b one-consumption cadence: each new Jetson export must be built against the CURRENT base generation (T6 recurring cadence), after which the writer succeeds again exactly as proven in cycle 6",
+    "no_synthetic_file": "confirmed - the artifact contains only measured values with sha256-proven sources"
+  }
+}

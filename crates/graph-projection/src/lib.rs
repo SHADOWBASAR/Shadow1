@@ -52,12 +52,12 @@ impl BitVectorProjection {
         visited[src] = true;
         queue.push_back(src);
         while let Some(u) = queue.pop_front() {
-            for (v, is_visited) in visited.iter_mut().enumerate() {
-                if !*is_visited && self.has_edge(u, v) {
+            for (v, visited_slot) in visited.iter_mut().enumerate() {
+                if !*visited_slot && self.has_edge(u, v) {
                     if v == dst {
                         return true;
                     }
-                    *is_visited = true;
+                    *visited_slot = true;
                     queue.push_back(v);
                 }
             }
@@ -79,7 +79,7 @@ pub struct CsrMatrixF64 {
 impl CsrMatrixF64 {
     pub fn matvec(&self, x: &[f64]) -> Vec<f64> {
         let mut out = vec![0.0; self.nrows];
-        for (r, slot) in out.iter_mut().enumerate() {
+        for (r, out_slot) in out.iter_mut().enumerate() {
             let start = self.indptr.get(r).copied().unwrap_or(0);
             let end = self.indptr.get(r + 1).copied().unwrap_or(start);
             let mut acc = 0.0;
@@ -90,7 +90,7 @@ impl CsrMatrixF64 {
                     }
                 }
             }
-            *slot = acc;
+            *out_slot = acc;
         }
         out
     }

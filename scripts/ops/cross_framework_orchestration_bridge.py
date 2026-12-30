@@ -192,14 +192,29 @@ def _collect_movy_and_bus(ipc_dir: Path, memory_dir: Path) -> Dict[str, Any]:
     q_counts: Dict[str, int] = {}
     tool_counts: Dict[str, int] = {}
     witness_count = 0
+    # PKG165-T5: a bus without the validation-queue/witness tables is an
+    # HONEST absent state (missing != measured zero); the sweep continues
+    # instead of crashing on a pkg148-only bus (e.g. the VM2 verifier role).
+    queue_table_present = False
+    witness_table_present = False
     if bus_path.is_file():
         con = sqlite3.connect(f"file:{bus_path}?mode=ro", uri=True, timeout=10.0)
         try:
-            for st, cnt in con.execute("SELECT status, count(*) FROM ipc_validation_queue GROUP BY status").fetchall():
-                q_counts[str(st)] = int(cnt)
-            for tl, cnt in con.execute("SELECT primary_tool, count(*) FROM ipc_validation_queue GROUP BY primary_tool").fetchall():
-                tool_counts[str(tl)] = int(cnt)
-            witness_count = int(con.execute("SELECT count(*) FROM ipc_smt_witnesses").fetchone()[0])
+            tables = {
+                str(row[0])
+                for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+            queue_table_present = "ipc_validation_queue" in tables
+            witness_table_present = "ipc_smt_witnesses" in tables
+            if queue_table_present:
+                for st, cnt in con.execute("SELECT status, count(*) FROM ipc_validation_queue GROUP BY status").fetchall():
+                    q_counts[str(st)] = int(cnt)
+                for tl, cnt in con.execute("SELECT primary_tool, count(*) FROM ipc_validation_queue GROUP BY primary_tool").fetchall():
+                    tool_counts[str(tl)] = int(cnt)
+            if witness_table_present:
+                witness_count = int(con.execute("SELECT count(*) FROM ipc_smt_witnesses").fetchone()[0])
         finally:
             con.close()
     movy_db_paths = _discover_movy_analysis_db_paths(memory_dir)
@@ -210,6 +225,8 @@ def _collect_movy_and_bus(ipc_dir: Path, memory_dir: Path) -> Dict[str, Any]:
         "movy_analysis_db_paths": [str(path) for path in movy_db_paths],
         "queue_status_counts": q_counts,
         "queue_tool_counts": tool_counts,
+        "ipc_validation_queue_table_present": queue_table_present,
+        "ipc_smt_witnesses_table_present": witness_table_present,
         "smt_witness_count": witness_count,
     }
 
@@ -330,6 +347,7 @@ def run_cross_framework_bridge(
     max_enqueue: int = 12,
     checkpoint: int = 341905794,
     petri_signatures: Optional[Path] = None,
+    grounded_eligibility: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Synthesize all orthogonal frameworks + domain knowledge into LadybugDB & IPC queue."""
     ipc_dir = Path(ipc_dir)
@@ -363,13 +381,77 @@ def run_cross_framework_bridge(
         for proto, mod, fn in knowdit_targets:
             family_hits.setdefault((proto, mod, fn), set()).add("knowdit_static")
 
-        # Rank with defensive Sparse-Leontief + Event-Reset UCB (E1-Prior-Cap <= 0.20/(1+v), 0 synthetic pulls)
+        # Rank with defensive Sparse-Leontief + Event-Reset UCB (E1-Prior-Cap <= 0.20/(1+v), 0 synthetic pulls).
+        # PKG165-T5: the persistent 4D MAP-Elites archive (10D Pareto front +
+        # 15% novelty epsilon) feeds strictly bounded E1 priors into the SAME
+        # registration path; elites never count as pulls and unmeasured
+        # fitness dimensions stay 0.0 with explicit provenance.
+        def _stable_bin(value: str, bins: int) -> int:
+            return int(hashlib.sha256(value.encode("utf-8")).hexdigest()[:8], 16) % bins
+
+        map_elites_archive = None
+        map_elites_status = "DEFERRED:ARCHIVE_NOT_LOADED"
+        archive_path = ipc_dir / "map_elites_archive.json"
+        try:
+            from src.sui_audit_workflow.map_elites_archive import MapElitesArchive, load_archive
+
+            map_elites_archive = load_archive(archive_path)
+            map_elites_status = "OK"
+        except Exception as exc:
+            map_elites_archive = None
+            map_elites_status = f"DEFERRED:{type(exc).__name__}"
+
+        # PKG165-T5/PKG167: the grounded eligibility sources are REAL
+        # candidates themselves (prover counterexample / grounded SMT2
+        # theorem) -- they enter the ranking with their evidence family so
+        # the validation queue receives EXACTLY the grounded target(s).
+        if grounded_eligibility is not None:
+            for source in grounded_eligibility.get("sources") or ():
+                if not isinstance(source, dict):
+                    continue
+                proto = str(source.get("protocol") or source.get("target") or "move-stdlib")
+                module = str(source.get("module") or "").strip()
+                function = str(source.get("function") or "").strip()
+                if not module or not function:
+                    continue
+                family = (
+                    "prover_counterexample"
+                    if source.get("kind") == "prover_counterexample"
+                    else "grounded_smt2_theorem"
+                )
+                family_hits.setdefault((proto, module, function), set()).add(family)
+
         bandit = EventResetUcbBandit(exploration_c=1.0)
         ranked: List[Dict[str, Any]] = []
         for (proto, mod, fn), fams in family_hits.items():
             key = f"{proto}::{mod}::{fn}"
             raw_lev = leontief_priors.get(key) or leontief_priors.get(f"{mod}::{fn}") or (0.04 * len(fams))
-            prior = compute_defensive_leontief_prior(raw_lev, visits=0)
+            me_cell: Optional[List[int]] = None
+            me_elite_prior = 0.0
+            me_novelty_prior = 0.0
+            me_novel = False
+            if map_elites_archive is not None:
+                me_novel = key not in map_elites_archive.missions_4d
+                # Stable behavioral niche across sweeps: (protocol, module,
+                # function, family-depth). Novelty is a FITNESS objective
+                # (novel_states) and ranking prior, NOT a cell dimension, so
+                # repeated sweeps accumulate cell visits and decay the
+                # bounded elite E1 prior exactly like the contract requires.
+                me_cell = [
+                    _stable_bin(proto, 16),
+                    _stable_bin(mod, 16),
+                    _stable_bin(fn, 16),
+                    max(0, min(len(fams) - 1, 3)),
+                ]
+                cell_tuple = (me_cell[0], me_cell[1], me_cell[2], me_cell[3])
+                cell_key = ",".join(str(i) for i in me_cell)
+                me_visits = int(map_elites_archive.cell_eval_counts.get(cell_key, 0))
+                me_elite_prior = map_elites_archive.e1_prior_for_cell(cell_tuple, visits=me_visits)
+                me_novelty_prior = map_elites_archive.novelty_rank_prior(
+                    1 if me_novel else 0, max(1, len(family_hits))
+                )
+            raw_lev_eff = max(float(raw_lev), float(me_elite_prior))
+            prior = compute_defensive_leontief_prior(raw_lev_eff, visits=0)
             bandit.register_arm(key, package_digest=f"{proto}_cp{checkpoint}", adjoint_leverage=prior)
             ranked.append(
                 {
@@ -381,10 +463,92 @@ def run_cross_framework_bridge(
                     "family_count": len(fams),
                     "e1_prior_clamped": round(prior, 6),
                     "ucb_score": round(bandit.score_arm(key), 6),
+                    "map_elites_cell": me_cell,
+                    "map_elites_elite_e1_prior": round(me_elite_prior, 6),
+                    "map_elites_novel": me_novel,
+                    "novelty_rank_prior": round(me_novelty_prior, 6),
                 }
             )
         ranked.sort(key=lambda r: (r["family_count"], r["ucb_score"], r["key"]), reverse=True)
-        top_candidates = ranked[: max(0, int(max_enqueue))]
+
+        # PKG165-T5: update the 4D grid + 10D Pareto front from the measured
+        # bridge observables only (orthogonal family count, novelty per
+        # mission, cross-family hops). No PTB commands, rewards or pulls are
+        # invented here; unmeasured dimensions stay 0.0 with provenance.
+        if map_elites_archive is not None:
+            try:
+                from src.sui_audit_workflow.map_elites_archive import (
+                    MapElitesFitness,
+                    MapElitesFitness10D,
+                    ParetoTrace,
+                    ParetoTrace10D,
+                    save_archive,
+                )
+
+                for item in ranked:
+                    cell = item["map_elites_cell"]
+                    if cell is None:
+                        continue
+                    trace = ParetoTrace(
+                        trace_id=f"XFW-ELITE-{item['key']}",
+                        ptb_commands=[],
+                        fitness=MapElitesFitness(
+                            edge_coverage=int(item["family_count"]),
+                            novel_states=1 if item["map_elites_novel"] else 0,
+                            measured_dimensions=("edge_coverage", "novel_states"),
+                        ),
+                        scalar_score=float(item["e1_prior_clamped"]),
+                        mission_id=str(item["key"]),
+                    )
+                    map_elites_archive.insert_candidate_4d(
+                        (cell[0], cell[1], cell[2], cell[3]), trace
+                    )
+                    map_elites_archive.missions_4d[str(item["key"])] = [trace]
+                    if int(item["family_count"]) >= 2:
+                        map_elites_archive.insert_front_10d(ParetoTrace10D(
+                            trace_id=f"XFW-10D-{item['key']}",
+                            mission_id=str(item["key"]),
+                            cross_protocol_chain="+".join(sorted(item["families"])),
+                            ptb_commands=[],
+                            fitness_10d=MapElitesFitness10D(
+                                d1_edge_coverage=float(item["family_count"]),
+                                d2_novel_states=1.0 if item["map_elites_novel"] else 0.0,
+                                d7_cross_protocol_hops=1.0,
+                                measured_dimensions=(
+                                    "d1_edge_coverage", "d2_novel_states",
+                                    "d7_cross_protocol_hops",
+                                ),
+                            ),
+                            hypervolume_score=0.0,
+                        ))
+                save_archive(map_elites_archive, archive_path)
+                map_elites_status = "OK"
+            except Exception as exc:
+                map_elites_status = f"DEFERRED:{type(exc).__name__}"
+        # PKG165-T5 / PKG167-audit: bounded enqueue. When a grounded
+        # eligibility set is supplied, ONLY targets with REAL grounded
+        # evidence (published BYTECODE_GROUNDED_SMT2 theorems or prover
+        # counterexamples) are enqueued; bare decompiler surfaces are
+        # counted as ineligible and never flood the validation queue.
+        ineligible_surfaces = 0
+        if grounded_eligibility is not None:
+            eligible_modules = set(grounded_eligibility.get("eligible_modules") or ())
+            eligible_module_functions = {
+                (str(pair[0]), str(pair[1]))
+                for pair in (grounded_eligibility.get("eligible_module_functions") or ())
+                if isinstance(pair, (list, tuple)) and len(pair) == 2
+            }
+
+            def _grounded_eligible(item: Dict[str, Any]) -> bool:
+                if (str(item["module"]), str(item["function"])) in eligible_module_functions:
+                    return True
+                return str(item["module"]) in eligible_modules
+
+            eligible_ranked = [item for item in ranked if _grounded_eligible(item)]
+            ineligible_surfaces = len(ranked) - len(eligible_ranked)
+            top_candidates = eligible_ranked[: max(0, int(max_enqueue))]
+        else:
+            top_candidates = ranked[: max(0, int(max_enqueue))]
 
         # Non-destructive additive writeback into LadybugDB + disjoint peer delta JSONL
         delta_records: List[Dict[str, Any]] = []
@@ -467,7 +631,14 @@ def run_cross_framework_bridge(
                         dig = hashlib.sha256(f"{item['key']}:{checkpoint}".encode("utf-8")).hexdigest()[:16]
                         job_id = f"XFW-{node_id}-{item['protocol']}-{item['module']}-{item['function']}-{dig[:8]}"
                         primary_fam = item["families"][0]
-                        primary_tool = "Revela" if primary_fam == "revela_bytecode" else "Knowdit"
+                        if primary_fam == "revela_bytecode":
+                            primary_tool = "Revela"
+                        elif primary_fam == "prover_counterexample":
+                            primary_tool = "Sui_Move_Prover"
+                        elif primary_fam == "grounded_smt2_theorem":
+                            primary_tool = "Triple-SMT"
+                        else:
+                            primary_tool = "Knowdit"
                         cur = con.execute(
                             """INSERT OR IGNORE INTO ipc_validation_queue (
                                 job_id, property_id, target_protocol, target_module, target_function,
@@ -533,6 +704,23 @@ def run_cross_framework_bridge(
             },
             "domain_knowledge": domain_info,
             "leontief_source": leontief_src,
+            "map_elites": {
+                "status": map_elites_status,
+                "archive_path": str(archive_path),
+                **(
+                    map_elites_archive.summary()
+                    if map_elites_archive is not None
+                    else {
+                        "grid_cells_occupied": 0,
+                        "pareto_front_10d_size": 0,
+                        "total_evaluations": 0,
+                        "novelty_epsilon_explore": 0.15,
+                        "e1_prior_cap": 0.20,
+                    }
+                ),
+                "productive_activation": False,
+                "mainnet_tx_count": 0,
+            },
             "petri_closure": petri_closure,
             "ladybug_status": lbug_status,
             "ladybug_merged_nodes": lbug_merged,
@@ -541,6 +729,7 @@ def run_cross_framework_bridge(
             "graph_hint_policy": graph_sources["graph_hint_policy"],
             "delta_jsonl_path": str(delta_path),
             "candidates_ranked": len(ranked),
+            "candidates_ineligible_surfaces": ineligible_surfaces,
             "candidates_enqueued_pending": enqueued,
             "candidates_requeued_pending": requeued,
             "candidates_deduped_existing": deduped,

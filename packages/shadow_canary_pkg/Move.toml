@@ -3,7 +3,7 @@ name = "shadow_canary_pkg"
 edition = "2024.beta"
 
 [dependencies]
-Sui = { local = "/mnt/disks/shadow-data/upstream_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework" }
+Sui = { local = "../../external_frameworks/movy/crates/movy-sui-stds/sui-framework/packages/sui-framework" }
 
 [addresses]
 shadow_canary_pkg = "0xca0a"

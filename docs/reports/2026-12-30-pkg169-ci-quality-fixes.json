@@ -1,0 +1,182 @@
+{
+  "schema": "shadow.pkg169.ci-quality-fixes.v1",
+  "task_id": "PKG169-CI-QUALITY-FIXES",
+  "generated_local": "2026-12-30 ~15:10 CET",
+  "input_baseline": {
+    "t7_report": "docs/reports/2026-12-30-pkg165-t7-ci-resume.json",
+    "freeze_commit": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "branch": "feat/openclaw-sync",
+    "origin_main": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+    "origin_main_ahead_commits": 12,
+    "head_unchanged_by_pkg169": true,
+    "ado_run15_investigated": {
+      "build": "20261230.6 (Run 15, sourceVersion 0625aec3, result failed)",
+      "clippy_task": "out of PKG169 scope (rust files owned by Wave-A writers); NOT fixed here",
+      "pytest_task": "10 offline failures investigated and fixed where in scope (see fixes)"
+    }
+  },
+  "scope_disjoint": {
+    "files_modified_uncommitted": [
+      ".gitlab-ci.yml",
+      "azure-pipelines.yml",
+      "tests/test_pkg158_execution_contract.py",
+      "tests/test_pkg158_memory_path_and_graph_depth.py",
+      "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+      "tests/test_telemetry_and_storage_resync.py",
+      "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+      "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.md"
+    ],
+    "method": "byte-exact takeover of origin/main diffs via git diff 0625aec3..origin/main | git apply (patch _pkg169_main_takeover.patch, 13008 bytes); .gitlab-ci.yml edited additively on top of the uncommitted PKG165-T7 state",
+    "worktree_vs_origin_main_after_apply": "empty diff for the 7 takeover files (identical to main), RC=0",
+    "other_writers_untouched": "no merge, no commit, no push, no branch mutation, no staged index entries; rust/movy/scripts/src dirty files of Wave-A writers not modified"
+  },
+  "fixes": {
+    "coderabbit_major_gitlab_ci_mr_security_scans": {
+      "finding": "CodeRabbit Major 2026-12-30 (.gitlab-ci.yml lines 23-26): Sicherheitsscans laufen in Merge-Request-Pipelines nicht (AST_ENABLE_MR_PIPELINES)",
+      "fix": "global variables block in .gitlab-ci.yml: AST_ENABLE_MR_PIPELINES: \"true\" (after workflow block, before PKG-165-T7 include)",
+      "evidence": [
+        "live GitLab.com master templates fetched HTTP 200: Jobs/SAST.gitlab-ci.yml, Jobs/Secret-Detection.gitlab-ci.yml, Jobs/Dependency-Scanning.gitlab-ci.yml all gate MR-pipeline job rules on $AST_ENABLE_MR_PIPELINES == \"true\"",
+        "gitlab.com runs >= 18.0 (flag effective since 18.0 per finding; GitLab 18.0 released 2025-05, SaaS on 18.x in 2026-12)",
+        "stable/latest templates not mixed (all three includes stay stable default)",
+        "glab ci lint from Windows host (auth SHADOWBASAR, gitlab.com): 'CI/CD YAML is valid!' RC=0 (validates intended file incl. T7 template includes + PKG-169 variables)",
+        "YAML parse RC=0 (worktree .venv python and VM2 /srv/shadow/venvs/shadow python)"
+      ],
+      "residual_risk": "MR-pipeline scan behavior becomes observable only on the first MR pipeline after push; no MR created in PKG169"
+    },
+    "azure_pipelines_agent_pool_default": {
+      "fix": "parameters.agentPool default 'Azure Pipelines' -> 'Default' (1 line)",
+      "evidence": [
+        "identical change in origin/main commit 6a4faa1f 'fix(ci): ... default Azure pipeline to shadowvm2-ci' (via merge 21d7ac57)",
+        "basarersin5 topology: self-hosted agent shadow-vm2-ersin5-ci online in pool Default",
+        "ADO Run 15 executed all 4 stages on agentPool=Default override (bicep stage green; failures were code-level, not pool-level)"
+      ]
+    },
+    "topology_ip_reanchor_4_tests": {
+      "tests": [
+        "test_lanpc_sync_script_merge_resolution_keeps_active_topology",
+        "test_pkg78_test_merge_resolution_keeps_active_probe_topology",
+        "test_live_probe_topology_matches_active_ips",
+        "test_config_environments_json_active_topology_is_consistent"
+      ],
+      "fix": "ACTIVE_VM1_IP/ACTIVE_VM2_IP 57.162.26.130/135.222.208.253 -> 20.7.147.218/20.84.49.17 plus 5 assertion strings (identical to origin/main 2a3a89a7 'fix(ci): reanchor main topology and storage contracts')",
+      "evidence": [
+        "referenced files already carry the active ersin5 IPs at freeze 0625aec3: scripts/ops/lanpc_graph_mirror_sync.sh lines 17/18/72, tests/test_pkg78_mcp_guard_and_overwatch.py line 306, config/environments.json planes PRODUCTION_AZURE_PRIMARY/SECONDARY hosts, config/azure-targets.json pkg162_ersin5_active_config_sync_2026_12_29 active_values",
+        "old ersin2/ersin3 IPs remain only inside dated historical/superseded context strings (no historical IP introduced as an active value; no assertion weakened)"
+      ]
+    },
+    "cpg_path_ci_host_isolation_1_test": {
+      "test": "test_resolve_default_cpg_db_path_priority",
+      "root_cause": "VM2 CI agent host really has /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug (verified present); resolve_configured_memory_dir() fell back to the real canonical dir, breaking the 'nothing present -> None' expectation",
+      "fix": "2 added monkeypatch lines isolating rich_l2.CANONICAL_VM_MEMORY_DIR (identical to origin/main 2a3a89a7); same assertions retained, test becomes hermetic against agent host state (no weakening)",
+      "module_unchanged": "scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py unchanged vs 0625aec3 and vs origin/main (empty diffstat)"
+    },
+    "pkg159_sha256_anchor_round_4_tests": {
+      "tests": [
+        "test_manifest_sha256_anchors",
+        "test_post_ersin3_topology_sync_section",
+        "test_post_pkg160_execution_section",
+        "test_post_pkg162_ersin5_ssot_sync_section"
+      ],
+      "fix": "new additive reanchor round 'post_pkg163_main_merge' in docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json (+75 lines) and .md (+19 lines), plus round key + docstring line in the test (identical to origin/main 2a3a89a7, round source_commit 2b736b31)",
+      "evidence": [
+        "all 12 files pinned by the round are UNCHANGED between 0625aec3 and origin/main (empty diffstat) -> the anchors are exactly valid at the freeze state run on VM2",
+        "round is additive_only=true, original_manifest_unchanged=true, E2=0, E3=0, full_loop_accepted=false; every historical anchor preserved (newest-round-wins routing in _reanchored_meta)"
+      ]
+    },
+    "telemetry_replay_call_reanchor_1_test": {
+      "test": "test_rust_main_calls_storage_router_delta_replay",
+      "fix": "assert reanchored 'storage_router.replay_delta_log_to_bigquery(' -> 'replay_delta_log_to_bigquery(&cloud_sync, None)' (identical to origin/main 2a3a89a7)",
+      "evidence": [
+        "exact call present in committed 0625aec3 rust_controller/src/main.rs (line 10547) AND in the dirty Wave-A worktree main.rs (line 10532)",
+        "router asserts satisfied at 0625aec3: 'pub async fn replay_delta_log_to_bigquery(' line 3349, 'self.restore_bigquery_primary();' line 3465"
+      ],
+      "scope_note": "borderline: storage contract test, not topology; applied because it is one of the 10 azure-pipelines.yml Python-stage failures, the fix is the exact main reanchor, the test file is untouched by other writers, and both main.rs states satisfy it. Coordinator may drop this 1-line change before commit if the strict scope reading is preferred."
+    }
+  },
+  "verification": {
+    "vm2": {
+      "host": "shadow-vm2 (azureuser@20.84.49.17, ersin5)",
+      "interpreter": "/srv/shadow/venvs/shadow/bin/python (Python 3.12.3)",
+      "worktree": "/srv/shadow/staging/pkg169-ci-fixes-20261230 (detached at 0625aec32b465c66bcbb9df7723f041051e42a2e, scratch, removed after verification)",
+      "host_cpg_state_present": "/srv/shadow/prod/data/memory and /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug (real Run-15 failure condition)",
+      "shadow_env_vars": "none set (hermetic)",
+      "before_patch": {
+        "rc": 1,
+        "summary": "10 failed, 37 passed in 7.38s",
+        "failed_tests": [
+          "tests/test_telemetry_and_storage_resync.py::test_rust_main_calls_storage_router_delta_replay",
+          "tests/test_pkg158_execution_contract.py::test_lanpc_sync_script_merge_resolution_keeps_active_topology",
+          "tests/test_pkg158_execution_contract.py::test_pkg78_test_merge_resolution_keeps_active_probe_topology",
+          "tests/test_pkg158_execution_contract.py::test_live_probe_topology_matches_active_ips",
+          "tests/test_pkg158_execution_contract.py::test_config_environments_json_active_topology_is_consistent",
+          "tests/test_pkg158_memory_path_and_graph_depth.py::test_resolve_default_cpg_db_path_priority",
+          "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_manifest_sha256_anchors",
+          "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_ersin3_topology_sync_section",
+          "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_pkg160_execution_section",
+          "tests/test_pkg159_full_plan_cap32_40_extraction.py::test_post_pkg162_ersin5_ssot_sync_section"
+        ],
+        "note": "exact reproduction of ADO Run 15's 10 offline pytest failures at the same commit and host condition"
+      },
+      "patch": {
+        "check_rc": 0,
+        "apply_rc": 0
+      },
+      "after_patch": {
+        "rc": 0,
+        "summary": "47 passed in 3.44s",
+        "files": "tests/test_telemetry_and_storage_resync.py tests/test_pkg158_execution_contract.py tests/test_pkg158_memory_path_and_graph_depth.py tests/test_pkg159_full_plan_cap32_40_extraction.py"
+      },
+      "ci_contract_tests": {
+        "rc": 0,
+        "summary": "39 passed in 2.04s",
+        "files": "tests/test_pkg155_ci_dependencies.py tests/test_pkg155_gitlab_sonar.py tests/test_pkg163_ci_security.py",
+        "note": "run against the patched azure-pipelines.yml and the intended .gitlab-ci.yml (PKg165-T7 includes + PKG-169 variables); includes kuzu-engine contract via /srv/shadow/venvs/test-kuzu0113 helper"
+      },
+      "yaml_syntax_both_ci_files": "RC=0",
+      "glab_ci_lint_on_vm2": "NOT usable: glab on VM2 unauthenticated (401 on GET /api/v4/user)",
+      "prod_repo_final_state": "HEAD 0625aec3 unchanged on feat/openclaw-sync; only the Wave-A writers' dirty/untracked files remain; scratch worktree removed RC=0"
+    },
+    "local_windows_worktree": {
+      "pytest": "22 passed in 8.01s, RC=0 (tests/test_telemetry_and_storage_resync.py, tests/test_pkg158_execution_contract.py, tests/test_pkg158_memory_path_and_graph_depth.py via .venv/Scripts/python.exe)",
+      "pkg159_local": "not run locally: dirty docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (Wave-A writer) necessarily fails the anchor check in the dirty worktree; VM2 clean-freeze run is the authoritative green evidence",
+      "yaml_check": "RC=0 both CI files",
+      "glab_ci_lint": "RC=0 'CI/CD YAML is valid!' (authenticated as SHADOWBASAR against gitlab.com)"
+    },
+    "evidence_files_in_worktree_root": [
+      "_pkg169_main_takeover.patch",
+      "_pkg169_vm2_b0_pre_patch.log",
+      "_pkg169_vm2_a_post_patch.log",
+      "_pkg169_vm2_b_ci_contracts.log",
+      "_pkg169_vm2_check.sh",
+      "_pkg169_vm2_stage1.sh",
+      "_pkg169_vm2_stage2.sh",
+      "_pkg169_vm2_cleanup.sh"
+    ]
+  },
+  "open_integration_points": [
+    "All PKG169 fixes are UNCOMMITTED in the shared worktree C:/Users/User/Desktop/Shadow1-openclaw-wt (no commit/push mandate in this task). Commit + push to origin/github, gitlab and azure remotes, then ADO Run 16 and a GitLab pipeline/MR run are required to observe CI green.",
+    "ADO Run 15 Clippy failures remain (3 lints: shadow-context-builder div_ceil; shadow-graph-projection needless_range_loop x2). Rust scope of the Wave-A writers / main rust commits; PKG169 did not touch rust files. Full ADO green needs the Clippy fixes from the rust track.",
+    "Dirty docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (worktree sha256 D0FFB6BE5CBA2E7E347C7288D9765EE4FA14EA34781A3D5650D538EDA1546D9B, 1935887 bytes) differs from the post_pkg163_main_merge anchor (8C9BC14624750E353ADEB95FE4CDA919399B23611D47DA0CA5A510BAAAED4444, 1933474 bytes). If the Wave-A dirty state of this file is committed, a NEW additive pkg159 reanchor round is required at commit time (expected red only in the dirty worktree; VM2 clean-freeze baseline is green).",
+    "test_telemetry_and_storage_resync.py assert reanchor is borderline scope (storage contract, not topology): applied with dual-state evidence; revert before commit if the coordinator prefers the strict scope reading (1-line revert, then the test stays red until the storage owner takes main's fix).",
+    "The remaining three CodeRabbit Majors from T7 (export_call_graph.rs root modules, leontief_ucb_loop.py CLI dirs, petri_closure_engine.py maxu per transition) are outside the PKG169 CI scope and remain with their owning writers.",
+    "VM2 glab is unauthenticated (401) - CI lint is currently only possible from the Windows host; VM2 glab auth is an ops to-do.",
+    "MR security scans (SAST/secret detection/dependency scanning in MR pipelines) become observable only on the first MR pipeline after push; template rules were verified live and the merged config lints green.",
+    "GitHub Actions billing lock (T7) unchanged; GitLab Ultimate + ADO remain the CI carriers."
+  ],
+  "protections": {
+    "merge": false,
+    "commit": false,
+    "push": false,
+    "branch_mutation": false,
+    "staged_index_entries": false,
+    "test_weakening": false,
+    "historical_ips_as_active_values": false,
+    "production_logic_changed": false,
+    "verifier_changed": false,
+    "clippy_or_rust_files_touched": false,
+    "secrets_found": 0,
+    "secrets_printed": 0,
+    "f27_f28": "untouched (no swarm/DB/graph actions)",
+    "vm2_prod_repo": "HEAD/branches unchanged; only detached scratch worktree added and removed (RC=0)"
+  }
+}

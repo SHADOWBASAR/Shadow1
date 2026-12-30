@@ -351,6 +351,13 @@ fn test_zero_mock_measured_reward_and_bi_telemetry_row() {
         witness_status: "VerifiedTwoWitness".into(),
         duration_ms: 500,
         timestamp_utc: "2026-11-14T12:00:00Z".into(),
+        // PKG-165 T1: real-execution binding fields (row appended through the
+        // raw legacy writer here; the checked writer is covered by the
+        // pkg165_t1_rust_track suite).
+        generation: 1,
+        package_digest: "0xmath-recovery-test-package".into(),
+        real_execution: true,
+        exit_code: Some(0),
     };
 
     row.append_bi_telemetry_jsonl(&jsonl_path)

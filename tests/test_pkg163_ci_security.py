@@ -129,7 +129,19 @@ def test_knowdit_cli_output_is_validated_before_any_write(tmp_path):
 
 @pytest.mark.parametrize(
     "value",
-    ["HEAD", "main", "refs/heads/main", "abc123", "HEAD~1", "deadbeef^", "HEAD@{1}", "main@{upstream}"],
+    [
+        "HEAD",
+        "main",
+        "refs/heads/main",
+        "abc123",
+        "HEAD~1",
+        "deadbeef^",
+        "HEAD@{1}",
+        "main@{upstream}",
+        "_release",
+        "refs/heads/_release",
+        "_pkg165_t7_baseline",
+    ],
 )
 def test_release_commitish_allowlist_accepts_normal_revisions(value):
     module = _load_module("pkg163_release", "scripts/release/build_release_manifest.py")
@@ -138,7 +150,7 @@ def test_release_commitish_allowlist_accepts_normal_revisions(value):
 
 @pytest.mark.parametrize(
     "value",
-    [None, "", "-HEAD", "--upload-pack=anything", "HEAD;anything", "HEAD anything", "../HEAD", "HEAD:path"],
+    [None, "", "-HEAD", "-_release", "--upload-pack=anything", "HEAD;anything", "HEAD anything", "../HEAD", "HEAD:path", "_release;anything"],
 )
 def test_release_commitish_allowlist_rejects_argument_injection(value):
     module = _load_module("pkg163_release_injection", "scripts/release/build_release_manifest.py")

@@ -1,0 +1,568 @@
+{
+  "task_id": "PKG167-FULL-AUDIT",
+  "report_files": [
+    "docs/reports/2026-12-30-pkg167-git-architecture-audit.json",
+    "docs/reports/2026-12-30-pkg167-git-architecture-audit.md"
+  ],
+  "generated_at_utc": "2026-12-30T12:17:15.784Z",
+  "agent": "shadow-indexer",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "mode": "strikt read-only (kein Commit/Push/Ref-Mutation, keine Source-Edits, keine Service-/Credential-/ACL-Aenderung, keine Mainnet-TX, keine Secrets); einziger Schreibakt: dieser Report unter docs/reports/",
+  "evidence_policy": {
+    "e1_witnesses": [
+      "eigene SSH-Readbacks VM1/VM2 2026-12-30 (rc 0/0, read-only systemctl/ls)",
+      "git-Ref/Diff/Reflog-Zeugnis",
+      "Datei-/Symbol-Zeugnis (Cargo.toml, lib.rs, bridge, math core, registry)",
+      "Kapsel/Progress/Index-Zeugnis (dirty, PKG-165 T8)"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "patched_control_witnesses": 0,
+    "note": "Keine E2/E3-Behauptung; alle Ausfuehrungs-Aussagen sind E1 (Readback/Zeuge) oder Code-Vorhandenheit."
+  },
+  "git_topology": {
+    "head": {
+      "branch": "feat/openclaw-sync",
+      "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "pushed_to": {
+        "origin": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+        "gitlab": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+        "azure": "0625aec32b465c66bcbb9df7723f041051e42a2e"
+      },
+      "note": "alle drei aktiven Remotes auf gleichem Stand (0625aec3)"
+    },
+    "remote_main": {
+      "origin": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "gitlab": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "azure": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "identical": true,
+      "contains_head": true,
+      "commits_ahead_of_head": 12,
+      "commits_behind_head": 0,
+      "last_push_reflog": "2a3a89a7 @ 2026-12-30 04:37:51 +0100 (update by push); 3325d893 @ 02:34:16; df336c09 @ 02:15:51 via fetch feat/movy-01-06-integration main (fast-forward); vorher 33ef0ff5 @ 2026-12-22"
+    },
+    "local_main": {
+      "sha": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
+      "worktree": "C:/Users/User/Desktop/Shadow1-main",
+      "ancestor_of_head": true,
+      "behind_head": 455,
+      "behind_origin_main": 467,
+      "stale": true
+    },
+    "feat_movy_01_06_integration": {
+      "sha": "21d7ac57b5ecb7b8880682d334e8c230a74a3b77",
+      "equals_local_branch": "integration/pkg163-openclaw-20261230",
+      "head_plus_commits": [
+        "6a4faa1f",
+        "8c3fc611 (basar.ersin2 Bicep/Indexer-Aera)",
+        "abaed15d",
+        "21d7ac57 (merge)"
+      ],
+      "contained_in_origin_main": true,
+      "diff_vs_head": {
+        "files": 9,
+        "insertions": 87,
+        "deletions": 21
+      }
+    },
+    "feat_pkg164_semantic_cpg": {
+      "sha": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "equals_local_branches": [
+        "integration/pkg163-main-20261230"
+      ],
+      "equals": "origin/main = gitlab/main = azure/main"
+    },
+    "backup_refs": {
+      "backup/openclaw-sync-pre162-20261229": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "feat/pkg161-162-unified": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "backup/shadow1-desktop-pre162-20261229": "6139c680"
+    },
+    "legacy_remotes": {
+      "azure-basarers-legacy/main": "33ef0ff5",
+      "gitlab-legacy-antifalse/feat/openclaw-sync": "5de42642",
+      "gitlab-legacy-antifalse/feat/movy-01-06-integration": "809f1f9c",
+      "active": false
+    },
+    "commits_origin_main_not_in_head": [
+      "df336c097c3c0709448fbe0a887f1307040edfcc",
+      "0b7f0784",
+      "d3d1c113",
+      "5dc3cdfc",
+      "33ef0ff5",
+      "6a4faa1f",
+      "8c3fc611",
+      "abaed15d",
+      "21d7ac57b5ecb7b8880682d334e8c230a74a3b77",
+      "3325d89356a966024ac1335ef274c990d1117474",
+      "2b736b31d9ceb0940aed649bc82d95a4e99938b4",
+      "2a3a89a7761a8a665d835f6331652fad0099eedd"
+    ],
+    "diffs": {
+      "local_main_to_head": {
+        "files": 2284,
+        "insertions": 582704,
+        "deletions": 128796,
+        "semantics": "pkg157..pkg163 Arbeiten, komplett auf Branch, fehlen lokal-main nichts (main ist Vorfahr)"
+      },
+      "head_to_origin_main": {
+        "files": 21,
+        "insertions": 267,
+        "deletions": 29,
+        "semantics": "nur Additionen/Korrekturen auf main; keine Funktionsreduktion"
+      },
+      "head_to_feat_movy": {
+        "files": 9,
+        "insertions": 87,
+        "deletions": 21
+      }
+    },
+    "activity_48h": [
+      "0625aec3 test(pkg163): bind E2 priors fixture to authoritative gate",
+      "928c44e7 fix(ci): install git for multi-graph tests",
+      "bec1e161 fix(ci): indent GitLab PKG163 test commands",
+      "62e2d397 feat(pkg163): final r2 checkpoint",
+      "56d5a0b3 chore(backup): preserve pre-PKG162 worktree state"
+    ],
+    "dirty_state": {
+      "modified": 41,
+      "untracked": 269,
+      "ownership": "laufende Writer der PKG-165-10-Track-Wave (u.a. T1 rust controller/28 crates, T2 movy, T5 math, T7 quality, T8 ssot; Kapsel: shadow-knowledge-engineer R123, shadow-framework-engineer R4)",
+      "biggest_numstat": {
+        "rust_controller/src/search_planner.rs": "+320/-0",
+        "scripts/leontief_ucb_loop.py": "+196/-3",
+        "rust_controller/src/prover_smt.rs": "+194/-0",
+        "src/sui_audit_workflow/petri_closure_engine.py": "+183/-3",
+        "scripts/ops/cross_framework_orchestration_bridge.py": "+144/-7",
+        "docs/00-MASTER-INDEX.json": "+1061/-980",
+        "packages/navi_prime_defensive_audit/sources/navi_prime.move": "0/-64"
+      },
+      "untracked_highlights": [
+        "rust_controller/src/storage_router/helix_routing.rs",
+        "src/sui_audit_workflow/map_elites_archive.py",
+        "scripts/monitoring/systemd/shadow-{movy-orchestrator,parallax-9002/9005/9006,prometheus-exporter,rust-controller,multi-graph-feedback-daemon,vm2-static-decompile-loop,dual-solver-smt-racer}.service",
+        "tests/test_pkg165_t5_math.py",
+        "rust_controller/tests/pkg165_t1_rust_track.rs",
+        "packages/navi_prime_defensive_audit/spec/",
+        "~250 Temp-Dateien (.pkg14x_*, .pkg16x_*, _tmp_*, Logs, %SystemDrive%-Dir)"
+      ],
+      "audit_touched": "nur dieser Report"
+    }
+  },
+  "functional_gaps_vs_main": {
+    "vs_local_main": "KEINE fehlenden Funktionen: lokal main (0ab16baa) ist strikter Vorfahr von HEAD; HEAD liegt 455 Commits voraus (2284 Dateien, +582704/-128796). Lokal main ist seinerseits 467 Commits hinter origin/main.",
+    "vs_origin_main_2a3a89a7": {
+      "files_missing_on_head": [
+        {
+          "path": "azure-pipelines-1.yml",
+          "note": "Docker-Build-Pipeline (Dockerfile.heavy_sui_worker, trigger:main, vmImage ubuntu-latest)"
+        },
+        {
+          "path": "azure-pipelines-2.yml",
+          "note": "Docker-Build+Push zu containd.azurecr.io (Service-Connection-ID enthalten, trigger:main); DevOps-Registration unabhaengig pruefen"
+        },
+        {
+          "path": "elastic/README.md",
+          "note": "Elastic-Cloud-KB-Binding-Pointer (Query-first-Regel, Alias shadow1-knowledge)"
+        },
+        {
+          "path": "tests/test_foundry_iq_cosmos_indexer.py",
+          "note": "Test fuer ersin5-reangekerten Foundry-IQ/Cosmos-Indexer"
+        }
+      ],
+      "older_or_broken_on_head": [
+        {
+          "path": "scripts/indexing/index_shadow_to_foundry_iq_and_cosmos.py",
+          "gap": "HEAD-Defaults: DEFAULT_SUBSCRIPTION_ID 198c9da7-113e-4f0e-a1b1-174e2e3184e2 + TENANT 10644c50-0bf6-4ba0-a844-3301e84ac1f6 + decision-record 'ersin3' (alles deaktiviert/alt); origin/main: f0378b3f-2882-43e9-97ee-c07cd45d0ae6 + fa8d125a-ecdd-4f88-abd4-377aa1a76090 + 'ersin5' (Fix via 8c3fc611/abaed15d/21d7ac57/2a3a89a7-Linie)",
+          "priority": "P1"
+        },
+        {
+          "path": "tests/test_pkg158_execution_contract.py",
+          "gap": "HEAD rot: Zeilen 37/38/84/85/87/88/98 asserten 57.162.26.130/135.222.208.253 als ACTIVE, waehrend scripts/ops/lanpc_graph_mirror_sync.sh:17-18 (in BEIDEN Baeumen identisch) bereits 20.7.147.218/20.84.49.17 enthaelt; Fix nur auf origin/main (2a3a89a7)",
+          "priority": "P1"
+        },
+        {
+          "path": "azure-pipelines.yml",
+          "gap": "HEAD Pool-Default 'Azure Pipelines' vs origin/main 'Default' (Selbst-Hosted-Agent shadow-vm2-ersin5-ci laeuft im Pool Default, E1)",
+          "priority": "P2"
+        },
+        {
+          "path": "rust_controller/src/vm_execution_bridge.rs",
+          "gap": "Test-Hygiene (remove_dir_all vor temp-dir-Anlage) fehlt auf HEAD",
+          "priority": "P3"
+        },
+        {
+          "path": "crates/graph-projection/src/lib.rs",
+          "gap": "Clippy-Style-Fixes (iter_mut statt Indexierung) nur auf main",
+          "priority": "P3"
+        },
+        {
+          "path": "crates/context-builder/src/lib.rs",
+          "gap": "Clippy manual_div_ceil-Fix (chars.div_ceil(4)) nur auf main",
+          "priority": "P3"
+        },
+        {
+          "path": "tests/test_pkg158_memory_path_and_graph_depth.py",
+          "gap": "reanchor-Korrekturen nur auf main",
+          "priority": "P2"
+        },
+        {
+          "path": "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+          "gap": "reanchor-Korrekturen nur auf main",
+          "priority": "P2"
+        },
+        {
+          "path": "tests/test_telemetry_and_storage_resync.py",
+          "gap": "reanchor-Korrekturen nur auf main",
+          "priority": "P2"
+        },
+        {
+          "path": "tests/test_movy_process_supervision.py",
+          "gap": "Anpassungen nur auf main",
+          "priority": "P3"
+        },
+        {
+          "path": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.{json,md}",
+          "gap": "main-Versionen aktualisiert (2a3a89a7)",
+          "priority": "P3"
+        },
+        {
+          "path": ".agents/skills.json",
+          "gap": "main registriert zusaetzlich external_frameworks/deepbookv3/.claude/skills (predict-audit)",
+          "priority": "P3"
+        },
+        {
+          "path": ".agents/skills/shadow-ci-quality-devops-clis-master/references/mcp-and-cli-command-cookbook.md",
+          "gap": "Cookbook-Update nur auf main",
+          "priority": "P3"
+        },
+        {
+          "path": ".aiexclude/.cursorignore/.geminiignore",
+          "gap": "elastic-Verzeichnis-AI-Index-Exklusion (2b736b31) nur auf main",
+          "priority": "P3"
+        }
+      ],
+      "no_function_removed_on_main": "Die 29 Deletions im Diff HEAD->origin/main sind Alt-Neu-Ersetzungen (alte IPs/Sub-IDs/Pool-Default); origin/main entfernt keine Funktion gegenueber HEAD."
+    }
+  },
+  "architecture_anchor_verification": [
+    {
+      "claim": "F-27: 28 bound local crates (bound_local_crates_count()==28)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "reader_belegt": true,
+      "ausgefuehrt": "E1 (VM1 shadow-pkg164-rust-controller active running, Unit-Beschreibung 'F-27 28 crates')",
+      "evidence": [
+        "Cargo.toml [workspace] 27 Members (16 crates/* + 5 adapters/* + 6 agents/*); exclude: rust_controller, external_frameworks",
+        "AST-/Wiring-Index: bound_in_rust_controller:true = 28 (16 shadow-* + 7 crates_movy_adapted/movy_adapter_* + 5 shadow-adapter-*); false = 7 (crates_movy_adapted-Root + 6 shadow-agent-*)",
+        "rust_controller/src/lib.rs:79-89 (const fn + assert_eq 28), rust_controller/tests/pkg156_prover_activation.rs:332",
+        "Reader: rust_controller/src/main.rs:3408/10418/10463/11163 (Status/Telemetrie)"
+      ],
+      "note": "28 ist absichtlich nicht die Zahl aller Crate-Dirs (Master-Plan Zeile 6790 warnt explizit); agents/* und movy/sui-prover-External sind bewusst nicht in rust_controller gebunden."
+    },
+    {
+      "claim": "F-27: pub mod monitor;",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "reader_belegt": true,
+      "evidence": [
+        "rust_controller/src/lib.rs:21 'pub mod monitor;'",
+        "Test-Guard: rust_controller/tests/pkg163_main_helix_closure.rs:374 (include_str-Assert)"
+      ]
+    },
+    {
+      "claim": "Alle 10 Movy-Subcommands/Engines (VM1 Primary)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": "E1 (eigener SSH-Readback 2026-12-30: 4x shadow-pkg164-movy-fuzz@1..4 + 9x op-{fuzzone,replayseed,test,tracetx,staticanalysis,builddeploy,exportrepoinfo,callgraph,typegraph} + rust-controller + prometheus; systemd loaded/active/running)",
+      "evidence": [
+        "rust_controller/src/vm_execution_bridge.rs: 'All 10 canonical Movy v0.0.4 CLI subcommands (7 Sui + 3 Analysis)', MovySubcommand::ALL: [Self;10], cli_subcommand_tokens()-Dispatch",
+        "scripts/ops/movy_full_subcommand_pipeline.py (9 non-fuzz + fuzz)"
+      ]
+    },
+    {
+      "claim": "VM2: 0x ALL Movy (PKG162-R4), orthogonale Frameworks",
+      "vorhanden": true,
+      "ausgefuehrt": "E1 (eigener SSH-Readback: 12 shadow Units, 0 movy: parallax-9002/9005/9006, dual-solver-smt-racer, leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus, vsts-Agent, 3 Timer)",
+      "evidence": [
+        "VM2-Readback 2026-12-30"
+      ]
+    },
+    {
+      "claim": "9 Nonlinear-Solver (Supra-DIIM, Eisenberg-Noe, Woodbury, Max-Plus, 1-Hodge, Eckhardt-Lee, Gauss-Kopula, ...)",
+      "vorhanden": "7 von 9 auf Symbol-Ebene verifiziert",
+      "verdrahtet": true,
+      "reader_belegt": "Unit-Tests + Leontief-/Scheduler-Consumer",
+      "evidence": [
+        "rust_controller/src/search_planner.rs:306 update_leontief_resolvent_rank1 (Woodbury-Rang-1), :318 compute_tropical_critical_path (Max-Plus), :329 compute_eisenberg_noe_clearing, :352 compute_supra_diim; Tests :1283-1326",
+        "src/sui_audit_workflow/unified_math_prob_core.py:29 sherman_morrison_woodbury_update, :30 solve_eisenberg_noe_clearing, :33 solve_three_layer_supra_diim, :171 compute_hodge_1_flow_decomposition (mit Orthogonalitaets-/Residual-Guards), :646 compute_bivariate_copula_two_witness_posterior (Gauss-Kopula, Frechet-/scipy-/numpy-Pfade), :746 compute_eckhardt_lee_ensemble_recall (80-Punkt-Gauss-Hermite, ECKHARDT_LEE_GAUSS_HERMITE_POINTS=80)"
+      ],
+      "gap": "'8-Subset-Synergie': kein eindeutiges Symbol gefunden (naechster Treffer tests/test_pkg78_8op_proactive_leontief.py) - Benennung/Ort klaeren (P3)."
+    },
+    {
+      "claim": "8 Graphen (Kuzu L1/L2/CPG W1-W11, Neo4j L3 Plane 1/2, Sophia III SQLite, Cognee ECL, Graphnosis .gai, PUMA .metta)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": "E1 (VM2 multi-graph-feedback-daemon active; LAN-Neo4j/Cognee-Spiegel laut Kapsel; Neo4j-RO-MCP lokal derzeit refused)",
+      "evidence": [
+        "Master-Plan 00-MASTER-ARCHITECTURE-PLAN.md:3792/3990+ (§49.5)",
+        "Code: rust_controller/src/storage_router/ladybug_ipc.rs (Kuzu L1/L2/CPG-Bridge, resolve_kuzu_*), storage_router/neo4j_ro.rs (Neo4j L3 read-only), SophiaMissionKey in storage_router/mod.rs, cognee/graphnosis/puma-Referenzen in 14 rust_controller-Dateien",
+        "Test-Reader: tests/test_worktree_ast_4tables_query.py, test_worktree_to_openclaw_neo4j.py, test_worktree_index_refresh_metadata.py"
+      ]
+    },
+    {
+      "claim": "42 Sui-Pakete + 22 Shared Objects",
+      "vorhanden": true,
+      "evidence": [
+        "data/knowledge/sui_mainnet_live_registry.json live gezaehlt: packages=42, shared_objects=22",
+        "Master-Plan:6724/6790: Mengen 42 Pakete/22 Objects/17 Slugs/4 Zero-Mock-Oracles/28 VM-Targets/10 Subcommands explizit getrennt"
+      ]
+    },
+    {
+      "claim": "PARALLAX :9002/:9005/:9006 (sui.rpc.v2, Checkpoint 341905794)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": "E1 (VM2: 3 Units shadow-parallax-9002/9005/9006 active running)",
+      "evidence": [
+        "vm_execution_bridge.rs CANONICAL_GRPC_PORT_9002/9005 + LIVE_FORK_FALLBACK_CHECKPOINT 341_905_794; parallax_fork.rs (28 Refs)"
+      ]
+    },
+    {
+      "claim": "Triple-SMT Z3+cvc5+Bitwuzla",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": "E1 (VM2 shadow-dual-solver-smt-racer active running '(Z3+cvc5+Bitwuzla)')",
+      "evidence": [
+        "rust_controller/src/prover_smt.rs + 11 weitere Dateien mit cvc5/bitwuzla; scripts/real_dual_solver_smt_racer.py"
+      ]
+    },
+    {
+      "claim": "Kapsel v31.1 @ source_revision 0625aec3 (PKG-165 T8)",
+      "vorhanden": true,
+      "reader_belegt": "test_swarm_and_architecture_memory_sync.py, Progress/Coordination/Master-Index-Pointer",
+      "evidence": [
+        "SWARM_AND_ARCHITECTURE_CAPSULE.json: active_pkg=PKG-165, version=v31.1, updated_at=2026-12-30T11:33:13Z, source_revision=0625aec32b465c66bcbb9df7723f041051e42a2e",
+        "active_topology_v31_1_2026_12_30: ersin5-Sub f0378b3f/fa8d125a, VM1/VM2, 15/9 live units (E1-Readback rc 0/0), E2=0/E3=0"
+      ],
+      "gap": "worktrees.openclaw_active.observed_head steht noch auf 56d5a0b3 (P3-Nachlauf)."
+    },
+    {
+      "claim": "00-MASTER-INDEX.json / progress.json / coordination.json auf PKG-165 T8",
+      "vorhanden": true,
+      "evidence": [
+        "Master-Index: neuester Block pkg165_t8_ssot_2026_12_30; 20/20 gepruefte Doc-Referenzen existieren",
+        "coordination.json#/current_execution: active_pkg=PKG-165, git_head=0625aec3, state_pointer=docs/progress.json#/pkg165_t8_ssot_2026_12_30 (dirty)"
+      ],
+      "gap": "PKG-167 (dieser Audit) ist in coordination.json noch nicht registriert (P3)."
+    },
+    {
+      "claim": "implementation_plan.md#restoration-evidence-contract",
+      "vorhanden": true,
+      "evidence": [
+        "implementation_plan.md:2592 <a id='restoration-evidence-contract'></a>"
+      ]
+    },
+    {
+      "claim": "Master-Plan §49.4-§49.6 (Faehigkeitsmatrix/Graphstrukturen/Mathematik)",
+      "vorhanden": true,
+      "evidence": [
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md:3937 (§49.4), :3990 (§49.5), §49.6 laut Inhaltsverzeichnis :3793; Kopfzeile :31 mit 28/28-Crates+F-27-Bindung"
+      ]
+    },
+    {
+      "claim": "config-Vertrag: active_values ersin5 (committet)",
+      "vorhanden": true,
+      "evidence": [
+        "config/azure-targets.json (HEAD, committet): active_values.subscription_id=f0378b3f-..., tenant fa8d125a-..., vm1 20.7.147.218/10.41.1.4, vm2 20.84.49.17/10.40.1.4",
+        "config/system-contracts.json (committet, nicht dirty): core_loop_accepted=true, full_loop_accepted=false"
+      ]
+    }
+  ],
+  "vm_readback_e1": {
+    "executed_at_utc": "2026-12-30T12:17:15.784Z",
+    "method": "ssh BatchMode, read-only (hostname/ls/systemctl list-units)",
+    "rc": "0/0",
+    "vm1_shadow_vm1_20_7_147_218": {
+      "hostname": "shadow-vm1",
+      "srv_layout": [
+        "/srv/shadow: build, prod, ref, runs, staging, tools, venvs",
+        "/srv/shadow/prod: repo, shadow-env, backup-units-20261230T1143Z, backups, data, ipc, movy_runs, runs, tmp"
+      ],
+      "shadow_unit_grep_count": 17,
+      "units_active_running": [
+        "shadow-pkg164-movy-fuzz@1..4.service (4 Fuzz-Worker)",
+        "shadow-pkg164-op-fuzzone/-replayseed/-test/-tracetx/-staticanalysis/-builddeploy/-exportrepoinfo/-callgraph/-typegraph.service (9 non-fuzz)",
+        "shadow-pkg164-rust-controller.service (F-27 28 crates)",
+        "shadow-prometheus-exporter.service (:9101)",
+        "shadow-otlp-acceptance.timer (60s)"
+      ],
+      "verdict": "alle 10 Movy-Subcommands + Controller live (E1)"
+    },
+    "vm2_shadow_vm2_20_84_49_17": {
+      "hostname": "shadow-vm2",
+      "srv_layout": [
+        "/srv/shadow: prod, ref, runs, staging, upstream_frameworks, venvs",
+        "/srv/shadow/prod: repo, shadow-env, prover_specs, tmp_prover, data, ipc, movy_runs, runs"
+      ],
+      "shadow_unit_grep_count": 12,
+      "movy_units": 0,
+      "units_active_running": [
+        "shadow-parallax-9002/9005/9006.service",
+        "shadow-dual-solver-smt-racer.service (Z3+cvc5+Bitwuzla)",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-multi-graph-feedback-daemon.service",
+        "shadow-vm2-static-decompile-loop.service",
+        "shadow-prometheus-exporter.service",
+        "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci.service (Azure Pipelines Agent, active running)",
+        "Timer: knowdit-rex-ityfuzz (30m), otlp-acceptance (60s), sui-prover-specs (3h)"
+      ],
+      "verdict": "0x Movy + orthogonale Frameworks + ADO-Agent live (E1)"
+    },
+    "delta_to_capsule": "Kapsel-open_ist_gaps (Stand 2026-12-30T11:33Z) nennt '/srv/shadow/prod/repo + shadow-env absent on both VMs (T6)' — beide Pfade existieren jetzt (Readback dieses Audits); Kapsel-Gap-Liste aktualisierungsbeduerftig."
+  },
+  "findings": [
+    {
+      "id": "PKG167-F1",
+      "priority": "P1",
+      "area": "Cloud-Indexer-Defaults vs aktive Topologie",
+      "trees": [
+        "HEAD (feat/openclaw-sync @ 0625aec3)"
+      ],
+      "fixed_on": "origin/main 2a3a89a7 (via movy-Linie 8c3fc611/abaed15d/21d7ac57)",
+      "description": "scripts/indexing/index_shadow_to_foundry_iq_and_cosmos.py hat auf HEAD DEFAULT_SUBSCRIPTION_ID 198c9da7-113e-4f0e-a1b1-174e2e3184e2 und DEFAULT_TENANT_ID 10644c50-0bf6-4ba0-a844-3301e84ac1f6 (deaktivierte ersin3-Aera) sowie decision-record 'ersin3'; origin/main traegt f0378b3f/fa8d125a (ersin5) + neuen Test tests/test_foundry_iq_cosmos_indexer.py.",
+      "risk": "Indexer-/CI-Laeufe aus HEAD-Defaults zielen auf tote Subscription (env-Overrides vorbehalten).",
+      "recommendation": "origin/main in feat/openclaw-sync mergen/fast-forwarden (oder Reanchor cherry-picken) und den neuen Indexer-Test auf dem Branch laufen lassen, bevor der naechste Indexer-Lauf aus dem Worktree erfolgt."
+    },
+    {
+      "id": "PKG167-F2",
+      "priority": "P1",
+      "area": "Ops-Script-Defaults auf gestoppte VMs",
+      "trees": [
+        "HEAD UND origin/main (identisch)"
+      ],
+      "description": "scripts/ops/sync_jetson_leontief_cross_node.py:36-41 defaultet DEFAULT_AZURE_HOST=azureuser@57.162.26.130 und DEFAULT_AZURE_HEAVY_HOST=azureuser@135.222.208.253 (ersin3-VMs, laut Kapsel 2026-12-29 gestoppt, 'do not contact') und enthaelt 1 basar.ersin2-Referenz. Kapsel fuehrt 'Jetson push targets still old ersin3 IPs' als offenen T6-Gap.",
+      "risk": "Jetson-Sync wuerde ohne Env-Override gegen gestoppte VMs laufen.",
+      "recommendation": "Defaults auf 20.7.147.218/20.84.49.17 reanchoren oder vollstaendig config-getrieben aus config/azure-targets.json lesen; T6-Abschluss dokumentieren."
+    },
+    {
+      "id": "PKG167-F3",
+      "priority": "P2",
+      "area": "Roter Test auf HEAD (Topologie-Reanchor)",
+      "trees": [
+        "HEAD"
+      ],
+      "fixed_on": "origin/main 2a3a89a7",
+      "description": "tests/test_pkg158_execution_contract.py assertet auf HEAD (Zeilen 37/38/84/85/87/88/98) die alten IPs als ACTIVE; scripts/ops/lanpc_graph_mirror_sync.sh:17-18 enthaelt aber bereits 20.7.147.218/20.84.49.17 (in beiden Baeumen identisch) => mindestens test_lanpc_sync_script_merge_resolution_keeps_active_topology und die pkg78-Asserts schlagen auf HEAD fehl. Zusaetzlich verbleiben in BEIDEN Baeumen alte IP-Referenzen in 7 Testdateien (test_ersin5_active_config_sync.py 5x, test_pkg85_jetson_cross_node_receipt.py 6x, test_swarm_and_architecture_memory_sync.py 6x, test_pkg162_petri_closure_contract.py 2x, test_pkg159_full_plan_cap32_40_extraction.py 2x, test_pkg163_scripts_config_review_fixes.py 1x, test_ersin5_dual_vm_bicep.py 1x) - pruefen, welche assertiv vs. historisch-erlaubt sind.",
+      "recommendation": "Main-Merge auf den Branch bringen; danach die 7 verbleibenden Dateien auf assertiv/historisch klassifizieren und historische Asserts auf Kommentar-/Dated-Bereiche begrenzen."
+    },
+    {
+      "id": "PKG167-F4",
+      "priority": "P2",
+      "area": "Lokaler main-Worktree stale",
+      "trees": [
+        "C:/Users/User/Desktop/Shadow1-main @ 0ab16baa"
+      ],
+      "description": "Lokal main ist Vorfahr von HEAD (455 hinter HEAD) und 467 Commits hinter origin/main (2a3a89a7); die 'PROTECTED_REFERENCE' spiegelt nicht den Remote-Hauptstand.",
+      "risk": "Jeder Vergleich/Merge gegen lokal main unterschaetzt den Stand und reproduziert nicht die CI-/Testrealitaet von origin/main.",
+      "recommendation": "Owner: lokal main auf origin/main fast-forwarden (read-only fuer diesen Agenten; kein Push noetig)."
+    },
+    {
+      "id": "PKG167-F5",
+      "priority": "P2",
+      "area": "CI-Pool-Bindung",
+      "trees": [
+        "HEAD"
+      ],
+      "fixed_on": "origin/main",
+      "description": "azure-pipelines.yml Pool-Default auf HEAD 'Azure Pipelines' statt 'Default'; der Selbst-Hosted-Agent shadow-vm2-ersin5-ci laeuft laut E1-Readback im Pool Default (vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci).",
+      "risk": "Aus HEAD heraus angelegte/registrierte Pipeline-Konfiguration wuerde nicht den realen Agent binden.",
+      "recommendation": "Mit Main-Merge uebernehmen."
+    },
+    {
+      "id": "PKG167-F6",
+      "priority": "P2",
+      "area": "Config-Historie vs Aktiv-Mischung",
+      "trees": [
+        "HEAD + origin/main (committed)",
+        "Worktree dirty in Reanchor durch Writer"
+      ],
+      "description": "config/azure-targets.json committet: active_values korrekt ersin5, aber daneben 14x alte Subscription 198c9da7, 11x alter Tenant, 19x/26x alte VM-IPs in (datierten) Historiebloecken; config/environments.json committet: old_sub 7 vs new 6, old_vm1_ip 12 vs new 4 (Stage-Historien).",
+      "risk": "Versehentliche Nutzung historischer Bloecke; schwere maschinelle Unterscheidung aktiv/historisch.",
+      "recommendation": "Validator-Test (Erweiterung test_ersin5_active_config_sync.py) der active_values gegen die Kapsel-Topologie pinnt und assertiv verbietet, dass nicht-datierte Bloecke alte Sub/IPs tragen."
+    },
+    {
+      "id": "PKG167-F7",
+      "priority": "P3",
+      "area": "CI-Paritaet (Clippy/Test-Hygiene)",
+      "trees": [
+        "HEAD"
+      ],
+      "fixed_on": "origin/main (6a4faa1f/2a3a89a7)",
+      "description": "crates/graph-projection/src/lib.rs (iter_mut), crates/context-builder/src/lib.rs (manual_div_ceil -> div_ceil), rust_controller/src/vm_execution_bridge.rs (Test-Temp-Dir-Cleanup) nur auf main.",
+      "risk": "Strenges Clippy-Gate (-D warnings) koennte auf HEAD rot laufen.",
+      "recommendation": "Mit Main-Merge uebernehmen."
+    },
+    {
+      "id": "PKG167-F8",
+      "priority": "P3",
+      "area": "Kapsel-Binnenkonsistenz",
+      "trees": [
+        "Worktree (dirty)"
+      ],
+      "description": "SWARM_AND_ARCHITECTURE_CAPSULE.json worktrees.openclaw_active.observed_head=56d5a0b3 (beobachtet 2026-12-29) vs source_revision=0625aec3 (aktuell).",
+      "recommendation": "Beim naechsten SSOT-Sync den worktrees-Block auf 0625aec3 nachziehen."
+    },
+    {
+      "id": "PKG167-F9",
+      "priority": "P3",
+      "area": "Koordination",
+      "trees": [
+        "Worktree (dirty)"
+      ],
+      "description": "docs/coordination.json#/current_execution steht auf PKG-165 (PKG165_WAVE_A_RUNNING_T8_SSOT_SYNCED); dieser PKG-167-Audit ist dort nicht registriert.",
+      "recommendation": "PKG-167 beim naechsten SSOT-Sync in coordination/progress/Master-Index eintragen."
+    },
+    {
+      "id": "PKG167-F10",
+      "priority": "P3",
+      "area": "Repo-Hygiene",
+      "trees": [
+        "Worktree"
+      ],
+      "description": "269 untracked Eintraege, davon ~250 Temp-Artefakte (.pkg147_* Liste, .pkg149_* Logs, .pkg161/162/165_* Probes, _tmp_*.py, _pkg16x_*.log) plus literal '%SystemDrive%'-Verzeichnis am Repo-Root; 41 modified gehoeren laufenden Writern. Neu auf main: azure-pipelines-1/-2.yml (Boilerplate-Docker-Pipelines, trigger:main; DevOps-Registration hier nicht pruefbar; Dockerfile.heavy_sui_worker existiert in beiden Baeumen).",
+      "recommendation": "Temp-Muster in .gitignore aufnehmen bzw. aufraeumen (Owner-Entscheid); %SystemDrive%-Dir entfernen; Pipelines-1/2 in DevOps verifizieren oder entfernen."
+    },
+    {
+      "id": "PKG167-F11",
+      "priority": "P3",
+      "area": "Claim-Praezision Solver-Set",
+      "trees": [
+        "HEAD + origin/main"
+      ],
+      "description": "'8-Subset-Synergie' aus der Voll-Architektur-Liste hat kein eindeutiges Code-Symbol; naechster Treffer tests/test_pkg78_8op_proactive_leontief.py (8-op Proactive Leontief). 7 von 9 Solitaren sind symbol- und testseitig verifiziert.",
+      "recommendation": "Namen/Ort des 8. Solvers und des 9. (unbenannten) in Master-Plan §49.6/OC16 praezisieren."
+    },
+    {
+      "id": "PKG167-F12",
+      "priority": "P3",
+      "area": "Superseded-Fabric-Reste",
+      "trees": [
+        "HEAD + origin/main"
+      ],
+      "description": "bicep/shadow-cloud-fabric-hk.bicep (2x) und .json (1x) enthalten basar.ersin2-Referenzen; Kapsel fuehrt die ersin2/obqlgs7bi4sf2-Fabric als 'cloud_fabric_superseded... DATED HISTORY'. Files sind weiterhin getrackt.",
+      "recommendation": "Als superseded markieren (Header/README) oder nach archive/ verschieben, damit keine Verwechslung mit aktiver ersin5-Fabric entsteht."
+    }
+  ],
+  "summary": {
+    "git": "HEAD 0625aec3 ist auf allen 3 aktiven Remotes gepusht und vollstaendig in origin/gitlab/azure main (2a3a89a7, +12 Commits) enthalten; feat/movy-01-06-integration (21d7ac57) ist HEAD+4 und ebenfalls in main; lokal main (0ab16baa) ist 467 hinter Remote-main. Keine Funktion fehlt gegenueber lokal main; gegenueber Remote-main fehlen 4 Dateien + ersin5-Reanchor-Fixes (P1: Indexer-Defaults, roter pkg158-Test).",
+    "architecture": "Kern-Invarianten verifiziert: 28 bound crates (inkl. Test-Guard), pub mod monitor, 10 Movy-Subcommands (E1 live auf VM1), VM2 0x Movy (E1), 7/9 Nonlinear-Solver symbol-sicher, 8-Graphen-Stack im Code + E1-Daemon, 42 Sui-Pakete/22 Objects exakt, PARALLAX x3 (E1), Triple-SMT (E1), aktive Vertrags-Configs auf ersin5 (committet).",
+    "evidence": "E1-Readbacks dieses Audits: VM1/VM2 systemd + Layout (rc 0/0). E2=0, E3=0, full_loop_accepted=false - keine E2/E3-Aussage.",
+    "top_actions": [
+      "1) origin/main in feat/openclaw-sync mergen (deckt F1/F3/F5/F7)",
+      "2) F2 Jetson-Defaults reanchoren (beide Baeume)",
+      "3) lokal main fast-forwarden (Owner)",
+      "4) F6 Validator-Test fuer active_values",
+      "5) Hygiene F10 + Kapsel-Nachlaeufe F8/F9"
+    ]
+  }
+}

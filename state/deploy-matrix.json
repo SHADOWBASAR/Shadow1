@@ -1,35 +1,92 @@
 {
   "schema_version": 1,
   "git_snapshot": {
-    "commit_sha": "49050e6515dfc4ed152e79637166235316bfe24f",
-    "tracked_paths": 7017,
-    "rust_source_files": 530,
-    "python_source_files": 585,
+    "commit_sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "tracked_paths": 7617,
+    "rust_source_files": 561,
+    "python_source_files": 774,
     "move_source_files": 1557,
     "cargo_manifests": 66,
-    "move_manifests": 91
+    "move_manifests": 94,
+    "measured_at": "2026-12-30 (git ls-files on feat/openclaw-sync worktree HEAD by PKG-165 T8; real counts, no invention)",
+    "note": "worktree HEAD with uncommitted PKG-165 Wave A dirty deltas (parallel tracks); previous snapshot 49050e65 with 7017/530/585/1557/66/91 was stale and is archived in pkg165_t8_status_2026_12_30.previous_git_snapshot"
   },
   "environments": [
     {
       "name": "dev",
-      "desired_commit_sha": null,
+      "desired_commit_sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
       "deployed_commit_sha": null,
       "version_drift": [],
-      "canary_checks": []
+      "canary_checks": [],
+      "note": "openclaw worktree HEAD 2026-12-30 (source candidate; freeze commit pending T9)"
     },
     {
       "name": "staging",
       "desired_commit_sha": null,
       "deployed_commit_sha": null,
       "version_drift": [],
-      "canary_checks": []
+      "canary_checks": [],
+      "note": "ersin5 staging is a bundle+overlay sync (base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6, no .git checkout; measured 2026-12-30); PKG-164 service suite live on both VMs; freeze commit checkout pending T6/T9"
     },
     {
       "name": "prod",
       "desired_commit_sha": null,
       "deployed_commit_sha": null,
       "version_drift": [],
-      "canary_checks": []
+      "canary_checks": [],
+      "note": "no /srv/shadow/prod/repo .git checkout yet (T6 pending); services run from the PKG-164 deployment; E2=0, E3=0, no release claim"
     }
-  ]
+  ],
+  "pkg165_t8_status_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:37:52+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "previous_git_snapshot": {
+      "commit_sha": "49050e6515dfc4ed152e79637166235316bfe24f",
+      "tracked_paths": 7017,
+      "rust_source_files": 530,
+      "python_source_files": 585,
+      "move_source_files": 1557,
+      "cargo_manifests": 66,
+      "move_manifests": 91
+    },
+    "freeze_commit_sha": null,
+    "freeze_status": "PENDING_T9_WAVE_B (blueprint requires the real freeze commit created by T9 after the green Dev gate; no freeze SHA invented)",
+    "vm_readback_e1_2026_12_30": {
+      "vm1_rc": 0,
+      "vm1_shadow_units": 15,
+      "vm1_movy_all_10_ops": true,
+      "vm1_movy_processes": 11,
+      "vm2_rc": 0,
+      "vm2_shadow_units": 9,
+      "vm2_movy_units": 0,
+      "vm2_ado_agent_online": true,
+      "prod_repo_absent_both": true
+    },
+    "keywords_registered": [
+      "PonDeReplay",
+      "Verite",
+      "qFHRR",
+      "ConformalHDC",
+      "20.7.147.218",
+      "20.84.49.17",
+      "basarersin5",
+      "shadow7780953",
+      "sonarcloud.io",
+      "PKG-163",
+      "PKG-164",
+      "PKG-165"
+    ],
+    "deferred_to_freeze_t9": [
+      "cloud reindex (AI Search aisearchshadowhkchd3hcrbvel3u + Cosmos cosmosshadowhkchd3hcrbvel3u)",
+      "freeze_commit_sha fill-in",
+      "WORKTREE_AST regeneration on clean freeze commit",
+      "clean commit / 2-branch merge / 3-remote push"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  }
 }

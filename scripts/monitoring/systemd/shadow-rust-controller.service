@@ -1,0 +1,23 @@
+[Unit]
+Description=SHADOW Rust Controller (28 bound local crates, F-27)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+# PKG-165 T6 canonical template: prod paths only. Binary is built/installed by the
+# owning track (T1/PKG164-t1) before activation; fallback chain: repo build -> /usr/local/bin.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/bin/bash -lc 'BIN=/srv/shadow/prod/repo/rust_controller/target/release/shadow-rust-controller; [ -x "$BIN" ] || BIN=/usr/local/bin/shadow-rust-controller; exec "$BIN" daemon'
+Restart=on-failure
+RestartSec=5
+MemoryMax=3G
+
+[Install]
+WantedBy=multi-user.target

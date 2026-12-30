@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "verified_on": "2026-12-11",
-  "updated_at": "2026-12-11",
-  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active PKG-146 Dual-Azure topology (Node 1 shadow-azure-primary 20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285 / Node 2 shadow-vm2-replacement 20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73). Historical gcp-spot-recovery 48.217.232.252 and GCP references are preserved only as history. No cloud calls in readiness checks.",
+  "updated_at": "2026-12-30",
+  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to the active basar.ersin5 dual-VM topology since 2026-12-30 (VM1 shadow-vm1 20.7.147.218 / 10.41.1.4, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, movy-only primary; VM2 shadow-vm2 20.84.49.17 / 10.40.1.4, zero Movy, orthogonal frameworks + PARALLAX + graphs; E1 systemd-unit readback 2026-12-30 by PKG-165 T8). Historical PKG-146 Dual-Azure nodes (20.91.202.61 / 20.83.33.78), gcp-spot-recovery 48.217.232.252 and GCP references are preserved only as history (verbatim former policy archived in pkg165_t8_sync_2026_12_30.superseded_values). No cloud calls in readiness checks.",
   "frameworks": [
     {
       "id": "movy",
@@ -449,7 +449,7 @@
       "blocker": "Requires local pre-fetched Move dependencies for --offline execution across all 17 Sui DeFi protocols.",
       "install": "Install official MystenLabs sui 1.69.1 CLI binary to /usr/local/bin/sui.",
       "vm_binary": "/usr/local/bin/sui",
-      "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on historical nodes; PKG-146 target is Dual-Azure (shadow-azure-primary 20.91.202.61 & shadow-vm2-replacement 20.83.33.78). Current runtime acceptance remains open."
+      "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on historical nodes; PKG-146 target is Dual-Azure (shadow-azure-primary 20.91.202.61 & shadow-vm2-replacement 20.83.33.78). Current runtime acceptance remains open. [PKG-165 T8 addendum 2026-12-30: the active target topology is basar.ersin5 VM1 shadow-vm1 20.7.147.218 (movy-only) + VM2 shadow-vm2 20.84.49.17 (zero movy); the dated PKG-146 target statement before this addendum is superseded history.]"
     },
     {
       "id": "belobog",
@@ -464,5 +464,83 @@
       "source_paths": [],
       "live_runtime_status": "Strictly excluded from execution path. 0 processes, 0 calls."
     }
-  ]
+  ],
+  "pkg165_t8_sync_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:36:46+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "superseded_values": {
+      "policy_before": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active PKG-146 Dual-Azure topology (Node 1 shadow-azure-primary 20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285 / Node 2 shadow-vm2-replacement 20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73). Historical gcp-spot-recovery 48.217.232.252 and GCP references are preserved only as history. No cloud calls in readiness checks.",
+      "frameworks_13_vm_status_before": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on historical nodes; PKG-146 target is Dual-Azure (shadow-azure-primary 20.91.202.61 & shadow-vm2-replacement 20.83.33.78). Current runtime acceptance remains open."
+    },
+    "runtime_placement_ersin5": {
+      "vm1": {
+        "public_ip": "20.7.147.218",
+        "private_ip": "10.41.1.4",
+        "role": "movy_only_primary",
+        "movy_subcommands": 10,
+        "live_units_e1_2026_12_30": "shadow-pkg164-movy-fuzz@1..4 + op-fuzzone/-replayseed/-test/-tracetx/-staticanalysis/-builddeploy/-exportrepoinfo/-callgraph/-typegraph + shadow-pkg164-rust-controller + shadow-prometheus-exporter (15 shadow units, 11 movy processes)"
+      },
+      "vm2": {
+        "public_ip": "20.84.49.17",
+        "private_ip": "10.40.1.4",
+        "role": "azure_heavy_verifier",
+        "movy": 0,
+        "live_units_e1_2026_12_30": "parallax-9002/9005/9006, dual-solver-smt-racer, leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter (9 shadow units)"
+      }
+    },
+    "capability_components_pkg165_target_t5": [
+      {
+        "name": "PonDeReplay",
+        "kind": "replay/evidence harness",
+        "layer": "src/sui_audit_workflow/** + research/quality_atlas/**",
+        "status": "TARGET_T5_IN_PROGRESS_NO_PRODUCTIVE_EFFECT_CLAIM"
+      },
+      {
+        "name": "Verite",
+        "kind": "replay/evidence harness",
+        "layer": "src/sui_audit_workflow/** + research/quality_atlas/**",
+        "status": "TARGET_T5_IN_PROGRESS_NO_PRODUCTIVE_EFFECT_CLAIM"
+      },
+      {
+        "name": "qFHRR",
+        "kind": "conformal HDC risk measure (q-family; with GHRR)",
+        "layer": "unified_math_prob_core.py environment",
+        "status": "TARGET_T5_IN_PROGRESS_NO_PRODUCTIVE_COUNTS"
+      },
+      {
+        "name": "ConformalHDC",
+        "kind": "conformal hyperdimensional-computing calibration",
+        "layer": "unified_math_prob_core.py environment",
+        "status": "TARGET_T5_IN_PROGRESS_NO_PRODUCTIVE_COUNTS"
+      }
+    ],
+    "ci_platforms": {
+      "azure_devops": "https://dev.azure.com/basarersin5/shadow (agent shadow-vm2-ersin5-ci online)",
+      "gitlab": "https://gitlab.com/shadow7780953/Shadow1 (ID 90887827)",
+      "sonarqube": "https://sonarcloud.io (org shadowbasar-1)",
+      "coderabbit": "SHADOWBASAR (env shadow1-rust-python-env)",
+      "github": "SHADOWBASAR/Shadow1 (origin)"
+    },
+    "keywords_registered": [
+      "PonDeReplay",
+      "Verite",
+      "qFHRR",
+      "ConformalHDC",
+      "20.7.147.218",
+      "20.84.49.17",
+      "basarersin5",
+      "shadow7780953",
+      "sonarcloud.io",
+      "PKG-163",
+      "PKG-164",
+      "PKG-165"
+    ],
+    "verified_on_note": "verified_on remains 2026-12-11 (last full framework readiness probe date); ersin5 placement facts above are E1 systemd-unit measurements, not framework readiness re-verifications",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  }
 }

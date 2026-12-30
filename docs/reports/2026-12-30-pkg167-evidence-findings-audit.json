@@ -1,0 +1,289 @@
+{
+  "schema": "shadow.pkg167.evidence-findings-audit.v1",
+  "task_id": "PKG167-FULL-AUDIT",
+  "created_utc": "2026-12-30T12:20:00Z",
+  "agent": "shadow-evidence-reviewer",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "mode": "independent READ-ONLY anti-FP / evidence audit; no source/DB/service/git-ref mutation; only this report written",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "dirty": true,
+    "dirty_file_count": 301,
+    "note": "many modified/untracked files belong to live Wave-A writers (T1-T8); not touched by this audit"
+  },
+  "method": [
+    "git rev-parse/log/status, git grep (tracked-source binding)",
+    "read of docs/coordination.json, docs/progress.json, docs/reports/* (PKG162/163/165)",
+    "parse of deduplicated-unfixed-verified-findings (69) + 100PLUS batch receipt + anti-FP reports via repo .venv python",
+    "independent read-only SSH readbacks on VM1 20.7.147.218 (vm2_key.pem) and VM2 20.84.49.17 (shadowvm2_key.pem); BatchMode, keys referenced by name only, 0 secrets printed"
+  ],
+  "inputs_read": [
+    "docs/coordination.json#/current_execution (PKG-165)",
+    "docs/progress.json#/pkg165_t8_ssot_2026_12_30",
+    "docs/reports/2026-12-30-pkg165-t3-verifiers.json",
+    "docs/reports/2026-12-30-pkg165-t5-math.json",
+    "docs/reports/2026-12-30-pkg165-t7-quality.json",
+    "docs/reports/2026-12-30-pkg163-final-r2-review.json",
+    "docs/reports/2026-12-30-pkg163-final-vm-and-quality-evidence.json",
+    "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+    "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
+    "docs/reports/2026-12-29-pkg162-r1-evidence-producers.md",
+    "artifacts/inventory_checks/BUG_BOUNTY_TRIAGE_AND_FRAMEWORK_AUDIT_REPORT.md",
+    "artifacts/inventory_checks/100PLUS_FINDINGS_BATCH_VERIFICATION_RECEIPT.json",
+    "artifacts/inventory_checks/full_independent_antifp_20261208.json",
+    "artifacts/inventory_checks/framework_e1e2_wiring_report.json",
+    "data/memory/verified_findings_ledger.jsonl",
+    "rust_controller/src/main.rs (is_sql_e2_ready gate), rust_controller/src/mission_filter/mod.rs (resolve_distinct_patched_control_digest)"
+  ],
+  "vm_readbacks_independent": {
+    "vm1_20_7_147_218": {
+      "hostname": "shadow-vm1",
+      "active_units": 15,
+      "movy_ops": "all 10 Movy subcommands op01..op10 (pkg164) + rust-controller + prometheus-exporter + otlp-acceptance.timer",
+      "prod_repo": "/srv/shadow/prod/repo present WITH .git; HEAD=0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "grounded_smt_queue": "EMPTY (0 files) -> no grounded [BYTECODE_GROUNDED_SMT2] theorems",
+      "solver_witnesses_json": {
+        "grounded_only": true,
+        "grounded_sat_count": 0,
+        "z3_grounded_sat_count": 0,
+        "cvc5_grounded_sat_count": 0,
+        "witnesses": []
+      },
+      "live_crashes_stream_jsonl": [
+        {
+          "target": "w10_orderbook_hydrated",
+          "cycle": 1330,
+          "checkpoint": 339738000,
+          "trigger": "new_crash",
+          "status": "Crash",
+          "error_trace": "TypedBugOracle 19260817",
+          "sequence": "MoveCall(0xdee9::pool_accounting::register_exp)"
+        }
+      ],
+      "movy_sync_orchestrator_status": {
+        "node_role": "gcp_primary_multirole",
+        "heavy_verifier_queue_sync.node2_host": "20.83.33.78",
+        "items_found": 0,
+        "status": "QUEUES_EMPTY"
+      }
+    },
+    "vm2_20_84_49_17": {
+      "hostname": "shadow-vm2",
+      "active_units": 9,
+      "movy_units": 0,
+      "parallax_units": "shadow-parallax-9002/9005/9006 active",
+      "t3_run_dir": "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/ (prover/, knowdit_engine/ 5 pkgs, patched_control/)",
+      "prover_full": {
+        "observed_verified_targets": 179,
+        "boogie_vc_count": 179,
+        "failed_targets": 1,
+        "counterexample_detected": true,
+        "status": "COUNTEREXAMPLE",
+        "verified_targets": 0,
+        "E3": 0,
+        "full_loop_accepted": false
+      },
+      "parallax_9006_attestation": {
+        "distinct_patched_state": false,
+        "e2_gate_eligible": false,
+        "upgrade_family_verified": false,
+        "package_bytecode_verified": false,
+        "digest_9002": null,
+        "digest_9006": null,
+        "magic_0xa11ceb0b_ok": false,
+        "status": "UNPROVEN_VERSION_MISMATCH"
+      },
+      "patched_control_manifest": {
+        "path": "/srv/shadow/prod/ipc/patched_controls/calibration_checked_shlw/manifest.json",
+        "artifact_identity": "sha256:64469f6b6ee2111088a43bccef1ed7d26329d43f01598f150a522bcecf23e75a",
+        "bytecode_changed": true,
+        "note": "staged distinct-bytecode manifest present, but live 9006 attestation cannot confirm -> fails closed"
+      },
+      "upgrade_9006_error": "gRPC Internal: 'Transaction was not signed by the correct sender' (unsigned/empty-signature tx rejected on fresh fork) -> patched-control upgrade blocked",
+      "static_decompile_status": {
+        "cycle": 85,
+        "target": "query",
+        "status": "DEGRADED",
+        "mv_total": 141,
+        "revela_ok": 0,
+        "disasm_v7_fallback": 141,
+        "tree_sitter_ingest": "ERROR (2 ERROR nodes ac_table.move)",
+        "skry_findings": 0
+      },
+      "skry_movescanner_gate": {
+        "skry_status": "OK",
+        "skry_outcome": "NO_FINDINGS",
+        "skry_edges_count": 62,
+        "movescanner_status": "UNSUPPORTED_BYTECODE_V7"
+      },
+      "ipc_bus_sqlite": {
+        "path": "/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3",
+        "size_bytes": 12288,
+        "tables": [
+          "ipc_stream_telemetry"
+        ],
+        "row_counts": {
+          "ipc_stream_telemetry": 2
+        },
+        "ipc_validation_queue": "ABSENT (0 candidate rows)"
+      },
+      "note": "the 2026-12-13 '930 PENDING / 54 UNPROVEN / 12 CLAIMED' queue was on the OLD Azure substrate and is NOT present on the current VM2 bus"
+    }
+  },
+  "evidence_tier_separation": {
+    "vorhanden_present": "VM units/processes, framework binaries (move-scanner 1.1.3, sui-fork 1.85.2, z3 4.13.4, cvc5 1.4.2, bitwuzla 0.11.1, boogie 3.5.8.0, sui-prover 1.5.3), staged patched-control manifest, real run dirs, 69-finding catalog, 100PLUS receipt",
+    "verdrahtet_wired": "rust_controller E2 gate (is_sql_e2_ready) fail-closed with patched_control_status default NOT_RUN; resolve_distinct_patched_control_digest; xfw bridge now has a live caller (leontief_ucb_loop); petri attack_paths_v3 live in queue step",
+    "ausgefuehrt_executed": "movy fuzz workers (10 ops) on VM1; skry 62 findings on kd (v6); sui-prover 179 VCs 1 counterexample; knowdit 5 pkgs; xfw sweep 250 candidates ranked",
+    "reader_belegt_reader_evidenced": "partial: :9101 exporter counters (93/197/statuses); static_decompile_heartbeat; map_elites_archive (50 cells); xfw candidates_ranked=250 BUT candidates_enqueued_pending=0 (VM2 bus lacks ipc_validation_queue -> structurally impossible)",
+    "unabhaengig_validiert_independently_validated": "NONE for a protocol vulnerability. No E1 candidate has a bound second orthogonal witness + executed patched-control readback."
+  },
+  "e1_candidates": [
+    {
+      "id": "E1-VM1-CRASH-deepbook-register_exp",
+      "source": "VM1 /dev/shm/shadow_ipc/live_crashes_stream.jsonl",
+      "detail": "target w10_orderbook_hydrated, 0xdee9::pool_accounting::register_exp, TypedBugOracle 19260817, checkpoint 339738000",
+      "family": "movy oracle",
+      "binding": "dated (cp 339738000 != current 341905794); single record; no grounded SMT witness; not reproducible now",
+      "verdict": "E1 raw candidate only; NOT validated"
+    },
+    {
+      "id": "E1-VM2-SKRY-kd-62",
+      "source": "VM2 static_decompile/skry gate (T3 + readback)",
+      "detail": "62 skry findings + 62 edges on kd_wallet_staking (v6 real inputs)",
+      "family": "skry datalog (single)",
+      "binding": "single-family static; v7 targets (query) yield 0 (correct); no second orthogonal family; no patched-control",
+      "verdict": "E1 candidate; static; not corroborated"
+    },
+    {
+      "id": "E1-VM2-SUIPROVER-movestdlib",
+      "source": "VM2 prover-full-latest.json",
+      "detail": "179 Boogie VCs, failed_targets=1, counterexample on move-stdlib spec (uq32_32/uq64_64 int_mul)",
+      "family": "sui-prover/boogie (single)",
+      "binding": "tooling/spec-level; single family; not a protocol finding",
+      "verdict": "E1 tooling candidate; not a bounty"
+    },
+    {
+      "id": "E1-T5-XFW-250",
+      "source": "VM2 cross_framework_bridge_status.json (T5)",
+      "detail": "250 candidates ranked from real Revela disassembled_v7 surfaces; map_elites 50 cells / 500 evals",
+      "family": "revela/multi-graph ranking",
+      "binding": "candidates_enqueued_pending=0; pareto_front_10d empty (no >=2-family cross hits)",
+      "verdict": "E1 ranking candidates; 0 enqueued, 0 cross-family"
+    },
+    {
+      "id": "E1-REPO-LEDGER-cetus-shlw",
+      "source": "data/memory/verified_findings_ledger.jsonl (3 rows)",
+      "detail": "3x E2_TECHNICAL on cetus_checked_shlw (z3/cvc5 SMT race, DUAL_SOLVER)",
+      "family": "SMT race",
+      "binding": "stale: PKG162-R1 demoted this producer to E1 (same solver family, no orthogonal witness, no bound :9006 readback); net_extraction_usd=0.0; Cetus checked_shlw patched on mainnet 2025-05-22 (CALIB-01)",
+      "verdict": "stale E2_TECHNICAL label; really E1 calibration"
+    },
+    {
+      "id": "E1-CATALOG-69-20261115",
+      "source": "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+      "detail": "69 findings: 43 CRITICAL + 26 HIGH; gate_b_passed=46, gate_c_passed=69; sum net_extraction_usd=$5,212,400; TVL-at-risk $53.5B",
+      "family": "mixed (claimed)",
+      "binding": "49/69 affected_target paths DO NOT EXIST in repo; defensive harnesses present only as text in the JSON, absent from packages/; no reproduction test (e.g. test_navi_suilend_oracle_lag_cascade not found); superseded 2026-11-15 artifact",
+      "verdict": "UNBOUND historical catalog; not reproducible; must not be used as bounty evidence"
+    },
+    {
+      "id": "E1-BATCH-100PLUS-20261213",
+      "source": "artifacts/inventory_checks/100PLUS_FINDINGS_BATCH_VERIFICATION_RECEIPT.json",
+      "detail": "543 evaluated -> 193 VERIFIED_E2_TECHNICAL, 350 rejected (Gate_D); execution_time_seconds=0.32",
+      "family": "static gate batch",
+      "binding": "0.32s for 543 items = static/heuristic, not executed; label E2_TECHNICAL, not E2; not bound to any run/patched control",
+      "verdict": "batch label; not independent E2 evidence"
+    },
+    {
+      "id": "E1-REPO-DEFENSIVE-PKGS",
+      "source": "packages/navi_prime_defensive_audit, packages/suilend_defensive_audit",
+      "detail": "navi has get_dual_oracle_price (sources/navi_prime.move:201) but 0 #[test]; suilend has 5 #[test] in tests/movy_suilend_hooks.move",
+      "family": "local defensive harness",
+      "binding": "partial: harnesses exist but the catalog's named tests/harnesses are absent; no VM execution witness binding",
+      "verdict": "E1 local fixtures only"
+    }
+  ],
+  "missing_second_orthogonal_witness": [
+    "Every live E1 candidate is single-family: skry-only (62 kd), suiprover-only (1 counterexample), movy-oracle-only (1 crash), revela-only (250 ranked). No candidate has two DISJOINT witness families.",
+    "rust_controller::main.rs::is_sql_e2_ready requires has_disjoint_second==true (>=2 disjoint families) AND non_vacuous AND p_bounty_score>=0.9346 AND executed patched control; none of the candidates satisfy this.",
+    "The only 'second family' present historically was the PARALLAX :9006 patched control, whose live attestation is UNPROVEN (distinct_patched_state=false)."
+  ],
+  "e2_blockers": [
+    "Patched-control live proof blocked: /srv/shadow/prod/ipc/parallax_9006_patch_attestation.json = UNPROVEN_VERSION_MISMATCH (distinct_patched_state=false, e2_gate_eligible=false, digests null).",
+    "Unsigned-tx regression: fresh forks reject empty-signature txs ('not signed by the correct sender') though the same binary accepted them 2026-12-29T18:25-18:27Z; root cause unidentified -> upgrade on :9006 blocked.",
+    "PKG-162 fork data-dirs (9002c/9006c with real patched v8 state, upgrade TX HEnK3Kz...) not restartable (seed-manifest comparison rejects identical-seed restarts).",
+    "No transaction-by-digest query surface on sui-fork 1.85.2 -> cannot independently re-verify a historical upgrade digest.",
+    "Triple-SMT racer total_races=0: VM1 grounded .smt2 queue empty (solver_witnesses.json grounded_sat_count=0); pull transport rc=0 but 0 files.",
+    "Gate C ($100 net extraction) not met by any candidate (ledger net_extraction_usd=0.0).",
+    "Cross-VM candidate flow broken: VM1 movy_sync_orchestrator node2_host=20.83.33.78 (stale/wrong; current VM2=20.84.49.17) -> QUEUES_EMPTY; VM2 verifier bus has no ipc_validation_queue table."
+  ],
+  "e3_blockers": [
+    "E3 requires a validated E2 (two orthogonal witnesses + executed patched control) plus >$100 net extraction on a mainnet fork; E2=0 so E3=0 by construction.",
+    "0 mainnet transactions (contract); no monetary witness exists."
+  ],
+  "why_no_validated_bounties": [
+    "Anti-FP triage (BUG_BOUNTY_TRIAGE_AND_FRAMEWORK_AUDIT_REPORT, 2026-12-12): 100% of high-severity static findings (tainted-amount-drain, tainted-state-modification, admin-bypasses-pause, generic-type-mismatch, pause-check-missing, single-step-ownership) are FALSE POSITIVES via object encapsulation (&AdminCap/&ProtocolFeeCap), public(package) visibility, or math bounds (assert!(amount<=earned_fees)).",
+    "Movy: 3,222,693 real PTB executions across 28 targets; 0 exploitable crashes. The 97 Kriya 'crashes' are benign u128->u64 downcasts mathematically bounded by fee<=1e6.",
+    "Only differential :9002 vs :9006 divergences were E2-TECHNICAL aborts (no fund extraction).",
+    "No E2: producers previously fabricated E2_TECHNICAL for single-family SAT / sui-prover counterexamples; PKG162-R1 (2026-12-29) demoted them all to E1 (no orthogonal witness, no bound :9006 readback).",
+    "Historical catalog/receipt overclaims (69 catalog $5.2M; 100PLUS 193 E2_TECHNICAL in 0.32s) are unbound/static and inconsistent with the fail-closed gate.",
+    "The single live crash candidate is dated (cp 339738000) and not reproducible.",
+    "Consequence: E1-only, E2=0, E3=0, full_loop_accepted=false; any submission now would be a false positive."
+  ],
+  "anti_fp_and_overclaim_findings": [
+    {
+      "severity": "P1",
+      "finding": "69-catalog claims gate_b/gate_c passed with $5,212,400 net extraction across 69 CRITICAL/HIGH findings, but 49/69 target files are absent from the repo and the harnesses/tests are not present -> not reproducible; inconsistent with E2=0.",
+      "action": "do not use as bounty evidence; mark superseded"
+    },
+    {
+      "severity": "P1",
+      "finding": "100PLUS batch receipt labels 193 items VERIFIED_E2_TECHNICAL from a 0.32s static pass; E2_TECHNICAL is not E2 and has no executed witness.",
+      "action": "relabel/clarify; not E2 evidence"
+    },
+    {
+      "severity": "P2",
+      "finding": "repo ledger still carries 3 E2_TECHNICAL rows (cetus_checked_shlw) after R1 demoted the producer to E1 -> stale label.",
+      "action": "ledger writer to re-tier to E1_CANDIDATE"
+    },
+    {
+      "severity": "P2",
+      "finding": "SSOT drift: T8/T5 state '/srv/shadow/prod/repo + shadow-env absent (T6 pending)', but VM1 readback shows /srv/shadow/prod/repo at HEAD 0625aec3 (T6 done).",
+      "action": "SSOT owner to reanchor"
+    },
+    {
+      "severity": "P2",
+      "finding": "VM1 movy_sync_orchestrator heavy_verifier_queue_sync.node2_host=20.83.33.78 (stale IP; not current VM2 20.84.49.17) -> cross-VM queue empty.",
+      "action": "orchestrator config owner to fix"
+    }
+  ],
+  "protections": {
+    "read_only": true,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "source_edits": false,
+    "db_graph_service_credential_acl_changes": false,
+    "mainnet_transactions": 0,
+    "database_or_evidence_resets": 0,
+    "secrets_printed": 0,
+    "foreign_dirty_files_touched": false,
+    "f27_f28": "untouched (28 bound crates + pub mod monitor; not re-verified here beyond read-only grep)",
+    "writes": [
+      "docs/reports/2026-12-30-pkg167-evidence-findings-audit.json",
+      "docs/reports/2026-12-30-pkg167-evidence-findings-audit.md"
+    ]
+  },
+  "verdict": {
+    "independent_audit": "COMPLETE (read-only)",
+    "go_no_go": "NO GO",
+    "e1": "real E1 candidates exist (see e1_candidates) but none is independently validated",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "bounty_ready": false,
+    "reason": "No E1 candidate has a bound second orthogonal witness plus an executed patched-control negative control; the live patched control is UNPROVEN and every high-severity static finding triaged as a false positive."
+  }
+}

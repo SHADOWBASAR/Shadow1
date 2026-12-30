@@ -1,0 +1,257 @@
+{
+  "schema": "shadow.pkg165.t8-ssot.v1",
+  "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+  "track": "T8 - Vollstaendige Doku-, SSOT-JSON-, Index-Paritaet (PKG-165 Master Blueprint Wave A)",
+  "agent": "shadow-indexer",
+  "executed_at_utc": "2026-12-30T11:42:09+00:00",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 0625aec32b465c66bcbb9df7723f041051e42a2e, dirty, NO commit/push/deploy by T8)",
+  "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json (this file)",
+  "sources": [
+    "PKG-165 Master All-in-One Blueprint (2026-12-30 12:10 CET)",
+    "docs/reports/2026-12-30-pkg163-live-quality-platforms.json",
+    "docs/reports/2026-12-30-pkg163-final-r2-review.json",
+    "own E1 SSH readback 2026-12-30"
+  ],
+  "scope_compliance": {
+    "files_written": [
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "implementation_plan.md",
+      "README.md",
+      "docs/00-NAVIGATION-HUB.md",
+      "docs/00-PROGRESS.md",
+      "docs/progress.json",
+      "docs/coordination.json",
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "docs/00-MASTER-INDEX.json",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "config/frameworks.json",
+      "config/azure-targets.json",
+      "config/environments.json",
+      "schemas/framework_capabilities_catalog.json",
+      "state/deploy-matrix.json"
+    ],
+    "files_written_count": 15,
+    "plus_report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "out_of_scope_touched": false,
+    "foreign_dirty_files_untouched": "19 foreign modified tracked files + untracked scratch from parallel Wave A tracks (T1/T3/T5/T6/T7: rust_controller, scripts, systemd, scheduler, tests, schemas/scheduler_event_reset_ucb.schema.json) were NOT touched by T8",
+    "truncation": "0 percent - additive only: MD files show insertions only (README +20, Master +59, Impl +47, NAV +22, PROGRESS +18 lines); JSON changes are pointer updates with ALL superseded values archived verbatim in dated blocks; master-index 'deletions' are the +8 coordinate refresh of 487 existing section entries (content unchanged)"
+  },
+  "vm_readback_e1": {
+    "method": "read-only ssh BatchMode azureuser@<ip>; keys vm2_key.pem (VM1) / shadowvm2_key.pem (VM2) referenced by filename only; ACL-restricted temp copies outside repo; 0 secrets written; 0 mainnet tx; no service changes (deploy/systemd approvals are for owner tracks, not needed for read-only verification)",
+    "exit_codes": {
+      "vm1_20_7_147_218_rc": 0,
+      "vm2_20_84_49_17_rc": 0,
+      "vm1_detail_round_rc": 0,
+      "vm2_detail_round_rc": 0
+    },
+    "vm1_shadow_vm1_20_7_147_218": {
+      "rc": 0,
+      "hostname": "shadow-vm1",
+      "uptime": "21 hours",
+      "shadow_units_active": 15,
+      "units": [
+        "shadow-pkg164-movy-fuzz@1..4.service (op01 x4)",
+        "shadow-pkg164-op-fuzzone.service (op02)",
+        "shadow-pkg164-op-replayseed.service (op03)",
+        "shadow-pkg164-op-test.service (op04)",
+        "shadow-pkg164-op-tracetx.service (op05)",
+        "shadow-pkg164-op-staticanalysis.service (op06)",
+        "shadow-pkg164-op-builddeploy.service (op07)",
+        "shadow-pkg164-op-exportrepoinfo.service (op08)",
+        "shadow-pkg164-op-callgraph.service (op09)",
+        "shadow-pkg164-op-typegraph.service (op10)",
+        "shadow-pkg164-rust-controller.service",
+        "shadow-prometheus-exporter.service"
+      ],
+      "movy_subcommands_all_10_as_units": true,
+      "movy_processes_pgrep_fc": 11,
+      "nvme": "nvme1n1 mounted at /mnt/nvme-scratch",
+      "swap": "16G swapfile on /mnt/nvme-scratch active",
+      "prod_root": "/srv/shadow/prod populated (data, ipc, movy_runs, runs, tmp)",
+      "prod_repo": "ABSENT - /srv/shadow/prod/repo missing (T6 pending)",
+      "shadow_env": "ABSENT - /srv/shadow/prod/shadow-env missing (T6 pending)",
+      "staging": "/srv/shadow/staging/pkg162-ersin5-20261229/repo present WITHOUT .git (git rev-parse: fatal: not a git repository - measured)"
+    },
+    "vm2_shadow_vm2_20_84_49_17": {
+      "rc": 0,
+      "hostname": "shadow-vm2",
+      "shadow_units_active": 9,
+      "movy_unit_count": 0,
+      "units": [
+        "shadow-parallax-9002.service",
+        "shadow-parallax-9005.service",
+        "shadow-parallax-9006.service",
+        "shadow-dual-solver-smt-racer.service (Z3+cvc5+Bitwuzla)",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-multi-graph-feedback-daemon.service",
+        "shadow-vm2-static-decompile-loop.service",
+        "shadow-prometheus-exporter.service"
+      ],
+      "ado_agent": "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci.service active/running (org basarersin5, live evidence for the canonical ADO pointer)",
+      "nvme": "nvme0n1 mounted at /mnt/nvme-scratch",
+      "swap": "16G swapfile active",
+      "prod_root": "/srv/shadow/prod populated (data, ipc, movy_runs, prover_specs, runs, tmp)",
+      "prod_repo": "ABSENT (T6 pending)",
+      "shadow_env": "ABSENT (T6 pending)",
+      "staging": "present without .git"
+    },
+    "evidence_boundary": "Unit presence, process counts and paths are E1 measurements. NO E2/E3 acceptance derived. shadow_movy_executions_total > 0 and real metric samples remain T2/T10 verification. measured != missing."
+  },
+  "docs_sync": {
+    "master_plan": "additive top router block (PKG165-T8-SSOT-CURRENT-20261230) + new section-64-pkg165-ssot with subsections 64.1-64.6 (Ersin5 live topology table, PKG-163..165 trace, PonDeReplay/Verite/qFHRR/ConformalHDC parity, multi-platform quality, T8 SSOT parity, protections); 6826 -> 6885 lines; heading lines: main 6836, 64.1 6840, 64.2 6850, 64.3 6856, 64.4 6862, 64.5 6872, 64.6 6882",
+    "implementation_plan": "additive top router block + new kapitel-58-pkg165-ssot with 58.1-58.6 (implementation counterpart); 5777 -> 5824 lines",
+    "readme_navhub_progress_md": "additive top router blocks + PKG-165 sections (README pkg165-t8-ssot-20261230 anchor; NAV-HUB Stand 2026-12-30; 00-PROGRESS newest-first section before the PKG-162 entry)",
+    "master_index": "7 new section entries appended (487 -> 494, section_count updated); ALL 487 existing entries start_line/end_line shifted +8 (top router block insertion; content unchanged); updated_at/verified_commit (0625aec32b465c66bcbb9df7723f041051e42a2e)/active_pkg (PKG-165) updated; provenance block pkg165_t8_ssot_2026_12_30 added; generator status (MANUALLY_EXTENDED_AND_CURATED, no re-generation) respected",
+    "progress_json": "new top-level block pkg165_t8_ssot_2026_12_30 (vm readback, files, keywords, audit, validations, deferrals, protections); pointers updated at their authoritative (last) instances: current_execution_pointer -> pkg165_t8_ssot_2026_12_30, current_phase -> PKG165_WAVE_A_T8_DOCS_SSOT_INDEX_PARITY_SYNCED, active_pkg -> PKG-165, completed_through_pkg -> PKG-164, updated_at -> 2026-12-30; worktrees.vm_runtime_checkout REWRITTEN (old GCP /mnt/disks path removed from the active entry; superseded status + ersin5 staging/prod-repo reality + historical_gcp_shadow_control archive with redacted path pointing to the verbatim pkg162_resync archive)",
+    "coordination_json": "current_execution reanchored to PKG-165 (18 core fields updated: id, integration_status, source_revision -> 0625aec32b..., state_pointer, entry -> this report, next_action, active_pkg, completed_through_pkg -> PKG-164, git_head, version -> v31.1, status, vm_checkout with measured live state, runtime_checklist, architecture -> section-64, implementation -> kapitel-58, current_runtime_readback, desktop_head -> 6139c680ae3cf58158a09444c5f16d0a4d90d496 (measured), stage -> STAGE-31-PKG-165-WAVE-A); ALL 18 previous PKG-162 core values preserved verbatim in current_execution.pkg162_core_fields_superseded_by_pkg165_t8_2026_12_30; pkg_queue and dated verification sub-blocks untouched (declared historical receipts per legacy_dispatch_semantics); top-level active_pkg/date/updated_at updated; pkg165_t8_ssot_2026_12_30 block added",
+    "capsule": "version v30.1 -> v31.1; active_pkg PKG-165; active_work_order PKG165-T8-DOCS-SSOT-INDEX; authoritative (last) top-level source_revision -> 0625aec32b465c66bcbb9df7723f041051e42a2e; new cloud_and_hardware_topology.active_topology_v31_1_2026_12_30 (measured live topology, quality platforms, T5 target components, open gaps, evidence boundary); historical topology blocks preserved dated; pkg165_t8_ssot_2026_12_30 block added",
+    "worktree_ast_index": "ADDITIVE reanchor block pkg165_t8_reanchor_2026_12_30 (observed head 0625aec3, dirty summary with parallel-track note, correction record); NO full regeneration (freeze-commit regeneration is T9 scope per task order); dataflow_and_schemas entry 22 corrected: bolt://192.168.178.41:7687 -> bolt://192.168.178.61:17687 (old value archived verbatim in the reanchor block)",
+    "azure_targets": "memory_and_ai_fabric.azure_devops_org -> https://dev.azure.com/basarersin5/shadow + tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090 + agent ONLINE (shadow-vm2-ersin5-ci, measured active/running); azure_devops_legacy_org annotated as former canonical (dated); vm.hostname -> shadow-vm1, heavy_verifier_vm.hostname -> shadow-vm2; status -> BASAR_ERSIN5_DUAL_VM_PKG164_SERVICES_LIVE_PKG165_WAVE_A_RUNNING_NO_FINAL_RELEASE; verified_on 2026-12-30, updated_at set; source_revision/openclaw_worktree_head -> 0625aec32b...; pkg165_live_readback_2026_12_30 blocks in vm/heavy_verifier_vm/runtime_health; active_note extended with measured addendum; pkg165_t8_topology_ssot_2026_12_30 canonical pointers block (supersedes dated pkg162 canonical_pointers, old values archived); ALL superseded values archived",
+    "environments": "schema_version 2026-11-29 -> 2026-11-27 (the schema contract const; the only baseline validation error; old value archived); GATE_AND_CI.ci_pipelines: azure_devops -> basarersin5 (agent online), gitlab_mr -> shadow7780953/Shadow1 (ID 90887827; supersedes dated antifalse-group), sonarqube_project -> sonarcloud.io org shadowbasar-1 (connected; onboarding pending owner 2-click); PRODUCTION_AZURE legacy aggregate annotated superseded; PRODUCTION_AZURE_PRIMARY/SECONDARY operational_status updated to MEASURED PKG-164 service-suite state (old values archived) + pkg165_live_readback blocks; STAGING_AZURE no-.git note; active_execution_order + STAGE-30 (PKG-163..164) + STAGE-31 (PKG-165); active_pkg PKG-165 / active_work_order / completed_through_pkg PKG-164 / updated_at; pkg165_t8_ssot_2026_12_30 block with full superseded_values archive",
+    "frameworks": "policy re-bound from dated PKG-146 dual-Azure nodes to basar.ersin5 topology (verbatim old policy archived); frameworks[13] vm_status appended PKG-165 supersession addendum; updated_at 2026-12-30 (verified_on stays 2026-11-11 full-probe date, noted); pkg165_t8_sync_2026_12_30 block with ersin5 runtime placement + capability components (PonDeReplay, Verite, qFHRR, ConformalHDC as T5 TARGET) + ci platforms",
+    "capabilities_catalog": "runtime_placement_pkg165 added (measured live units, supersedes dated runtime_placement_pkg162 which is preserved); pkg165_capability_components (PonDeReplay/Verite/qFHRR/ConformalHDC, honest TARGET status); pkg165_t8_sync provenance",
+    "deploy_matrix": "git_snapshot -> real measured values: commit 0625aec32b465c66bcbb9df7723f041051e42a2e, 7617 tracked / 561 rust / 774 python / 1557 move / 66 cargo / 94 move manifests (git ls-files; old 49050e65 snapshot archived); dev.desired_commit_sha set; staging/prod honest notes; freeze_commit_sha NULL with freeze_status PENDING_T9_WAVE_B (no freeze SHA invented); pkg165_t8_status block"
+  },
+  "keywords_registered": [
+    "PonDeReplay",
+    "Verite",
+    "qFHRR",
+    "ConformalHDC",
+    "20.7.147.218",
+    "20.84.49.17",
+    "basarersin5",
+    "shadow7780953",
+    "sonarcloud.io",
+    "PKG-163",
+    "PKG-164",
+    "PKG-165"
+  ],
+  "keyword_verification": {
+    "method": "substring check across all 15 written files",
+    "result": "15/15 files contain all 12 keywords (0 missing)"
+  },
+  "old_path_audit": {
+    "criterion": "0 occurrences of /mnt/disks/shadow-data or /opt/shadow/current in ACTIVE entries; historical occurrences preserved dated",
+    "active_fixes": [
+      "progress.json worktrees.vm_runtime_checkout rewritten (old GCP path removed; archived reference)",
+      "coordination.json current_execution core reanchored (pkg_queue remains declared historical receipts per legacy_dispatch_semantics - pre-existing convention, untouched)",
+      "config/azure-targets.json + config/environments.json active entries carry no old paths (remaining /opt/shadow/current occurrences are inside dated historical_*_2026_12_29 keys of suspended GCP planes)",
+      "AST dataflow bolt endpoint corrected to current LAN-PC"
+    ],
+    "remaining_occurrences": "progress 36 / coordination 27 / capsule 3 / master-index 3 / environments 6 (all inside dated pkg*/v13/v14/historical/superseded blocks or this sync's own audit documentation); frameworks/azure-targets/catalog/deploy-matrix/worktree-ast: 0",
+    "old_ip_note": "old IPs (57.162.26.130, 135.222.208.253, 172.191.172.47, 20.83.33.78, 192.168.178.41) remain only in dated/historical/archive contexts (historical_archive_nodes, stopped-migration-source notes, dated blocks) - active entries use 20.7.147.218 / 20.84.49.17 / 192.168.178.61 / 192.168.178.36"
+  },
+  "validations": {
+    "validate_5_main_jsons": {
+      "command": "python scripts/ci/validate_5_main_jsons.py",
+      "exit_code": 0,
+      "ok": true,
+      "checked": [
+        "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+        "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json (read-only, not in T8 write scope)",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+        "docs/coordination.json",
+        "docs/progress.json"
+      ],
+      "scheduler_schema_draft_2020_12": true,
+      "baseline_before_edits": "rc 0 (ok) - edits kept it green"
+    },
+    "environments_schema": {
+      "schema": "schemas/environments_and_worktrees.schema.json",
+      "baseline_errors": 1,
+      "baseline_error": "$.schema_version: '2026-11-27' was expected (file had 2026-11-29)",
+      "fix": "schema_version set to the contract const 2026-11-27 (old value archived)",
+      "post_fix_errors": 0
+    },
+    "json_parse": {
+      "files": 11,
+      "result": "all parse-valid (10 scoped JSONs + COMPONENT_AND_PIPELINE_LEDGER.json)"
+    },
+    "ssot_9_jsons_interpretation": "5 canonical SSOT (capsule, ledger, worktree-ast, coordination, progress) via the official validator rc 0 + environments vs its schema 0 errors + frameworks/azure-targets/deploy-matrix parse-valid and structurally consistent (no dedicated *.schema.json exists for the latter three in schemas/ - honest note; framework_capabilities_catalog.json is itself part of the schemas/ catalog inventory)",
+    "master_index_coordinates": {
+      "spot_check": "8/8 last entries match actual master-plan heading lines (6807/6836/6840/6850/6856/6862/6872/6882)",
+      "sections": 494,
+      "section_count": 494
+    },
+    "git_diff_stat_my_files": "15 files changed, 1841 insertions(+), 1066 deletions(-) - deletions are master-index coordinate refresh (+8 shift of 487 entries) and archived-value moves, not content removal; MD files: insertions only"
+  },
+  "test_impact_honest_report": {
+    "note": "T8 does not own tests (no code files in scope). 3 test suites that assert the DATED PKG-162 state now fail BECAUSE the synced configs reflect the measured 2026-12-30 reality (basarersin5 ADO org, ONLINE agent, PKG-164 service suite, PKG-165 active_pkg, new file hashes). This is the same reanchor situation PKG-162 solved for its sync; reanchoring is a T7/T9 follow-up (test files + manifest are outside the T8 write scope).",
+    "results": [
+      {
+        "test": "tests/test_ersin5_active_config_sync.py",
+        "exit_code": 1,
+        "failed": 4,
+        "passed": 5,
+        "failing_assertions": [
+          "verified_on '2026-12-29' (now 2026-12-30, the T8 readback date)",
+          "'pending owner authentication' in azure_devops_agent (agent is now measured ONLINE)",
+          "'STAGING_ONLY' in operational_status (VMs now run the measured PKG-164 service suite)",
+          "test_azure_targets_active_ersin5_scalars / test_azure_targets_ado_agent_and_jetson_honesty / test_environments_planes_ersin5 / test_environments_sync_block_and_untouched_dated_blocks"
+        ]
+      },
+      {
+        "test": "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+        "exit_code": 1,
+        "failed": 5,
+        "passed": 20,
+        "failing_assertions": [
+          "sha256 drift: implementation_plan.md (post-sync/pkg160/ersin5/active-config anchors)",
+          "sha256 drift: config/azure-targets.json"
+        ],
+        "reanchor_pattern": "PKG-162 precedent: add an additive versioned hash round (e.g. post_pkg165_t8_ssot_2026_12_30) to the pkg159 manifest report; historical manifests stay untouched; newest round wins"
+      },
+      {
+        "test": "tests/test_swarm_and_architecture_memory_sync.py",
+        "exit_code": 1,
+        "failed": 1,
+        "passed": 13,
+        "failing_assertions": [
+          "capsule active_pkg 'PKG-165' != expected 'PKG-162' (test pins the dated PKG-162 value)"
+        ]
+      }
+    ],
+    "reanchor_data_provided": {
+      "new_sha256_of_t8_files": {
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md": "53f5de8b2b4a42c9e3784f856bdf3eb6cf40e65c6c94c4b5d1adb02446ff234e",
+        "implementation_plan.md": "75608b9a1c1fd50e59172110876cdd7a39bc8036e9f041cfa64355b003261707",
+        "README.md": "17ee4f94932df05c41c75b5e67169ead6950627a25964188905fb9a9a73253d8",
+        "docs/00-NAVIGATION-HUB.md": "ffdd2030a5427511ca7e01f169993d77cd8ed326e248a4ec94f9153715b7d770",
+        "docs/00-PROGRESS.md": "31bd95525fdc71dcf852f45a9431f813f91ab369a90e28aec83f482ecc461331",
+        "docs/progress.json": "9340b75f662e676cb64288a079f0476b629afeea0956914e71c4c5b3e0ce8bf6",
+        "docs/coordination.json": "dfe3e4cd3d4f11b5606c66b6526f50d92c2e5f4312ee73226419058e8e635e81",
+        "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": "06ef1de377690df3b64fb03c234887844448b0cad5406f97c9d4ac5caf16c7ab",
+        "docs/00-MASTER-INDEX.json": "15f154a89354e1e06da33729e821c8cfb44e5d28b57d2544f6a500dd9ee786ab",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": "d0ffb6be5cba2e7e347c7288d9765ee4fa14ea34781a3d5650d538eda1546d9b",
+        "config/frameworks.json": "30e8a847149accbc48820b64ece829377f2abe99c32799beb9c0dc192159da7e",
+        "config/azure-targets.json": "1b735e92efa007f11cef423eff2dfdba71d637b74c2fba22835411d1e85f43c4",
+        "config/environments.json": "782e90e05de558fe3de7328b157b93bfc4aa67d0fbcc6de46bc59d17684cead5",
+        "schemas/framework_capabilities_catalog.json": "95fdb5c810a967746688acb868abd3e7c1fcf51b18f752a5e6fa71ba1e9c1af6",
+        "state/deploy-matrix.json": "1de9c89952975c1e7f1b126efdb5d2ef870fb525b4ec84710e8a39df5faa0241"
+      },
+      "usage": "T7/T9 can pin these hashes in the pkg159 manifest reanchor round and update the dated expectations to basarersin5/ONLINE-agent/PKG-165"
+    }
+  },
+  "deferred_to_freeze_t9": {
+    "basis": "task order: 'Cloud-Reindex erst nach Freeze' + blueprint Wave B ordering; freeze commit does not exist at T8 execution time (worktree dirty with parallel Wave A tracks)",
+    "items": [
+      "cloud reindex via scripts/indexing/index_shadow_to_foundry_iq_and_cosmos.py on AI Search aisearchshadowhkchd3hcrbvel3u + Cosmos cosmosshadowhkchd3hcrbvel3u (0 errors + readback proof required when run)",
+      "state/deploy-matrix.json freeze_commit_sha fill-in (real freeze commit from T9)",
+      "WORKTREE_AST_AND_WIRING_INDEX.json full regeneration on the clean freeze commit",
+      "repo hygiene + clean atomic commits + 2-branch merge (feat/movy-01-06-integration + main) + symmetric 3-remote push origin+gitlab+azure"
+    ]
+  },
+  "platform_tools_note": "CodeRabbit MCP unavailable in this session (requires sign-in per runtime context); Docs/JSON check performed via local JSON-Schema validation (jsonschema 4.26.0, Draft 2020-12) + the repository's own validators instead. SonarCloud EU/GitLab/ADO facts cited from the PKG-163 read-only live report + own E1 measurement; no CI mutations by T8.",
+  "protections": {
+    "F27": "UPHELD - no code file touched; pub mod monitor; verified present in rust_controller/src/lib.rs (read check 2026-12-30); bound_local_crates contract untouched; AST index lists the crate inventory unchanged",
+    "F28": "UPHELD - 0 DB/graph resets, 0 swarm kills, stopped ersin3 VMs (57.162.26.130/135.222.208.253) untouched, no credential/gateway/ACL changes",
+    "secrets": "0 plaintext secrets written (SSH keys referenced by filename only; temp key copies outside the repo with restricted ACLs)",
+    "mainnet_transactions": 0,
+    "deploy_systemd_changes": "none performed by T8 (read-only SSH verification only; owner approval covers owner tracks)"
+  },
+  "E1": "own SSH readbacks on both ersin5 VMs (rc 0/0) + config/doc consistency checks + validators - measured, not inferred",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "status": "T8_COMPLETED_WAVE_A_SSOT_PARITY_SYNCED_TEST_REANCHOR_AND_FREEZE_ITEMS_DEFERRED_TO_T7_T9"
+}

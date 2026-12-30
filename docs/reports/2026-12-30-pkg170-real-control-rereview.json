@@ -1,0 +1,200 @@
+{
+  "schema": "shadow.pkg170.real-control-rereview.v1",
+  "task_id": "PKG170-REAL-CONTROL-REREVIEW",
+  "created_utc": "2026-12-30T13:22:00Z",
+  "agent": "agent:shadow-evidence-reviewer:subagent:7286b9f7-ee65-457c-8ac1-17e57b8b3d10",
+  "requester": "agent:shadow-coordinator:main",
+  "mode": "strict_read_only_no_commit_no_push",
+  "target_host": "azureuser@20.84.49.17 (shadow-vm2)",
+  "verdict": {
+    "E2_eligible": "no",
+    "E3": "no",
+    "bounty_ready": "no",
+    "summary": "Der T3-Rebuild behebt den PKG168-No-Op: der Differential ist jetzt REAL (aus tatsaechlich ausgelesenen Events), die Maske ist exakt 2^128-1, das v9-Upgrade ist echt und die Vacuity der Move-Spec-Route ist per Negativtest ehrlich dokumentiert. Es bleibt dennoch KALIBRIERUNGS-Infrastruktur (synthetischer Control, kein realer Fund), und die Gate-Felder sind nicht belegt: has_disjoint_second nicht gesetzt, non_vacuous nicht bestaetigt, p_bounty nicht berechnet.",
+    "missing_conditions": [
+      "has_disjoint_second == true (Producer setzt null; zweite Familie = direkter SMT-Companion ist nur ein trivialer Range-Check, kein semantischer Bytecode-Beweis)",
+      "non_vacuous == true (nicht bestaetigt; Move-Spec-Route ist nachweislich vacuous, direkter SMT-Companion ist trivial)",
+      "p_bounty_score >= 0.9346 (Producer: p_bounty=null, nicht berechnet)",
+      "formula_sha256-gebundene zwei disjunkte Solver-Familien (Companion hat keine formula_sha256; nur bound-Werte)",
+      "realer (nicht-synthetischer) Ziel-/Fundbezug (Control ist eine konstruierte IntegerMate-Kopie)",
+      "E3: dual_tool_confirmation + PARALLAX-Netto-Extraktion > $100 (Gate C) + bestandene Negativkontrolle; mainnet_transaction_count=0"
+    ]
+  },
+  "improvement_vs_pkg168": {
+    "pkg168_finding": "Gepatchte Maske war 2^192-1 == Original-Bound 1<<192 -> semantisches No-Op; kein Differential; Spec vacuous.",
+    "pkg170_change": "Maske exakt 2^128-1; n=2^128 wird nun rejected; Differential per Event-Readback belegt; Move-Spec-Vacuity per Negativtest offen dokumentiert.",
+    "status": "Der konkrete PKG168-Einwand (No-Op) ist behoben; die Gate-Bedingungen bleiben dennoch unerfuellt und der Control ist weiterhin Kalibrierung."
+  },
+  "artifacts_verified": {
+    "VM2:/srv/shadow/prod/ipc/pkg165_t3_target_bound_poc.json": {
+      "sha256": "a08ab2abdc3042a47b9baee4ee89e271e0d449aac76f1f7ac23e9117aad81ef1"
+    },
+    "VM2:/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json": {
+      "sha256": "359f19ec147e4771d59e85bfee6f72624caa48b3d71b7fba02ccff41d8003364"
+    },
+    "VM2:.../patched_control/upgrade-9006-v9b.log": {
+      "sha256": "e27596719ae174f262c8968f671844b68037399c16d73adb2870a4caa90ab747"
+    },
+    "VM2:.../patched_control/probe-call-9002.log": {
+      "sha256": "ea918f4ea43d032e951c50051f416e0694444ecd94ebaa5379afd5f3ec35bd57"
+    },
+    "VM2:.../patched_control/probe-call-9006-fixed.log": {
+      "sha256": "f8f9d3c33a8155e4974400d77fda494f959441d2b0da1055784db8506b234d19"
+    },
+    "VM2:.../patched_control/prover-neg.json": {
+      "sha256": "fc25480d620df536b9daf4be41b46641a9b2ba2b1952d2fd1ad673d791572143"
+    },
+    "VM2:.../patched_control/im-control-real/sources/math_u256.move": {
+      "sha256": "6544e456573139821daf87154a5467de638c1e3eb3ddaf08b3e617aaca912cdc"
+    },
+    "VM2:/dev/shm/shadow_ipc/grounded_smt_queue/pkg165_t3_target_bound_divergence.smt2": {
+      "sha256": "de7aa582fca17e5bbea248ea008d1974d51b08e860997c4695968254ff1fb679"
+    }
+  },
+  "mask_check": {
+    "patched_source_line": "let mask: u256 = 340282366920938463463374607431768211455;",
+    "mask_value": 3.402823669209385e+38,
+    "mask_is_2pow128_minus_1": true,
+    "original_bound_value": 6.277101735386681e+57,
+    "original_bound_is_2pow192": true,
+    "original_source_sha256": "cfc07a2d1895607d5575d4d0d50c9db18f5ebb91b029ed756139aa57986604c5",
+    "verdict": "EXACT: Maske ist exakt 2^128-1 (frueherer 2^192-1-Kommentar/No-Op behoben)."
+  },
+  "v9_upgrade": {
+    "upgrade_tx": "Bxb55ALoabNRpV4KgQ3MCKvduXNZkhzBjBhUP2bEL82B",
+    "status": "Success",
+    "executed_epoch": 1302,
+    "published_package_id": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517",
+    "package_version": 9,
+    "modules": [
+      "full_math_u128",
+      "full_math_u64",
+      "i128",
+      "i32",
+      "i64",
+      "math_u128",
+      "math_u256",
+      "math_u64"
+    ],
+    "upgrade_cap_id": "0x8b5a4ead8a5c539ba830662131193d39f0596e5b2230314af2dff5ab85a67449",
+    "cap_version": "634079783 -> 634079788",
+    "attestation_status": "PROVEN_DISTINCT_BYTECODE",
+    "attestation_reason": "LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT",
+    "e2_gate_eligible": false,
+    "mainnet_transaction_count": 0
+  },
+  "differential_events": {
+    "note": "Beide Werte wurden aus TATSAECHLICH AUSGELESENEN Events gelesen (nicht nur aus dem Attestation-Digest).",
+    "unpatched_9002_v7": {
+      "tx_digest": "4oTCJbXkwquReZfDCmXSroDduqWfRzg94msPWM6kR9gf",
+      "status": "Success",
+      "probe_package": "0x33022092eeb4a710466a373ded01e5afab0f05772ba87ec6791f18601b92e560",
+      "call": "probe::probe_checked_shlw(n=2^128)",
+      "event_id": "4oTCJbXkwquReZfDCmXSroDduqWfRzg94msPWM6kR9gf:0",
+      "event_type": "0x33022092...::probe::ShlwResult",
+      "parsed_json": {
+        "rejected": false,
+        "value": 6.277101735386681e+57
+      },
+      "value_is_2pow192": true
+    },
+    "patched_9006_v9": {
+      "tx_digest": "n/a (Client CheckpointTimeout; effects+events im executed response)",
+      "effects_success": true,
+      "probe_package": "0x980f94ec4af91f3bb2d2eda962e18274b47bc0ce9827363a6a7edd9c77a36b2c",
+      "event_type": "0x980f94ec...::probe::ShlwResult",
+      "parsed_json": {
+        "rejected": true,
+        "value": "0"
+      }
+    },
+    "divergence_at_2pow128": true,
+    "verdict": "BELEGT: unpatched n=2^128 -> (2^192, rejected=false); patched n=2^128 -> (0, rejected=true)."
+  },
+  "digests": {
+    "digest_9002_v7": "7d74f25aed1703276869ac3cd2145ea94aab9b025499fb77b68f4aa63dd35c31",
+    "digest_9006_v9": "9797905d02fe175d95f0d4552519f00b07bf62687d2716eef9d393b18e85522f",
+    "digests_distinct": true,
+    "source_sha256_patched": "6544e456573139821daf87154a5467de638c1e3eb3ddaf08b3e617aaca912cdc",
+    "on_disk_math_u256_mv_sha256": "72d4238a2e2d18bd80c6123b8855040cef8e191d2a624dcbce7d404bb8878701",
+    "cited_bytecode_sha256": "c5de07576cee6a8e6489461b4ebdfcabff96a63779b66500a18967f43498ec67",
+    "bytecode_digest_note": "UNVERIFIED: der in poc-json/SMT2/neg-spec zitierte bytecode_sha256 (c5de0757...) stimmt mit KEINER on-disk .mv ueberein (math_u256.mv = 72d4238a...). Herkunft des zitierten Digests unklar."
+  },
+  "smt2_check": {
+    "path": "/dev/shm/shadow_ipc/grounded_smt_queue/pkg165_t3_target_bound_divergence.smt2",
+    "sha256": "de7aa582fca17e5bbea248ea008d1974d51b08e860997c4695968254ff1fb679",
+    "logic": "QF_BV, n: 256-bit",
+    "mask_patched_in_smt2": "340282366920938463463374607431768211455 (2^128-1)",
+    "bound_orig_in_smt2": "6277101735386680763835789423207666416102355444464034512896 (2^192)",
+    "assertion": "(bvugt n mask_patched) AND (bvult n bound_orig)",
+    "self_run_results": {
+      "cvc5_1_4_2": "sat",
+      "z3_4_13_4": "sat, model n = 2^191 (im Divergenzbereich)",
+      "bitwuzla_0_11_1": "sat"
+    },
+    "verdict": "SAT mit exakt derselben Schranke, unabhaengig von cvc5/z3/bitwuzla reproduziert. ABER: der Companion prueft nur die Nicht-Leerheit des Bereichs (2^128-1, 2^192) - eine triviale arithmetische Aussage, KEIN Beweis ueber die Bytecode-Semantik."
+  },
+  "vacuity_negative_test": {
+    "description": "Dieselbe Spec (target_bound_rejects_above_mask: 'n <= 2^128-1 OR rejected') wurde gegen das ORIGINAL-Paket (bound 2^192) UND gegen das gepatchte Paket (mask 2^128-1) verifiziert.",
+    "neg_package_math_u256_sha256": "cfc07a2d1895607d5575d4d0d50c9db18f5ebb91b029ed756139aa57986604c5 (Original, bound 1<<192)",
+    "neg_package_spec_sha256": "57846e96b6ba3cba44e717bc21f4026946d9b2393adadba23a0d1524c69a4efb",
+    "neg_result": "VERIFIED (exit 0, 2/2 targets, 0 counterexamples) trotz falscher Aussage fuer n in (2^128-1, 2^192)",
+    "patched_package_math_u256_sha256": "6544e456573139821daf87154a5467de638c1e3eb3ddaf08b3e617aaca912cdc",
+    "verdict": "BESTAETIGT: Die Move-Spec-Route (_Check VCs, --skip-fun-no-abort) ist fuer boolesche Theoreme VACUOUS/nicht bindend. Der Producer dokumentiert das ehrlich und verwendet stattdessen den direkten SMT-Companion."
+  },
+  "gate_fields": {
+    "has_disjoint_second": {
+      "required": "true",
+      "observed": "null (Producer setzt nicht); mechanisch zwei Familien (Move-VM vs direct-SMT), aber 2. Familie trivial",
+      "satisfied": false
+    },
+    "non_vacuous": {
+      "required": "true",
+      "observed": "null; Move-Spec-Route vacuous, SMT-Companion trivial",
+      "satisfied": false
+    },
+    "p_bounty_score_ge_0_9346": {
+      "required": ">= 0.9346",
+      "observed": "null (nicht berechnet)",
+      "satisfied": false
+    },
+    "patched_control_executed": {
+      "required": "true",
+      "observed": "true (v9-Upgrade + Event-Readback)",
+      "satisfied": true
+    }
+  },
+  "real_vulnerability_vs_infrastructure": {
+    "classification": "infrastructure_calibration_evidence_only",
+    "reason": "Der 'Control' ist eine synthetisch gepatchte Kopie von integer_mate::math_u256 (Target integer-mate/IntegerMate). Die 'gepatchte' Schranke 2^128-1 ist keine echte Sicherheitskorrektur, sondern eine konstruierte Verschaerfung, die einen Differenzial erzeugt; das Original (bound 2^192 = korrekte Overflow-Schranke fuer n<<64) ist gerade nicht fehlerhaft. Cetus checked_shlw (2025-05-22, CALIB-01) ist bereits gepatcht und dient nur als Kalibrierungsreferenz.",
+    "producer_self_declaration": "poc json: e2_claimed=false, has_disjoint_second=null, p_bounty=null, non_vacuous=null; Attestation e2_gate_eligible=false"
+  },
+  "critical_findings": [
+    "Positiv: Differential ist real (ausgefuehrte Events), Maske exakt 2^128-1, v9-Upgrade real (v7->v9), Digests divergent.",
+    "Positiv/Ehrlich: Move-Spec-Vacuity per Negativtest bewiesen und offen dokumentiert (kein Overclaim).",
+    "Der direkte SMT-'Zeuge' prueft nur die Nicht-Leerheit eines Wertebereichs (trivial), nicht die Bytecode-Semantik -> schwache zweite Familie.",
+    "Zitierter bytecode_sha256 (c5de0757...) ist kein on-disk .mv (72d4238a...) -> unverifizierte Digest-Provenienz.",
+    "Gate-Felder has_disjoint_second/non_vacuous/p_bounty sind vom Producer selbst als null markiert -> E2-Gate nicht erfuellt.",
+    "Weiterhin Kalibrierungs-Control, kein realer Schwachstellenfund in einem deployten Protokoll."
+  ],
+  "honest_limits": [
+    "Read-only; keine Source-/DB-/Service-/Credential-Aenderung; keine Mainnet-TX; kein Commit/Push.",
+    "SMT-Solver (cvc5/z3/bitwuzla) read-only auf der vorhandenen .smt2 ausgefuehrt.",
+    "Patched-Probe-Call hat keinen TX-Digest (Client-CheckpointTimeout); Event stammt aus der executed response.",
+    "Keine eigene Neu-Ausfuehrung des v9-Upgrades oder des Move-Provers."
+  ],
+  "reviewer_self_check": {
+    "source_modified": false,
+    "db_modified": false,
+    "services_modified": false,
+    "credentials_changed": false,
+    "mainnet_tx": 0,
+    "commit_or_push": false
+  },
+  "contracts": {
+    "movy_zero": "unveraendert",
+    "mainnet": "0 Mainnet-TX",
+    "f27_f28": "unberuehrt",
+    "commit_push": "none"
+  }
+}

@@ -85,14 +85,20 @@ def test_skry_rc1_da_json_skip_tests_and_high_critical_wal_enqueue(
     assert result["status"] == "OK"
     assert result["rc"] == 1
     assert len(result["findings"]) == 3
-    assert commands[0][:6] == [
-        loop.SKRY_BIN,
+    # PKG171 (PKG-165-T3 contract): the scan prepends ["-r", SKRY_RULES_DIR]
+    # whenever the rules dir exists (service WorkingDirectory independence;
+    # true on the VM2 host, absent on Windows CI runners).
+    expected_cmd = [loop.SKRY_BIN]
+    if loop.SKRY_RULES_DIR.is_dir():
+        expected_cmd += ["-r", str(loop.SKRY_RULES_DIR)]
+    expected_cmd += [
         str(target / "sources"),
         "-da",
         "-o",
         "json",
         "--skip-tests",
     ]
+    assert commands[0][: len(expected_cmd)] == expected_cmd
 
     db_path = tmp_path / "shadow_ipc_bus.sqlite3"
     _create_queue_db(db_path)

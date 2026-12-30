@@ -1,4 +1,18 @@
 {
+  "pkg165_t8_ssot_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:33:13+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 0625aec32b465c66bcbb9df7723f041051e42a2e, dirty, no commit/push/deploy)",
+    "previous_state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+    "capsule_version_bump": "v30.1 -> v31.1 (PKG-165); active_topology_v31_1_2026_12_30 added; historical topology blocks preserved dated",
+    "keywords_registered": ["PonDeReplay", "Verite", "qFHRR", "ConformalHDC", "20.7.147.218", "20.84.49.17", "basarersin5", "shadow7780953", "sonarcloud.io", "PKG-163", "PKG-164", "PKG-165"],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  },
   "pkg162_ersin5_ssot_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR",
     "status": "COMPLETED_PRE_FINAL_STAGING_SYNC",
@@ -518,7 +532,7 @@
       "config_changes": false
     }
   },
-  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "source_revision": "0625aec32b465c66bcbb9df7723f041051e42a2e",
   "pkg162_resync_superseded_active_values_2026_12_29": {
     "captured_at_utc": "2026-12-29T04:11:41.472651+00:00",
     "historical_only": true,
@@ -1013,6 +1027,17 @@
     }
   },
   "cloud_and_hardware_topology": {
+    "active_topology_v31_1_2026_12_30": {
+      "source": "PKG-165 T8 SSOT sync (shadow-indexer) + E1 SSH readback 2026-12-30 (rc 0/0); supersedes active_topology_v30_1_2026_12_29 (dated, preserved)",
+      "account": "basar.ersin5 (Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, RG rg-shadow-prod)",
+      "vm1": {"name": "shadow-vm1", "public_ip": "20.7.147.218", "private_ip": "10.41.1.4", "role": "movy_only_primary (all 10 Movy subcommands)", "live_units_2026_12_30": "15 shadow units: shadow-pkg164-movy-fuzz@1..4 + op-fuzzone/-replayseed/-test/-tracetx/-staticanalysis/-builddeploy/-exportrepoinfo/-callgraph/-typegraph + shadow-pkg164-rust-controller + shadow-prometheus-exporter; 11 movy processes", "nvme_swap": "nvme1n1 + 16G swapfile"},
+      "vm2": {"name": "shadow-vm2", "public_ip": "20.84.49.17", "private_ip": "10.40.1.4", "role": "azure_heavy_verifier (ZERO Movy)", "live_units_2026_12_30": "9 shadow units, 0 movy: parallax-9002/9005/9006, dual-solver-smt-racer (Z3+cvc5+Bitwuzla), leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter; ADO agent shadow-vm2-ersin5-ci active/running", "nvme_swap": "nvme0n1 + 16G swapfile"},
+      "edge": {"jetson": "or@192.168.178.36 (CUDA Leontief/Sheaf; push targets still old ersin3 IPs, T6/owner keys pending)", "lan_pc": "ff@192.168.178.61 (Docker Neo4j L3 :17687, Cognee :18011)"},
+      "quality_platforms": {"azure_devops": "https://dev.azure.com/basarersin5/shadow (Pipeline #1 SHADOWBASAR.Shadow1)", "gitlab": "https://gitlab.com/shadow7780953/Shadow1 (ID 90887827)", "sonarqube": "https://sonarcloud.io (org shadowbasar-1)", "coderabbit": "SHADOWBASAR (env shadow1-rust-python-env)", "github": "SHADOWBASAR/Shadow1 (origin)"},
+      "math_replay_components_target_t5": ["PonDeReplay", "Verite", "qFHRR", "GHRR", "ConformalHDC"],
+      "open_ist_gaps": ["/srv/shadow/prod/repo (real .git checkout) + /srv/shadow/prod/shadow-env absent on both VMs (T6)", "staging without .git", "Jetson/LAN SSH re-auth pending owner keys", "cloud reindex deferred to freeze (T9)"],
+      "evidence_boundary": "E1 SSH readback only; E2=0, E3=0, full_loop_accepted=false; no release claim"
+    },
     "cloud_fabric_superseded_obqlgs7bi4sf2_2026_12_28": {
       "note": "superseded ersin3-era fabric (last active 2026-12-28); endpoints suffix obqlgs7bi4sf2; DATED HISTORY only, not active targets",
       "azure_cosmos_memory": {
@@ -1369,8 +1394,8 @@
     "current_report": "docs/reports/2026-12-29-pkg162-ssot-resync.json",
     "current_architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-63-10-pkg162-ssot-resync"
   },
-  "active_pkg": "PKG-162",
-  "version": "v30.1",
+  "active_pkg": "PKG-165",
+  "version": "v31.1",
   "pkg154_current_2026_12_26": {
     "task_id": "PKG154-UNIFIED-COMBINATIONS-20261226",
     "status": "SOURCE_COMMIT_PUSHED_REVIEW_PASS_DEPLOYMENT_OPEN",
@@ -1680,8 +1705,8 @@
       "historical_packages_and_evidence_preserved": true
     }
   },
-  "active_work_order": "PKG162-ERSIN5-SSOT-SYNC",
-  "updated_at": "2026-12-29T14:57:57.525353+00:00",
+  "active_work_order": "PKG165-T8-DOCS-SSOT-INDEX",
+  "updated_at": "2026-12-30T11:33:13+00:00",
   "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
   "pkg157_current_2026_12_27": {
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",

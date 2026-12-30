@@ -1,4 +1,23 @@
 {
+  "pkg165_t8_ssot_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:32:57+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 0625aec32b465c66bcbb9df7723f041051e42a2e, dirty, no commit/push/deploy)",
+    "previous_state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+    "current_dispatch": "PKG-165 Wave A, 10 disjoint parallel tracks; T8 owns the 15 docs/SSOT/config/state files of the blueprint T8 row plus this track report; other tracks own disjoint file claims",
+    "vm_readback_e1_2026_12_30": {"vm1_rc": 0, "vm1_shadow_units": 15, "vm1_movy_units_all_10_ops": true, "vm1_movy_processes": 11, "vm2_rc": 0, "vm2_shadow_units": 9, "vm2_movy_units": 0, "vm2_ado_agent": "shadow-vm2-ersin5-ci active/running (org basarersin5)", "both_nvme_and_16g_swap": true, "prod_repo_and_shadow_env": "absent on both (T6 pending)", "boundary": "E1 only, no E2/E3"},
+    "platform_pointers": {"azure_devops": "https://dev.azure.com/basarersin5/shadow (Pipeline #1 SHADOWBASAR.Shadow1, agent shadow-vm2-ersin5-ci)", "gitlab": "https://gitlab.com/shadow7780953/Shadow1 (ID 90887827, trial until 2027-01-28)", "sonarqube": "https://sonarcloud.io (org shadowbasar-1; connected, Shadow1 project onboarding pending owner 2-click)", "coderabbit": "SHADOWBASAR (env shadow1-rust-python-env)", "github": "SHADOWBASAR/Shadow1 (origin)"},
+    "keywords_registered": ["PonDeReplay", "Verite", "qFHRR", "ConformalHDC", "20.7.147.218", "20.84.49.17", "basarersin5", "shadow7780953", "sonarcloud.io", "PKG-163", "PKG-164", "PKG-165"],
+    "old_path_audit": "old paths /mnt/disks/shadow-data + /opt/shadow/current removed from active entries across the T8 scope; remaining occurrences only in dated historical blocks and declared historical receipts (pkg_queue per legacy_dispatch_semantics)",
+    "deferred_to_freeze_t9": ["cloud reindex (AI Search + Cosmos)", "freeze SHA into state/deploy-matrix.json", "WORKTREE_AST full regeneration", "clean commit / merge / 3-remote push"],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0
+  },
   "pkg162_ersin5_ssot_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR",
     "status": "COMPLETED_PRE_FINAL_STAGING_SYNC",
@@ -1366,8 +1385,8 @@
   "version": "v27.3"
 },
   "schema_version": 1,
-  "date": "2026-12-28",
-  "updated_at": "2026-12-29T14:57:57.525353+00:00",
+  "date": "2026-12-30",
+  "updated_at": "2026-12-30T11:32:57+00:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -1660,6 +1679,28 @@
     }
   ],
   "current_execution": {
+    "pkg162_core_fields_superseded_by_pkg165_t8_2026_12_30": {
+      "note": "verbatim core field values of the PKG-162 dispatch envelope before the PKG-165 T8 reanchor on 2026-12-30; preserved for lossless history; dated sub-blocks (v13/pkg verifications, pkg_queue historical receipts) remain unchanged in current_execution",
+      "id": "PKG-162",
+      "integration_status": "ERSIN5_STAGING_SSOT_SYNCED_PRE_FINAL_SOURCE_RELEASE_OPEN",
+      "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+      "entry": "docs/reports/2026-12-29-pkg162-ssot-resync.json",
+      "active_pkg": "PKG-162",
+      "completed_through_pkg": "PKG-153",
+      "git_head": "56d5a0b3",
+      "version": "v29.2",
+      "status": "IN_PROGRESS_UNIFIED_MERGE_FIXES_AND_FUNCTIONAL_GATES",
+      "vm_checkout": "VM1 shadow-vm1 azureuser@20.7.147.218 (eastus2 Z1, Standard_E8bds_v6) and VM2 shadow-vm2 azureuser@20.84.49.17 (eastus Z1, Standard_E8nds_v6) both STAGING (no SHADOW services; source staging /srv/shadow/staging/pkg162-ersin5-20261229/repo @ HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files (0 deletions; base SHA256 52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c, overlay SHA256 657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c, manifest SHA256 bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf)); old ersin3 VMs 57.162.26.130/135.222.208.253 stopped (migration source, do not contact)",
+      "runtime_checklist": "docs/progress.json#/pkg162_current_architecture_ssot_sync_2026_12_29",
+      "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-63-10-pkg162-ssot-resync",
+      "implementation": "implementation_plan.md#kapitel-57-15-pkg162-ssot-resync",
+      "current_runtime_readback": "docs/reports/2026-12-29-pkg162-current-runtime-predeploy.json",
+      "desktop_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "stage": "STAGE-28E-PKG-148B-SECONDARY-BOOTSTRAP",
+      "next_action": "Finish same-owner R123 and R4 follow-ups, freeze source, rerun native/CI and final index validation; checkpoint_full/fresh backup/G0 and separate explicit cutover approval. E1 fuzz does not require Gate B; Algebra OFF. No commit/push/deploy authorized by this task."
+    },
+
     "pkg162_previous_execution_routing": {
       "id": "PKG-160",
       "active_pkg": "PKG-154",
@@ -1685,23 +1726,23 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "PKG-162",
+    "id": "PKG-165",
     "updated_at": "2026-12-29T14:57:57.525353+00:00",
-    "integration_status": "ERSIN5_STAGING_SSOT_SYNCED_PRE_FINAL_SOURCE_RELEASE_OPEN",
+    "integration_status": "PKG165_WAVE_A_T8_DOCS_SSOT_SYNCED_OTHER_TRACKS_PARALLEL",
     "commit_pending": true,
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
-    "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
-    "desktop_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "source_revision": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "desktop_head": "6139c680ae3cf58158a09444c5f16d0a4d90d496 (branch backup/shadow1-desktop-pre162-20261229, measured 2026-12-30)",
     "main_worktree_head": "0ab16baa",
-    "vm_checkout": "VM1 shadow-vm1 azureuser@20.7.147.218 (eastus2 Z1, Standard_E8bds_v6) and VM2 shadow-vm2 azureuser@20.84.49.17 (eastus Z1, Standard_E8nds_v6) both STAGING (no SHADOW services; source staging /srv/shadow/staging/pkg162-ersin5-20261229/repo @ HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files (0 deletions; base SHA256 52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c, overlay SHA256 657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c, manifest SHA256 bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf)); old ersin3 VMs 57.162.26.130/135.222.208.253 stopped (migration source, do not contact)",
+    "vm_checkout": "VM1 shadow-vm1 azureuser@20.7.147.218 (eastus2, Standard_E8bds_v6) and VM2 shadow-vm2 azureuser@20.84.49.17 (eastus, Standard_E8nds_v6) on basar.ersin5 (Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, RG rg-shadow-prod); E1 SSH readback 2026-12-30: VM1 15 active shadow units (shadow-pkg164-* all 10 Movy ops + rust-controller + exporter, 11 movy processes), VM2 9 units with 0 Movy + ADO agent shadow-vm2-ersin5-ci active/running; /srv/shadow/prod/repo + shadow-env absent (T6 pending); staging bundle without .git",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
-    "entry": "docs/reports/2026-12-29-pkg162-ssot-resync.json",
-    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-63-10-pkg162-ssot-resync",
-    "implementation": "implementation_plan.md#kapitel-57-15-pkg162-ssot-resync",
-    "runtime_checklist": "docs/progress.json#/pkg162_current_architecture_ssot_sync_2026_12_29",
-    "state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+    "entry": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#section-64-pkg165-ssot",
+    "implementation": "implementation_plan.md#kapitel-58-pkg165-ssot",
+    "runtime_checklist": "docs/progress.json#/pkg165_t8_ssot_2026_12_30",
+    "state_pointer": "docs/progress.json#/pkg165_t8_ssot_2026_12_30",
     "pkg159_state_pointer_historical": "docs/progress.json#/pkg159_full_plan_cap32_40_extraction_2026_12_27",
     "pkg_148d_state_pointer_historical": "docs/progress.json#/pkg148d_ssot_consolidation_2026_12_25",
     "pkg_148b_state_pointer_historical": "docs/progress.json#/pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25",
@@ -1713,7 +1754,7 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "Finish same-owner R123 and R4 follow-ups, freeze source, rerun native/CI and final index validation; checkpoint_full/fresh backup/G0 and separate explicit cutover approval. E1 fuzz does not require Gate B; Algebra OFF. No commit/push/deploy authorized by this task.",
+    "next_action": "PKG-165 Wave A tracks T1-T7 running in parallel (rust controller/28 crates, movy v0.0.4 full, VM2 frameworks, 8-graph ring/ladybug tables, 9 nonlinear solvers + PonDeReplay/Verite/qFHRR/ConformalHDC, systemd/edge/golden bundle, CI platforms); T8 docs/SSOT/index parity completed 2026-12-30 (this reanchor). Next: T9 after green Dev gate - repo hygiene, clean atomic commits, 2-branch consolidation feat/movy-01-06-integration + main, symmetric 3-remote push origin+gitlab+azure, real freeze SHA into state/deploy-matrix.json, WORKTREE_AST regeneration + cloud reindex (AI Search + Cosmos) on the freeze commit; T10 read-only acceptance; VM cutover VM2 readers first then VM1. No E2/E3 upgrade without prescribed evidence; E1 fuzz does not require Gate B.",
     "pkg154_deployment": "NOT_DEPLOYED; no PKG-154 VM process hash or reader receipt; E2=0, E3=0, full_loop_accepted=false",
     "pkg154_ci": "51897253568 failure (679 passed/12 baseline failures); 51897253540 Clean Index success; previous 51896633466 failure (679 passed/12 baseline failures), 51896633326 success; parent comparison 134f2370 7 failed/6 passed vs 9e9b6c15 6 failed/7 passed",
     "execution_priority": "VM1 all 10 Movy desired; VM2 ZERO_ALL_MOVY including oneshots. Builds/tests isolated, never proof of production role compliance. R123 open; no final release.",
@@ -2447,9 +2488,9 @@
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-162",
-    "completed_through_pkg": "PKG-153",
-    "git_head": "56d5a0b3",
+    "active_pkg": "PKG-165",
+    "completed_through_pkg": "PKG-164",
+    "git_head": "0625aec3",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -2487,11 +2528,11 @@
       },
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
-    "stage": "STAGE-28E-PKG-148B-SECONDARY-BOOTSTRAP",
-    "version": "v29.2",
+    "stage": "STAGE-31-PKG-165-WAVE-A",
+    "version": "v31.1",
     "stage_plan": "docs/plans/stages/README.md",
     "base_commit": "27336f97de2a271ed0f68443ba980331e0e21a4d",
-    "status": "IN_PROGRESS_UNIFIED_MERGE_FIXES_AND_FUNCTIONAL_GATES",
+    "status": "PKG165_WAVE_A_RUNNING_T8_SSOT_SYNCED",
     "ssot_worktree_base_head": "6f2f38e0f773fdfd1315b4ef63cce799e9c038b4",
     "source_reports": {
       "primary_cutover_md": "docs/reports/2026-12-25-pkg148-primary-cutover-readback.md",
@@ -2747,7 +2788,7 @@
       "historical_manifests_changed": false,
       "release_pass": false
     },
-    "current_runtime_readback": "docs/reports/2026-12-29-pkg162-current-runtime-predeploy.json"
+    "current_runtime_readback": "docs/reports/2026-12-30-pkg165-t8-ssot.json#/vm_readback_e1"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -2979,7 +3020,7 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-162",
+  "active_pkg": "PKG-165",
   "completed_through_pkg": "PKG-158",
   "git_head": "56d5a0b3",
   "git_head_full": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",

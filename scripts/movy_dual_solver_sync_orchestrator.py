@@ -145,6 +145,16 @@ SHM_IPC = (
     or (_DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc"))
 )
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
+# Canonical active Heavy Verifier / Node-2 host for the Cross-VM queue sync.
+# The previous literal default "20.83.33.78" (shadow-vm2-replacement, centralus)
+# is DEALLOCATED_HISTORICAL and must never be used again. The active VM2 in
+# basar.ersin5 is shadow-vm2 = public 20.84.49.17 / VNet-private 10.40.1.4
+# (config/azure-targets.json heavy_verifier_vm.public_ip, environments.json
+# PRODUCTION_AZURE_SECONDARY). This sync runs on the Primary and reaches Node-2
+# over the Connected/FullyInSync VNet peering, so it uses the VNet-private
+# address: an E1 readback on 2026-12-30 showed VM1 -> 10.40.1.4:22 OPEN while
+# VM1 -> 20.84.49.17:22 is CLOSED. Set SHADOW_HEAVY_VERIFIER_HOST to override.
+CANONICAL_NODE2_HOST = "10.40.1.4"
 _KUZU_ENV_PATH = (
     os.environ.get("SHADOW_KUZU_CPG_DB_PATH")
     or os.environ.get("SHADOW_KUZU_CPG_PATH")
@@ -4866,7 +4876,7 @@ def build_azure_heavy_non_fuzz_movy_commands(
     test_ty: str | None = None,
     defect_cluster: str | None = None,
 ) -> dict[str, str]:
-    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2-replacement`, `20.83.33.78`, centralus):
+    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2`, `20.84.49.17`, eastus):
     Strictly `0x movy sui fuzz` (fuzz stays role-separated on the GCP primary), while keeping ALL
     9 non-fuzz Movy subcommands active (`replay-seed --trace`, `static-analysis`, `trace-tx`,
     `fuzz-one`, `sui test`, `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`,
@@ -13667,7 +13677,7 @@ def sync_smt_and_validation_queues_to_node2(
 ) -> dict[str, Any]:
     """Sync grounded_smt_queue and parallel_validation_queue from Primary to Heavy Verifier Node
     so sui-prover + Boogie + Z3 + cvc5 and :9006 Patched-Control actively process formal verification tasks."""
-    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "20.83.33.78").strip()
+    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or CANONICAL_NODE2_HOST).strip()
     eff_ipc = Path(ipc_dir or SHM_IPC)
     smt_queue_dir = eff_ipc / "grounded_smt_queue"
     val_queue_dir = eff_ipc / "parallel_validation_queue"

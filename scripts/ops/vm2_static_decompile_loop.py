@@ -80,6 +80,14 @@ IR_WORK_DIR = Path("/srv/shadow/prod/ipc/movescanner_irs")
 REVELA_BIN = "/usr/local/bin/revela"
 SUI_BIN = "/usr/local/bin/sui"
 SKRY_BIN = "/usr/local/bin/skry"
+# PKG-165-T3: skry resolves its default `./rules` directory relative to the caller
+# CWD.  Production services run from arbitrary WorkingDirectories, so when the
+# canonical upstream rules checkout exists, pass it explicitly (`-r`) to make rule
+# loading CWD-independent.  Development/test hosts without that directory keep the
+# exact legacy invocation.
+SKRY_RULES_DIR = Path(
+    os.environ.get("SHADOW_SKRY_RULES_DIR", "/srv/shadow/upstream_frameworks/skry/rules")
+)
 MOVESCANNER_BIN = "/usr/local/bin/move-scanner"
 MOVESCANNER_MAX_BYTECODE_VERSION = 6
 MOVESCANNER_RUN_RETENTION_COUNT = 4
@@ -189,7 +197,11 @@ def inspect_mv_header(mv_path: Path) -> tuple[bool, int]:
 def is_valid_disasm_text(text: str) -> bool:
     """Return True only if stdout is genuine Move bytecode disassembly."""
     s = text.strip()
-    if len(s) < 40:
+    # PKG-165-T3: genuine disassembly of near-empty stdlib modules (e.g. bool.mv:
+    # "// Move bytecode v7\nmodule 1.bool {\n\n}\n") is ~36 bytes; the marker checks
+    # below still reject every known error surface, so a 24-byte floor keeps real
+    # short modules measurable instead of reporting INVALID_OUTPUT.
+    if len(s) < 24:
         return False
     bad_markers = (
         "Unable to find module or script",
@@ -683,7 +695,12 @@ def run_skry_target(
     for label, sdir in scan_dirs:
         # -da is required for the Datalog/AST evidence chain.  The JSON parser
         # removes its non-JSON preamble without confusing it with scan output.
-        command = [SKRY_BIN, str(sdir), "-da", "-o", "json"]
+        # The explicit `-r` rules path (when present) keeps the scan independent
+        # of the service WorkingDirectory (PKG-165-T3).
+        command = [SKRY_BIN]
+        if SKRY_RULES_DIR.is_dir():
+            command.extend(["-r", str(SKRY_RULES_DIR)])
+        command.extend([str(sdir), "-da", "-o", "json"])
         # Keep the explicit legacy-wrapper escape hatch for old direct callers.
         # Production inventory always advertises support and therefore always
         # emits --skip-tests.
@@ -820,7 +837,10 @@ def _bounded_skry_error(value: Any, limit: int = 300) -> str:
 
 def load_skry_rule_inventory() -> dict[str, Any]:
     """Read the rule inventory without turning a loader failure into 37 rules."""
-    result = run_safe([SKRY_BIN, "--list-rules"], timeout=15)
+    list_rules_cmd = [SKRY_BIN, "--list-rules"]
+    if SKRY_RULES_DIR.is_dir():
+        list_rules_cmd.extend(["-r", str(SKRY_RULES_DIR)])
+    result = run_safe(list_rules_cmd, timeout=15)
     rc = int(result.get("rc", -2))
     rule_names: list[str] = []
     llm_rules: list[str] = []

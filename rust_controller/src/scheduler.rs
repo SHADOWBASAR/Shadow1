@@ -2121,6 +2121,22 @@ pub struct Ucb1BiTelemetryRow {
     pub witness_status: String,
     pub duration_ms: u64,
     pub timestamp_utc: String,
+    /// PKG-165 T1 (UCB1 BI writer closure): real-execution binding fields.
+    /// A row is BI-valid only when it describes a really executed
+    /// framework/Movy run: an explicit execution generation, the executed
+    /// target's package digest, a real-execution flag and (when available)
+    /// the real process exit code. `#[serde(default)]` keeps legacy lines
+    /// deserializable; they parse as unbound rows and are rejected by
+    /// `validate_real_execution_binding` - never silently treated as real
+    /// pulls.
+    #[serde(default)]
+    pub generation: u32,
+    #[serde(default)]
+    pub package_digest: String,
+    #[serde(default)]
+    pub real_execution: bool,
+    #[serde(default)]
+    pub exit_code: Option<i32>,
 }
 
 impl Ucb1BiTelemetryRow {
@@ -2138,6 +2154,52 @@ impl Ucb1BiTelemetryRow {
         writeln!(file, "{}", line)?;
         file.flush()?;
         Ok(())
+    }
+
+    /// PKG-165 T1: fail-closed validation that this row describes a really
+    /// executed framework/Movy run with a real outcome, an explicit
+    /// generation and the executed target's package digest. Synthetic
+    /// pulls/rewards (dry-run dispatch, never-spawned arms, unbound identity,
+    /// non-finite reward) are rejected with an explicit error and never reach
+    /// the BI telemetry file.
+    pub fn validate_real_execution_binding(&self) -> Result<(), String> {
+        if !self.real_execution {
+            return Err(format!(
+                "ucb1 bi telemetry row for arm {} is not marked as a real execution (no synthetic pulls/rewards)",
+                self.arm_name
+            ));
+        }
+        if self.generation == 0 {
+            return Err(format!(
+                "ucb1 bi telemetry row for arm {} has no generation binding (generation 0)",
+                self.arm_name
+            ));
+        }
+        if self.package_digest.trim().is_empty() {
+            return Err(format!(
+                "ucb1 bi telemetry row for arm {} has no package digest binding",
+                self.arm_name
+            ));
+        }
+        if !self.measured_reward.is_finite() {
+            return Err(format!(
+                "ucb1 bi telemetry row for arm {} carries a non-finite measured reward",
+                self.arm_name
+            ));
+        }
+        Ok(())
+    }
+
+    /// PKG-165 T1: checked append - validates the real-execution binding
+    /// FIRST (fail-closed, no partial write) and only then appends the row.
+    /// Every failure surfaces as an explicit error string.
+    pub fn append_bi_telemetry_jsonl_checked(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        self.validate_real_execution_binding()?;
+        self.append_bi_telemetry_jsonl(path)
+            .map_err(|error| format!("append ucb1 bi telemetry {}: {}", path.display(), error))
     }
 }
 

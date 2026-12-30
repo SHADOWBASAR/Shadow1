@@ -1807,4 +1807,29 @@
       }
     }
   }
+,
+  "post_pkg171_clean_integration": {
+    "task_id": "PKG171-CLEAN-INTEGRATION-REANCHOR",
+    "reanchor_task_id": "PKG171-CLEAN-INTEGRATION-REANCHOR",
+    "date": "2026-12-30",
+    "source_commit": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "PKG171 isolated clean integration of the validated PKG164/165/167/168/169/170 wave on base origin/main 2a3a89a7; re-pins only the files changed by the integrated T8 docs/SSOT sync while every historical anchor and round stays untouched.",
+    "changed_files_current_state": {
+      "config/azure-targets.json": { "sha256": "1B735E92EFA007F11CEF423EFF2DFDBA71D637B74C2FBA22835411D1E85F43C4", "bytes": 73363, "lines": 884, "reason": "ersin5 ADO org/tenant/agent reanchor + pkg165 live readback blocks, superseded values archived (T8)" },
+      "config/environments.json": { "sha256": "782E90E05DE558FE3DE7328B157B93BFC4AA67D0FBCC6DE46BC59D17684CEAD5", "bytes": 84675, "lines": 867, "reason": "schema_version contract fix + ersin5 CI/topology pointers, superseded values archived (T8)" },
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md": { "sha256": "53F5DE8B2B4A42C9E3784F856BDF3EB6CF40E65C6C94C4B5D1ADB02446FF234E", "bytes": 888915, "lines": 6884, "reason": "additive section-64-pkg165-ssot router + subsections 64.1-64.6 (T8 docs sync)" },
+      "docs/00-MASTER-INDEX.json": { "sha256": "15F154A89354E1E06DA33729E821C8CFB44E5D28B57D2544F6A500DD9EE786AB", "bytes": 409123, "lines": 10483, "reason": "7 new section entries + +8 coordinate shift of 487 existing entries (T8)" },
+      "docs/00-PROGRESS.md": { "sha256": "31BD95525FDC71DCF852F45A9431F813F91AB369A90E28AEC83F482ECC461331", "bytes": 234941, "lines": 1149, "reason": "additive PKG-165 T8 section (newest-first) (T8)" },
+      "docs/coordination.json": { "sha256": "6AFEA117387F714EC713975648E67893129240FFF92DBBD3E2EDDF89366F6BD7", "bytes": 194821, "lines": 3052, "reason": "current_execution reanchored to PKG-165 with pkg162 core fields archived; PKG171 pointer-format fix for the navigation reverse-pointer resolver (T8)" },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": { "sha256": "06EF1DE377690DF3B64FB03C234887844448B0CAD5406F97C9D4AC5CAF16C7AB", "bytes": 122676, "lines": 1939, "reason": "v31.1: additive active_topology block + pkg165_t8_ssot block, superseded values archived (T8)" },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": { "sha256": "D0FFB6BE5CBA2E7E347C7288D9765EE4FA14EA34781A3D5650D538EDA1546D9B", "bytes": 1935887, "lines": 77, "reason": "additive pkg165_t8_reanchor_2026_12_30 block + bolt endpoint correction; index NOT regenerated (T8)" },
+      "docs/progress.json": { "sha256": "9340B75F662E676CB64288A079F0476B629AFEEA0956914E71C4C5B3E0CE8BF6", "bytes": 272752, "lines": 4616, "reason": "pkg165_t8_ssot_2026_12_30 block + pointer updates, vm_runtime_checkout rewritten (T8)" },
+      "implementation_plan.md": { "sha256": "75608B9A1C1FD50E59172110876CDD7A39BC8036E9F041CFA64355B003261707", "bytes": 1043881, "lines": 5823, "reason": "additive kapitel-58-pkg165-ssot router + sections 58.1-58.6 (T8 docs sync)" }
+    }
+  }
 }

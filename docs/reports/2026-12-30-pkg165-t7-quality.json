@@ -1,0 +1,287 @@
+{
+  "schema": "shadow.pkg165.t7-quality.v1",
+  "task_id": "PKG165-T7-CI-QUALITY",
+  "track": "T7 - Multi-Plattform CI/CD, SonarQube EU, CodeRabbit, GitLab Ultimate, ADO & VM-CLIs",
+  "generated_utc": "2026-12-30T11:52:00Z",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head_at_start": "0625aec3",
+    "mode": "single-writer per file claim; parallel Wave-A tracks active; no commit, no push"
+  },
+  "scope_touched_files": [
+    "scripts/release/build_release_manifest.py",
+    "tests/test_pkg163_ci_security.py",
+    ".gitlab-ci.yml",
+    "docs/reports/2026-12-30-pkg165-t7-quality.json"
+  ],
+  "diff_stat": ".gitlab-ci.yml +18; scripts/release/build_release_manifest.py +12/-2; tests/test_pkg163_ci_security.py +16/-2; 3 files changed, 42 insertions(+), 4 deletions(-)",
+  "issue_27_closure": {
+    "finding": "R2 #27 (minor, valid-blocker, functional): safe_commitish rejected valid git refs with a leading underscore (e.g. branch _release) before rev-parse",
+    "fix": "scripts/release/build_release_manifest.py safe_commitish: first character class [A-Za-z0-9] -> [A-Za-z0-9_]; --end-of-options and ^{commit} exact resolution unchanged; leading '-' (option/argument injection) stays rejected",
+    "tests_added": "allowlist: _release, refs/heads/_release, _pkg165_t7_baseline; injection negatives: -_release, _release;anything",
+    "status": "CLOSED locally; commit-bound closure at Wave B (no push in Wave A)"
+  },
+  "sonar_s8705": {
+    "rule": "pythonsecurity:S8705 (Using regular expressions is security-sensitive)",
+    "legacy_issue_key": "AaK95dt2CnN8fJDeTLPo on scripts/release/build_release_manifest.py (project SHADOWBASAR_Shadow1, server https://sonarqube.us, org shadowbasar)",
+    "local_remediation": "pattern is a flat character class with a single quantifier (linear-time, no catastrophic backtracking); docstring in safe_commitish documents the S8705 remediation note; shell=False and --end-of-options remain explicit",
+    "live_closure_status": "BLOCKED-OPEN: active sonar CLI credential is EU (https://sonarcloud.io, org shadowbasar-1) while the project config still points at the legacy US server/org; SonarCloud EU has no bound Shadow1 project yet (owner 2-click action open). No token search, no credential change, no bypass attempted."
+  },
+  "sonar_secrets_guard": {
+    "cli": "sonar 1.13.1 (C:/Users/User/AppData/Local/sonarqube-cli/bin/sonar.exe)",
+    "scan_1": {
+      "command": "sonar analyze secrets <6 uncommitted-diff files: rust_controller/src/main.rs, rust_controller/src/storage_router/mod.rs, rust_controller/tests/pkg163_main_helix_closure.rs, rust_controller/tests/pkg163_rust_controller_review_fixes.rs, scripts/release/build_release_manifest.py, tests/test_pkg163_ci_security.py>",
+      "exit_code": 0,
+      "result": "No secrets found (15469 ms)",
+      "improvement_vs_pkg163": "PKG-163 preflight was RC 1 (authentication/token handoff); now RC 0"
+    },
+    "scan_2_gap_closure": {
+      "command": "sonar analyze secrets scripts/monitoring/systemd/shadow-otlp-acceptance.service scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh",
+      "exit_code": 0,
+      "result": "No secrets found (1739 ms)",
+      "note": "2 late-arriving T6 diff files were secrets-scanned after the CodeRabbit review had already started; disclosed as a timing gap, now closed for all 8 reviewed files"
+    },
+    "plaintext_secrets_total": 0
+  },
+  "coderabbit": {
+    "cli": "coderabbit 1.20261221.1 (C:/Users/User/AppData/Local/Programs/coderabbit/coderabbit.exe)",
+    "auth": "exit 0 - account SHADOWBASAR, provider GitHub, region US, plan Advanced (trial), seat assigned",
+    "review": {
+      "command": "coderabbit review --agent --uncommitted (worktree C:/Users/User/Desktop/Shadow1-openclaw-wt)",
+      "exit_code": 0,
+      "status": "review_completed",
+      "reviewed_files": 8,
+      "findings_total": 1,
+      "severity_counts": {
+        "critical": 0,
+        "major": 0,
+        "minor": 1,
+        "trivial": 0
+      },
+      "unverified_findings": 1,
+      "minor_finding": {
+        "file": "scripts/monitoring/systemd/shadow-otlp-acceptance.service:21-22",
+        "summary": "systemd opens /var/log/shadow/otlp_exporter.log before the exporter starts; /var/log/shadow is not created by the unit install path or the bicep/shadow_dual_vm_ersin5.bicep cloud-init (only /srv/shadow/...); unit fails to start until the directory exists",
+        "owner_track": "T6 (scripts/monitoring/systemd/** + bootstrap script); NOT fixed here - outside T7 write scope"
+      },
+      "unverified_finding": {
+        "file": "rust_controller/src/main.rs:30-33",
+        "summary": "question whether the outsourced decide_helix_storage_routing keeps fail-closed PrimaryEvidenceOnly behavior for NaN/infinite/out-of-range similarity values",
+        "owner_track": "T1 (rust_controller/src/**); verification was unavailable to the reviewer"
+      }
+    },
+    "deep_scan_and_verify": {
+      "mcp_status": "coderabbit MCP unavailable (requires sign-in; OAuth refresh outcome uncertain) - per runtime context",
+      "start_security_scans": "NOT RUN (MCP unavailable; owner live-unblock forbids cloud code-task retries)",
+      "register_verify_repository": "NOT RUN (MCP unavailable)",
+      "disclosure": "Deep Scan/Verify remain blocked on the MCP sign-in; CLI review above is the live local substitute"
+    }
+  },
+  "gitlab_ultimate": {
+    "project": "shadow7780953/Shadow1 (ID 90887827, private, default branch main)",
+    "auth": "glab 1.130.0, logged in as SHADOWBASAR (keyring), exit 0",
+    "live_main_pipeline": {
+      "pipeline_iid": 11,
+      "pipeline_id": 3262635466,
+      "sha": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+      "commit_title": "fix(ci): reanchor main topology and storage contracts",
+      "status": "success",
+      "jobs": {
+        "index-and-guards": "success (52s)",
+        "multi-graph-and-leontief-parity": "success (67s)",
+        "rust-controller-and-crates-verify": "success (295s)",
+        "telemetry-ipc-and-atlas-contracts": "success (28s)",
+        "shadow-clean-index": "success (23s)",
+        "security-and-release-gate": "success (30s)"
+      },
+      "result": "6/6 GRUEN, live verified via glab api projects/90887827/pipelines?ref=main and .../pipelines/3262635466/jobs"
+    },
+    "ultimate_license_state": "security_and_compliance_enabled=true (Ultimate trial until 2027-01-28); auto_devops_enabled=false - before this track no SAST/secret-detection/dependency-scanning jobs existed in the pipeline",
+    "security_scans_wiring": {
+      "change": ".gitlab-ci.yml: include Jobs/SAST.gitlab-ci.yml, Jobs/Secret-Detection.gitlab-ci.yml, Jobs/Dependency-Scanning.gitlab-ci.yml; added classic 'test' stage so every template job (incl. analyzer variants) finds its stage; bounded timeouts sast 20m, secret_detection 10m",
+      "validation": {
+        "command": "glab ci lint .gitlab-ci.yml --dry-run --include-jobs --ref feat/openclaw-sync -R shadow7780953/Shadow1",
+        "exit_code": 0,
+        "result": "CI/CD YAML is valid!",
+        "repair_rounds": "1 (removed invalid gemnasium-dependency-scanning override: current template job names use underscores, e.g. gemnasium-python-dependency_scanning; bounded at 2 per discipline)",
+        "note": "dry-run on ref main reports 'pipeline did not run' because workflow:rules only allow MR / ^(review|ci|feat)/ branches / web+api sources - live main pipelines run via API source, which is the existing design"
+      },
+      "live_green_proof": "PENDING Wave B push (no push in Wave A); scan activation follows the upstream template rules (default-branch/branch pipelines with $GITLAB_FEATURES dependency_scanning; gemnasium-python activates on **/requirements.txt which exists in cloud_platform/adk_swarm_app/)"
+    }
+  },
+  "azure_devops": {
+    "organization": "https://dev.azure.com/basarersin5",
+    "project": "shadow",
+    "canonical_pipeline": {
+      "id": 1,
+      "name": "SHADOWBASAR.Shadow1",
+      "queue": "Default (self-hosted)",
+      "agent": "shadow-vm2-ersin5-ci (ID 17, enabled, online, 5.282.0) - az pipelines agent list --pool-id 1",
+      "live_main_run": {
+        "run_id": 11,
+        "build_number": "20261230.3",
+        "branch": "main",
+        "result": "succeeded",
+        "queued": "2026-12-30 04:37:55 (local) = same push as GitLab pipeline IID 11",
+        "parallel_fact": "GitLab Ultimate AND ADO Pipeline #1 are green on the SAME commit SHA 2a3a89a7761a8a665d835f6331652fad0099eedd - live verified on both platforms"
+      }
+    },
+    "duplicate_pipeline_3": {
+      "live_verification": {
+        "definition": "ID 3, name 'SHADOWBASAR.Shadow1 (3)', created 2026-12-29T22:34:42Z, revision 1, queue Azure Pipelines (hosted, queue 9), process yamlFilename azure-pipelines-2.yml",
+        "yaml_file_state": "azure-pipelines-2.yml ABSENT in local HEAD; exists only in old history (commits df336c09/667f8fde 'Set up CI with Azure Pipelines') and on GitHub main",
+        "runs": "4 runs total, all failed/canceled (run 6 canceled; runs 8, 10, 12 failed); latest run 12 failed at Docker task 'Build and push an image to container registry' (/usr/bin/docker exit code 1) after ~54s",
+        "auto_trigger": "individualCI on every GitHub main push - polluted ADO with red runs"
+      },
+      "cleanup": {
+        "command": "az pipelines delete --id 3 --organization https://dev.azure.com/basarersin5 --project shadow --detect false --yes",
+        "exit_code": 0,
+        "result": "Pipeline 3 was deleted successfully.",
+        "readback": "az pipelines list now shows ONLY SHADOWBASAR.Shadow1 on queue Default, enabled - duplicate removed"
+      }
+    },
+    "integration_branch_risk": {
+      "run_14": "feat/openclaw-sync, manual, completed/failed at Python stage: PublishTestResults 'one or more test failures detected' (2026-12-30 10:50 UTC); branch content is mid-flight during parallel Wave A - exact failed test names not extracted (test-runs API returned 404); Wave B must re-run on the freeze commit"
+    }
+  },
+  "vm_cli_status": {
+    "vm1": {
+      "host": "azureuser@20.7.147.218",
+      "sonar": "1.15.0",
+      "coderabbit": "1.20261221.1",
+      "glab": "1.36.0",
+      "azure_cli": "2.94.1",
+      "az_login": "ERROR: Please run 'az login' - managed-identity login not active in default shell (honest finding; NO login performed, no credential/auth state changed)"
+    },
+    "vm2": {
+      "host": "azureuser@20.84.49.17",
+      "sonar": "1.15.0",
+      "coderabbit": "1.20261221.1",
+      "glab": "1.36.0",
+      "azure_cli": "2.94.1",
+      "az_login": "ERROR: Please run 'az login' (same as VM1)",
+      "ado_agent_service": "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci.service loaded active running"
+    },
+    "method": "read-only SSH (vm2_key.pem / shadowvm2_key.pem), exit 0 both"
+  },
+  "devtest_labs_preflight": {
+    "enabled_subscriptions": [
+      "f0378b3f-2882-43e9-97ee-c07cd45d0ae6 (default, ersin5)",
+      "f10fcdd1-d821-4389-a16e-ba9ade91c0b8"
+    ],
+    "labs_found": 0,
+    "result": "az resource list --resource-type Microsoft.DevTestLab/labs returned empty (exit 0) on BOTH enabled subscriptions - no live lab deployed; old ersin2/ersin3 subscriptions are disabled/skipped",
+    "template_state": "bicep/modules/devtest-lab-sandbox.bicep: labVmsShutdown Enabled 2100 UTC (timeZoneId UTC), MaxVmsAllowedPerLab=2 (MaxValuePolicy), az bicep build rc=0; provisioning a disposable lab remains owner-approval-gated"
+  },
+  "bicep_validation": {
+    "command": "az bicep build --file <template> --stdout per template",
+    "results": {
+      "bicep/shadow_dual_vm_ersin5.bicep": {
+        "exit_code": 0
+      },
+      "bicep/shadow-cloud-fabric-hk.bicep": {
+        "exit_code": 0
+      },
+      "bicep/otlp_acceptance_dcr.bicep": {
+        "exit_code": 0
+      },
+      "bicep/modules/devtest-lab-sandbox.bicep": {
+        "exit_code": 0
+      }
+    }
+  },
+  "gitops_guard": {
+    "command": "python scripts/release/gitops_guard.py check-protection --root .",
+    "exit_code": 0,
+    "ok": true,
+    "expected_bound_local_crates": 28,
+    "observed_bound_local_crates": 28,
+    "errors": []
+  },
+  "tests": {
+    "baseline_pre_fix": {
+      "command": "pytest tests/test_pkg163_ci_security.py tests/test_sonar_ci_contract.py tests/test_release_manifest.py",
+      "exit_code": 0,
+      "passed": 54,
+      "subtests": 15,
+      "seconds": 142
+    },
+    "post_fix_scoped": {
+      "command": "pytest tests/test_pkg163_ci_security.py tests/test_sonar_ci_contract.py",
+      "exit_code": 0,
+      "passed": 49,
+      "seconds": 15,
+      "includes": "5 new #27 regression cases (3 allowlist + 2 injection negatives)"
+    },
+    "post_fix_release_manifest_regression": {
+      "command": "pytest tests/test_release_manifest.py",
+      "exit_code": 0,
+      "passed": 10,
+      "subtests": 15,
+      "seconds": 113
+    },
+    "pkg155_gitlab_ci_contracts": {
+      "command": "pytest tests/test_pkg155_gitlab_sonar.py tests/test_pkg155_ci_dependencies.py",
+      "exit_code": 0,
+      "passed": 9,
+      "seconds": 3,
+      "note": "proves the .gitlab-ci.yml change breaks no existing CI contracts"
+    }
+  },
+  "findings_for_other_tracks": [
+    {
+      "track": "T6",
+      "severity": "minor (CodeRabbit)",
+      "file": "scripts/monitoring/systemd/shadow-otlp-acceptance.service:21-22",
+      "finding": "/var/log/shadow must exist before the unit first starts; neither the unit install path nor bicep/shadow_dual_vm_ersin5.bicep cloud-init creates it (only scripts/monitoring/install_and_configure_cloud_ops_agent.sh does mkdir -p /var/log/shadow)"
+    },
+    {
+      "track": "T1",
+      "severity": "unverified (CodeRabbit)",
+      "file": "rust_controller/src/main.rs:30-33",
+      "finding": "verify decide_helix_storage_routing (storage_router::helix_routing) keeps fail-closed PrimaryEvidenceOnly for NaN/infinite/out-of-range similarity at the 0.25 novelty threshold"
+    },
+    {
+      "track": "T9/Wave B",
+      "severity": "info",
+      "file": "azure-pipelines-2.yml (GitHub main only)",
+      "finding": "stale file from old 'Set up CI with Azure Pipelines' commits still on GitHub main fed the deleted duplicate pipeline #3; recommend removal during repo hygiene"
+    },
+    {
+      "track": "T6/ops",
+      "severity": "info",
+      "file": "VM1+VM2",
+      "finding": "az login (managed identity) inactive in default shells on both Ersin5 VMs"
+    },
+    {
+      "track": "Wave B",
+      "severity": "info",
+      "file": "ADO run 14 feat/openclaw-sync",
+      "finding": "Python-stage test failures on the in-flight integration branch; freeze commit must re-run green on both platforms"
+    }
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "pipeline_created": false,
+    "mainnet_transactions": 0,
+    "secrets_found": 0,
+    "credential_gateway_acl_changes": false,
+    "token_search_or_bypass": false,
+    "f27_f28": "verified intact (bound_local_crates_count==28, pub mod monitor; unchanged; 0 DB/graph resets, 0 swarm kills)",
+    "foreign_dirty_files_touched": false,
+    "E1": "local evidence only (all commands + exit codes above)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "live_gate_accepted": false
+  },
+  "open_items": [
+    "SonarCloud EU 2-click owner bind (GitHub App access to private SHADOWBASAR/Shadow1 OR import of GitLab shadow7780953/Shadow1 into org shadowbasar-1) - after that: switch sonar-project.properties + .sonar-config.json + workflow vars to https://sonarcloud.io/shadowbasar-1, run commit-bound analysis, close the 23 BLOCKER/HIGH + 41 SCA live, Quality Gate OK",
+    "CodeRabbit MCP sign-in for start_security_scans (Deep Scan) + register_verify_repository/Verify - CLI review already green locally (0 critical/major)",
+    "GitHub Actions free-private-repo minutes limit (=0, 'log not found' after 17s) - owner billing decision; GitLab Ultimate + ADO Pipeline #1 already cover 100% of CI",
+    "Wave B: freeze commit must be green on GitLab Ultimate (6/6 + new security scan jobs) AND ADO Pipeline #1 on the SAME SHA",
+    "ADO run 14 Python failures on feat/openclaw-sync must be resolved by the respective track fixes before freeze"
+  ]
+}

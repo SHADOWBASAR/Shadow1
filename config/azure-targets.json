@@ -10,7 +10,7 @@
     "protocol_replay_and_dependency_closures": false,
     "vm2_non_fuzz": false
   },
-  "active_note": "SHADOW Dual-VM & Cloud Fabric migrated on 2026-12-29 to basar.ersin5@web.de (Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, RG rg-shadow-prod): VM1 shadow-vm1 20.7.147.218/10.41.1.4 (eastus2 Z1, Standard_E8bds_v6, vmId ac0cda72-b870-46dc-b8dc-f4306c36faee, MI ea33b952-1cd2-43ae-a7cd-fc4178c7a33c) + VM2 shadow-vm2 20.84.49.17/10.40.1.4 (eastus Z1, Standard_E8nds_v6, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba, MI 1ab1eb97-b6d7-453a-b0b7-4f22aff74510), each 8 vCPU/64 GiB with a single 512-GiB Premium_LRS boot disk, VNet peering Connected/FullyInSync. APPLICATION IS STAGING ONLY: /srv/shadow/staging/pkg162-ersin5-20261229 (repo bundle HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files) and /srv/shadow/staging/graph-restore-20261229 (verified); NO productive SHADOW units started. Old basar.ersin3 VMs 57.162.26.130/135.222.208.253 and Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2 are STOPPED dated migration sources, not active deploy/SSH/bridge/Jetson/CI targets. E2=0, E3=0, full_loop_accepted=false. Runbook section 6 gates apply before any productive rollout.",
+  "active_note": "SHADOW Dual-VM & Cloud Fabric migrated on 2026-12-29 to basar.ersin5@web.de (Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, RG rg-shadow-prod): VM1 shadow-vm1 20.7.147.218/10.41.1.4 (eastus2 Z1, Standard_E8bds_v6, vmId ac0cda72-b870-46dc-b8dc-f4306c36faee, MI ea33b952-1cd2-43ae-a7cd-fc4178c7a33c) + VM2 shadow-vm2 20.84.49.17/10.40.1.4 (eastus Z1, Standard_E8nds_v6, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba, MI 1ab1eb97-b6d7-453a-b0b7-4f22aff74510), each 8 vCPU/64 GiB with a single 512-GiB Premium_LRS boot disk, VNet peering Connected/FullyInSync. APPLICATION IS STAGING ONLY: /srv/shadow/staging/pkg162-ersin5-20261229 (repo bundle HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files) and /srv/shadow/staging/graph-restore-20261229 (verified); NO productive SHADOW units started. Old basar.ersin3 VMs 57.162.26.130/135.222.208.253 and Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2 are STOPPED dated migration sources, not active deploy/SSH/bridge/Jetson/CI targets. E2=0, E3=0, full_loop_accepted=false. Runbook section 6 gates apply before any productive rollout. PKG-165 T8 addendum 2026-12-30: E1 SSH readback measured active service suites on both VMs (VM1: 15 shadow units incl. shadow-pkg164-* all 10 Movy ops + rust-controller, 11 movy processes; VM2: 9 units, 0 Movy, ADO agent shadow-vm2-ersin5-ci active/running); /srv/shadow/prod/repo + /srv/shadow/prod/shadow-env still absent (T6 pending); quality platforms: ADO basarersin5/shadow, GitLab shadow7780953/Shadow1 (ID 90887827), SonarCloud EU sonarcloud.io org shadowbasar-1 (connected; project onboarding pending owner 2-click), CodeRabbit SHADOWBASAR env shadow1-rust-python-env; PonDeReplay/Verite/qFHRR/ConformalHDC registered as PKG-165 T5 TARGET components.",
   "cloud_provider": "azure",
   "desktop_head": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
   "edge_and_lan_nodes": {
@@ -24,7 +24,7 @@
     "dedicated_orthogonal_frameworks_and_8_graphs": true,
     "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
     "desired_role_note": "ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29 - not only fuzz); 7 orthogonal frameworks + PARALLAX :9002/:9005/:9006 + 8 graphs dedicated; VM2 Cargo build/test is isolated staging only, not production Movy acceptance",
-    "hostname": "shadowvm2",
+    "hostname": "shadow-vm2",
     "ip_resource_name": "pip-shadow-vm2-ersin5",
     "max_movy_fuzz_workers": 0,
     "measured_state_2026_12_29": {
@@ -61,7 +61,16 @@
     "vnet_peering": "peer-eastus-to-eastus2-ersin5 (Connected/FullyInSync -> 10.41.1.4)",
     "zone": "1",
     "managed_identity": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510",
-    "application_state": "STAGING_ONLY_MONITORING_OTLP_ACTIVE (no Movy/formal/controller production units)"
+    "application_state": "STAGING_ONLY_MONITORING_OTLP_ACTIVE (no Movy/formal/controller production units)",
+    "pkg165_live_readback_2026_12_30": {
+      "rc": 0,
+      "hostname": "shadow-vm2",
+      "shadow_units_active": 9,
+      "movy_units": 0,
+      "units": "parallax-9002/9005/9006, dual-solver-smt-racer, leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter",
+      "ado_agent": "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci active/running",
+      "nvme": "nvme0n1 at /mnt/nvme-scratch + 16G swapfile"
+    }
   },
   "historical_archive_nodes": [
     "20.83.33.78 (DEALLOCATED_HISTORICAL, shadow-vm2-replacement, shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
@@ -101,12 +110,12 @@
     ],
     "ai_search_service": "aisearchshadowhkchd3hcrbvel3u",
     "app_insights": "appi-shadow-hk-chd3hcrbvel3u",
-    "azure_devops_agent": "PREPARED_ON_VM2_REGISTRATION_PENDING (CI-Agent 5.282.0 prepared on shadow-vm2 at /opt/azp-agent-basarers, Agent.Listener --version ok; registration shadow-vm2-ersin5-ci pending owner authentication; historical: shadow-vm2-ci id=17 v5.282.0 + shadow-vm2-new-ci ran on the STOPPED ersin3 VM2 135.222.208.253, dated 2026-12-28/29)",
-    "azure_devops_legacy_org": "https://dev.azure.com/basarers/shadow (legacy basar.ersin2 tenant 7ecf9248; untouched per F-28)",
-    "azure_devops_org": "https://dev.azure.com/basarers/shadow",
+    "azure_devops_agent": "ONLINE (shadow-vm2-ersin5-ci, Pool Default, systemctl list-units active/running readback 2026-12-30 by shadow-indexer PKG-165 T8; org basarersin5; historical: shadow-vm2-ci id=17 + shadow-vm2-new-ci ran on the STOPPED ersin3 VM2 135.222.208.253, dated 2026-12-28/29; earlier PREPARED_ON_VM2_REGISTRATION_PENDING status superseded)",
+    "azure_devops_legacy_org": "https://dev.azure.com/basarers/shadow (former canonical org through PKG-162, tenants 7ecf9248/10644c50 dated; superseded as active pointer on 2026-12-30 by basarersin5 per PKG-163 live readback + PKG-165 T8; untouched per F-28)",
+    "azure_devops_org": "https://dev.azure.com/basarersin5/shadow",
     "azure_devops_pipeline": "SHADOWBASAR.Shadow1 (id=1, github-shadowbasar -> SHADOWBASAR/Shadow1 /azure-pipelines.yml; shadow repo & shadow.wiki)",
     "azure_devops_secondary_mirror_org": "https://dev.azure.com/basarersin3/shadow (tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6; mirror repo populated per F-28)",
-    "azure_devops_tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+    "azure_devops_tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
     "azure_devops_users": [
       "basar.ersin3@web.de",
       "ich@basarersin3web.onmicrosoft.com"
@@ -186,8 +195,8 @@
       "note": "obqlgs7bi4sf2-era fabric deployed 2026-12-28 in basar.ersin3 (RG rg-shadow-prod); superseded 2026-12-29 by shadow-cloud-fabric-ersin5-20261229; old VM managed identities 5cec.../22be... are dated history (prefixes per owner dispatch 2026-12-29)"
     }
   },
-  "openclaw_worktree_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
-  "openclaw_worktree_head_note": "feat/openclaw-sync HEAD 56d5a0b3 with uncommitted PKG162 changes on top - source candidate only, NOT deployed/live and NOT final; VMs measured at 7d2d77b1",
+  "openclaw_worktree_head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+  "openclaw_worktree_head_note": "feat/openclaw-sync HEAD 0625aec3 with uncommitted PKG-163..165 changes on top - source candidate only, NOT deployed/live and NOT final; VMs run the PKG-164 service suite (E1 readback 2026-12-30); /srv/shadow/prod/repo git checkout pending T6/T9",
   "owners": [
     "basar.ersin3_web.de#EXT#@basarersin3web.onmicrosoft.com",
     "ich@basarersin3web.onmicrosoft.com"
@@ -518,12 +527,38 @@
     "primary": "shadow-vm1 (20.7.147.218/10.41.1.4, eastus2 Z1, Standard_E8bds_v6, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6 RG rg-shadow-prod): RUNNING, APPLICATION STAGING ONLY (pkg162-ersin5-20261229 bundle verified: base 52459499.../overlay 657d57c5...; repo equivalent HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 overlay files); application STAGING ONLY, monitoring/OTLP active (shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer, 597 shadow_- metric lines, HTTP204 receipts, KQL ShadowAcceptance_CL 7 rows), no Movy/formal/controller production units; E1 readbacks 2026-12-29",
     "secondary": "shadow-vm2 (20.84.49.17/10.40.1.4, eastus Z1, Standard_E8nds_v6, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6 RG rg-shadow-prod): RUNNING, APPLICATION STAGING ONLY (bundle verified + graph-restore-20261229 full set 75 files sha256sum -c RC=0, readers green); application STAGING ONLY, monitoring/OTLP active (shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer, 597 shadow_- metric lines, HTTP204 receipts, KQL ShadowAcceptance_CL 7 rows), no Movy/formal/controller production units; canonical graph writer per runbook section 6.1.1",
     "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (staging source; no deployed runtime on ersin5)",
-    "verified_on": "2026-12-29"
+    "verified_on": "2026-12-29",
+    "pkg165_live_readback_2026_12_30": {
+      "vm1": {
+        "rc": 0,
+        "hostname": "shadow-vm1",
+        "shadow_units_active": 15,
+        "movy_units": "shadow-pkg164-movy-fuzz@1..4 + op02..op10 (all 10 subcommands) + shadow-pkg164-rust-controller + shadow-prometheus-exporter",
+        "movy_processes": 11,
+        "nvme": "nvme1n1 at /mnt/nvme-scratch + 16G swapfile"
+      },
+      "vm2": {
+        "rc": 0,
+        "hostname": "shadow-vm2",
+        "shadow_units_active": 9,
+        "movy_units": 0,
+        "units": "parallax-9002/9005/9006, dual-solver-smt-racer, leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter",
+        "ado_agent": "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci active/running",
+        "nvme": "nvme0n1 at /mnt/nvme-scratch + 16G swapfile"
+      },
+      "both": {
+        "prod_root": "/srv/shadow/prod populated (data/ipc/runs/tmp)",
+        "prod_repo": "ABSENT (T6 pending)",
+        "shadow_env": "ABSENT (T6 pending)",
+        "staging": "/srv/shadow/staging/pkg162-ersin5-20261229/repo present without .git"
+      },
+      "boundary": "E1 readback only; E2=0, E3=0, full_loop_accepted=false"
+    }
   },
   "schema_version": 2,
   "secondary_region": "eastus",
-  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (staging source worktree; no deployed runtime on ersin5 VMs)",
-  "status": "BASAR_ERSIN5_DUAL_VM_STAGING_FABRIC_SUCCEEDED_NO_PROD",
+  "source_revision": "0625aec32b465c66bcbb9df7723f041051e42a2e (openclaw worktree HEAD 2026-12-30 with uncommitted PKG-165 dirty deltas; freeze commit pending T9; no deployed runtime commit on ersin5 VMs)",
+  "status": "BASAR_ERSIN5_DUAL_VM_PKG164_SERVICES_LIVE_PKG165_WAVE_A_RUNNING_NO_FINAL_RELEASE",
   "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
   "subscription_name": "Azure subscription 1 (az read-only readback 2026-12-29, state Enabled; display name identical to prior ersin3 name - real measured value)",
   "systemd_units": [
@@ -539,14 +574,14 @@
   ],
   "tenant_domain": "basarersin5web.onmicrosoft.com (az read-only readback 2026-12-29 via az account show/list; prior basarersin3web.onmicrosoft.com is dated ersin3 history)",
   "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
-  "verified_on": "2026-12-29",
+  "verified_on": "2026-12-30",
   "vm": {
     "all_10_movy_subcommands_dedicated": true,
     "data_disks": [],
     "desired_role": "movy_only_primary",
     "desired_role_note": "all Movy workloads dedicated to VM1 (all 10 Movy subcommands, 6 fuzz workers, 100% Warm-RAM Movy 30-45+ GiB, 0 timer-kills); controller/formal/static not desired on VM1; leontief+prometheus remain auxiliary services",
     "fallback_sku": "Standard_E8ds_v4",
-    "hostname": "shadow-azure-primary",
+    "hostname": "shadow-vm1",
     "ip_resource_name": "pip-shadow-vm1-ersin5",
     "max_movy_workers": 6,
     "measured_state_2026_12_29": {
@@ -581,7 +616,15 @@
     "warm_ram_target_gib": "30-45+",
     "zone": "1",
     "managed_identity": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c",
-    "application_state": "STAGING_ONLY_MONITORING_OTLP_ACTIVE (no Movy/formal/controller production units)"
+    "application_state": "STAGING_ONLY_MONITORING_OTLP_ACTIVE (no Movy/formal/controller production units)",
+    "pkg165_live_readback_2026_12_30": {
+      "rc": 0,
+      "hostname": "shadow-vm1",
+      "shadow_units_active": 15,
+      "movy_units": "shadow-pkg164-movy-fuzz@1..4 + op02..op10 (all 10 subcommands) + shadow-pkg164-rust-controller + shadow-prometheus-exporter",
+      "movy_processes": 11,
+      "nvme": "nvme1n1 at /mnt/nvme-scratch + 16G swapfile"
+    }
   },
   "pkg162_ersin5_active_config_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
@@ -766,5 +809,76 @@
       "F28": "respected (no deletions; historical blocks, rollback origins and snapshot names preserved; superseded values archived by JSON path)"
     },
     "gates": "docs/reports/2026-12-29-ersin5-deployment-runbook.md section 6 nutzen-/abhaengigkeitsgate; kein Commit/Push/Deploy/Service-Start; evidence precheck (S1-S3/F1) referenced per C-20261229-PKG162-ERSIN5-SSOT-SYNC"
+  },
+  "updated_at": "2026-12-30T11:37:14+00:00",
+  "pkg165_t8_topology_ssot_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:37:14+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "supersedes": "pkg162_current_topology_ssot_2026_12_29 canonical_pointers (dated ersin3 snapshot; block preserved untouched)",
+    "canonical_pointers": {
+      "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+      "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+      "resource_group": "rg-shadow-prod",
+      "vm1": {
+        "name": "shadow-vm1",
+        "public_ip": "20.7.147.218",
+        "private_ip": "10.41.1.4",
+        "ssh": "azureuser@20.7.147.218",
+        "ssh_key_file_name": "vm2_key.pem",
+        "vm_id": "ac0cda72-b870-46dc-b8dc-f4306c36faee"
+      },
+      "vm2": {
+        "name": "shadow-vm2",
+        "public_ip": "20.84.49.17",
+        "private_ip": "10.40.1.4",
+        "ssh": "azureuser@20.84.49.17",
+        "ssh_key_file_name": "shadowvm2_key.pem",
+        "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba"
+      },
+      "azure_devops": "https://dev.azure.com/basarersin5/shadow (Pipeline #1 SHADOWBASAR.Shadow1, Pool Default, agent shadow-vm2-ersin5-ci online)",
+      "gitlab": "https://gitlab.com/shadow7780953/Shadow1 (ID 90887827, Ultimate trial until 2027-01-28, remote gitlab)",
+      "sonarqube": "https://sonarcloud.io (org shadowbasar-1; CLI connected, Shadow1 project onboarding pending owner 2-click; legacy US SHADOWBASAR_Shadow1 dated)",
+      "coderabbit": "SHADOWBASAR (env shadow1-rust-python-env 8fb51646-83fd-4048-a12c-2c88e45cd9dc)",
+      "github": "SHADOWBASAR/Shadow1 (origin)"
+    },
+    "superseded_active_values_2026_12_30": {
+      "azure_devops_org": "https://dev.azure.com/basarers/shadow",
+      "azure_devops_tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+      "azure_devops_agent": "PREPARED_ON_VM2_REGISTRATION_PENDING (CI-Agent 5.282.0 prepared on shadow-vm2 at /opt/azp-agent-basarers, Agent.Listener --version ok; registration shadow-vm2-ersin5-ci pending owner authentication; historical: shadow-vm2-ci id=17 v5.282.0 + shadow-vm2-new-ci ran on the STOPPED ersin3 VM2 135.222.208.253, dated 2026-12-28/29)",
+      "azure_devops_legacy_org": "https://dev.azure.com/basarers/shadow (legacy basar.ersin2 tenant 7ecf9248; untouched per F-28)",
+      "vm_hostname": "shadow-azure-primary",
+      "heavy_verifier_vm_hostname": "shadowvm2",
+      "status": "BASAR_ERSIN5_DUAL_VM_STAGING_FABRIC_SUCCEEDED_NO_PROD",
+      "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (staging source worktree; no deployed runtime on ersin5 VMs)",
+      "openclaw_worktree_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "openclaw_worktree_head_note": "feat/openclaw-sync HEAD 56d5a0b3 with uncommitted PKG162 changes on top - source candidate only, NOT deployed/live and NOT final; VMs measured at 7d2d77b1",
+      "verified_on": "2026-12-29",
+      "active_note": "SHADOW Dual-VM & Cloud Fabric migrated on 2026-12-29 to basar.ersin5@web.de (Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, RG rg-shadow-prod): VM1 shadow-vm1 20.7.147.218/10.41.1.4 (eastus2 Z1, Standard_E8bds_v6, vmId ac0cda72-b870-46dc-b8dc-f4306c36faee, MI ea33b952-1cd2-43ae-a7cd-fc4178c7a33c) + VM2 shadow-vm2 20.84.49.17/10.40.1.4 (eastus Z1, Standard_E8nds_v6, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba, MI 1ab1eb97-b6d7-453a-b0b7-4f22aff74510), each 8 vCPU/64 GiB with a single 512-GiB Premium_LRS boot disk, VNet peering Connected/FullyInSync. APPLICATION IS STAGING ONLY: /srv/shadow/staging/pkg162-ersin5-20261229 (repo bundle HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files) and /srv/shadow/staging/graph-restore-20261229 (verified); NO productive SHADOW units started. Old basar.ersin3 VMs 57.162.26.130/135.222.208.253 and Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2 are STOPPED dated migration sources, not active deploy/SSH/bridge/Jetson/CI targets. E2=0, E3=0, full_loop_accepted=false. Runbook section 6 gates apply before any productive rollout."
+    },
+    "keywords_registered": [
+      "PonDeReplay",
+      "Verite",
+      "qFHRR",
+      "ConformalHDC",
+      "20.7.147.218",
+      "20.84.49.17",
+      "basarersin5",
+      "shadow7780953",
+      "sonarcloud.io",
+      "PKG-163",
+      "PKG-164",
+      "PKG-165"
+    ],
+    "deferred_to_freeze_t9": [
+      "cloud reindex AI Search aisearchshadowhkchd3hcrbvel3u + Cosmos cosmosshadowhkchd3hcrbvel3u",
+      "freeze commit SHA + /srv/shadow/prod/repo checkout (T6/T9)"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0
   }
 }

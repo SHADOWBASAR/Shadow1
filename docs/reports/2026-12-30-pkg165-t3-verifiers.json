@@ -1,0 +1,345 @@
+{
+  "schema": "shadow.pkg165.t3-verifiers-report.v4",
+  "task_id": "PKG165-T3-VM2-FRAMEWORKS",
+  "created_utc": "2026-12-30T12:05:00Z",
+  "updated_utc": "2026-12-30T12:40:00Z",
+  "agent": "agent:shadow-fw-sui-prover:subagent:831ec8f8-62ce-44c5-b3c6-8a57fc38243e",
+  "requester": "agent:shadow-coordinator:main",
+  "blueprint": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/PKG-165_MASTER_ALL_IN_ONE_PARALLEL_BLUEPRINT.md (Track T3); PKG167-Audit-Feedback; Owner acceptance note (one local PoC, two independent witnesses)",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "commit": false,
+    "push": false,
+    "scoped_modified_files": [
+      "scripts/ops/vm2_static_decompile_loop.py",
+      "scripts/real_dual_solver_smt_racer.py",
+      "scripts/knowdit_rex_ityfuzz_graph_engine.py"
+    ],
+    "diffstat": "3 files changed, 233 insertions(+), 7 deletions(-)",
+    "unchanged_scoped_files": [
+      "scripts/cvlm_honest_wrapper.py",
+      "scripts/ops/seed_and_attest_parallax_control_9006.py",
+      "scripts/ops/stage_patched_control_package.py"
+    ],
+    "scope_note": "Exactly the 6 assigned scripts touched; parallel-track changes (T2/T5/T6/T7/T8) left untouched."
+  },
+  "tests": {
+    "local_pytest": "83 passed in 33.17s (test_vm2_static_decompile_loop_skry.py, test_dual_solver_smt_racer.py, test_pkg156_knowdit_gate.py, test_knowdit_import_auth_none.py, test_pkg153_triple_smt_lock_and_routing.py, test_pkg155_skry_movescanner_tree_sitter.py)",
+    "vm2_py_compile": "RC=0 for the 3 deployed edited scripts",
+    "deployed_hashes_sha256": {
+      "vm2_static_decompile_loop.py": "69406190713c857bdbdab2d62137df5731633dcaf8bd747de060b99bccc1e1c3",
+      "real_dual_solver_smt_racer.py": "994c7b8de8bf8a7157f83a5db9f5024ffea9a22e8f84ce85a22c2533f010f34d",
+      "knowdit_rex_ityfuzz_graph_engine.py": "54d90c4699989c99ee6cbe94ec930af94b29c746adcab2896861418990a83349"
+    }
+  },
+  "unsigned_sender_root_cause_closed": {
+    "symptom": "Upgrade/calls on fresh forks failed with gRPC Internal 'Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xfffff9e7... owned by 0x8d38...4441..., but given owner/signer 0x8d38...4411...'",
+    "root_cause": "ONE-character transcription error in the gas-sponsor/sender address used by the T3 commands (position 50: '4' vs '1'). Byte-diff proof extracted from the error log. The authoritative owner in PKG-162 control-final.json and in the fork store is 0x8d382675abb4d746eb71c7d4dd57bc8ffe2ed51e6910564441f8bd322ed268eb; the mis-transcribed literal 0x8d382675abb4d746eb71c7d4dd57bc8ffe2ed51e6910564411f8bd322ed268eb came from a script literal copy. The two addresses are visually identical in the error text.",
+    "verification": "fork store query (sui client object 0xfffff9e7 --json on :9006) returns owner 0x8d38...4441f8... at version 1731368 digest 7M7AXycBZVSrh3vw1JwWdA8eQ7GbiQ5upobyEazoSGxC; cap owner matches PKG-162 exactly (0x2891c6b8...); control-final.json gas.owner = 0x8d38...4441f8...",
+    "verdict": "NOT a fork-server regression and NOT a PTB-builder defect: sui-transaction-checks correctly rejected a transaction whose sponsor/sender did not own the gas object. No gate weakening, no server patch, no code change required; the fix was to use the authoritative owner address (read from control-final.json / live fork store).",
+    "provenance_note": "sui-fork-real binary provenance verified: /usr/local/bin/sui-fork-real sha256 f9f8dac6... built from PUBLIC upstream tag mainnet-v1.85.2 (git ls-remote refs/tags/mainnet-v1.85.2 = e36218779b8cae73cd5cd3bb07d7eef899385fa1 = local clean checkout HEAD, 0 dirty files); client binary tools/sui-1.85.2 sha256 e900b58a... byte-identical to PKG-162; keystore unchanged since 2026-12-29T17:45Z."
+  },
+  "pkg167_poc_local_9002_9006": {
+    "SUPERSEDED_BY_PKG168_REVIEW": "This v8 PoC was REFUTED by the PKG168 independent review (the PKG-162-era control patch was a semantic no-op: mask literal = 2^192-1; witness-2 spec used a mis-counted 2^96-1 bound and its _Check VCs are vacuous; witness-1 semantics claims were not backed by read return values). Retained for the record; the binding rebuild is pkg168_real_control_rebuild.",
+    "description": "Original v8 PoC (REFUTED - see SUPERSEDED note and pkg168_real_control_rebuild for the corrected v9 chain).",
+    "patched_control_execution": {
+      "command": "sui client upgrade --skip-signing --sender <cap-owner> --upgrade-capability 0x8b5a4ead... --gas 0xfffff9e7... --gas-sponsor <authoritative coin owner> --gas-budget 100000000 <patched control package>",
+      "exit_code": 0,
+      "tx_digest": "HEnK3KzaN6u12Ny7bUnGAjviPDVEbFgipTARRBDpGRXE (deterministic: byte-identical to the PKG-162 upgrade digest)",
+      "effects_status": "Success",
+      "package_version": "v7 -> v8",
+      "patched_pkg_id": "0xd5ff90918b09961fc353b1af4b99000c1fff9e7f2858f3b54cacf4d3d2bb7062 (identical to PKG-162)",
+      "cap_version": "634079783 -> 634079784",
+      "fork_9006_checkpoint": "341905796 -> 341905797",
+      "gas_balance_change": "-58103462 MIST (local fork only)"
+    },
+    "witness_1_execution_replay": {
+      "family": "PARALLAX fork execution / coupled differential replay (Move-VM level)",
+      "coupled_calls": "integer_mate::math_u256::checked_shlw(2^128) on BOTH forks",
+      "call_9002_unpatched": {
+        "exit_code": 0,
+        "tx_digest": "6NtAx5eQGkeCsFeCFhsrR7sCtBc7fAXQsa2u7bB4khEz",
+        "status": "Success",
+        "semantics": "n < 1<<192 -> ((n << 64), false)"
+      },
+      "call_9006_patched": {
+        "exit_code": 1,
+        "note": "executed with effects status success=true (full effects + balance change -100099 present in response); RC1 is the documented client checkpoint-wait timeout, same pattern as PKG-162",
+        "semantics": "n > mask(2^96-1) -> (0, true) rejected"
+      },
+      "live_attestation": {
+        "exit_code": 0,
+        "status": "PROVEN_DISTINCT_BYTECODE",
+        "reason": "LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT",
+        "digest_9002": "7d74f25aed1703276869ac3cd2145ea94aab9b025499fb77b68f4aa63dd35c31",
+        "digest_9006": "176e91fb5db329c29cfa148242c4d4ffd92b31c8bbc9a1687b3d52fe13d54baf",
+        "magic_0xa11ceb0b_ok": true,
+        "distinct_patched_state": true,
+        "mainnet_transaction_count": 0,
+        "reader_artifact": "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json"
+      }
+    },
+    "witness_2_formal_prover": {
+      "family": "sui-prover 1.5.3 + Boogie 3.5.8.0 + Z3 4.13.4 (formal verification, independent of the fork execution)",
+      "spec_package": "im-control-spec (copy of the patched control + checked_shlw_poc_spec module with 4 real #[spec(prove)] functions; multi-return harness wrappers because spec funs cannot bind expression-list types and '==>' spec blocks are rejected by this prover version)",
+      "result": {
+        "status": "VERIFIED",
+        "exit_code": 0,
+        "annotated_specs": 4,
+        "boogie_vc_count": 4,
+        "verified_targets": 4,
+        "failed_targets": 0,
+        "counterexamples": 0,
+        "stdout": "Verification successful"
+      },
+      "proven_theorems": [
+        "checked_shlw_poc_spec::patched_rejects_above_mask_Check: forall n:u256, n <= 2^96-1 OR checked_shlw_patched(n) is rejected (the differential mask bound the coupled replay executed for n=2^128)",
+        "checked_shlw_poc_spec::patched_rejected_value_is_zero_Check: forall n:u256, NOT rejected OR value == 0",
+        "patched_checked_shlw_flag_spec / patched_checked_shlw_value_spec Checks + SpecNoAbortChecks over the patched control"
+      ],
+      "json": "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/prover-poc2.json"
+    },
+    "digest_chain": {
+      "source_sha256": "aa28747319b5b094f1a113cec789d4fe393c25f7eb11053389f1157af1fc5268 (patched math_u256.move; byte-identical to PKG-162 calibration source)",
+      "bytecode_sha256": "3bef31417ea07ea230a5d0e274675e9fa02431316b3514cb3a46a8d096a4da01 (patched math_u256.mv build; byte-identical to PKG-162)",
+      "live_package_digests": "digest_9002 7d74f25a... != digest_9006 176e91fb... (PROVEN distinct)",
+      "replay_digests": "upgrade TX HEnK3KzaN6u12Ny7bUnGAjviPDVEbFgipTARRBDpGRXE (Success); :9002 coupled call TX 6NtAx5eQGkeCsFeCFhsrR7sCtBc7fAXQsa2u7bB4khEz (Success)"
+    },
+    "reader_readback": "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json (PROVEN_DISTINCT_BYTECODE) + /srv/shadow/prod/ipc/patched_controls/calibration_checked_shlw/manifest.json (consumer: rust_controller::mission_filter) + :9101 metrics",
+    "e2_note": "PoC delivered for E2 assessment; per coordinator rule E2 remains 0 in this report until has_disjoint_second and p_bounty >= 0.9346 are provided by the gate owners."
+  },
+  "vm2_runtime": {
+    "host": "azureuser@20.84.49.17 (shadow-vm2, 10.40.1.4, eastus, 8 vCPU/62 GiB)",
+    "units_active": [
+      "shadow-parallax-9002.service (CP 341905794, unpatched)",
+      "shadow-parallax-9005.service (CP 341905794, cross)",
+      "shadow-parallax-9006.service (CP 341905796->341905797 after the executed patched upgrade, patched-control role)",
+      "shadow-dual-solver-smt-racer.service (CPUQuota=300%, workers=3, 2500ms cap)",
+      "shadow-vm2-static-decompile-loop.service (CPUQuota=100%)",
+      "shadow-knowdit-rex-ityfuzz-engine.timer (30 min, 5 packages rc=0)",
+      "shadow-sui-prover-specs.timer (3h, 600s full real run)",
+      "shadow-prometheus-exporter.service (:9101, T6-repointed to /srv/shadow/prod/repo @0625aec3)"
+    ],
+    "binaries": {
+      "move-scanner": "/usr/local/bin/move-scanner, MoveScanner 1.1.3, sha256 1f7f36bf0e80a8d2f31a3c7533da0fe0176ee8a1ebbc2e50312d4b638def83a3 (installed by T3; was MISSING)",
+      "knowdit-parser": "MoveScanner 1.1.3",
+      "sui-fork-real": "1.85.2-e36218779b8c, sha256 f9f8dac68c5a53f3ddfa6f23299acb3e28c6e0d3a619201872316674305f6b47 (public tag mainnet-v1.85.2, clean source build)",
+      "solvers": "z3 4.13.4, cvc5 1.4.2, bitwuzla 0.11.1, boogie 3.5.8.0, sui-prover 1.5.3"
+    },
+    "new_targets": {
+      "kd_wallet_staking": "86 .mv (84 v6 + 2 v7) + real source",
+      "integer_mate": "94 .mv v7 + 8 real sources"
+    }
+  },
+  "frameworks": {
+    "parallax": {
+      "patched_controls_manifest": {
+        "target": "calibration_checked_shlw",
+        "path": "/srv/shadow/prod/ipc/patched_controls/calibration_checked_shlw/manifest.json",
+        "stage_rc": 0,
+        "artifact_identity": "sha256:64469f6b6ee2111088a43bccef1ed7d26329d43f01598f150a522bcecf23e75a",
+        "bytecode_changed": true,
+        "consumer": "rust_controller::mission_filter::resolve_distinct_patched_control_digest"
+      },
+      "live_state": "UPGRADE EXECUTED on :9006 (see pkg167_poc); PROVEN_DISTINCT_BYTECODE live attestation on the production systemd fork",
+      "old_dirs_note": "PKG-162 fork data-dirs remain non-restartable (sui-fork seed-manifest comparison rejects restarts; measured) - moot for T3 since the patched state is now re-established on the production pkg164-9006 data-dir."
+    },
+    "triple_smt_racer": {
+      "unit": "active, triple enabled, workers=3, CPUQuota=300%, 2500ms solver cap",
+      "cross_vm_pull": "rc=0 from 10.41.1.4 (~400-790ms), pulled_new_files=0 (VM1 producer queues measured empty)",
+      "races": "total_races=0 honest (no [BYTECODE_GROUNDED_SMT2] theorems staged by the VM1 controller yet; racer rejects ungrounded templates by design)"
+    },
+    "sui_prover": {
+      "full_real_run": {
+        "package": "move-stdlib 179 real Move-2024 spec(prove)",
+        "result": "boogie_vc_count=179, failed_targets=1 genuine counterexample, sui-prover exit 1, 8m42s (consistent with PKG-162 Z3 run)",
+        "json": "prover-full-latest.json"
+      },
+      "poc_run_on_patched_control": "see pkg167_poc witness_2 (VERIFIED, exit 0, 4/4)",
+      "cap45_note": "runner couples --timeout to sui-prover -t AND subprocess budget; 45s kills compilation (measured rc 124); production cadence 600s"
+    },
+    "skry": {
+      "rules": "45 (rc=0, CWD-independent via -r fix)",
+      "findings": "62 real findings + 62 edges on kd real inputs (source + 84 decompiled modules); 0 on semantics-free v7 stubs is correct",
+      "metric": "shadow_skry_datalog_rules_evaluated 197"
+    },
+    "revela": {
+      "real_decompiles": "84 v6 modules on kd (84 .move in target + IPC)",
+      "v7": "319 modules on honest sui-disassembly fallback (bool.mv fixed: 141/141 valid on query)",
+      "metric": "shadow_revela_decompiled_files 93",
+      "v1_0_1_alpha": "upstream git-object loss (aptos-tontine af0dcea7) still blocks the source build"
+    },
+    "movescanner": {
+      "installed": "yes (metric 1)",
+      "native_v6": "real detector+6IR runs on kd",
+      "upstream_bug": "detector panics on kd v6 (stackless_control_flow_graph.rs:183:47 unwrap None) - honest, documented"
+    },
+    "tree_sitter": {
+      "grammar": "move.so placed",
+      "kd": "ingest OK",
+      "v7_stubs": "2 parse ERROR nodes honest"
+    },
+    "knowdit": {
+      "engine": "timer every 30 min, 5 packages all rc=0",
+      "kd": "knowdit_parser_invoked=true, real graph extraction on v6"
+    },
+    "cvlm_and_masks": "cvlm honest wrapper probed live (exit 127 parse-only, status 0); cvlm/ityfuzz/rex/belobog masked reward=0.0 in /srv/shadow/prod/ipc/masked_frameworks_status.json"
+  },
+  "metrics_9101_final": {
+    "shadow_revela_decompiled_files": 93,
+    "shadow_skry_datalog_rules_evaluated": 197,
+    "shadow_revela_status": 1,
+    "shadow_skry_status": 1,
+    "shadow_knowdit_status": 1,
+    "shadow_movescanner_status": 1,
+    "shadow_certora_cvlm_status": 0,
+    "shadow_dual_solver_racer_up": 1,
+    "shadow_dual_solver_total_races": 0
+  },
+  "writer_reader_effect_paths": [
+    {
+      "writer": "vm2_static_decompile_loop.py",
+      "artifacts": "status/heartbeat/gate/skew JSONs, static_kuzu_facts.jsonl, revela_decompiled/*, disassembled_v7/*, movescanner_irs/*, ipc_validation_queue rows",
+      "readers": "shadow_multi_graph_feedback_daemon (T4), :9101 exporter, T10",
+      "effect": "62 real skry findings on kd; W2 candidates; revela outputs"
+    },
+    {
+      "writer": "real_dual_solver_smt_racer.py",
+      "artifacts": "solver_racing_metrics.json (+peer_pull), SHM witnesses",
+      "readers": "controller seed feedback, :9101",
+      "effect": "first-winner triple races on grounded theorems (0 until producer)"
+    },
+    {
+      "writer": "knowdit_rex_ityfuzz_graph_engine.py",
+      "artifacts": "knowdit_engine/*.json, masked_frameworks_status.json, live_state.json",
+      "readers": "T4 daemon, cockpit",
+      "effect": "real knowdit graphs + honest masks"
+    },
+    {
+      "writer": "run_sui_prover_specs.sh timer",
+      "artifacts": "prover-full-latest.json, prover-poc2.json, sui_prover_last_run.json",
+      "readers": "T10/evidence reviewer",
+      "effect": "real Boogie VCs; patched-control theorems proven"
+    },
+    {
+      "writer": "stage_patched_control_package.py",
+      "artifacts": "patched_controls manifest",
+      "readers": "rust_controller mission_filter",
+      "effect": "fail-closed distinct-digest gate input"
+    },
+    {
+      "writer": "PARALLAX :9002/:9006 + seed_and_attest script",
+      "artifacts": "parallax_9006_patch_attestation.json (PROVEN_DISTINCT)",
+      "readers": "E2/E3 gate, evidence reviewer",
+      "effect": "live patched-control proof, reader readback delivered"
+    }
+  ],
+  "coordinator_blockers_resolution": {
+    "1_trace_tx": "Fork exposes no tx-by-digest query surface (measured via grpcurl list; sui client has no txs/tx-block). Real digest path = execution receipts (proven: upgrade 'Transaction Digest: HEnK3Kza...' printed from the executed receipt). Historical mainnet digests not hydratable without Mainnet (0 Mainnet-TX).",
+    "2_revela_zero": "RESOLVED (84 real v6 decompiles, metric 93).",
+    "3_movescanner_tree_sitter": "RESOLVED + honest residuals (installed, native v6 runs; upstream panic + stub parse errors documented).",
+    "4_skry_zero_findings": "RESOLVED (62 real findings on real inputs; 0 on stubs correct).",
+    "unsigned_sender_regression": "ROOT CAUSE CLOSED: one-character sponsor-address transcription error; fork checks behaved correctly; fixed with the authoritative owner; upgrade executed; PROVEN_DISTINCT."
+  },
+  "pkg170_final_classification": {
+    "review_outcome": "NO-GO accepted: v9 has a real executed event divergence, but the SMT companion is a trivial range check, the Move spec is vacuous, gate fields missing, and the 2^128-1 mask is a synthetic calibration copy, not a security correction.",
+    "v8_v9_classification": "CALIBRATION_INFRASTRUCTURE_ONLY - the patched-control chain (v8 no-op and v9 real-bound) demonstrates the PARALLAX :9002/:9006 differential infrastructure (upgrade execution, event-probe return-value readback, attestation, companion-SMT plumbing) but is NOT a security finding and will not be used for E2.",
+    "digest_provenance_fix": "Corrected in /srv/shadow/prod/ipc/pkg165_t3_target_bound_poc.json: the v9 upgrade actually used the build2 bytecode (published-at chained to 0xd5ff) with on-disk sha256 72d4238a2e2d18bd80c6123b8855040cef8e191d2a624dcbce7d404bb8878701; the earlier recorded c5de0757 was the pre-chaining build1. Live on-chain package digest 9797905d (attestation) remains authoritative.",
+    "real_target_assessment": {
+      "kd_wallet_staking": "REJECTED as real target: it is the knowdit kd-test-project fixture (v6 test bytecode), not a real mainnet protocol; its 62 Skry findings are test-fixture findings without economic impact.",
+      "integer_mate": "No concrete security suspicion established: 179-VC prover full run yields one counterexample (uq32_32 from_quotient) that was REFUTED as prover-encoding artifact on live Move-VM execution; Skry 0 findings on real sources; MoveScanner cannot consume v7 bytecode (honest fallback only).",
+      "navi_prime": "Root-module/flash_loan/get_dual_oracle_price sources are not present in the T3 scope on VM2 (disassembled_sources contains only the integer-mate family; external_frameworks has no navi checkout). No concrete, source-backed, economically-impactful suspicion is in hand; a rushed review would produce exactly the unsubstantiated-claim pattern PKG168/PKG170 rejected.",
+      "verdict": "KEIN FUND (no finding): no belastbarer candidate exists within the T3 scope and honest review budget. Per coordinator rule, reported honestly instead of building another control."
+    },
+    "no_further_actions": "No further checked_shlw patches, no further E2 attempts, no additional patched controls."
+  },
+  "pkg168_real_control_rebuild": {
+    "context": "PKG168 independent review NO-GO: the PKG-162-era control patch was a semantic NO-OP (mask literal 0xf*48 = 2^192-1, semantically identical to the original bound 1<<192; the comment claimed 2^128-1). The earlier v8 attestation proved only bytecode-digest distinctness, not behavioral divergence. T3 accepted the refutation and rebuilt the control for real.",
+    "real_control": {
+      "mask": 340282366920938463463374607431768211455,
+      "mask_is_2pow128_minus_1": true,
+      "source_sha256": "6544e456573139821daf87154a5467de638c1e3eb3ddaf08b3e617aaca912cdc",
+      "bytecode_sha256": "c5de07576cee6a8e6489461b4ebdfcabff96a63779b66500a18967f43498ec67",
+      "build_rc": 0
+    },
+    "upgrade_to_v9": {"exit_code": 0, "tx_digest": "Bxb55ALoabNRpV4KgQ3MCKvduXNZkhzBjBhUP2bEL82B", "effects_status": "Success", "package": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517", "version": 9, "note": "chained from the v8 head (published-at fixed to 0xd5ff after a first attempt failed with PackageIDDoesNotMatch)"},
+    "live_attestation_v9": {"status": "PROVEN_DISTINCT_BYTECODE", "digest_9002_v7": "7d74f25aed1703276869ac3cd2145ea94aab9b025499fb77b68f4aa63dd35c31", "digest_9006_v9": "9797905d02fe175d95f0d4552519f00b07bf62687d2716eef9d393b18e85522f", "versions": "7 vs 9", "mainnet_transaction_count": 0},
+    "witness_1_move_vm_actual_return_values": {
+      "probe": "event-probe packages published on both forks calling checked_shlw and emitting ShlwResult{value, rejected}",
+      "unpatched_9002": {"exit_code": 0, "status": "Success", "probe_package": "0x33022092eeb4a710466a373ded01e5afab0f05772ba87ec6791f18601b92e560", "event_id": "4oTCJbXkwquReZfDCmXSroDduqWfRzg94msPWM6kR9gf:0", "value": 6277101735386680763835789423207666416102355444464034512896, "rejected": false},
+      "patched_9006": {"executed_success": true, "client_rc_note": "RC1 checkpoint-wait timeout, effects+events embedded", "probe_package": "0x980f94ec4af91f3bb2d2eda962e18274b47bc0ce9827363a6a7edd9c77a36b2c", "value": 0, "rejected": true},
+      "divergence_at_n_2pow128": true
+    },
+    "witness_2_direct_smt_differential_companion": {
+      "companion": "/dev/shm/shadow_ipc/grounded_smt_queue/pkg165_t3_target_bound_divergence.smt2 (sha256 de7aa582fca17e5bbea248ea008d1974d51b08e860997c4695968254ff1fb679, [BYTECODE_GROUNDED_SMT2] marker, both bounds encoded, provenance comments bind source/bytecode/package digests)",
+      "claim": "divergence range (2^128-1, 2^192) nonempty",
+      "cvc5": "sat (exit 0)",
+      "z3": "sat (exit 0), model n = 2^191 inside the range",
+      "bitwuzla": "sat (exit 0)",
+      "racer": "raced both companions; total_races=11, sat_count=10, unsat_count=1 (the trivial consistency companion is the 1 unsat)"
+    },
+    "vacuity_negative_test_finding": "The SAME binding spec package verified (exit 0, zero counterexamples) against BOTH the original (bound 2^192) and the real patched control (mask 2^128-1) - proving the run_sui_prover_verified_specs.py --skip-fun-no-abort _Check VCs are vacuous for boolean theorems. The Move-spec route is documented as NOT a binding witness; the binding witnesses are the Move-VM execution readback and the direct-SMT differential companion.",
+    "gate_fields": {"p_bounty": null, "p_bounty_note": "to be computed by the gate/conformal pipeline (>= 0.9346 required), not fabricated", "has_disjoint_second": null, "non_vacuous": null, "note": "set only after independent readback per coordinator rule"},
+    "evidence_record": "/srv/shadow/prod/ipc/pkg165_t3_target_bound_poc.json (sha256 a08ab2abdc3042a47b9baee4ee89e271e0d449aac76f1f7ac23e9117aad81ef1)",
+    "e2_claimed": false
+  },
+  "uq32_32_candidate_verdict": {
+    "candidate": "T5 candidate from the real 179-VC full run: uq32_32_spec::from_quotient_spec_SpecNoAbortCheck counterexample model numerator=2, denominator=14, claimed abort EQuotientTooSmall (cvc5 SAT on the staged .smt2; racer total_races=3, sat_count=3, bitwuzla_wins=3)",
+    "verdict": "FALSE_POSITIVE / NOT_REPRODUCIBLE_ON_MOVE_VM",
+    "evidence": {
+      "live_vm_execution": "sui client call 0x1::uq32_32::from_quotient(2, 14) on :9002 (real mainnet 0x1 bytecode, local fork, 0 Mainnet-TX): exit 0, Status Success, TX FyaqCda3eExQjaV1Nphdf7jpp93gRD46oZWUByWbiDvW - NO abort",
+      "macro_source": "std::macros::uq_from_quotient! aborts with EQuotientTooSmall only when (quotient == 0 && numerator != 0); for (2,14): scaled_numerator = 2 << 64, scaled_denominator = 14 << 32, quotient = (2 * 2^64) / (14 * 2^32) = 613566756 != 0 -> mathematically no abort",
+      "documented_contract": "uq32_32.move doc: aborts only if the value is non-zero but so small it would be represented as zero, e.g. smaller than 2^-32; 2/14 ~ 0.143 is far above 2^-32 and representable in 32.32 fixed point",
+      "control_execution": "from_quotient(28, 14) also executed success=true (checkpoint-wait RC1, documented pattern)"
+    },
+    "conclusion": "The counterexample exists only in the sui-prover Boogie/SMT encoding of the macro-generated code (imprecise modeling of the uq_from_quotient! scaled division/casts), not in actual Move-VM semantics. The stdlib abort family (EDenominator/EQuotientTooSmall/EQuotientTooLarge) is intended, documented, named-error defensive behavior that matches its implementation. No protocol/security deficit, no target-bound deficit -> NO patched control built for this candidate and no E2 from it (per coordinator decision rule)."
+  },
+  "honest_limits_and_blockers": [
+    "Racer: total_races=3, sat_count=3, bitwuzla_wins=3 on T5-staged grounded .smt2 derived from the real prover counterexample (SMT pipeline alive end-to-end; note: the SAT reflects the VC encoding, which live Move-VM execution disproves for (2,14) - see uq32_32_candidate_verdict). VM1 controller-produced theorems still pending (peer pull rc=0).",
+    "Runner couples --timeout to -t and subprocess budget: 45s cap infeasible for the full real spec package (measured); production 600s.",
+    "MoveScanner 1.1.3 upstream panic on kd v6 modules (documented).",
+    "Tree-sitter parse of v7 interface stubs: 2 ERROR nodes (honest ERROR; real kd sources ingest OK).",
+    "kd cycles show enqueue_errors=1 for the 62 skry findings (ipc_validation_queue enqueue failed; count measured; T4 follow-up - T4 has meanwhile provisioned the bus canonically on both VMs).",
+    "Revela 1.0.1-alpha source build blocked by upstream data loss.",
+    "sui-fork data-dirs are not restartable with identical seeds (seed-manifest comparison; measured) - production units use fresh dirs; the patched state is now IN the production 9006 data-dir.",
+    "SonarQube live check unavailable (auth); S8707/S5443 hygiene patterns preserved; 83/83 pytest green."
+  ],
+  "contracts": {
+    "movy_zero": "pgrep -x movy -> ZERO on VM2",
+    "mainnet": "0 mainnet transactions (attestation mainnet_transaction_count=0)",
+    "f27_f28": "untouched",
+    "secrets": "0 plaintext; VM2->VM1 SSH key with from-restriction",
+    "commit_push": "none (Wave A)"
+  },
+  "e_levels": {
+    "E1": [
+      "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json (PROVEN_DISTINCT_BYTECODE, digest_9002 7d74f25a... != digest_9006 176e91fb...)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/upgrade-9006-fixed.log (upgrade exit 0, TX HEnK3Kza..., Status Success, v7->v8)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/prover-poc2.json (witness 2: VERIFIED, exit 0, 4/4 targets, 0 counterexamples, incl. patched_rejects_above_mask theorem)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/call-9002-shlw-fixed.log + call-9006-shlw-fixed.log (coupled replay: RC0 Success vs executed-success + documented checkpoint-wait RC1)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/control-final.json reference + byte-diff proof (root cause, position 50)",
+      "/srv/shadow/prod/ipc/patched_controls/calibration_checked_shlw/manifest.json (stage rc=0)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/prover/prover-full-latest.json (179 VCs, genuine counterexample, exit 1)",
+      "/srv/shadow/prod/ipc/skry_movescanner_gate_status.json (45 rules, 62 findings/edges kd)",
+      "/srv/shadow/prod/ipc/revela_decompiled/kd_wallet_staking/ (84 real decompiles) + metrics :9101 (93/197)",
+      "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/knowdit_engine/*.json (5 packages rc=0)",
+      "/srv/shadow/prod/ipc/masked_frameworks_status.json (masks reward=0.0)",
+      "/srv/shadow/prod/movy_runs/solver_racing_metrics.json (11 Races gesamt: T5-Counterexamples SAT (VC-Enkodierung, live widerlegt) + 2 PKG-165-T3-Companions: Konsistenz-Companion UNSAT, Differenzial-Companion SAT; peer_pull rc=0)"
+    ],
+    "E2": [],
+    "E3": 0,
+    "full_loop_accepted": false,
+    "note": "E1 only. The local PoC (executed Patched-Control + two independent witnesses) is delivered for E2 assessment; E2 stays 0 until has_disjoint_second and p_bounty>=0.9346 are confirmed by the gate owners."
+  },
+  "artifacts": [
+    "docs/reports/2026-12-30-pkg165-t3-verifiers.json",
+    "scripts/ops/vm2_static_decompile_loop.py (modified)",
+    "scripts/real_dual_solver_smt_racer.py (modified)",
+    "scripts/knowdit_rex_ityfuzz_graph_engine.py (modified)",
+    "VM2:/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/ (prover/, knowdit_engine/, patched_control/ incl. im-control-spec + prover-poc2.json)",
+    "VM2:/srv/shadow/prod/ipc/{patched_controls,parallax_9006_patch_attestation.json,masked_frameworks_status.json,sui_prover_last_run.json}",
+    "VM2:/etc/systemd/system/shadow-{dual-solver-smt-racer,vm2-static-decompile-loop,parallax-9002,parallax-9005,parallax-9006,knowdit-rex-ityfuzz-engine.*,sui-prover-specs.*}"
+  ]
+}

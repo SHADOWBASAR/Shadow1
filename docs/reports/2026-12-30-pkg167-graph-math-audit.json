@@ -1,0 +1,526 @@
+{
+  "schema_version": "shadow.pkg167.graph-math-audit.v1",
+  "task_id": "PKG167-FULL-AUDIT",
+  "generated_at_utc": "2026-12-30T12:19:04.577Z",
+  "agent": "shadow-knowledge-engineer",
+  "session_key": "agent:shadow-knowledge-engineer:subagent:a86abf90-f542-45b1-85da-3074833b1b3f",
+  "audit_scope": [
+    "LadybugDB v0.24 L2/AST/CFG/CPG (W1-W11)",
+    "Neo4j L3 Dual-Graph",
+    "Sophia III",
+    "Cognee ECL",
+    "HelixDB 4096-bit HDC",
+    "PUMA MeTTa",
+    "Graphnosis",
+    "SQLite-Arrow-Bus",
+    "5 Knowledge-Stores + 373.740-Korpus",
+    "9 Nonlinear-Solver",
+    "Leontief/Discounted-UCB1",
+    "LinUCB",
+    "MAP-Elites 4D/10D",
+    "Petri-Closure"
+  ],
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "dirty_files_approx": 295,
+    "commit_or_push": false,
+    "deploy": false
+  },
+  "method": {
+    "read_only": true,
+    "code_and_git_refs": "nur lesend (git log/status, Datei-Lektuere); keine Source-Edits, kein Commit/Push",
+    "databases": "SQLite via file:...?mode=ro (URI); LadybugDB via LadybugGraphEngine(read_only=True, ensure_schema=False) im dedizierten Subprozess auf VM2; kein DB-/Graph-Schreibzugriff; keine Lock-Kollision beobachtet (Writer-Lease-Muster der Engine respektiert)",
+    "ssh_readbacks": {
+      "vm1": "azureuser@20.7.147.218 (vm2_key.pem, BatchMode, read-only cmds)",
+      "vm2": "azureuser@20.84.49.17 (shadowvm2_key.pem, BatchMode, read-only cmds + python3 mode=ro)",
+      "lan_mirror": "ff@192.168.178.61 (keyless BatchMode; docker ps/inspect/curl, read-only)"
+    },
+    "local_writes_only": [
+      "docs/reports/2026-12-30-pkg167-graph-math-audit.json",
+      "docs/reports/2026-12-30-pkg167-graph-math-audit.md"
+    ],
+    "credential_policy": "keine Credential-/ACL-/Service-Aenderung; Neo4j-Auth des LAN-Stacks bewusst NICHT ausgelesen; keine Mainnet-Transaktion"
+  },
+  "evidence_levels": {
+    "E1_witnessed": "Laufzeit-Zeugen: systemd-Units, Prozesstabellen, Journal, Status-JSONs mit Zeitstempeln, Jetson-Delivery-Receipt, read-only DB-Zaehlungen (dieses Audit)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "E2_gate_blocker": "parallax_9006_patch_attestation (2026-12-30T11:32:45Z): e2_gate_eligible=false, status=UNPROVEN_VERSION_MISMATCH, reason=UPGRADE_FAMILY_NOT_DIVERGENT, checkpoint_9002=341905794 vs checkpoint_9006=341905796 (delta 2), digests null, distinct_patched_state=false, execution_scope=local_grpc_get_object_only"
+  },
+  "runtime_snapshot": {
+    "vm1_shadow_vm1_20_7_147_218": {
+      "units_running": 15,
+      "movy_units": "op01-op10 (12 Units: fuzz x4, builddeploy, callgraph, exportrepoinfo, fuzzone, replayseed, staticanalysis, test, tracetx, typegraph) + rust-controller + prometheus :9101",
+      "parallax": "sui-fork mainnet CP 341905794 pinned, 127.0.0.1:9002; movy sui fuzz aktiv (97.9% CPU, --checkpoint 341905794, onchains/objects/include-packages)",
+      "rust_controller": "ExecStart=/srv/shadow/staging/pkg163-release-2b736b31-20261230/70_binaries/vm1/shadow-rust-controller --disable-neo4j --disable-bq daemon; SHADOW_DATA_DIR=/srv/shadow/prod/data, SHADOW_IPC_DIR=/srv/shadow/prod/ipc",
+      "memory_dir": "/srv/shadow/prod/data/memory enthaelt NUR leontief_atlas_priors.{arrow,json,sbf}, domain_gap_hypotheses.json, jetson_latest/, movy_analysis/ (Sophia/Cognee/Helix/Ladybug/Graphnosis/PUMa fehlen dort)",
+      "repo_snapshot_stores": "/srv/shadow/prod/repo/data/memory (Sophia-DB nur calibration_pairs=16, graphnosis.gai, move_rules.metta, cognee_feedback.json als Repo-Snapshots vom 22.12.)",
+      "shm": "grounded_smt_queue=0 Dateien, tree_traces=32, live_crashes_stream=1 alter Eintrag (CP 339738000, ts 1795040000000), KEINE movy_control*.json in /dev/shm",
+      "jetson_delivery": "jetson_latest 12:14 UTC: canonical_vm_leontief_atlas_priors.arrow 1.387.586 B, Receipt all_8_operators_executed=true, all_guards_passed=true, arrow_rows=196, generation gen-341905794-4ad89b169657e710",
+      "ipc_bus": "ipc_framework_observations=0, ipc_movy_control=0, bq_delta_outbox=0, reader_receipts-Tabelle fehlt; -wal 197.792 B"
+    },
+    "vm2_shadow_vm2_20_84_49_17": {
+      "units_running": 8,
+      "timers": "otlp-acceptance 60s (ok 12:12), sui-prover-specs 20min (last rc=2 11:29), knowdit-rex-ityfuzz 30min (last 12:05)",
+      "running": "dual-solver-smt-racer (cvc5 1.4.2/Z3 4.13.4/bitwuzla 0.11.1, workers 4, peer VM1 10.41.1.4), leontief-ucb-loop (Zyklus ~90s, Journal 12:06/12:07), multi-graph-feedback-daemon (Zyklus 120s; Unit-Fehler 11:09 '$RUNS nicht absolut' behoben 11:10), parallax 9002/9005/9006, prometheus, vm2-static-decompile-loop",
+      "runtime_code": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree + /srv/shadow/venvs/shadow",
+      "memory_dir_live": "ladybug_cpg_v27.lbug 676.605.952 B + WAL + write.queue (committed_generation 4, 12:03), pkg164-Backups 11:37-12:02, helix_graph_vector.sqlite3 303 KB (12:11), graphnosis.gai 184.685 B (12:11), move_rules.metta 101 Zeilen + puma_rules.arrow, dual_graph_state.json + dual_graph_projection_stream.arrow, shadow_pgq.duckdb + shadow_pgq_csr.sqlite3, leontief_atlas_priors.*, verified_findings_ledger.jsonl (2 Zeilen)",
+      "ipc_dir_live": "shadow_ipc_bus.sqlite3 (NUR ipc_stream_telemetry=3; Vertragstabellen fehlen), movy_control*.json (03:40), unified_math_prob_inputs.json (12:07), map_elites_archive.json 184.785 B (12:07), multi_graph_feedback_status.json (12:12), static_kuzu_facts.jsonl 63 Zeilen (12:13), kuzu_l2/lbug arrow 45.984 B (12:12), peer/ladybug_delta.leontief-ucb-loop-shadow-vm2.jsonl, patched_controls/calibration_checked_shlw, parallax_9006_patch_attestation (E2-Blocker)",
+      "shm": "movy_control*.json 29.12. 18:22 (staer), solver_witnesses 0, leontief priors 01:31"
+    },
+    "lan_mirror_192_168_178_61": {
+      "tcp_17687_from_audit_host": false,
+      "tcp_18011_from_audit_host": false,
+      "ssh": "ok (keyless)",
+      "docker": "global-openclaw-memory-project-graph-1 (Neo4j, 127.0.0.1:17687->7687, Up 34h healthy, Auth aktiv), global-openclaw-memory-local-api-1 (127.0.0.1:18011), cognee-1 + cognee-graph-1 (healthy)",
+      "cognee_health": "ready, 1.6.13-local, capabilities session_summary_v1/context_usage_v1/capture_idempotency_v1",
+      "classification": "OpenClaw-Memory-Stack, NICHT der SHADOW-L3-Dual-Graph; Neo4j-Inhaltspruefung durch Auth blockiert (bewusst kein Credential-Zugriff)"
+    },
+    "mcp_status_this_run": "neo4j-openclaw-ro: 127.0.0.1:17687 connection refused (kein Tunnel); coderabbit/grafana-cloud/klaviyo: OAuth-blockiert"
+  },
+  "component_matrix": [
+    {
+      "id": "ladybug",
+      "name": "LadybugDB v0.24 L2/AST/CFG/CPG",
+      "vorhanden": true,
+      "verdrahtet": "teilweise",
+      "ausgefuehrt": true,
+      "reader_belegt": "teilweise",
+      "unabhaengig_validiert": "teilweise",
+      "evidence": [
+        "Engine edge_memory/ladybug_graph_engine.py (openCypher-API, read_only-Modus, Writer-Lease+Heartbeat+record_commit, Tritemporal+STALE-Kaskade, NaviX-HNSW)",
+        "VM2: 676 MB DB aktiv geschrieben (WAL, write.queue, committed_generation=4, pkg164-Fill-Backups 11:37-12:02)",
+        "Daemon liest/schreibt (source_backend=ladybug, graph_hint_policy=ladybug_first_legacy_kuzu_alias)",
+        "L2-Arrow veroeffentlicht: kuzu_l2_w1_w10.arrow 164 Zeilen/9 Spalten; Arrow-Stream-Transfer 101 Zeilen gemessen (122,65 MB/s)",
+        "dieses Audit: read-only Zaehlung im dedizierten Subprozess (E1)"
+      ],
+      "gaps": [
+        "Rust-Reader (dual_graph.rs liest lbug_l2_w1_w10.arrow via resolve_shadow_ipc_root=SHADOW_IPC_DIR) auf VM1 ohne Datei - Publisher VM2 / Reader VM1 ohne Spiegelung",
+        "lbug_store_summary (pkg148, 29.12. 23:40) cpg_store_status=MISSING (veraltet, aber nie neu publiziert)",
+        "keine E2/E3-Belege"
+      ]
+    },
+    {
+      "id": "neo4j_l3",
+      "name": "Neo4j L3 Dual-Graph",
+      "vorhanden": "teilweise",
+      "verdrahtet": false,
+      "ausgefuehrt": "embedded-ja/neo4j-nein",
+      "reader_belegt": "teilweise",
+      "unabhaengig_validiert": false,
+      "evidence": [
+        "Code: rust_controller/src/dual_graph.rs + edge_memory/sync_unified_multi_graph.py vorhanden; VM1-Controller startet --disable-neo4j",
+        "Live-Dual-Graph ist EMBEDDED: dual_graph_state.json (pkg165-canonical-dual-graph-rehydration-v1, 188 Protokoll-/24 Exec-Knoten, 118+118 Kanten, Anker 174/99, 12:11) + dual_graph_projection_stream.arrow (212 Zeilen, 12:12)",
+        "multi_graph_sync_ledger (30.10., 2 Monate alt) als letzter Neo4j-Stand: 16.527/177.465",
+        "LAN-Docker-Neo4j laeuft healthy, ist aber OpenClaw-Memory-Stack (Auth aktiv, Inhalte nicht pruefbar)"
+      ],
+      "gaps": [
+        "keine Live-SHADOW-Neo4j-Instanz; Daemon-Status hat keine neo4j-Sektion; Skill/Capsule-Verweis auf LAN-Spiegel ist der OpenClaw-Stack",
+        "MCP 127.0.0.1:17687 lokal refused",
+        "letzte belegte Neo4j-Synchronisation 2026-10-30"
+      ]
+    },
+    {
+      "id": "sophia",
+      "name": "Sophia III Episodic Memory",
+      "vorhanden": true,
+      "verdrahtet": "code-ja/runtime-nein",
+      "ausgefuehrt": "historisch-ja",
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "Lokale Dev-DB 6.950.912 B: sophia_episodes=5.418, verified_findings_v4=3.185, domain_patterns=101, calibration_pairs=16, multi_defect_combinations=489, propertyspec=20, cognee_fp_penalties=25, cognee_telemetry_events=5.887, strategy_bandit_state=1/history=4, graph 261/168",
+        "Writer edge_memory/sophia_episodic_memory.py + Reader rust scheduler.rs/mission_filter-Modul (main.rs:13686 data_dir/memory/asi_arch_memory.db)",
+        "Ladybug-Spiegeltabelle SophiaEpisode=5.425 auf VM2"
+      ],
+      "gaps": [
+        "VM1: $SHADOW_DATA_DIR/memory/asi_arch_memory.db fehlt (liegt nur als Repo-Snapshot; dort read-only NUR calibration_pairs=16 -> Episoden faktisch leer)",
+        "VM2: nur Staging-Restore-Kopien; kein aktiver Sophia-Schreibzyklus im Daemon",
+        "sophia_episode_provenance=0 lokal"
+      ]
+    },
+    {
+      "id": "cognee",
+      "name": "Cognee ECL False-Positive Feedback",
+      "vorhanden": true,
+      "verdrahtet": "code-ja/runtime-stale",
+      "ausgefuehrt": "historisch-ja",
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "cognee_ecl_feedback.py + cognee_ecl_pipeline.py vorhanden; cognee_feedback.json (ECL-v1): strategy_penalties im Sollbereich [-0.40,-0.15] (u.a. Certora -0.22, Skry -0.18, Revela -0.20, admin_pause/arm_arith-03 -0.40), harness_repair_rules",
+        "DB-Tabelle cognee_fp_penalties=25 lokal; Rust bandit_policy/scheduler.rs:1409 Penalty-Sync",
+        "Ladybug CogneeFeedbackNode=21 auf VM2"
+      ],
+      "gaps": [
+        "VMs: cognee_feedback.json nur als Repo-/Staging-Snapshot (22.12.), kein frischer ECL-Zyklus",
+        "LAN-Cognee :18011 ist OpenClaw-API (session_summary), nicht SHADOW-ECL",
+        "cognee_memory.json HEALTHY_SYNCHRONIZED vom 30.10."
+      ]
+    },
+    {
+      "id": "helix",
+      "name": "HelixDB 4096-bit HDC",
+      "vorhanden": true,
+      "verdrahtet": "vm2-ja/vm1-nein",
+      "ausgefuehrt": true,
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "VM2 helix_graph_vector.sqlite3 303 KB (12:11) live synchronisiert; Daemon-Status: EMBEDDED_BINARY_HV64_SYNCED, helix_nodes=313, helix_edges=217, latency_us=119.550, Endpunkt 127.0.0.1:6969",
+        "Rust storage_router/helix_routing + query_helix_graph_vector_readonly (main.rs:8741); Test pkg163_main_helix_closure.rs"
+      ],
+      "gaps": [
+        "read-only Zaehlung zeigt NUR Tabelle helix_edges=217 (keine helix_nodes-Tabelle in SQLite; 313 Nodes nur im Daemon-Status)",
+        "VM1: Datei am $SHADOW_MEMORY_ROOT-Pfad fehlt -> Rust-Reader dort ohne Daten",
+        "Substanz duenn (217 Kanten vs 1,6 Mio. AST)"
+      ]
+    },
+    {
+      "id": "puma",
+      "name": "PUMA Symbolic Move Rules (MeTTa)",
+      "vorhanden": true,
+      "verdrahtet": "vm2-ja/vm1-unsicher",
+      "ausgefuehrt": true,
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "VM2 move_rules.metta 101 Zeilen live (12:11) + puma_rules.arrow; Daemon: PUMA_METTA_SYNCED, loaded_rules_count=64, hot_potato_check=VALID",
+        "Rust invariant_synthesizer.rs parse_puma_metta_rules + load via SHADOW_DATA_ROOT mit edge_memory-Fallback; puma_symbolic_engine.py"
+      ],
+      "gaps": [
+        "Skill-Soll '74 Zeilen' vs Ist 101 Zeilen (Erweiterung, Doku veraltet)",
+        "VM1: SHADOW_DATA_ROOT-Pfad unbesetzt -> Rust-Laadelkette faellt auf cwd-relativ zurueck (dort ohne Datei)",
+        "Regel-Wirkung (QF_BV256-Invarianten) auf VM1 nicht belegt"
+      ]
+    },
+    {
+      "id": "graphnosis",
+      "name": "Graphnosis 7-State Lifecycle",
+      "vorhanden": true,
+      "verdrahtet": "vm2-ja/vm1-nein",
+      "ausgefuehrt": true,
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "VM2 graphnosis.gai 184.685 B: nodes=212, edges=118, assertions=17 (12:11), GRAPHNOSIS_SYNCED im Daemon",
+        "Lokale Kopie 160/92/16 (26.11.); Rust-Reader invariant_synthesizer.rs:2679 (data/memory oder /dev/shm)",
+        "Test graphnosis_status_invalidation_regressions.rs"
+      ],
+      "gaps": [
+        "VM1-Pfade (data/memory + /dev/shm) ohne .gai -> Rust-Reader leer",
+        "STALE/Invalidations-Kaskade nur im Daemon/Tests belegt, kein Live-Upgrade-Fall (UPGRADED_FROM=3)"
+      ]
+    },
+    {
+      "id": "bus",
+      "name": "SQLite-WAL-Bus + Arrow-IPC v2",
+      "vorhanden": true,
+      "verdrahtet": "umgebaut/inkonsistent",
+      "ausgefuehrt": "arrow-ja/sqlite-vertrag-nein",
+      "reader_belegt": false,
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "Bus-DBs: VM1 /srv/shadow/prod/ipc (WAL 197 KB) + VM2 prod/ipc + /dev/shm; Arrow-Streams live veroeffentlicht (dual_graph 212 Zeilen/26.936 B, kuzu_l2 101/25.856 B, puma_rules, streaming_telemetry)",
+        "Daemon: arrow_streams ARROW_STREAMS_AND_TELEMETRY_PUBLISHED mit serialize/deserialize-us + throughput_mb_s",
+        "ipc_stream_telemetry: VM2 3 / shm 2 Zeilen"
+      ],
+      "gaps": [
+        "Skill-Vertragstabellen fehlen/divergieren: VM2-Bus NUR ipc_stream_telemetry; VM1-Bus hat ipc_framework_observations/ipc_movy_control mit 0 Zeilen und ABWEICHENDEM Schema (ohne patched_control_passed, ohne witness_family; Spalten: run_id, framework_id, target_slug, module_fn, defect_class, reward_class, observed_delta, source_sha256, observed_at_ms); reader_receipts ueberall fehlend",
+        "Daemon validation_queue_trigger: journal_mode=missing, new_entries=0, enqueue_count=0, cursor_rowid=0",
+        "movy_control*.json: prod/ipic 03:40 (8,5 h stale), /dev/shm 29.12. 18:22, VM1-/dev/shm OHNE Datei -> Movy-Fuzz-Hook (sui_fuzz.rs 3-Stufen-Fallback) findet am Hot-Path nichts"
+      ]
+    },
+    {
+      "id": "knowledge",
+      "name": "5 Knowledge-Stores + 373.740-Korpus",
+      "vorhanden": true,
+      "verdrahtet": "teilweise",
+      "ausgefuehrt": "teilweise",
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "codewissen: 12.436 Funktions-/1.206 Modulknoten, type_dependency_graph_v4 (4.0.0, Zero-Belogob-sanitized, Export 01.11.)",
+        "dokuwissen: advanced_domain_catalog (94 Patterns, 12 Authorities, 12 Protokolle, 4 Oracles), 10-PDF-Synthese, real_world_framework_capabilities",
+        "graphwissen: BQ-Schema + 373k-Manifest 2.0.0 (14 kanonische Protokolle, 4 Oracles; 373.740 total / 232.710 Produktiv / 141.030 Test-gefiltert / 30.270 Oracle-gebunden / 7.757 Produktivfunktionen; Defect 30, Missions_4d 796, Combos 489, PropSpec 20, CALIB 16; GCP shadow-511912)",
+        "laufzeitwissen: live_sui_mainnet_normalized_modules.jsonl 1,45 MB, sui_mainnet_live_registry 76 KB, parallax replay evidence",
+        "verifikationswissen: 12 Domaenen-JSONs + SOURCES.md",
+        "Korpus lokal read-only gezaehlt: EXAKT 373.740 Zeilen",
+        "Manifeste mit SHA256 je Datei (zero_belobog_sanitized)"
+      ],
+      "gaps": [
+        "VM2-Runtime: 373k-Korpus CORPUS_MISSING (Staging-Pfad ohne .gz) -> ladybug_economic_flows 0/0/0, EconomicNode=5, PRODUCER_TO_PROPAGATOR/PROPAGATOR_TO_MONETIZER=0",
+        "kb3_laufzeitwissen_live.jsonl nur 693 B (Laufzeitwissen nahezu leer)",
+        "Cloud-Spiegel (AI Search 1,098 Docs / Cosmos 5 Container / Foundry IQ / Kusto / Elastic) in diesem Lauf nicht verifizierbar (kein read-only-Zugriffspfad; Reindex laut pkg165-T8 deferred)"
+      ]
+    },
+    {
+      "id": "solvers",
+      "name": "9 Nonlinear-Solver (+ stochastische Suite)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": true,
+      "reader_belegt": true,
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py: solve_sparse_leontief_and_adjoint, _solve_neumann_operator, Spektralradius-Schutz, Max-Plus-Pfade (analyze_synthetic_dependency_amplification), HypergraphTHFProjector, InsolvencyCascadeReport (Eisenberg-Noe), CSR+Residual-Checks 1e-9",
+        "unified_math_prob_core.py: 1-Hodge, Sheaf-Coboundary/Laplace (Fix #32 isclose 1e-12), Gauss-Copula-2-Witness-Posterior, Eckhardt-Lee-Ensemble-Recall, inhomogener Poisson, Markov/Bellman, _validate_bandit_rewards (Anti-Fabrication)",
+        "run_unified_math_prob_cycle im Daemon: SUCCESS (12:12) mit leontief/adjoint (primal_effort_sum 6,154, adjoint_leverage_sum 6,944, spektral 0,175), woodbury (denom 0,99899), supra_diim (rho 0,5017), eisenberg_noe (rho 0,1752), hodge ok, spa 16 Top-Pfade, bilevel_lp",
+        "Jetson-Worker (VM1): all_8_operators_executed=true, all_guards_passed=true, arrow_rows=196 (12:14)",
+        "Math-Feedback real: duckpgq_feedback SQLITE_FEEDBACK_WRITTEN (12 feedback_rows, 16 SPA-Pfade, 5 adjoint Sensitivitaeten, math_feedback_id SHA) in shadow_pgq_csr.sqlite3 (pgq_edges=118) + DuckDB read-only (pgq_sink_distances=212)",
+        "Tests: test_nonlinear_graph_engine, test_leontief_spa_bilevel_guards, test_in_vm_leontief_path, test_full_graph_leontief_feedback, test_pkg165_t5_math (289 Py-Testdateien total; 69 Rust-Testdateien)"
+      ],
+      "gaps": [
+        "Input-Realismus: 5x5-Struktur+Skalierungen DEKLARIERT (CANONICAL_ROWS/COLS/VALS hardcodiert: 0,18/0,16/0,15/0,12/0,10/0,14/0,11) ueber reale Protokolle [Cetus, Scallop, Suilend, NAVI_Prime, DeepBook_v3]; gemessen nur direct_weights (Witness-Count-Boost 0,893/0,775/1,0/0,843/0,788) + OU time_lag 76.916 s + Hawkes/Poisson aus NUR 2 Event-Zeiten",
+        "Platzhalter-Statistiken: Copula fpr=0,0/sens=0,5, Eckhardt-Lee recalls=0,5/0,5 (rho 1,0), Kelly p=0,5/b=2,0, Bellman 2-State/Markov 9-State deklariert, cost_vector fix -> diese Solver rechnen ohne echte Detektor-Statistik",
+        "keine externe Cross-Solver-Verifikation (z.B. SciPy-Gegenprobe) als unabhaengiger Zeuge"
+      ]
+    },
+    {
+      "id": "leontief_ucb",
+      "name": "Leontief/Discounted-UCB1-Loop + Jetson",
+      "vorhanden": true,
+      "verdrahtet": "ja-aber-blockiert",
+      "ausgefuehrt": "loop-ja/writer-nein",
+      "reader_belegt": false,
+      "unabhaendig_validiert": false,
+      "evidence": [
+        "leontief_ucb_loop.py (thin Orchestrator) -> shadow_multi_graph_feedback_daemon.py; XFW-Bridge-Sweep 900s, MAP-Elites+Petri-Queue, 'No synthetic rewards'",
+        "Service laeuft alle ~90 s (Journal 12:06:24/12:07:54, CPU 2,6-3,6 s/Zyklus)",
+        "research/quality_atlas/unified_math_measured_inputs.py: fail-closed (<2 Witness-Familien -> ValueError), Provenance declared/measured/sources+sha256, zero-overwrite Rehydration 174/99",
+        "leontief_atlas_priors: 196 Priors quellgebunden an CP 341905794 (imported 26.12. 21:01, calibration_filtered_count=0)"
+      ],
+      "gaps": [
+        "leontief_ucb1_writer = SKIPPED_LIVE_INPUTS_MISSING: assignment_count=0, receipt_count=0, write_seq=13, generation pkg148-cp0-ws00000013 (12:12)",
+        "leontief_recompute = JETSON_GENERATION_WINDOW_HELD, divergent_base=true: base gen-341905794-c8780fa66ca3c113 vs jetson gen-341905794-4ad89b169657e710; leontief_arrow_blend GENERATION_MISMATCH_SKIPPED, delivery_receipt_verified=false; RECOMPUTE_NOT_PUBLISHED_SKIPPED",
+        "Rewards: ipc_framework_observations=0 (VM1), ucb1_telemetry_lines=0, solver_witnesses=0, verified_findings_lines=2, movy_static_findings=0",
+        "Assignments: movy_control zielt auf synthetische Canary-Pakete (0xdeadbeef0001/0002, isolated_markets/lending_market), kuzu_boost=0, kuzu_hints=[], neo4j_ucb1=0,0/visits=0; zuletzt 03:40 geschrieben, VM1-Hot-Path ohne Datei",
+        "Effect: keine reader_receipts -> Rewards->Assignments->Effect NICHT nachweisbar (E2/E3=0 korrekt)"
+      ]
+    },
+    {
+      "id": "linucb",
+      "name": "LinUCB (kontextuelle Banditen)",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": "nur-lokal/historisch",
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": "teilweise",
+      "evidence": [
+        "scheduler.py: Ucb1Bandit (CANONICAL_UCB_GAMMA=0,95, discounted pulls/rewards), EventResetUcbBandit, ContextualLinUCB + geteilter Pydantic-Contract (#29 CLOSED, 3 Tests), Null-Toleranz #40 (LINUCB_ZERO_ABS_TOLERANCE 1e-12)",
+        "Persistenz: asi_arch_memory.db::strategy_bandit_state/history (lokal 1/4 Zeilen)"
+      ],
+      "gaps": [
+        "auf VMs keine UCB1-Telemetrie-Zeilen (ucb1_telemetry_lines=0) -> keine Live-Belege fuer LinUCB-Pulls",
+        "Scheduler-Rewards kommen aus derselben leeren Observation-Quelle"
+      ]
+    },
+    {
+      "id": "map_elites",
+      "name": "MAP-Elites 4D/10D",
+      "vorhanden": true,
+      "verdrahtet": true,
+      "ausgefuehrt": true,
+      "reader_belegt": "teilweise",
+      "unabhaendig_validiert": false,
+      "evidence": [
+        "map_elites_archive.py: MapElitesGrid4D, MapElitesFitness/10D, ParetoTrace/10D; search_space_4d.rs (373.740-Zellen, 15% Explorationsreserve)",
+        "Live-Archiv map_elites_archive.json 184.785 B (12:07): cell_eval_counts ueber 4D-Zellen mit Eval-Counts 4-24"
+      ],
+      "gaps": [
+        "Eval-Zahlen klein (einige Dutzend pro Zelle) - Archiv aktiv, aber Basis schmal (leere Reward-Quelle)",
+        "10D-Pareto-Front im Live-Artefakt nicht separat gezaehlt (Audit-Budget)"
+      ]
+    },
+    {
+      "id": "petri",
+      "name": "Petri-Closure (QF_LIA/P-Invarianten)",
+      "vorhanden": true,
+      "verdrahtet": "wartend",
+      "ausgefuehrt": false,
+      "reader_belegt": false,
+      "unabhaendig_validiert": false,
+      "evidence": [
+        "src/sui_audit_workflow/petri_closure_engine.py (z3-optional, Queue-Tabelle ipc_petri_closure_results, E1-only-Semantik, additiv-idempotent)",
+        "Tests test_pkg162_petri_closure_contract"
+      ],
+      "gaps": [
+        "Daemon-Status 12:12: petri_closure status=MISSING_INPUT (input_path /srv/shadow/prod/ipc/petri_closure fehlt), enqueued=0, productive_activation=false -> Petri laeuft NICHT"
+      ]
+    }
+  ],
+  "rewards_assignments_effect_chain": {
+    "rewards": {
+      "vm1_bus_observations": 0,
+      "vm2_bus_observations_table": "fehlt",
+      "ucb1_telemetry_lines": 0,
+      "solver_witnesses": {
+        "grounded_sat": 0,
+        "z3": 0,
+        "cvc5": 0,
+        "witnesses": 0,
+        "queue_files_vm1": 0
+      },
+      "verified_findings_lines_vm2": 2,
+      "live_crashes_stream": "1 alter Eintrag (CP 339738000, ts 1795040000000)",
+      "anti_fabrication": "_validate_bandit_rewards + reward_policy=zero fuer UNPROVEN/Timeout/Error/Unavailable + producer fail-closed (<2 Witness-Familien)"
+    },
+    "assignments": {
+      "ipc_movy_control_rows": 0,
+      "movy_control_files": 3,
+      "latest_write": "2026-12-30T03:40Z (prod/ipc), 2026-12-29T18:22Z (/dev/shm VM2), VM1-/dev/shm: Datei fehlt",
+      "targets": "synthetische Canary-Pakete 0xdeadbeef0001/0002 (isolated_markets, lending_market), flash_venue=suilend",
+      "signals": "kuzu_boost=0, kuzu_hints_count=0, neo4j_ucb1=0,0, neo4j_visits=0, elite_bonus=0,15, mission_score=1,15",
+      "writer_status": "SKIPPED_LIVE_INPUTS_MISSING"
+    },
+    "effect": {
+      "reader_receipts": "Tabelle ueberall fehlend; receipts_agg nicht abfragbar",
+      "patched_control": {
+        "attestation": "parallax_9006_patch_attestation 11:32Z: e2_gate_eligible=false, UNPROVEN_VERSION_MISMATCH, UPGRADE_FAMILY_NOT_DIVERGENT, checkpoint_delta=2, digests=null, distinct_patched_state=false",
+        "patched_controls_dir": "1 Eintrag (calibration_checked_shlw)"
+      },
+      "math_feedback": "real: 12 feedback_rows in shadow_pgq_csr.sqlite3 + 16 SPA-Pfade + 5 adjoint Sensitivitaeten (math_feedback_id SHA) - das ist der EINZIGE nachweisbare Wirkung-Pfad",
+      "verdict": "Rewards->Assignments->Effect ist aktuell NICHT geschlossen: 0 Rewards, 0 Assignments im Bus, 0 Receipts, E2-Gate-eligible=false; einziger realer Effektnachweis ist das Math-Feedback in die PGQ-SQLite"
+    }
+  },
+  "solver_input_audit": {
+    "measured": [
+      "direct_weights (Witness-Count-Boost) [0,893/0,775/1,0/0,843/0,788]",
+      "OU time_lag_sec=76.915,8 (reale Laufzeit)",
+      "Hawkes/Poisson mu=0,2735 aus Event-Zeitpunkten (NUR 2 Events)",
+      "hdc calibration_scores=7",
+      "verified_findings/Witness-Zaehle als Fail-Closed-Gate",
+      "Quellbindung: leontief_atlas_priors (196 Priors) an CP 341905794 + snapshot SHA"
+    ],
+    "declared_not_measured": [
+      "alpha=0,85",
+      "5x5-Struktur + Kantengewichte 0,18/0,16/0,15/0,12/0,10/0,14/0,11 (hardcodiert CANONICAL_ROWS/COLS/VALS)",
+      "Bellman 2-State/2-Action (rewards 0,5)",
+      "Markov 3x3/9-State",
+      "Copula fpr=0,0/sens=0,5 (keine Detektor-Statistik)",
+      "Eckhardt-Lee recalls [0,5;0,5], rho=1,0",
+      "Kelly p=0,5/b=2,0",
+      "cost_vector [1,0;1,1;1,2;1,3;1,0]",
+      "supra_diim/Schock-/Barrieren-Parameter"
+    ],
+    "provenance": "unified_math_prob_inputs.json Schema pkg165-unified-math-measured-inputs-v1 mit provenance{declared_model_parameters, measured, sources+sha256}; Producer trennt sauber und fail-closed - Stufen korrekt, aber mehrere deklarierte Parameter haben noch keinen Messpfad"
+  },
+  "missing_functions": [
+    "F01 Datalog-CPG-Kanten-Feeds: alle 8 kanonischen Kanten (WRITES_SHARED, READS_FEED, GUARDS, UPGRADED_FROM, PINNED_TO, TAKES_CAP, CHECKS_SENDER, WRAPS_OBJECT) = 0; Skry/Revela/move-scanner-Feeds nicht durch LadybugGraphEngine verbunden",
+    "F02 CFG/DATA_DEP-Abdeckung: CFG_NEXT=383 und DATA_DEP=361 bei 4.374 CfgBlocks (ca. 9%) - move-scanner-Datenfluss nur angestochen",
+    "F03 Oekonomische Defektraum-Kante: 373.740-Korpus auf VM2-Runtime CORPUS_MISSING -> economic_class_nodes=0, producer/monetizer-Kanten=0, EconomicNode=5",
+    "F04 SecurityProperty=0, ExecutionRunNode=0, TaintFlow=1, VerifiedBounty=2 - Sicherheits-/Ausfuehrungs-/Bounty-Ebenen ohne Quell-Feed",
+    "F05 Bus-Vertragstabellen: ipc_movy_control/reader_receipts fehlen auf VM2; VM1-Schema ohne patched_control_passed/witness_family; journal_mode=missing",
+    "F06 leontief_ucb1_writer ohne Live-Inputs (SKIPPED_LIVE_INPUTS_MISSING) + Generations-Reconciliation base c8780fa vs jetson 4ad89b16 (delivery_receipt_verified=false)",
+    "F07 movy_control-Publish nach VM1 (Hot-Path /dev/shm fehlt; 03:40-stale Assignments auf Canary-Ziele; kuzu_hints/neo4j_ucb1=0)",
+    "F08 SMT-Witness-Pipeline: grounded_smt_queue VM1 leer (0 Dateien) -> Triple-Racer ohne Input, 0 Zeugen",
+    "F09 Neo4j L3 ohne Live-Instanz (LAN-Stack=OpenClaw-Memory; --disable-neo4j; Daemon ohne Neo4j-Sektion; Skill veraltet)",
+    "F10 Detektor-Statistiken fuer Copula/Eckhardt-Lee/Kelly (fpr 0,0/sens 0,5/recalls 0,5/p 0,5) und Hawkes mit nur 2 Events",
+    "F11 Sophia/Cognee/Helix/PUMA/Graphnosis/Ladybug-Arrow am VM1-Reader-Pfad (SHADOW_DATA_DIR/memory, SHADOW_IPC_DIR, /dev/shm) fehlen - Publisher VM2/Reader VM1 ohne Spiegelung (peer/ladybug_delta existiert als Ansatz)",
+    "F12 Petri-Closure ohne Input (MISSING_INPUT, enqueued=0)",
+    "F13 kb3_laufzeitwissen_live.jsonl=693 B - Laufzeitwissen-Store faktisch leer",
+    "F14 Cloud-Spiegel (AI Search/Cosmos/Foundry IQ/Kusto/Elastic) + prod-repo/shadow-env auf VMs (T6) + Reindex offen (pkg165-T8 deferred)",
+    "F15 Helix-Speicherlayout: SQLite nur helix_edges-Tabelle (217); 313 Nodes nur im Daemon-Status"
+  ],
+  "measures_fund_steering": [
+    {
+      "prio": "P0",
+      "area": "Steuerungskette (Rewards->Assignments->Effect)",
+      "actions": [
+        "Bus auf Skill-Vertrag vereinheitlichen: ipc_framework_observations MIT patched_control_passed+witness_family+content_digest, ipc_movy_control, reader_receipts auf BEIDEN Knoten (additive Migration + Schema-Drift-Test)",
+        "Live-Inputs fuer leontief_ucb1_writer stabilisieren (>=2 gemessene Witness-Familien aus verified_findings_ledger, dual_graph_state, Priors) und Writer-Ausfuehrung als KPI erzwingen",
+        "Jetson<->Base-Generations-Reconciliation: EIN kanonischer snapshot_sha256 pro Checkpoint (c8780fa vs 4ad89b16 aufloesen), delivery_receipt_verified=true als Gate",
+        "movy_control-Publish an VM1-Hot-Path (/dev/shm/shadow_ipc + ipc_dir) + Readback-Receipt (sequences_differ=true) alle 90 s"
+      ],
+      "acceptance": "1 Zyklus mit assignment_count>0, receipt_count>0, verified=1, sequences_differ=true",
+      "kpi": [
+        "assignments/Tag>0",
+        "verified receipts/Tag>0",
+        "writer_skip_rate=0"
+      ]
+    },
+    {
+      "prio": "P1",
+      "area": "Graph-Substanz (quellgebundene Kanten)",
+      "actions": [
+        "Skry (TAKES_CAP/WRITES_SHARED), Revela (UPGRADED_FROM V1->V2), move-scanner (CFG_NEXT/DATA_DEP vollstaendig) durch LadybugGraphEngine mit MigrationReceiptNode-Writers->Readers->Effect-Quittungen einspeisen",
+        "373.740-Korpus auf VM2-Staging-Restore bereitstellen + ladybug_economic_flows materialisieren",
+        "SecurityProperty-/ExecutionRunNode-/VerifiedBounty-Feeds aus Protokoll-Metadaten + PARALLAX-Replay anbinden"
+      ],
+      "acceptance": "TAKES_CAP>0, WRITES_SHARED>0, UPGRADED_FROM>10, CFG_NEXT>=90% der CfgBlocks, economic_class_nodes>0",
+      "kpi": [
+        "quellgebundene Kantentypen>0 (von aktuell 4/20)",
+        "CFG_NEXT/CfgBlock-Verhaeltnis",
+        "economic flow nodes"
+      ]
+    },
+    {
+      "prio": "P2",
+      "area": "Solver-Realismus",
+      "actions": [
+        "Gemessene Detektor-Statistik fuer Copula/Eckhardt-Lee (fpr/sens aus verified_findings + Patched-Control-Paarlaeufen) in unified_math_measured_inputs nachziehen",
+        "Hawkes/Poisson mit >=100 Events aus Fuzz-Crash-/Defect-Strom speisen (live_crashes_stream + W-Targets)",
+        "Unabhaengige Solver-Verifikation: SciPy-/Referenz-Gegenprobe + FP64-Residual-Audit als E1-Zeugenskript in CI"
+      ],
+      "acceptance": "provenance.measured != leere Mengen fuer copula/eckhardt_lee/kelly/hawkes; Residual-Report gruen",
+      "kpi": [
+        "Anteil Solver mit >=1 gemessenem Input",
+        "Events fuer Hawkes",
+        "Residual-Max < 1e-12"
+      ]
+    },
+    {
+      "prio": "P3",
+      "area": "Knoten-Architektur & Neo4j",
+      "actions": [
+        "Store-Spiegelung VM2->VM1 (Ladybug-Arrow, Sophia, Cognee, Helix, PUMA, Graphnosis an $SHADOW_DATA_DIR/$SHADOW_IPC_DIR-Pfad) ODER Controller-Reader auf VM2-IPC umziehen; peer/ladybug_delta.jsonl zum vollstaendigen Delta-Protokoll ausbauen",
+        "Neo4j-L3-Entscheidung: echte SHADOW-Instanz (z.B. Docker auf VM2, bolt an Daemon+Rust, Auth aus Config-Store) ODER Doku/Skill auf embedded Dual-Graph umstellen und MCP-Route stilllegen",
+        "LAN-Mirror-Kennzeichnung (OpenClaw vs SHADOW) in Capsule/Skills korrigieren"
+      ],
+      "acceptance": "kuzu_cache-Hot-Path auf VM1 findet lbug_l2_w1_w10.arrow; neo4j-Sektion im Daemon-Status vorhanden ODER als embedded deklariert",
+      "kpi": [
+        "Reader-Hit-Rate Arrow auf VM1",
+        "movy kuzu_hints_count>0"
+      ]
+    },
+    {
+      "prio": "P4",
+      "area": "Ops/QA/E2",
+      "actions": [
+        "E2-Patched-Control-Protokoll: PARALLAX 9006 auf дивergente Upgrade-Family vorziehen (checkpoint parity), digest-Vergleich 9002 vs 9006, e2_gate_eligible=true anpeilen",
+        "prod-repo/shadow-env auf beiden VMs (T6) + Cloud-Reindex (AI Search/Cosmos) nachziehen",
+        "Komponenten-Dashboard (Grafana/Acceptance) mit den 5 Audit-Flags je Komponente + KPI-Alarme (writer_skip, queue_empty, corpus_missing)",
+        "kb3_laufzeitwissen-Befuellung aus PARALLAX-/Mainnet-Registrierungen"
+      ],
+      "acceptance": "e2_gate_eligible=true in Attestation; Dashboard-Panel je Komponente live",
+      "kpi": [
+        "E2-Zaehler>0 erst dann",
+        "Komponenten-Flag-Deckung 14/14"
+      ]
+    }
+  ],
+  "open_blockers": [
+    "LAN-Neo4j-Inhalte nicht pruefbar (Auth aktiv; bewusst kein Credential-Zugriff) - Klassifizierung ueber Stack-Naming/Health",
+    "Cloud-Knowledge-Spiegel (AI Search/Cosmos/Foundry IQ/Kusto/Elastic) ohne read-only-Zugriffspfad in diesem Lauf",
+    "MCP coderabbit/grafana-cloud/klaviyo OAuth-blockiert; neo4j-openclaw-ro refused (Runtime-Kontext)",
+    "Tests wurden inventarisiert, aber NICHT ausgefuehrt (Audit-Budget + Schreibvermeidung: pytest-Caches) - Testergebnisse stammen aus Reports (z.B. pkg165-t5-math) und sind E1-Reader-Belege"
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "source_edits": false,
+    "db_writes": 0,
+    "graph_writes": 0,
+    "service_changes": 0,
+    "credential_acl_changes": 0,
+    "mainnet_transactions": 0,
+    "f27_f28": "unveraendert (28 Crates, monitor erhalten, keine Resets)",
+    "foreign_dirty_diffs": "nur gelesen, nicht angefasst"
+  }
+}

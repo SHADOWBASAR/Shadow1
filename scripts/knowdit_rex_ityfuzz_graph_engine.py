@@ -1578,6 +1578,114 @@ def scan_all_move_targets_to_ipc(
     }
 
 
+def _probe_cvlm_wrapper(package_dir: Path) -> dict[str, Any]:
+    """PKG-165-T3: run the honest CVLM wrapper once and return its real status.
+
+    The wrapper refuses to fabricate formal verdicts when certoraSuiProver or
+    CERTORAKEY is unavailable; its parse-only exit code (127) and parsed rule/
+    assert counts are carried through unchanged.
+    """
+    candidates = [
+        os.environ.get("SHADOW_CVLM_WRAPPER_BIN", ""),
+        str(ROOT_DIR / "scripts" / "cvlm_honest_wrapper.py"),
+    ]
+    wrapper = next((c for c in candidates if c and os.path.isfile(c)), "")
+    result: dict[str, Any] = {
+        "invoked": False,
+        "wrapper": wrapper or None,
+        "status": "WRAPPER_UNAVAILABLE",
+        "exit_code": None,
+        "parsed_rules_count": 0,
+        "assert_sites_count": 0,
+        "execution_mode": "",
+        "prover_backend_installed": False,
+    }
+    if not wrapper:
+        return result
+    result["invoked"] = True
+    try:
+        with tempfile.TemporaryDirectory(prefix="shadow_cvlm_probe_") as tmp:
+            out = Path(tmp) / "cvlm_status.json"
+            proc = subprocess.run(
+                [sys.executable, wrapper, "verify", "--package", str(package_dir), "--output-json", str(out)],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            result["exit_code"] = proc.returncode
+            payload: dict[str, Any] = {}
+            if out.is_file():
+                try:
+                    loaded = json.loads(out.read_text(encoding="utf-8", errors="ignore"))
+                    if isinstance(loaded, dict):
+                        payload = loaded
+                except json.JSONDecodeError:
+                    payload = {}
+            if payload:
+                result["status"] = str(payload.get("status") or f"EXIT_{proc.returncode}")
+                result["parsed_rules_count"] = int(payload.get("parsed_rules_count") or 0)
+                result["assert_sites_count"] = int(payload.get("assert_sites_count") or 0)
+                result["execution_mode"] = str(payload.get("execution_mode") or "")
+                result["prover_backend_installed"] = bool(payload.get("prover_backend_installed"))
+            else:
+                result["status"] = f"EXIT_{proc.returncode}"
+    except subprocess.TimeoutExpired:
+        result["status"] = "ERROR_TimeoutExpired"
+        result["exit_code"] = 124
+    except OSError as exc:
+        result["status"] = f"ERROR_{exc.__class__.__name__}"
+        result["exit_code"] = 127
+    return result
+
+
+def build_masked_frameworks_status(package_dir: Path) -> dict[str, Any]:
+    """PKG-165-T3: honest masking table for cvlm/ityfuzz/rex/belobog (reward=0.0).
+
+    None of these frameworks fabricates verification output here: cvlm is probed
+    live through the honest wrapper (AST/manifest parse only unless a real Certora
+    backend exists), ityfuzz cannot consume Sui Move v6/v7 bytecode, ReX stays a
+    read-only static package-graph analysis, and Belobog is forbidden by the
+    F-27/F-28 zero-belobog policy.  Every entry is masked with reward 0.0 and a
+    measured, non-fabricated reason.
+    """
+    cvlm = _probe_cvlm_wrapper(package_dir)
+    return {
+        "ts": int(time.time()),
+        "policy": "honest_masking_no_fabricated_verdicts",
+        "package": str(package_dir),
+        "masked": {
+            "cvlm": {
+                "masked": True,
+                "reward": 0.0,
+                "reason": (
+                    "CERTORA_PROVER_UNAVAILABLE_PARSE_ONLY"
+                    if not cvlm.get("prover_backend_installed")
+                    else "CERTORA_CLOUD_PROVER_OUT_OF_SCOPE"
+                ),
+                "probe": cvlm,
+            },
+            "ityfuzz": {
+                "masked": True,
+                "reward": 0.0,
+                "reason": "UNSUPPORTED_MOVE_V6_V7_BYTECODE",
+                "snapshots_active": 0,
+            },
+            "rex": {
+                "masked": True,
+                "reward": 0.0,
+                "reason": "READ_ONLY_STATIC_PACKAGE_GRAPH_ANALYSIS",
+            },
+            "belobog": {
+                "masked": True,
+                "reward": 0.0,
+                "reason": "ZERO_BELOBOG_POLICY_F27_F28",
+                "runtime_executions": 0,
+            },
+        },
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="knowdit",
@@ -1639,6 +1747,15 @@ def main(argv: list[str] | None = None) -> int:
         analysis["live_gate_status"] = "OK" if skry_status == "OK" and valid_ms_count is not None else "DEGRADED"
         if analysis["live_gate_status"] != "OK":
             analysis["status"] = "DEGRADED"
+
+    masked_status = build_masked_frameworks_status(pkg_dir)
+    analysis["masked_frameworks"] = masked_status.get("masked", {})
+    _ipc_fallback = str(ROOT_DIR / "data" / "shm_ipc")
+    if str(SHM_IPC) != _ipc_fallback:
+        try:
+            _atomic_write_json(Path(SHM_IPC) / "masked_frameworks_status.json", masked_status)
+        except OSError as exc:
+            logger.warning("Masked-frameworks IPC status write skipped: %s", exc)
 
     if not args.no_neo4j:
         analysis["neo4j_synced"] = step_neo4j_sync(analysis)

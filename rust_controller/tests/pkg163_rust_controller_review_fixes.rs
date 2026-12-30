@@ -10,18 +10,21 @@
 mod controller;
 
 use controller::{
-    append_helix_storage_routing_receipt, controller_movy_subcommand_blocked_for_role,
-    controller_slice_d_export_role_decision, controller_tool_arm_blocked_for_role,
-    tick_closed_round_transient_cooldowns, SliceDExportRoleDecision,
-    MOVY_ONLY_PRIMARY_DESIRED_ROLE, ORTHOGONAL_ZERO_MOVY_DESIRED_ROLE,
+    controller_movy_subcommand_blocked_for_role, controller_slice_d_export_role_decision,
+    controller_tool_arm_blocked_for_role, tick_closed_round_transient_cooldowns,
+    SliceDExportRoleDecision, MOVY_ONLY_PRIMARY_DESIRED_ROLE,
+    ORTHOGONAL_ZERO_MOVY_DESIRED_ROLE,
 };
 use shadow_rust_controller::bandit_policy::build_arm_eligibility_mask;
 use shadow_rust_controller::framework_adapters::{
     FrameworkExecutionRequest, UnifiedFrameworkController,
 };
 use shadow_rust_controller::scheduler::{ToolArm, Ucb1Bandit};
+// PKG-165 T1 (#11): the Helix routing-receipt writer now lives in
+// storage_router::helix_routing and is imported from its canonical home.
 use shadow_rust_controller::storage_router::{
-    is_canonical_prod_data_root, StorageRouter, StorageRouterConfig,
+    append_helix_storage_routing_receipt, is_canonical_prod_data_root, StorageRouter,
+    StorageRouterConfig,
 };
 use shadow_rust_controller::vm_execution_bridge::{MovyObjectMapping, MovySubcommand};
 

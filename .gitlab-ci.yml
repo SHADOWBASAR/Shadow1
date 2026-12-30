@@ -17,9 +17,34 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
     - when: never
 
+# PKG-169: enable the Ultimate security scan jobs (SAST, secret detection,
+# dependency scanning) in merge request pipelines too; the stable analyzer
+# templates gate their MR rules on AST_ENABLE_MR_PIPELINES (GitLab >= 18.0,
+# gitlab.com runs 18.x; CodeRabbit Major finding 2026-12-30).
+variables:
+  AST_ENABLE_MR_PIPELINES: "true"
+
+# PKG-165 T7: GitLab Ultimate security scans (SAST, secret detection, dependency
+# scanning) run in the classic `test` stage used by the upstream templates, so
+# every template job (including analyzer variants) finds its stage unchanged.
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+
 stages:
   - verify
+  - test
   - quality_and_security
+
+# Bounded timeouts for the Ultimate scan jobs (project pipeline cap stays 3600s).
+# The dependency-scanning analyzer jobs (gemnasium-*-dependency_scanning, note
+# the underscore) keep the template defaults and the 3600s pipeline cap.
+sast:
+  timeout: 20m
+
+secret_detection:
+  timeout: 10m
 
 index-and-guards:
   stage: verify

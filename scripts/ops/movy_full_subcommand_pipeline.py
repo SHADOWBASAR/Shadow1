@@ -11,7 +11,7 @@ writeback (per-package `movy_analysis/*.sqlite3`, `ipc_validation_queue`, `stati
     `sui fuzz-one` (numeric u64 `--seed`, never a file path),
     `sui test` (`--machine-output` + `--lcov`),
     `sui trace-tx` (real checkpoint DeFi tx digests when available).
-- `--role vm2_analysis` (VM2 shadow-vm2-replacement 20.83.33.78, 0x fuzz Heavy Verifier):
+- `--role vm2_analysis` (VM2 shadow-vm2 20.84.49.17, 0x fuzz Heavy Verifier):
     `sui static-analysis` (rotating across all 17+ protocols -> `ipc_validation_queue` + `static_kuzu_facts.jsonl`),
     `analysis export-repo-info` (into an isolated per-package SQLite DB),
     `analysis call-graph` & `analysis type-graph` (full protocol `.mv` modules),
@@ -177,35 +177,79 @@ def is_valid_movy_json_seed(path: Path) -> bool:
     return any(k in obj for k in ("sequence", "commands", "inputs", "ptb", "calls"))
 
 
+def _seed_has_nonempty_commands(path: Path) -> bool:
+    """True if the JSON seed carries at least one real Move command (not the degenerate empty initial seed)."""
+    try:
+        obj = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    seq = obj.get("sequence") if isinstance(obj, dict) else None
+    cmds = seq.get("commands") if isinstance(seq, dict) else None
+    return isinstance(cmds, list) and len(cmds) > 0
+
+
 def discover_real_json_seed_and_env(
     runs_dir: Path, fallback_env_bin: Path
 ) -> tuple[Path | None, Path | None, str]:
-    """Finds a valid Movy JSON seed (`crashes/` first, then `queue/`) and its matching `env.bin`."""
+    """Finds a valid Movy JSON seed (`crashes/` first, then `queue/`) and its matching `env.bin`.
+
+    Supports both on-disk layouts:
+    - legacy per-target campaign dirs:  <runs>/<target>/output_latest/{crashes,queue}
+      with a sibling output_latest/env.bin,
+    - PKG-164 sustained runtime dirs:   <runs>/op01-fuzz/w{1..4}/{crashes,queue} with a
+      per-worker sibling env.bin, plus direct <runs>/op_<name>/{crashes,queue}.
+
+    LibAFL persists real corpus inputs as full MoveFuzzInput JSON in queue/
+    (dot-prefixed 1-byte `.<n>.json` siblings are lockfiles and are rejected
+    by `is_valid_movy_json_seed`). Seeds with at least one real Move command
+    are preferred over the degenerate empty initial seed.
+    """
     if not runs_dir.is_dir():
         return None, None, ""
     for subdir_name in ("crashes", "queue"):
         for target_dir in sorted(runs_dir.iterdir()):
             if not target_dir.is_dir():
                 continue
-            cand_dir = target_dir / "output_latest" / subdir_name
-            if not cand_dir.is_dir():
-                continue
+            cand_specs: list[tuple[Path, Path]] = []
+            legacy = target_dir / "output_latest" / subdir_name
+            if legacy.is_dir():
+                cand_specs.append((legacy, target_dir / "output_latest"))
             try:
-                entries = sorted(
-                    cand_dir.iterdir(),
-                    key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
-                    reverse=True,
-                )
+                for sub in sorted(target_dir.iterdir()):
+                    if not sub.is_dir() or sub.name == "output_latest":
+                        continue
+                    worker_dir = sub / subdir_name
+                    if worker_dir.is_dir():
+                        cand_specs.append((worker_dir, sub))
             except OSError:
-                continue
-            for cand in entries[:64]:
-                if is_valid_movy_json_seed(cand):
-                    local_env = target_dir / "output_latest" / "env.bin"
-                    env_bin = local_env if local_env.is_file() else (
-                        fallback_env_bin if fallback_env_bin.is_file() else None
+                pass
+            direct_root = target_dir / subdir_name
+            if direct_root.is_dir():
+                cand_specs.append((direct_root, target_dir))
+            for cand_dir, env_dir in cand_specs:
+                try:
+                    entries = sorted(
+                        cand_dir.iterdir(),
+                        key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+                        reverse=True,
                     )
-                    if env_bin is not None:
-                        return cand, env_bin, target_dir.name
+                except OSError:
+                    continue
+                for require_commands in (True, False):
+                    for cand in entries[:64]:
+                        if not is_valid_movy_json_seed(cand):
+                            continue
+                        if require_commands and not _seed_has_nonempty_commands(cand):
+                            continue
+                        local_env = env_dir / "env.bin"
+                        env_bin = local_env if local_env.is_file() else (
+                            fallback_env_bin if fallback_env_bin.is_file() else None
+                        )
+                        if env_bin is not None:
+                            label = target_dir.name
+                            if env_dir != target_dir and env_dir.name != "output_latest":
+                                label = f"{target_dir.name}/{env_dir.name}"
+                            return cand, env_bin, label
     return None, None, ""
 
 
@@ -575,6 +619,17 @@ def build_subcommand_args_replay_seed(
         str(epoch_ms),
         "--trace",
     ]
+    # movy v0.0.4 `--trace`-only replay restores the raw env snapshot, which still
+    # carries the fuzzer's low-balance coin objects; the executor then panics
+    # ("coin balance 10000000000 is less than 10000000000000000") before any seed
+    # command runs. Passing the campaign's sibling `fuzz_meta.json` (via `-m`)
+    # replays the seed on top of the testing environment the seed was actually
+    # produced in, which succeeds. Auto-detect it so callers keep the same
+    # signature; explicit callers may still override by adding `-m` themselves.
+    for meta in (seed_json.parent / "fuzz_meta.json", seed_json.parent.parent / "fuzz_meta.json"):
+        if meta.is_file():
+            cmd.extend(["-m", str(meta)])
+            break
     # `--lcov` in movy v0.0.4 requires `-l <local_pkg>` for source maps; omit when absent.
     if lcov_out is not None and local_pkg is not None and local_pkg.is_dir():
         cmd.extend(["-l", str(local_pkg), "--lcov", str(lcov_out)])

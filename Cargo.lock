@@ -402,7 +402,6 @@ name = "shadow-property-model"
 version = "0.3.0"
 dependencies = [
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -410,7 +409,6 @@ name = "shadow-replay"
 version = "0.3.0"
 dependencies = [
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -427,7 +425,6 @@ name = "shadow-search-planner"
 version = "0.3.0"
 dependencies = [
  "serde",
- "serde_json",
 ]
 
 [[package]]

@@ -1,4 +1,23 @@
 {
+  "pkg165_t8_ssot_2026_12_30": {
+    "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
+    "executed_at_utc": "2026-12-30T11:27:36+00:00",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2026-12-30-pkg165-t8-ssot.json",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync @ 0625aec32b465c66bcbb9df7723f041051e42a2e, dirty, no commit/push/deploy)",
+    "previous_state_pointer": "docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29",
+    "master_plan_extension": "additive router block + §64.1-§64.6 (0 percent truncation; all historical chapters preserved); 7 new section entries appended; all 487 existing section start_line/end_line coordinates shifted +8 due to the top router block insertion, content unchanged",
+    "section_count_before": 487,
+    "section_count_after": 494,
+    "master_plan_lines_after": 6885,
+    "verified_commit_semantics": "worktree HEAD at sync time with uncommitted dirty deltas (incl. this T8 sync); final freeze-commit verification pending PKG-165 T9 (Wave B); no release claim",
+    "keywords_registered": ["PonDeReplay", "Verite", "qFHRR", "ConformalHDC", "20.7.147.218", "20.84.49.17", "basarersin5", "shadow7780953", "sonarcloud.io", "PKG-163", "PKG-164", "PKG-165"],
+    "generator_status_unchanged": "MANUALLY_EXTENDED_AND_CURATED (direct re-generation disallowed; this sync is a manual additive extension following the established pattern)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  },
   "pkg162_ersin5_ssot_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR",
     "status": "COMPLETED_PRE_FINAL_STAGING_SYNC",
@@ -4430,9 +4449,9 @@
     }
   },
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-29T14:57:57.525353+00:00",
-  "verified_commit": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
-  "active_pkg": "PKG-162",
+  "updated_at": "2026-12-30T11:27:36+00:00",
+  "verified_commit": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+  "active_pkg": "PKG-165",
   "worktree_dirty": true,
   "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
   "pkg154_status": "FINAL_HANDOFF_REVIEW_PASS_CI_BASELINE_FAILURE",
@@ -4569,7 +4588,7 @@
       "snapshot_status": "PRE_FINAL"
     }
   },
-  "section_count": 487,
+  "section_count": 494,
   "sections": [
     {
       "level": 1,
@@ -4579,8 +4598,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 21,
-      "end_line": 43,
+      "start_line": 29,
+      "end_line": 51,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4591,8 +4610,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 44,
-      "end_line": 6789,
+      "start_line": 52,
+      "end_line": 6797,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4603,15 +4622,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 80,
-      "end_line": 316,
+      "start_line": 88,
+      "end_line": 324,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 3,
       "title": "§ 0.1 Aktueller Leitgedanke: offensive Sui-Move-Forschung mit fail-closed Evidenz",
-      "start_line": 83,
-      "end_line": 88,
+      "start_line": 91,
+      "end_line": 96,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4619,8 +4638,8 @@
     {
       "level": 3,
       "title": "§ 0.2 Aktive Knoten und Ausführungsgrenzen",
-      "start_line": 89,
-      "end_line": 94,
+      "start_line": 97,
+      "end_line": 102,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4628,8 +4647,8 @@
     {
       "level": 3,
       "title": "§ 0.3 Leontief-Atlas und kognitiver Multi-Graph-Ring",
-      "start_line": 95,
-      "end_line": 100,
+      "start_line": 103,
+      "end_line": 108,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4637,8 +4656,8 @@
     {
       "level": 3,
       "title": "§ 0.4 C2UCB, Thompson und atomare Reward-Persistenz",
-      "start_line": 101,
-      "end_line": 106,
+      "start_line": 109,
+      "end_line": 114,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4646,8 +4665,8 @@
     {
       "level": 3,
       "title": "§ 0.5 Copula-, Zeugen- und Replay-Gates",
-      "start_line": 107,
-      "end_line": 112,
+      "start_line": 115,
+      "end_line": 120,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4655,8 +4674,8 @@
     {
       "level": 3,
       "title": "§ 0.6 Petri-Closure v3: konstruktive Pfade und Hot-Potato-Präfilter",
-      "start_line": 113,
-      "end_line": 118,
+      "start_line": 121,
+      "end_line": 126,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4664,8 +4683,8 @@
     {
       "level": 3,
       "title": "§ 0.7 Event-getriebene offensive Ausführungsarchitektur",
-      "start_line": 119,
-      "end_line": 124,
+      "start_line": 127,
+      "end_line": 132,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4673,8 +4692,8 @@
     {
       "level": 3,
       "title": "§ 0.8 Aktuelle SSOT-, Review- und Schutzregeln",
-      "start_line": 125,
-      "end_line": 130,
+      "start_line": 133,
+      "end_line": 138,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4687,8 +4706,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 131,
-      "end_line": 134,
+      "start_line": 139,
+      "end_line": 142,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4699,8 +4718,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 135,
-      "end_line": 142,
+      "start_line": 143,
+      "end_line": 150,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4711,8 +4730,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 143,
-      "end_line": 147,
+      "start_line": 151,
+      "end_line": 155,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4723,8 +4742,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 148,
-      "end_line": 157,
+      "start_line": 156,
+      "end_line": 165,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4735,8 +4754,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 158,
-      "end_line": 316,
+      "start_line": 166,
+      "end_line": 324,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4747,8 +4766,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 317,
-      "end_line": 360,
+      "start_line": 325,
+      "end_line": 368,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4759,8 +4778,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 361,
-      "end_line": 415,
+      "start_line": 369,
+      "end_line": 423,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4771,8 +4790,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 365,
-      "end_line": 415,
+      "start_line": 373,
+      "end_line": 423,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4784,8 +4803,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 416,
-      "end_line": 427,
+      "start_line": 424,
+      "end_line": 435,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4796,8 +4815,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 428,
-      "end_line": 864,
+      "start_line": 436,
+      "end_line": 872,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -4808,15 +4827,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 430,
-      "end_line": 478,
+      "start_line": 438,
+      "end_line": 486,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Abliteration vs. Strukturtreue",
-      "start_line": 432,
-      "end_line": 439,
+      "start_line": 440,
+      "end_line": 447,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4824,8 +4843,8 @@
     {
       "level": 4,
       "title": "2. Das Move-Domänen-Defizit moderner LLMs",
-      "start_line": 440,
-      "end_line": 443,
+      "start_line": 448,
+      "end_line": 451,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4833,16 +4852,7 @@
     {
       "level": 4,
       "title": "3. Werkzeug-Portierungs- und Status-Matrix",
-      "start_line": 444,
-      "end_line": 458,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 4,
-      "title": "4. Die 4 Gedächtnis-Frameworks im Leistungsvergleich",
-      "start_line": 459,
+      "start_line": 452,
       "end_line": 466,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -4850,9 +4860,18 @@
     },
     {
       "level": 4,
-      "title": "5. Strikte Kosten- und Quoten-Kaskade (Start bei 0 Tokens)",
+      "title": "4. Die 4 Gedächtnis-Frameworks im Leistungsvergleich",
       "start_line": 467,
-      "end_line": 478,
+      "end_line": 474,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 4,
+      "title": "5. Strikte Kosten- und Quoten-Kaskade (Start bei 0 Tokens)",
+      "start_line": 475,
+      "end_line": 486,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4867,23 +4886,14 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 479,
-      "end_line": 528,
+      "start_line": 487,
+      "end_line": 536,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Die 4 synchronisierten Karten (Mathematical Security Lab)",
-      "start_line": 481,
-      "end_line": 487,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 4,
-      "title": "2. Das mathematische Zustands- und Übergangsmodell",
-      "start_line": 488,
+      "start_line": 489,
       "end_line": 495,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -4891,9 +4901,18 @@
     },
     {
       "level": 4,
-      "title": "3. Universelle Invarianten-Bibliothek (Protokollklassen-Ebene)",
+      "title": "2. Das mathematische Zustands- und Übergangsmodell",
       "start_line": 496,
-      "end_line": 505,
+      "end_line": 503,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 4,
+      "title": "3. Universelle Invarianten-Bibliothek (Protokollklassen-Ebene)",
+      "start_line": 504,
+      "end_line": 513,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4901,8 +4920,8 @@
     {
       "level": 4,
       "title": "4. Der MMODE Multi-Solver Stack",
-      "start_line": 506,
-      "end_line": 514,
+      "start_line": 514,
+      "end_line": 522,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4910,8 +4929,8 @@
     {
       "level": 4,
       "title": "5. Der Multi-Objective Scheduler",
-      "start_line": 515,
-      "end_line": 528,
+      "start_line": 523,
+      "end_line": 536,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4924,15 +4943,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 529,
-      "end_line": 573,
+      "start_line": 537,
+      "end_line": 581,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Die 5 strukturellen Schichten",
-      "start_line": 531,
-      "end_line": 537,
+      "start_line": 539,
+      "end_line": 545,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4940,8 +4959,8 @@
     {
       "level": 4,
       "title": "2. Das modulare 10-Crate Rust-Workspace",
-      "start_line": 538,
-      "end_line": 559,
+      "start_line": 546,
+      "end_line": 567,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4949,8 +4968,8 @@
     {
       "level": 4,
       "title": "3. Die 10 standardisierten Codex CLI / GPT-Agent Build-Prompts",
-      "start_line": 560,
-      "end_line": 573,
+      "start_line": 568,
+      "end_line": 581,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4963,15 +4982,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 574,
-      "end_line": 608,
+      "start_line": 582,
+      "end_line": 616,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Priorisierung von NAVI Prime",
-      "start_line": 576,
-      "end_line": 582,
+      "start_line": 584,
+      "end_line": 590,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4979,8 +4998,8 @@
     {
       "level": 4,
       "title": "2. Die Gefahr der Asset-Semantik",
-      "start_line": 583,
-      "end_line": 588,
+      "start_line": 591,
+      "end_line": 596,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4988,8 +5007,8 @@
     {
       "level": 4,
       "title": "3. Root Cause vs. Exploit-Signatur",
-      "start_line": 589,
-      "end_line": 592,
+      "start_line": 597,
+      "end_line": 600,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -4997,8 +5016,8 @@
     {
       "level": 4,
       "title": "4. Die 8 Cross-Protocol-Prüfkopplungen",
-      "start_line": 593,
-      "end_line": 602,
+      "start_line": 601,
+      "end_line": 610,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5006,8 +5025,8 @@
     {
       "level": 4,
       "title": "5. NAVI Prime Graphen-Topologie",
-      "start_line": 603,
-      "end_line": 608,
+      "start_line": 611,
+      "end_line": 616,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5020,15 +5039,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 609,
-      "end_line": 676,
+      "start_line": 617,
+      "end_line": 684,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Die 6 subtilen Akkumulations-Muster",
-      "start_line": 611,
-      "end_line": 619,
+      "start_line": 619,
+      "end_line": 627,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5036,8 +5055,8 @@
     {
       "level": 4,
       "title": "2. Die mathematische Netto-Extraktions-Formel",
-      "start_line": 620,
-      "end_line": 628,
+      "start_line": 628,
+      "end_line": 636,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5045,8 +5064,8 @@
     {
       "level": 4,
       "title": "3. Die 5 zeitlichen Beobachtungsfenster",
-      "start_line": 629,
-      "end_line": 635,
+      "start_line": 637,
+      "end_line": 643,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5054,8 +5073,8 @@
     {
       "level": 4,
       "title": "4. Die 10 lokalen Akkumulations-Metriken",
-      "start_line": 636,
-      "end_line": 649,
+      "start_line": 644,
+      "end_line": 657,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5063,8 +5082,8 @@
     {
       "level": 4,
       "title": "5. Das komprimierte Argon-Evidenzpaket (JSON-Schema)",
-      "start_line": 650,
-      "end_line": 676,
+      "start_line": 658,
+      "end_line": 684,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5077,15 +5096,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 677,
-      "end_line": 716,
+      "start_line": 685,
+      "end_line": 724,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Systemischer Vergleich gegenüber bestehenden Akteuren",
-      "start_line": 679,
-      "end_line": 688,
+      "start_line": 687,
+      "end_line": 696,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5093,8 +5112,8 @@
     {
       "level": 4,
       "title": "2. Die 3 Zeitachsen der Schwachstellensuche",
-      "start_line": 689,
-      "end_line": 693,
+      "start_line": 697,
+      "end_line": 701,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5102,8 +5121,8 @@
     {
       "level": 4,
       "title": "3. Die 8 High-Value Suchräume",
-      "start_line": 694,
-      "end_line": 703,
+      "start_line": 702,
+      "end_line": 711,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5111,8 +5130,8 @@
     {
       "level": 4,
       "title": "4. Das 7-Faktor Bounty-Gate",
-      "start_line": 704,
-      "end_line": 716,
+      "start_line": 712,
+      "end_line": 724,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5125,15 +5144,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 717,
-      "end_line": 747,
+      "start_line": 725,
+      "end_line": 755,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Die System-of-Systems Herausforderung",
-      "start_line": 719,
-      "end_line": 722,
+      "start_line": 727,
+      "end_line": 730,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5141,8 +5160,8 @@
     {
       "level": 4,
       "title": "2. Strikte Build vs. Buy Disziplin",
-      "start_line": 723,
-      "end_line": 735,
+      "start_line": 731,
+      "end_line": 743,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5150,8 +5169,8 @@
     {
       "level": 4,
       "title": "3. Die 3 geteilten Speicherschichten",
-      "start_line": 736,
-      "end_line": 740,
+      "start_line": 744,
+      "end_line": 748,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5159,8 +5178,8 @@
     {
       "level": 4,
       "title": "4. Die 3-Schichten-Search-Kaskade",
-      "start_line": 741,
-      "end_line": 747,
+      "start_line": 749,
+      "end_line": 755,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5175,15 +5194,15 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 748,
-      "end_line": 864,
+      "start_line": 756,
+      "end_line": 872,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Die 4D-Tripel-Matrix & Suchraumreduktion",
-      "start_line": 750,
-      "end_line": 778,
+      "start_line": 758,
+      "end_line": 786,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5191,8 +5210,8 @@
     {
       "level": 4,
       "title": "2. Tier 1: 96 Same-Channel-Aufträge",
-      "start_line": 779,
-      "end_line": 788,
+      "start_line": 787,
+      "end_line": 796,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5200,8 +5219,8 @@
     {
       "level": 4,
       "title": "3. Tier 2: Kausalketten (`Produzent × Propagierer × Monetarisierer`)",
-      "start_line": 789,
-      "end_line": 797,
+      "start_line": 797,
+      "end_line": 805,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5209,16 +5228,7 @@
     {
       "level": 4,
       "title": "4. Die 30 formalen Fehlerklassen",
-      "start_line": 798,
-      "end_line": 831,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 4,
-      "title": "5. Die 6 formalen Kausalkanten",
-      "start_line": 832,
+      "start_line": 806,
       "end_line": 839,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -5226,9 +5236,18 @@
     },
     {
       "level": 4,
-      "title": "6. Die 7 Verifikations-Frameworks und das „Orakel-Loch“",
+      "title": "5. Die 6 formalen Kausalkanten",
       "start_line": 840,
-      "end_line": 849,
+      "end_line": 847,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 4,
+      "title": "6. Die 7 Verifikations-Frameworks und das „Orakel-Loch“",
+      "start_line": 848,
+      "end_line": 857,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5236,8 +5255,8 @@
     {
       "level": 4,
       "title": "7. PARALLAX: Superposition ohne Quanten",
-      "start_line": 850,
-      "end_line": 854,
+      "start_line": 858,
+      "end_line": 862,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5245,8 +5264,8 @@
     {
       "level": 4,
       "title": "8. Selbstverbesserung via Contextual Bandit (UCB1 / Thompson Sampling)",
-      "start_line": 855,
-      "end_line": 864,
+      "start_line": 863,
+      "end_line": 872,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5259,8 +5278,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 865,
-      "end_line": 886,
+      "start_line": 873,
+      "end_line": 894,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5272,8 +5291,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 887,
-      "end_line": 912,
+      "start_line": 895,
+      "end_line": 920,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5285,8 +5304,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 891,
-      "end_line": 897,
+      "start_line": 899,
+      "end_line": 905,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5298,8 +5317,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 898,
-      "end_line": 912,
+      "start_line": 906,
+      "end_line": 920,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5312,8 +5331,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 913,
-      "end_line": 965,
+      "start_line": 921,
+      "end_line": 973,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5326,8 +5345,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 917,
-      "end_line": 932,
+      "start_line": 925,
+      "end_line": 940,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5340,8 +5359,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 933,
-      "end_line": 940,
+      "start_line": 941,
+      "end_line": 948,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5352,8 +5371,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 941,
-      "end_line": 965,
+      "start_line": 949,
+      "end_line": 973,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5365,8 +5384,8 @@
         "src/sui_audit_workflow/cartography_and_4maps.py",
         "scripts/shadow_movy_l0_l9_engine.py"
       ],
-      "start_line": 966,
-      "end_line": 994,
+      "start_line": 974,
+      "end_line": 1002,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5378,8 +5397,8 @@
         "src/sui_audit_workflow/cartography_and_4maps.py",
         "scripts/shadow_movy_l0_l9_engine.py"
       ],
-      "start_line": 981,
-      "end_line": 988,
+      "start_line": 989,
+      "end_line": 996,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5390,8 +5409,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 989,
-      "end_line": 994,
+      "start_line": 997,
+      "end_line": 1002,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5402,8 +5421,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 995,
-      "end_line": 1033,
+      "start_line": 1003,
+      "end_line": 1041,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5414,8 +5433,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 997,
-      "end_line": 1014,
+      "start_line": 1005,
+      "end_line": 1022,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5426,8 +5445,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1015,
-      "end_line": 1033,
+      "start_line": 1023,
+      "end_line": 1041,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5440,8 +5459,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1034,
-      "end_line": 1094,
+      "start_line": 1042,
+      "end_line": 1102,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5453,8 +5472,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 1038,
-      "end_line": 1048,
+      "start_line": 1046,
+      "end_line": 1056,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5467,8 +5486,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1049,
-      "end_line": 1077,
+      "start_line": 1057,
+      "end_line": 1085,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5481,8 +5500,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1078,
-      "end_line": 1081,
+      "start_line": 1086,
+      "end_line": 1089,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5495,8 +5514,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1082,
-      "end_line": 1094,
+      "start_line": 1090,
+      "end_line": 1102,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5507,8 +5526,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1095,
-      "end_line": 1149,
+      "start_line": 1103,
+      "end_line": 1157,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5519,8 +5538,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1097,
-      "end_line": 1111,
+      "start_line": 1105,
+      "end_line": 1119,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5533,8 +5552,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1112,
-      "end_line": 1135,
+      "start_line": 1120,
+      "end_line": 1143,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5545,8 +5564,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1136,
-      "end_line": 1149,
+      "start_line": 1144,
+      "end_line": 1157,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5559,8 +5578,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1150,
-      "end_line": 1169,
+      "start_line": 1158,
+      "end_line": 1177,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5571,8 +5590,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1152,
-      "end_line": 1160,
+      "start_line": 1160,
+      "end_line": 1168,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5585,8 +5604,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1161,
-      "end_line": 1163,
+      "start_line": 1169,
+      "end_line": 1171,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5597,8 +5616,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1164,
-      "end_line": 1169,
+      "start_line": 1172,
+      "end_line": 1177,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5611,8 +5630,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1170,
-      "end_line": 1343,
+      "start_line": 1178,
+      "end_line": 1351,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5625,8 +5644,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1172,
-      "end_line": 1185,
+      "start_line": 1180,
+      "end_line": 1193,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5637,8 +5656,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1186,
-      "end_line": 1201,
+      "start_line": 1194,
+      "end_line": 1209,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5650,8 +5669,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 1202,
-      "end_line": 1221,
+      "start_line": 1210,
+      "end_line": 1229,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5662,8 +5681,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1222,
-      "end_line": 1234,
+      "start_line": 1230,
+      "end_line": 1242,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5676,15 +5695,15 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1235,
-      "end_line": 1343,
+      "start_line": 1243,
+      "end_line": 1351,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. Übersicht der 38 realen Domänenmuster & akademische/industrielle Zitate",
-      "start_line": 1240,
-      "end_line": 1257,
+      "start_line": 1248,
+      "end_line": 1265,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5692,8 +5711,8 @@
     {
       "level": 4,
       "title": "2. Deep-Technical Profil der 7 Move-Verifikations-Frameworks",
-      "start_line": 1258,
-      "end_line": 1267,
+      "start_line": 1266,
+      "end_line": 1275,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5701,8 +5720,8 @@
     {
       "level": 4,
       "title": "3. Live Hybride BigQuery-Abfrage (`VECTOR_SEARCH` + ISO GQL `GRAPH_TABLE` + `AI.GENERATE`)",
-      "start_line": 1268,
-      "end_line": 1328,
+      "start_line": 1276,
+      "end_line": 1336,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5710,8 +5729,8 @@
     {
       "level": 4,
       "title": "4. Live-Ergebnisse aus Vertex AI (`bqai_hybrid_graph_vector_verdicts`)",
-      "start_line": 1329,
-      "end_line": 1337,
+      "start_line": 1337,
+      "end_line": 1345,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5719,8 +5738,8 @@
     {
       "level": 4,
       "title": "5. Discovery Engine & Active Context Cache Synchronisation",
-      "start_line": 1338,
-      "end_line": 1343,
+      "start_line": 1346,
+      "end_line": 1351,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -5735,8 +5754,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1344,
-      "end_line": 1416,
+      "start_line": 1352,
+      "end_line": 1424,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5747,8 +5766,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1349,
-      "end_line": 1359,
+      "start_line": 1357,
+      "end_line": 1367,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5761,8 +5780,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1360,
-      "end_line": 1366,
+      "start_line": 1368,
+      "end_line": 1374,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5773,8 +5792,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1367,
-      "end_line": 1374,
+      "start_line": 1375,
+      "end_line": 1382,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5787,8 +5806,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1375,
-      "end_line": 1381,
+      "start_line": 1383,
+      "end_line": 1389,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5801,8 +5820,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1382,
-      "end_line": 1416,
+      "start_line": 1390,
+      "end_line": 1424,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5815,8 +5834,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1417,
-      "end_line": 1523,
+      "start_line": 1425,
+      "end_line": 1531,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5829,8 +5848,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1422,
-      "end_line": 1456,
+      "start_line": 1430,
+      "end_line": 1464,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5841,8 +5860,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1457,
-      "end_line": 1479,
+      "start_line": 1465,
+      "end_line": 1487,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5855,8 +5874,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1480,
-      "end_line": 1514,
+      "start_line": 1488,
+      "end_line": 1522,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5869,8 +5888,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1515,
-      "end_line": 1523,
+      "start_line": 1523,
+      "end_line": 1531,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5883,8 +5902,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1524,
-      "end_line": 1588,
+      "start_line": 1532,
+      "end_line": 1596,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5897,8 +5916,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1530,
-      "end_line": 1550,
+      "start_line": 1538,
+      "end_line": 1558,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5911,8 +5930,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1551,
-      "end_line": 1562,
+      "start_line": 1559,
+      "end_line": 1570,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5923,8 +5942,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1563,
-      "end_line": 1570,
+      "start_line": 1571,
+      "end_line": 1578,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5936,8 +5955,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 1571,
-      "end_line": 1588,
+      "start_line": 1579,
+      "end_line": 1596,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5950,8 +5969,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 1589,
-      "end_line": 1648,
+      "start_line": 1597,
+      "end_line": 1656,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5962,8 +5981,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1595,
-      "end_line": 1633,
+      "start_line": 1603,
+      "end_line": 1641,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5974,8 +5993,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1634,
-      "end_line": 1648,
+      "start_line": 1642,
+      "end_line": 1656,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5987,8 +6006,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 1649,
-      "end_line": 1732,
+      "start_line": 1657,
+      "end_line": 1740,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -5999,8 +6018,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1654,
-      "end_line": 1665,
+      "start_line": 1662,
+      "end_line": 1673,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6013,8 +6032,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1666,
-      "end_line": 1677,
+      "start_line": 1674,
+      "end_line": 1685,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6025,8 +6044,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1678,
-      "end_line": 1688,
+      "start_line": 1686,
+      "end_line": 1696,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6037,8 +6056,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1689,
-      "end_line": 1694,
+      "start_line": 1697,
+      "end_line": 1702,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6049,15 +6068,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1695,
-      "end_line": 1723,
+      "start_line": 1703,
+      "end_line": 1731,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Strikte Wahrheitshierarchie:",
-      "start_line": 1706,
-      "end_line": 1715,
+      "start_line": 1714,
+      "end_line": 1723,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6065,8 +6084,8 @@
     {
       "level": 4,
       "title": "Testergebnisse der Test-Suite (100 % Soundness):",
-      "start_line": 1716,
-      "end_line": 1723,
+      "start_line": 1724,
+      "end_line": 1731,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6079,8 +6098,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1724,
-      "end_line": 1732,
+      "start_line": 1732,
+      "end_line": 1740,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6093,8 +6112,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1733,
-      "end_line": 1906,
+      "start_line": 1741,
+      "end_line": 1914,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6105,8 +6124,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1738,
-      "end_line": 1760,
+      "start_line": 1746,
+      "end_line": 1768,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6119,15 +6138,15 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1761,
-      "end_line": 1804,
+      "start_line": 1769,
+      "end_line": 1812,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "1. `view_detect_cyclic_exploit_chains` & `tvf_detect_cyclic_exploit_chains(min_weight FLOAT64)`",
-      "start_line": 1764,
-      "end_line": 1773,
+      "start_line": 1772,
+      "end_line": 1781,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6135,8 +6154,8 @@
     {
       "level": 4,
       "title": "2. `view_shortest_path_to_capability` & `tvf_shortest_path_to_capability(target_type_pattern STRING)`",
-      "start_line": 1774,
-      "end_line": 1782,
+      "start_line": 1782,
+      "end_line": 1790,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6144,8 +6163,8 @@
     {
       "level": 4,
       "title": "3. `view_shared_object_contention_ranking` & `tvf_shared_object_contention_ranking(min_centrality INT64)`",
-      "start_line": 1783,
-      "end_line": 1792,
+      "start_line": 1791,
+      "end_line": 1800,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6153,8 +6172,8 @@
     {
       "level": 4,
       "title": "4. `view_hybrid_vector_and_graph_search` & `tvf_hybrid_vector_and_graph_search(seed_pattern STRING)`",
-      "start_line": 1793,
-      "end_line": 1804,
+      "start_line": 1801,
+      "end_line": 1812,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6169,8 +6188,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1805,
-      "end_line": 1822,
+      "start_line": 1813,
+      "end_line": 1830,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6183,8 +6202,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1823,
-      "end_line": 1896,
+      "start_line": 1831,
+      "end_line": 1904,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6196,8 +6215,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 1897,
-      "end_line": 1906,
+      "start_line": 1905,
+      "end_line": 1914,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6210,8 +6229,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1907,
-      "end_line": 1981,
+      "start_line": 1915,
+      "end_line": 1989,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6224,8 +6243,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 1909,
-      "end_line": 1938,
+      "start_line": 1917,
+      "end_line": 1946,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6238,8 +6257,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1939,
-      "end_line": 1952,
+      "start_line": 1947,
+      "end_line": 1960,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6250,8 +6269,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1953,
-      "end_line": 1963,
+      "start_line": 1961,
+      "end_line": 1971,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6262,8 +6281,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 1964,
-      "end_line": 1981,
+      "start_line": 1972,
+      "end_line": 1989,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6276,8 +6295,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 1982,
-      "end_line": 2035,
+      "start_line": 1990,
+      "end_line": 2043,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6289,8 +6308,8 @@
         "src/sui_audit_workflow/cartography_and_4maps.py",
         "scripts/shadow_movy_l0_l9_engine.py"
       ],
-      "start_line": 1984,
-      "end_line": 1999,
+      "start_line": 1992,
+      "end_line": 2007,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6303,8 +6322,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2000,
-      "end_line": 2024,
+      "start_line": 2008,
+      "end_line": 2032,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6315,8 +6334,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2025,
-      "end_line": 2035,
+      "start_line": 2033,
+      "end_line": 2043,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6327,8 +6346,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2036,
-      "end_line": 2077,
+      "start_line": 2044,
+      "end_line": 2085,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6339,8 +6358,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2038,
-      "end_line": 2056,
+      "start_line": 2046,
+      "end_line": 2064,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6353,8 +6372,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2057,
-      "end_line": 2065,
+      "start_line": 2065,
+      "end_line": 2073,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6367,8 +6386,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 2066,
-      "end_line": 2077,
+      "start_line": 2074,
+      "end_line": 2085,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6381,8 +6400,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 2078,
-      "end_line": 2140,
+      "start_line": 2086,
+      "end_line": 2148,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6395,8 +6414,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 2080,
-      "end_line": 2096,
+      "start_line": 2088,
+      "end_line": 2104,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6407,8 +6426,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2097,
-      "end_line": 2140,
+      "start_line": 2105,
+      "end_line": 2148,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6421,8 +6440,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2141,
-      "end_line": 2237,
+      "start_line": 2149,
+      "end_line": 2245,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6435,8 +6454,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 2143,
-      "end_line": 2177,
+      "start_line": 2151,
+      "end_line": 2185,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6449,8 +6468,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 2178,
-      "end_line": 2197,
+      "start_line": 2186,
+      "end_line": 2205,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6461,8 +6480,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2198,
-      "end_line": 2237,
+      "start_line": 2206,
+      "end_line": 2245,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6475,8 +6494,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2238,
-      "end_line": 2547,
+      "start_line": 2246,
+      "end_line": 2555,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6489,15 +6508,15 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2244,
-      "end_line": 2320,
+      "start_line": 2252,
+      "end_line": 2328,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Stufe 1: Der Same-Channel-Filter (Tier 1)",
-      "start_line": 2285,
-      "end_line": 2299,
+      "start_line": 2293,
+      "end_line": 2307,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6505,8 +6524,8 @@
     {
       "level": 4,
       "title": "Stufe 2: Kausale Rollenbindung (Tier 2)",
-      "start_line": 2300,
-      "end_line": 2308,
+      "start_line": 2308,
+      "end_line": 2316,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6514,8 +6533,8 @@
     {
       "level": 4,
       "title": "Stufe 3: Cross-Protocol Pfade (Tier 3)",
-      "start_line": 2309,
-      "end_line": 2320,
+      "start_line": 2317,
+      "end_line": 2328,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6528,15 +6547,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2321,
-      "end_line": 2371,
+      "start_line": 2329,
+      "end_line": 2379,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Quantifizierung der Einzelschritte",
-      "start_line": 2353,
-      "end_line": 2371,
+      "start_line": 2361,
+      "end_line": 2379,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6550,15 +6569,15 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 2372,
-      "end_line": 2410,
+      "start_line": 2380,
+      "end_line": 2418,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Zuverlässigkeits- und Latenz-Matrix aller Schnittstellen",
-      "start_line": 2389,
-      "end_line": 2410,
+      "start_line": 2397,
+      "end_line": 2418,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6573,15 +6592,15 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2411,
-      "end_line": 2462,
+      "start_line": 2419,
+      "end_line": 2470,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Die Übergangsmatrix $T$:",
-      "start_line": 2443,
-      "end_line": 2462,
+      "start_line": 2451,
+      "end_line": 2470,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6594,15 +6613,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2463,
-      "end_line": 2508,
+      "start_line": 2471,
+      "end_line": 2516,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Ratenparameter pro Monat ($\\lambda$)",
-      "start_line": 2467,
-      "end_line": 2478,
+      "start_line": 2475,
+      "end_line": 2486,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6610,8 +6629,8 @@
     {
       "level": 4,
       "title": "Wahrscheinlichkeitsverteilung: $P(X = k) = \\frac{\\lambda^k e^{-\\lambda}}{k!}$",
-      "start_line": 2479,
-      "end_line": 2494,
+      "start_line": 2487,
+      "end_line": 2502,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6619,8 +6638,8 @@
     {
       "level": 4,
       "title": "Wichtigste Wahrscheinlichkeitsaussagen für den operativen Betrieb:",
-      "start_line": 2495,
-      "end_line": 2508,
+      "start_line": 2503,
+      "end_line": 2516,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6633,15 +6652,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2509,
-      "end_line": 2538,
+      "start_line": 2517,
+      "end_line": 2546,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Erwarteter ökonomischer Ertrag pro Monat:",
-      "start_line": 2523,
-      "end_line": 2538,
+      "start_line": 2531,
+      "end_line": 2546,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6656,8 +6675,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2539,
-      "end_line": 2547,
+      "start_line": 2547,
+      "end_line": 2555,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6670,8 +6689,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2548,
-      "end_line": 2637,
+      "start_line": 2556,
+      "end_line": 2645,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6684,8 +6703,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2554,
-      "end_line": 2571,
+      "start_line": 2562,
+      "end_line": 2579,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6696,8 +6715,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2572,
-      "end_line": 2580,
+      "start_line": 2580,
+      "end_line": 2588,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6710,8 +6729,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2581,
-      "end_line": 2589,
+      "start_line": 2589,
+      "end_line": 2597,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6724,8 +6743,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2590,
-      "end_line": 2595,
+      "start_line": 2598,
+      "end_line": 2603,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6736,8 +6755,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2596,
-      "end_line": 2601,
+      "start_line": 2604,
+      "end_line": 2609,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6748,8 +6767,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2602,
-      "end_line": 2609,
+      "start_line": 2610,
+      "end_line": 2617,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6762,8 +6781,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 2610,
-      "end_line": 2615,
+      "start_line": 2618,
+      "end_line": 2623,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6776,8 +6795,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2616,
-      "end_line": 2623,
+      "start_line": 2624,
+      "end_line": 2631,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6790,8 +6809,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2624,
-      "end_line": 2637,
+      "start_line": 2632,
+      "end_line": 2645,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6804,8 +6823,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2638,
-      "end_line": 2690,
+      "start_line": 2646,
+      "end_line": 2698,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6818,8 +6837,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2642,
-      "end_line": 2656,
+      "start_line": 2650,
+      "end_line": 2664,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6832,8 +6851,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2657,
-      "end_line": 2671,
+      "start_line": 2665,
+      "end_line": 2679,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6844,8 +6863,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2672,
-      "end_line": 2677,
+      "start_line": 2680,
+      "end_line": 2685,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6858,8 +6877,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 2678,
-      "end_line": 2690,
+      "start_line": 2686,
+      "end_line": 2698,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6872,8 +6891,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2691,
-      "end_line": 2846,
+      "start_line": 2699,
+      "end_line": 2854,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6886,8 +6905,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 2693,
-      "end_line": 2719,
+      "start_line": 2701,
+      "end_line": 2727,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6898,8 +6917,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2720,
-      "end_line": 2737,
+      "start_line": 2728,
+      "end_line": 2745,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6912,8 +6931,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 2738,
-      "end_line": 2765,
+      "start_line": 2746,
+      "end_line": 2773,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6924,8 +6943,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2766,
-      "end_line": 2806,
+      "start_line": 2774,
+      "end_line": 2814,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6936,15 +6955,15 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2807,
-      "end_line": 2846,
+      "start_line": 2815,
+      "end_line": 2854,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Phase 1: Live Diagnostic & Telemetry Phase",
-      "start_line": 2810,
-      "end_line": 2821,
+      "start_line": 2818,
+      "end_line": 2829,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6952,8 +6971,8 @@
     {
       "level": 4,
       "title": "Phase 2: Unit-Test & Debug Phase",
-      "start_line": 2822,
-      "end_line": 2830,
+      "start_line": 2830,
+      "end_line": 2838,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6961,8 +6980,8 @@
     {
       "level": 4,
       "title": "Phase 3: Closed-Loop Production Execution Phase",
-      "start_line": 2831,
-      "end_line": 2836,
+      "start_line": 2839,
+      "end_line": 2844,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6970,8 +6989,8 @@
     {
       "level": 4,
       "title": "Phase 4: Direct Movy PTB PoC Validation & Gate B / Gate C Proof Phase",
-      "start_line": 2837,
-      "end_line": 2846,
+      "start_line": 2845,
+      "end_line": 2854,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -6984,8 +7003,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2847,
-      "end_line": 2941,
+      "start_line": 2855,
+      "end_line": 2949,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -6996,8 +7015,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2849,
-      "end_line": 2860,
+      "start_line": 2857,
+      "end_line": 2868,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7008,8 +7027,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2861,
-      "end_line": 2878,
+      "start_line": 2869,
+      "end_line": 2886,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7020,8 +7039,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2879,
-      "end_line": 2900,
+      "start_line": 2887,
+      "end_line": 2908,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7032,8 +7051,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2901,
-      "end_line": 2914,
+      "start_line": 2909,
+      "end_line": 2922,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7044,8 +7063,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2915,
-      "end_line": 2935,
+      "start_line": 2923,
+      "end_line": 2943,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7058,8 +7077,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 2936,
-      "end_line": 2941,
+      "start_line": 2944,
+      "end_line": 2949,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7070,8 +7089,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2942,
-      "end_line": 3010,
+      "start_line": 2950,
+      "end_line": 3018,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7082,8 +7101,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2944,
-      "end_line": 2974,
+      "start_line": 2952,
+      "end_line": 2982,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7094,8 +7113,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2975,
-      "end_line": 2991,
+      "start_line": 2983,
+      "end_line": 2999,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7106,8 +7125,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 2992,
-      "end_line": 3010,
+      "start_line": 3000,
+      "end_line": 3018,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7120,8 +7139,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3011,
-      "end_line": 3067,
+      "start_line": 3019,
+      "end_line": 3075,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7132,8 +7151,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3013,
-      "end_line": 3018,
+      "start_line": 3021,
+      "end_line": 3026,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7146,8 +7165,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3019,
-      "end_line": 3034,
+      "start_line": 3027,
+      "end_line": 3042,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7159,8 +7178,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3035,
-      "end_line": 3057,
+      "start_line": 3043,
+      "end_line": 3065,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7171,8 +7190,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3058,
-      "end_line": 3067,
+      "start_line": 3066,
+      "end_line": 3075,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7183,8 +7202,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3068,
-      "end_line": 3116,
+      "start_line": 3076,
+      "end_line": 3124,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7195,8 +7214,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3080,
-      "end_line": 3087,
+      "start_line": 3088,
+      "end_line": 3095,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7207,8 +7226,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3088,
-      "end_line": 3097,
+      "start_line": 3096,
+      "end_line": 3105,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7219,8 +7238,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3098,
-      "end_line": 3105,
+      "start_line": 3106,
+      "end_line": 3113,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7231,8 +7250,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3106,
-      "end_line": 3111,
+      "start_line": 3114,
+      "end_line": 3119,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7243,8 +7262,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3112,
-      "end_line": 3116,
+      "start_line": 3120,
+      "end_line": 3124,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7255,8 +7274,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3117,
-      "end_line": 3138,
+      "start_line": 3125,
+      "end_line": 3146,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7267,8 +7286,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3139,
-      "end_line": 3150,
+      "start_line": 3147,
+      "end_line": 3158,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7279,8 +7298,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3151,
-      "end_line": 3242,
+      "start_line": 3159,
+      "end_line": 3250,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7291,8 +7310,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3159,
-      "end_line": 3172,
+      "start_line": 3167,
+      "end_line": 3180,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7303,8 +7322,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3173,
-      "end_line": 3212,
+      "start_line": 3181,
+      "end_line": 3220,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7315,8 +7334,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3213,
-      "end_line": 3242,
+      "start_line": 3221,
+      "end_line": 3250,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7327,8 +7346,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3243,
-      "end_line": 3350,
+      "start_line": 3251,
+      "end_line": 3358,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7339,8 +7358,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3245,
-      "end_line": 3296,
+      "start_line": 3253,
+      "end_line": 3304,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7351,8 +7370,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3297,
-      "end_line": 3350,
+      "start_line": 3305,
+      "end_line": 3358,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7364,8 +7383,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3351,
-      "end_line": 3375,
+      "start_line": 3359,
+      "end_line": 3383,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7376,8 +7395,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3353,
-      "end_line": 3356,
+      "start_line": 3361,
+      "end_line": 3364,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7388,8 +7407,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3357,
-      "end_line": 3362,
+      "start_line": 3365,
+      "end_line": 3370,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7400,8 +7419,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3363,
-      "end_line": 3368,
+      "start_line": 3371,
+      "end_line": 3376,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7413,8 +7432,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3369,
-      "end_line": 3375,
+      "start_line": 3377,
+      "end_line": 3383,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7426,37 +7445,13 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3376,
-      "end_line": 3398,
+      "start_line": 3384,
+      "end_line": 3406,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 3,
       "title": "36.1 Grundbuch und aktuelle Quellen",
-      "domain_cluster": "architecture_history_and_traceability",
-      "code_entrypoints": [
-        "docs/00-NAVIGATION-HUB.md",
-        "docs/00-EDITOR-HANDOFF.md"
-      ],
-      "start_line": 3378,
-      "end_line": 3381,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
-    },
-    {
-      "level": 3,
-      "title": "36.2 Konten und Ressourcen",
-      "domain_cluster": "architecture_history_and_traceability",
-      "code_entrypoints": [
-        "docs/00-NAVIGATION-HUB.md",
-        "docs/00-EDITOR-HANDOFF.md"
-      ],
-      "start_line": 3382,
-      "end_line": 3385,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
-    },
-    {
-      "level": 3,
-      "title": "36.3 Vollständigkeit und Synchronisation",
       "domain_cluster": "architecture_history_and_traceability",
       "code_entrypoints": [
         "docs/00-NAVIGATION-HUB.md",
@@ -7468,7 +7463,7 @@
     },
     {
       "level": 3,
-      "title": "36.4 Parallelisierung und Abnahme",
+      "title": "36.2 Konten und Ressourcen",
       "domain_cluster": "architecture_history_and_traceability",
       "code_entrypoints": [
         "docs/00-NAVIGATION-HUB.md",
@@ -7480,14 +7475,38 @@
     },
     {
       "level": 3,
-      "title": "36.5 Umsetzung und Telemetrie",
+      "title": "36.3 Vollständigkeit und Synchronisation",
       "domain_cluster": "architecture_history_and_traceability",
       "code_entrypoints": [
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
       "start_line": 3394,
-      "end_line": 3398,
+      "end_line": 3397,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
+    },
+    {
+      "level": 3,
+      "title": "36.4 Parallelisierung und Abnahme",
+      "domain_cluster": "architecture_history_and_traceability",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ],
+      "start_line": 3398,
+      "end_line": 3401,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
+    },
+    {
+      "level": 3,
+      "title": "36.5 Umsetzung und Telemetrie",
+      "domain_cluster": "architecture_history_and_traceability",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ],
+      "start_line": 3402,
+      "end_line": 3406,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7498,8 +7517,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3399,
-      "end_line": 3421,
+      "start_line": 3407,
+      "end_line": 3429,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7510,8 +7529,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3401,
-      "end_line": 3404,
+      "start_line": 3409,
+      "end_line": 3412,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7522,8 +7541,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3405,
-      "end_line": 3408,
+      "start_line": 3413,
+      "end_line": 3416,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7536,8 +7555,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3409,
-      "end_line": 3412,
+      "start_line": 3417,
+      "end_line": 3420,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7548,8 +7567,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3413,
-      "end_line": 3416,
+      "start_line": 3421,
+      "end_line": 3424,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7560,8 +7579,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3417,
-      "end_line": 3421,
+      "start_line": 3425,
+      "end_line": 3429,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7574,8 +7593,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 3422,
-      "end_line": 3482,
+      "start_line": 3430,
+      "end_line": 3490,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7587,8 +7606,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3424,
-      "end_line": 3437,
+      "start_line": 3432,
+      "end_line": 3445,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7601,8 +7620,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 3438,
-      "end_line": 3447,
+      "start_line": 3446,
+      "end_line": 3455,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7615,8 +7634,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 3448,
-      "end_line": 3482,
+      "start_line": 3456,
+      "end_line": 3490,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7629,8 +7648,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 3483,
-      "end_line": 3520,
+      "start_line": 3491,
+      "end_line": 3528,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7643,8 +7662,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3485,
-      "end_line": 3499,
+      "start_line": 3493,
+      "end_line": 3507,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7657,8 +7676,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 3500,
-      "end_line": 3507,
+      "start_line": 3508,
+      "end_line": 3515,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7669,8 +7688,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3508,
-      "end_line": 3520,
+      "start_line": 3516,
+      "end_line": 3528,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7681,8 +7700,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3521,
-      "end_line": 3570,
+      "start_line": 3529,
+      "end_line": 3578,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7694,8 +7713,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3523,
-      "end_line": 3530,
+      "start_line": 3531,
+      "end_line": 3538,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7708,8 +7727,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3531,
-      "end_line": 3540,
+      "start_line": 3539,
+      "end_line": 3548,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7720,8 +7739,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3541,
-      "end_line": 3547,
+      "start_line": 3549,
+      "end_line": 3555,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7732,8 +7751,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3548,
-      "end_line": 3559,
+      "start_line": 3556,
+      "end_line": 3567,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7744,8 +7763,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3560,
-      "end_line": 3570,
+      "start_line": 3568,
+      "end_line": 3578,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7758,8 +7777,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 3571,
-      "end_line": 3602,
+      "start_line": 3579,
+      "end_line": 3610,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7772,8 +7791,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3573,
-      "end_line": 3580,
+      "start_line": 3581,
+      "end_line": 3588,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7786,8 +7805,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 3581,
-      "end_line": 3586,
+      "start_line": 3589,
+      "end_line": 3594,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7798,8 +7817,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3587,
-      "end_line": 3595,
+      "start_line": 3595,
+      "end_line": 3603,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7810,8 +7829,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3596,
-      "end_line": 3602,
+      "start_line": 3604,
+      "end_line": 3610,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7824,8 +7843,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3603,
-      "end_line": 3618,
+      "start_line": 3611,
+      "end_line": 3626,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7838,8 +7857,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 3619,
-      "end_line": 3637,
+      "start_line": 3627,
+      "end_line": 3645,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7852,8 +7871,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3638,
-      "end_line": 3658,
+      "start_line": 3646,
+      "end_line": 3666,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7864,8 +7883,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3659,
-      "end_line": 3667,
+      "start_line": 3667,
+      "end_line": 3675,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7878,8 +7897,8 @@
         "rust_controller/src/prover_smt.rs",
         "rust_controller/src/parallax_fork.rs"
       ],
-      "start_line": 3668,
-      "end_line": 3684,
+      "start_line": 3676,
+      "end_line": 3692,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7890,8 +7909,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3679,
-      "end_line": 3684,
+      "start_line": 3687,
+      "end_line": 3692,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7903,8 +7922,8 @@
         "config/foundry-targets.json",
         "scripts/ops/sync_swarm_and_architecture_memory.py"
       ],
-      "start_line": 3685,
-      "end_line": 3692,
+      "start_line": 3693,
+      "end_line": 3700,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7915,8 +7934,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3693,
-      "end_line": 3764,
+      "start_line": 3701,
+      "end_line": 3772,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7927,8 +7946,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3694,
-      "end_line": 3695,
+      "start_line": 3702,
+      "end_line": 3703,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7941,8 +7960,8 @@
         "edge_memory/cognee_ecl_feedback.py",
         "cloud_platform/advanced_graph_functions.sql"
       ],
-      "start_line": 3696,
-      "end_line": 3697,
+      "start_line": 3704,
+      "end_line": 3705,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7953,8 +7972,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3698,
-      "end_line": 3700,
+      "start_line": 3706,
+      "end_line": 3708,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7967,8 +7986,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 3701,
-      "end_line": 3715,
+      "start_line": 3709,
+      "end_line": 3723,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7979,8 +7998,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3716,
-      "end_line": 3718,
+      "start_line": 3724,
+      "end_line": 3726,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -7991,8 +8010,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3719,
-      "end_line": 3721,
+      "start_line": 3727,
+      "end_line": 3729,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8005,8 +8024,8 @@
         "scripts/indexing/verified_knowledge_store_reader.py",
         "scripts/indexing/codewissen_selection_reader.py"
       ],
-      "start_line": 3722,
-      "end_line": 3724,
+      "start_line": 3730,
+      "end_line": 3732,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8019,8 +8038,8 @@
         "rust_controller/src/scheduler_mmode.rs",
         "rust_controller/src/bandit_policy.rs"
       ],
-      "start_line": 3725,
-      "end_line": 3727,
+      "start_line": 3733,
+      "end_line": 3735,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8031,8 +8050,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3728,
-      "end_line": 3730,
+      "start_line": 3736,
+      "end_line": 3738,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8043,8 +8062,8 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3731,
-      "end_line": 3733,
+      "start_line": 3739,
+      "end_line": 3741,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8055,37 +8074,13 @@
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
-      "start_line": 3734,
-      "end_line": 3740,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
-    },
-    {
-      "level": 3,
-      "title": "48.10 Parallele Umsetzung und gemeinsamer Integrationspunkt",
-      "domain_cluster": "architecture_history_and_traceability",
-      "code_entrypoints": [
-        "docs/00-NAVIGATION-HUB.md",
-        "docs/00-EDITOR-HANDOFF.md"
-      ],
-      "start_line": 3741,
-      "end_line": 3744,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
-    },
-    {
-      "level": 3,
-      "title": "48.11 Abnahmegrenzen und plattformbezogener Einstieg",
-      "domain_cluster": "architecture_history_and_traceability",
-      "code_entrypoints": [
-        "docs/00-NAVIGATION-HUB.md",
-        "docs/00-EDITOR-HANDOFF.md"
-      ],
-      "start_line": 3745,
+      "start_line": 3742,
       "end_line": 3748,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 3,
-      "title": "48.12 Vollständiger Funktions- und Agentenvertrag",
+      "title": "48.10 Parallele Umsetzung und gemeinsamer Integrationspunkt",
       "domain_cluster": "architecture_history_and_traceability",
       "code_entrypoints": [
         "docs/00-NAVIGATION-HUB.md",
@@ -8097,14 +8092,38 @@
     },
     {
       "level": 3,
-      "title": "48.13 V13-Architekturpräzisierung: 8-Glieder-Übergaben, E2/E3-Trennung, `sui.rpc.v2`-Transport & Topologiegrenzen (`2026-11-19`)",
+      "title": "48.11 Abnahmegrenzen und plattformbezogener Einstieg",
       "domain_cluster": "architecture_history_and_traceability",
       "code_entrypoints": [
         "docs/00-NAVIGATION-HUB.md",
         "docs/00-EDITOR-HANDOFF.md"
       ],
       "start_line": 3753,
-      "end_line": 3764,
+      "end_line": 3756,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
+    },
+    {
+      "level": 3,
+      "title": "48.12 Vollständiger Funktions- und Agentenvertrag",
+      "domain_cluster": "architecture_history_and_traceability",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ],
+      "start_line": 3757,
+      "end_line": 3760,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
+    },
+    {
+      "level": 3,
+      "title": "48.13 V13-Architekturpräzisierung: 8-Glieder-Übergaben, E2/E3-Trennung, `sui.rpc.v2`-Transport & Topologiegrenzen (`2026-11-19`)",
+      "domain_cluster": "architecture_history_and_traceability",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ],
+      "start_line": 3761,
+      "end_line": 3772,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8116,8 +8135,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3765,
-      "end_line": 3790,
+      "start_line": 3773,
+      "end_line": 3798,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8129,8 +8148,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3791,
-      "end_line": 3814,
+      "start_line": 3799,
+      "end_line": 3822,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8142,8 +8161,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3815,
-      "end_line": 3856,
+      "start_line": 3823,
+      "end_line": 3864,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8155,8 +8174,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3817,
-      "end_line": 3827,
+      "start_line": 3825,
+      "end_line": 3835,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8168,8 +8187,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3828,
-      "end_line": 3856,
+      "start_line": 3836,
+      "end_line": 3864,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8181,8 +8200,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3857,
-      "end_line": 3921,
+      "start_line": 3865,
+      "end_line": 3929,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8194,8 +8213,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3922,
-      "end_line": 3974,
+      "start_line": 3930,
+      "end_line": 3982,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8207,8 +8226,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3924,
-      "end_line": 3935,
+      "start_line": 3932,
+      "end_line": 3943,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8220,8 +8239,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3936,
-      "end_line": 3948,
+      "start_line": 3944,
+      "end_line": 3956,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8233,8 +8252,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3949,
-      "end_line": 3961,
+      "start_line": 3957,
+      "end_line": 3969,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8246,8 +8265,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3962,
-      "end_line": 3974,
+      "start_line": 3970,
+      "end_line": 3982,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8259,8 +8278,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3975,
-      "end_line": 4067,
+      "start_line": 3983,
+      "end_line": 4075,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8272,8 +8291,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3979,
-      "end_line": 3993,
+      "start_line": 3987,
+      "end_line": 4001,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8285,8 +8304,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 3994,
-      "end_line": 4018,
+      "start_line": 4002,
+      "end_line": 4026,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8298,8 +8317,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4019,
-      "end_line": 4047,
+      "start_line": 4027,
+      "end_line": 4055,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8311,8 +8330,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4048,
-      "end_line": 4067,
+      "start_line": 4056,
+      "end_line": 4075,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8324,8 +8343,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4068,
-      "end_line": 4129,
+      "start_line": 4076,
+      "end_line": 4137,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8337,15 +8356,15 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4072,
-      "end_line": 4087,
+      "start_line": 4080,
+      "end_line": 4095,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Exakte Formeln & Numerische Nachrechnung (`verify_math_models.py`)",
-      "start_line": 4083,
-      "end_line": 4087,
+      "start_line": 4091,
+      "end_line": 4095,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -8359,8 +8378,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4088,
-      "end_line": 4098,
+      "start_line": 4096,
+      "end_line": 4106,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8372,8 +8391,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4099,
-      "end_line": 4109,
+      "start_line": 4107,
+      "end_line": 4117,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8385,8 +8404,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4110,
-      "end_line": 4129,
+      "start_line": 4118,
+      "end_line": 4137,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8398,8 +8417,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4130,
-      "end_line": 4174,
+      "start_line": 4138,
+      "end_line": 4182,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8411,8 +8430,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4132,
-      "end_line": 4138,
+      "start_line": 4140,
+      "end_line": 4146,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8424,8 +8443,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4139,
-      "end_line": 4149,
+      "start_line": 4147,
+      "end_line": 4157,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8437,8 +8456,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4150,
-      "end_line": 4174,
+      "start_line": 4158,
+      "end_line": 4182,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8450,8 +8469,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4175,
-      "end_line": 4227,
+      "start_line": 4183,
+      "end_line": 4235,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8463,8 +8482,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4177,
-      "end_line": 4206,
+      "start_line": 4185,
+      "end_line": 4214,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8476,8 +8495,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4207,
-      "end_line": 4215,
+      "start_line": 4215,
+      "end_line": 4223,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8489,8 +8508,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4216,
-      "end_line": 4227,
+      "start_line": 4224,
+      "end_line": 4235,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8502,8 +8521,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4228,
-      "end_line": 4269,
+      "start_line": 4236,
+      "end_line": 4277,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8515,8 +8534,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4232,
-      "end_line": 4240,
+      "start_line": 4240,
+      "end_line": 4248,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8528,8 +8547,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4241,
-      "end_line": 4251,
+      "start_line": 4249,
+      "end_line": 4259,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8541,8 +8560,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4252,
-      "end_line": 4269,
+      "start_line": 4260,
+      "end_line": 4277,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8554,8 +8573,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4270,
-      "end_line": 4306,
+      "start_line": 4278,
+      "end_line": 4314,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8567,8 +8586,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4307,
-      "end_line": 4329,
+      "start_line": 4315,
+      "end_line": 4337,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8580,8 +8599,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4330,
-      "end_line": 4349,
+      "start_line": 4338,
+      "end_line": 4357,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8593,8 +8612,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4332,
-      "end_line": 4339,
+      "start_line": 4340,
+      "end_line": 4347,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8606,8 +8625,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4340,
-      "end_line": 4349,
+      "start_line": 4348,
+      "end_line": 4357,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8619,8 +8638,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4350,
-      "end_line": 4404,
+      "start_line": 4358,
+      "end_line": 4412,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8632,8 +8651,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4352,
-      "end_line": 4366,
+      "start_line": 4360,
+      "end_line": 4374,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8645,8 +8664,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4367,
-      "end_line": 4380,
+      "start_line": 4375,
+      "end_line": 4388,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8658,8 +8677,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4381,
-      "end_line": 4404,
+      "start_line": 4389,
+      "end_line": 4412,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8671,8 +8690,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4405,
-      "end_line": 4454,
+      "start_line": 4413,
+      "end_line": 4462,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8684,8 +8703,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4414,
-      "end_line": 4428,
+      "start_line": 4422,
+      "end_line": 4436,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8697,8 +8716,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4429,
-      "end_line": 4454,
+      "start_line": 4437,
+      "end_line": 4462,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8710,8 +8729,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4455,
-      "end_line": 4498,
+      "start_line": 4463,
+      "end_line": 4506,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8723,8 +8742,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4459,
-      "end_line": 4469,
+      "start_line": 4467,
+      "end_line": 4477,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8736,8 +8755,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4470,
-      "end_line": 4479,
+      "start_line": 4478,
+      "end_line": 4487,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8749,8 +8768,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4480,
-      "end_line": 4498,
+      "start_line": 4488,
+      "end_line": 4506,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8762,8 +8781,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4499,
-      "end_line": 4530,
+      "start_line": 4507,
+      "end_line": 4538,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8775,8 +8794,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4501,
-      "end_line": 4517,
+      "start_line": 4509,
+      "end_line": 4525,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8788,8 +8807,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4518,
-      "end_line": 4530,
+      "start_line": 4526,
+      "end_line": 4538,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8801,8 +8820,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4531,
-      "end_line": 4565,
+      "start_line": 4539,
+      "end_line": 4573,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8814,8 +8833,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4533,
-      "end_line": 4543,
+      "start_line": 4541,
+      "end_line": 4551,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8827,8 +8846,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4544,
-      "end_line": 4552,
+      "start_line": 4552,
+      "end_line": 4560,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8840,8 +8859,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4553,
-      "end_line": 4565,
+      "start_line": 4561,
+      "end_line": 4573,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8853,8 +8872,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4566,
-      "end_line": 4603,
+      "start_line": 4574,
+      "end_line": 4611,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8866,8 +8885,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4570,
-      "end_line": 4582,
+      "start_line": 4578,
+      "end_line": 4590,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8879,8 +8898,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4583,
-      "end_line": 4603,
+      "start_line": 4591,
+      "end_line": 4611,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8892,8 +8911,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4604,
-      "end_line": 4676,
+      "start_line": 4612,
+      "end_line": 4684,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8905,15 +8924,15 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4608,
-      "end_line": 4638,
+      "start_line": 4616,
+      "end_line": 4646,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "A. Aktive Umsetzungs-, Review- & Infrastruktur-Tracks (`PKG-22` / `PKG-23` / OpenClaw)",
-      "start_line": 4610,
-      "end_line": 4633,
+      "start_line": 4618,
+      "end_line": 4641,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -8921,8 +8940,8 @@
     {
       "level": 4,
       "title": "B. Abgeschlossene Analyse-, Inventar-, Dokumentations- & Standby-Worker (`28` weitere aktive `waiting`-Worker, `0` Tokenverbrauch, `0` Dirty-Files)",
-      "start_line": 4634,
-      "end_line": 4638,
+      "start_line": 4642,
+      "end_line": 4646,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -8936,8 +8955,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4639,
-      "end_line": 4648,
+      "start_line": 4647,
+      "end_line": 4656,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8949,8 +8968,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4649,
-      "end_line": 4676,
+      "start_line": 4657,
+      "end_line": 4684,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8962,8 +8981,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4677,
-      "end_line": 4708,
+      "start_line": 4685,
+      "end_line": 4716,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8975,8 +8994,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4696,
-      "end_line": 4701,
+      "start_line": 4704,
+      "end_line": 4709,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -8988,8 +9007,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4702,
-      "end_line": 4708,
+      "start_line": 4710,
+      "end_line": 4716,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9001,8 +9020,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4709,
-      "end_line": 4725,
+      "start_line": 4717,
+      "end_line": 4733,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9014,8 +9033,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4726,
-      "end_line": 4744,
+      "start_line": 4734,
+      "end_line": 4752,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9027,8 +9046,8 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4745,
-      "end_line": 4790,
+      "start_line": 4753,
+      "end_line": 4798,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9040,15 +9059,15 @@
         "docs/progress.json",
         "implementation_plan.md"
       ],
-      "start_line": 4791,
-      "end_line": 4847,
+      "start_line": 4799,
+      "end_line": 4855,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 2,
       "title": "§ 50. SHADOW v23.1 Voll-Live-Aktivierung, Persistente SSD-Backups & Lebenszyklus (`PKG-125`)",
-      "start_line": 4848,
-      "end_line": 4908,
+      "start_line": 4856,
+      "end_line": 4916,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9056,8 +9075,8 @@
     {
       "level": 3,
       "title": "§ 50.1 Drei-Zonen Lebenszyklus-Architektur (Entwicklung, CI-Gates & Produktion)",
-      "start_line": 4853,
-      "end_line": 4868,
+      "start_line": 4861,
+      "end_line": 4876,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9065,8 +9084,8 @@
     {
       "level": 3,
       "title": "§ 50.2 Persistentes Festplatten-Backup & Spot-VM-Resilienz",
-      "start_line": 4869,
-      "end_line": 4881,
+      "start_line": 4877,
+      "end_line": 4889,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9074,8 +9093,8 @@
     {
       "level": 3,
       "title": "§ 50.3 Voll-Indexierung, Python-Wiring & 8-Glieder-Audit",
-      "start_line": 4882,
-      "end_line": 4894,
+      "start_line": 4890,
+      "end_line": 4902,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9083,8 +9102,8 @@
     {
       "level": 3,
       "title": "§ 50.4 Ehrlicher Live-Fundstand & Schutzgesetze",
-      "start_line": 4895,
-      "end_line": 4908,
+      "start_line": 4903,
+      "end_line": 4916,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9097,8 +9116,8 @@
         "docs/plans/canonical_brain_plans/README.md",
         "implementation_plan.md"
       ],
-      "start_line": 4909,
-      "end_line": 5237,
+      "start_line": 4917,
+      "end_line": 5245,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9108,8 +9127,8 @@
       "code_entrypoints": [
         "docs/plans/canonical_brain_plans/README.md"
       ],
-      "start_line": 4915,
-      "end_line": 4927,
+      "start_line": 4923,
+      "end_line": 4935,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
@@ -9119,15 +9138,15 @@
       "code_entrypoints": [
         "docs/plans/canonical_brain_plans/shadow_execution_plan_v19_final.md"
       ],
-      "start_line": 4928,
-      "end_line": 5162,
+      "start_line": 4936,
+      "end_line": 5170,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 4,
       "title": "Diagramm 1: Die 9-Ebenen-Originalarchitektur & der geschlossene 4-Phasen-Regelkreis",
-      "start_line": 4930,
-      "end_line": 4966,
+      "start_line": 4938,
+      "end_line": 4974,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9135,8 +9154,8 @@
     {
       "level": 4,
       "title": "Diagramm 2: Das 8-Operator Leontief-Steuerwerk & die 5 Knowledge-Stores",
-      "start_line": 4967,
-      "end_line": 5000,
+      "start_line": 4975,
+      "end_line": 5008,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9144,8 +9163,8 @@
     {
       "level": 4,
       "title": "Diagramm 3: Zero-JSON Hochgeschwindigkeitsbus (`/dev/shm/shadow_ipc`)",
-      "start_line": 5001,
-      "end_line": 5035,
+      "start_line": 5009,
+      "end_line": 5043,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9153,8 +9172,8 @@
     {
       "level": 4,
       "title": "Diagramm 4: 4-Knoten-Hardwareverbund & Kryptographische Quittungskette",
-      "start_line": 5036,
-      "end_line": 5076,
+      "start_line": 5044,
+      "end_line": 5084,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9162,8 +9181,8 @@
     {
       "level": 4,
       "title": "Diagramm 5: Movy v0.0.4 vs. PARALLAX Hydrierung & 8 Graphstrukturen",
-      "start_line": 5077,
-      "end_line": 5116,
+      "start_line": 5085,
+      "end_line": 5124,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9171,8 +9190,8 @@
     {
       "level": 4,
       "title": "Diagramm 6: End-to-End Testpyramide & PR #3 -> main Merge Roadmap",
-      "start_line": 5117,
-      "end_line": 5162,
+      "start_line": 5125,
+      "end_line": 5170,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9180,8 +9199,8 @@
     {
       "level": 3,
       "title": "§ 51.3 Die 30 Move-Defektklassen ($A_1..F_5$), 6 Kanäle & 3 Kausalrollen",
-      "start_line": 5163,
-      "end_line": 5200,
+      "start_line": 5171,
+      "end_line": 5208,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9189,8 +9208,8 @@
     {
       "level": 3,
       "title": "§ 51.4 Die 6 Blocker der $E2/E3$-Pipeline und ihre systemische Lösung",
-      "start_line": 5201,
-      "end_line": 5211,
+      "start_line": 5209,
+      "end_line": 5219,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9203,15 +9222,15 @@
         "config/environments.json",
         "docs/plans/canonical_brain_plans/shadow_v23_full_activation_and_multi_role_plan.md"
       ],
-      "start_line": 5212,
-      "end_line": 5225,
+      "start_line": 5220,
+      "end_line": 5233,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 3,
       "title": "§ 51.6 Live-Verifikationsmatrix, Schutzgesetze (`F-27`/`F-28`) & Ehrlicher Befundstand",
-      "start_line": 5226,
-      "end_line": 5237,
+      "start_line": 5234,
+      "end_line": 5245,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9227,15 +9246,15 @@
         "scripts/pyth_price_info_reader.py",
         "rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs"
       ],
-      "start_line": 5238,
-      "end_line": 5341,
+      "start_line": 5246,
+      "end_line": 5349,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE"
     },
     {
       "level": 3,
       "title": "§ 52.1 Neueste operative Ausführungs-Architektur",
-      "start_line": 5246,
-      "end_line": 5287,
+      "start_line": 5254,
+      "end_line": 5295,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9243,8 +9262,8 @@
     {
       "level": 3,
       "title": "§ 52.2 Detaillierte Lückenanalyse: Math-Modelle, Framework-Wiring & Graphen-Speicher",
-      "start_line": 5288,
-      "end_line": 5333,
+      "start_line": 5296,
+      "end_line": 5341,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9252,8 +9271,8 @@
     {
       "level": 4,
       "title": "A. Mathematische Modelle",
-      "start_line": 5290,
-      "end_line": 5306,
+      "start_line": 5298,
+      "end_line": 5314,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9261,8 +9280,8 @@
     {
       "level": 4,
       "title": "B. Framework-Verdrahtung & Funktionen",
-      "start_line": 5307,
-      "end_line": 5320,
+      "start_line": 5315,
+      "end_line": 5328,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9270,8 +9289,8 @@
     {
       "level": 4,
       "title": "C. Graphen- & Speicher-Architektur",
-      "start_line": 5321,
-      "end_line": 5333,
+      "start_line": 5329,
+      "end_line": 5341,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9279,8 +9298,8 @@
     {
       "level": 3,
       "title": "§ 52.3 Invarianten-Status (`F-27` / `F-28`)",
-      "start_line": 5334,
-      "end_line": 5341,
+      "start_line": 5342,
+      "end_line": 5349,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9288,8 +9307,8 @@
     {
       "level": 2,
       "title": "Gemeinsame Systemansicht für CAP32 bis CAP40",
-      "start_line": 5342,
-      "end_line": 5375,
+      "start_line": 5350,
+      "end_line": 5383,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9297,8 +9316,8 @@
     {
       "level": 2,
       "title": "§ 53. v23.2 4-Node Live Topology, 19 Patched Movy Workers & Math/Graph Closures (2026-12-13)",
-      "start_line": 5376,
-      "end_line": 5406,
+      "start_line": 5384,
+      "end_line": 5414,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9306,8 +9325,8 @@
     {
       "level": 3,
       "title": "§ 53.1 Verifizierte v23.2 4-Knoten-Live-Topologie & Ablösung (`CAP38–CAP44`)",
-      "start_line": 5380,
-      "end_line": 5389,
+      "start_line": 5388,
+      "end_line": 5397,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9315,8 +9334,8 @@
     {
       "level": 3,
       "title": "§ 53.2 Ausführungs-, Graph-, Speicher- und Math-Abschlüsse (v23.2)",
-      "start_line": 5390,
-      "end_line": 5406,
+      "start_line": 5398,
+      "end_line": 5414,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9324,8 +9343,8 @@
     {
       "level": 2,
       "title": "§ 54. PKG-126 / v23.3 Wave-1 Closure: Movy 10/10, `crates_movy_adapted`, `W2_VERSION_SKEW`, Eisenberg-Noe & Supra-DIIM (Commit `f1ccc6cb`, 2026-12-13)",
-      "start_line": 5407,
-      "end_line": 5432,
+      "start_line": 5415,
+      "end_line": 5440,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9333,8 +9352,8 @@
     {
       "level": 3,
       "title": "§ 54.1 Geschlossene Implementierungs- und Verdrahtungspunkte (`f1ccc6cb`)",
-      "start_line": 5411,
-      "end_line": 5417,
+      "start_line": 5419,
+      "end_line": 5425,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9342,8 +9361,8 @@
     {
       "level": 3,
       "title": "§ 54.2 Ehrliche Aufteilung der 9 Cross-Board-Punkte (`f1ccc6cb`)",
-      "start_line": 5418,
-      "end_line": 5432,
+      "start_line": 5426,
+      "end_line": 5440,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9351,8 +9370,8 @@
     {
       "level": 2,
       "title": "§ 55. PKG-128 / SHADOW v25.0: Dual-Azure Spot-SSD, 9-Datenbank-Memory, Foundry IQ & OpenClaw-Nodes (2026-12-20)",
-      "start_line": 5433,
-      "end_line": 5478,
+      "start_line": 5441,
+      "end_line": 5486,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9360,8 +9379,8 @@
     {
       "level": 3,
       "title": "§ 55.1 4-Knoten- & 9-Datenbank-Topologie (`v25.0`)",
-      "start_line": 5437,
-      "end_line": 5471,
+      "start_line": 5445,
+      "end_line": 5479,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9369,8 +9388,8 @@
     {
       "level": 3,
       "title": "§ 55.2 DevOps, OpenClaw-Nodes, Telemetrie & ehrliche Evidenztrennung",
-      "start_line": 5472,
-      "end_line": 5478,
+      "start_line": 5480,
+      "end_line": 5486,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9378,8 +9397,8 @@
     {
       "level": 2,
       "title": "§ 56 — SHADOW v25.1 (PKG-129): Vollständige Framework-Wiederherstellung, Live-Graphen, Telemetrie, Cosmos DB & Foundry IQ (2026-12-20)",
-      "start_line": 5479,
-      "end_line": 5491,
+      "start_line": 5487,
+      "end_line": 5499,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9387,8 +9406,8 @@
     {
       "level": 2,
       "title": "§ 57 — SHADOW v25.2 (PKG-129B): Dual-Azure Topologie-Hygiene, SSOT-Synchronisation & Helium Medium (2026-12-20)",
-      "start_line": 5492,
-      "end_line": 5508,
+      "start_line": 5500,
+      "end_line": 5516,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9396,8 +9415,8 @@
     {
       "level": 2,
       "title": "§ 58 — SHADOW v25.3 (PKG-130): Kontinuierliches Movy, Event-Trigger, 4x Sui-Prover/CVL, 78/78 BQ-Tabellen & Jetson CUDA 13.2 Direkt-Push (2026-12-20)",
-      "start_line": 5509,
-      "end_line": 5533,
+      "start_line": 5517,
+      "end_line": 5541,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9405,8 +9424,8 @@
     {
       "level": 2,
       "title": "§ 59 — SHADOW v25.4 (PKG-131): 4-Node Active Compute, 12x Movy, Momentum/Walrus Onboarding & Closed Graph→Framework Feedback Loop (2026-12-20)",
-      "start_line": 5534,
-      "end_line": 5550,
+      "start_line": 5542,
+      "end_line": 5558,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9414,8 +9433,8 @@
     {
       "level": 2,
       "title": "§ 60 — SHADOW v26.0 (PKG-132): Vollständige 8-Glieder-Schließung über 4 Knoten, Tier-A HelixDB/PUMA-Rust-Leser, Skry/Revela-v7-Heilung & Live PARALLAX Digest-Attestation (2026-12-21)",
-      "start_line": 5551,
-      "end_line": 5567,
+      "start_line": 5559,
+      "end_line": 5575,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9423,8 +9442,8 @@
     {
       "level": 2,
       "title": "§ 61 — Vollständige Überführung aller 23 Mermaid-Architekturdiagramme & essenzieller Kernkapitel aus `implementation_plan.md` (`§9`, `§12`, `§13`, `§17`, `§31`, `§34`) & `v29.1` / `Rxsb8Y6juf4L` (`2026-12-27`)",
-      "start_line": 5568,
-      "end_line": 5826,
+      "start_line": 5576,
+      "end_line": 5834,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9432,8 +9451,8 @@
     {
       "level": 3,
       "title": "§ 61.1 Movy v0.0.4 — Vollständige 10-Workspace-Crate-Matrix, Multi-Tracer & 4-Welten-Cargo-Brücke (aus `implementation_plan.md §31.1–§31.2`)",
-      "start_line": 5572,
-      "end_line": 5573,
+      "start_line": 5580,
+      "end_line": 5581,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9441,8 +9460,8 @@
     {
       "level": 3,
       "title": "§ 31.1 Tatsächliche 10 Workspace-Crates, logische Subsysteme und historisches Inventar öffentlicher Symbole",
-      "start_line": 5574,
-      "end_line": 5593,
+      "start_line": 5582,
+      "end_line": 5601,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9450,8 +9469,8 @@
     {
       "level": 3,
       "title": "§ 31.2 Lösung des „4-Welten-Problems“ (Root `crates/*` × `adapters/*` × `crates_movy_adapted/*` × `rust_controller` × `external_frameworks/movy`)",
-      "start_line": 5594,
-      "end_line": 5614,
+      "start_line": 5602,
+      "end_line": 5622,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9459,8 +9478,8 @@
     {
       "level": 3,
       "title": "§ 61.2 `tree-sitter-move` AST, `Skry` Datalog, `MoveScanner`, `Movy TreeTracer`, Novelty-Exploration ($\\mathcal{S}_{\\text{novel}}$) & 4-Zeugen-Kaskade (aus `implementation_plan.md §9.2–§9.4`)",
-      "start_line": 5615,
-      "end_line": 5616,
+      "start_line": 5623,
+      "end_line": 5624,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9468,8 +9487,8 @@
     {
       "level": 3,
       "title": "§ 9.2 Die spezifischen Vorteile von `tree-sitter-move` AST, `Skry` Datalog, `MoveScanner` & `Movy TreeTracer`",
-      "start_line": 5617,
-      "end_line": 5627,
+      "start_line": 5625,
+      "end_line": 5635,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9477,8 +9496,8 @@
     {
       "level": 3,
       "title": "§ 9.3 Schutz vor Intelligenzverlust: Cyber-Vulnerability-Quellen + Novelty-Exploration ($\\mathcal{S}_{\\text{novel}}$ & $\\epsilon_{\\text{explore}} = 0,15$)",
-      "start_line": 5628,
-      "end_line": 5642,
+      "start_line": 5636,
+      "end_line": 5650,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9486,8 +9505,8 @@
     {
       "level": 3,
       "title": "§ 9.4 Deterministische Reproduktions- & Validierungs-Kaskade für jeden Fund (Defensive Verification Harness)",
-      "start_line": 5643,
-      "end_line": 5654,
+      "start_line": 5651,
+      "end_line": 5662,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9495,8 +9514,8 @@
     {
       "level": 3,
       "title": "§ 61.3 Die Sui-Move-Autonome Sicherheitsforschungsengine: 7 Kernfähigkeiten, 8 Suchparadigmen (`CEGIS`..`Solverportfolio`), 6-Rollen-Schwarm, ASI-Arch Dual-Circle & 6 UCB1-Klassen (aus `implementation_plan.md §12.1, §12.3–§12.6`)",
-      "start_line": 5655,
-      "end_line": 5656,
+      "start_line": 5663,
+      "end_line": 5664,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9504,8 +9523,8 @@
     {
       "level": 3,
       "title": "§ 12.1 Die Zentrale Forschungsfrage & die 7 Kernfähigkeiten über dem Rust-Controller",
-      "start_line": 5657,
-      "end_line": 5675,
+      "start_line": 5665,
+      "end_line": 5683,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9513,8 +9532,8 @@
     {
       "level": 3,
       "title": "§ 12.3 Solver (`Z3` & `cvc5`) als Aktiver Planungsbaustein & Auswahl der Forschungsrichtungen",
-      "start_line": 5676,
-      "end_line": 5702,
+      "start_line": 5684,
+      "end_line": 5710,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9522,8 +9541,8 @@
     {
       "level": 3,
       "title": "§ 12.4 Der 6-Rollen-Forschungsschwarm & A1-/ReX-orientierter Sui-Move-Ablauf",
-      "start_line": 5703,
-      "end_line": 5725,
+      "start_line": 5711,
+      "end_line": 5733,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9531,8 +9550,8 @@
     {
       "level": 3,
       "title": "§ 12.5 Evolution ohne Selbsttäuschung (ASI-Arch Dual-Circle Trennung)",
-      "start_line": 5726,
-      "end_line": 5738,
+      "start_line": 5734,
+      "end_line": 5746,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9540,8 +9559,8 @@
     {
       "level": 3,
       "title": "§ 12.6 Differenzierte UCB1-Rückkopplung ohne Fehlanreize",
-      "start_line": 5739,
-      "end_line": 5754,
+      "start_line": 5747,
+      "end_line": 5762,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9549,8 +9568,8 @@
     {
       "level": 3,
       "title": "§ 61.4 Die 9 Semantischen Graphkanten, 8 Fachliche Graphmodelle vs. 4 QueryResult-APIs & 8-Stufen-Wahrheitshierarchie (aus `implementation_plan.md §13.4 & §17.4`)",
-      "start_line": 5755,
-      "end_line": 5756,
+      "start_line": 5763,
+      "end_line": 5764,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9558,8 +9577,8 @@
     {
       "level": 3,
       "title": "§ 13.4 Die 9 Semantischen Graphkanten & ihr Ist-Zustand im Code",
-      "start_line": 5757,
-      "end_line": 5773,
+      "start_line": 5765,
+      "end_line": 5781,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9567,8 +9586,8 @@
     {
       "level": 3,
       "title": "§ 17.4 Saubere Trennung: Fachliche Graphmodelle vs. 4 Kùzu-API-Repräsentationen & Behebung der 5 Mathematischen `observed_gaps` (`config/system-contracts.json`)",
-      "start_line": 5774,
-      "end_line": 5796,
+      "start_line": 5782,
+      "end_line": 5804,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9576,8 +9595,8 @@
     {
       "level": 3,
       "title": "§ 61.5 Die 8 Gekoppelten Nichtlinearen & Kombinatorischen Solver inkl. Geordneter `8`-Teilmengen-PTB-Synergie & Banzhaf/Shapley-Attribution (aus `implementation_plan.md §34.1`)",
-      "start_line": 5797,
-      "end_line": 5798,
+      "start_line": 5805,
+      "end_line": 5806,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9585,8 +9604,8 @@
     {
       "level": 3,
       "title": "§ 34.1 Abgleich `docs/06` & `00-MASTER` gegen den Produktivcode: Markov $S_0..S_8$, Kombinatorische `80,39 %`-Raumreduktion & Die `8` Aktiven Solver",
-      "start_line": 5799,
-      "end_line": 5824,
+      "start_line": 5807,
+      "end_line": 5832,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9594,8 +9613,8 @@
     {
       "level": 3,
       "title": "§ 61.6 `SHADOW v29.1` / `Rxsb8Y6juf4L`: Eckhardt-Lee Ensemble-Recall (`99,84 %`), Bivariate Gauss-Kopula (`93,46 % → 99,99 %`), Super-Arm-Matrix (`Cluster A1–F5`) & Zero-JSON Event-Architektur (Diagramm #23)",
-      "start_line": 5825,
-      "end_line": 5826,
+      "start_line": 5833,
+      "end_line": 5834,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9603,8 +9622,8 @@
     {
       "level": 2,
       "title": "2. Mathematische Wahrscheinlichkeits- & Kombinations-Rechnung (live berechnet mit `unified_math_prob_core.py`)",
-      "start_line": 5827,
-      "end_line": 5876,
+      "start_line": 5835,
+      "end_line": 5884,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9612,8 +9631,8 @@
     {
       "level": 3,
       "title": "2.1 Warum Einzel-Tools scheitern und orthogonale Kombinationen gewinnen (Eckhardt-Lee Ensemble-Recall)",
-      "start_line": 5829,
-      "end_line": 5841,
+      "start_line": 5837,
+      "end_line": 5849,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9621,8 +9640,8 @@
     {
       "level": 3,
       "title": "2.2 Warum Gate B allein bei korrelierten Tools einbricht und erst Gate C `> 99 %` Präzision garantiert (Bivariate Gauss-Kopula)",
-      "start_line": 5842,
-      "end_line": 5861,
+      "start_line": 5850,
+      "end_line": 5869,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9630,8 +9649,8 @@
     {
       "level": 3,
       "title": "2.3 Die optimale Super-Arm-Kombinations-Matrix pro Defekt-Cluster (`A1..F5`) — mit echten, quellgeprüften CLI-Flags",
-      "start_line": 5862,
-      "end_line": 5876,
+      "start_line": 5870,
+      "end_line": 5884,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9639,8 +9658,8 @@
     {
       "level": 2,
       "title": "3. Autonomer, Event-Getriebener Zero-JSON-Datenfluss (Einheitliche Zielarchitektur)",
-      "start_line": 5877,
-      "end_line": 6459,
+      "start_line": 5885,
+      "end_line": 6467,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9648,8 +9667,8 @@
     {
       "level": 3,
       "title": "§ 61.7 Vollständige Mermaid-Architektur-Bibliothek (Alle 22 Diagramme aus `implementation_plan.md` + `v29.1` Diagramm #23)",
-      "start_line": 5929,
-      "end_line": 6459,
+      "start_line": 5937,
+      "end_line": 6467,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9657,8 +9676,8 @@
     {
       "level": 4,
       "title": "Diagramm M-01 (`implementation_plan.md:L301-L308`) — § 4.1 End-to-End Graph-Topologie unter `shadow-511912` (`silaeren2018@protonmail.com`)",
-      "start_line": 5933,
-      "end_line": 5943,
+      "start_line": 5941,
+      "end_line": 5951,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9666,8 +9685,8 @@
     {
       "level": 4,
       "title": "Diagramm M-02 (`implementation_plan.md:L527-L551`) — § 8.1 Warum manuelle Einzelprüfungen ineffizient sind & wie die 3-Ebenen-Steuerung (`Argon`, `Carbon`, `Hydrogen`) + Automatisierte Indexierung arbeitet",
-      "start_line": 5944,
-      "end_line": 5971,
+      "start_line": 5952,
+      "end_line": 5979,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9675,8 +9694,8 @@
     {
       "level": 4,
       "title": "Diagramm M-03 (`implementation_plan.md:L629-L635`) — § 9.1 Warum statische Katalog-Fixtures allein nicht reichen & wie die offene Entdeckungs-Pipeline arbeitet",
-      "start_line": 5972,
-      "end_line": 5981,
+      "start_line": 5980,
+      "end_line": 5989,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9684,8 +9703,8 @@
     {
       "level": 4,
       "title": "Diagramm M-04 (`implementation_plan.md:L1341-L1369`) — § 22.4 Adaptiver 5-Speicher-Ring × `sui_audit_workflow` (Python) $\\leftrightarrow$ `shadow-rust-controller` (Rust) über den `4.060` $\\to$ `796` $\\times$ `373.740` Raum (0 % Hartcodierte Invarianten)",
-      "start_line": 5982,
-      "end_line": 6013,
+      "start_line": 5990,
+      "end_line": 6021,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9693,8 +9712,8 @@
     {
       "level": 4,
       "title": "Diagramm M-05 (`implementation_plan.md:L1714-L1752`) — 2. Wie Kùzu L2 (`W1`–`W10`), Revela, MoveScanner, Sui Prover, Z3/cvc5 und Jetson den Loop steuerten",
-      "start_line": 6014,
-      "end_line": 6055,
+      "start_line": 6022,
+      "end_line": 6063,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9702,8 +9721,8 @@
     {
       "level": 4,
       "title": "Diagramm M-06 (`implementation_plan.md:L1833-L1862`) — 1.1 Die echte 5-Knoten-Topologie (`PRE_REVERT/rust_controller/src/cluster_coordinator.rs` & `WORKTREE_INDEX.json:814–821`)",
-      "start_line": 6056,
-      "end_line": 6088,
+      "start_line": 6064,
+      "end_line": 6096,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9711,8 +9730,8 @@
     {
       "level": 4,
       "title": "Diagramm M-07 (`implementation_plan.md:L1974-L1999`) — 2. Klare Antwort auf deine Frage: Belobog mit Movy-Funktionen starten ODER Movy mit den Belobog-Crates voll integrieren?",
-      "start_line": 6089,
-      "end_line": 6117,
+      "start_line": 6097,
+      "end_line": 6125,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9720,8 +9739,8 @@
     {
       "level": 4,
       "title": "Diagramm M-08 (`implementation_plan.md:L2764-L2789`) — 31.15.3 Die 6 strikt getrennten Bauebenen (Eine Schicht pro Auftrag, ein isolierter Test pro Schicht)",
-      "start_line": 6118,
-      "end_line": 6146,
+      "start_line": 6126,
+      "end_line": 6154,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9729,8 +9748,8 @@
     {
       "level": 4,
       "title": "Diagramm M-09 (`implementation_plan.md:L3673-L3697`) — 31.17.11 Proaktiver Atlas-/Leontief-Kreislauf und vollständige Gesamtzeichnung",
-      "start_line": 6147,
-      "end_line": 6174,
+      "start_line": 6155,
+      "end_line": 6182,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9738,8 +9757,8 @@
     {
       "level": 4,
       "title": "Diagramm M-10 (`implementation_plan.md:L3820-L3832`) — E. Automatische Aktualisierung und sichtbare Trennung der Umgebungen",
-      "start_line": 6175,
-      "end_line": 6190,
+      "start_line": 6183,
+      "end_line": 6198,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9747,8 +9766,8 @@
     {
       "level": 4,
       "title": "Diagramm M-11 (`implementation_plan.md:L4030-L4043`) — 31.17.19.4 Proaktiver Regelkreis mit überprüfbaren Schnittstellen",
-      "start_line": 6191,
-      "end_line": 6207,
+      "start_line": 6199,
+      "end_line": 6215,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9756,8 +9775,8 @@
     {
       "level": 4,
       "title": "Diagramm M-12 (`implementation_plan.md:L4167-L4205`) — § 32.5 Architekturzeichnung: Fokussierte Tier-A/B Read-Back-Schleife vs. Entkoppelte Tier-C Parity-Stores",
-      "start_line": 6208,
-      "end_line": 6249,
+      "start_line": 6216,
+      "end_line": 6257,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9765,8 +9784,8 @@
     {
       "level": 4,
       "title": "Diagramm M-13 (`implementation_plan.md:L4258-L4292`) — § 33.4 Architekturzeichnung: Geschlossene Inter-Framework-Kommunikation (Wie die Werkzeuge sich gegenseitig steuern)",
-      "start_line": 6250,
-      "end_line": 6287,
+      "start_line": 6258,
+      "end_line": 6295,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9774,8 +9793,8 @@
     {
       "level": 4,
       "title": "Diagramm M-14 (`implementation_plan.md:L4353-L4377`) — § 34.4 Architekturzeichnung: Von `373.740` Domänenvektoren & `8` Solvern zur gezielten Multi-Framework-Aktion ($t \\to t+1$)",
-      "start_line": 6288,
-      "end_line": 6315,
+      "start_line": 6296,
+      "end_line": 6323,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9783,8 +9802,8 @@
     {
       "level": 4,
       "title": "Diagramm M-15 (`implementation_plan.md:L4438-L4461`) — § 35.4 Architekturzeichnung: Zusammenspiel Python-Kognition (`sui_audit_workflow` + `OpenClaw`) $\\leftrightarrow$ Safe-Rust-Ausführung (`rust_controller` + `28` Crates)",
-      "start_line": 6316,
-      "end_line": 6342,
+      "start_line": 6324,
+      "end_line": 6350,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9792,8 +9811,8 @@
     {
       "level": 4,
       "title": "Diagramm M-16 (`implementation_plan.md:L4520-L4540`) — § 36.4 Architekturzeichnung: Level-3 Validierungs- & Anti-False-Positive-Trichter (`TGMS` $\\to$ `Φ_filter` $\\to$ `TOKI` $\\to$ `t+1`)",
-      "start_line": 6343,
-      "end_line": 6366,
+      "start_line": 6351,
+      "end_line": 6374,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9801,8 +9820,8 @@
     {
       "level": 4,
       "title": "Diagramm M-17 (`implementation_plan.md:L4612-L4624`) — § 37.5 Architekturzeichnung: Vom Entflochtenen Clean-Repo über das 6-Stufen-CI/SonarQube-Gate bis zum Dual-VM-Staging",
-      "start_line": 6367,
-      "end_line": 6382,
+      "start_line": 6375,
+      "end_line": 6390,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9810,8 +9829,8 @@
     {
       "level": 4,
       "title": "Diagramm M-18 (`implementation_plan.md:L4646-L4658`) — § 38.1 Verifizierter 4-Knoten-Hardwareverbund (`GCP 12-vCPU / 112-GiB Spot` + `Azure 64-GiB` + `Jetson Orin GPU` + `Ubuntu PC Prover`)",
-      "start_line": 6383,
-      "end_line": 6398,
+      "start_line": 6391,
+      "end_line": 6406,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9819,8 +9838,8 @@
     {
       "level": 4,
       "title": "Diagramm M-19 (`implementation_plan.md:L4783-L4806`) — § 43.2 Architektur- & Datenfluss-Diagramm",
-      "start_line": 6399,
-      "end_line": 6425,
+      "start_line": 6407,
+      "end_line": 6433,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9828,8 +9847,8 @@
     {
       "level": 4,
       "title": "Diagramm M-20 (`implementation_plan.md:L5245-L5253`) — § 48.2 Ausführungs-, Graph- und Math-Abschlüsse",
-      "start_line": 6426,
-      "end_line": 6437,
+      "start_line": 6434,
+      "end_line": 6445,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9837,8 +9856,8 @@
     {
       "level": 4,
       "title": "Diagramm M-21 (`implementation_plan.md:L5271-L5276`) — § 49.2 Ehrliche Aufteilung der 9 Cross-Board-Punkte",
-      "start_line": 6438,
-      "end_line": 6446,
+      "start_line": 6446,
+      "end_line": 6454,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9846,8 +9865,8 @@
     {
       "level": 4,
       "title": "Diagramm M-22 (`implementation_plan.md:L5285-L5291`) — § 50.1 4-Knoten- & 9-Datenbank-Architektur",
-      "start_line": 6447,
-      "end_line": 6459,
+      "start_line": 6455,
+      "end_line": 6467,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9855,61 +9874,7 @@
     {
       "level": 2,
       "title": "§ 62 — SHADOW v29.1 (`PKG-157`): Aktive 4-Node-Topologie (`.47`/`.17`/`.36`/`.61`), LadybugDB v0.24 + Voller Cognitive-Multi-Graph-Ring, Bewiesene Live-Lücken & OpenClaw-Sync (`2026-12-27`)",
-      "start_line": 6460,
-      "end_line": 6557,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 62.1 M-24-Gesamt-Mermaid (`Diagramm #24`): 4-Node-Topologie, LadybugDB v0.24 + Cognitive Ring, SQLite/Arrow-IPC-Bus, Event-Reset-C2UCB, Copula Gate B/C & HackenProof-Rückkopplung (`PKG-158`, `2026-12-27`)",
-      "start_line": 6478,
-      "end_line": 6534,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 62.2 PKG-159 Detail-Architekturbaum: Verweis auf `docs/architecture/2026-12-27-pkg159-full-architecture-tree.md` (`PKG-159`, `2026-12-27`)",
-      "start_line": 6535,
-      "end_line": 6544,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 62.3 PKG-159 Vollextraktion `CAP32–CAP40`: Verweis-Router auf Report + JSON (`PKG-159`, `2026-12-27`)",
-      "start_line": 6545,
-      "end_line": 6551,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 62.4 PKG-160 P0A/P1A2-Abschlussbericht: Verweis auf `docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md` (`PKG-160`, `2026-12-28`)",
-      "start_line": 6552,
-      "end_line": 6557,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 2,
-      "title": "§ 63 - SHADOW v29.x (`PKG-161`/`PKG-162`, 2026-12-29): Observation-Triage 24/24, versiongebundener IPC-Busvertrag, Cross-Node-Evidence-Lanes, protokollgebundener Stateful-Oracle, atomare Reward-Phase & Ranker-Integration (vorbereitet, OFF)",
-      "start_line": 6558,
-      "end_line": 6789,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 63.1 CodeRabbit-Observation-Triage (24/24 validiert, 19 gefixt, 5 verworfen)",
-      "start_line": 6562,
+      "start_line": 6468,
       "end_line": 6565,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -9917,9 +9882,63 @@
     },
     {
       "level": 3,
-      "title": "§ 63.2 Atomare Reward-Phase (FINAL-RACE + ASTRA-FINAL)",
+      "title": "§ 62.1 M-24-Gesamt-Mermaid (`Diagramm #24`): 4-Node-Topologie, LadybugDB v0.24 + Cognitive Ring, SQLite/Arrow-IPC-Bus, Event-Reset-C2UCB, Copula Gate B/C & HackenProof-Rückkopplung (`PKG-158`, `2026-12-27`)",
+      "start_line": 6486,
+      "end_line": 6542,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 62.2 PKG-159 Detail-Architekturbaum: Verweis auf `docs/architecture/2026-12-27-pkg159-full-architecture-tree.md` (`PKG-159`, `2026-12-27`)",
+      "start_line": 6543,
+      "end_line": 6552,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 62.3 PKG-159 Vollextraktion `CAP32–CAP40`: Verweis-Router auf Report + JSON (`PKG-159`, `2026-12-27`)",
+      "start_line": 6553,
+      "end_line": 6559,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 62.4 PKG-160 P0A/P1A2-Abschlussbericht: Verweis auf `docs/reports/2026-12-28-pkg160-p0a-p1a2-execution.md` (`PKG-160`, `2026-12-28`)",
+      "start_line": 6560,
+      "end_line": 6565,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 2,
+      "title": "§ 63 - SHADOW v29.x (`PKG-161`/`PKG-162`, 2026-12-29): Observation-Triage 24/24, versiongebundener IPC-Busvertrag, Cross-Node-Evidence-Lanes, protokollgebundener Stateful-Oracle, atomare Reward-Phase & Ranker-Integration (vorbereitet, OFF)",
       "start_line": 6566,
-      "end_line": 6569,
+      "end_line": 6797,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 63.1 CodeRabbit-Observation-Triage (24/24 validiert, 19 gefixt, 5 verworfen)",
+      "start_line": 6570,
+      "end_line": 6573,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 63.2 Atomare Reward-Phase (FINAL-RACE + ASTRA-FINAL)",
+      "start_line": 6574,
+      "end_line": 6577,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9927,25 +9946,7 @@
     {
       "level": 3,
       "title": "§ 63.3 Astra-2-Zweittriage",
-      "start_line": 6570,
-      "end_line": 6576,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 63.4 PKG-162 Observation-Ranker (vorbereitet, NICHT aktiviert)",
-      "start_line": 6577,
-      "end_line": 6580,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 3,
-      "title": "§ 63.5 Echte Exitcodes (alles `.venv` Python 3.12)",
-      "start_line": 6581,
+      "start_line": 6578,
       "end_line": 6584,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -9953,7 +9954,7 @@
     },
     {
       "level": 3,
-      "title": "§ 63.6 Ehrlich offen",
+      "title": "§ 63.4 PKG-162 Observation-Ranker (vorbereitet, NICHT aktiviert)",
       "start_line": 6585,
       "end_line": 6588,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
@@ -9962,17 +9963,26 @@
     },
     {
       "level": 3,
-      "title": "§ 63.7 PKG162 Gesamtarchitektur: Leontief-Atlas → C2UCB/Thompson → offensive Super-Arme",
+      "title": "§ 63.5 Echte Exitcodes (alles `.venv` Python 3.12)",
       "start_line": 6589,
-      "end_line": 6594,
+      "end_line": 6592,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
     },
     {
       "level": 3,
-      "title": "§ 63.8 Petri-v3-, Copula- und Event-Loop-Vertrag mit offenen Produktivketten",
-      "start_line": 6595,
+      "title": "§ 63.6 Ehrlich offen",
+      "start_line": 6593,
+      "end_line": 6596,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 63.7 PKG162 Gesamtarchitektur: Leontief-Atlas → C2UCB/Thompson → offensive Super-Arme",
+      "start_line": 6597,
       "end_line": 6602,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -9980,9 +9990,18 @@
     },
     {
       "level": 3,
-      "title": "§ 63.9 Astra Ultra: vollständiger Sollumfang und revisionsgebundene Prioritäten (2026-12-29)",
+      "title": "§ 63.8 Petri-v3-, Copula- und Event-Loop-Vertrag mit offenen Produktivketten",
       "start_line": 6603,
-      "end_line": 6739,
+      "end_line": 6610,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 63.9 Astra Ultra: vollständiger Sollumfang und revisionsgebundene Prioritäten (2026-12-29)",
+      "start_line": 6611,
+      "end_line": 6747,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9990,8 +10009,8 @@
     {
       "level": 4,
       "title": "Alle 42 Registry-Pakete (Existenz, keine Hydrierungsabnahme)",
-      "start_line": 6607,
-      "end_line": 6659,
+      "start_line": 6615,
+      "end_line": 6667,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -9999,8 +10018,8 @@
     {
       "level": 4,
       "title": "Neun Snapshotnamen und Restore-Gate",
-      "start_line": 6660,
-      "end_line": 6673,
+      "start_line": 6668,
+      "end_line": 6681,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10008,8 +10027,8 @@
     {
       "level": 4,
       "title": "Autorität, Revision und Beweisgrenze",
-      "start_line": 6674,
-      "end_line": 6679,
+      "start_line": 6682,
+      "end_line": 6687,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10017,8 +10036,8 @@
     {
       "level": 4,
       "title": "Priorisierte Soll/Ist-Matrix",
-      "start_line": 6680,
-      "end_line": 6694,
+      "start_line": 6688,
+      "end_line": 6702,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10026,8 +10045,8 @@
     {
       "level": 4,
       "title": "Sieben mathematische Punkte: unabhängiger Ausgangsbefund, Fixes IN_PROGRESS",
-      "start_line": 6695,
-      "end_line": 6706,
+      "start_line": 6703,
+      "end_line": 6714,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10035,16 +10054,7 @@
     {
       "level": 4,
       "title": "Zieluniversum und funktionale Framework-Abnahme",
-      "start_line": 6707,
-      "end_line": 6716,
-      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
-      "domain_cluster": "full_current_architecture_navigation",
-      "code_entrypoints": []
-    },
-    {
-      "level": 4,
-      "title": "Schema-, Graph- und Data-Fabric-Verträge",
-      "start_line": 6717,
+      "start_line": 6715,
       "end_line": 6724,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
@@ -10052,7 +10062,7 @@
     },
     {
       "level": 4,
-      "title": "Eindeutige Gates und aktueller Rolloutvertrag",
+      "title": "Schema-, Graph- und Data-Fabric-Verträge",
       "start_line": 6725,
       "end_line": 6732,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
@@ -10061,9 +10071,18 @@
     },
     {
       "level": 4,
-      "title": "Testpfade und Folgeabnahme",
+      "title": "Eindeutige Gates und aktueller Rolloutvertrag",
       "start_line": 6733,
-      "end_line": 6739,
+      "end_line": 6740,
+      "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 4,
+      "title": "Testpfade und Folgeabnahme",
+      "start_line": 6741,
+      "end_line": 6747,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10071,8 +10090,8 @@
     {
       "level": 3,
       "title": "§ 63.10 Aktueller Architektur-/AST-Snapshot — PRE_FINAL (2026-12-29)",
-      "start_line": 6740,
-      "end_line": 6789,
+      "start_line": 6748,
+      "end_line": 6797,
       "status": "ACTIVE_CURRENT_PRE_FINAL",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10080,8 +10099,8 @@
     {
       "level": 4,
       "title": "Aktuelle Rollen, Identitäten und Ist-/Soll-Trennung",
-      "start_line": 6744,
-      "end_line": 6750,
+      "start_line": 6752,
+      "end_line": 6758,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10089,8 +10108,8 @@
     {
       "level": 4,
       "title": "Vollständiger Architekturpfad, keine implizite Full-Loop-Abnahme",
-      "start_line": 6751,
-      "end_line": 6776,
+      "start_line": 6759,
+      "end_line": 6784,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10098,8 +10117,8 @@
     {
       "level": 4,
       "title": "Revisionsnahe Evidenz und offene Writer→Reader→Effect-Ketten",
-      "start_line": 6777,
-      "end_line": 6789,
+      "start_line": 6785,
+      "end_line": 6797,
       "status": "REFERENCE_ARCHITECTURE_WITH_DATED_EVIDENCE",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
@@ -10107,13 +10126,75 @@
     {
       "level": 3,
       "title": "§ 63.11 Ersin5-Dual-VM-Staging-Topologie und Test-Reanker (2026-12-29)",
-      "start_line": 6799,
-      "end_line": 6825,
+      "start_line": 6807,
+      "end_line": 6833,
       "status": "CURRENT_STAGING_TOPOLOGY_ADDITIVE_2026_12_29",
       "domain_cluster": "full_current_architecture_navigation",
       "code_entrypoints": []
-    }
-  ],
+    },
+    {
+      "level": 2,
+      "title": "§ 64 — SHADOW v31.x (`PKG-163`/`PKG-164`/`PKG-165`, 2026-12-30): Ersin5-Live-Betrieb, PonDeReplay/Verite/qFHRR/ConformalHDC-Parität, Multi-Plattform-Quality & T8-SSOT-Gesamtparität",
+      "start_line": 6836,
+      "end_line": 6839,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.1 Verifizierte Ersin5-Live-Topologie (E1-SSH-Readback 2026-12-30)",
+      "start_line": 6840,
+      "end_line": 6849,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.2 Auftragsspur PKG-163 → PKG-164 → PKG-165",
+      "start_line": 6850,
+      "end_line": 6855,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.3 Mathematik-/Replay-Komponenten-Parität: PonDeReplay, Verite, qFHRR/GHRR, ConformalHDC",
+      "start_line": 6856,
+      "end_line": 6861,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.4 Multi-Plattform-Quality-Topologie (basarersin5, shadow7780953, sonarcloud.io)",
+      "start_line": 6862,
+      "end_line": 6871,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.5 T8-SSOT-/Index-Parität (dieser Sync, 2026-12-30, shadow-indexer)",
+      "start_line": 6872,
+      "end_line": 6881,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    },
+    {
+      "level": 3,
+      "title": "§ 64.6 Ehrliche Grenzen und Schutzgesetze (unverändert)",
+      "start_line": 6882,
+      "end_line": 6885,
+      "status": "PKG165_T8_SSOT_PARITY_ADDITIVE_2026_12_30",
+      "domain_cluster": "full_current_architecture_navigation",
+      "code_entrypoints": []
+    }],
   "v25_0_pkg128_stage24_2026_12_20": {
     "package": "PKG-128",
     "stage": "STAGE-24",

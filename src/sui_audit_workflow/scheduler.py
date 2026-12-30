@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import time
 import uuid
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
+from typing import Any, Dict, List, Literal, Mapping, NamedTuple, Optional, Tuple
 
 # Canonical UCB1 / Reward / Gate-B Bayes constants harmonized 1:1 with `rust_controller/src/scheduler.rs` (`PKG-22B`)
 CANONICAL_UCB_GAMMA: float = 0.95
@@ -1086,6 +1086,104 @@ LINUCB_SYM_TOLERANCE: float = 1e-9
 # normalized feature vectors; |z_i| beyond this bound is rejected BEFORE any
 # mutation so z_i * z_j can never overflow V_a into infinity.
 LINUCB_CONTEXT_ABS_BOUND: float = 1e6
+# PKG165-T5 (#40): math.isclose zero tolerance for the loader's ungrounded
+# reward check. A reward within this tolerance of 0.0 IS zero for the
+# ungrounded_no_reward contract; only a genuinely non-zero reward fails.
+LINUCB_ZERO_ABS_TOLERANCE: float = 1e-12
+
+# ---------------------------------------------------------------------------
+# PKG165-T5 (#29): ONE shared Pydantic data contract for the persistent
+# LinUCB state. 'ContextualLinUcbBandit.state_payload' (writer) and
+# 'load_linucb_state' (loader) both derive their field sets from these
+# models, so the two sides can never keep separate field lists again.
+# The strict manual semantic validation (dimensions, finiteness, Cholesky
+# positive definiteness, fencing dedup) stays fully authoritative; the
+# contract adds the single structural authority (exact field sets, container
+# types, unknown-key rejection via extra='forbid'). Without pydantic the
+# identical canonical field tuples below remain the shared source.
+# ---------------------------------------------------------------------------
+
+try:  # pragma: no cover - import availability is environment-dependent
+    from pydantic import BaseModel, ConfigDict
+    from pydantic import ValidationError as _PydValidationError
+
+    _PYDANTIC_CONTRACT_AVAILABLE = True
+except Exception:  # pragma: no cover - honest degradation, never a fake pass
+    BaseModel = object  # type: ignore[assignment,misc]
+    _PydanticValidationError = Exception  # type: ignore[assignment,misc]
+    _PYDANTIC_CONTRACT_AVAILABLE = False
+
+LINUCB_STATE_FIELDS: Tuple[str, ...] = (
+    "schema_version", "saved_at", "context_dim", "ridge_lambda", "alpha",
+    "state_write_count", "commit_sequence", "arms", "ledger",
+)
+LINUCB_ARM_FIELDS: Tuple[str, ...] = (
+    "V", "b", "z_updates", "reward_total", "package_digest", "generation",
+)
+LINUCB_LEDGER_FIELDS: Tuple[str, ...] = (
+    "arm_id", "status", "context", "reward", "outcome_verified",
+    "package_digest", "fencing_token",
+)
+
+if _PYDANTIC_CONTRACT_AVAILABLE:
+
+    class LinucbLedgerEntryContract(BaseModel):
+        """Shared ledger-entry contract (exactly LINUCB_LEDGER_FIELDS)."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        arm_id: str
+        status: Literal["committed", "ungrounded_no_reward"]
+        context: List[float]
+        reward: float
+        outcome_verified: bool
+        package_digest: str
+        fencing_token: Optional[int] = None
+
+    class LinucbArmContract(BaseModel):
+        """Shared per-arm posterior contract (exactly LINUCB_ARM_FIELDS)."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        V: List[List[float]]
+        b: List[float]
+        z_updates: int
+        reward_total: float
+        package_digest: str
+        generation: int
+
+    class LinucbStateContract(BaseModel):
+        """Shared top-level state contract (exactly LINUCB_STATE_FIELDS)."""
+
+        model_config = ConfigDict(extra="forbid")
+
+        schema_version: str
+        saved_at: str
+        context_dim: int
+        ridge_lambda: float
+        alpha: float
+        state_write_count: int
+        commit_sequence: int
+        arms: Dict[str, LinucbArmContract]
+        ledger: Dict[str, LinucbLedgerEntryContract]
+
+    def _linucb_contract_field_guard() -> None:
+        """Fail closed at import if the models drift from the canonical fields."""
+        if frozenset(LinucbStateContract.model_fields) != frozenset(LINUCB_STATE_FIELDS):
+            raise RuntimeError("LinUCB state contract drifted from LINUCB_STATE_FIELDS")
+        if frozenset(LinucbArmContract.model_fields) != frozenset(LINUCB_ARM_FIELDS):
+            raise RuntimeError("LinUCB arm contract drifted from LINUCB_ARM_FIELDS")
+        if frozenset(LinucbLedgerEntryContract.model_fields) != frozenset(LINUCB_LEDGER_FIELDS):
+            raise RuntimeError("LinUCB ledger contract drifted from LINUCB_LEDGER_FIELDS")
+
+    _linucb_contract_field_guard()
+    LINUCB_STATE_CONTRACT_FIELDS = frozenset(LinucbStateContract.model_fields)
+    LINUCB_ARM_CONTRACT_FIELDS = frozenset(LinucbArmContract.model_fields)
+    LINUCB_LEDGER_CONTRACT_FIELDS = frozenset(LinucbLedgerEntryContract.model_fields)
+else:
+    LINUCB_STATE_CONTRACT_FIELDS = frozenset(LINUCB_STATE_FIELDS)
+    LINUCB_ARM_CONTRACT_FIELDS = frozenset(LINUCB_ARM_FIELDS)
+    LINUCB_LEDGER_CONTRACT_FIELDS = frozenset(LINUCB_LEDGER_FIELDS)
 
 
 class _FileLockHandle(NamedTuple):
@@ -1689,7 +1787,10 @@ class ContextualLinUcbBandit:
         }
 
     def state_payload(self) -> Dict[str, Any]:
-        return {
+        # PKG165-T5 (#29): the payload is validated against the SAME shared
+        # Pydantic contract the loader enforces, so the writer's field set
+        # can never drift from the loader's field set again.
+        payload = {
             "schema_version": LINUCB_STATE_SCHEMA_VERSION,
             "saved_at": datetime.now(timezone.utc).isoformat(),
             "context_dim": LINUCB_CONTEXT_DIM,
@@ -1710,6 +1811,15 @@ class ContextualLinUcbBandit:
             },
             "ledger": {key: dict(rec) for key, rec in self.ledger.items()},
         }
+        if _PYDANTIC_CONTRACT_AVAILABLE:
+            try:
+                LinucbStateContract.model_validate(payload)
+            except _PydValidationError as exc:
+                raise ValueError(
+                    "LinUCB state writer violated the shared data contract: "
+                    + str(exc).replace(chr(10), " ")
+                ) from exc
+        return payload
 
     @staticmethod
     def _acquire_state_lock(
@@ -1881,10 +1991,17 @@ def load_linucb_state(path) -> Dict[str, Any]:
             "unsupported LinUCB state schema_version: "
             + repr(payload.get("schema_version")) + " (expected " + repr(LINUCB_STATE_SCHEMA_VERSION) + ")"
         )
-    unknown_top = set(payload) - {
-        "schema_version", "saved_at", "context_dim", "ridge_lambda", "alpha",
-        "state_write_count", "commit_sequence", "arms", "ledger",
-    }
+    # PKG165-T5 (#29): structural authority is the ONE shared Pydantic data
+    # contract (exact field sets, container types, unknown-key rejection).
+    if _PYDANTIC_CONTRACT_AVAILABLE:
+        try:
+            LinucbStateContract.model_validate(payload)
+        except _PydValidationError as exc:
+            raise ValueError(
+                "LinUCB state violates the shared data contract: "
+                + str(exc).replace(chr(10), " ")
+            ) from exc
+    unknown_top = set(payload) - LINUCB_STATE_CONTRACT_FIELDS
     if unknown_top:
         raise ValueError(f"unknown LinUCB state top-level keys: {sorted(unknown_top)}")
     if int(payload.get("context_dim", -1)) != LINUCB_CONTEXT_DIM:
@@ -1905,9 +2022,7 @@ def load_linucb_state(path) -> Dict[str, Any]:
             raise ValueError("LinUCB arm ids must be non-empty strings")
         if not isinstance(arm_payload, dict):
             raise ValueError(f"LinUCB arm {arm_id!r} must be an object")
-        unknown_arm = set(arm_payload) - {
-            "V", "b", "z_updates", "reward_total", "package_digest", "generation",
-        }
+        unknown_arm = set(arm_payload) - LINUCB_ARM_CONTRACT_FIELDS
         if unknown_arm:
             raise ValueError(f"unknown keys in LinUCB arm {arm_id!r}: {sorted(unknown_arm)}")
         V = arm_payload.get("V")
@@ -1958,10 +2073,7 @@ def load_linucb_state(path) -> Dict[str, Any]:
             raise ValueError("LinUCB ledger ids must be non-empty strings")
         if not isinstance(rec, dict):
             raise ValueError(f"LinUCB ledger entry {ledger_id!r} must be an object")
-        unknown_rec = set(rec) - {
-            "arm_id", "status", "context", "reward", "outcome_verified", "package_digest",
-            "fencing_token",
-        }
+        unknown_rec = set(rec) - LINUCB_LEDGER_CONTRACT_FIELDS
         if unknown_rec:
             raise ValueError(f"unknown keys in LinUCB ledger entry {ledger_id!r}: {sorted(unknown_rec)}")
         if not isinstance(rec.get("arm_id"), str) or not rec.get("arm_id"):
@@ -1975,8 +2087,12 @@ def load_linucb_state(path) -> Dict[str, Any]:
             raise ValueError(f"LinUCB ledger entry {ledger_id!r} reward must be in [0, 1]")
         if rec.get("status") == "committed" and not rec["outcome_verified"]:
             raise ValueError(f"LinUCB ledger entry {ledger_id!r} committed without a verified outcome")
+        # PKG165-T5 (#40): math.isclose zero comparison -- a reward within
+        # LINUCB_ZERO_ABS_TOLERANCE of 0.0 IS zero here; only a genuinely
+        # non-zero reward fails the ungrounded contract.
         if rec.get("status") == "ungrounded_no_reward" and (
-            rec["outcome_verified"] or reward_value != 0.0
+            rec["outcome_verified"]
+            or not math.isclose(reward_value, 0.0, abs_tol=LINUCB_ZERO_ABS_TOLERANCE)
         ):
             raise ValueError(f"LinUCB ledger entry {ledger_id!r} ungrounded must carry reward 0.0 and outcome_verified False")
         _validate_linucb_context(rec.get("context"), where=f"ledger entry {ledger_id!r}")

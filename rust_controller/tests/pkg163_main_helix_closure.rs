@@ -10,14 +10,17 @@ use controller::{
     bind_closed_loop_receipt_target_package_digest, canonical_controller_spawn_role,
     closed_loop_receipt_json_with_target_package_digest, controller_movy_fuzz_allowed,
     controller_movy_subcommand_blocked_for_role, controller_tool_arm_blocked_for_role,
-    decide_helix_storage_routing, merge_helix_storage_routing, select_arm_with_catalog_prior,
-    select_arm_with_catalog_prior_typed, HelixStorageRoute, HelixStorageRoutingDecision,
+    select_arm_with_catalog_prior, select_arm_with_catalog_prior_typed,
     MOVY_ONLY_PRIMARY_DESIRED_ROLE, ORTHOGONAL_ZERO_MOVY_DESIRED_ROLE,
 };
 use shadow_rust_controller::scheduler::{ArmSelectionOutcome, ToolArm, Ucb1Bandit};
 use shadow_rust_controller::scheduler_mmode::{MapElitesArchive, MapElitesFitness, ParetoTrace};
+// PKG-165 T1 (#11): the Helix storage-routing decision logic now lives in
+// storage_router::helix_routing and is imported from its canonical home.
 use shadow_rust_controller::storage_router::{
-    ClosedLoopCycleReceipt, HelixQuerySummary, StorageRouter, StorageRouterConfig,
+    decide_helix_storage_routing, merge_helix_storage_routing, ClosedLoopCycleReceipt,
+    HelixQuerySummary, HelixStorageRoute, HelixStorageRoutingDecision, StorageRouter,
+    StorageRouterConfig,
 };
 use shadow_rust_controller::vm_execution_bridge::MovySubcommand;
 use std::collections::HashSet;

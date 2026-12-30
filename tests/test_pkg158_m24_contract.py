@@ -11,7 +11,25 @@ ROOT = Path(__file__).resolve().parents[1]
 def _m24_section(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
     assert "M-24" in text, f"M-24 missing in {path}"
-    return text[text.index("M-24") :]
+    # PKG171 reanchor: bound the extraction to the actual M-24 subsection
+    # (first heading mentioning M-24 up to the next heading of the same or a
+    # higher level). The previous first-index-to-EOF span silently swallowed
+    # every later additive chapter; the T8 SSOT appendices legitimately carry
+    # dated historical IPs that are not part of the current M-24 view.
+    lines = text.splitlines()
+    start = next(
+        i for i, line in enumerate(lines)
+        if "M-24" in line and line.lstrip().startswith("#")
+    )
+    level = len(lines[start]) - len(lines[start].lstrip("#"))
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        stripped = lines[j].lstrip()
+        if stripped.startswith("#"):
+            if len(stripped) - len(stripped.lstrip("#")) <= level:
+                end = j
+                break
+    return "\n".join(lines[start:end])
 
 
 def test_master_and_plan_have_current_m24_and_no_merge_markers():

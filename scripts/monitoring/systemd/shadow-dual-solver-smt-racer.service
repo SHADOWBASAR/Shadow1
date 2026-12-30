@@ -1,0 +1,23 @@
+[Unit]
+Description=SHADOW Dual-Solver SMT Racer (Z3+cvc5+Bitwuzla)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+# PKG-165 T6 canonical template: script from the prod repo checkout.
+# Runtime activation is owned by track T3 preflight (VM2, 3 vCPU budget, First-Winner < 2.5s).
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/real_dual_solver_smt_racer.py
+Restart=always
+RestartSec=15
+MemoryMax=6G
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

@@ -145,8 +145,17 @@ def z3_qflia_attack_sequence(
     target_min: int = 1,
     max_firings: Optional[int] = None,
     require_hot_potato_closed: bool = True,
+    blocked_firing_vectors: Optional[Sequence[Sequence[int]]] = None,
+    max_firings_per_transition: Optional[int] = None,
 ) -> dict[str, Any]:
-    """Solve the contract's step-indexed QF_LIA encoding with real Z3."""
+    """Solve the contract's step-indexed QF_LIA encoding with real Z3.
+
+    ``blocked_firing_vectors`` (PKG165-T5) optionally lists per-transition
+    firing-count vectors that must NOT be repeated, so bounded solution
+    enumeration can ask for a genuinely distinct attack path; it never
+    weakens any other constraint. Each vector entry is the total firing
+    count of ``usable[index]`` (int >= 0, length == len(usable)).
+    """
     validate_functions(fns)
     if not isinstance(target_type, str) or not target_type:
         raise ValueError("bad_target_type")
@@ -157,6 +166,8 @@ def z3_qflia_attack_sequence(
     _strict_int(target_min, "target_min", minimum=1)
     if max_firings is not None:
         _strict_int(max_firings, "max_firings", minimum=1)
+    if max_firings_per_transition is not None:
+        _strict_int(max_firings_per_transition, "max_firings_per_transition", minimum=1)
     if not isinstance(require_hot_potato_closed, bool):
         raise ValueError("bad_require_hot_potato_closed")
     init = _initial_marking(initial_marking)
@@ -164,6 +175,23 @@ def z3_qflia_attack_sequence(
         raise RuntimeError("z3_unavailable_fail_closed")
 
     usable = [fn for fn in fns if fn["entry_public"]]
+    blocked_vectors: list[list[int]] = []
+    if blocked_firing_vectors is not None:
+        if isinstance(blocked_firing_vectors, (str, bytes)) or not isinstance(
+            blocked_firing_vectors, Sequence
+        ):
+            raise ValueError("bad_blocked_firing_vectors")
+        for vector in blocked_firing_vectors:
+            if isinstance(vector, (str, bytes)) or not isinstance(vector, Sequence):
+                raise ValueError("bad_blocked_firing_vector")
+            if len(vector) != len(usable):
+                raise ValueError("blocked_firing_vector_length_mismatch")
+            counts: list[int] = []
+            for value in vector:
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise ValueError("bad_blocked_firing_count")
+                counts.append(int(value))
+            blocked_vectors.append(counts)
     pre_post = {fn["name"]: _pre_post_multisets(fn) for fn in usable}
     hot = {hot for fn in fns for hot in fn["hot_potato_types"]}
     places = {target_type} | set(init) | hot
@@ -213,6 +241,25 @@ def z3_qflia_attack_sequence(
     solver.add(_zsum(list(x.values())) >= 1)
     if max_firings is not None:
         solver.add(_zsum(list(x.values())) <= max_firings)
+    # PKG165 CodeRabbit major 2: max_u is a PER-TRANSITION firing cap (the
+    # reference attack_paths_v3 semantics), not merely a total budget: a
+    # single transition firing more than the cap must be UNSAT even when
+    # the TOTAL firings stay within max_firings.
+    if max_firings_per_transition is not None:
+        for index in range(len(usable)):
+            solver.add(
+                _zsum([x[(index, step)] for step in range(steps)])
+                <= int(max_firings_per_transition)
+            )
+    for vector in blocked_vectors:
+        # PKG165-T5: block exactly this per-transition firing-count vector;
+        # at least one transition count must differ (OR of disequalities).
+        if len(usable) == 0:
+            continue
+        solver.add(_z3.Or([
+            _zsum([x[(index, step)] for step in range(steps)]) != int(vector[index])
+            for index in range(len(usable))
+        ]))
     solver.add(markings[(target_type, steps)] >= target_min)
     if require_hot_potato_closed:
         for hot_type in sorted(hot):
@@ -258,6 +305,144 @@ def z3_qflia_attack_sequence(
         "steps": steps,
         "solver": "z3_qf_lia",
         "reason": str(solver.reason_unknown()),
+    }
+
+
+def attack_paths_v3(
+    fns: list[dict[str, Any]],
+    target_type: str,
+    initial_marking: Optional[Mapping[str, Any]] = None,
+    *,
+    max_u: Optional[int] = None,
+    steps: Optional[int] = None,
+    timeout_ms: int = 2000,
+    target_min: int = 1,
+    max_firings: Optional[int] = None,
+    limit: int = 3,
+    require_hot_potato_closed: bool = True,
+) -> dict[str, Any]:
+    """PKG165-T5: complete bounded Petri v3 attack-path search (production).
+
+    Closes the Astra-Finalreview counterexample (initial X=1; A: X->Y;
+    B: X->X+Z; C: Y+Z->T): the deliberately simple greedy first-fit
+    reference in the contract test file may report BOUNDED_NO_SOLUTION for
+    a firable sequence ({B:1, A:1, C:1} reaches T=1) because a wrong firing
+    ORDER (A before B) consumes the only X. This production search uses the
+    COMPLETE step-indexed Z3 QF_LIA encoding instead -- every ordering
+    within the bound is explored, never a greedy commitment -- so the
+    counterexample correctly yields SOLUTION_FOUND with a concrete,
+    replay-verified sequence.
+
+    ``max_u`` bounds the firing count PER usable public transition (the
+    reference semantics); ``steps``/``max_firings`` keep their solver
+    meanings. Up to ``limit`` distinct firing-count vectors are enumerated
+    via solver blocking; each path carries {calls, net_target,
+    total_calls, sequence, replay_verified}. Verdicts stay bound-relative
+    and honest: SOLUTION_FOUND / BOUNDED_NO_SOLUTION (proven within the
+    bound) / UNKNOWN_TIMEOUT_OR_BUDGET (never NO_SOLUTION on budget
+    exhaustion). No reward, pull or evidence is ever fabricated here.
+    """
+    validate_functions(fns)
+    if not isinstance(target_type, str) or not target_type:
+        raise ValueError("bad_target_type")
+    if max_u is not None:
+        _strict_int(max_u, "max_u", minimum=1)
+    if steps is not None:
+        _strict_int(steps, "steps", minimum=1)
+        if steps > 50:
+            raise ValueError("bad_steps")
+    _strict_int(timeout_ms, "timeout_ms", minimum=1)
+    _strict_int(target_min, "target_min", minimum=1)
+    if max_firings is not None:
+        _strict_int(max_firings, "max_firings", minimum=1)
+    _strict_int(limit, "limit", minimum=1)
+    if limit > 64:
+        raise ValueError("bad_limit")
+    if not isinstance(require_hot_potato_closed, bool):
+        raise ValueError("bad_require_hot_potato_closed")
+    if not Z3_AVAILABLE:
+        raise RuntimeError("z3_unavailable_fail_closed")
+
+    usable = [fn for fn in fns if fn["entry_public"]]
+    effective_max_firings = max_firings
+    if max_u is not None:
+        per_transition_total = max_u * len(usable)
+        effective_max_firings = (
+            min(effective_max_firings, per_transition_total)
+            if effective_max_firings is not None
+            else per_transition_total
+        )
+    effective_steps = steps
+    if effective_steps is None:
+        if effective_max_firings is not None:
+            effective_steps = min(effective_max_firings, 50)
+        else:
+            effective_steps = 4
+
+    def _vector_of(sequence: Sequence[str]) -> list[int]:
+        counts = [0] * len(usable)
+        by_name = {fn["name"]: index for index, fn in enumerate(usable)}
+        for name in sequence:
+            counts[by_name[name]] += 1
+        return counts
+
+    blocked: list[list[int]] = []
+    paths: list[dict[str, Any]] = []
+    first: Optional[dict[str, Any]] = None
+    enumeration_status = "complete"
+    while True:
+        result = z3_qflia_attack_sequence(
+            fns,
+            target_type,
+            initial_marking,
+            steps=effective_steps,
+            timeout_ms=timeout_ms,
+            target_min=target_min,
+            max_firings=effective_max_firings,
+            require_hot_potato_closed=require_hot_potato_closed,
+            blocked_firing_vectors=blocked or None,
+            max_firings_per_transition=max_u,
+        )
+        if first is None:
+            first = result
+        if result["verdict"] != "SOLUTION_FOUND":
+            if blocked and result["verdict"] == "UNKNOWN_TIMEOUT_OR_BUDGET":
+                enumeration_status = "budget_exhausted"
+            break
+        calls: dict[str, int] = {}
+        for name in result["sequence"]:
+            calls[name] = calls.get(name, 0) + 1
+        net_target = int(result["final_marking"].get(target_type, 0))
+        paths.append({
+            "calls": calls,
+            "net_target": net_target,
+            "total_calls": int(len(result["sequence"])),
+            "sequence": list(result["sequence"]),
+            "replay_verified": bool(result.get("replay_verified", False)),
+        })
+        blocked.append(_vector_of(result["sequence"]))
+        if len(paths) >= limit:
+            enumeration_status = "limit_reached"
+            break
+
+    assert first is not None
+    paths.sort(key=lambda item: (item["total_calls"], tuple(sorted(item["calls"]))))
+    return {
+        "verdict": first["verdict"],
+        "paths": paths,
+        "sequence": first.get("sequence", []),
+        "final_marking": first.get("final_marking"),
+        "steps": first["steps"],
+        "solver": first["solver"],
+        "replay_verified": bool(first.get("replay_verified", False)),
+        "bound": {
+            "max_u": int(max_u) if max_u is not None else None,
+            "max_firings": int(effective_max_firings) if effective_max_firings is not None else None,
+            "steps": int(effective_steps),
+        },
+        "paths_found": len(paths),
+        "enumeration_status": enumeration_status,
+        "reason": first.get("reason"),
     }
 
 
@@ -378,14 +563,20 @@ def analyze_signature_set(signature_set: Mapping[str, Any]) -> dict[str, Any]:
         for effect in column["effects"]:
             _qualified_type(effect["type"], "extra_column_effect_type")
 
-    solver = z3_qflia_attack_sequence(
+    # PKG165-T5: the production attack-path search (complete step-indexed
+    # Z3 QF_LIA, never greedy) is the live solver entry for every queued
+    # signature set; it fixes the attack_paths_v3 counterexample and is
+    # called live via the daemon/bridge Petri queue step.
+    solver = attack_paths_v3(
         functions,
         target_type,
         initial,
-        steps=signature_set.get("steps", 4),
+        max_u=signature_set.get("max_u"),
+        steps=signature_set.get("steps"),
         timeout_ms=signature_set.get("timeout_ms", 2000),
         target_min=signature_set.get("target_min", 1),
         max_firings=signature_set.get("max_firings"),
+        limit=signature_set.get("attack_path_limit", 3),
         require_hot_potato_closed=signature_set.get("require_hot_potato_closed", True),
     )
     invariants = p_invariant_analysis(
@@ -415,6 +606,9 @@ def analyze_signature_set(signature_set: Mapping[str, Any]) -> dict[str, Any]:
         "steps": solver["steps"],
         "solver": solver["solver"],
         "replay_verified": solver.get("replay_verified", False),
+        "attack_paths": solver.get("paths", []),
+        "attack_paths_bound": solver.get("bound"),
+        "attack_paths_enumeration": solver.get("enumeration_status"),
         "p_invariants": invariants,
         "hot_potato_semantics": "BALANCE_PASS_ONLY_OBJECT_IDENTITY_UNPROVEN",
         "object_identity_proven": False,

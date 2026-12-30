@@ -51,7 +51,9 @@ def _install_fake_neo4j_driver(monkeypatch: pytest.MonkeyPatch) -> list[tuple[st
 
 def test_rule_inventory_load_failure_is_zero_and_explicit(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_run_safe(cmd, timeout=45, env=None, cwd=None):
-        assert cmd == [loop.SKRY_BIN, "--list-rules"]
+        # PKG171: the loader appends ["-r", SKRY_RULES_DIR] whenever the rules dir
+        # exists (true on the VM2 host); the contract is the skry list-rules head.
+        assert cmd[:2] == [loop.SKRY_BIN, "--list-rules"]
         return {
             "rc": 1,
             "stdout": "",

@@ -1,0 +1,525 @@
+{
+  "schema": "shadow.pkg167.framework-wiring-audit.v1",
+  "task_id": "PKG167-FULL-AUDIT",
+  "generated_utc": "2026-12-30T12:30:00Z",
+  "mode": "READ-ONLY (no code/DB/service/git mutation; only this report written)",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+    "dirty": "many modified/untracked files owned by concurrent T1/T2/T3 writers; not touched"
+  },
+  "evidence_policy": {
+    "classes": [
+      "present",
+      "wired",
+      "executed",
+      "reader_evidenced",
+      "validated"
+    ],
+    "rule": "existence != caller != runtime effect != reader effect != independent validation",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "E2_E3_source": "docs/progress.json (E2=0,E3=0,full_loop_accepted=false) and docs/reports/2026-12-30-main-vs-openclaw-function-gap.json"
+  },
+  "method": [
+    "git rev-parse/status/log on the given HEAD (read-only)",
+    "source reads: rust_controller/src/{lib,main,vm_execution_bridge,framework_adapters}.rs; scripts/ops/{movy_full_subcommand_pipeline,cross_framework_orchestration_bridge,monotonic_bus_and_lbug_sync}.py; scripts/real_dual_solver_smt_racer.py; schemas/{framework_capabilities_catalog.json,sqlite_ipc_bus_8tables.sql}",
+    "read-only SSH E1 readbacks: systemctl units/status/env, pgrep, ss -ltnp, sqlite3 table/row reads, journalctl, metrics scrape, artifact/run-log reads on shadow-vm1 20.7.147.218 and shadow-vm2 20.84.49.17",
+    "no secrets emitted; SSH keys referenced by path only; zero repo writes besides this report"
+  ],
+  "runtime_topology_readback_2026_12_30": {
+    "vm1": {
+      "host": "shadow-vm1 20.7.147.218 (azure_primary_multirole desired)",
+      "shadow_units_running": 15,
+      "movy_units": "shadow-pkg164-movy-fuzz@1..4 (sui fuzz) + shadow-pkg164-op-{fuzzone,replayseed,test,tracetx,staticanalysis,builddeploy,exportrepoinfo,callgraph,typegraph} (9 non-fuzz subcommands) + shadow-pkg164-rust-controller + shadow-prometheus-exporter",
+      "movy_processes_observed": 11,
+      "listeners": "127.0.0.1:9002 (sui-fork pid=85550, NON-systemd, staging), 0.0.0.0:9101 (prometheus exporter)",
+      "binaries": {
+        "movy": "/usr/local/bin/movy (0.0.4)",
+        "sui": "present",
+        "z3": "present",
+        "missing": [
+          "sui-fork-real",
+          "sui-prover",
+          "boogie",
+          "cvc5",
+          "bitwuzla",
+          "skry",
+          "revela",
+          "move-scanner",
+          "knowdit"
+        ]
+      },
+      "controller_unit": "ExecStart=/srv/shadow/staging/pkg163-release-2b736b31-20261230/70_binaries/vm1/shadow-rust-controller --disable-neo4j --disable-bq daemon; Environment has SHADOW_DATA_DIR/IPC_DIR/TELEMETRY_DIR ONLY",
+      "prod": {
+        "repo": "present",
+        "shadow_env": "present",
+        "otlp_acceptance": "timer active, service inactive"
+      }
+    },
+    "vm2": {
+      "host": "shadow-vm2 20.84.49.17 (azure_heavy_verifier)",
+      "shadow_units_running": 9,
+      "units": "shadow-parallax-9002/9005/9006 (sui-fork-real), shadow-dual-solver-smt-racer (Z3+cvc5+Bitwuzla), shadow-leontief-ucb-loop, shadow-multi-graph-feedback-daemon, shadow-vm2-static-decompile-loop, shadow-prometheus-exporter, vsts ADO agent shadow-vm2-ersin5-ci",
+      "movy_units": 0,
+      "binaries": {
+        "present": [
+          "sui",
+          "sui-fork-real",
+          "sui-prover",
+          "boogie",
+          "z3",
+          "cvc5",
+          "bitwuzla",
+          "skry",
+          "revela",
+          "move-scanner"
+        ],
+        "missing": [
+          "movy (correct: zero-movy role)",
+          "knowdit",
+          "tree-sitter (python lib)"
+        ]
+      },
+      "prover_specs_dir": "empty"
+    }
+  },
+  "movy_subcommands": [
+    {
+      "id": "sui fuzz",
+      "vm1_unit": "shadow-pkg164-movy-fuzz@1..4",
+      "role_vm1": "Allowed",
+      "role_vm2": "RoleBlocked",
+      "rust_builder": "vm_execution_bridge.rs:4353 build_movy_cmd_args",
+      "exec_evidence": "4 workers running (E1 process, -f --time-limit 86400); exporter reports 0 executions/0 crashes/0 coverage",
+      "state": "executed(process) but reader_evidenced=NO"
+    },
+    {
+      "id": "sui fuzz-one",
+      "vm1_unit": "shadow-pkg164-op-fuzzone",
+      "rust_builder": "vm_execution_bridge.rs:4484",
+      "exec_evidence": "RC=101 panic repeatedly (crates/movy/src/main.rs:26)",
+      "state": "BLOCKED (panic, no output)"
+    },
+    {
+      "id": "sui replay-seed",
+      "vm1_unit": "shadow-pkg164-op-replayseed",
+      "rust_builder": "vm_execution_bridge.rs:6014 build_movy_replay_seed_args",
+      "exec_evidence": "MISSING_VALID_JSON_SEED every cycle",
+      "state": "BLOCKED (missing real JSON seed + env.bin input)"
+    },
+    {
+      "id": "sui static-analysis",
+      "vm1_unit": "shadow-pkg164-op-staticanalysis",
+      "rust_builder": "vm_execution_bridge.rs:4557",
+      "exec_evidence": "RC=0, stdout_len=7203; writes out dir; pipeline bus-publish (movy_full_subcommand_pipeline.py:363/386 -> ipc_validation_queue) NOT invoked by op runner",
+      "state": "executed; reader_evidenced=NO (bus 0 rows)"
+    },
+    {
+      "id": "sui trace-tx",
+      "vm1_unit": "shadow-pkg164-op-tracetx",
+      "rust_builder": "vm_execution_bridge.rs:4332 (--tx)",
+      "exec_evidence": "RC=101 (sui-adapter execution_engine.rs:698)",
+      "state": "BLOCKED (panic)"
+    },
+    {
+      "id": "sui test",
+      "vm1_unit": "shadow-pkg164-op-test",
+      "rust_builder": "vm_execution_bridge.rs:4424",
+      "exec_evidence": "RC=0, dur~10s, --machine-output test_report.json",
+      "state": "executed OK; reader_evidenced=partial"
+    },
+    {
+      "id": "sui build-deploy",
+      "vm1_unit": "shadow-pkg164-op-builddeploy",
+      "rust_builder": "vm_execution_bridge.rs:4520",
+      "exec_evidence": "RC=0, stdout_len=4005 (local/offline only)",
+      "state": "executed OK"
+    },
+    {
+      "id": "analysis export-repo-info",
+      "vm1_unit": "shadow-pkg164-op-exportrepoinfo",
+      "rust_builder": "vm_execution_bridge.rs:4573",
+      "exec_evidence": "per-package sqlite; RC=101 for navi_prime_mock_specs (main.rs:27); EXPORT_DB_EXISTS skip otherwise",
+      "state": "PARTIAL (some pkgs panic)"
+    },
+    {
+      "id": "analysis call-graph",
+      "vm1_unit": "shadow-pkg164-op-callgraph",
+      "rust_builder": "vm_execution_bridge.rs:4588",
+      "exec_evidence": "RC=0, call-graph.dot (+.pdf)",
+      "state": "executed OK"
+    },
+    {
+      "id": "analysis type-graph",
+      "vm1_unit": "shadow-pkg164-op-typegraph",
+      "rust_builder": "vm_execution_bridge.rs:4598",
+      "exec_evidence": "RC=0 dur~28s, type-graph.dot (+.pdf)",
+      "state": "executed OK"
+    }
+  ],
+  "role_contract": {
+    "definition": "ShadowNodeRole::{AzurePrimaryMultirole,AzureHeavyVerifier}; exact match on SHADOW_NODE_ROLE (vm_execution_bridge.rs:623-760); VM1 allows all 10 Movy subcommands; VM2 blocks ALL 10 (ZERO ALL Movy) and allows only 8 orthogonal ToolArms (HEAVY_VERIFIER_ORTHOGONAL_ARMS)",
+    "code_wired": true,
+    "unit_tests": [
+      "rust_controller/tests/pkg162_role_spawn_guard.rs",
+      "rust_controller/tests/pkg162_framework_adapter_role_cli.rs",
+      "rust_controller/tests/azure_heavy_no_movy_fuzz.rs"
+    ],
+    "runtime_enforced": false,
+    "runtime_enforced_reason": "SHADOW_NODE_ROLE is NOT set in any deployed systemd unit (VM1 shadow-pkg164-rust-controller.service Environment= has only SHADOW_DATA_DIR/IPC_DIR/TELEMETRY_DIR; grep -rs SHADOW_NODE_ROLE /etc/environment /etc/profile.d /etc/default empty; systemctl show-environment has no SHADOW var). ShadowNodeRole::detect_from_env() => None => RoleSpawnDecision::UnmanagedNode => gate inert.",
+    "corroboration": "config/azure-targets.json documents ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED on VM2 (desired zero-movy not enforced)"
+  },
+  "ipc_bus": {
+    "schema_file": "schemas/sqlite_ipc_bus_8tables.sql (10 CREATE TABLE)",
+    "vm1_bus": {
+      "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+      "tables": [
+        "bq_delta_outbox",
+        "ipc_closed_loop_receipts",
+        "ipc_controller_heartbeat",
+        "ipc_cross_protocol_ptb_seeds",
+        "ipc_framework_observations",
+        "ipc_kuzu_writeback_edges",
+        "ipc_movy_control",
+        "ipc_smt_witnesses",
+        "ipc_stream_telemetry",
+        "ipc_validation_queue"
+      ],
+      "row_counts": {
+        "ipc_validation_queue": 0,
+        "ipc_smt_witnesses": 0,
+        "ipc_framework_observations": 0,
+        "ipc_movy_control": 0,
+        "ipc_controller_heartbeat": 0,
+        "ipc_closed_loop_receipts": 0
+      }
+    },
+    "vm2_bus": {
+      "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+      "tables": [
+        "ipc_stream_telemetry",
+        "ipc_streaming_telemetry",
+        "leontief_ucb1_assignment",
+        "leontief_ucb1_receipt",
+        "leontief_ucb1_generation"
+      ],
+      "missing": [
+        "ipc_validation_queue",
+        "ipc_smt_witnesses",
+        "ipc_cross_protocol_ptb_seeds",
+        "ipc_framework_observations",
+        "ipc_movy_control"
+      ],
+      "note": "pkg148-only bus; cross_framework_orchestration_bridge.py:200-229 reports ipc_validation_queue_table_present=false, ipc_smt_witnesses_table_present=false, smt_witness_count=0"
+    },
+    "writers": [
+      "movy_full_subcommand_pipeline.py:363/386 -> ipc_validation_queue",
+      "cross_framework_orchestration_bridge.py:592",
+      "shadow_control_channel_bridge.py:276",
+      "vm2_static_decompile_loop.py:1341",
+      "petri_closure_engine.py:719/730",
+      "real_dual_solver_smt_racer.py:337 -> ipc_cross_protocol_ptb_seeds (guarded by table-exists)",
+      "rust_controller/src/main.rs:798/848 -> ipc_framework_observations",
+      "build_worktree_ast_and_wiring_index.py:534",
+      "shadow_movy_l0_l9_engine.py:3256/4173",
+      "movy_dual_solver_sync_orchestrator.py:14327/15001"
+    ],
+    "readers": [
+      "shadow_multi_graph_feedback_daemon.py:2935/3086/3159 -> ipc_validation_queue",
+      "verify_e2_ptb_on_parallax_9005.py:3000/3019/3031 -> ipc_validation_queue/ipc_smt_witnesses",
+      "cross_framework_orchestration_bridge.py:212/214/217",
+      "shadow_prometheus_exporter.py:3073/3082 -> ipc_validation_queue/ipc_smt_witnesses",
+      "shadow_dataflow_analytics.py:587/607",
+      "shadow_graph_feedback_loop.py:596/600 -> ipc_framework_observations",
+      "shadow_control_channel_bridge.py:325/654/735 -> ipc_framework_observations/ipc_movy_control",
+      "scheduler.py:3043 -> ipc_movy_control",
+      "nonlinear_graph_engine.py:2079 -> ipc_framework_observations",
+      "sync_jetson_leontief_cross_node.py:338"
+    ],
+    "verdict": "writer+reader paths exist in source (wired), but VM1 bus rows=0 (no producer ran the publish path) and VM2 prod bus lacks the queue/witness tables entirely => no reader-evidenced effect"
+  },
+  "vm2_frameworks": [
+    {
+      "name": "PARALLAX",
+      "binary": "/usr/local/bin/sui-fork-real",
+      "present": true,
+      "wired": true,
+      "executed": true,
+      "evidence": "3 units :9002/:9005/:9006 listening (pids 298030/298041/298062); VM1 :9002 served by non-systemd sui-fork pid=85550",
+      "reader_evidenced": "bridge port/attestation files only",
+      "validated": false
+    },
+    {
+      "name": "sui-prover (+boogie)",
+      "binary": "/usr/local/bin/sui-prover,/usr/local/bin/boogie",
+      "present": true,
+      "wired": "framework_adapters.rs:946-1004",
+      "executed": "runner invoked, rc=2 (sui_prover_last_run.json)",
+      "reader_evidenced": "NO",
+      "blocker": "prover_specs dir empty; last run rc=2"
+    },
+    {
+      "name": "Triple-SMT (z3+cvc5+bitwuzla)",
+      "binary": "z3/cvc5/bitwuzla present on VM2",
+      "present": true,
+      "wired": "scripts/real_dual_solver_smt_racer.py",
+      "executed": "shadow-dual-solver-smt-racer active (restarted after fatal WorkingDirectory=$RUNS config error)",
+      "reader_evidenced": "NO",
+      "blocker": "VM2 bus lacks ipc_smt_witnesses and ipc_cross_protocol_ptb_seeds => insert guarded returns False"
+    },
+    {
+      "name": "Skry",
+      "binary": "/usr/local/bin/skry",
+      "present": true,
+      "executed": true,
+      "evidence": "skry_movescanner_gate_status.json: skry_status OK, 45 rules, skry_outcome NO_FINDINGS, status DEGRADED",
+      "reader_evidenced": "bridge gate_present true",
+      "validated": false
+    },
+    {
+      "name": "Revela",
+      "binary": "/usr/local/bin/revela",
+      "present": true,
+      "executed": "invoked but revela_ok=0",
+      "evidence": "static_decompile_status.json: mv_total 141, revela_ok 0, disasm_v7_fallback 141",
+      "blocker": "all v7 bytecode fell back to sui_disassemble_v7; revela produced no modules",
+      "reader_evidenced": "disassembled_v7/ dir",
+      "validated": false
+    },
+    {
+      "name": "MoveScanner",
+      "binary": "/usr/local/bin/move-scanner",
+      "present": true,
+      "executed": true,
+      "evidence": "movescanner_status UNSUPPORTED_BYTECODE_V7, fallback mode, 25558 IR entries",
+      "reader_evidenced": "movescanner_irs/",
+      "validated": false
+    },
+    {
+      "name": "Knowdit",
+      "binary": "MISSING on VM2",
+      "present": "partial (python rotation engine only)",
+      "executed": "shadow-knowdit-rex-ityfuzz-engine.timer ran (exit 0)",
+      "evidence": "bridge knowdit_facts_count=0; masked_frameworks rex masked READ_ONLY_STATIC_PACKAGE_GRAPH_ANALYSIS",
+      "reader_evidenced": "NO"
+    },
+    {
+      "name": "tree-sitter",
+      "binary": "MISSING (python lib edge_memory/tree_sitter_move_ingest.py)",
+      "present": true,
+      "executed": true,
+      "evidence": "static_decompile_status.json tree_sitter_ingest status ERROR (MoveTreeSitterParseError: 2 ERROR nodes in ac_table.move; LADYBUG_INGEST_RC_2; files_ingested 0)",
+      "blocker": "CPG ingest produces 0 nodes -> no reader effect",
+      "reader_evidenced": "NO"
+    },
+    {
+      "name": "certora-cvlm",
+      "present": false,
+      "executed": "wrapper probe exit 127",
+      "evidence": "masked_frameworks: BLOCKED_BY_MISSING_CERTORA_PROVER (AST/manifest parse only)"
+    },
+    {
+      "name": "ityfuzz",
+      "executed": false,
+      "evidence": "masked UNSUPPORTED_MOVE_V6_V7_BYTECODE"
+    }
+  ],
+  "writer_reader_effect_matrix": [
+    {
+      "component": "movy sui fuzz (VM1)",
+      "writer": "4 movy fuzz workers",
+      "reader": "shadow_prometheus_exporter.py (eval.json/eval.jsonl)",
+      "effect": "workers run; metrics all 0",
+      "state": "executed / reader_evidenced=NO"
+    },
+    {
+      "component": "movy non-fuzz ops (VM1)",
+      "writer": "pkg164_op_runner.py -> raw movy",
+      "reader": "none invoked (runner never calls pipeline publish)",
+      "effect": "5/10 RC=0, 4/10 RC=101/blocked; bus 0 rows",
+      "state": "executed(partial) / reader_evidenced=NO"
+    },
+    {
+      "component": "Rust controller (VM1 daemon)",
+      "writer": "main.rs insert ipc_framework_observations",
+      "reader": "shadow_control_channel_bridge / feedback daemon",
+      "effect": "daemon running; observations=0 rows",
+      "state": "executed / reader_evidenced=NO"
+    },
+    {
+      "component": "IPC bus (VM1)",
+      "writer": "pipeline/bridge/petri/etc (source)",
+      "reader": "multi-graph-feedback-daemon, prometheus exporter, dataflow analytics",
+      "effect": "all tables 0 rows",
+      "state": "wired / NOT reader_evidenced"
+    },
+    {
+      "component": "IPC bus (VM2 verifier)",
+      "writer": "bridge/smt-racer/static-decompile (source)",
+      "reader": "bridge self-read",
+      "effect": "queue+witness tables absent",
+      "state": "wired / BROKEN on VM2 prod bus"
+    },
+    {
+      "component": "PARALLAX",
+      "writer": "sui-fork-real (VM2) / sui-fork (VM1)",
+      "reader": "bridge port checks; 9006 patch attestation",
+      "effect": "ports live; no E2/E3 replay",
+      "state": "executed / validated=NO"
+    },
+    {
+      "component": "Prover/Boogie",
+      "writer": "sui-prover",
+      "reader": "prover_specs consumers",
+      "effect": "rc=2, 0 specs",
+      "state": "executed(fail)"
+    },
+    {
+      "component": "Triple-SMT",
+      "writer": "dual-solver smt racer",
+      "reader": "bus ipc_smt_witnesses",
+      "effect": "0 witnesses; VM2 bus lacks table",
+      "state": "executed / BROKEN bus"
+    },
+    {
+      "component": "Skry/Revela/MoveScanner",
+      "writer": "vm2_static_decompile_loop",
+      "reader": "cross_framework_bridge / disassembled_v7 / movescanner_irs",
+      "effect": "skry NO_FINDINGS; revela 0; movescanner fallback",
+      "state": "executed / low yield"
+    },
+    {
+      "component": "tree-sitter -> Ladybug CPG",
+      "writer": "tree_sitter_move_ingest.py",
+      "reader": "ladybug_cpg_v27.lbug consumers",
+      "effect": "ingest ERROR, 0 files",
+      "state": "executed(fail)"
+    },
+    {
+      "component": "Knowdit",
+      "writer": "none (binary missing)",
+      "reader": "bridge knowdit_facts",
+      "effect": "0 facts",
+      "state": "not executed"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "title": "SHADOW_NODE_ROLE unset on deployed units -> role contract inert",
+      "paths": [
+        "scripts/monitoring/systemd/*.service (no Environment=SHADOW_NODE_ROLE)",
+        "/etc/systemd/system/shadow-pkg164-rust-controller.service",
+        "rust_controller/src/vm_execution_bridge.rs:692 ShadowNodeRole::detect_from_env"
+      ],
+      "impact": "VM2 zero-movy + orthogonal-arm enforcement cannot trigger (UnmanagedNode); VM2 non-fuzz Movy would be unblocked if present",
+      "fix": "operator adds Environment=SHADOW_NODE_ROLE=azure_{primary_multirole,heavy_verifier} to the units (no code change needed)"
+    },
+    {
+      "id": "B2",
+      "title": "VM2 prod bus lacks ipc_validation_queue/ipc_smt_witnesses/ipc_cross_protocol_ptb_seeds",
+      "paths": [
+        "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 (VM2)",
+        "schemas/sqlite_ipc_bus_8tables.sql",
+        "scripts/real_dual_solver_smt_racer.py:329-337 (table-exists guard)"
+      ],
+      "impact": "verifier enqueue + SMT witness + PTB seed writes are no-ops; bridge reports queue/witness tables absent",
+      "fix": "apply the 8-table schema to VM2 prod bus or point writers/readers at a shared/peer bus"
+    },
+    {
+      "id": "B3",
+      "title": "VM1 prod bus empty (0 rows in all tables)",
+      "paths": [
+        "scripts/ops/movy_full_subcommand_pipeline.py:363/386 (publish path)",
+        "/srv/shadow/prod/runs/pkg164-sustained-e1-20261230/pkg164_op_runner.py (runs raw movy; never calls publish)"
+      ],
+      "impact": "static-analysis findings never reach ipc_validation_queue; no observation rows for feedback/ranker/UCB readers",
+      "fix": "wire the op runner (or controller daemon) to call the pipeline publish path; or run the pipeline module in publish mode"
+    },
+    {
+      "id": "B4",
+      "title": "Prometheus movy metrics reader without writer",
+      "paths": [
+        "scripts/monitoring/shadow_prometheus_exporter.py",
+        "VM1 :9101 metrics"
+      ],
+      "impact": "shadow_movy_executions_total/status/coverage all 0 despite 11 running movy processes (exporter reads eval.json/eval.jsonl artifacts not produced)",
+      "fix": "ensure eval.json/eval.jsonl emitted by the sustained fuzz run, or align exporter inputs"
+    },
+    {
+      "id": "B5",
+      "title": "Movy subcommand CLI failures on VM1 (4/10)",
+      "paths": [
+        "crates/movy/src/main.rs:26 (fuzz-one panic)",
+        "crates/movy/src/main.rs:27 (export-repo-info panic)",
+        "sui-adapter execution_engine.rs:698 (trace-tx panic)",
+        "replay-seed: MISSING_VALID_JSON_SEED"
+      ],
+      "impact": "fuzz-one, trace-tx, export-repo-info (some pkgs), replay-seed produce no usable output",
+      "fix": "provide valid seed/env/tx inputs; investigate upstream panics (staging source)"
+    },
+    {
+      "id": "B6",
+      "title": "tree-sitter->Ladybug CPG ingest ERROR on VM2",
+      "paths": [
+        "edge_memory/tree_sitter_move_ingest.py",
+        "/srv/shadow/prod/ipc/static_decompile_status.json"
+      ],
+      "impact": "files_ingested 0; MoveTreeSitterParseError on ac_table.move; no CPG nodes from VM2 static decompile",
+      "fix": "tolerate v7 disassembly syntax errors / fix parser handling of disassembled .move"
+    },
+    {
+      "id": "B7",
+      "title": "Prover/SMT/Knowdit yield zero",
+      "paths": [
+        "/srv/shadow/prod/ipc/sui_prover_last_run.json (rc=2)",
+        "/srv/shadow/prod/prover_specs (empty)",
+        "masked_frameworks_status.json (cvlm exit 127, ityfuzz unsupported, rex masked)",
+        "knowdit binary missing"
+      ],
+      "impact": "no prover witnesses, no facts, no cvlm",
+      "fix": "install certora/cvlm + knowdit; generate specs; fix prover runner rc"
+    },
+    {
+      "id": "B8",
+      "title": "VM1 fork provenance/process not systemd-managed",
+      "paths": [
+        "VM1 127.0.0.1:9002 = sui-fork pid 85550 (staging, non-systemd)",
+        "VM2 = sui-fork-real"
+      ],
+      "impact": "movy fuzz targets a non-systemd staging fork; binary name differs (sui-fork vs sui-fork-real); source/binary provenance unproven",
+      "fix": "pin and systemd-manage the fork; document provenance"
+    }
+  ],
+  "cli_contract_findings": [
+    {
+      "finding": "schemas/framework_capabilities_catalog.json valid_flags omits --tx, yet movy sui trace-tx help shows '-t, --tx <TX>' (verified on VM1); the Rust builder's --tx is CORRECT",
+      "classification": "SSOT catalog gap (not a code break)"
+    },
+    {
+      "finding": "rust build_movy_cmd_args matches upstream flag surfaces per subcommand (sui test --object-mapping <type>/0x<id>, fuzz --typed-bug-abort only, test drops --typed-bug-abort) - consistent with movy 0.0.4 help",
+      "classification": "OK"
+    }
+  ],
+  "f27_f28": {
+    "monitor_module_present": "rust_controller/src/lib.rs:21 pub mod monitor;",
+    "bound_local_crates_count": 28,
+    "evidence": "lib.rs:79 bound_local_crates_count(); test asserts 28",
+    "status": "PRESERVED"
+  },
+  "evidence_classes_summary": {
+    "present": "all scoped components exist (10 Movy subcommands in enum+CLI, Rust controller modules, Python orchestration, VM2 binaries)",
+    "wired": "Movy subcommand builders/role gate/main callers; bus writers+readers; bridge; framework adapters",
+    "executed": "VM1 15 units incl. all 10 Movy subcommand units (5 RC=0, 4 RC=101/blocked, fuzz running); VM2 9 units (parallax x3, smt-racer, decompile-loop, leontief, feedback-daemon)",
+    "reader_evidenced": "NO for the bus (0 rows VM1; tables absent VM2); prometheus movy metrics 0; bridge framework counts ~0",
+    "validated": "NO (E2=0, E3=0, full_loop_accepted=false)"
+  },
+  "open_questions": [
+    "Whether the sustained VM1 run eventually writes eval.json (would flip B4) - not observable within this read-only window",
+    "Canonical bus-of-record: VM1 (has schema) vs VM2 (leontief-only) - peer sync direction undefined for verifier outputs",
+    "Whether the op runner should publish to ipc_validation_queue or a separate consumer is intended"
+  ]
+}

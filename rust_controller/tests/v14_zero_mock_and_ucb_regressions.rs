@@ -2007,6 +2007,12 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         witness_status: "CLEAN_EXECUTION".to_string(),
         duration_ms: 1200,
         timestamp_utc: chrono::Utc::now().to_rfc3339(),
+        // PKG-165 T1: real-execution binding fields (legacy raw writer path;
+        // the checked writer is covered by the pkg165_t1_rust_track suite).
+        generation: 1,
+        package_digest: "0xv14-parity-test-package".to_string(),
+        real_execution: true,
+        exit_code: Some(0),
     };
     row_cov.append_bi_telemetry_jsonl(&telem_jsonl).unwrap();
 
