@@ -37,6 +37,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
@@ -1944,7 +1945,33 @@ class ArcadeDbMultiModelBridge:
 
 _TCP_CIRCUIT_BREAKER_CACHE: Dict[Tuple[str, int], Tuple[bool, float]] = {}
 _TCP_CIRCUIT_BREAKER_LOCK = threading.Lock()
-_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.61", "10.42.0.61"})
+
+
+def _load_offline_lan_peer_hosts() -> frozenset[str]:
+    """Read LAN peer addresses from SSOT; keep no hardcoded host inventory."""
+    import ipaddress
+
+    hosts: set[str] = set()
+    try:
+        document = json.loads((ROOT_DIR / "config" / "environments.json").read_text(encoding="utf-8"))
+        planes = document.get("planes", {})
+        fields = (
+            ("EDGE_JETSON_GPU", ("host", "usb_fallback_host")),
+            ("LAN_PC_NEO4J", ("host",)),
+        )
+        for plane_name, keys in fields:
+            plane = planes.get(plane_name, {})
+            for key in keys:
+                for raw in re.findall(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])", str(plane.get(key, ""))):
+                    address = ipaddress.ip_address(raw)
+                    if not address.is_loopback:
+                        hosts.add(raw)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return frozenset()
+    return frozenset(hosts)
+
+
+_OFFLINE_LAN_PEER_HOSTS = _load_offline_lan_peer_hosts()
 
 
 def reset_tcp_circuit_breaker_cache() -> None:
@@ -1962,8 +1989,8 @@ def probe_tcp_endpoint_fast(
 ) -> bool:
     """Fast-fail TCP reachability probe (<200ms) with per-pass circuit-breaker cache.
 
-    Prevents multi-second TCP retry stalls on standalone VMs when Jetson (`192.168.178.36`)
-    or LAN-PC Neo4j (`192.168.178.61`) is absent.
+    Prevents multi-second TCP retry stalls on standalone VMs when the configured
+    Jetson or LAN-PC Neo4j peer is absent.
     """
     import socket
 
@@ -1996,7 +2023,7 @@ def resolve_standalone_bolt_endpoint(
 ) -> Dict[str, Any]:
     """Resolve an active L3 Bolt endpoint with <200ms circuit-breaking and local ArcadeDB fallback.
 
-    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.61:7687`),
+    Checks `preferred_uri` first; if unreachable (e.g. the configured LAN-PC is absent),
     automatically falls back to local `bolt://127.0.0.1:7687` (ArcadeDB Bolt) or reports
     local HTTP/DuckPGQ/Kuzu standalone routing without blocking.
     """
@@ -3020,6 +3047,10 @@ def _load_quality_atlas_outcomes(memory_dir: Path, ipc_dir: Path) -> tuple[list[
         if not path.is_file():
             continue
         try:
+            if path.name == "verified_findings_ledger.jsonl":
+                if consume(list(_read_latest_verified_finding_records(path).values())):
+                    return records, errors, filtered_outcomes
+                continue
             if path.suffix == ".jsonl":
                 # Stream JSONL so the outcome cap bounds both memory and work.
                 with path.open("r", encoding="utf-8", errors="replace") as handle:
@@ -3290,7 +3321,11 @@ def _get_static_allowed_local_roots() -> Tuple[str, ...]:
     return _STATIC_ALLOWED_LOCAL_ROOTS
 
 
-def _sanitize_local_dir(raw_dir: Path | str) -> str:
+def _assert_local_dir_allowed(raw_dir: Path | str) -> str:
+    """PKG163-SDOA-R2-FIX (4): realpath + allowed-root validation with NO
+    filesystem side effect (never creates the directory), so a configured
+    durable outbox directory can be validated BEFORE mkdir/sqlite3.connect.
+    """
     if ".." in Path(raw_dir).parts:
         raise ValueError("Parent directory traversal ('..') rejected")
     real = os.path.realpath(os.path.expanduser(os.fspath(raw_dir)))
@@ -3306,6 +3341,11 @@ def _sanitize_local_dir(raw_dir: Path | str) -> str:
         )
     if not allowed:
         raise ValueError(f"Directory outside allowed local roots rejected: {real}")
+    return real
+
+
+def _sanitize_local_dir(raw_dir: Path | str) -> str:
+    real = _assert_local_dir_allowed(raw_dir)
     if not os.path.isdir(real):
         os.makedirs(real, mode=0o700, exist_ok=True)
     return real
@@ -4751,13 +4791,7 @@ def sync_arcadedb_store(
 
             ledger_path = Path(memory_dir) / "verified_findings_ledger.jsonl"
             if ledger_path.is_file():
-                for raw_line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                    if not raw_line.strip():
-                        continue
-                    try:
-                        f_rec = json.loads(raw_line)
-                    except json.JSONDecodeError:
-                        continue
+                for f_rec in _read_latest_verified_finding_records(ledger_path).values():
                     if not isinstance(f_rec, dict) or is_calibration_finding_record(f_rec):
                         continue
                     ck = str(f_rec.get("canonical_finding_key") or "").strip()
@@ -6323,6 +6357,1320 @@ def _pkg161_observation_reward_lock(state_path: Path) -> Iterator[Dict[str, Any]
             lock_path.unlink()
 
 
+
+# ---------------------------------------------------------------------------
+# PKG161-ASTRA-BUS-P0 (2): durable SSD append-only outbox/inbox.
+# /dev/shm (STRICT WAL bus) with synchronous=NORMAL has no crash durability;
+# it is a REBUILDABLE cache (Arrow/Control).  The durable reward/ack records
+# live in an append-only outbox on SSD under /srv/shadow/prod (configurable
+# via SHADOW_DURABLE_OUTBOX_ROOT; a /dev/shm IPC dir is automatically mapped
+# to the canonical SSD location).  Dedup by assignment_id (INSERT OR IGNORE),
+# monotonic offset_id for inbox readers, transactional single-writer appends
+# and fencing-token-bound acks (a stale writer can never ack a newer row).
+# ---------------------------------------------------------------------------
+PKG161_DURABLE_OUTBOX_DDL = """
+CREATE TABLE IF NOT EXISTS pkg161_observation_outbox (
+    offset_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    assignment_id TEXT NOT NULL UNIQUE,
+    run_id TEXT NOT NULL,
+    event_class TEXT NOT NULL DEFAULT 'OBSERVATION'
+        CHECK (event_class IN ('WITNESS','COMPLETION','SEED','CONTROL','TELEMETRY','OBSERVATION')),
+    schema_version TEXT NOT NULL DEFAULT 'pkg161_v1',
+    node TEXT NOT NULL DEFAULT '',
+    epoch INTEGER NOT NULL DEFAULT 0,
+    seq INTEGER NOT NULL DEFAULT 0,
+    causation TEXT NOT NULL DEFAULT '',
+    reward_kind TEXT NOT NULL,
+    reward_value REAL NOT NULL,
+    package_digest TEXT NOT NULL DEFAULT '',
+    bytecode_hash TEXT NOT NULL DEFAULT '',
+    checkpoint_seq INTEGER NOT NULL DEFAULT 0,
+    generation_id TEXT NOT NULL DEFAULT '',
+    snapshot_sha256 TEXT NOT NULL DEFAULT '',
+    payload_sha256 TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '',
+    payload_bytes INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    fencing_token TEXT NOT NULL,
+    acked INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0,1)),
+    acked_version INTEGER NOT NULL DEFAULT 0,
+    dlq INTEGER NOT NULL DEFAULT 0 CHECK (dlq IN (0,1)),
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    next_retry_at_ms INTEGER NOT NULL DEFAULT 0,
+    created_at_ms INTEGER NOT NULL
+) STRICT;
+"""
+
+# Acknowledged envelopes remain in the live table for fencing/idempotent-ACK
+# readback and are ALSO archived, version by version, with the exact bandit
+# snapshot observed after PROCESSED.  The archive is additive (Never-Drop);
+# admission caps apply only to the unacknowledged live working set.
+PKG161_DURABLE_OUTBOX_ARCHIVE_DDL = """
+CREATE TABLE IF NOT EXISTS pkg161_observation_outbox_archive (
+    offset_id INTEGER NOT NULL,
+    assignment_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    event_class TEXT NOT NULL,
+    schema_version TEXT NOT NULL,
+    node TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    causation TEXT NOT NULL,
+    reward_kind TEXT NOT NULL,
+    reward_value REAL NOT NULL,
+    package_digest TEXT NOT NULL,
+    bytecode_hash TEXT NOT NULL,
+    checkpoint_seq INTEGER NOT NULL,
+    generation_id TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    payload_bytes INTEGER NOT NULL,
+    version INTEGER NOT NULL,
+    fencing_token TEXT NOT NULL,
+    acked INTEGER NOT NULL CHECK (acked IN (0,1)),
+    acked_version INTEGER NOT NULL,
+    dlq INTEGER NOT NULL CHECK (dlq IN (0,1)),
+    retry_count INTEGER NOT NULL,
+    next_retry_at_ms INTEGER NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    archived_at_ms INTEGER NOT NULL,
+    bandit_snapshot_json TEXT NOT NULL,
+    bandit_snapshot_sha256 TEXT NOT NULL,
+    PRIMARY KEY (offset_id, version)
+) STRICT;
+"""
+
+_PKG161_OUTBOX_ENVELOPE_COLUMNS = (
+    "offset_id, assignment_id, run_id, event_class, schema_version, node,"
+    " epoch, seq, causation, reward_kind, reward_value, package_digest,"
+    " bytecode_hash, checkpoint_seq, generation_id, snapshot_sha256,"
+    " payload_sha256, payload_json, payload_bytes, version, fencing_token,"
+    " acked, dlq, retry_count, next_retry_at_ms, created_at_ms"
+)
+
+# PKG161-ASTRA-ADR event classes: WITNESS/COMPLETION/SEED records are
+# append-only and NEVER dropped (a diverging hash under the same event id is
+# a hard CONFLICT, never a silent IGNORE); CONTROL/TELEMETRY records coalesce
+# (same event id -> in-place replace) so control chatter stays bounded.
+PKG161_OUTBOX_NEVER_DROP_CLASSES = frozenset({"WITNESS", "COMPLETION", "SEED", "OBSERVATION"})
+PKG161_OUTBOX_COALESCE_CLASSES = frozenset({"CONTROL", "TELEMETRY"})
+
+
+def _pkg161_outbox_caps() -> Dict[str, int]:
+    """Bounded admission caps (rows/bytes/disk reserve), env-configurable."""
+    return {
+        "max_rows": max(1, int(os.environ.get("SHADOW_OUTBOX_MAX_ROWS", "100000"))),
+        "max_bytes": max(1024, int(os.environ.get("SHADOW_OUTBOX_MAX_BYTES", str(512 << 20)))),
+        "disk_reserve_bytes": max(
+            1 << 20, int(os.environ.get("SHADOW_OUTBOX_DISK_RESERVE_BYTES", str(1 << 30)))
+        ),
+    }
+
+
+def _pkg161_validate_durable_outbox_dir(outbox_db: Path) -> Path:
+    """PKG163-EDGE-REVIEW-FIX (4) + PKG163-SDOA-R2-FIX (4): fail-closed
+    validation of the CONFIGURED durable outbox directory BEFORE any write.
+
+    A SHADOW_DURABLE_OUTBOX_ROOT (or ipc-dir durable_outbox mapping) that
+    resolves the outbox parent to an existing NON-directory (e.g. the env var
+    accidentally pointing at a file) previously crashed deep inside mkdir
+    with an opaque FileExistsError; it now fails up front with the exact
+    configured path so the misconfiguration is actionable.  The parent is
+    additionally validated with the SAME realpath/allowed-root rules as every
+    other local directory, so a traversal, symlink/junction escape or a path
+    outside the allowed roots is rejected BEFORE mkdir/sqlite3.connect.
+    Nothing is created or written when validation fails.
+    """
+    outbox_db = Path(outbox_db)
+    parent = outbox_db.parent
+    if parent.exists() and not parent.is_dir():
+        raise ValueError(
+            "configured durable outbox directory exists but is not a directory:"
+            f" {parent} (outbox file would be {outbox_db}; check"
+            " SHADOW_DURABLE_OUTBOX_ROOT / the ipc-dir durable_outbox mapping)"
+        )
+    _assert_local_dir_allowed(parent)
+    return outbox_db
+
+
+def _pkg161_durable_outbox_path(ipc_dir: Path) -> Path:
+    """Canonical durable outbox location (SSD, never /dev/shm).
+
+    PKG163-SDOA-R2-FIX (4): the CONFIGURED override (and every derived
+    location) is validated with the shared realpath/allowed-root rules
+    BEFORE the caller's mkdir/sqlite3.connect.  Validation is side-effect
+    free (no directory is created here).
+    """
+    root = str(os.environ.get("SHADOW_DURABLE_OUTBOX_ROOT", "")).strip()
+    if root:
+        candidate = Path(root).expanduser() / "pkg161_observation_outbox.sqlite3"
+    else:
+        ipc = Path(ipc_dir)
+        if "/dev/shm" in str(ipc).replace(chr(92), "/"):
+            candidate = Path("/srv/shadow/prod/ipc/durable_outbox/pkg161_observation_outbox.sqlite3")
+        else:
+            candidate = ipc / "durable_outbox" / "pkg161_observation_outbox.sqlite3"
+    _assert_local_dir_allowed(candidate.parent)
+    return candidate
+
+
+def _pkg161_outbox_connect_with_retry(outbox_db: Path) -> sqlite3.Connection:
+    """Open and initialize the durable outbox with bounded lock retries.
+
+    Windows can return SQLITE_BUSY immediately while another thread changes
+    journal_mode or creates the initial schema, even when busy_timeout is set.
+    Retry only that initialization with bounded backoff; the actual admission
+    decision remains one BEGIN IMMEDIATE transaction.
+    """
+    import time as _time
+
+    for attempt in range(8):
+        con = sqlite3.connect(str(outbox_db), timeout=30.0)
+        try:
+            con.execute("PRAGMA busy_timeout=30000;")
+            _configure_sqlite_wal_connection(con)
+            con.execute("PRAGMA busy_timeout=30000;")
+            con.execute(PKG161_DURABLE_OUTBOX_DDL)
+            return con
+        except sqlite3.OperationalError as exc:
+            con.close()
+            if "locked" not in str(exc).lower() or attempt == 7:
+                raise
+            _time.sleep(0.05 * (attempt + 1))
+    raise RuntimeError("unreachable durable outbox initialization retry state")
+
+
+def _pkg161_outbox_begin_immediate_with_retry(con: sqlite3.Connection) -> None:
+    """Begin the write transaction with bounded retries for start races."""
+    import time as _time
+
+    for attempt in range(8):
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower() or attempt == 7:
+                raise
+            _time.sleep(0.05 * (attempt + 1))
+
+
+def _pkg161_durable_outbox_append(
+    outbox_db: Path,
+    *,
+    assignment_id: str,
+    run_id: str,
+    reward_kind: str,
+    reward_value: float,
+    package_digest: str,
+    payload: Dict[str, Any],
+    fencing_token: str,
+    event_class: str = "OBSERVATION",
+    schema_version: str = "pkg161_v1",
+    node: Optional[str] = None,
+    epoch: int = 0,
+    causation: str = "",
+    bytecode_hash: str = "",
+    checkpoint_seq: int = 0,
+    generation_id: str = "",
+    snapshot_sha256: str = "",
+) -> Dict[str, Any]:
+    """Append one durable envelope record (idempotent, conflict-fail-closed).
+
+    PKG161-ASTRA-ADR semantics:
+    - Same event id (assignment_id) with a DIVERGING payload hash is a hard
+      CONFLICT (returned, never silently ignored); an identical replay is a
+      DUPLICATE (counted, never re-applied).
+    - WITNESS/COMPLETION/SEED/OBSERVATION records are append-only and never
+      dropped; CONTROL/TELEMETRY records coalesce in place (same event id ->
+      replace) so control chatter stays bounded.
+    - Bounded admission: row/byte caps and a disk reserve guard.  Over-cap
+      appends of ANY class are refused with bounded BACKPRESSURE + a jittered
+      retry hint (nothing is admitted beyond the configured bounds, nothing
+      is deleted, the event stays retryable).  Coalescing applies the same
+      caps with shrink-safe byte accounting: a CONTROL/TELEMETRY refresh is
+      accounted at its NEW byte size, so a shrinking coalesce reduces the
+      unacked byte volume while a growing one is checked against the row/byte
+      caps and the disk reserve before it is accepted.
+    """
+    import socket as _socket
+
+    outbox_db = _pkg161_validate_durable_outbox_dir(Path(outbox_db))
+    outbox_db.parent.mkdir(parents=True, exist_ok=True)
+    event_class = str(event_class).strip().upper() or "OBSERVATION"
+    payload_json = json.dumps(payload, sort_keys=True, default=str)
+    payload_sha = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+    node_id = str(node if node is not None else os.environ.get("SHADOW_NODE_ID")
+                  or _socket.gethostname())
+    caps = _pkg161_outbox_caps()
+    con = _pkg161_outbox_connect_with_retry(outbox_db)
+    try:
+        # PKG162-R3 (durability): the durable intent anchor commits with
+        # synchronous=FULL so a committed SSD intent is power-loss durable
+        # BEFORE the effect runs and before any ACK is issued.  (The volatile
+        # /dev/shm bus keeps synchronous=NORMAL -- it is the rebuildable
+        # cache, never the durability claim.)  Honest RPO: with FULL on SSD
+        # the committed intent survives power loss; anything not yet
+        # committed may be lost and is retried (at-least-once).
+        con.execute("PRAGMA synchronous=FULL")
+        con.execute(PKG161_DURABLE_OUTBOX_DDL)
+        # PKG163-EDGE-REVIEW-FIX (3): the dedup read, the admission capacity
+        # check and the append/coalesce write run in ONE BEGIN IMMEDIATE
+        # write transaction.  The previous check-then-act window (the caps
+        # SELECT ran outside the implicit INSERT transaction) let two
+        # parallel writers both pass the caps check and both append, and let
+        # two same-assignment writers race onto the UNIQUE constraint; the
+        # reserved write lock now serializes the WHOLE admission decision
+        # exactly like _pkg161_durable_outbox_ack.
+        _pkg161_outbox_begin_immediate_with_retry(con)
+        existing = con.execute(
+            "SELECT offset_id, payload_sha256, event_class, version, fencing_token,"
+            " payload_json, acked, payload_bytes FROM pkg161_observation_outbox"
+            " WHERE assignment_id = ?",
+            (str(assignment_id),),
+        ).fetchone()
+        archived_existing = False
+        if existing is None:
+            archive_relation = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table'"
+                " AND name='pkg161_observation_outbox_archive'"
+            ).fetchone()
+            if archive_relation is not None:
+                existing = con.execute(
+                    "SELECT offset_id, payload_sha256, event_class, version, fencing_token,"
+                    " payload_json, acked, payload_bytes FROM pkg161_observation_outbox_archive"
+                    " WHERE assignment_id = ? ORDER BY offset_id DESC, version DESC LIMIT 1",
+                    (str(assignment_id),),
+                ).fetchone()
+                archived_existing = existing is not None
+        if existing is not None:
+            if archived_existing:
+                try:
+                    stored_payload = json.loads(str(existing[5])) if existing[5] else {}
+                except (TypeError, ValueError):
+                    stored_payload = {}
+                status = "DUPLICATE" if str(existing[1]) == payload_sha else "CONFLICT"
+                result = {
+                    "status": status,
+                    "offset_id": int(existing[0]),
+                    "version": int(existing[3]),
+                    "fencing_token": str(existing[4]),
+                    "payload": stored_payload,
+                    "archived": True,
+                }
+                if status == "CONFLICT":
+                    result["reason"] = (
+                        "archived assignment identity cannot be reused with a diverging payload"
+                    )
+                con.execute("ROLLBACK")
+                return result
+            if str(existing[2]).upper() in PKG161_OUTBOX_COALESCE_CLASSES and event_class in PKG161_OUTBOX_COALESCE_CLASSES:
+                # CONTROL/TELEMETRY coalesce: the mutable payload is refreshed
+                # in place -- version is bumped and the ack is RESET so every
+                # reader sees the update as a new version at the same offset
+                # (a diverging hash is the POINT of coalescing; the row count
+                # stays bounded, nothing is dropped).  PKG162-R3: the byte cap
+                # applies to coalescing too -- an oversized control payload is
+                # refused with bounded backpressure (the stale event stays
+                # retryable), never silently absorbed.
+                new_bytes = len(payload_json.encode("utf-8"))
+                current_bytes = int(existing[7])
+                current_unacked = not bool(existing[6])
+                unacked_stats = con.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(payload_bytes), 0)"
+                    " FROM pkg161_observation_outbox WHERE acked = 0"
+                ).fetchone()
+                projected_rows = int(unacked_stats[0]) + (0 if current_unacked else 1)
+                projected_bytes = (
+                    int(unacked_stats[1])
+                    - (current_bytes if current_unacked else 0)
+                    + new_bytes
+                )
+                if projected_rows > caps["max_rows"] or projected_bytes > caps["max_bytes"]:
+                    jitter_ms = int(500 + (int(time.time() * 1000) % 1500))
+                    con.execute("ROLLBACK")
+                    return {
+                        "status": "BACKPRESSURE",
+                        "reason": (
+                            f"coalesce payload would exceed the outbox row cap {caps['max_rows']}"
+                            if projected_rows > caps["max_rows"] else
+                            f"coalesce payload would exceed the outbox byte cap {caps['max_bytes']}"
+                            f" (projected unacked bytes {projected_bytes})"
+                        ),
+                        "retry_after_ms": jitter_ms,
+                    }
+                growth_bytes = new_bytes - current_bytes
+                if growth_bytes > 0:
+                    try:
+                        import shutil as _shutil
+
+                        free_bytes = _shutil.disk_usage(str(outbox_db.parent)).free
+                    except OSError:
+                        free_bytes = caps["disk_reserve_bytes"] + growth_bytes + 1
+                    if free_bytes - growth_bytes < caps["disk_reserve_bytes"]:
+                        jitter_ms = int(500 + (int(time.time() * 1000) % 1500))
+                        con.execute("ROLLBACK")
+                        return {
+                            "status": "BACKPRESSURE",
+                            "reason": (
+                                f"disk reserve below {caps['disk_reserve_bytes']} bytes"
+                                f" after coalesce growth of {growth_bytes} bytes"
+                            ),
+                            "retry_after_ms": jitter_ms,
+                        }
+                con.execute(
+                    "UPDATE pkg161_observation_outbox SET payload_sha256=?, payload_json=?,"
+                    " payload_bytes=?, version = version + 1, acked = 0, acked_version = 0,"
+                    " fencing_token=?,"
+                    " reward_kind=?, reward_value=?, retry_count=0, next_retry_at_ms=0"
+                    " WHERE assignment_id = ?",
+                    (payload_sha, payload_json, new_bytes,
+                     str(fencing_token), str(reward_kind), float(reward_value),
+                     str(assignment_id)),
+                )
+                con.execute("COMMIT")
+                version_row = con.execute(
+                    "SELECT version FROM pkg161_observation_outbox WHERE assignment_id = ?",
+                    (str(assignment_id),),
+                ).fetchone()
+                return {
+                    "status": "COALESCED",
+                    "offset_id": int(existing[0]),
+                    "version": int(version_row[0]) if version_row else 1,
+                    "fencing_token": str(fencing_token),
+                }
+            try:
+                stored_payload = json.loads(str(existing[5])) if existing[5] else {}
+            except (TypeError, ValueError):
+                stored_payload = {}
+            if str(existing[1]) != payload_sha:
+                # ADR: same event id + diverging hash = CONFLICT, not IGNORE
+                # (append-only identity records never accept divergence)
+                con.execute("ROLLBACK")
+                return {
+                    "status": "CONFLICT",
+                    "offset_id": int(existing[0]),
+                    "version": int(existing[3]),
+                    "fencing_token": str(existing[4]),
+                    "payload": stored_payload,
+                    "reason": "same event id with a diverging payload hash;"
+                              " the durable log never silently accepts two"
+                              " divergent records under one identity",
+                }
+            con.execute("ROLLBACK")
+            return {
+                "status": "DUPLICATE",
+                "offset_id": int(existing[0]),
+                "version": int(existing[3]),
+                "fencing_token": str(existing[4]),
+                "payload": stored_payload,
+            }
+
+        # bounded admission (REAL rows AND bytes: payload_bytes is stored
+        # per record, the sum covers the actual retained payload volume) +
+        # disk reserve guard
+        stats = con.execute(
+            "SELECT COUNT(*), COALESCE(SUM(payload_bytes), 0)"
+            " FROM pkg161_observation_outbox WHERE acked = 0"
+        ).fetchone()
+        row_count, byte_count = int(stats[0]), int(stats[1])
+        try:
+            import shutil as _shutil
+
+            free_bytes = _shutil.disk_usage(str(outbox_db.parent)).free
+        except OSError:
+            free_bytes = caps["disk_reserve_bytes"] + 1  # honest degrade: no guard
+        if free_bytes < caps["disk_reserve_bytes"]:
+            jitter_ms = int(500 + (int(time.time() * 1000) % 1500))
+            con.execute("ROLLBACK")
+            return {
+                "status": "BACKPRESSURE",
+                "reason": f"disk reserve below {caps['disk_reserve_bytes']} bytes",
+                "retry_after_ms": jitter_ms,
+            }
+        # PKG162-R3 (caps BEFORE acceptance, all classes): NEVER-DROP does
+        # NOT mean unlimited append, and the DLQ is not a camouflage to admit
+        # records over the caps.  Over cap -> bounded BACKPRESSURE with a
+        # jittered retry hint; the stale event stays retryable, nothing is
+        # admitted beyond the configured bounds, nothing is deleted.
+        over_rows = row_count >= caps["max_rows"]
+        over_bytes = (byte_count + len(payload_json.encode("utf-8"))) > caps["max_bytes"]
+        if over_rows or over_bytes:
+            jitter_ms = int(500 + (int(time.time() * 1000) % 1500))
+            con.execute("ROLLBACK")
+            return {
+                "status": "BACKPRESSURE",
+                "reason": (
+                    f"outbox row cap {caps['max_rows']} exceeded"
+                    if over_rows else
+                    f"outbox byte cap {caps['max_bytes']} exceeded"
+                ) + f" for {event_class} (bounded admission, retryable)",
+                "retry_after_ms": jitter_ms,
+            }
+
+        next_seq = int(con.execute(
+            "SELECT COALESCE(MAX(seq), 0) + 1 FROM pkg161_observation_outbox"
+        ).fetchone()[0])
+        cur = con.execute(
+            "INSERT INTO pkg161_observation_outbox"
+            " (assignment_id, run_id, event_class, schema_version, node, epoch, seq,"
+            "  causation, reward_kind, reward_value, package_digest, bytecode_hash,"
+            "  checkpoint_seq, generation_id, snapshot_sha256, payload_sha256,"
+            "  payload_json, payload_bytes, version, fencing_token, created_at_ms)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (str(assignment_id), str(run_id), event_class, str(schema_version), node_id,
+             int(epoch), next_seq, str(causation), str(reward_kind), float(reward_value),
+             str(package_digest), str(bytecode_hash), int(checkpoint_seq),
+             str(generation_id), str(snapshot_sha256), payload_sha,
+             payload_json, len(payload_json.encode("utf-8")), 1, str(fencing_token),
+             int(time.time() * 1000)),
+        )
+        con.execute("COMMIT")
+        return {
+            "status": "APPENDED", "offset_id": int(cur.lastrowid), "version": 1,
+            "fencing_token": str(fencing_token),
+        }
+    finally:
+        con.close()
+
+
+def _pkg161_durable_outbox_scan(
+    outbox_db: Path, *, after_offset: int = 0, limit: int = 512
+) -> List[Dict[str, Any]]:
+    """STRICT recovery keyset pagination with GUARANTEED PROGRESS.
+
+    PKG162-R3 fix: the replay previously looped the at-least-once live-read
+    condition (offset > cursor OR un-acked-newer-version); with more records
+    than one page every page re-delivered the SAME first page (cursor never
+    advanced) -> infinite loop / OOM.  Recovery scanning is now a pure
+    offset keyset: every page starts strictly AFTER the previous page's last
+    offset, so the whole log (incl. record 4097+) is read exactly once and
+    the loop provably terminates.  (Un-acked re-delivery is a LIVE-consumer
+    concern handled by the ack-based read, never by this scan.)"""
+    if not Path(outbox_db).is_file():
+        return []
+    con = sqlite3.connect(str(outbox_db), timeout=10.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        active_relation = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='pkg161_observation_outbox'"
+        ).fetchone()
+        if active_relation is None:
+            return []
+        rows = con.execute(
+            "SELECT " + _PKG161_OUTBOX_ENVELOPE_COLUMNS +
+            " FROM pkg161_observation_outbox WHERE offset_id > ?"
+            " ORDER BY offset_id ASC LIMIT ?",
+            (int(after_offset), max(1, min(int(limit), 4096))),
+        ).fetchall()
+        envelopes = []
+        for r in rows:
+            try:
+                payload = json.loads(str(r[17])) if r[17] else {}
+            except (ValueError, TypeError):
+                payload = {"unparseable": True}
+            envelopes.append({
+                "offset_id": int(r[0]), "assignment_id": str(r[1]), "run_id": str(r[2]),
+                "event_class": str(r[3]), "schema_version": str(r[4]), "node": str(r[5]),
+                "epoch": int(r[6]), "seq": int(r[7]), "causation": str(r[8]),
+                "reward_kind": str(r[9]), "reward_value": float(r[10]),
+                "package_digest": str(r[11]), "bytecode_hash": str(r[12]),
+                "checkpoint_seq": int(r[13]), "generation_id": str(r[14]),
+                "snapshot_sha256": str(r[15]), "payload_sha256": str(r[16]),
+                "payload": payload, "payload_bytes": int(r[18]),
+                "version": int(r[19]), "fencing_token": str(r[20]),
+                "acked": bool(r[21]), "dlq": bool(r[22]),
+                "retry_count": int(r[23]), "next_retry_at_ms": int(r[24]),
+                "created_at_ms": int(r[25]),
+            })
+        return envelopes
+    finally:
+        con.close()
+
+
+def _pkg161_durable_outbox_archive_scan(
+    outbox_db: Path, *, after_offset: int = 0, after_version: int = 0, limit: int = 512
+) -> List[Dict[str, Any]]:
+    """Strict keyset scan over acknowledged, snapshot-bound archive versions."""
+    outbox_db = Path(outbox_db)
+    if not outbox_db.is_file():
+        return []
+    con = sqlite3.connect(str(outbox_db), timeout=10.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        relation = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='pkg161_observation_outbox_archive'"
+        ).fetchone()
+        if relation is None:
+            return []
+        rows = con.execute(
+            "SELECT " + _PKG161_OUTBOX_ENVELOPE_COLUMNS +
+            " FROM pkg161_observation_outbox_archive"
+            " WHERE offset_id > ? OR (offset_id = ? AND version > ?)"
+            " ORDER BY offset_id ASC, version ASC LIMIT ?",
+            (
+                int(after_offset), int(after_offset), int(after_version),
+                max(1, min(int(limit), 4096)),
+            ),
+        ).fetchall()
+        envelopes: List[Dict[str, Any]] = []
+        for r in rows:
+            try:
+                payload = json.loads(str(r[17])) if r[17] else {}
+            except (ValueError, TypeError):
+                payload = {"unparseable": True}
+            envelopes.append({
+                "offset_id": int(r[0]), "assignment_id": str(r[1]), "run_id": str(r[2]),
+                "event_class": str(r[3]), "schema_version": str(r[4]), "node": str(r[5]),
+                "epoch": int(r[6]), "seq": int(r[7]), "causation": str(r[8]),
+                "reward_kind": str(r[9]), "reward_value": float(r[10]),
+                "package_digest": str(r[11]), "bytecode_hash": str(r[12]),
+                "checkpoint_seq": int(r[13]), "generation_id": str(r[14]),
+                "snapshot_sha256": str(r[15]), "payload_sha256": str(r[16]),
+                "payload": payload, "payload_bytes": int(r[18]),
+                "version": int(r[19]), "fencing_token": str(r[20]),
+                "acked": bool(r[21]), "dlq": bool(r[22]),
+                "retry_count": int(r[23]), "next_retry_at_ms": int(r[24]),
+                "created_at_ms": int(r[25]), "archived": True,
+            })
+        return envelopes
+    finally:
+        con.close()
+
+
+def _pkg161_durable_outbox_read(
+    outbox_db: Path, *, after_offset: int = 0, limit: int = 256,
+    after_version: int = 0,
+) -> List[Dict[str, Any]]:
+    """LIVE at-least-once consumer page (single bounded call, NEVER looped).
+
+    PKG162-R3: a plain 'offset_id > cursor' read MISSES a coalesced
+    version 2 at an OLD offset.  A record is delivered iff its offset is
+    beyond the cursor, OR it is not acked for its CURRENT version (an
+    un-acked record -- including a coalesce update at an old offset whose
+    ack was reset -- is redelivered at-least-once; an acked record behind
+    the cursor is not).  PROGRESS RULE: this read is called ONCE per
+    consumption round; progress comes from the consumer ACKing records,
+    never from advancing a cursor over un-acked rows (looping this read
+    would re-deliver the same page forever).  Full-log recovery scanning
+    uses _pkg161_durable_outbox_scan (strict keyset) instead."""
+    if not Path(outbox_db).is_file():
+        return []
+    con = sqlite3.connect(str(outbox_db), timeout=10.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        active_relation = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='pkg161_observation_outbox'"
+        ).fetchone()
+        if active_relation is None:
+            return []
+        rows = con.execute(
+            "SELECT " + _PKG161_OUTBOX_ENVELOPE_COLUMNS +
+            " FROM pkg161_observation_outbox WHERE offset_id > ?"
+            " OR (acked = 0 AND version > acked_version)"
+            " ORDER BY offset_id ASC LIMIT ?",
+            (int(after_offset),
+             max(1, min(int(limit), 4096))),
+        ).fetchall()
+        envelopes = []
+        for r in rows:
+            try:
+                payload = json.loads(str(r[17])) if r[17] else {}
+            except (ValueError, TypeError):
+                payload = {"unparseable": True}
+            envelopes.append({
+                "offset_id": int(r[0]), "assignment_id": str(r[1]), "run_id": str(r[2]),
+                "event_class": str(r[3]), "schema_version": str(r[4]), "node": str(r[5]),
+                "epoch": int(r[6]), "seq": int(r[7]), "causation": str(r[8]),
+                "reward_kind": str(r[9]), "reward_value": float(r[10]),
+                "package_digest": str(r[11]), "bytecode_hash": str(r[12]),
+                "checkpoint_seq": int(r[13]), "generation_id": str(r[14]),
+                "snapshot_sha256": str(r[15]), "payload_sha256": str(r[16]),
+                "payload": payload, "payload_bytes": int(r[18]),
+                "version": int(r[19]), "fencing_token": str(r[20]),
+                "acked": bool(r[21]), "dlq": bool(r[22]),
+                "retry_count": int(r[23]), "next_retry_at_ms": int(r[24]),
+                "created_at_ms": int(r[25]), "read_cursor": {
+                    "after_offset": int(after_offset), "after_version": int(after_version),
+                },
+            })
+        return envelopes
+    finally:
+        con.close()
+
+
+def _pkg161_archive_acknowledged_row(
+    con: sqlite3.Connection,
+    outbox_db: Path,
+    offset_id: int,
+    bandit_state_path: Optional[Path],
+) -> Dict[str, Any]:
+    """Archive one ACKed version with an exact, digest-bound bandit snapshot."""
+    state_path = Path(bandit_state_path) if bandit_state_path is not None else (
+        Path(outbox_db).parent.parent / "persistent_bandit_state.json"
+    )
+    try:
+        snapshot_bytes = state_path.read_bytes()
+        snapshot_text = snapshot_bytes.decode("utf-8")
+        json.loads(snapshot_text)  # validate before calling it a bandit snapshot
+        snapshot_status = "SNAPSHOT_BOUND"
+    except (OSError, UnicodeError, ValueError) as exc:
+        snapshot_text = json.dumps({
+            "status": "MISSING_OR_UNREADABLE",
+            "error_type": type(exc).__name__,
+        }, sort_keys=True)
+        snapshot_bytes = snapshot_text.encode("utf-8")
+        snapshot_status = "SNAPSHOT_MISSING_OR_UNREADABLE"
+    snapshot_sha = hashlib.sha256(snapshot_bytes).hexdigest()
+    con.execute(PKG161_DURABLE_OUTBOX_ARCHIVE_DDL)
+    archive_columns = _PKG161_OUTBOX_ENVELOPE_COLUMNS.replace(
+        "acked, dlq", "acked, acked_version, dlq"
+    )
+    insert = con.execute(
+        "INSERT INTO pkg161_observation_outbox_archive (" + archive_columns +
+        ", archived_at_ms, bandit_snapshot_json, bandit_snapshot_sha256) SELECT " +
+        archive_columns + ", ?, ?, ? FROM pkg161_observation_outbox WHERE offset_id = ?"
+        " ON CONFLICT(offset_id, version) DO NOTHING",
+        (int(time.time() * 1000), snapshot_text, snapshot_sha, int(offset_id)),
+    )
+    bound = con.execute(
+        "SELECT bandit_snapshot_sha256 FROM pkg161_observation_outbox_archive"
+        " WHERE offset_id=? ORDER BY version DESC LIMIT 1",
+        (int(offset_id),),
+    ).fetchone()
+    return {
+        "status": snapshot_status if int(insert.rowcount) == 1 else "SNAPSHOT_ALREADY_BOUND",
+        "bandit_snapshot_sha256": str(bound[0]) if bound else snapshot_sha,
+        "immutable": True,
+    }
+
+
+def _pkg161_durable_outbox_ack(
+    outbox_db: Path, *, offset_id: int, fencing_token: str, version: Optional[int] = None,
+    bandit_state_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Ack one outbox row for a SPECIFIC version; a stale fencing token or a
+    stale version can never ack a newer row (PKG162-R3: an old ACK must not
+    confirm a coalesced version 2 at the same offset)."""
+    if not Path(outbox_db).is_file():
+        return {"status": "MISSING_OUTBOX", "offset_id": int(offset_id)}
+    con = sqlite3.connect(str(outbox_db), timeout=10.0)
+    try:
+        _configure_sqlite_wal_connection(con)
+        con.execute("PRAGMA synchronous=FULL")  # durability before ACK claim
+        con.execute("BEGIN IMMEDIATE")
+        active_relation = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='pkg161_observation_outbox'"
+        ).fetchone()
+        row = con.execute(
+            "SELECT fencing_token, acked, version, acked_version FROM pkg161_observation_outbox"
+            " WHERE offset_id = ?",
+            (int(offset_id),),
+        ).fetchone() if active_relation is not None else None
+        if row is None:
+            archive_relation = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table'"
+                " AND name='pkg161_observation_outbox_archive'"
+            ).fetchone()
+            archived = archive_relation is not None and con.execute(
+                "SELECT fencing_token, version, acked_version, bandit_snapshot_sha256"
+                " FROM pkg161_observation_outbox_archive WHERE offset_id=?"
+                " ORDER BY version DESC LIMIT 1",
+                (int(offset_id),),
+            ).fetchone()
+            if archived:
+                if str(archived[0]) != str(fencing_token):
+                    con.execute("ROLLBACK")
+                    return {"status": "FENCING_REJECTED", "offset_id": int(offset_id)}
+                if version is not None and int(archived[2]) != int(version):
+                    con.execute("ROLLBACK")
+                    return {
+                        "status": "STALE_VERSION_ACK_REJECTED", "offset_id": int(offset_id),
+                        "current_version": int(archived[1]), "acked_version": int(archived[2]),
+                    }
+                con.execute("ROLLBACK")
+                return {
+                    "status": "ALREADY_ACKED", "offset_id": int(offset_id),
+                    "version": int(archived[1]), "archived": True,
+                    "archive": {
+                        "status": "SNAPSHOT_ALREADY_BOUND",
+                        "bandit_snapshot_sha256": str(archived[3]), "immutable": True,
+                    },
+                }
+            con.execute("ROLLBACK")
+            return {
+                "status": "NOT_FOUND" if active_relation is not None else "MISSING_OUTBOX",
+                "offset_id": int(offset_id),
+            }
+        stored_token, acked, current_version, acked_version = (
+            str(row[0]), bool(row[1]), int(row[2]), int(row[3]),
+        )
+        if stored_token != str(fencing_token):
+            con.execute("ROLLBACK")
+            return {
+                "status": "FENCING_REJECTED",
+                "offset_id": int(offset_id),
+                "reason": "stale fencing token cannot ack or rewrite an outbox row",
+            }
+        if acked:
+            if version is not None and acked_version != int(version):
+                # the row moved on (e.g. coalesced to a newer version): an
+                # old ACK must not confirm the NEW version
+                con.execute("ROLLBACK")
+                return {
+                    "status": "STALE_VERSION_ACK_REJECTED",
+                    "offset_id": int(offset_id),
+                    "acked_version": acked_version,
+                    "current_version": current_version,
+                    "reason": "old ack cannot confirm a newer coalesced version",
+                }
+            archive = _pkg161_archive_acknowledged_row(
+                con, Path(outbox_db), int(offset_id), bandit_state_path
+            )
+            con.execute("COMMIT")
+            return {"status": "ALREADY_ACKED", "offset_id": int(offset_id),
+                    "version": current_version, "archive": archive}
+        # PKG162-R3 (un-versioned ack guard): an ack WITHOUT a version may
+        # only confirm a row that was NEVER coalesced (version 1).  A row
+        # that moved to a newer version needs the ack bound to the version
+        # the consumer actually READ -- an un-versioned ack on a moved row
+        # would blindly confirm the new version.
+        if version is None and current_version > 1:
+            con.execute("ROLLBACK")
+            return {
+                "status": "STALE_VERSION_ACK_REJECTED",
+                "offset_id": int(offset_id),
+                "current_version": current_version,
+                "reason": "un-versioned ack cannot confirm a coalesced row;"
+                          " bind the ack to the version that was read",
+            }
+        if version is not None and current_version != int(version):
+            con.execute("ROLLBACK")
+            return {
+                "status": "VERSION_MISMATCH_ACK_REJECTED",
+                "offset_id": int(offset_id),
+                "current_version": current_version,
+                "reason": "ack version does not match the current row version",
+            }
+        con.execute(
+            "UPDATE pkg161_observation_outbox SET acked = 1, acked_version = ?"
+            " WHERE offset_id = ?",
+            (int(version) if version is not None else current_version, int(offset_id)),
+        )
+        archive = _pkg161_archive_acknowledged_row(
+            con, Path(outbox_db), int(offset_id), bandit_state_path
+        )
+        con.execute("COMMIT")
+        return {
+            "status": "ACKED", "offset_id": int(offset_id), "version": current_version,
+            "archive": archive,
+        }
+    finally:
+        con.close()
+
+
+def _pkg161_durable_outbox_intent(
+    outbox_db: Path, assignment_id: str
+) -> Dict[str, Any]:
+    """Read the stored fencing/version/decision identity for an intent retry."""
+    outbox_db = Path(outbox_db)
+    if not outbox_db.is_file():
+        return {"status": "MISSING_OUTBOX", "assignment_id": str(assignment_id)}
+    con = sqlite3.connect(str(outbox_db), timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        active_relation = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='pkg161_observation_outbox'"
+        ).fetchone()
+        row = con.execute(
+            "SELECT offset_id, version, fencing_token, payload_json, acked"
+            " FROM pkg161_observation_outbox WHERE assignment_id = ?",
+            (str(assignment_id),),
+        ).fetchone() if active_relation is not None else None
+        if row is None:
+            archive_relation = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table'"
+                " AND name='pkg161_observation_outbox_archive'"
+            ).fetchone()
+            if archive_relation is not None:
+                row = con.execute(
+                    "SELECT offset_id, version, fencing_token, payload_json, acked"
+                    " FROM pkg161_observation_outbox_archive WHERE assignment_id = ?"
+                    " ORDER BY offset_id DESC, version DESC LIMIT 1",
+                    (str(assignment_id),),
+                ).fetchone()
+            if row is None:
+                return {"status": "NOT_FOUND", "assignment_id": str(assignment_id)}
+        try:
+            payload = json.loads(str(row[3])) if row[3] else {}
+        except (TypeError, ValueError):
+            payload = {}
+        return {
+            "status": "INTENT_FOUND",
+            "assignment_id": str(assignment_id),
+            "offset_id": int(row[0]),
+            "version": int(row[1]),
+            "fencing_token": str(row[2]),
+            "payload": payload,
+            "acked": bool(row[4]),
+        }
+    finally:
+        con.close()
+
+
+def _pkg161_ack_processed_observation_intent(
+    bus_path: Path, ucb_state_path: Path, run_id: str
+) -> Dict[str, Any]:
+    """Crash-window closure: PROCESSED/DUPLICATE retries still finish the ACK."""
+    outbox_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    intent = _pkg161_durable_outbox_intent(outbox_db, "OBS-" + str(run_id))
+    if intent.get("status") != "INTENT_FOUND":
+        return intent
+    return _pkg161_durable_outbox_ack(
+        outbox_db,
+        offset_id=int(intent["offset_id"]),
+        fencing_token=str(intent["fencing_token"]),
+        version=int(intent["version"]),
+        bandit_state_path=Path(ucb_state_path),
+    )
+
+
+
+def _pkg161_observation_identity(
+    bus_path: Path, run_id: str, target_slug: str
+) -> Dict[str, Any]:
+    """Distinct REAL identity values for the outbox envelope (ADR: no
+    aliases): checkpoint_seq + package_digest from the LIVE control row,
+    snapshot_sha256 from the run receipt -- three separate sources."""
+    checkpoint: Optional[int] = None
+    package_digest: Optional[str] = None
+    snapshot: Optional[str] = None
+    if not bus_path.is_file():
+        return {"checkpoint_seq": checkpoint, "package_digest": package_digest,
+                "snapshot_sha256": snapshot}
+    uri = "file:" + str(bus_path.resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "ipc_movy_control" in tables:
+            row = con.execute(
+                "SELECT checkpoint, package_digest FROM ipc_movy_control WHERE target_name = ?",
+                (str(target_slug),),
+            ).fetchone()
+            if row is not None:
+                checkpoint = int(row[0]) if row[0] is not None else None
+                package_digest = str(row[1] or "") or None
+        if "ipc_closed_loop_receipts" in tables:
+            row = con.execute(
+                "SELECT snapshot_sha256 FROM ipc_closed_loop_receipts WHERE run_id = ?",
+                (str(run_id),),
+            ).fetchone()
+            if row is not None:
+                snapshot = str(row[0] or "") or None
+        return {"checkpoint_seq": checkpoint, "package_digest": package_digest,
+                "snapshot_sha256": snapshot}
+    finally:
+        con.close()
+
+
+PKG161_BUS_IDENTITY_DDL = """
+CREATE TABLE IF NOT EXISTS pkg161_bus_identity (
+    scope TEXT PRIMARY KEY CHECK (scope = 'bus'),
+    bus_uuid TEXT NOT NULL,
+    bus_generation INTEGER NOT NULL,
+    created_at_ms INTEGER NOT NULL
+) STRICT;
+"""
+
+PKG161_DRAIN_CURSOR_DDL = """
+CREATE TABLE IF NOT EXISTS pkg161_drain_cursor (
+    scope TEXT PRIMARY KEY,
+    cursor_rowid INTEGER NOT NULL,
+    bus_uuid TEXT NOT NULL DEFAULT '',
+    bus_generation INTEGER NOT NULL DEFAULT 0,
+    updated_at_ms INTEGER NOT NULL
+) STRICT;
+"""
+
+PKG161_DRAIN_RETRY_DDL = """
+CREATE TABLE IF NOT EXISTS pkg161_drain_retry (
+    bus_uuid TEXT NOT NULL,
+    rowid INTEGER NOT NULL,
+    run_id TEXT NOT NULL,
+    attempts INTEGER NOT NULL,
+    next_retry_at_ms INTEGER NOT NULL,
+    last_status TEXT NOT NULL,
+    updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (bus_uuid, rowid)
+) STRICT;
+"""
+
+
+def _pkg161_bus_identity(bus_path: Path) -> Dict[str, Any]:
+    """Return the persistent UUID/generation of THIS bus, never of a fallback bus."""
+    import uuid
+
+    bus_path = Path(bus_path)
+    if not bus_path.is_file():
+        return {"bus_uuid": "", "bus_generation": 0}
+    con = sqlite3.connect(str(bus_path), timeout=5.0)
+    try:
+        _configure_sqlite_wal_connection(con)
+        con.execute(PKG161_BUS_IDENTITY_DDL)
+        con.execute(
+            "INSERT OR IGNORE INTO pkg161_bus_identity"
+            " (scope, bus_uuid, bus_generation, created_at_ms) VALUES ('bus', ?, 1, ?)",
+            (str(uuid.uuid4()), int(time.time() * 1000)),
+        )
+        con.commit()
+        row = con.execute(
+            "SELECT bus_uuid, bus_generation FROM pkg161_bus_identity WHERE scope='bus'"
+        ).fetchone()
+        return {"bus_uuid": str(row[0]), "bus_generation": int(row[1])}
+    finally:
+        con.close()
+
+
+def _pkg161_ensure_drain_cursor_schema(con: sqlite3.Connection) -> None:
+    con.execute(PKG161_DRAIN_CURSOR_DDL)
+    columns = {str(r[1]) for r in con.execute("PRAGMA table_info(pkg161_drain_cursor)")}
+    if "bus_uuid" not in columns:
+        con.execute("ALTER TABLE pkg161_drain_cursor ADD COLUMN bus_uuid TEXT NOT NULL DEFAULT ''")
+    if "bus_generation" not in columns:
+        con.execute(
+            "ALTER TABLE pkg161_drain_cursor ADD COLUMN bus_generation INTEGER NOT NULL DEFAULT 0"
+        )
+
+
+def _pkg161_drain_cursor_load(
+    bus_path: Path, bus_identity: Optional[Dict[str, Any]] = None
+) -> int:
+    """Load a cursor only for the same bus UUID/generation; otherwise restart at 0."""
+    identity = bus_identity or _pkg161_bus_identity(bus_path)
+    if not identity.get("bus_uuid"):
+        return 0
+    state_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return 0
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            columns = {str(r[1]) for r in con.execute("PRAGMA table_info(pkg161_drain_cursor)")}
+            if not {"bus_uuid", "bus_generation"}.issubset(columns):
+                return 0
+            row = con.execute(
+                "SELECT cursor_rowid, bus_uuid, bus_generation FROM pkg161_drain_cursor"
+                " WHERE scope = 'drain'"
+            ).fetchone()
+            if row is None:
+                return 0
+            if str(row[1]) != str(identity["bus_uuid"]) or int(row[2]) != int(identity["bus_generation"]):
+                return 0
+            return int(row[0])
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return 0
+
+
+def _pkg161_drain_cursor_save(
+    bus_path: Path, cursor_rowid: int, bus_identity: Optional[Dict[str, Any]] = None
+) -> None:
+    """Persist the gapless prefix together with its exact bus identity."""
+    identity = bus_identity or _pkg161_bus_identity(bus_path)
+    if not identity.get("bus_uuid"):
+        return
+    state_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    try:
+        state_db.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            _pkg161_ensure_drain_cursor_schema(con)
+            con.execute(
+                "INSERT INTO pkg161_drain_cursor"
+                " (scope, cursor_rowid, bus_uuid, bus_generation, updated_at_ms)"
+                " VALUES ('drain', ?, ?, ?, ?) ON CONFLICT(scope) DO UPDATE SET"
+                " cursor_rowid=excluded.cursor_rowid, bus_uuid=excluded.bus_uuid,"
+                " bus_generation=excluded.bus_generation, updated_at_ms=excluded.updated_at_ms",
+                (
+                    int(cursor_rowid), str(identity["bus_uuid"]),
+                    int(identity["bus_generation"]), int(time.time() * 1000),
+                ),
+            )
+            con.commit()
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        pass
+
+
+def _pkg161_drain_retry_cap() -> int:
+    return max(1, int(os.environ.get("SHADOW_DRAIN_MAX_RETRY_ATTEMPTS", "8")))
+
+
+def _pkg161_drain_retry_lookup(
+    bus_path: Path, bus_uuid: str, rowid: int
+) -> Dict[str, Any]:
+    state_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return {"attempts": 0, "next_retry_at_ms": 0}
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            row = con.execute(
+                "SELECT attempts, next_retry_at_ms FROM pkg161_drain_retry"
+                " WHERE bus_uuid=? AND rowid=?",
+                (str(bus_uuid), int(rowid)),
+            ).fetchone()
+            return (
+                {"attempts": int(row[0]), "next_retry_at_ms": int(row[1])}
+                if row is not None else {"attempts": 0, "next_retry_at_ms": 0}
+            )
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return {"attempts": 0, "next_retry_at_ms": 0}
+
+
+def _pkg161_drain_retry_capped_rowids(bus_path: Path, bus_uuid: str) -> set:
+    """PKG163-EDGE-REVIEW-FIX (2): rowids whose bounded drain retries are exhausted.
+
+    Used by the drain SELECTION so capped (poison) rows no longer consume
+    the bounded selection budget: they stay unprocessed and unacknowledged
+    (never dropped), but fresh rows behind them remain selectable.  Fails
+    open to an empty set on storage errors -- the per-row cap check in the
+    processing loop still enforces the cap (defense in depth), so an
+    unreadable retry store degrades to the previous bounded behavior
+    instead of blocking the drain.
+    """
+    state_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return set()
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            rows = con.execute(
+                "SELECT rowid FROM pkg161_drain_retry"
+                " WHERE bus_uuid=? AND attempts >= ?",
+                (str(bus_uuid), _pkg161_drain_retry_cap()),
+            ).fetchall()
+            return {int(r[0]) for r in rows}
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return set()
+
+
+def _pkg161_drain_retry_record(
+    bus_path: Path, bus_uuid: str, rowid: int, run_id: str, status: str, *, success: bool
+) -> Dict[str, Any]:
+    """Record bounded retries without deleting or acknowledging a poison row."""
+    state_db = _pkg161_validate_durable_outbox_dir(
+        _pkg161_durable_outbox_path(Path(bus_path).parent)
+    )
+    state_db.parent.mkdir(parents=True, exist_ok=True)
+    previous = _pkg161_drain_retry_lookup(bus_path, bus_uuid, rowid)
+    attempts = 0 if success else int(previous.get("attempts") or 0) + 1
+    capped = bool(not success and attempts >= _pkg161_drain_retry_cap())
+    con = sqlite3.connect(str(state_db), timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute(PKG161_DRAIN_RETRY_DDL)
+        con.execute(
+            "INSERT INTO pkg161_drain_retry"
+            " (bus_uuid, rowid, run_id, attempts, next_retry_at_ms, last_status, updated_at_ms)"
+            " VALUES (?,?,?,?,0,?,?) ON CONFLICT(bus_uuid,rowid) DO UPDATE SET"
+            " run_id=excluded.run_id, attempts=excluded.attempts, next_retry_at_ms=0,"
+            " last_status=excluded.last_status, updated_at_ms=excluded.updated_at_ms",
+            (str(bus_uuid), int(rowid), str(run_id), attempts, str(status), int(time.time() * 1000)),
+        )
+        con.commit()
+    finally:
+        con.close()
+    return {"attempts": attempts, "capped": capped, "retry_after_ms": 0}
+
+
+def _pkg161_drain_contiguous_processed_cursor(bus_path: Path, start_rowid: int) -> int:
+    """Advance only across a gapless PROCESSED prefix, including healed suffix rows."""
+    cursor = int(start_rowid)
+    uri = "file:" + str(Path(bus_path).resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        table = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='ipc_observation_event_state'"
+        ).fetchone()
+        if table is None:
+            return cursor
+        scan = cursor
+        while True:
+            rows = con.execute(
+                "SELECT rowid, run_id, source_sha256 FROM ipc_framework_observations"
+                " WHERE rowid > ? ORDER BY rowid ASC LIMIT 256",
+                (scan,),
+            ).fetchall()
+            if not rows:
+                return cursor
+            ids = [
+                _pkg161_event_id("OBSERVATION_INGESTED", str(r[1]), str(r[2]))
+                for r in rows
+            ]
+            placeholders = ",".join("?" for _ in ids)
+            processed = {
+                str(r[0]) for r in con.execute(
+                    "SELECT event_id FROM ipc_observation_event_state"
+                    f" WHERE status='PROCESSED' AND event_id IN ({placeholders})", ids
+                )
+            }
+            for row, event_id in zip(rows, ids):
+                if event_id not in processed:
+                    return cursor
+                ack = _pkg161_ack_processed_observation_intent(
+                    Path(bus_path),
+                    Path(bus_path).parent / "persistent_bandit_state.json",
+                    str(row[1]),
+                )
+                if ack.get("status") not in (
+                    "ACKED", "ALREADY_ACKED", "NOT_FOUND", "MISSING_OUTBOX"
+                ):
+                    # PROCESSED alone is insufficient when a durable intent
+                    # exists but its fencing/version ACK is unresolved.
+                    return cursor
+                cursor = int(row[0])
+            scan = int(rows[-1][0])
+    finally:
+        con.close()
+
+
+def _pkg161_durable_outbox_replay_rewards(
+    outbox_db: Path, ucb_state_path: Path
+) -> Dict[str, Any]:
+    """SSD replay after a /dev/shm loss: rebuild the persistent Event-Reset
+    bandit from the durable outbox reward intents (idempotent per
+    assignment_id -- the canonical replay never double-counts).  Honest
+    scope: rewards/arms rebuild; the volatile bus tables (events, state,
+    observations) are rebuilt by their own writers, not claimed here."""
+    if not Path(outbox_db).is_file():
+        return {
+            "status": "MISSING_OUTBOX", "records": 0, "records_scanned": 0,
+            "reason": "durable outbox does not exist; no replay was attempted",
+        }
+    probe = sqlite3.connect(str(outbox_db), timeout=5.0)
+    try:
+        probe.execute("PRAGMA query_only=ON")
+        relations = {
+            str(row[0]) for row in probe.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name IN"
+                " ('pkg161_observation_outbox','pkg161_observation_outbox_archive')"
+            )
+        }
+    finally:
+        probe.close()
+    if not relations:
+        return {
+            "status": "MISSING_OUTBOX", "records": 0, "records_scanned": 0,
+            "reason": "SQLite file contains no durable outbox tables; no replay was attempted",
+        }
+    # PKG162-R3 (complete pagination, GUARANTEED PROGRESS): a single bounded
+    # read stopped at 4096 records and NEVER saw the 4097th; looping the
+    # live at-least-once read re-delivered the same page forever.  The
+    # replay now paginates via the STRICT offset keyset scan: every page
+    # starts after the previous page's last offset (full coverage of the
+    # whole log, provable termination), and the full envelopes are fetched
+    # per bounded page.
+    records: List[Dict[str, Any]] = []
+    page_limit = 512
+    cursor_offset = 0
+    while True:
+        page = _pkg161_durable_outbox_scan(
+            outbox_db, after_offset=cursor_offset, limit=page_limit
+        )
+        if not page:
+            break
+        # strict progress guard: every page must end strictly beyond the
+        # cursor (never the same page twice -- this is the regression guard
+        # for the former same-page infinite loop)
+        page_end = int(page[-1]["offset_id"])
+        if page_end <= cursor_offset:
+            raise RuntimeError(
+                "durable outbox replay pagination made no progress"
+                f" (cursor {cursor_offset}, page end {page_end})"
+            )
+        records.extend(page)
+        cursor_offset = page_end
+        if len(page) < page_limit:
+            break
+    # ACKed versions are replayed as well, even if a future compactor removes
+    # their live working-set copy.  (assignment_id, version) dedup keeps the
+    # current live+archive arrangement idempotent and preserves every version.
+    unique_records = {
+        (int(record.get("offset_id")), int(record.get("version") or 1)): record
+        for record in records
+    }
+    archive_records_scanned = 0
+    archive_cursor = 0
+    archive_version = 0
+    while True:
+        archive_page = _pkg161_durable_outbox_archive_scan(
+            outbox_db, after_offset=archive_cursor, after_version=archive_version, limit=page_limit
+        )
+        if not archive_page:
+            break
+        archive_end = int(archive_page[-1]["offset_id"])
+        archive_end_version = int(archive_page[-1].get("version") or 1)
+        if (archive_end, archive_end_version) <= (archive_cursor, archive_version):
+            raise RuntimeError("durable outbox archive pagination made no progress")
+        archive_records_scanned += len(archive_page)
+        for record in archive_page:
+            key = (int(record.get("offset_id")), int(record.get("version") or 1))
+            unique_records.setdefault(key, record)
+        archive_cursor = archive_end
+        archive_version = archive_end_version
+        if len(archive_page) < page_limit:
+            break
+    records = sorted(
+        unique_records.values(), key=lambda item: (int(item["offset_id"]), int(item.get("version") or 1))
+    )
+    replay_events = []
+    for record in records:
+        payload = record.get("payload") or {}
+        replay_event = payload.get("replay_event")
+        if replay_event and bool(payload.get("commit_reward")):
+            replay_events.append(dict(replay_event))
+    if not replay_events:
+        return {
+            "status": "NOTHING_TO_REPLAY", "records": len(records),
+            "archive_records_scanned": archive_records_scanned,
+        }
+    from research.quality_atlas.release_learning import replay_reward_committed_events
+
+    result = replay_reward_committed_events(ucb_state_path, replay_events)
+    result["status"] = "REPLAYED_FROM_DURABLE_OUTBOX"
+    result["records_scanned"] = len(records)
+    result["archive_records_scanned"] = archive_records_scanned
+    return result
+
+
 def _pkg161_register_observation_arm_once(
     ucb_state_path: Path, framework_id: str, package_digest: str
 ) -> Dict[str, Any]:
@@ -6522,6 +7870,87 @@ def _pkg161_observation_reward_phase(
                   "non-evidence outcome normalizes to delta 0 (anti-fabrication)",
     }
 
+    # PKG161-ASTRA-BUS-NACHREVIEW (3): the durable INPUT INTENT is appended
+    # to the SSD outbox BEFORE the reward effect (replay) runs.  A CONFLICT
+    # (diverging record under the same identity) or BACKPRESSURE (bounded
+    # admission) fails closed here -- the effect never starts, the event
+    # stays retryable.  The completion ACK follows in the finalize phase
+    # after PROCESSED.
+    outbox_db = _pkg161_durable_outbox_path(Path(bus_path).parent)
+    identity = _pkg161_observation_identity(bus_path, run_id, str(finding["target_slug"]))
+    outbox_fencing = json.dumps(
+        {"writer": "pkg161_observation_intent", "pid": os.getpid()},
+        sort_keys=True,
+    )
+    outbox_receipt = _pkg161_durable_outbox_append(
+        outbox_db,
+        assignment_id=assignment_id,
+        run_id=str(run_id),
+        reward_kind=str(reward_kind),
+        reward_value=float(reward_value),
+        package_digest=str(identity.get("package_digest") or ""),
+        payload={
+            "phase": "intent",
+            "commit_reward": bool(commit_reward),
+            "replay_event": replay_event,
+            "decision": {
+                "reward_kind": reward_kind,
+                "reward_value": reward_value,
+                "stale_observation": stale_observation,
+            },
+        },
+        fencing_token=outbox_fencing,
+        event_class="OBSERVATION",
+        causation=str(_pkg161_event_id(reward_kind, run_id, artifact)),
+        checkpoint_seq=int(identity.get("checkpoint_seq") or 0),
+        snapshot_sha256=str(identity.get("snapshot_sha256") or ""),
+    )
+    resumed_intent = False
+    if outbox_receipt.get("status") in ("DUPLICATE", "CONFLICT"):
+        stored_payload = outbox_receipt.get("payload") or {}
+        stored_decision = stored_payload.get("decision") or {}
+        if (
+            stored_payload.get("phase") == "intent"
+            and isinstance(stored_decision, dict)
+            and "reward_kind" in stored_decision
+            and "replay_event" in stored_payload
+        ):
+            # A retry is a continuation of the DURABLE decision, not a new
+            # decision under changed staleness/process state.  This closes the
+            # crash window without weakening CONFLICT for non-intent records.
+            resumed_intent = True
+            reward_kind = str(stored_decision["reward_kind"])
+            reward_value = float(stored_decision.get("reward_value") or 0.0)
+            stale_observation = bool(stored_decision.get("stale_observation"))
+            commit_reward = bool(stored_payload.get("commit_reward"))
+            stored_replay = stored_payload.get("replay_event")
+            replay_event = dict(stored_replay) if isinstance(stored_replay, dict) else None
+            reward_forward = {
+                "status": "pending_apply",
+                "reason": "stored durable intent resumed with its original decision/replay_event",
+                "arm_registration": arm_registration,
+            }
+            reward_payload.update({
+                "stale_observation": stale_observation,
+                "outcome_verified": commit_reward,
+                "reward_forward": reward_forward,
+            })
+            outbox_receipt["status"] = "INTENT_RESUMED"
+        elif outbox_receipt.get("status") == "DUPLICATE":
+            raise RuntimeError(
+                f"durable outbox DUPLICATE for run {run_id!r} has no resumable intent payload"
+            )
+    if outbox_receipt.get("status") == "CONFLICT":
+        raise RuntimeError(
+            f"durable outbox CONFLICT for run {run_id!r}: {outbox_receipt.get('reason')}"
+        )
+    if outbox_receipt.get("status") == "BACKPRESSURE":
+        raise RuntimeError(
+            f"durable outbox BACKPRESSURE for run {run_id!r}:"
+            f" {outbox_receipt.get('reason')}"
+            f" (retry_after_ms={outbox_receipt.get('retry_after_ms')})"
+        )
+
     graph_commit_id = _pkg161_event_id("GRAPH_COMMIT", run_id, artifact)
     reward_event_id = _pkg161_event_id(reward_kind, run_id, artifact)
     conn = sqlite3.connect(str(bus_path), timeout=10.0)
@@ -6578,6 +8007,11 @@ def _pkg161_observation_reward_phase(
         "apply_completed": apply_completed,
         "graph_commit_id": graph_commit_id,
         "reward_event_id": reward_event_id,
+        "outbox_offset": outbox_receipt.get("offset_id"),
+        "outbox_version": outbox_receipt.get("version", 1),
+        "outbox_fencing": outbox_receipt.get("fencing_token") or outbox_fencing,
+        "outbox_db": str(outbox_db),
+        "outbox_resume": resumed_intent,
     }
 
 
@@ -6593,6 +8027,11 @@ def _pkg161_observation_reward_finalize(
     commit_reward: bool,
     reward_forward: Dict[str, Any],
     graph_commit_ok: bool,
+    outbox_db_path: Optional[str] = None,
+    outbox_offset: Optional[int] = None,
+    outbox_version: Optional[int] = None,
+    outbox_fencing: Optional[str] = None,
+    bandit_state_path: Optional[Path] = None,
 ) -> None:
     """PKG161-ASTRA-FINAL: completion phase of the observation reward.
 
@@ -6606,6 +8045,14 @@ def _pkg161_observation_reward_finalize(
     Every crash window before this point leaves the event retryable without
     a premature policy effect; the idempotent replay makes the retry safe.
     """
+    # PKG161-ASTRA-BUS-NACHREVIEW (3): the durable INPUT INTENT was already
+    # appended in the reward phase BEFORE the effect; this completion phase
+    # writes the PROCESSED marker and then ACKs the intent record (commit
+    # then ack).  A crash between intent and ack leaves the record un-acked
+    # -- an SSD replay after a /dev/shm loss re-applies it idempotently.
+    outbox_db = Path(outbox_db_path) if outbox_db_path else _pkg161_durable_outbox_path(
+        Path(bus_path).parent
+    )
     conn = sqlite3.connect(str(bus_path), timeout=10.0)
     try:
         _configure_sqlite_wal_connection(conn)
@@ -6619,11 +8066,28 @@ def _pkg161_observation_reward_finalize(
             (ingress_id, "PROCESSED",
              json.dumps({"graph_commit_ok": bool(graph_commit_ok),
                          "reward_applied": bool(commit_reward),
+                         "durable_outbox": {
+                             "path": str(outbox_db),
+                             "offset_id": outbox_offset,
+                         },
                          "reward_forward": reward_forward}, default=str), now_ms),
         )
         conn.commit()
     finally:
         conn.close()
+    # commit THEN ack: the durable intent record is ACKed only after the
+    # PROCESSED marker is committed (fencing-bound; a crash before the ack
+    # leaves the intent replayable from SSD -- at-least-once, never lost)
+    if outbox_offset is not None and outbox_fencing:
+        ack = _pkg161_durable_outbox_ack(
+            outbox_db, offset_id=int(outbox_offset), fencing_token=str(outbox_fencing),
+            version=outbox_version, bandit_state_path=bandit_state_path,
+        )
+        if ack.get("status") not in ("ACKED", "ALREADY_ACKED"):
+            raise RuntimeError(
+                f"durable outbox ACK rejected for offset {outbox_offset}:"
+                f" {ack.get('status')} ({ack.get('reason') or ''})"
+            )
 
 
 def _pkg162_observation_ranker_enabled() -> bool:
@@ -6677,10 +8141,27 @@ def _pkg162_apply_observation_ranker_reward(
     # LIVE pool: the arms the orchestrator actually runs.
     pool_arms = set(bandit_state.arms.keys())
 
-    # LIVE target provenance (never guessed).
+    # LIVE target provenance (never guessed) is ONLY the comparison anchor
+    # (current generation / current package digest of the target).  The
+    # observation's OWN identity comes EXCLUSIVELY from its run receipt
+    # (ipc_closed_loop_receipts: checkpoint_seq + package_digest).  A snapshot
+    # digest is a different artifact and is NEVER a package-digest substitute.
+    # No fallback of current values into the observation identity (that would
+    # turn the digest comparison into a self-comparison).
+    def _normalize_package_digest(value: Optional[str]) -> Optional[str]:
+        raw = str(value or "").strip()
+        if raw.lower().startswith("0x"):
+            raw = raw[2:]
+        if len(raw) == 64 and all(c in "0123456789abcdefABCDEF" for c in raw):
+            return raw.lower()
+        return None
+
     current_generation: Optional[int] = None
     current_package_digest: Optional[str] = None
     provenance_note = "no ipc_movy_control row for this target"
+    obs_generation: Optional[int] = None
+    obs_package_digest: Optional[str] = None
+    receipt_present = False
     if bus_path.is_file():
         uri = "file:" + str(bus_path.resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
         pcon = sqlite3.connect(uri, uri=True, timeout=5.0)
@@ -6696,11 +8177,106 @@ def _pkg162_apply_observation_ranker_reward(
                     (str(finding["target_slug"]),),
                 ).fetchone()
                 if row is not None:
-                    current_package_digest = str(row[0] or "") or None
+                    current_package_digest = _normalize_package_digest(row[0])
                     current_generation = int(row[1]) if row[1] is not None else None
                     provenance_note = "live target provenance row"
+            if "ipc_closed_loop_receipts" in tables:
+                receipt_columns = {
+                    str(r[1]) for r in pcon.execute("PRAGMA table_info(ipc_closed_loop_receipts)")
+                }
+                package_projection = (
+                    "package_digest" if "package_digest" in receipt_columns else "NULL"
+                )
+                receipt = pcon.execute(
+                    f"SELECT checkpoint_seq, {package_projection} FROM ipc_closed_loop_receipts"
+                    " WHERE run_id = ?",
+                    (str(run_id),),
+                ).fetchone()
+                if receipt is not None:
+                    receipt_present = True
+                    if receipt[0] is not None:
+                        obs_generation = int(receipt[0])
+                    obs_package_digest = _normalize_package_digest(receipt[1])
         finally:
             pcon.close()
+
+    # PKG161-KIMI-REREVIEW: BOTH identity features (generation AND digest)
+    # must come from the run receipt; a missing receipt, a missing/zero
+    # generation OR a missing/short digest blocks every positive reward
+    # (accounted, fail-closed).  Zero-reward outcome classes
+    # (TIMEOUT/ERROR/UNPROVEN/CALIBRATION_ONLY) stay recordable as honest
+    # process-cost pulls.
+    def _digest_ok(d: Optional[str]) -> bool:
+        return _normalize_package_digest(d) is not None
+
+    generation_ok = receipt_present and isinstance(obs_generation, int) and obs_generation > 0
+    digest_ok = _digest_ok(obs_package_digest)
+    positive_classes = {"CLASS2_COVERAGE", "CLASS3_REFUTED"}
+    # PKG161-ASTRA-RANKER-NO-GO: a positive reward additionally requires the
+    # COMPLETE current comparison anchor from the live target provenance row
+    # (control row present, current generation AND current package digest).
+    # A missing anchor row, a missing current generation OR a missing current
+    # digest blocks every positive reward (no pull, accounted); a PRESENT but
+    # diverging anchor is left to the ranker's exact-match gates
+    # (LATE_GENERATION_IGNORED on generation or digest mismatch).
+    anchor_ok = (
+        provenance_note == "live target provenance row"
+        and isinstance(current_generation, int)
+        and current_generation > 0
+        and _digest_ok(current_package_digest)
+    )
+    # (anchor gate first: the CURRENT comparison anchor is checked before
+    # the receipt identity -- with BOTH missing the differentiated anchor
+    # status is reported, per the coordinator-verified contract)
+    if str(finding["reward_class"]) in positive_classes and not anchor_ok:
+        anchor_missing = []
+        if provenance_note != "live target provenance row":
+            anchor_missing.append("current_control_row")
+        else:
+            if not (isinstance(current_generation, int) and current_generation > 0):
+                anchor_missing.append("current_generation")
+            if not _digest_ok(current_package_digest):
+                anchor_missing.append("current_package_digest")
+        return {
+            "status": "CURRENT_ANCHOR_MISSING_NO_POSITIVE_REWARD",
+            "arm": None,
+            "reward": 0.0,
+            "reason": "positive reward requires the complete CURRENT comparison"
+                      " anchor (live control row with generation and package"
+                      f" digest); missing: {','.join(anchor_missing)}",
+            "pool_arms_count": len(pool_arms),
+            "target_provenance": {
+                "note": provenance_note,
+                "current_generation": current_generation,
+                "current_package_digest": current_package_digest,
+                "obs_generation_from_receipt": obs_generation,
+                "obs_package_digest_from_receipt": obs_package_digest,
+            },
+        }
+    if str(finding["reward_class"]) in positive_classes and not (generation_ok and digest_ok):
+        missing = []
+        if not receipt_present:
+            missing.append("run_receipt")
+        if receipt_present and not generation_ok:
+            missing.append("generation")
+        if receipt_present and not digest_ok:
+            missing.append("package_digest")
+        return {
+            "status": "IDENTITY_MISSING_NO_POSITIVE_REWARD",
+            "arm": None,
+            "reward": 0.0,
+            "reason": "positive reward requires the COMPLETE observation identity"
+                      " (generation AND package digest) from the run receipt;"
+                      f" missing: {','.join(missing) or 'run_receipt'}",
+            "pool_arms_count": len(pool_arms),
+            "target_provenance": {
+                "note": provenance_note,
+                "current_generation": current_generation,
+                "current_package_digest": current_package_digest,
+                "obs_generation_from_receipt": obs_generation,
+                "obs_package_digest_from_receipt": obs_package_digest,
+            },
+        }
 
     # LIVE arm-name translation: the productive bus records the actual arm
     # (command) name; resolve it against the ToolArm command map and the
@@ -6745,6 +8321,14 @@ def _pkg162_apply_observation_ranker_reward(
             "target_slug": str(finding["target_slug"]),
             "reward_class": str(finding["reward_class"]),
             "observed_delta": float(finding["observed_delta"]),
+            # PKG161-KIMI-REREVIEW 71418373: the observation's OWN identity
+            # (generation AND digest) comes EXCLUSIVELY from its run receipt
+            # -- never from the live control row (which is passed separately
+            # as the CURRENT comparison anchor, so a digest rollback at the
+            # same generation stays a real mismatch instead of a
+            # self-comparison).
+            "generation": obs_generation,
+            "package_digest": obs_package_digest or "",
         },
         pool_arms=pool_arms,
         current_generation=current_generation,
@@ -6783,6 +8367,8 @@ def _pkg162_apply_observation_ranker_reward(
             "note": provenance_note,
             "current_generation": current_generation,
             "current_package_digest": current_package_digest,
+            "obs_generation_from_receipt": obs_generation,
+            "obs_package_digest_from_receipt": obs_package_digest,
         },
     }
 
@@ -6842,8 +8428,20 @@ def process_framework_observation_event(
             "SELECT status FROM ipc_observation_event_state WHERE event_id = ?", (ingress_id,)
         ).fetchone()
         if state is not None and state[0] == "PROCESSED":
+            ucb_state_path = safe_bus.parent / "persistent_bandit_state.json"
+            outbox_ack = _pkg161_ack_processed_observation_intent(
+                safe_bus, ucb_state_path, run_id
+            )
+            if outbox_ack.get("status") not in (
+                "ACKED", "ALREADY_ACKED", "NOT_FOUND", "MISSING_OUTBOX"
+            ):
+                raise RuntimeError(
+                    f"durable outbox retry ACK rejected for run {run_id!r}:"
+                    f" {outbox_ack.get('status')} ({outbox_ack.get('reason') or ''})"
+                )
             return {"ok": True, "status": "DUPLICATE", "run_id": run_id,
-                    "event_id": ingress_id, "reason": "event already consumed; zero new writes"}
+                    "event_id": ingress_id, "outbox_ack": outbox_ack,
+                    "reason": "event already consumed; durable ACK reconciliation completed"}
         inserted = _pkg161_insert_event(
             conn, event_id=ingress_id, run_id=run_id, parent_event_id=parent_event_id,
             event_kind="OBSERVATION_INGESTED", artifact_digest=artifact,
@@ -7023,6 +8621,11 @@ def process_framework_observation_event(
     # premature policy effect; the idempotent replay guarantees no double
     # pull on retry.
     with _pkg161_observation_reward_lock(ucb_state_path):
+        # the durable intent record travels from the phase to the ack here
+        outbox_db_path = phase.get("outbox_db")
+        outbox_offset = phase.get("outbox_offset")
+        outbox_version = phase.get("outbox_version")
+        outbox_fencing = phase.get("outbox_fencing")
         # PKG162 (prepared, default OFF): apply the validated observation to
         # the UCB1 scheduler bandit via the delivered ranker under the SAME
         # lock, with full non-APPLIED accounting in the completion detail.
@@ -7047,6 +8650,11 @@ def process_framework_observation_event(
             commit_reward=commit_reward,
             reward_forward=reward_forward,
             graph_commit_ok=bool(commit.get("ok")),
+            outbox_db_path=outbox_db_path,
+            outbox_offset=outbox_offset,
+            outbox_version=outbox_version,
+            outbox_fencing=outbox_fencing,
+            bandit_state_path=ucb_state_path,
         )
 
     return {
@@ -7078,6 +8686,7 @@ def process_pending_framework_observation_events(
     *,
     ipc_dir: Optional[Path | str] = None,
     limit: int = 32,
+    page_size: int = 128,
 ) -> Dict[str, Any]:
     """Bounded, explicitly-triggered drain of unconsumed observation events.
 
@@ -7088,6 +8697,8 @@ def process_pending_framework_observation_events(
     safe_bus = Path(_sanitize_local_dir(Path(bus_path).parent)) / Path(bus_path).name
     if not safe_bus.is_file():
         return {"ok": True, "status": "MISSING_BUS", "processed": 0, "results": []}
+    bus_identity = _pkg161_bus_identity(safe_bus)
+    initial_cursor = _pkg161_drain_cursor_load(safe_bus, bus_identity)
     uri = "file:" + str(safe_bus.resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
     con = sqlite3.connect(uri, uri=True, timeout=5.0)
     try:
@@ -7096,58 +8707,146 @@ def process_pending_framework_observation_events(
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "ipc_framework_observations" not in tables:
             return {"ok": True, "status": "MISSING_TABLE", "processed": 0, "results": []}
-        # PKG161-CODERABBIT-TRIAGE (drain window): select UNPROCESSED
-        # observations BEFORE applying the limit.  The previous window took
-        # the newest limit rows regardless of state, so after the first
-        # drain every later run re-selected the same consumed rows and any
-        # older observation outside that window stayed pending forever.
-        # Per-run dedup stays enforced by process_framework_observation_event
-        # via the event-state table; the filter here only excludes rows whose
-        # ingress event is already marked PROCESSED.
-        rows_all = con.execute(
-            "SELECT run_id, source_sha256 FROM ipc_framework_observations"
-            " ORDER BY observed_at_ms DESC, run_id DESC"
-        ).fetchall()
+        # PKG161-CODERABBIT-TRIAGE (drain window) + PKG161-ASTRA-BUS-P0 (1):
+        # bounded INDEXED FIFO drain.  The previous implementation fetched
+        # ALL rows (fetchall) and built one unbounded IN(...) list over the
+        # whole table before applying the limit -- O(N) RAM and O(N) SQL
+        # variables on a large history.  Now: keyset pagination on rowid
+        # (intrinsically indexed, insertion order = FIFO, oldest first, so
+        # old backlogs can never starve behind newer rows), a bounded page
+        # size, and a batched state lookup whose IN list never exceeds the
+        # page size.  Per-run dedup stays enforced by
+        # process_framework_observation_event via the event-state table.
+        want = max(1, min(int(limit), 256))
+        page = max(1, min(int(page_size), 256))
+        # PKG161-ASTRA-BUS-NACHREVIEW (1): resume the keyset at the DURABLE
+        # cursor so a repeated drain does not re-scan the processed history
+        # (O(new) instead of O(N)); the cursor is saved AFTER the processing
+        # loop (crash-safe rescan from the older position).
+        last_rowid = initial_cursor
         state_tables = {
             r[0] for r in con.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'"
                 " AND name='ipc_observation_event_state'"
             )
         }
-        processed_ids: set = set()
-        if state_tables:
-            candidate_ids = [
-                _pkg161_event_id("OBSERVATION_INGESTED", str(r[0]), str(r[1]))
-                for r in rows_all
-            ]
-            if candidate_ids:
-                placeholders = ",".join("?" for _ in candidate_ids)
-                processed_ids = {
-                    r[0] for r in con.execute(
-                        f"SELECT event_id FROM ipc_observation_event_state"
-                        f" WHERE status = 'PROCESSED' AND event_id IN ({placeholders})",
-                        candidate_ids,
-                    )
-                }
-        pending = []
-        for run_id_row, sha_row in rows_all:
-            if _pkg161_event_id("OBSERVATION_INGESTED", str(run_id_row), str(sha_row)) in processed_ids:
-                continue
-            pending.append(str(run_id_row))
-            if len(pending) >= max(1, min(int(limit), 256)):
+        # PKG163-EDGE-REVIEW-FIX (2): retry-exhausted (capped) rows must not
+        # consume the bounded selection budget.  They stay unprocessed and
+        # unacknowledged (never dropped) and are still REPORTED per pass as
+        # RETRY_CAP_REACHED (bounded to 'want' stubs), but they no longer
+        # starve the fresh rows behind them: the selection pages forward
+        # until 'want' ACTIONABLE rows are collected; the per-row cap check
+        # in the processing loop stays as defense in depth.
+        capped_rowids = _pkg161_drain_retry_capped_rowids(
+            safe_bus, str(bus_identity["bus_uuid"])
+        )
+        capped_skipped = 0
+        pending: List[Tuple[int, str]] = []  # (rowid, run_id): the rowid
+        # lets the durable cursor advance only past CONSUMED rows, so a
+        # retryable failure (e.g. GRAPH_COMMIT_FAILED) stays above the
+        # cursor and is re-selected by the next drain.
+        actionable = 0
+        while actionable < want:
+            rows_page = con.execute(
+                "SELECT rowid, run_id, source_sha256 FROM ipc_framework_observations"
+                " WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+                (last_rowid, page),
+            ).fetchall()
+            if not rows_page:
                 break
+            last_rowid = int(rows_page[-1][0])
+            if not state_tables:
+                for r in rows_page:
+                    if int(r[0]) in capped_rowids:
+                        capped_skipped += 1
+                        if capped_skipped <= want:
+                            pending.append((int(r[0]), str(r[1])))
+                        continue
+                    pending.append((int(r[0]), str(r[1])))
+                    actionable += 1
+                    if actionable >= want:
+                        break
+                continue
+            candidate_ids = [
+                _pkg161_event_id("OBSERVATION_INGESTED", str(r[1]), str(r[2]))
+                for r in rows_page
+            ]
+            placeholders = ",".join("?" for _ in candidate_ids)
+            processed_ids = {
+                p[0] for p in con.execute(
+                    f"SELECT event_id FROM ipc_observation_event_state"
+                    f" WHERE status = 'PROCESSED' AND event_id IN ({placeholders})",
+                    candidate_ids,
+                )
+            }
+            for r in rows_page:
+                if int(r[0]) in capped_rowids:
+                    capped_skipped += 1
+                    if capped_skipped <= want:
+                        pending.append((int(r[0]), str(r[1])))
+                    continue
+                if _pkg161_event_id("OBSERVATION_INGESTED", str(r[1]), str(r[2])) in processed_ids:
+                    continue
+                pending.append((int(r[0]), str(r[1])))
+                actionable += 1
+                if actionable >= want:
+                    break
     finally:
         con.close()
     results = []
     processed = 0
-    for run_id in pending:
-        res = process_framework_observation_event(
-            safe_bus, memory_dir, ipc_dir=ipc_dir, run_id=run_id
+    # PKG163 #14: a poison row no longer stops the bounded pass.  Later rows
+    # are attempted once each; only the durable cursor stops at the first gap.
+    # Retry state is bus-UUID-bound and capped, never an implicit ACK/drop.
+    for rowid, run_id in pending:  # ascending rowid (FIFO collection order)
+        retry_before = _pkg161_drain_retry_lookup(
+            safe_bus, str(bus_identity["bus_uuid"]), rowid
         )
-        if res.get("status") in ("PROCESSED", "REPROCESSED"):
-            processed += 1
-        results.append({"run_id": run_id, "status": res.get("status")})
-    return {"ok": True, "status": "DRAINED", "processed": processed, "results": results}
+        if int(retry_before.get("attempts") or 0) >= _pkg161_drain_retry_cap():
+            res = {
+                "ok": False, "status": "RETRY_CAP_REACHED", "run_id": run_id,
+                "reason": "automatic drain retries exhausted; row remains unprocessed",
+            }
+        else:
+            try:
+                res = process_framework_observation_event(
+                    safe_bus, memory_dir, ipc_dir=ipc_dir, run_id=run_id
+                )
+            except Exception as exc:
+                res = {
+                    "ok": False, "status": "PROCESSING_ERROR", "run_id": run_id,
+                    "error_type": type(exc).__name__, "reason": str(exc)[:500],
+                }
+        status = str(res.get("status"))
+        if status in ("PROCESSED", "REPROCESSED", "DUPLICATE"):
+            if status in ("PROCESSED", "REPROCESSED"):
+                processed += 1
+            if int(retry_before.get("attempts") or 0) > 0:
+                retry_receipt = _pkg161_drain_retry_record(
+                    safe_bus, str(bus_identity["bus_uuid"]), rowid, run_id, status, success=True
+                )
+                res["retry"] = retry_receipt
+        else:
+            if status != "RETRY_CAP_REACHED":
+                retry_receipt = _pkg161_drain_retry_record(
+                    safe_bus, str(bus_identity["bus_uuid"]), rowid, run_id, status, success=False
+                )
+                res["retry"] = retry_receipt
+                if retry_receipt.get("capped"):
+                    res["status"] = "RETRY_CAP_REACHED"
+                    status = "RETRY_CAP_REACHED"
+        results.append({"run_id": run_id, "rowid": int(rowid), **res})
+    # Reconcile the ACTUAL state table after the whole bounded pass.  This
+    # advances over a healed row and its already-processed suffix, but never
+    # over the first retryable/unprocessed row.
+    cursor_prefix_end = _pkg161_drain_contiguous_processed_cursor(safe_bus, initial_cursor)
+    _pkg161_drain_cursor_save(safe_bus, cursor_prefix_end, bus_identity)
+    return {"ok": True, "status": "DRAINED", "processed": processed,
+            "results": results, "drain_cursor_rowid": cursor_prefix_end,
+            "bus_uuid": bus_identity["bus_uuid"],
+            "bus_generation": bus_identity["bus_generation"],
+            "retry_cap": _pkg161_drain_retry_cap(),
+            "retry_capped_skipped": capped_skipped}
 
 
 def sync_ladybug_store(
@@ -10058,14 +11757,7 @@ def _collect_adaptive_30class_protocol_coupling(
     findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
     if findings_ledger.is_file():
         try:
-            with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
-                for line in lf:
-                    if not line.strip():
-                        continue
-                    try:
-                        rec = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
+            for rec in _read_latest_verified_finding_records(findings_ledger).values():
                     if is_calibration_finding_record(rec):
                         continue
                     verdict_str = str(rec.get("verdict") or rec.get("evidence_tier") or "").upper()
@@ -10690,12 +12382,8 @@ def recompute_leontief_priors_from_graph(
     verified_e2_count = int(adaptive_30class["total_supports_events"]) - int(adaptive_30class["source_counts"]["ledger_supports"])
     falsified_fp_count = int(adaptive_30class["total_refutes_events"]) - int(adaptive_30class["source_counts"]["ledger_refutes"])
     if findings_ledger.is_file():
-        with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
-            for line in lf:
-                if not line.strip():
-                    continue
+        for rec in _read_latest_verified_finding_records(findings_ledger).values():
                 try:
-                    rec = json.loads(line)
                     if is_calibration_finding_record(rec):
                         continue
                     target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
@@ -11919,6 +13607,403 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
     }
 
 
+
+def _resolve_trusted_validation_bus_path(memory_dir: Path) -> Path:
+    """Resolve exactly one trusted bus; a missing selected bus never falls back."""
+    env_ipc = str(os.environ.get("SHADOW_IPC_DIR", "")).strip() or str(
+        os.environ.get("SHADOW_IPC_ROOT", "")
+    ).strip()
+    ipc_root = Path(env_ipc) if env_ipc else _resolve_private_ipc_dir(Path(memory_dir))
+    return ipc_root / "shadow_ipc_bus.sqlite3"
+
+
+def _authoritative_evidence_tier_readback(
+    memory_dir: Path, finding: Dict[str, Any]
+) -> Dict[str, Any]:
+    """PKG162-R1: authoritative E2/E3 gate readback BOUND to the actual finding.
+
+    A producer's CLAIMED tier (a JSON field in the feed) is NEVER authority:
+    no bool, no self-reported hash, no self-labelled tier promotes itself.
+    The readback is only authoritative when a gate row in the strict WAL
+    validation queue binds to THIS finding via EVERY identity the feed
+    carries (job_id/run_id, package_digest, checkpoint -- whichever are
+    present) AND carries the real witness/patched-control evidence required
+    by the queue's own writer contract (dual-family witnesses,
+    non-vacuity, executed ZERO_LOSS_PASS patched control, bayes floor;
+    E3 additionally verifier signoff and a >100 USD net delta).  Schema
+    CHECKs are NOT presumed -- the row's actual evidence fields are read
+    and verified.  An old/unrelated/malformed gate row for the same target
+    does NOT authorize anything; without a fully bound authoritative row
+    the record honestly stays E1 and the raw claim is preserved.
+    """
+    def _no_authority(reason: str, bus_path, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        payload = {
+            "authority": "NO_AUTHORITATIVE_READER",
+            "authorized_tier": None,
+            "reason": reason + " (E1 kept, claimed tier preserved unverified)",
+            "bus_path": str(bus_path) if bus_path else None,
+        }
+        if extra:
+            payload.update(extra)
+        return payload
+
+    bus_path = _resolve_trusted_validation_bus_path(memory_dir)
+    if not bus_path.is_file():
+        return _no_authority("no trusted validation-queue bus reachable", bus_path)
+    uri = "file:" + str(bus_path.resolve()).replace(chr(92), "/").replace("?", "%3f") + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        tables = {
+            r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        if "ipc_validation_queue" not in tables:
+            return _no_authority("trusted validation-queue table not present on the bus", bus_path)
+        # read the REAL queue columns (not presumed CHECKs)
+        columns = {
+            str(r[1]) for r in con.execute("PRAGMA table_info(ipc_validation_queue)")
+        }
+        # Run/job identity is MANDATORY.  Package/checkpoint are additional
+        # binders only and can never substitute for it.  If the feed carries
+        # an identity whose real queue column is absent, fail closed rather
+        # than silently dropping that dimension from the authorization.
+        run_id = str(finding.get("run_id") or "").strip()
+        job_id = str(finding.get("job_id") or "").strip()
+        if run_id and job_id and run_id != job_id:
+            return _no_authority("conflicting run_id/job_id identities in the feed", bus_path)
+        run_job_id = job_id or run_id
+        if not run_job_id:
+            return _no_authority(
+                "the feed carries no run_id/job_id for mandatory gate binding", bus_path,
+            )
+        if "job_id" not in columns:
+            return _no_authority("trusted queue has no job_id column", bus_path)
+        binds: List[Tuple[str, str, str]] = [("run_job_id", "job_id", run_job_id)]
+        for keys, col, label in (
+            (("package_digest", "move_package_digest"), "package_digest", "package digest"),
+            (("checkpoint", "checkpoint_seq"), "checkpoint", "checkpoint"),
+        ):
+            values = [str(finding.get(key)).strip() for key in keys if finding.get(key) is not None and str(finding.get(key)).strip()]
+            if not values:
+                continue
+            if len(set(values)) != 1:
+                return _no_authority(f"conflicting {label} identities in the feed", bus_path)
+            if col not in columns:
+                return _no_authority(f"trusted queue lacks the carried {label} binding column", bus_path)
+            binds.append((keys[0], col, values[0]))
+        where = " AND ".join(f"{col} = ?" for _, col, _ in binds)
+        rows = con.execute(
+            "SELECT * FROM ipc_validation_queue WHERE " + where +
+            " ORDER BY updated_at_ms DESC LIMIT 1",
+            [v for _, _, v in binds],
+        ).fetchall()
+        if not rows:
+            return _no_authority(
+                "no gate row bound to this finding identity (target-only matches"
+                " are NOT authority)", bus_path, {"identity_binds": [b[1] for b in binds]})
+        col_names = [str(r[1]) for r in con.execute("PRAGMA table_info(ipc_validation_queue)")]
+        gate = dict(zip(col_names, rows[0]))
+        status = str(gate.get("status") or "")
+        if status not in ("VERIFIED_E2", "VERIFIED_E3"):
+            return _no_authority(
+                f"bound gate row status {status!r} is not VERIFIED_E2/E3", bus_path,
+                {"gate_status": status})
+        # REAL witness/patched-control evidence verification (field by field,
+        # no schema-CHECK presumption)
+        def _flag(key: str) -> bool:
+            return str(gate.get(key)).strip().lower() in ("1", "true", "yes")
+        evidence_fail = []
+        if not (_flag("non_vacuous_verified")):
+            evidence_fail.append("non_vacuous_verified")
+        if not (_flag("patched_control_executed")):
+            evidence_fail.append("patched_control_executed")
+        if str(gate.get("patched_control") or "").strip() != "ZERO_LOSS_PASS":
+            evidence_fail.append("patched_control!=ZERO_LOSS_PASS")
+        try:
+            mask = int(gate.get("witness_families_mask") or 0)
+        except (TypeError, ValueError):
+            mask = 0
+        if not (mask > 0 and (mask & (mask - 1)) != 0):
+            evidence_fail.append("witness_families_mask not dual-family")
+        try:
+            bayes = float(gate.get("bayes_confidence") or 0.0)
+        except (TypeError, ValueError):
+            bayes = 0.0
+        if bayes < 0.9346:
+            evidence_fail.append("bayes_confidence below 0.9346 floor")
+        if gate.get("secondary_tool") in (None, ""):
+            evidence_fail.append("secondary_tool missing")
+        if status == "VERIFIED_E3":
+            if not _flag("verifier_signoff"):
+                evidence_fail.append("verifier_signoff missing for E3")
+            try:
+                net_delta = float(gate.get("net_delta_usd") or 0.0)
+            except (TypeError, ValueError):
+                net_delta = 0.0
+            if net_delta <= 100.0:
+                evidence_fail.append("net_delta_usd not above the 100 USD E3 gate")
+        if evidence_fail:
+            return _no_authority(
+                "bound gate row lacks the required witness/patched-control"
+                f" evidence: {', '.join(evidence_fail)}", bus_path,
+                {"gate_status": status})
+        authorized = "E3_VERIFIED" if status == "VERIFIED_E3" else "E2_TECHNICAL"
+        return {
+            "authority": "GATE_READER_VERIFIED",
+            "authorized_tier": authorized,
+            "authoritative_net_delta_usd": float(net_delta) if status == "VERIFIED_E3" else None,
+            "gate_status": status,
+            "identity_binds": [b[1] for b in binds],
+            "bus_path": str(bus_path),
+        }
+    finally:
+        con.close()
+
+
+def _read_latest_verified_finding_records(ledger_path: Path) -> Dict[str, Dict[str, Any]]:
+    """Latest-per-key JSONL reader for additive E1->E2/E3 promotion entries."""
+    latest: Dict[str, Dict[str, Any]] = {}
+    ledger_path = Path(ledger_path)
+    if not ledger_path.is_file():
+        return latest
+    for raw_line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if not raw_line.strip():
+            continue
+        try:
+            record = json.loads(raw_line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        key = str(record.get("canonical_finding_key") or "").strip()
+        if not key:
+            legacy_id = str(record.get("finding_id") or "").strip()
+            key = (
+                "legacy-finding:" + legacy_id if legacy_id else
+                "legacy-raw:" + hashlib.sha256(raw_line.encode("utf-8", errors="ignore")).hexdigest()
+            )
+        latest[key] = record
+    return latest
+
+
+PKG163_LEDGER_LOCK_TIMEOUT_SECONDS = 30.0
+PKG163_LEDGER_LOCK_STALE_SECONDS = 300.0
+PKG163_LEDGER_LOCK_OWNER_SCHEMA = "pkg163-ledger-append-lock-v2"
+_PKG163_LEDGER_LOCK_FENCE = itertools.count(1)
+
+
+def _ledger_lock_pid_is_alive(pid: Any) -> bool:
+    """Best-effort liveness probe for a lock owner PID.
+
+    PKG163-SDOA-R2-FIX (6): a lock is only reclaimable when its owner is
+    provably GONE.  PID <= 0 is never a live owner process.  On POSIX a
+    signal-0 probe is used; on Windows an OpenProcess(SYNCHRONIZE) +
+    WaitForSingleObject probe is used because os.kill would TERMINATE the
+    process there.
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            SYNCHRONIZE = 0x00100000
+            WAIT_TIMEOUT = 0x00000102
+            handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+            if not handle:
+                return False
+            try:
+                return int(kernel32.WaitForSingleObject(handle, 0)) == WAIT_TIMEOUT
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _ledger_lock_owner_record(raw: str) -> Optional[Dict[str, Any]]:
+    """Parse a lock file body into an owner record (or None).
+
+    Accepts the v2 JSON owner record and the legacy bare-PID format written
+    by the previous lock implementation.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    if raw.lstrip("-").isdigit():
+        return {"pid": int(raw), "host": None, "token": None, "legacy": True}
+    return None
+
+
+def _ledger_lock_read_owner(lock_path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        raw = lock_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    return _ledger_lock_owner_record(raw)
+
+
+def _ledger_lock_owner_is_stale(
+    lock_path: Path, owner: Optional[Dict[str, Any]]
+) -> bool:
+    """PKG163-SDOA-R2-FIX (6): never reclaim a lock solely by its age.
+
+    A lock that identifies a LIVE same-host owner is never reclaimed, no
+    matter how old it is (a paused-but-live writer must not be stolen from).
+    A same-host owner whose PID is dead is stale; an owner on another host
+    cannot be probed from here and is left untouched (fail-closed).  Only a
+    lock with NO parseable owner record (a crash between exclusive-create
+    and the owner write) falls back to the bounded age window.
+    """
+    import socket as _socket
+
+    if owner is None:
+        try:
+            age = time.time() - lock_path.stat().st_mtime
+        except OSError:
+            return False
+        return age > PKG163_LEDGER_LOCK_STALE_SECONDS
+    host = owner.get("host")
+    if host is not None and str(host) != _socket.gethostname():
+        return False
+    if "pid" not in owner:
+        return False
+    return not _ledger_lock_pid_is_alive(owner.get("pid"))
+
+
+def _ledger_lock_reclaim_stale(
+    lock_path: Path, observed_owner: Optional[Dict[str, Any]]
+) -> bool:
+    """Race-safe reclaim of a stale lock (owner re-verified before the move).
+
+    The stale lock is atomically renamed to a per-process quarantine name so
+    only one reclaimer can win; the owner record is re-read immediately
+    before the move and the quarantined body is re-checked afterwards, so a
+    lock that a live owner replaced in the meantime is never destroyed.
+    """
+    if _ledger_lock_read_owner(lock_path) != observed_owner:
+        return False
+    quarantine = lock_path.with_name(
+        lock_path.name + f".stale.{os.getpid()}.{uuid.uuid4().hex}"
+    )
+    try:
+        os.rename(str(lock_path), str(quarantine))
+    except OSError:
+        return False
+    if _ledger_lock_read_owner(quarantine) != observed_owner:
+        # The body changed underneath us; put it back if the path is free.
+        if not lock_path.exists():
+            with contextlib.suppress(OSError):
+                os.rename(str(quarantine), str(lock_path))
+                return False
+        with contextlib.suppress(OSError):
+            quarantine.unlink()
+        return False
+    with contextlib.suppress(OSError):
+        quarantine.unlink()
+    return True
+
+
+@contextlib.contextmanager
+def _verified_findings_ledger_lock(ledger_path: Path) -> Iterator[Dict[str, Any]]:
+    """PKG163-EDGE-REVIEW-FIX (1) + PKG163-SDOA-R2-FIX (6): serialize the
+    ledger rank comparison with the append under an OWNER/TOKEN/FENCE-bound
+    lock.
+
+    The latest-per-key read, the tier-rank promotion comparison and the JSONL
+    append form ONE atomic decision: two parallel ingests of the same
+    canonical_finding_key must never interleave their read/compare/append
+    windows, because the latest-per-key reader resolves by LAST line -- an
+    unserialized lower-tier append landing after a promotion would silently
+    roll the recorded tier back.  Fail-closed: a lock that cannot be
+    acquired within the bounded timeout raises (the append is never
+    silently skipped).
+
+    R2 hardening (6): the lock file carries an owner record (token/pid/host/
+    fence).  A lock held by a LIVE same-host owner is NEVER stolen by age; a
+    stale lock is reclaimed only after its owner is verified dead (or, for a
+    lock with no owner record, after the bounded age window).  Release is
+    owner-bound: only the token that still matches the lock file removes it,
+    so a reclaimed/replaced lock is never deleted by a non-owner.
+    """
+    import socket as _socket
+    import time as _time
+
+    ledger_path = Path(ledger_path)
+    lock_path = ledger_path.with_name(ledger_path.name + ".append.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = _time.monotonic() + PKG163_LEDGER_LOCK_TIMEOUT_SECONDS
+    token = uuid.uuid4().hex
+    observed_fence = 0
+    fd = None
+    while True:
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError) as exc:
+            # Windows reports O_EXCL contention as PermissionError.  Treat it
+            # as contention only when the lock file actually exists; a real
+            # permission/ACL failure must remain fail-closed.
+            if isinstance(exc, PermissionError) and not lock_path.exists():
+                raise
+            observed_owner = _ledger_lock_read_owner(lock_path)
+            if isinstance(observed_owner, dict) and isinstance(
+                observed_owner.get("fence"), int
+            ):
+                observed_fence = max(observed_fence, int(observed_owner["fence"]))
+            if _ledger_lock_owner_is_stale(lock_path, observed_owner):
+                _ledger_lock_reclaim_stale(lock_path, observed_owner)
+                continue
+            if _time.monotonic() > deadline:
+                raise RuntimeError(
+                    "could not acquire the verified findings ledger append lock "
+                    f"{lock_path} within {PKG163_LEDGER_LOCK_TIMEOUT_SECONDS}s"
+                )
+            _time.sleep(0.05)
+    fence = max(next(_PKG163_LEDGER_LOCK_FENCE), observed_fence + 1)
+    owner = {
+        "schema": PKG163_LEDGER_LOCK_OWNER_SCHEMA,
+        "token": token,
+        "fence": fence,
+        "pid": os.getpid(),
+        "host": _socket.gethostname(),
+        "acquired_at": _time.time(),
+    }
+    try:
+        os.write(fd, json.dumps(owner, sort_keys=True).encode("utf-8"))
+        with contextlib.suppress(OSError):
+            os.fsync(fd)
+        yield {"lock": str(lock_path), "token": token, "fence": fence}
+    finally:
+        os.close(fd)
+        # Owner-bound release: only remove the lock if OUR token is still in
+        # the file (never delete a reclaimed/replaced lock we do not own).
+        current = _ledger_lock_read_owner(lock_path)
+        if isinstance(current, dict) and current.get("token") == token:
+            with contextlib.suppress(OSError):
+                lock_path.unlink()
+
+
 def ingest_verified_finding_and_recompute_priors(
     memory_dir: Path,
     finding: Dict[str, Any],
@@ -11932,34 +14017,78 @@ def ingest_verified_finding_and_recompute_priors(
     memory_dir.mkdir(parents=True, exist_ok=True)
     key_material = f"{finding.get('protocol','')}|{finding.get('module','')}|{finding.get('function','')}|{finding.get('detector',finding.get('rule',''))}"
     canon_key = finding.get("canonical_finding_key") or hashlib.sha256(key_material.encode("utf-8")).hexdigest()
+    # PKG162-R1: a CLAIMED tier from the feed is never authority.  The common
+    # sink previously promoted whatever E2/E3 the producer labelled (feed
+    # 10791).  Now the tier is only accepted with an authoritative readback
+    # from the existing trusted gate reader (strict validation queue);
+    # otherwise the record stays E1 with an explicit reason and the raw
+    # claimed tier is preserved separately (no data destruction).  No bool
+    # and no self-hash in the feed JSON can authorize a tier.
+    claimed_tier_raw = str(finding.get("evidence_tier", "") or "").strip()
+    tier_authority = _authoritative_evidence_tier_readback(memory_dir, finding)
+    authorized_tier = tier_authority.get("authorized_tier")
+    if authorized_tier is not None and claimed_tier_raw.upper().startswith("E3"):
+        effective_tier = "E3_VERIFIED" if authorized_tier == "E3_VERIFIED" else "E1_UNVERIFIED_CLAIM"
+    elif authorized_tier is not None and claimed_tier_raw.upper().startswith("E2"):
+        effective_tier = (
+            "E2_TECHNICAL" if authorized_tier in ("E2_TECHNICAL", "E3_VERIFIED")
+            else "E1_UNVERIFIED_CLAIM"
+        )
+    else:
+        effective_tier = "E1_UNVERIFIED_CLAIM"
+    feed_net_extraction = float(finding.get("net_extraction_usd", 0.0))
+    authoritative_net = tier_authority.get("authoritative_net_delta_usd")
     record = {
         "canonical_finding_key": canon_key,
-        "evidence_tier": finding.get("evidence_tier", "E2_TECHNICAL"),
+        "evidence_tier": effective_tier,
+        "claimed_evidence_tier_unverified": claimed_tier_raw,
+        "tier_authority": tier_authority,
         "protocol": str(finding.get("protocol", "unknown")),
         "module": str(finding.get("module", "unknown")),
         "function": str(finding.get("function", "unknown")),
         "detector": str(finding.get("detector", finding.get("rule", "invariant_check"))),
         "frameworks": list(finding.get("frameworks", [])),
-        "net_extraction_usd": float(finding.get("net_extraction_usd", 0.0)),
+        "net_extraction_usd": (
+            float(authoritative_net)
+            if effective_tier == "E3_VERIFIED" and authoritative_net is not None
+            else feed_net_extraction
+        ),
+        "claimed_net_extraction_usd_unverified": feed_net_extraction,
         "requires_100_usd_gate": False,
         "summary": str(finding.get("summary", ""))[:500],
         "timestamp": time.time(),
     }
 
     ledger_path = memory_dir / "verified_findings_ledger.jsonl"
-    existing_keys = set()
-    if ledger_path.is_file():
-        for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if line.strip():
-                try:
-                    existing_keys.add(json.loads(line).get("canonical_finding_key"))
-                except Exception:
-                    pass
-    appended = False
-    if canon_key not in existing_keys:
-        with open(ledger_path, "a", encoding="utf-8") as lf:
-            lf.write(json.dumps(record, ensure_ascii=False) + "\n")
-        appended = True
+    tier_rank = {"E1": 1, "E2": 2, "E3": 3}
+
+    def _rank(record: Optional[Dict[str, Any]]) -> int:
+        tier = str((record or {}).get("evidence_tier") or "").upper()
+        return next((rank for prefix, rank in tier_rank.items() if tier.startswith(prefix)), 0)
+
+    # PKG163-EDGE-REVIEW-FIX (1): the latest-per-key ledger read, the tier
+    # rank comparison and the append form ONE serialized decision under the
+    # ledger append lock.  Without it, two parallel ingests of the same
+    # canonical_finding_key could both read previous_record=None and append
+    # in either order -- the latest-per-key reader resolves by LAST line, so
+    # a lower-tier record landing after a promotion silently rolled the
+    # recorded tier back.  Fail-closed: an unacquirable lock raises instead
+    # of skipping the append.
+    with _verified_findings_ledger_lock(ledger_path):
+        latest_records = _read_latest_verified_finding_records(ledger_path)
+        previous_record = latest_records.get(str(canon_key))
+        is_promotion = previous_record is not None and _rank(record) > _rank(previous_record)
+        promoted_from = None
+        if is_promotion:
+            promoted_from = previous_record.get("evidence_tier") or "MISSING_TIER"
+            record["promotion_from_evidence_tier"] = promoted_from
+            record["supersedes_timestamp"] = previous_record.get("timestamp")
+        appended = False
+        if previous_record is None or is_promotion:
+            with open(ledger_path, "a", encoding="utf-8") as lf:
+                lf.write(json.dumps(record, ensure_ascii=False) + "\n")
+            appended = True
+    latest_record = record if appended or previous_record is None else previous_record
 
     # Mirror into live ArcadeDB HTTP if online and Tier-C parity stores are enabled
     arcade_synced = False
@@ -11983,12 +14112,12 @@ def ingest_verified_finding_and_recompute_priors(
                     ),
                     "params": {
                         "ck": canon_key,
-                        "et": record["evidence_tier"],
-                        "pr": record["protocol"],
-                        "mo": record["module"],
-                        "fn": record["function"],
-                        "dt": record["detector"],
-                        "usd": str(record["net_extraction_usd"]),
+                        "et": latest_record["evidence_tier"],
+                        "pr": latest_record["protocol"],
+                        "mo": latest_record["module"],
+                        "fn": latest_record["function"],
+                        "dt": latest_record["detector"],
+                        "usd": str(latest_record["net_extraction_usd"]),
                     },
                 }
             ).encode("utf-8")
@@ -12010,6 +14139,8 @@ def ingest_verified_finding_and_recompute_priors(
     return {
         "canonical_finding_key": canon_key,
         "appended_to_ledger": appended,
+        "effective_tier": latest_record["evidence_tier"],
+        "promoted_from_evidence_tier": promoted_from,
         "arcadedb_synced": arcade_synced,
         "graph_load_state": graph_load_state,
         "loaded_nodes_count": len(persisted_nodes),

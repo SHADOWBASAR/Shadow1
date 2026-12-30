@@ -43,9 +43,9 @@ fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
     }
     if matches!(
         env_host,
-        Some("20.91.202.61") | Some("48.217.232.252") | Some("40.90.237.97") | Some("20.83.33.78")
+        Some("20.7.147.218") | Some("20.84.49.17")
     ) || std::path::Path::new("/srv/shadow/prod").is_dir()
-        || std::path::Path::new("/opt/shadow/current").exists()
+        || std::path::Path::new("/srv/shadow/prod/repo").exists()
     {
         "azure".to_string()
     } else {

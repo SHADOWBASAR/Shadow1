@@ -653,19 +653,155 @@ def test_cold_hydration_release_is_owner_bound_never_deletes_successor(tmp_path,
 
 
 def test_shadow_pid_alive_never_sends_ctrl_c_on_windows(monkeypatch):
-    """Review fix 4 guard: the Windows liveness probe must NEVER call
-    os.kill(pid, 0) — sig 0 == CTRL_C_EVENT on Windows and would inject a real
-    Ctrl+C into the probed process."""
-    def _forbidden_kill(pid, sig):
-        raise AssertionError(f"os.kill({pid}, {sig}) must never be called by _shadow_pid_alive")
-    monkeypatch.setattr(orch.os, "kill", _forbidden_kill)
+    """PKG-162 platform-split liveness contract. Root cause of the single VM2
+    tidy-pine failure (old line 668 of this test): the previous body
+    monkeypatched os.kill to raise BEFORE the platform dispatch, so the CORRECT
+    POSIX probe os.kill(pid, 0) (orchestrator :2555) hit the forbidden patch on
+    Linux — a test/contract mismatch, NOT a production bug (no production
+    change).
+
+    Checkable contracts for BOTH platforms — no skip, no xfail, no blanket
+    assertTrue:
+    - Windows (os.name == "nt"): _shadow_pid_alive answers via the Win32 API
+      branch (OpenProcess/GetExitCodeProcess) and sends ZERO signals;
+      os.kill(pid, 0) == CTRL_C_EVENT on Windows would inject a real Ctrl+C
+      into the probed process (observed STATUS_CONTROL_C_EXIT aborts).
+    - POSIX: os.kill is the legitimate no-op probe, but EXCLUSIVELY with
+      sig == 0 — no other signal may ever leave _shadow_pid_alive.
+
+    Evidence split: the contract of the RUNNING OS is proven for real (real
+    pids, real kernel answers — Windows locally, POSIX natively on VM2 via the
+    Coordinator); the foreign-OS branch runs on small isolated doubles only,
+    because the real foreign call is either impossible (ctypes.windll on
+    Linux) or actively dangerous (os.kill(pid, 0) == CTRL_C_EVENT on Windows).
+    monkeypatch restores os.name/os.kill/ctypes.windll afterwards: no
+    OS-global fixture leak.
+    """
+    import ctypes as _ctypes
+    import errno as _errno
+
+    def _reap_dead_child_pid():
+        # REAL exit-code evidence (spawned BEFORE any monkeypatch is active):
+        # an exited and reaped child is provably dead on both platforms
+        # (Windows ERROR_INVALID_PARAMETER / POSIX ESRCH — from the real kernel).
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import os; os._exit(0)"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        pid = child.pid
+        child.wait()
+        return pid
+
     if orch.os.name == "nt":
-        assert orch._shadow_pid_alive(os.getpid()) is True  # live, no os.kill
-        assert orch._shadow_pid_alive(-1) is False
-        assert orch._shadow_pid_alive(999999999) is False
+        # ---- native Windows contract: Win32 API branch, ZERO signals ----
+        win_kills = []
+
+        def _forbidden_kill(pid, sig):
+            win_kills.append((int(pid), int(sig)))
+            raise AssertionError(
+                f"os.kill({pid}, {sig}) must never leave _shadow_pid_alive on"
+                " Windows (sig 0 == CTRL_C_EVENT)"
+            )
+
+        dead_pid = _reap_dead_child_pid()
+        monkeypatch.setattr(orch.os, "kill", _forbidden_kill)
+        assert orch._shadow_pid_alive(os.getpid()) is True  # real OpenProcess: live
+        assert orch._shadow_pid_alive(dead_pid) is False  # real dead pid => dead
+        assert orch._shadow_pid_alive(999999999) is False  # out-of-range pid => dead
+        assert orch._shadow_pid_alive(-1) is False  # guard: no probe at all
+        assert orch._shadow_pid_alive(0) is False
+        assert win_kills == [], win_kills  # ZERO signals on the Windows API branch
+
+        # ---- foreign OS (POSIX) contract via isolated doubles: ONLY sig 0 ----
+        posix_kills = []
+
+        def _posix_sig0_probe(pid, sig):
+            posix_kills.append((int(pid), int(sig)))
+            if int(sig) != 0:
+                raise AssertionError(
+                    "_shadow_pid_alive must probe EXCLUSIVELY with sig == 0,"
+                    f" got os.kill({pid}, {sig})"
+                )
+            if int(pid) == os.getpid():
+                return None  # own live pid: the sig-0 probe succeeds
+            raise ProcessLookupError(_errno.ESRCH, "no such process", pid)
+
+        monkeypatch.setattr(orch.os, "name", "posix")
+        monkeypatch.setattr(orch.os, "kill", _posix_sig0_probe)
+        assert orch._shadow_pid_alive(os.getpid()) is True  # sig-0 probe: alive
+        assert orch._shadow_pid_alive(999999999) is False  # sig-0 probe: ESRCH => dead
+        assert posix_kills == [(os.getpid(), 0), (999999999, 0)], posix_kills
+
     else:
-        # POSIX: os.kill(pid, 0) is a legit no-op probe; only assert the guard shape
-        assert orch._shadow_pid_alive(os.getpid()) is True
+        # ---- native POSIX contract: real os.kill(pid, 0), EXCLUSIVELY sig 0 ----
+        posix_kills = []
+        real_kill = orch.os.kill
+
+        def _sig0_only_probe(pid, sig):
+            posix_kills.append((int(pid), int(sig)))
+            if int(sig) != 0:  # check BEFORE delegating: never fire a real signal
+                raise AssertionError(
+                    "_shadow_pid_alive must probe EXCLUSIVELY with sig == 0,"
+                    f" got os.kill({pid}, {sig})"
+                )
+            return real_kill(pid, sig)  # REAL kernel probe (VM2: the real run)
+
+        live_pid = os.getpid()
+        dead_pid = _reap_dead_child_pid()
+        monkeypatch.setattr(orch.os, "kill", _sig0_only_probe)
+        assert orch._shadow_pid_alive(live_pid) is True  # real sig-0 probe: alive
+        assert orch._shadow_pid_alive(dead_pid) is False  # real ESRCH => provably dead
+        assert orch._shadow_pid_alive(999999999) is False  # real ESRCH => provably dead
+        assert orch._shadow_pid_alive(-1) is False  # guard: no probe at all
+        assert orch._shadow_pid_alive(0) is False
+        assert posix_kills == [(live_pid, 0), (dead_pid, 0), (999999999, 0)], posix_kills
+
+        # ---- foreign OS (Windows) contract via isolated doubles: ZERO signals ----
+        win_kills = []
+        denied_pid = 424242 if 424242 not in (os.getpid(), dead_pid) else 424243
+
+        class _FakeKernel32:
+            def __init__(self):
+                self.last_error = 0
+
+            def OpenProcess(self, desired_access, inherit, pid):
+                pid = int(pid)
+                if pid == os.getpid():
+                    self.last_error = 0
+                    return 4242  # nonzero handle: live and queryable
+                self.last_error = 87 if pid == dead_pid else 5
+                return 0
+
+            def GetLastError(self):
+                return self.last_error
+
+            def GetExitCodeProcess(self, handle, exit_code_ref):
+                # write STILL_ACTIVE through the caller's byref(c_ulong)
+                ref = _ctypes.cast(exit_code_ref, _ctypes.POINTER(_ctypes.c_ulong))
+                ref.contents.value = 259
+                return 1
+
+            def CloseHandle(self, handle):
+                return 1
+
+        class _FakeWinDll:
+            kernel32 = _FakeKernel32()
+
+        def _forbidden_kill(pid, sig):
+            win_kills.append((int(pid), int(sig)))
+            raise AssertionError(
+                f"os.kill({pid}, {sig}) must never leave _shadow_pid_alive on"
+                " Windows (sig 0 == CTRL_C_EVENT)"
+            )
+
+        monkeypatch.setattr(orch.os, "name", "nt")
+        monkeypatch.setattr(orch.os, "kill", _forbidden_kill)
+        monkeypatch.setattr(_ctypes, "windll", _FakeWinDll(), raising=False)
+        assert orch._shadow_pid_alive(os.getpid()) is True  # API: STILL_ACTIVE
+        assert orch._shadow_pid_alive(dead_pid) is False  # API: ERROR_INVALID_PARAMETER
+        assert orch._shadow_pid_alive(denied_pid) is True  # API: ERROR_ACCESS_DENIED => alive
+        assert win_kills == [], win_kills  # ZERO signals on the (doubled) Windows branch
 
 
 # ---------------------------------------------------------------------------

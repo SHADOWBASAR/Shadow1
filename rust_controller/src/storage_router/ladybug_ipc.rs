@@ -71,8 +71,8 @@ impl StorageRouter {
         if !self.config.isolated_mode {
             for cand in [
                 resolve_shadow_data_root().join("movy_engine/kuzu_l2_db"),
-                PathBuf::from("/srv/shadow/data/movy_engine/kuzu_l2_db"),
-                PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db"),
+                PathBuf::from("/srv/shadow/prod/data/movy_engine/kuzu_l2_db"),
+                PathBuf::from("/srv/shadow/prod/repo/data/movy_engine/kuzu_l2_db"),
             ] {
                 if cand.exists() {
                     return cand;

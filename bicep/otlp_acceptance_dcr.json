@@ -1,0 +1,174 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "11839082352188824320"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "eastus",
+      "metadata": {
+        "description": "Azure region of the DCR (must match DCE/LAW region)."
+      }
+    },
+    "dcrName": {
+      "type": "string",
+      "defaultValue": "otlp-acceptance-dcr-v2",
+      "metadata": {
+        "description": "Name of the dedicated Data Collection Rule. ACTIVE default is v2 (created WITH the DCE association from creation time). Legacy otlp-acceptance-dcr is kept untouched as rollback reference (F-28)."
+      }
+    },
+    "dataCollectionEndpointName": {
+      "type": "string",
+      "defaultValue": "dce-shadow-hk-obqlgs7bi4sf2",
+      "metadata": {
+        "description": "Existing Data Collection Endpoint (logsIngestion base for the exporter)."
+      }
+    },
+    "logAnalyticsWorkspaceName": {
+      "type": "string",
+      "defaultValue": "log-shadow-hk-obqlgs7bi4sf2",
+      "metadata": {
+        "description": "Existing Log Analytics workspace that owns the ShadowAcceptance_CL table."
+      }
+    },
+    "streamName": {
+      "type": "string",
+      "defaultValue": "Custom-ShadowAcceptance_CL",
+      "metadata": {
+        "description": "Stream name used in the Logs Ingestion URI (must equal the declaration key below)."
+      }
+    },
+    "outputStream": {
+      "type": "string",
+      "defaultValue": "Custom-ShadowAcceptance_CL",
+      "metadata": {
+        "description": "Destination stream (Custom-[tableName]) in the Log Analytics workspace; verified via MS Learn: custom tables use Custom-<table>, preflight rejected Microsoft-<table>."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/dataCollectionRules",
+      "apiVersion": "2023-03-11",
+      "name": "[parameters('dcrName')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "dataCollectionEndpointId": "[resourceId('Microsoft.Insights/dataCollectionEndpoints', parameters('dataCollectionEndpointName'))]",
+        "streamDeclarations": {
+          "Custom-ShadowAcceptance_CL": {
+            "columns": [
+              {
+                "name": "TimeGenerated",
+                "type": "datetime"
+              },
+              {
+                "name": "NodeName",
+                "type": "string"
+              },
+              {
+                "name": "NodeRole",
+                "type": "string"
+              },
+              {
+                "name": "GitCommit",
+                "type": "string"
+              },
+              {
+                "name": "RunId",
+                "type": "string"
+              },
+              {
+                "name": "ContentDigest",
+                "type": "string"
+              },
+              {
+                "name": "HeartbeatAge",
+                "type": "real"
+              },
+              {
+                "name": "DataAge",
+                "type": "real"
+              },
+              {
+                "name": "ApplyLag",
+                "type": "real"
+              },
+              {
+                "name": "FailedUnits",
+                "type": "int"
+              },
+              {
+                "name": "SpectralRadiusHat",
+                "type": "real"
+              },
+              {
+                "name": "E2TechnicalCount",
+                "type": "int"
+              },
+              {
+                "name": "E3Count",
+                "type": "int"
+              },
+              {
+                "name": "EvidenceTier",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "destinations": {
+          "logAnalytics": [
+            {
+              "workspaceResourceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]",
+              "name": "shadow-acceptance-law"
+            }
+          ]
+        },
+        "dataFlows": [
+          {
+            "streams": [
+              "[parameters('streamName')]"
+            ],
+            "destinations": [
+              "shadow-acceptance-law"
+            ],
+            "transformKql": "source",
+            "outputStream": "[parameters('outputStream')]"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": {
+    "dcrName": {
+      "type": "string",
+      "value": "[parameters('dcrName')]"
+    },
+    "dcrResourceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName'))]"
+    },
+    "dcrImmutableId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionRules', parameters('dcrName')), '2023-03-11').immutableId]"
+    },
+    "streamName": {
+      "type": "string",
+      "value": "[parameters('streamName')]"
+    },
+    "logsIngestionUri": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/dataCollectionEndpoints', parameters('dataCollectionEndpointName')), '2023-03-11').logsIngestion.endpoint]"
+    },
+    "destinationWorkspaceId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsWorkspaceName'))]"
+    }
+  }
+}

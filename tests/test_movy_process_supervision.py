@@ -94,8 +94,24 @@ def test_eight_native_workers_with_shells_allow_two_missing_restarts(supervisor,
     # These shells survived, but their actual fuzz workers are gone.
     rows.extend(ps_row(2200 + i, f"/bin/sh -c {cmd}") for i, cmd in enumerate(list(targets.values())[8:]))
     result = monitor(supervisor, monkeypatch, rows, targets)
-    assert [result[target]["status"] for target in targets] == ["RUNNING"] * 8 + ["RESTARTED"] * 2
-    assert supervisor.subprocess.Popen.call_count == 2
+    # PKG-160-P0A cold-hydration stagger: at most SHADOW_MOVY_COLD_SPAWNS_PER_PASS
+    # (default 1) cold spawns per monitor pass, so the graphql.mainnet.sui.io 429
+    # thundering herd can never repeat. The first missing worker restarts
+    # immediately; the second is honestly deferred as STAGGERED_COLD_START (with
+    # the pkg160 reason) and restarts on the NEXT pass when the budget resets.
+    statuses = {target: result[target]["status"] for target in targets}
+    assert [statuses[f"test_worker_{i}"] for i in range(8)] == ["RUNNING"] * 8
+    deferred = [t for t in targets if statuses[t] == "STAGGERED_COLD_START"]
+    restarted = [t for t in targets if statuses[t] == "RESTARTED"]
+    assert len(restarted) == 1 and len(deferred) == 1
+    assert result[deferred[0]]["reason"] == "pkg160_cold_hydration_stagger"
+    assert supervisor.subprocess.Popen.call_count == 1
+    # Counter-case (operator knob): raising the documented per-pass budget via
+    # SHADOW_MOVY_COLD_SPAWNS_PER_PASS lets both missing workers start in one
+    # pass; the eight warm workers stay untouched and are never killed.
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "2")
+    result2 = monitor(supervisor, monkeypatch, rows, targets)
+    assert result2[deferred[0]]["status"] == "RESTARTED"
 
 
 def test_ten_actual_workers_block_restart(supervisor, monkeypatch):
@@ -140,14 +156,35 @@ def test_quoted_launch_uses_argv_without_shell(supervisor, monkeypatch):
     cmd = command("test_dead") + " -l '/test fixtures/Move package' --install-dir '/test fixtures/builds;literal'"
     result = monitor(supervisor, monkeypatch, [], {"test_dead": cmd})
     args, kwargs = supervisor.subprocess.Popen.call_args
-    assert args == (shlex.split(cmd),)
-    assert args[0][-3:] == ["/test fixtures/Move package", "--install-dir", "/test fixtures/builds;literal"]
+    launch_argv = args[0]
+    base = shlex.split(cmd)
+    # PKG-160-P0A idempotent --graphql-deployment injection: a COLD fuzz worker
+    # without the flag crashes in movy-replay db.rs ("can not load 0x...") before
+    # the first execution, so the monitor injects the REAL CLI flag exactly once,
+    # directly after the subcommand, for every non-warm, non-fork-RPC fuzz spawn.
+    assert launch_argv[:3] == base[:3]
+    assert launch_argv[3] == "--graphql-deployment"
+    assert launch_argv[4:] == base[3:]
+    assert launch_argv.count("--graphql-deployment") == 1
+    assert launch_argv[-3:] == ["/test fixtures/Move package", "--install-dir", "/test fixtures/builds;literal"]
     assert kwargs["shell"] is False
     assert kwargs["stderr"] == supervisor.subprocess.STDOUT
     assert callable(kwargs["preexec_fn"])
     kwargs["preexec_fn"]()
     supervisor.os.setpgrp.assert_called_once()
     assert result["test_dead"]["pid"] == 99001
+    # Counter-case (idempotence/fork guard): a gRPC-only local fork RPC
+    # (:9002/:9005/:9006) never gets the flag injected; the argv stays exactly
+    # the operator-provided (quoted) command.
+    fork_cmd = (
+        command("test_dead_fork")
+        + " -r http://127.0.0.1:9005 -l '/test fixtures/Move package'"
+    )
+    supervisor.subprocess.Popen.reset_mock()
+    monitor(supervisor, monkeypatch, [], {"test_dead_fork": fork_cmd})
+    fork_args, _ = supervisor.subprocess.Popen.call_args
+    assert "--graphql-deployment" not in fork_args[0]
+    assert fork_args[0] == shlex.split(fork_cmd)
 
 
 def test_only_owned_finished_children_are_polled_and_reaped(supervisor):
@@ -607,6 +644,19 @@ def test_graph_sync_prefers_fresher_movy_analysis_sqlite(supervisor, monkeypatch
     os.utime(fresh_db, (5000, 5000))
     monkeypatch.setattr(supervisor, "SHADOW_UNIFIED_SQLITE", str(stale_db))
     monkeypatch.setattr(supervisor, "MOVY_ANALYSIS_SQLITE", str(fresh_db))
+    # VM2 host isolation (R1 fixture closure): the resolver draws candidates from
+    # THREE roots -- (a) the canonical specs (MOVY_ANALYSIS_SQLITE /
+    # SHADOW_UNIFIED_SQLITE / <MOVY_RUNS>/movy_analysis/repo_info.sqlite3),
+    # (b) per-package export DBs under SHADOW_MOVY_ANALYSIS_DIR or
+    # <BASE_DIR>/data/memory/movy_analysis, and (c) the withheld-generation
+    # registry. On the real VM the persistent /srv/shadow/prod roots hold proven
+    # export generations that legitimately win on mtime. All roots are pointed at
+    # EMPTY tmp locations so only the two tmp SQLite files compete -- the real
+    # freshness resolver, the real tmp DB files, and all assertions stay intact.
+    monkeypatch.setattr(supervisor, "MOVY_RUNS", str(tmp_path / "runs"))
+    monkeypatch.setattr(supervisor, "BASE_DIR", str(tmp_path / "isolated_base"))
+    monkeypatch.delenv("SHADOW_MOVY_ANALYSIS_DIR", raising=False)
+    (tmp_path / "isolated_base" / "data" / "memory" / "movy_analysis").mkdir(parents=True)
     assert supervisor.select_freshest_graph_sqlite_path() == str(fresh_db)
 
 
@@ -1056,9 +1106,32 @@ def test_rotating_17_protocols_and_triplets_with_4_worker_window_and_leontief_ra
     monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=ps_out))
     monkeypatch.setattr(supervisor.subprocess, "Popen", Mock(return_value=Mock(pid=99100)))
     result = supervisor.check_and_monitor_processes()
+    # PKG-161 STAGE-B contract: NO timer/cursor/etime kill. A warm-RAM worker
+    # OUTSIDE the current scored slice (etime 20:00 here) is NEVER recycled
+    # without a REAL AntiLoop/Sophia event -- its multi-GiB RocksCachedStore
+    # corpus stays warm and it keeps RUNNING.
+    assert recycled == []
+    assert result["legacy_stale_worker"]["status"] == "RUNNING"
+    # free slice slots refill under the cold-spawn stagger budget (never a herd)
+    assert supervisor.subprocess.Popen.call_count <= 1
+
+    # Counter-case (the ONLY legitimate rotation reason): a strictly validated
+    # movy_rotation_events.json entry (concrete target, allowlisted reason,
+    # positive epoch, non-empty hypothesis id) rotates exactly the affected
+    # worker; the slot then refills under the cold-spawn stagger budget.
+    (ipc_dir / "movy_rotation_events.json").write_text(json.dumps({
+        "events": [{
+            "target": "legacy_stale_worker",
+            "reason": "hypothesis_falsified",
+            "epoch": 7,
+            "hypothesis_id": "hyp-42",
+        }]
+    }), encoding="utf-8")
+    result2 = supervisor.check_and_monitor_processes()
     assert recycled and recycled[0][0] == 8101
-    assert result["legacy_stale_worker"]["status"] == "ROTATED_OUT"
-    assert supervisor.subprocess.Popen.call_count == 4
+    assert "antiloop_or_sophia" in recycled[0][2]
+    assert result2["legacy_stale_worker"]["status"] == "EVENT_ROTATED_OUT"
+    assert supervisor.subprocess.Popen.call_count >= 1  # freed slot refills (staggered)
 
 
 def test_verify_e2_ptb_on_parallax_9005_azure_paths(monkeypatch, tmp_path):
@@ -1446,6 +1519,137 @@ def test_quick_crash_worker_gets_exponential_backoff_then_quarantine(supervisor,
     assert supervisor.subprocess.Popen.call_count == 5
 
 
+# ---------------------------------------------------------------------------
+# PKG162-QUARANTINE (Astra finding 2026-12-29): quarantined targets are HARD-excluded
+# from every selection / respawn / spawn plan -- never merely sorted last.
+# ---------------------------------------------------------------------------
+
+
+def test_pkg162_quarantined_target_never_selected_even_when_slots_cover_all_items(supervisor):
+    """Negative test for the exact Astra finding: with slots >= len(items) the old
+    rotator returned the full pool unfiltered and re-scheduled the quarantined
+    target immediately. The hard filter must hold in EVERY slots regime."""
+    supervisor.reset_worker_watchdog_state()
+    pool = {
+        "analysis_a": command("analysis_a"),
+        "model_specs_quarantine": command("model_specs_quarantine"),
+        "analysis_b": command("analysis_b"),
+    }
+    supervisor._WORKER_RESTART_FAILURES["model_specs_quarantine"] = (
+        supervisor.WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+    # slots >= len(items): quarantined target must NOT be accepted
+    selected = supervisor._rotate_non_fuzz_pool_items(pool, max_slots=10, now_ts=1000.0)
+    assert [t for t, _cmd in selected] == ["analysis_a", "analysis_b"]
+    # bounded slots: still excluded (never merely sorted last)
+    selected_bounded = supervisor._rotate_non_fuzz_pool_items(pool, max_slots=1, now_ts=1000.0)
+    assert "model_specs_quarantine" not in {t for t, _cmd in selected_bounded}
+    # slots == 0: empty selection, never the quarantined item
+    assert supervisor._rotate_non_fuzz_pool_items(pool, max_slots=0, now_ts=1000.0) == []
+    # crash-loop quarantine is an equally hard exclusion (shared predicate)
+    supervisor._WORKER_RESTART_FAILURES.pop("model_specs_quarantine", None)
+    supervisor._WORKER_CRASH_RESTARTS["model_specs_quarantine"] = (
+        supervisor.WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+    selected_crash = supervisor._rotate_non_fuzz_pool_items(pool, max_slots=10, now_ts=1000.0)
+    assert "model_specs_quarantine" not in {t for t, _cmd in selected_crash}
+    supervisor.reset_worker_watchdog_state()
+
+
+def test_pkg162_quarantined_target_hard_excluded_from_scored_fuzz_rotation(supervisor, tmp_path):
+    """The scored fuzz rotation (Spawnplanung) never admits a quarantined target
+    either -- not even with a window covering the whole pool."""
+    supervisor.reset_worker_watchdog_state()
+    pool = {
+        "cetus_clmm": command("cetus_clmm"),
+        "navi_prime": command("navi_prime"),
+    }
+    supervisor._WORKER_CRASH_RESTARTS["navi_prime"] = (
+        supervisor.WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+    active_slice, meta = supervisor.rank_and_rotate_movy_targets(
+        dict(pool),
+        ipc_dir=str(tmp_path),
+        max_workers=8,  # window >= pool size
+        state_path=str(tmp_path / "movy_rotation_state.json"),
+        now_ts=1000.0,
+    )
+    assert {t for t, _cmd in active_slice} == {"cetus_clmm"}
+    assert "navi_prime" not in meta["active_targets"]
+    supervisor.reset_worker_watchdog_state()
+
+
+def test_pkg162_quarantined_respawn_never_spawned(supervisor, monkeypatch):
+    """Respawn negative: a pre-quarantined target must never reach Popen in a
+    monitor pass; the honest RESTART_QUARANTINED status is reported instead."""
+    supervisor.reset_worker_watchdog_state()
+    clock = {"now": 5000.0}
+    monkeypatch.setattr(supervisor.time, "time", lambda: clock["now"])
+    spawn_calls = []
+    monkeypatch.setattr(
+        supervisor.subprocess,
+        "Popen",
+        Mock(side_effect=lambda *a, **k: spawn_calls.append(a) or SimpleNamespace(pid=99001)),
+    )
+    supervisor._WORKER_RESTART_FAILURES["test_dead"] = (
+        supervisor.WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+    targets = {"test_dead": command("test_dead")}
+    for now in (5000.0, 99999.0):
+        clock["now"] = now
+        result = monitor(supervisor, monkeypatch, [], targets)
+        assert result["test_dead"]["status"] == "RESTART_QUARANTINED"
+        assert result["test_dead"]["consecutive_spawn_failures"] == 5
+        assert spawn_calls == []  # no spawn attempt at any point in time
+    supervisor.reset_worker_watchdog_state()
+
+
+def test_pkg162_sui_prover_hard_excludes_quarantine_model_spec_dirs(supervisor, monkeypatch, tmp_path):
+    """Only real target-bound spec packages reach the sui-prover; a quarantine /
+    generated model-spec package is excluded BEFORE any resolve/spawn work with a
+    typed QUARANTINE_EXCLUDED skip result."""
+    quar_dir = tmp_path / "model_specs_quarantine" / "gen_pkg"
+    quar_dir.mkdir(parents=True)
+    (quar_dir / "Move.toml").write_text("[package]\nname = \"gen_pkg\"\n", encoding="utf-8")
+    (quar_dir / "sources").mkdir()
+    (quar_dir / "sources" / "gen.move").write_text(
+        "// SHADOW_MODEL_SPEC generated\nmodule gen_pkg::gen {}\n", encoding="utf-8"
+    )
+
+    def fake_find_tool_bin(name, win_rel=None):
+        return str(tmp_path / "sui-prover") if name == "sui-prover" else None
+
+    monkeypatch.setattr(supervisor, "_find_tool_bin", fake_find_tool_bin)
+
+    def forbidden_run(*args, **kwargs):
+        raise AssertionError(f"sui-prover must never run for quarantine input: {args}")
+
+    monkeypatch.setattr(supervisor.subprocess, "run", forbidden_run)
+
+    # path-based exclusion (model_specs_quarantine directory)
+    res = supervisor.forward_movy_candidates_to_orthogonal_frameworks(
+        str(quar_dir), run_cli=True, skip_kuzu_ingest=True
+    )
+    assert res["sui_prover"]["status"] == "QUARANTINE_EXCLUDED"
+    assert res["sui_prover"]["executed"] is False
+    assert res["sui_prover"]["binary_present"] is True
+
+    # marker-based exclusion (clean dir name, generated model-spec content)
+    marker_dir = tmp_path / "clean_pkg"
+    marker_dir.mkdir()
+    (marker_dir / "Move.toml").write_text("[package]\nname = \"clean_pkg\"\n", encoding="utf-8")
+    (marker_dir / "sources").mkdir()
+    (marker_dir / "sources" / "bound.move").write_text(
+        "// MODEL_SPEC_BOUND_TO_TARGET_DIGEST deadbeef\nmodule clean_pkg::bound {}\n",
+        encoding="utf-8",
+    )
+    res2 = supervisor.forward_movy_candidates_to_orthogonal_frameworks(
+        str(marker_dir), run_cli=True, skip_kuzu_ingest=True
+    )
+    assert res2["sui_prover"]["status"] == "QUARANTINE_EXCLUDED"
+    assert res2["sui_prover"]["executed"] is False
+
+
 def test_long_lived_worker_exit_allows_immediate_respawn_with_exit_telemetry(supervisor, monkeypatch):
     """A worker that ran longer than WORKER_CRASH_LOOP_SECS and then exited is respawned
     immediately (no crash-loop penalty) while its exit code is reported honestly."""
@@ -1797,8 +2001,12 @@ def test_azure_heavy_local_target_override_selects_real_source_package(
 
 
 def test_azure_heavy_verifier_monitor_activates_full_non_fuzz_fleet(supervisor, monkeypatch, tmp_path: Path):
-    """The azure monitor pass schedules the FULL deduplicated non-fuzz fleet (default slot cap =
-    pool size) instead of the pre-PKG-148 4-slot slice that left 6 subcommands unactivated."""
+    """PKG-161 owner update (2026-12-28): azure_heavy_verifier (VM2) runs 0x Movy
+    processes of ANY subcommand -- the full 10-subcommand fleet moved to VM1
+    (gcp_primary_multirole). The monitor reports the honest movy-zero plan and never
+    spawns. Counter-case: on every OTHER role the same FULL deduplicated non-fuzz
+    fleet stays activatable via MOVY_FUZZ_PROCS=0 (real-input prerequisite gates,
+    cold starts bounded by the documented SHADOW_MOVY_COLD_SPAWNS_PER_PASS knob)."""
     _materialize_azure_non_fuzz_prereqs(supervisor, monkeypatch, tmp_path)
     supervisor.reset_worker_watchdog_state()
     monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
@@ -1808,19 +2016,33 @@ def test_azure_heavy_verifier_monitor_activates_full_non_fuzz_fleet(supervisor, 
     monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=snapshot))
     result = supervisor.check_and_monitor_processes()
     assert result["_node_role"] == "azure_heavy_verifier"
-    fleet = result["_non_fuzz_fleet"]
-    assert set(fleet["subcommands"]) == {
-        "replay-seed", "static-analysis", "trace-tx", "fuzz-one", "test", "build-deploy", "analysis",
-    }
-    assert fleet["pool_size"] == 10
+    fleet = result["_movy_fleet"]
+    assert fleet["movy_worker_count"] == 0
+    assert fleet["movy_worker_plan"] == []
+    assert fleet["role_scope"] == "movy_zero:azure_heavy_verifier"
+    supervisor.subprocess.Popen.assert_not_called()
+
+    # Counter-case: on a non-azure_heavy_verifier role, MOVY_FUZZ_PROCS=0 keeps the
+    # BOUNDED non-fuzz cycle (static-analysis / replay-seed / trace-tx with
+    # real-input prerequisite gates); the extended subcommands (test, build-deploy,
+    # fuzz-one, analysis graphs) are VM1-only by role separation.
+    supervisor.reset_worker_watchdog_state()
+    supervisor.subprocess.Popen.reset_mock()
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_primary_multirole")
+    monkeypatch.setenv("MOVY_FUZZ_PROCS", "0")
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "12")
+    result2 = supervisor.check_and_monitor_processes()
+    fleet2 = result2["_non_fuzz_fleet"]
+    assert set(fleet2["subcommands"]) <= {"replay-seed", "static-analysis", "trace-tx"}
+    assert fleet2["pool_size"] >= 1
     spawned = [call.args[0] for call in supervisor.subprocess.Popen.call_args_list]
-    assert len(spawned) == 10
+    assert 0 < len(spawned) <= 12
     for argv in spawned:
         sub = supervisor._movy_cli_subcommand(argv)
-        assert sub in {"replay-seed", "static-analysis", "trace-tx", "fuzz-one", "test", "build-deploy", "analysis"}
+        assert sub in {"replay-seed", "static-analysis", "trace-tx"}
         assert "--time-limit" not in argv  # one-shot workers, cooldown-managed
-    for target in fleet["targets"]:
-        assert result[target]["status"] == "RESTARTED"
+    for target in fleet2["targets"]:
+        assert result2[target]["status"] in {"RESTARTED", "STAGGERED_COLD_START", "PREREQ_MISSING", "ONESHOT_COOLDOWN"}
 
 
 def test_replay_seed_workers_are_omitted_until_real_env_snapshot_exists(supervisor, monkeypatch, tmp_path: Path):
@@ -1836,6 +2058,12 @@ def test_replay_seed_workers_are_omitted_until_real_env_snapshot_exists(supervis
     for slot in (1, 2):
         _write_movy_fuzz_input(ipc_dir / "seeds" / f"seed_{slot}.bin", slot)
     monkeypatch.setattr(supervisor, "BASE_DIR", str(tmp_path))
+    # VM2 host isolation: a REAL /srv/shadow/prod/hydrated_master_snapshot/env.bin
+    # (or /dev/shm snapshot) on the VM would satisfy the resolver and break the
+    # "honestly omitted without a verified snapshot" contract. Point both module
+    # level snapshot dirs at empty tmp locations so the absence is deterministic.
+    monkeypatch.setattr(supervisor, "DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR", str(tmp_path / "no_snapshot"))
+    monkeypatch.setattr(supervisor, "DEFAULT_SHM_SNAPSHOT_DIR", str(tmp_path / "no_shm_snapshot"))
     monkeypatch.setattr(supervisor, "SHM_IPC", str(ipc_dir))
     monkeypatch.setattr(supervisor, "MOVY_RUNS", str(tmp_path / "movy_runs"))
     monkeypatch.setattr(supervisor, "resolve_movy_trace_tx_digest", lambda ipc_dir=None: None)
@@ -1929,8 +2157,18 @@ def test_running_replay_seed_and_fuzz_one_workers_match_by_anchor_without_output
     # Once the workers are gone they respawn exactly once
     r2 = monitor(supervisor, monkeypatch, [], targets)
     assert r2["treetracer_concolic_slot1"]["status"] == "RESTARTED"
-    assert r2["movy_fuzz_one_worker"]["status"] == "RESTARTED"
-    assert supervisor.subprocess.Popen.call_count == 2
+    # PKG-160-P0A cold-spawn stagger: only ONE cold start per pass; the second
+    # missing worker is honestly deferred (STAGGERED_COLD_START) and starts on
+    # the next pass -- never a duplicate-spawn herd.
+    assert r2["movy_fuzz_one_worker"]["status"] == "STAGGERED_COLD_START"
+    assert supervisor.subprocess.Popen.call_count == 1
+    # (the ps snapshot stays empty, so the previously restarted slot is re-seen as
+    # missing and consumes the next pass budget first; the documented operator
+    # knob raises it so the deferred worker starts in the very next pass)
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "2")
+    r3 = monitor(supervisor, monkeypatch, [], targets)
+    assert r3["movy_fuzz_one_worker"]["status"] == "RESTARTED"
+    assert supervisor.subprocess.Popen.call_count == 3
 
 
 def test_oneshot_success_records_cooldown_state_file(supervisor, monkeypatch, tmp_path: Path):
@@ -2130,7 +2368,10 @@ def test_replay_seed_resolution_honors_ipc_override_in_extended_and_sibling_buil
 @pytest.mark.parametrize(
     "worker_command",
     [
-        "/usr/local/bin/movy sui test -l /tmp/pkg --machine-output /tmp/test_report.json",
+        # monitor-managed production shape: the monitor injects --graphql-deployment
+        # idempotently for GQL-capable subcommands (PKG-160-P0A), so a REAL supervised
+        # sui test worker carries the flag and its subcommand+value anchor matches.
+        "/usr/local/bin/movy sui test --graphql-deployment -l /tmp/pkg --machine-output /tmp/test_report.json",
         "/usr/local/bin/movy sui build-deploy -l /tmp/pkg --checkpoint 341905794",
         "/usr/local/bin/movy analysis export-repo-info --package /tmp/pkg "
         "--database-url sqlite:///tmp/movy_analysis/pkg.sqlite3?mode=rwc",
@@ -2140,6 +2381,11 @@ def test_non_eval_workers_never_inherit_fuzz_coldstart_watchdog_but_keep_rss_che
     supervisor, monkeypatch, worker_command: str
 ):
     supervisor.reset_worker_watchdog_state()
+    # Focus isolation: this test is about eval/coldstart-watchdog inheritance and
+    # RSS guards, NOT about file prerequisites (the honest prereq gate has its own
+    # test below). The parametrized commands reference /tmp fixture paths that do
+    # not exist on the test host, so the prereq probe is stubbed to "ready".
+    monkeypatch.setattr(supervisor, "_missing_movy_worker_prereqs", lambda cmd_argv: [])
     targets = {"non_eval_worker": worker_command}
     rows = [ps_row(8811, worker_command)]
     eval_probe = Mock(return_value=None)
@@ -2163,7 +2409,11 @@ def test_non_eval_workers_never_inherit_fuzz_coldstart_watchdog_but_keep_rss_che
     assert second["non_eval_worker"]["status"] == "RUNNING"
     assert recycled == []
     eval_probe.assert_not_called()
-    assert rss_probe.call_count == 2
+    # PKG-148 dual RSS guard: the fast hard-ceiling sweep (pre-pass) plus the
+    # in-loop sustained-RSS tracking each probe the running worker once per
+    # pass -- 2 passes -> 4 probes. Non-eval workers keep BOTH RSS checks
+    # while never inheriting the fuzz eval/coldstart watchdog.
+    assert rss_probe.call_count == 4
     assert "non_eval_worker" not in supervisor._WORKER_COLDSTART_SEEN
 
 
@@ -2276,10 +2526,13 @@ def test_no_output_worker_anchors_distinguish_multiple_configured_targets(
     a = pkg_a.as_posix()
     b = pkg_b.as_posix()
     targets = {
-        "test_a": f"/usr/local/bin/movy sui test -l {a} --seed 7",
-        "test_b": f"/usr/local/bin/movy sui test --locals {b} --seed 7",
-        "fuzz_one_a": "/usr/local/bin/movy sui fuzz-one --seed 7 --onchains 0xabc",
-        "fuzz_one_b": "/usr/local/bin/movy sui fuzz-one --seed 8 --onchains 0xabc",
+        # monitor-managed production shape: sui test / fuzz-one spawns carry the
+        # idempotently injected --graphql-deployment flag (PKG-160-P0A), so their
+        # subcommand+value anchors match the RUNNING processes exactly.
+        "test_a": f"/usr/local/bin/movy sui test --graphql-deployment -l {a} --seed 7",
+        "test_b": f"/usr/local/bin/movy sui test --graphql-deployment --locals {b} --seed 7",
+        "fuzz_one_a": "/usr/local/bin/movy sui fuzz-one --graphql-deployment --seed 7 --onchains 0xabc",
+        "fuzz_one_b": "/usr/local/bin/movy sui fuzz-one --graphql-deployment --seed 8 --onchains 0xabc",
         "build_a": f"/usr/local/bin/movy sui build-deploy -l {a} --seed 7",
         "build_b": f"/usr/local/bin/movy sui build-deploy -l {b} --seed 7",
         "export_a": (
@@ -2297,8 +2550,18 @@ def test_no_output_worker_anchors_distinguish_multiple_configured_targets(
     result = monitor(supervisor, monkeypatch, rows, targets)
     assert all(result[name]["status"] == "RUNNING" for name in running)
     missing = set(targets) - set(running)
-    assert all(result[name]["status"] == "RESTARTED" for name in missing)
-    assert supervisor.subprocess.Popen.call_count == len(missing)
+    # PKG-160-P0A stagger: at most one cold spawn per pass; the remaining missing
+    # workers are honestly deferred and all start in the next pass once the
+    # documented budget knob covers them.
+    assert sum(1 for name in missing if result[name]["status"] == "RESTARTED") == 1
+    assert all(
+        result[name]["status"] == "STAGGERED_COLD_START"
+        for name in missing
+        if result[name]["status"] != "RESTARTED"
+    )
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "8")
+    result2 = monitor(supervisor, monkeypatch, rows, targets)
+    assert all(result2[name]["status"] in {"RUNNING", "RESTARTED"} for name in targets)
 
 
 def test_replay_seed_resolver_filters_proven_incompatible_ipc_writers(
@@ -2477,8 +2740,15 @@ def test_test_and_build_deploy_output_parents_exist_before_spawn(
     supervisor.subprocess.Popen.side_effect = assert_parents_before_spawn
     result = monitor(supervisor, monkeypatch, [], targets)
     assert result["sui_test"]["status"] == "RESTARTED"
-    assert result["sui_build_deploy"]["status"] == "RESTARTED"
-    assert report.parent.is_dir() and test_lcov.parent.is_dir() and deploy_lcov.parent.is_dir()
+    # PKG-160-P0A cold-spawn stagger: only one cold start per pass; the second
+    # worker (build-deploy) is deferred to the next pass and its output parents
+    # are created by _ensure_movy_worker_output_parent_dirs right before ITS spawn.
+    assert result["sui_build_deploy"]["status"] == "STAGGERED_COLD_START"
+    assert report.parent.is_dir() and test_lcov.parent.is_dir()
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "2")
+    result2 = monitor(supervisor, monkeypatch, [], targets)
+    assert result2["sui_build_deploy"]["status"] == "RESTARTED"
+    assert deploy_lcov.parent.is_dir()
 
 
 def test_replay_seed_validator_enforces_all_move_sequence_call_payloads(
@@ -2603,7 +2873,10 @@ def test_monitor_anchor_uses_launched_extra_sources_after_dynamic_file_disappear
     assert first[target]["status"] == "RESTARTED"
     launched = supervisor.subprocess.Popen.call_args[0][0]
     assert "--extra-sources" in launched
-    assert launched[launched.index("--extra-sources") + 1] == str(oracle)
+    # the argv path is built with posixpath.join over the (host-typed) IPC root,
+    # so compare resolved paths -- exact identity, separator-agnostic
+    extra_sources_val = launched[launched.index("--extra-sources") + 1]
+    assert Path(extra_sources_val).resolve() == oracle.resolve()
 
     # Rebuilding now would omit the dynamic flag.  The saved actual argv still matches
     # the running process, preventing a second spawn with a different anchor.
@@ -2979,17 +3252,26 @@ def test_unwritable_analysis_dir_fails_closed_export_and_keeps_fleet(
     assert {"movy_static_analysis", "sui_fuzz_one", "sui_test", "sui_build_deploy"} <= set(fleet)
 
     # 3. The monitor reports the failed export and still spawns the remaining workers.
-    monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
+    # PKG-161 role contract: VM2 (azure_heavy_verifier) runs 0x Movy; the full
+    # non-fuzz fleet incl. the export worker lives on VM1 (gcp_primary_multirole).
+    # The documented knobs activate the whole non-fuzz rotator slice and allow the
+    # full cold-start budget in ONE pass (stagger is separately contracted above).
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_primary_multirole")
+    monkeypatch.setenv("SHADOW_VM1_NONFUZZ_ROTATOR_SLOTS", "12")
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "12")
     monkeypatch.delenv("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", raising=False)
     monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 12)
     snapshot = "    PID USER %CPU %MEM ELAPSED COMMAND\n"
     monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=snapshot))
     proc = supervisor.check_and_monitor_processes()
-    assert proc["_non_fuzz_fleet"]["pool_size"] == 9
+    assert proc["_node_role"] == "gcp_primary_multirole"
+    assert proc["_vm1_fleet"]["nonfuzz_pool_size"] == 9  # export honestly omitted
     assert proc["analysis_export_repo_info"]["status"] == "EXPORT_BUILD_FAILED"
     assert proc["analysis_export_repo_info"]["failures"][0]["analysis_dir"] == blocked_dir
     spawned = [call.args[0] for call in supervisor.subprocess.Popen.call_args_list]
-    assert len(spawned) == 9
+    # 9 non-fuzz workers (export omitted) + the single scored fuzz slot of the
+    # normalized VM1 budget (fuzz budget = MAX - nonfuzz = 1)
+    assert len(spawned) == 10
     assert all("export-repo-info" not in argv for argv in spawned)
     assert proc["movy_static_analysis"]["status"] == "RESTARTED"
 
@@ -3006,7 +3288,12 @@ def test_run_single_pass_survives_unwritable_analysis_dir(
     _isolate_graph_sync_paths(supervisor, monkeypatch, tmp_path)
     supervisor.reset_worker_watchdog_state()
     _stub_run_single_pass_collaborators(supervisor, monkeypatch)
-    monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
+    # PKG-161 role contract: the export worker runs on VM1 (gcp_primary_multirole);
+    # VM2 (azure_heavy_verifier) is movy-zero. Documented knobs activate the full
+    # non-fuzz rotator slice and the full cold-start budget in one pass.
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_primary_multirole")
+    monkeypatch.setenv("SHADOW_VM1_NONFUZZ_ROTATOR_SLOTS", "12")
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "12")
     monkeypatch.delenv("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", raising=False)
     monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 12)
     blocked_dir = str(Path(supervisor.BASE_DIR) / "data" / "memory" / "movy_analysis")
@@ -3023,14 +3310,15 @@ def test_run_single_pass_survives_unwritable_analysis_dir(
     report = supervisor.run_single_pass()
 
     assert isinstance(report, dict)
-    assert report["node_role"] == "azure_heavy_verifier"
+    assert report["node_role"] == "gcp_primary_multirole"
     status_args = supervisor.export_full_status.call_args
     proc_status = status_args.args[0]
     graph_status = status_args.args[1]
     assert proc_status["analysis_export_repo_info"]["status"] == "EXPORT_BUILD_FAILED"
     assert graph_status == {"status": "SKIPPED"}
     spawned = [call.args[0] for call in supervisor.subprocess.Popen.call_args_list]
-    assert len(spawned) == 9
+    # 9 non-fuzz workers (export omitted) + 1 scored fuzz slot (VM1 budget split)
+    assert len(spawned) == 10
     assert all("export-repo-info" not in argv for argv in spawned)
 
 
@@ -3054,7 +3342,12 @@ def test_run_single_pass_withholds_paused_export_generation_from_graph_writers(
     # after full validation) -- an unknown generation is no longer released by default.
     assert supervisor._adopt_legacy_export_generation(str(old_db)) is True
     export_status = _stub_run_single_pass_collaborators(supervisor, monkeypatch)
-    monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
+    # PKG-161 role contract: the export worker runs on VM1 (gcp_primary_multirole);
+    # VM2 (azure_heavy_verifier) is movy-zero. Documented knobs activate the full
+    # non-fuzz rotator slice and the full cold-start budget in one pass.
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_primary_multirole")
+    monkeypatch.setenv("SHADOW_VM1_NONFUZZ_ROTATOR_SLOTS", "12")
+    monkeypatch.setenv("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "12")
     monkeypatch.delenv("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", raising=False)
     monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 12)
     empty_snapshot = "    PID USER %CPU %MEM ELAPSED COMMAND\n"

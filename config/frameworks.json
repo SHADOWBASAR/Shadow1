@@ -83,7 +83,7 @@
         },
         "binary_sha256_observed": "eb7ba3087e68c2ceb7961f08bcdfa79f61379c9770305a11a460c1d899513e7f",
         "clean_target_binary_sha256_observed": "6bb3647558ba6aa18adec25b9e0a141ac3f758e39270f657a3c0ed0731d874d6",
-        "note": "All 31 patched Movy files are byte-identical between local external_frameworks/movy and shadow-control /mnt/disks/shadow-data/upstream_frameworks/movy; ethnum >= 1.5.3 fixes E0512 on rustc 1.100.0; patches/movy_v13_intree.patch applies cleanly to 5f95c158; /usr/local/bin/movy and /mnt/disks/shadow-data/bin/movy updated atomically; 8 live workers still run pre-cutover 35f069fb... until coordinated cutover."
+        "note": "Historical 2026-12-29: all 31 patched Movy files are byte-identical between local external_frameworks/movy and shadow-control /srv/shadow/prod/repo/external_frameworks/movy; ethnum >= 1.5.3 fixes E0512 on rustc 1.100.0; patches/movy_v13_intree.patch applies cleanly to 5f95c158; /usr/local/bin/movy and /srv/shadow/prod/repo/bin/movy updated atomically; 8 live workers still run pre-cutover 35f069fb... until coordinated cutover."
       },
       "entrypoints": [
         "sui fuzz",
@@ -96,11 +96,11 @@
         "analysis type-graph"
       ],
       "blocker": "Linux-VM source build, 9/9 movy-fuzz + 5/5 movy-replay tests, and all 8 CLI subcommands verified on shadow-control. Remaining constraints: (1) movy analysis call-graph/type-graph require canonical 0xA11CEB0B .mv bytecode (local deadc0de-header .mv fails BAD_MAGIC); (2) export-repo-info lacks --install-dir and fails as non-User on 0600/0755 User-owned move_targets (passes RC=0 as sudo -u User -> 78 modules on scallop_protocol); (3) 8 live workers run pre-cutover binary 35f069fb... pending coordinated restart.",
-      "install": "Clean target build verified on shadow-control (rustc 1.100.0 + ethnum >= 1.5.3, exit 0) and installed atomically to /usr/local/bin/movy and /mnt/disks/shadow-data/bin/movy.",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/movy",
+      "install": "Clean target build verified on shadow-control (rustc 1.100.0 + ethnum >= 1.5.3, exit 0) and installed atomically to /usr/local/bin/movy and /srv/shadow/prod/repo/bin/movy.",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/movy",
       "vm_installed_binaries": [
         "/usr/local/bin/movy",
-        "/mnt/disks/shadow-data/bin/movy"
+        "/srv/shadow/prod/repo/bin/movy"
       ],
       "live_runtime_status": "Active across 28 DeFi targets on Node 1 (>3M executions, 10 workers nice 5); 0 memory segfaults; benign kriya TypeConversionOracle cast audited."
     },
@@ -127,7 +127,7 @@
       "blocker": "Vendored Cargo package version 1.5.3 confirmed; binary, dependencies and proof fixture still need validation. No upstream 1.5.3 tag resolved.",
       "install": "cargo install --locked --path external_frameworks/sui-prover/crates/sui-prover; vendored source revision follows SHADOW repository commit and Cargo.lock. Requires Boogie and Z3.",
       "vm_binary": "/usr/local/bin/sui-prover",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-prover",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/sui-prover",
       "vm_status": "Verified working on shadow-control (`sui-prover 1.5.3` + `boogie 3.5.8.0` + `z3 4.11.2`): real proof pass on spec package with MoveStdlib/Sui/Prover deps and counterexample `n = 1u256` on checked_shlw_spec_Check; in-place run on User-owned `move_targets/cetus_clmm_specs` hits `Move.lock` `0600` permission denied for non-`User` SSH accounts, and explicit `Sui` dependency disables implicit `SuiProver`.",
       "live_runtime_status": "Scoped rotating stdlib spec verification on Node 2 completes in 1.78s (RC=0, down from >45s timeout)."
     },
@@ -183,7 +183,7 @@
       "install": "Mirror cvl-move-proto Move libraries at c0984704; install a reviewed pinned certora-cli + CERTORAKEY when remote verification is enabled. Readiness never submits a remote verification job.",
       "vm_binary": "/usr/local/bin/cvlm",
       "vm_wrapper_sha256": "f37626a0106c67964bcc6147765075a3b75dc3d374c4309ea6b9c530fa37c5cd",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/cvl-move-proto",
       "vm_status": "HONESTLY_BLOCKED (RC=127): Replaced previous 52-line regex stub with scripts/cvlm_honest_wrapper.py; verified on feedback_msl_specs (33 Move files, 8 cvlm core modules, 22 summary files / 91 summary decls, 7 parsed_rules, 7 assert_sites, status=BLOCKED_BY_MISSING_CERTORA_PROVER, verified=false, exit_code=127)."
     },
     {
@@ -254,7 +254,7 @@
       "blocker": "Official README advertises Aptos compatibility; Sui compatibility and release version are unverified. Pinned source alone is insufficient.",
       "install": "At pinned checkout: cargo install --locked --path third_party/move/tools/revela. Require representative Sui-bytecode fixture before operational readiness.",
       "vm_binary": "/usr/local/bin/revela",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-revela",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/sui-revela",
       "vm_checkout_revision": "a4b8b2145678e0105a3c5cf85fd8f44126edb2d5",
       "vm_status": "Verified working (`move-decompiler 1.0.1-alpha`) on canonical mainnet `0xA11CEB0B` `.mv` bytecode: 11/11 Cetus Mainnet modules and 8/8 Sui Bridge modules decompiled (`RC=0`); fails with `BAD_MAGIC` (`RC=101`) on local Move 2024 `deadc0de`-header `.mv` builds.",
       "live_runtime_status": "Revela v1.0.0 decompilation verified in Node 2 pipeline completing in 1.13ms (RC=0)."
@@ -281,7 +281,7 @@
       "status": "unresolved_license_blocked",
       "blocker": "Exact CAP-01..TIME-12 implementation and canonical repository unresolved. MoveScan inherited by Movy is not proven to be this MoveScanner.",
       "install": "Supply canonical repository, immutable revision, documented entrypoint and template fixtures. No guessed package or URL.",
-      "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
+      "vm_binary": "/srv/shadow/prod/repo/bin/move-scanner",
       "vm_binary_sha256": "dd99a8324be9ea474c85091e62cb8dbc123f50bd92369ced2f1e14a67939c7e2",
       "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) verified on shadow-control against cetus_clmm (RC=0, 14 files scanned, 36 Rule-8 `balance::join` lints filtered, 209 findings); writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`.",
       "live_runtime_status": "12 Move templates (CAP-01..TIME-12) verified in Node 2 pipeline completing in 0.23s (RC=0)."
@@ -313,7 +313,7 @@
       "install": "Clone recursively at pinned revision, install requirements into isolated venv after locking, use SKRY_NO_LLM=1 / SKRY_LLM_MODE=manual for deterministic runs.",
       "vm_binary": "/usr/local/bin/skry",
       "vm_binary_sha256": "40c96d8cbdce60cb7a54214ca27008529d2512cadbade6f31117f473fff9d3a1",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/skry",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/skry",
       "vm_status": "VERIFIED WORKING FOR ALL USERS: Replaced restricted symlink `third-party/sui/external-crates -> /home/User/.move/...` with world-readable (`a+rX`) 5.5M copy of `move/tooling/tree-sitter`. Verified both as `User` and non-`User` SSH account on `cetus_clmm` (14 files, 21 LOW violations, `capgraph.mmd` + 15 `.facts.md`, RC=1 on findings) and `deepbook` (21 files, 11 LOW violations, `capgraph.mmd` + 22 `.facts.md`, RC=1 on findings).",
       "live_runtime_status": "Non-interactive scoped execution on Node 2 with DEVNULL stdin completes in 0.24s (RC=0); all 154 static violations audited as False Positives."
     },
@@ -351,8 +351,8 @@
       "vm_binary_sha256": "682a0b4dc4075ec2ba6984bf030460d3d6fded7297ff9278741a089c1df3a66f",
       "vm_parser_binary": "/usr/local/bin/knowdit-parser",
       "vm_parser_binary_sha256": "dbe68e0c6faeaba341c2f2adeaf957393fb8b38abaf6db78b8c6ca431679ed0c",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/Sui_Move_to_Knowledge_Graph",
-      "vm_status": "VERIFIED WORKING (`RC=0`): `knowdit-parser` compiled cleanly from e106a3a6 + `patches/knowdit_smitkg.patch` and installed to `/usr/local/bin/knowdit-parser` & `/mnt/disks/shadow-data/bin/knowdit-parser`. `scripts/knowdit_rex_ityfuzz_graph_engine.py` analyzes real `--package <dir>` targets (`sudo -u User /usr/local/bin/knowdit --package ...`): `deepbook` (`knowdit-parser+move-ast`: 606 bytecode nodes, 2116 bytecode edges, 21 modules, 549 functions, 1725 call edges, 0 warnings), `navi_prime` (`knowdit-parser+move-ast`: 26 bytecode nodes, 56 bytecode edges, 47 call edges), `cetus_clmm` (`move-ast`: 14 modules, 75 structs, 293 functions, 18 capabilities, 135 call edges, 11 shared objects).",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/Sui_Move_to_Knowledge_Graph",
+      "vm_status": "VERIFIED WORKING (`RC=0`): `knowdit-parser` compiled cleanly from e106a3a6 + `patches/knowdit_smitkg.patch` and installed to `/usr/local/bin/knowdit-parser` & `/srv/shadow/prod/repo/bin/knowdit-parser`. `scripts/knowdit_rex_ityfuzz_graph_engine.py` analyzes real `--package <dir>` targets (`sudo -u User /usr/local/bin/knowdit --package ...`): `deepbook` (`knowdit-parser+move-ast`: 606 bytecode nodes, 2116 bytecode edges, 21 modules, 549 functions, 1725 call edges, 0 warnings), `navi_prime` (`knowdit-parser+move-ast`: 26 bytecode nodes, 56 bytecode edges, 47 call edges), `cetus_clmm` (`move-ast`: 14 modules, 75 structs, 293 functions, 18 capabilities, 135 call edges, 11 shared objects).",
       "live_runtime_status": "Verified in Node 2 pipeline completing in 0.27s (RC=0)."
     },
     {
@@ -391,11 +391,11 @@
         "ityfuzz move -t <build-directory>"
       ],
       "blocker": "Build succeeds with default features + `--features sui_support` on nightly-2024-01-01 (0 patches; `--no-default-features` fails upstream with E0599 on unconditional EVMInput::get_data_abi). CLI exposes `ityfuzz move -t <build-dir>`, not `ityfuzz sui` expected by legacy rust_controller args. Runtime smoke tests on navi_prime/build, deepbook/build, suilend_defensive_audit/build, and compiled helloworld/build panic at src/move/corpus_initializer.rs:163 (`PartialVMError { major_status: UNKNOWN_VERSION }`) because pinned `fuzzland/ityfuzz-sui-fork` only deserializes older Move bytecode versions than current Move v6/v7 builds.",
-      "install": "cargo build --release --features sui_support with nightly-2024-01-01; install binary to /usr/local/bin/ityfuzz and /mnt/disks/shadow-data/bin/ityfuzz.",
+      "install": "cargo build --release --features sui_support with nightly-2024-01-01; install binary to /usr/local/bin/ityfuzz and /srv/shadow/prod/repo/bin/ityfuzz.",
       "vm_binary": "/usr/local/bin/ityfuzz",
       "vm_binary_sha256": "4b63879e7ed2ac09076a00d54c53def70aa00f672a0413dd44e7633b4cd7c2ae",
-      "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/ityfuzz",
-      "vm_status": "COMPILED_CLI_OK_RUNTIME_BYTECODE_VERSION_MISMATCH: `66M` release binary installed (`/usr/local/bin/ityfuzz`, `/mnt/disks/shadow-data/bin/ityfuzz`); `--help` and `move --help` pass (`RC=0`); `ityfuzz move -t <pkg>/build` hits `PartialVMError { major_status: UNKNOWN_VERSION }` (`RC=101`) on current Move v6/v7 packages.",
+      "vm_checkout_path": "/srv/shadow/prod/repo/external_frameworks/ityfuzz",
+      "vm_status": "COMPILED_CLI_OK_RUNTIME_BYTECODE_VERSION_MISMATCH: `66M` release binary installed (`/usr/local/bin/ityfuzz`, `/srv/shadow/prod/repo/bin/ityfuzz`); `--help` and `move --help` pass (`RC=0`); `ityfuzz move -t <pkg>/build` hits `PartialVMError { major_status: UNKNOWN_VERSION }` (`RC=101`) on current Move v6/v7 packages.",
       "live_runtime_status": "Circuit-broken with UNSUPPORTED_MOVE_V6_V7_BYTECODE; bandit policy awards 0 UCB reward."
     },
     {

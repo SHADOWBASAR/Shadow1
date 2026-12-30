@@ -1645,8 +1645,9 @@ pub fn load_leontief_atlas_priors_with_generation_identity(
     }
 
     // 3. Persistent Fallback: SHADOW_DATA_ROOT/memory/ (read-only; survives controller restart SHM wipe)
-    let data_root =
-        std::env::var("SHADOW_DATA_ROOT").unwrap_or_else(|_| "/opt/shadow/current".to_string());
+    let data_root = crate::storage_router::resolve_data_root()
+        .to_string_lossy()
+        .into_owned();
     let fallback_dir = std::path::Path::new(&data_root).join("memory");
     if ipc_dir != fallback_dir {
         let fallback_sbf = fallback_dir.join("leontief_atlas_priors.sbf");

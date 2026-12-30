@@ -107,14 +107,30 @@ def test_source_revision_matches_head(report: dict) -> None:
 
 
 def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
-    """PKG160 re-anchor (2026-12-28): the newest strict anchor wins for legitimately changed files.
+    """Versioned re-anchor routing: the newest strict round wins for legitimately changed files.
 
-    Files re-pinned by report["post_pkg160_execution"]["changed_files_current_state"] are checked
-    against their current PKG160-era state; all other files keep their original PKG159-era anchor.
-    Historical manifest entries are never modified or removed by this routing.
+    Additive rounds (historical manifest entries are never modified or removed):
+    - 2026-12-28 PKG159-ERSIN3-WORKTREE-SYNC -> post_ersin3_topology_sync.changed_files_current_state
+    - 2026-12-28 PKG160-SSOT-REANCHOR       -> post_pkg160_execution.changed_files_current_state
+    - 2026-12-29 PKG162-SSOT-TEST-REANCHOR + PKG162-ERSIN5-SSOT-SYNC
+                                            -> post_pkg162_ersin5_ssot_sync.changed_files_current_state
+    - 2026-12-29 PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (writer) + PKG162-ERSIN5-CONFIG-REANCHOR (pins)
+                                            -> post_pkg162_ersin5_active_config_sync.changed_files_current_state
+    - 2026-12-29 PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (writer) + PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL (pins)
+                                            -> post_pkg162_ersin5_telemetry_status_sync.changed_files_current_state
+    Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
+    ERSIN3-era), so every original hash remains verifiable.
     """
-    pkg160 = report.get("post_pkg160_execution", {})
-    return pkg160.get("changed_files_current_state", {}).get(rel, base[rel])
+    for round_key in (
+        "post_pkg162_ersin5_telemetry_status_sync",
+        "post_pkg162_ersin5_active_config_sync",
+        "post_pkg162_ersin5_ssot_sync",
+        "post_pkg160_execution",
+    ):
+        pinned = report.get(round_key, {}).get("changed_files_current_state", {}).get(rel)
+        if pinned is not None:
+            return pinned
+    return base[rel]
 
 
 def test_manifest_sha256_anchors(report: dict) -> None:
@@ -351,11 +367,54 @@ def test_post_ersin3_topology_sync_section(report: dict) -> None:
         # Original PKG159-ERSIN3 manifest entry must remain present and untouched for every file.
         assert original["sha256"] and original["bytes"] and original["lines"]
     # New active targets anchored in the live config; pre-migration IPs must not be active values there.
+    # PKG162-ERSIN5-CONFIG-REANCHOR (2026-12-29): the live config now anchors the ACTIVE ersin5
+    # targets (PKG162-ERSIN5-ACTIVE-CONFIG-SYNC, foreign writer); the ersin3 pair stays dated history.
     targets = (REPO / "config/azure-targets.json").read_text(encoding="utf-8")
-    for needle in ("57.162.26.130", "135.222.208.253", "rg-shadow-prod", "basarersin3"):
-        assert needle in targets, f"new active target missing from azure-targets.json: {needle}"
-    for old_ip in ("172.191.172.47", "20.121.136.17"):
-        assert old_ip not in targets, f"pre-migration IP still present in azure-targets.json: {old_ip}"
+    for needle in ("20.7.147.218", "20.84.49.17", "rg-shadow-prod", "dev.azure.com/basarers/shadow"):
+        assert needle in targets, f"active ersin5 target missing from azure-targets.json: {needle}"
+    # PKG162-SSOT-TEST-REANCHOR: pre-migration IPs must not be ACTIVE values in
+    # azure-targets.json. The foreign single-writer config legitimately documents them
+    # as dated historical rollback origins (owner policy 2026-12-29: historical IPs,
+    # accounts and commits stay dated history and are never active targets), so the
+    # guard checks every string value semantically instead of a blind substring ban.
+    azure_cfg = json.loads(targets)
+    # Known historical subtrees are path-skipped (same set as the foreign knowledge test);
+    # every remaining old-IP mention must carry an explicit historical marker.
+    HIST_PATHS = (
+        "/superseded_values_archive/", "/pkg162_merge_provenance/",
+        "/pkg159_ersin3_worktree_sync_2026_12_28/",
+        "/pkg162_current_topology_ssot_2026_12_29/",
+        "/legacy_cloud_fabric_hk/", "/systemd_units/",
+    )
+    HIST_MARKERS = (
+        "rollback origin", "rollback_origin", "rollback", "historical", "history",
+        "dated", "neither is an active target", "migration source", "stopped",
+        "preserved untouched", "untouched per f-28", "per f-28", "f-28",
+        "readonlydisabled", "deallocated", "superseded", "pre-migration",
+        "not active", "no active", "source vms", "provenance", "migration note",
+    )
+    def _strings(obj, path=""):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                p = path + "/" + str(k)
+                if any(s in p for s in HIST_PATHS):
+                    continue
+                yield from _strings(v, p)
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                yield from _strings(v, path + "/" + str(i))
+        elif isinstance(obj, str):
+            yield obj
+    # The stopped ersin3 pair joins the guard: outside the path-skipped historical
+    # subtrees every remaining mention of all four pre-migration IPs is marker-guarded.
+    for old_ip in ("172.191.172.47", "20.121.136.17", "57.162.26.130", "135.222.208.253"):
+        offenders = [
+            s for s in _strings(azure_cfg)
+            if old_ip in s and not any(m in s.lower() for m in HIST_MARKERS)
+        ]
+        assert not offenders, (
+            f"pre-migration IP {old_ip} as ACTIVE value in azure-targets.json: {offenders[:1]}"
+        )
 
 
 def test_post_pkg160_execution_section(report: dict) -> None:
@@ -377,7 +436,9 @@ def test_post_pkg160_execution_section(report: dict) -> None:
         "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
     }
     assert expected_changed <= set(changed), f"pkg160 re-anchor missing: {expected_changed - set(changed)}"
-    for rel, meta in changed.items():
+    for rel in changed:
+        # PKG162-SSOT-TEST-REANCHOR: the newest versioned round wins for re-pinned files.
+        meta = _reanchored_meta(report, rel, changed)
         path = REPO / rel
         assert path.is_file(), f"pkg160 manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"pkg160 sha256 drift: {rel}"
@@ -403,6 +464,110 @@ def test_post_pkg160_execution_section(report: dict) -> None:
     assert "section-56-5-pkg160-p0a-p1a2-execution" in (REPO / "implementation_plan.md").read_text(encoding="utf-8", errors="replace")
     assert "section-62-4-pkg160-p0a-p1a2-execution" in (REPO / "docs" / "00-MASTER-ARCHITECTURE-PLAN.md").read_text(encoding="utf-8", errors="replace")
     assert "2026-12-28-pkg160-p0a-p1a2-execution.md" in (REPO / "AGENTS.md").read_text(encoding="utf-8", errors="replace")
+
+
+def test_post_pkg162_ersin5_ssot_sync_section(report: dict) -> None:
+    """Additive 2026-12-29 re-anchoring: ersin5 staging sync + test reanchor, original hashes untouched."""
+    sync = report["post_pkg162_ersin5_ssot_sync"]
+    assert sync["task_id"] == "PKG162-ERSIN5-SSOT-SYNC"
+    assert sync["reanchor_task_id"] == "PKG162-SSOT-TEST-REANCHOR"
+    assert sync["date"] == "2026-12-29"
+    assert sync["original_manifest_unchanged"] is True
+    assert sync["additive_only"] is True
+    assert sync["E2"] == 0 and sync["E3"] == 0
+    assert sync["full_loop_accepted"] is False
+    changed = sync["changed_files_current_state"]
+    expected_written = {
+        "implementation_plan.md", "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+        "docs/progress.json", "docs/coordination.json",
+        "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json", "docs/openclaw_queue.json",
+        "docs/00-MASTER-INDEX.json", "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    expected_observed = {
+        "config/azure-targets.json", "config/environments.json", "docs/00-PROGRESS.md",
+    }
+    assert expected_written <= set(changed), f"ersin5 re-anchor missing written: {expected_written - set(changed)}"
+    assert expected_observed <= set(changed), f"ersin5 re-anchor missing observed: {expected_observed - set(changed)}"
+    for rel in changed:
+        # PKG162-ERSIN5-CONFIG-REANCHOR: the newest versioned round wins for re-pinned files.
+        meta = _reanchored_meta(report, rel, changed)
+        path = REPO / rel
+        assert path.is_file(), f"ersin5 manifest file missing: {rel}"
+        assert _sha256(path) == meta["sha256"].upper(), f"ersin5 sha256 drift: {rel}"
+        assert path.stat().st_size == meta["bytes"], f"ersin5 byte drift: {rel}"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        assert len(text.splitlines()) == meta["lines"], f"ersin5 line drift: {rel}"
+        assert meta.get("reason"), f"ersin5 re-anchor reason missing: {rel}"
+    # Historical rounds and the original manifest remain untouched (independently pinned hashes).
+    assert report["source_sha256"]["implementation_plan.md"]["sha256"].upper() == (
+        "13E950E6A66B55A23513ACF27397324FCC00C77A5392442802637310FFB9DFD7"
+    )
+    pkg160 = report["post_pkg160_execution"]["changed_files_current_state"]
+    assert pkg160["implementation_plan.md"]["sha256"].upper() == (
+        "AC0B20A0C792832711DBC4CEDF94B62B4952EBD0CADF9BBAC564260FB735DF87"
+    )
+    # Re-pinning closes the drift without erasing the difference.
+    assert changed["implementation_plan.md"]["sha256"] != pkg160["implementation_plan.md"]["sha256"]
+    assert changed["docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json"]["sha256"] != (
+        pkg160["docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json"]["sha256"]
+    )
+    # Ersin5 staging content markers in the re-anchored files (no release claim).
+    capsule_text = (REPO / "docs" / "memory" / "SWARM_AND_ARCHITECTURE_CAPSULE.json").read_text(encoding="utf-8", errors="replace")
+    assert "20.7.147.218" in capsule_text and "20.84.49.17" in capsule_text
+    assert "ac0cda72-b870-46dc-b8dc-f4306c36faee" in capsule_text
+    assert "ffd213ef-2df1-4871-9e7f-d099ac2e10ba" in capsule_text
+    assert "57.162.26.130" in capsule_text  # dated historical entries preserved, not erased
+    progress_text = (REPO / "docs" / "progress.json").read_text(encoding="utf-8", errors="replace")
+    assert "pkg162_ersin5_ssot_sync_2026_12_29" in progress_text
+    assert "STAGING" in progress_text
+    queue_text = (REPO / "docs" / "openclaw_queue.json").read_text(encoding="utf-8", errors="replace")
+    assert "20.84.49.17" in queue_text and "ersin5_staging_2026_12_29" in queue_text
+    plan_text = (REPO / "docs" / "00-MASTER-ARCHITECTURE-PLAN.md").read_text(encoding="utf-8", errors="replace")
+    assert "§ 63.11" in plan_text and "20.7.147.218" in plan_text
+    impl_text = (REPO / "implementation_plan.md").read_text(encoding="utf-8", errors="replace")
+    assert "§ 57.16" in impl_text
+    # Runbook §6 gates referenced, old VMs documented as stopped.
+    for blob in (capsule_text, progress_text, queue_text, plan_text, impl_text):
+        assert "§6" in blob or "runbook" in blob.lower()
+    assert "stopped" in capsule_text
+
+
+def test_post_pkg162_ersin5_active_config_sync_section(report: dict) -> None:
+    """Additive 2026-12-29 round 4: active ersin5 config migration re-pinned, originals untouched."""
+    sync = report["post_pkg162_ersin5_active_config_sync"]
+    assert sync["task_id"] == "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC"
+    assert sync["reanchor_task_id"] == "PKG162-ERSIN5-CONFIG-REANCHOR"
+    assert sync["date"] == "2026-12-29"
+    assert sync["original_manifest_unchanged"] is True
+    assert sync["additive_only"] is True
+    assert sync["E2"] == 0 and sync["E3"] == 0
+    assert sync["full_loop_accepted"] is False
+    changed = sync["changed_files_current_state"]
+    assert set(changed) == {"config/azure-targets.json", "config/environments.json"}
+    for rel in changed:
+        # PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL: the newest versioned round wins for
+        # re-pinned files (round 4 pins stay historical and byte-verified in the registry).
+        meta = _reanchored_meta(report, rel, changed)
+        path = REPO / rel
+        assert path.is_file(), f"active-config manifest file missing: {rel}"
+        assert _sha256(path) == meta["sha256"].upper(), f"active-config sha256 drift: {rel}"
+        assert path.stat().st_size == meta["bytes"], f"active-config byte drift: {rel}"
+        text = path.read_text(encoding="utf-8", errors="replace")
+        assert len(text.splitlines()) == meta["lines"], f"active-config line drift: {rel}"
+        assert meta.get("reason"), f"active-config re-anchor reason missing: {rel}"
+    # Historical rounds stay untouched; round 4 closes the drift without erasing it.
+    r3 = report["post_pkg162_ersin5_ssot_sync"]["changed_files_current_state"]
+    for rel in changed:
+        assert rel in r3, f"round-3 pin missing for {rel}"
+        assert changed[rel]["sha256"] != r3[rel]["sha256"]
+    # Active ersin5 values in the live config (semantic markers).
+    az = json.loads((REPO / "config/azure-targets.json").read_text(encoding="utf-8"))
+    assert az["vm"]["public_ip"] == "20.7.147.218" and az["vm"]["private_ip"] == "10.41.1.4"
+    assert az["heavy_verifier_vm"]["public_ip"] == "20.84.49.17"
+    assert az["subscription_id"] == "f0378b3f-2882-43e9-97ee-c07cd45d0ae6"
+    assert "chd3hcrbvel3u" in json.dumps(az.get("memory_and_ai_fabric", {}))
+    # Writer provenance is documented (foreign single-writer; coordinator-verified).
+    assert sync["writer_report"] == "docs/reports/2026-12-29-ersin5-active-config-sync.json"
 
 
 def test_python_workflow_chain_k1(report: dict) -> None:

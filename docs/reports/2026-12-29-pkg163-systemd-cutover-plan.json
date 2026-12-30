@@ -1,0 +1,336 @@
+{
+  "schema": "shadow.pkg163.systemd-cutover-plan.v1",
+  "task_id": "PKG163-SYSTEMD-CUTOVER-PLAN",
+  "status": "PLAN_ERSTELLT_READ_ONLY_KEINE_AKTIVIERUNG",
+  "erstellt_utc": "2026-12-29T22:33:05Z",
+  "erstellt_local": "2026-12-29 ~23:33 Europe/Berlin",
+  "autor": "shadow-lead-deploy (Subagent-Sitzung agent:shadow-lead-deploy:subagent:164ccf15-c578-41b1-9ab2-7593b7d8e9a6)",
+  "auftraggeber": "agent:shadow-coordinator:main (webchat)",
+  "modus": {
+    "read_only": true,
+    "ausgefuehrt": "Nur Inspektion: lokale Runbook/Report/Skript/Vorlagen-Lektuere, git status (read-only), SSH read-only Probes (systemctl list/is-enabled/is-active, cat Unit-Dateien, ls, ps, ss, --version, sha256sum)",
+    "nicht_ausgefuehrt": "kein systemd enable/start/stop/restart/daemon-reload, kein Commit/Push, keine Produktivschreibung, kein Snapshot, keine DB-/Graph-Mutation, keine Mainnet-TX",
+    "einzige_neue_datei": "docs/reports/2026-12-29-pkg163-systemd-cutover-plan.json (dieser Report)"
+  },
+  "secrets_hinweis": "Keine Secrets in diesem Report; SSH-Schluessel nur als Pfadangaben; Inhalte eines kuenftigen /srv/shadow/prod/shadow-env werden nie wiedergegeben.",
+  "evidenz_klassen": {
+    "e1": "Live-Readbacks dieser Session: SSH Fast-Probe VM1+VM2 2026-12-29T22:29:30Z (hostname/date/unit-files/running/timers/is-enabled/is-active/ports/ps), SSH Deep-Probe ~22:31Z (Versionen, SHA256, Verzeichnisse, Unit-Inhalte via cat, df), lokale Dateiinspektion (read-only)",
+    "extern": "Aussagen aus genannten Reports/Runbook (Pfad jeweils angegeben); von diesem Run nicht neu verifiziert und als extern markiert"
+  },
+  "quellen": [
+    "docs/reports/2026-12-29-ersin5-deployment-runbook.md (verbindliche Zielregeln, Staging-Bindung, §6-Gate-Reihenfolge, §7 Ist-Zwischenstand)",
+    "docs/reports/2026-12-29-ersin5-runtime-readback.md (Basis-Readback 14:38Z: keine SHADOW-Units, Staging-Bundle-SHAs, .git-freies Staging-repo, Jetson/LAN-Handicaps)",
+    "docs/reports/2026-12-29-pkg163-track1-single-ssd.json (Single-SSD-Vertrag /srv/shadow/prod, NVMe nur Scratch, production_gates alle false, Bootstrap-relevante Pfade)",
+    "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json (Promotion ladybug_cpg_v27.lbug nach prod, Backup/Rollback-Pfad, Reader-Counts, semantische Luecken)",
+    "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json (PKG163-Hydration 63/63, env.bin/fuzz_meta/receipt-SHAs, offene Katalog-Punkte)",
+    "docs/reports/2026-12-29-ersin5-vm1-runtime-readiness.json (movy/sui/sui-fork-SHAs VM1, sui-fork-9002-Prozessvertrag, checkpoint_full 3 Objekte)",
+    "docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json (sui-fork-real SHA f9f8dac6..., PARALLAX-Rollen 9002/9005/9006, Patched-Control v7->v8, e2_gate_eligible=false)",
+    "docs/reports/2026-12-29-pkg163-daemon-state-fix.json (Daemon DDL/WAL/Bus-Epoch/ACK-Vertrag, 7/7 Tests RC0, produktive_activation=false)",
+    "docs/reports/2026-12-29-pkg163-platform-readback.json + docs/reports/2026-12-29-pkg163-live-platform-final.json (GitLab/ADO/Sonar/CodeRabbit-Stand 20:26Z/22:29Z)",
+    "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh (Unit-Vorlagen openclaw-node/shadow-rust-controller/shadow-movy-orchestrator/shadow-leontief-ucb-loop; ACHTUNG historische IPs)",
+    "scripts/monitoring/systemd/shadow-otlp-acceptance.service + .timer (Track1-Vorlage mit prod-Pfaedeanbindung)",
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py + scripts/leontief_ucb_loop.py (Daemon + kanonischer Shim; Statusfile multi_graph_feedback_status.json)",
+    "scripts/ops/setup_ersin5_vm1_movy.sh + scripts/ops/setup_ersin5_vm2_frameworks.sh (Rollenvertraege movy_only_primary / azure_heavy_verifier, 0x-Movy auf VM2)",
+    "state/deploy-matrix.json + state/dev-matrix.json + state/prod-health-digest.json (alle ohne deployed/desired Commit-Bindung)"
+  ],
+  "ist_stand": {
+    "beobachtungsfenster_utc": "2026-12-29T22:29:30Z (Fast-Probe) und ~22:31Z (Deep-Probe)",
+    "vm1": {
+      "identitaet": "shadow-vm1, azureuser@20.7.147.218, privat 10.41.1.4, eastus2 (nur diese IP nutzen)",
+      "systemd": "is-system-running=running",
+      "installierte_units": {
+        "shadow-otlp-acceptance.service": "disabled (oneshot; wird vom Timer getriggert), /etc/systemd/system, 779 B, Dec 29 15:06",
+        "shadow-otlp-acceptance.timer": "enabled + active, 60s-Zyklus (OnBootSec=30s, OnUnitActiveSec=60s), letzter Fire 53s vor Probe",
+        "shadow-prometheus-exporter.service": "enabled + active running, :9101, python3 pid 54583, ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/staging/pkg162-ersin5-20261229/repo/scripts/monitoring/shadow_prometheus_exporter.py"
+      },
+      "installierte_otlp_execstart": "venv python3 /srv/shadow/staging/pkg162-ersin5-20261229/repo/scripts/monitoring/shadow_otlp_acceptance_exporter.py --node-role azure_primary_multirole --endpoint https://dce-shadow-hk-chd3hcrbvel3u-kyta.eastus-1.ingest.monitor.azure.com --dcr-immutable-id dcr-d0269fd7665f416b95fbc345a3ea60a6 --stream Custom-ShadowAcceptance_CL --out-file /srv/shadow/prod/ipc/otlp_acceptance_last.json --env prod --telemetry-mode direct_otlp_ga --json; Logs append /var/log/shadow/otlp_exporter.log",
+      "nicht_installiert": "openclaw-node.service, shadow-rust-controller.service, shadow-movy-orchestrator.service, shadow-leontief-ucb-loop.service, jegliche sui-fork/Movy-Daemon-Unit (list-unit-files negativ)",
+      "ports": {
+        "0.0.0.0:9101": "shadow-prometheus-exporter (python3 pid 54583)",
+        "127.0.0.1:9002": "sui-fork pid 85550 (PPID 1, nohup-Staging, Uptime ~4h55m, CP 341905794, data-dir /srv/shadow/runs/ersin5-vm1-runtime-20261229/fork-data)"
+      },
+      "ports_negativ": ":9005/:9006/:18789 nicht belegt (Abweichung zur AGENTS.md-Topologiezeile, siehe offene Luecken)",
+      "prozesse_negativ": "kein Movy-Prozess, kein rust-controller, kein Feedback-Daemon (ps negativ, nur sui-fork 85550)",
+      "binaries": {
+        "movy": "0.0.4, /usr/local/bin/movy, 869547344 B, SHA256 2f1930e75e281793593277b579d2f8bf13e3192493b0f4634576a9694fb790b3",
+        "sui": "1.85.2-e36218779b8c, /usr/local/bin/sui, 237696376 B, SHA256 b70c3be045c71eaa25d5c3b5958b0ec565ef111ff47dfa49ba049a411aedb6dd",
+        "sui_fork": "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork, SHA256 8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781"
+      },
+      "toolchain": "venv /srv/shadow/venvs/shadow (Python 3.12.3); cargo/rustc NICHT installiert (cargo: command not found)",
+      "pfade": {
+        "/srv/shadow": "build, prod, ref, runs, staging, tools, venvs",
+        "/srv/shadow/prod": "nur data + ipc; data/memory LEER; ipc enthaelt nur otlp_acceptance_last.json (944 B, frisch 22:29)",
+        "fehlend": "/srv/shadow/prod/repo, /srv/shadow/prod/shadow-env, /srv/shadow/prod/tmp, /opt/shadow (RC-2), /mnt/nvme-scratch (440G-NVMe ungemountet, keine Signatur)"
+      },
+      "staging": "graph-restore-20261229, pkg162-ersin5-20261229 (repo + bundle), pkg162-ersin5-jetson-lan-sync",
+      "runs": "ersin5-vm1-movy-20261229, ersin5-vm1-postsync-20261229, ersin5-vm1-runtime-20261229, pkg163-native-movy-ring, pkg163-registry-repair-vm1-20261229, pkg163-track3-vm1-20261229",
+      "hydration_artefakte": {
+        "/srv/shadow/ref/hydrated_master_snapshot/env.bin": "1994166 B (Dec 29 18:01), laut Track3-Report SHA256 c9c72e440524ebe03f0c12f3c942349a6eabd4a5948f1f3d5236c839b7e067d8",
+        "/srv/shadow/ref/checkpoint_full/shared_objects": "3 JSON (0x6 Clock 508 B, deepbook-Paket 79264 B, deepbook-Registry 562 B, Dec 29 17:35)",
+        "/srv/shadow/runs/pkg163-track3-vm1-20261229/ipc/output_latest": "env.bin 1994166 B, fuzz_meta.json 62902470 B, grpc_hydration_receipt.json 18516 B, args.json 10568 B, movy_internal_graph.json 15315702 B, eval.json/jsonl, queue/, crashes/ (leer)"
+      },
+      "controller_build": "KEIN shadow-rust-controller-Binary (kein target/release-Build im Staging, kein /usr/local/bin-Eintrag)",
+      "daemon_quelle": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/scripts/ops/shadow_multi_graph_feedback_daemon.py vorhanden (154296 B)",
+      "disk": "/ 495G, 78G belegt (16%)"
+    },
+    "vm2": {
+      "identitaet": "shadow-vm2, azureuser@20.84.49.17, privat 10.40.1.4, eastus (nur diese IP nutzen)",
+      "systemd": "is-system-running=running",
+      "installierte_units": {
+        "shadow-otlp-acceptance.service": "disabled (oneshot, timer-getriggert), 776 B, Dec 29 15:06, --node-role azure_heavy_verifier (Endpoint/DCR/Stream wie VM1)",
+        "shadow-otlp-acceptance.timer": "enabled + active, 60s",
+        "shadow-prometheus-exporter.service": "enabled + active running, :9101, python3 pid 34797, ExecStart auf Staging-Repo-Pfad (wie VM1)",
+        "vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci.service": "enabled + active running (Azure Pipelines Agent, ExecStart /opt/azp-agent-basarers/runsvc.sh, Agent.Listener pid 46200)"
+      },
+      "nicht_installiert": "openclaw-node, shadow-rust-controller, shadow-movy-orchestrator, shadow-leontief-ucb-loop (list-unit-files negativ)",
+      "ports": {
+        "0.0.0.0:9101": "shadow-prometheus-exporter (python3 pid 34797)",
+        "127.0.0.1:9002": "sui-fork-real pid 125724, data-dir staging/pkg162-ersin5-20261229/parallax/9002c, CP-Start 341905794 (laut Framework-Report fortgeschritten bis 341905797), Rolle: unpatched primary",
+        "127.0.0.1:9005": "sui-fork-real pid 80495, parallax/9005, CP 341905794, Rolle: cross endpoint",
+        "127.0.0.1:9006": "sui-fork-real pid 125725, parallax/9006c, CP-Start 341905796 (laut Framework-Report bis 341905798), Rolle: patched differential control (integer-mate v7->v8, PROVEN_DISTINCT_BYTECODE)"
+      },
+      "parallax_datadirs": "staging/pkg162-ersin5-20261229/parallax/{9002,9002b,9002c,9005,9006,9006b,9006c}; aktive Dirs 9002c/9005/9006c, alte als Artefakte",
+      "prozesse_negativ": "kein Movy (0x-Movy-Vertrag prozessseitig erfuellt), kein Feedback-/Bandit-Daemon-Prozess aktiv",
+      "binaries": {
+        "movy": "NICHT installiert (/usr/local/bin/movy: No such file or directory)",
+        "sui": "1.69.2-33ef98b23370, /usr/local/bin/sui, 200268664 B (Katalog-Pin; SHA256 in diesem Run nicht neu gemessen)",
+        "sui_fork_real": "/usr/local/bin/sui-fork-real, 535516552 B, laut Framework-Report SHA256 f9f8dac68c5a53f3ddfa6f23299acb3e28c6e0d3a619201872316674305f6b47, gebaut aus MystenLabs/sui mainnet-v1.85.2 @ e36218779b8cae73cd5cd3bb07d7eef899385fa1, cargo build --locked RC0 (live nicht neu gehasht)",
+        "sui_1852_client": "isoliert /srv/shadow/runs/ersin5-vm2-framework-20261229/tools/sui-1.85.2, laut Report SHA256 e900b58a1d66c2026f1a1ddcdbda3eca794bf90b4f1a66b037cdf6f1453f2fcd",
+        "sui_prover": "Symlink /usr/local/bin/sui-prover -> ~/.cargo/bin/sui-prover"
+      },
+      "toolchain": "cargo 1.101.0 + rustc 1.101.0; venvs shadow (Python 3.12) + skry; .NET 8/Boogie/Triple-SMT laut Setup-Report",
+      "pfade": {
+        "/srv/shadow": "prod, runs, staging, upstream_frameworks, venvs",
+        "/srv/shadow/prod": "data, ipc, prover_specs, tmp_prover",
+        "/srv/shadow/prod/data/memory": "ladybug_cpg_v27.lbug 501796864 B (Dec 29 21:37, promoted, laut Cutover-Report SHA256 a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4); Backup-Stub ladybug_cpg_v27.lbug.pre_pkg163_cutover_20261229T2136Z.bak 45056 B; leontief_atlas_priors.{arrow 158410,json 217303,sbf 14456}; shadow_pgq.duckdb 1847296; shadow_pgq_csr.sqlite3 114688; verified_findings_ledger.jsonl 419; hedge_calibrator_state.json 108",
+        "/srv/shadow/prod/ipc": "shadow_ipc_bus.sqlite3 12288, leontief_atlas_priors.{arrow,json,sbf}, otlp_acceptance_last.json 941 B (frisch 22:29)",
+        "fehlend": "/srv/shadow/prod/repo, /srv/shadow/prod/shadow-env, /opt/shadow, /mnt/nvme-scratch"
+      },
+      "staging": "graph-restore-20261229 (Rebuild-Artefakte inkl. ladybug_cpg_v27.lbug 501796864 B intakt, depth_v1 12349440 B, pre_resume 224382976 B, manifest.sha256, mirror_manifest.json, receipts/), pkg162-ersin5-20261229 (repo + parallax), pkg162-ersin5-cognitive-ring, pkg162-ersin5-jetson-lan-sync, pkg163-batch-test, pkg163-cognitive-ring; upstream_frameworks (sui-mainnet-v1.85.2, sui-revela-101alpha)",
+      "runs": "ersin5-r123-native-20261229, ersin5-r123-native-20261229-rerun, ersin5-vm2-framework-20261229",
+      "controller_build": "KEIN shadow-rust-controller-Binary (wie VM1)",
+      "daemon_quelle": "staging/pkg162-ersin5-20261229/repo/scripts/ops/shadow_multi_graph_feedback_daemon.py vorhanden (154296 B); leontief_ucb_loop.py ist kanonischer Shim und delegiert an daemon.main()",
+      "disk": "/ 495G, 44G belegt (9%)"
+    }
+  },
+  "unit_lage_repo_vs_installiert": {
+    "vorlagen_im_repo": {
+      "scripts/monitoring/systemd/shadow-otlp-acceptance.service": "Track1-Fassung: EnvironmentFile=-/srv/shadow/prod/shadow-env, SHADOW_DATA_ROOT/IPC_ROOT/TMP_ROOT=/srv/shadow/prod*, WorkingDirectory=/srv/shadow/prod/repo, ExecStart auf /srv/shadow/prod/repo/scripts/monitoring/shadow_otlp_acceptance_exporter.py mit --status-file /srv/shadow/prod/ipc/multi_graph_feedback_status.json (NICHT installiert auf den VMs)",
+      "scripts/monitoring/systemd/shadow-otlp-acceptance.timer": "60s-Timer (installierte Fassung identisch)",
+      "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh": "erzeugt openclaw-node.service, shadow-rust-controller.service (ExecStart-Fallbackkette ${SHADOW_CURRENT}/rust_controller/target/release/shadow-rust-controller -> /usr/local/bin/shadow-rust-controller -> ${SHADOW_CURRENT}/target/release/...; daemon-Subcommand), shadow-movy-orchestrator.service (After=shadow-rust-controller.service; ExecStart venv python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py; KillMode=control-group), shadow-leontief-ucb-loop.service (ExecStart venv python3 ${SHADOW_CURRENT}/scripts/leontief_ucb_loop.py -> Shim -> echter Multi-Graph-Feedback-Daemon); danach NUR daemon-reload, ausdruecklich kein enable/start"
+    },
+    "bootstrap_gefaehrliche_ist_inhalte": [
+      "SHADOW_CURRENT-Default /opt/shadow/current (Legacy-Pfad; Track1-Single-SSD-Vertrag hat /opt/shadow/current-Defaults aus Konfigs entfernt, Bootstrap-Skript steht noch aus)",
+      "Environment SHADOW_PRIMARY_HOST=172.191.172.47 und SHADOW_HEAVY_VERIFIER_HOST=20.83.33.78 (historische, verbotene IPs; niemals nutzen)",
+      "Environment SHADOW_LAN_PC_HOST=ff@192.168.178.41 (alter LAN-Host; aktuell ist ff@192.168.178.61)",
+      "Header-Kommentar nennt die alten VMs 172.191.172.47/20.83.33.78"
+    ],
+    "drift_installiert": "Die installierten OTLP-/Prometheus-Units (Dec 29 15:06) zeigen auf STAGING-Repo-Pfade (/srv/shadow/staging/pkg162-ersin5-20261229/repo/scripts/...) und OTLP mit inline Endpoint/DCR; die Track1-Repo-Vorlage (prod-Pfade, EnvironmentFile, --status-file) ist noch nirgends installiert. Brechrisiko: Staging-Umbau/-Loeschen wuerde laufende Exporter brechen.",
+    "fehlende_vorlagen_markiert": [
+      "KEINE systemd-Unit-Vorlage fuer den Multi-Graph-Feedback-Daemon im Repo (nur die Alt-Unit shadow-leontief-ucb-loop.service im Bootstrap, die via Shim funktioniert, aber Legacy-Pfade/-IPs enthaelt)",
+      "KEINE systemd-Unit-Vorlage fuer sui-fork/PARALLAX-Prozesse (laufen als nohup-Staging-Prozesse mit PPID 1)",
+      "KEINE Repo-Vorlage fuer shadow-prometheus-exporter.service (nur live installiert; Skript scripts/monitoring/shadow_prometheus_exporter.py existiert im Repo)",
+      "openclaw-node.service-Vorlage existiert, openclaw-CLI-Verfuegbarkeit auf beiden VMs in diesem Run NICHT verifiziert"
+    ]
+  },
+  "binaries_und_provenanz_kette": {
+    "binary_shas": {
+      "movy 0.0.4 (VM1)": "2f1930e75e281793593277b579d2f8bf13e3192493b0f4634576a9694fb790b3",
+      "sui 1.85.2 (VM1)": "b70c3be045c71eaa25d5c3b5958b0ec565ef111ff47dfa49ba049a411aedb6dd",
+      "sui-fork (VM1, offizielles Release-Asset)": "8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781",
+      "sui-fork-real (VM2, aus mainnet-v1.85.2-Quelle gebaut)": "f9f8dac68c5a53f3ddfa6f23299acb3e28c6e0d3a619201872316674305f6b47",
+      "sui 1.69.2 (VM2, Katalog-Pin)": "in diesem Run nicht neu gehasht (Version live gemessen); bei Aktivierung nachmessen"
+    },
+    "fehlende_binaries": "shadow-rust-controller auf BEIDEN VMs nicht vorhanden (kein Build, kein /usr/local/bin); vor jeder Controller-Aktivierung zwingend bauen+binden",
+    "source_kette": "Worktree HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync, Commit 2026-12-29 01:37:41 +0100) + dirty (97 modified, 321 untracked laut Live-Platform-Report 22:29Z; eigener git status konsistent) = r1; Staging-Manifest head 56d5a0b3, base 52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c, overlay 657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c, manifest bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf, 187 Overlay-Eintraege, 0 Deletions; clean-Overlay 152 Dateien SHA db19094809e048d0a85b8b5c7accf1917f9648106730c62888a7fd126867f724; movy Cargo.lock a8e047243aaad1547aced29dfc5f66855c7c15b56045594046d84d974925f285; staging repo/ OHNE .git (Bindung nur ueber Manifest+Bundle-SHAs)"
+  },
+  "source_commit_binding_fuer_cutover": {
+    "soll": "Finaler Unified-Commit (r2) auf feat/openclaw-sync; Push parallel auf origin (GitHub), gitlab (shadow7780953/Shadow1) und azure (basarersin5/shadow); ALLE ExecStart-/Unit-Pfade muessen danach auf /srv/shadow/prod/repo dieses Commit zeigen; Bundle-/Binary-SHA256 + rustc/cargo- + libc/OpenSSL-Manifest dokumentieren; state/deploy-matrix.json (dev/staging/prod: desired+deployed SHA) erstmals befuellen; OTLP-GitCommit-Feld liefert ab dann den echten Commit statt unknown",
+    "ist_blocker": "r2/Commit/Push/commitgleiche CI stehen aus; GitLab-Pipeline 3261692105 auf Ist-HEAD 56d5a0b3 FAILED (Job telemetry-ipc-and-atlas-contracts: 5 CLI-Testfails, ModuleNotFoundError edge_memory; Fix +8/-0 in research/quality_atlas/release_learning.py liegt uncommittet vor; security-and-release-gate dadurch skipped); ADO hat KEIN Run auf 56d5a0b3 (Runs 1/4/5 FAILED nur auf Alt-Revision abaed15d, Run 3 Alt-PR-Merge); Sonar-Live-Gate nicht geschlossen (401 bzw. Projekt in shadowbasar-1 nicht sichtbar; GitHub-App-Authorisierung offen)"
+  },
+  "plan": {
+    "reorder_vertrag": "Runbook §6.3.8/§6-Reihenfolge: Restore+Builds+Readbacks -> native Tests -> Golden-Bundle/Mirror+Snapshots -> Fabric-What-if/Deploy -> Source-Freeze/r2 -> Commit/Push/commitgleiche CI -> zuerst VM2-Rollen und Reader -> danach VM1-Movy/E1. Nicht parallelisieren, was denselben Source-Stand, denselben Graph-Writer oder eine unbewiesene Release-Freigabe voraussetzt.",
+    "phase_0_pre_gates": {
+      "ziel": "Alle Blocker beseitigen, bevor irgendein systemd-Zustand geaendert wird. Jedes Gate einzeln abnehmbar.",
+      "gates": [
+        {
+          "id": "G0.1",
+          "titel": "Source-Freeze r2 + commitgleiche CI",
+          "ist": "dirty r1; GitLab auf 56d5a0b3 rot, ADO ohne Head-Run",
+          "aktion": "finalen Unified-Commit erstellen, auf origin/gitlab/azure pushen, GitLab-Pipeline (inkl. security-and-release-gate) und ADO SHADOWBASAR.Shadow1 #1 auf exaktem Commit gruen laufen lassen, hashgebundenes r2-Manifest + unabhaengige Pruefung (r2-GO)",
+          "blocker": "ohne r2-GO keine Phase 2/3"
+        },
+        {
+          "id": "G0.2",
+          "titel": "Unit-Vorlagen reparieren/neu erstellen (Source-Aenderung, eigenes Paket)",
+          "ist": "Bootstrap-Skript mit historischen IPs + /opt/shadow/current-Default; keine Daemon-/PARALLAX-Vorlagen",
+          "aktion": "Bootstrap auf Ersin5-Topologie (VM1 20.7.147.218/10.41.1.4, VM2 20.84.49.17/10.40.1.4, LAN ff@192.168.178.61) und Single-SSD-Pfade (SHADOW_ROOT=/srv/shadow/prod, SHADOW_CURRENT=/srv/shadow/prod/repo, SHADOW_IPC_DIR=/srv/shadow/prod/ipc) korrigieren; NEU: Unit fuer Multi-Graph-Feedback-Daemon (ExecStart venv python3 /srv/shadow/prod/repo/scripts/ops/shadow_multi_graph_feedback_daemon.py oder via leontief_ucb_loop.py-Shim; SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory; SHADOW_FEEDBACK_INTERVAL_SECS; EnvironmentFile=-/srv/shadow/prod/shadow-env); NEU: sui-fork/PARALLAX-Units (Restart=on-failure, Loopback-only, dokumentierte data-dirs); Tests dazu; niemals das Alt-Skript unveraendert ausfuehren"
+        },
+        {
+          "id": "G0.3",
+          "titel": "Prod-Repo-Deployment",
+          "ist": "/srv/shadow/prod/repo fehlt auf beiden VMs (E1)",
+          "aktion": "r2-Stand als prod-Tree deployen (Muster: clean-source-sync 152/152 VERIFIED mit Backups; diesmal Ziel /srv/shadow/prod/repo), Bindung per .git ODER Bundle-SHA-Manifest; Bicep-Fix + tests/test_ersin5_dual_vm_bicep.py enthalten (Staging-Lupe bekannt); prod/data + prod/ipc unberuehrt"
+        },
+        {
+          "id": "G0.4",
+          "titel": "Rust-Controller-Build",
+          "ist": "Binary fehlt auf beiden VMs; cargo nur auf VM2 (1.101.0), VM1 ohne cargo (E1)",
+          "aktion": "cargo build --release --locked im rust_controller auf VM2 (oder Toolchain-Aufbau VM1 nach setup_ersin5_vm1_movy.sh-Muster), Binary-SHA256 + Toolchain-/libc-/OpenSSL-Manifest + begrenzter Smoke-Readback (kein Persist), F-27-Check via scripts/release/gitops_guard.py check-protection (28 bound crates), Zielpfad der Unit-Fallbackkette"
+        },
+        {
+          "id": "G0.5",
+          "titel": "EnvironmentFile",
+          "ist": "/srv/shadow/prod/shadow-env fehlt (E1); installierte OTLP-Units laufen ohne EnvironmentFile",
+          "aktion": "aus freigegebener Konfiguration erzeugen (0 Secrets, Inhalte nicht reportieren)"
+        },
+        {
+          "id": "G0.6",
+          "titel": "Unit-Drift OTLP/Prometheus aufloesen",
+          "ist": "installierte Units zeigen auf Staging-Repo-Pfade; Track1-Vorlage uninstalliert und benoetigt prod/repo + Daemon-Statusfile",
+          "aktion": "nach G0.3 + Phase 2.1 Units auf prod-Pfade umstellen (Unit-Swap + daemon-reload + Timer-Reaktivierung), Reihenfolge: erst Daemon-Statusfile erzeugen, dann Swap, dann KQL-Readback"
+        },
+        {
+          "id": "G0.7",
+          "titel": "PARALLAX-/Port-Zielbild entscheiden",
+          "ist": ":9002/:9005/:9006 laufen live auf VM2 (sui-fork-real); VM1 nur :9002; AGENTS.md-Topologie nennt PARALLAX fuer VM1; :9005-VM1-Wechsel laut Track3 erst nach Track2-Beweis; :9006 laeuft auf CP 341905796",
+          "aktion": "Coordinator-Entscheidung Zielbild (VM1-9005/9006 vs. VM2-Betrieb) VOR Phase 3; keine Portumstellung ohne Beleg"
+        },
+        {
+          "id": "G0.8",
+          "titel": "Qualitaetsgates parallel",
+          "ist": "Sonar live blockiert (401/Projekt fehlt), CodeRabbit 38 existing + 25 fresh (9 major) Findungen offen",
+          "aktion": "Gates schliessen bzw. dokumentierte Restbefunde explizit freigeben; kein Deploy bei rotem Gate"
+        },
+        {
+          "id": "G0.9",
+          "titel": "Schutzvertraege",
+          "ist": "F-27 (28 Crates, pub mod monitor), F-28, E1/E2/E3-Trennung, kein Timer-Kill, 0 Mainnet-TX (Forks read-only), kein Swarm-Kill, keine Resets",
+          "aktion": "bleiben unverbindlich; jede Phase dokumentiert sie erneut"
+        }
+      ]
+    },
+    "phase_1_backups": {
+      "ziel": "Vor jeder Unit-Aenderung vollstaendige, hashgebundene Rueckfahrtmoeglichkeit.",
+      "schritte": [
+        "B1.1 OS-Disk-Snapshots VM1+VM2 (inkrementell; Runbook §6.2.5: nach Build+Hydration+Rollback-Festlegung zulaessig — Hydration abgeschlossen, Rollback-Festlegung = dieser Plan; explizit KEIN E1/E2/E3-Zeuge)",
+        "B1.2 Unit-Backup je VM: cp -a /etc/systemd/system/shadow-*.service /etc/systemd/system/shadow-*.timer (+ vsts-Unit VM2) nach /srv/shadow/prod/backup-units-<ts>/ inkl. sha256sum-Liste",
+        "B1.3 VM2 prod-Bestande: tar+sha256 von prod/data/memory (ladybug_cpg_v27.lbug hat zusaetzlich dokumentierten Stub-Backup-Pfad .pre_pkg163_cutover_20261229T2136Z.bak, SHA bd7d9baa53d2c65de083409de0dda804a0937a336781d53620d5a3efbe2a89be) und prod/ipc (bus, priors, ledger, duckdb, pgq) nach /srv/shadow/prod/backup-prod-<ts>/; LAN-Mirror-Receipt (ersin5_20261229, 8/8 OK) als zweiter Anker",
+        "B1.4 VM1: Backup ipc/otlp_acceptance_last.json, ref/hydrated_master_snapshot/env.bin (SHA c9c72e44...), ref/checkpoint_full/shared_objects (3 SHAs); Hydration-Artefakte unter runs/ sind bereits SHA-gebunden (Track3-Report)",
+        "B1.5 Rollback-Skripte (Phase 4) vorher niederschreiben + 1 Restore-Probe (z. B. Unit-Datei zurueckkopieren + diff) mit echtem RC"
+      ]
+    },
+    "phase_2_vm2_aktivierung": {
+      "ziel": "Runbook-Reihenfolge: zuerst VM2-Rollen (Graph-Writer-Daemon, Reader) stabil und belegt, bevor VM1 aktiviert wird.",
+      "vorbedingungen": "G0.1 bis G0.6 gruen (r2-GO, prod/repo auf VM2, Daemon-Unit-Vorlage, shadow-env, Unit-Drift-Plan); Phase 1 abgeschlossen",
+      "schritte": [
+        "2.1 Daemon-Unit installieren: neue Unit (Vorschlagsname shadow-multi-graph-feedback.service; Vorlage muss erst per G0.2 entstehen) mit prod-Pfaden; daemon-reload; EINMALIGER start; is-active/is-enabled/status-Readback (MainPID, cgroup, argv); enable (persistent) erst nach Stabilitaetsfenster",
+        "2.2 Single-Writer-Vertrag: Daemon ist einziger Writer auf prod-Stores (duckdb/pgq, graphnosis, metta, arrow, bus sqlite); ladybug bleibt read-only im Daemon; keine manuellen Parallel-Writer; kuzu-Nichtimport (pybind11-Isolation) beachten",
+        "2.3 Reader-Readbacks (E1): ladybug direct reader — erwartete Counts aus Cutover-Report: AstNode 1511064, CfgBlock 2771, AST_CHILD 1510925, FunctionNode 2992, AST_OF_FUNCTION 2771, CFG_OF_FUNCTION 2771, L2WTargetNode 79460, MigrationReceiptNode 3; CFG_NEXT/DATA_DEP/UPGRADED_FROM/TaintFlow = 0 (offene Luecke, nicht Erfolg); zusaetzlich duckdb/pgq-, arrow- und priors-JSON-Reader mit rc=0",
+        "2.4 Effekt-Readbacks (E1): /srv/shadow/prod/ipc/multi_graph_feedback_status.json (status OK, generation_id=snapshot_sha256-Format PKG148-CR4, write_seq monoton, receipts_verified), shadow_ipc_bus.sqlite3 WAL-Tabellen (leontief_ucb1_generation/assignment/receipt), verified_findings_ledger.jsonl append-only, leontief_atlas_priors.{json,arrow,sbf}-Updates (mtime+sha), Prometheus :9101 /metrics, otlp_acceptance_last.json + KQL ShadowAcceptance_CL (DCE/DCR wie installiert; 7-Zeilen-Muster je VM; GitCommit danach echter Commit)",
+        "2.5 Stabilitaetsfenster: >=3 Feedback-Intervalle (Default 120s) status=OK; fail-closed-Verhalten ist per test_pkg163_daemon_durable_state 7/7 RC0 belegt (WAL, Bus-Epoch-Realignment, ACK/Cursor-Vertrag, PTB-Retry-State); dann enable",
+        "2.6 PARALLAX VM2: Ist = nohup-Prozesse (9002c/9005/9006c, PIDs 125724/80495/125725). Option A: Prozessbetrieb mit PID-Files + Watchdog dokumentieren; Option B (empfohlen): systemd-Units (Restart=on-failure, 127.0.0.1-only, data-dirs fest); Umstellung nur im Rahmen von G0.7 und ohne :9005-Rollenwechsel vor Track2-Beweis",
+        "2.7 ADO-Agent vsts.service bleibt unveraendert aktiv; commitgleiche CI laeuft ueber G0.1"
+      ]
+    },
+    "phase_3_vm1_aktivierung": {
+      "ziel": "Erst nach VM2-Stabilitaetsfenster + separatem GO: Controller + Movy-Orchestrator/E1 auf VM1 (movy_only_primary-Vertrag, alle 10 Subcommands).",
+      "vorbedingungen": "Phase 2 Readbacks >=1 Stabilitaetsfenster OK; G0.4 (Controller-Binary), G0.7 (Port-Zielbild) entschieden; sui-fork :9002 VM1 verfuegbar (Ist: Prozess 85550 laeuft; systemd-Variante via G0.2)",
+      "schritte": [
+        "3.1 sui-fork :9002 (VM1): entweder dokumentierter Prozessbetrieb (Stop-Anweisung kill per PID-File /srv/shadow/runs/ersin5-vm1-runtime-20261229/sui-fork-9002.pid laut Readiness-Report) oder neue Unit; nur Loopback; CP 341905794/epoch 1302 als Anker",
+        "3.2 shadow-rust-controller.service installieren + starten (After=network-online.target; Binary aus G0.4; EnvironmentFile; PROMETHEUS-PORT-KONFLIKT LOESEN: :9101 ist live bereits durch shadow-prometheus-exporter belegt (python3 pid 54583) — Controller auf separaten Port (z. B. SHADOW_PROMETHEUS_PORT=9102) setzen ODER Exporter-Unit konsolidieren; Coordinator-Entscheidung)",
+        "3.3 shadow-movy-orchestrator.service installieren + starten (After=shadow-rust-controller.service; ExecStart venv python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py; MOVY_SUI_RPC_URL=http://127.0.0.1:9002; KillMode=control-group; Restart=on-failure); vorher Rollen-Konfig movy_only_primary gegen setup_ersin5_vm1_movy.sh-Vertrag pruefen; master env c9c72e44... und checkpoint_full-Referenz verfuegbar",
+        "3.4 E1-Start: Movy-Produktivfuzz ausschliesslich gegen lokalen Fork :9002 (read-only Chain-State, 0 Mainnet-TX); natuerliche Time-Limits, KEIN Timer-Kill; Crash-/Quarantine-Verhalten beobachten (historisches PKG159-Muster 6x exit 101 RESTART_QUARANTINED als Alarmbild)",
+        "3.5 Readbacks (E1): orchestrator MainPID/argv/cgroup; 10/10 Subcommand-Help-Readbacks (Vorlage 17:33Z 10/10 rc=0); gRPC sui.rpc.v2 GetServiceInfo (chainId 4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S, epoch 1302, CP 341905794); Movy eval.json/corpus-Artefakte; Prometheus; OTLP/KQL mit GitCommit=finaler Commit; Bus-Konsum: rust_controller-CR4-Reader-Bindung an den VM2-Bus (private Peering-IP 10.40.1.4) — Ausgestaltung der VM1<->VM2-Bus-Replikation im finalen Source pruefen und belegen (nicht inventiert)",
+        "3.6 Keine Hochstufung: e2_gate_eligible=false (Patched-Control-Attestation), E2=0, E3=0, full_loop_accepted=false bleiben unverändert"
+      ]
+    },
+    "phase_4_rollback": {
+      "ziel": "Jederzeit definierte Rueckfahrt ohne Swarm-Kill, ohne DB-Reset, ohne历史-IP-Nutzung.",
+      "trigger": "Daemon status=ERROR in >=2 aufeinanderfolgenden Zyklen; Movy crashes_count>0 oder Harness-exit-101-Muster; F-27/F-28-Verletzung; Port-Bind-/Kollisionsfehler; Bus-write_seq-Anomalie; Owner-Stopp",
+      "schritte": [
+        "R4.1 VM1: systemctl disable --now shadow-movy-orchestrator.service, danach shadow-rust-controller.service (KillMode=control-group, kein kill -9-PID-Jagd); sui-fork :9002 per dokumentiertem PID-File stoppen; Units aus B1.2 zurueckspielen + daemon-reload",
+        "R4.2 VM2: Daemon-Unit disable --now; prod-Stores aus B1.3 zurueckspielen (ladybug: dokumentierter Stub-Restore-Pfad cp backup -> hidden temp -> atomic mv; alternativ Re-Promotion des Staging-Originals SHA a73fc16e...); PARALLAX-Prozesse/Units stop, data-dirs 9002c/9005/9006c bleiben als Artefakte erhalten",
+        "R4.3 OTLP-/Prometheus-Units restaurieren, Timer wieder enabled+active, KQL-Standreadback (Stillstands-Zeile) dokumentieren",
+        "R4.4 Ganz-VM-Restore aus OS-Snapshot B1.1 als letztes Mittel (separates Azure-Verfahren + Owner-Gate)"
+      ]
+    }
+  },
+  "readbacks_vertrag": {
+    "reader": [
+      "ladybug direct reader (read_only Database) auf VM2 prod: 12 Counts + je Query rc (Vorlage: Cutover-Report 21:38Z, alle rc=0)",
+      "duckdb/shadow_pgq + shadow_pgq_csr.sqlite3 Reader; arrow IPC (lbug_l2_w1_w10.arrow) Reader; leontief_atlas_priors.json Reader",
+      "gRPC sui.rpc.v2 GetServiceInfo/GetObject auf :9002 (VM1) und :9002/:9005/:9006 (VM2); GetCheckpoint-Digest-Gegenprobe gegen Mainnet-GraphQL (read-only)",
+      "systemctl is-active/is-enabled + show MainPID/NRestarts/cgroup; ps argv; ss -tlnp; Prometheus :9101 /metrics",
+      "KQL Direct-Readback ShadowAcceptance_CL (Azure Monitor; je VM 7-Zeilen-Muster; GitCommit-Feld als Commit-Bindung)"
+    ],
+    "effekt": [
+      "multi_graph_feedback_status.json: status/generation_id/write_seq/receipts_verified (fail-closed ERROR/SKIPPED-Generationen erwuenscht sichtbar)",
+      "shadow_ipc_bus.sqlite3: leontief_ucb1_generation/assignment/receipt (WAL, monotoner write_seq, generation_id=snapshot_sha256)",
+      "verified_findings_ledger.jsonl append-only; hedge_calibrator_state.json; leontief_atlas_priors.{json,arrow,sbf} Erneuerung (mtime+SHA)",
+      "Movy: eval.json (executions/cycle/seeds/crashes/stability), corpus/queue-Dateien, movy_internal_graph.json; keine Timer-Kills",
+      "OTLP otlp_acceptance_last.json + KQL-Zeilen (metrischer Herzschlag je VM)"
+    ]
+  },
+  "offene_luecken_ehrlich": [
+    "CFG_NEXT=0, DATA_DEP=0, UPGRADED_FROM=0, TaintFlow=0 am promoted prod-DB (Rebuild-Vertrag: keine semantischen Kanten ohne gegroundete Compiler/IR/Skry/MoveScanner/Revela-Evidenz; gelten erst nach echtem Reader-Readback mit Grounding als gefuellt)",
+    "W11 OPEN: lbug_l2_w1_w11.arrow fehlt auf VM2 prod ipc/memory, staging ipc und LAN-Mirror; keine Werte erfunden",
+    "Neo4j L3: KEIN Apply (explizit verboten; LAN rows 0; coordinator_go=false)",
+    "E2=0, E3=0, full_loop_accepted=false; e2_gate_eligible=false (Patched-Control auf :9006)",
+    "r2/Source-Freeze offen: dirty 97 M + 321 untracked; GitLab 56d5a0b3 rot (telemetry-Job; Fix uncommittet), security-gate skipped; ADO ohne Head-Run; Sonar-Live-Gate blockiert; CodeRabbit 38 existing + 25 fresh (9 major) Findungen",
+    "shadow-rust-controller-Binary fehlt auf beiden VMs; VM1 ohne cargo/rustc",
+    "/srv/shadow/prod/repo und /srv/shadow/prod/shadow-env fehlen auf beiden VMs (E1)",
+    "Unit-Drift: installierte OTLP-/Prometheus-Units auf Staging-Pfaden; Track1-Vorlage (prod-Pfade, EnvironmentFile, --status-file) unausgerollt",
+    "Bootstrap-Skript enthaelt historische IPs (172.191.172.47, 20.83.33.78, LAN .41) und /opt/shadow/current-Default — Reparatur PFLICHT vor jeder Unit-Installation",
+    "AGENTS.md-Topologie vs. live: PARALLAX :9005/:9006 laufen auf VM2 (nicht VM1); Feedback-/Bandit-Daemons laufen aktuell NICHT als Prozesse; Zielbild-Klaerung (G0.7) erforderlich",
+    "Movy-Hydration Restpunkte: 10 NOT_FOUND-Katalog-IDs, 0x5 SuiSystemState nicht im Receipt (0x6 Clock nur per Master-Pre-Seed belegt), Linkage-WARN 0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8",
+    ":9005-Wechsel auf VM1 erst nach Track2-Beweis; :9006 laeuft auf CP 341905796 (CP-Delta zu 341905794 dokumentiert)",
+    "protected PIDs 44583/44591 (VM2, Track1): sauberer Exit nie verifiziert (bei Recheck verschwunden, Ursache unbekannt)",
+    "kuzu_cpg.db-Fixture auf VM2 nicht lesbar (kein kuzu-Modul, pybind11-Isolation)",
+    "state/deploy-matrix.json/dev-matrix/prod-health-digest ohne deployed/desired SHAs (digest null) — beim Cutover erstmals befuellen",
+    "VM2 sui 1.69.2 vs. isoliertem 1.85.2-Client (Katalog-Pin; knowdit/revela v7-Bytecode-Skew dokumentiert; Revela 1.0.1-alpha-Quellbuild durch Upstream-Datenverlust blockiert)",
+    "sui-fork-real-SHA f9f8dac... und sui-1.85.2-Client-SHA e900b58a... aus Framework-Report (18:35Z), live nicht neu gehasht; VM2 /usr/local/bin/sui-SHA nicht neu gemessen — bei Aktivierung nachmessen",
+    "openclaw-CLI-Verfuegbarkeit auf beiden VMs nicht verifiziert (openclaw-node-Unit daher unbelegt)",
+    "Jetson-rsync-Push und LAN-Mirror-Sync zeigen weiterhin auf alte IPs (separate Owner-Entscheidung, ausserhalb dieses Plans)"
+  ],
+  "fehlt_oder_nicht_vorhanden_markiert": [
+    "systemd-Units openclaw-node / shadow-rust-controller / shadow-movy-orchestrator / shadow-leontief-ucb-loop: Vorlage im Bootstrap vorhanden, auf beiden VMs NICHT installiert",
+    "Unit-Vorlage Multi-Graph-Feedback-Daemon: fehlt im Repo (Vorschlag G0.2)",
+    "Unit-Vorlage sui-fork/PARALLAX: fehlt im Repo",
+    "Unit-Vorlage shadow-prometheus-exporter: fehlt im Repo (nur live installiert)",
+    "shadow-rust-controller-Binary: fehlt auf beiden VMs",
+    "/srv/shadow/prod/repo: fehlt auf beiden VMs",
+    "/srv/shadow/prod/shadow-env: fehlt auf beiden VMs",
+    "/opt/shadow: fehlt (bewusst, Legacy-Vertrag)",
+    "/mnt/nvme-scratch: nicht gemountet/erstellt (bewusst, Single-SSD-Vertrag; NVMe nur Scratch, kein Cutover)",
+    "lbug_l2_w1_w11.arrow (W11): fehlt ueberall",
+    "ladybug_cpg_v27.lbug auf VM1 prod: nicht vorhanden (nur Projektionen/Seeds-Vertrag VM1; VM2 ist kanonischer Graph-Writer)"
+  ],
+  "nicht_behauptet": [
+    "kein Aktivierungs-, Build-, CI- oder Abnahmeerfolg dieses Runs; nur Plan + Ist-Readback",
+    "kein E1-Produktivstart erfolgt; E2/E3/full_loop unverändert",
+    "keine der geplanten systemd-Aktionen ausgefuehrt; alle Befehle dieser Planphasen sind VORBEREITUNG und beduerfen je GO",
+    "Manifest-Bindung des Staging-repo bleibt archiv- und manifestbasiert (kein .git im Staging-Tree)"
+  ],
+  "protektionen": {
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "db_oder_graph_resets": 0,
+    "swarm_kills": 0,
+    "systemd_zustandsaenderungen": 0,
+    "commit_push": false,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor": "unberuehrt (read-only Run)",
+    "f28": "unverletzt",
+    "secrets_im_report": 0
+  },
+  "naechste_erlaubte_schritte": [
+    "1) Coordinator-Review dieses Plans (Report-Pfad unten) und Entscheidung ueber G0.7 (PARALLAX-/Port-Zielbild) sowie Prometheus-Port-Konsolidierung :9101",
+    "2) r2: finaler Unified-Commit + Push (origin/gitlab/azure) + commitgleiche Gruen-Pipelines (GitLab inkl. security-and-release-gate nach release_learning-Fix; ADO auf exaktem SHA) + unabhaengiges r2-GO",
+    "3) Source-Paket fuer G0.2 (Bootstrap-Reparatur + neue Unit-Vorlagen Daemon/PARALLAX + Tests) und G0.4 (Controller-Build auf VM2) mit Binary-SHA-Manifest",
+    "4) G0.3 prod/repo-Deployment + G0.5 shadow-env (0 Secrets)",
+    "5) Danach Phase 1 (Snapshots/Backups + Restore-Probe), dann gestufte Aktivierung Phase 2 (VM2-Rollen/Reader) und Phase 3 (VM1 Movy/E1) — jede Stufe mit eigenem GO und Readback-Receipt"
+  ]
+}

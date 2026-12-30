@@ -18,6 +18,22 @@ import scripts.ops.shadow_multi_graph_feedback_daemon as daemon
 import src.sui_audit_workflow.unified_math_prob_core as core
 from src.sui_audit_workflow.math_models import MarkovChainModel
 from src.sui_audit_workflow.scheduler import compute_two_witness_posterior
+from tests.test_pkg163_algebra_ac_live_wiring import _explicit_math_fixture
+
+
+def _run_cycle(config=None):
+    measured = _explicit_math_fixture()
+
+    def merge_section(base, override):
+        for key, value in override.items():
+            if isinstance(value, dict) and isinstance(base.get(key), dict):
+                merge_section(base[key], value)
+            else:
+                base[key] = value
+
+    if config is not None:
+        merge_section(measured, config)
+    return core.run_unified_math_prob_cycle(measured)
 
 
 def _sample(text: str, metric_name: str) -> str | None:
@@ -44,15 +60,16 @@ def test_hodge_reconstruction_orthogonality_divergence_and_energy() -> None:
     assert result["cycle_energy"] > 0.0
 
 
-def test_hodge_zero_energy_is_missing_not_measured_zero() -> None:
+def test_hodge_zero_energy_is_measured_zero_not_missing() -> None:
     result = core.compute_hodge_1_flow_decomposition(
         [[-1.0, 1.0], [1.0, -1.0]], [0.0, 0.0]
     )
-    assert result["status"] == "missing"
-    assert result["reason"] == "zero_energy_input"
-    assert result["cycle_energy"] is None
-    assert result["cycle_energy"] != 0.0
-    assert result["f_cycle"] is None
+    assert result["status"] == "measured_zero"
+    assert result["reason"] == "zero_energy_measured"
+    assert result["observed_energy"] == 0.0
+    assert result["gradient_energy"] == 0.0
+    assert result["cycle_energy"] == 0.0
+    assert list(result["f_cycle"]) == [0.0, 0.0]
 
 
 def test_copula_independence_matches_canonical_two_witness_posterior() -> None:
@@ -146,9 +163,9 @@ def test_inhomogeneous_poisson_rejects_negative_intensity() -> None:
 
 
 def test_full_cycle_all_cross_operator_guards_and_json_finiteness() -> None:
-    result = core.run_unified_math_prob_cycle()
+    result = _run_cycle()
     assert result["status"] == "SUCCESS"
-    assert result["input_mode"] == "synthetic"
+    assert result["input_mode"] == "provided"
     assert result["guards"]["all_numeric_guards_passed"] is True
 
     supra = result["supra_diim"]
@@ -157,7 +174,8 @@ def test_full_cycle_all_cross_operator_guards_and_json_finiteness() -> None:
     assert supra["rescaled"] is False
     assert result["eisenberg_noe"]["converged"] is True
     assert math.isfinite(result["eisenberg_noe"]["rho_en"])
-    assert result["copula"]["rho_fpr"] == 0.0
+    assert result["copula"]["rho_fpr"] is None
+    assert result["copula"]["rho_fpr_known"] is False
     assert len({
         supra["rho_supra"],
         result["eisenberg_noe"]["rho_en"],
@@ -199,7 +217,7 @@ def test_full_cycle_all_cross_operator_guards_and_json_finiteness() -> None:
 
 def test_supra_diim_exposes_raw_effective_radius_and_rescale_flag() -> None:
     high = np.full((3, 3), 0.5)
-    result = core.run_unified_math_prob_cycle({
+    result = _run_cycle({
         "supra_diim": {"a_liq": high, "a_orc": high, "a_obj": high}
     })
     supra = result["supra_diim"]
@@ -211,7 +229,7 @@ def test_supra_diim_exposes_raw_effective_radius_and_rescale_flag() -> None:
 
 def test_eisenberg_noe_must_converge() -> None:
     with pytest.raises(ValueError, match="Eisenberg-Noe did not converge"):
-        core.run_unified_math_prob_cycle({
+        _run_cycle({
             "eisenberg_noe": {"max_iters": 1, "tol": 1e-15}
         })
 
@@ -224,7 +242,7 @@ def test_markov_rejects_non_row_stochastic_input() -> None:
     transition[7, 7] = transition[8, 8] = 1.0
     transition[0, 1] = 0.9
     with pytest.raises(ValueError, match="row-stochastic"):
-        core.run_unified_math_prob_cycle({"markov": {"transition_matrix": transition}})
+        _run_cycle({"markov": {"transition_matrix": transition}})
 
 
 @pytest.mark.parametrize("section", ["hawkes", "ou", "bellman"])
@@ -239,12 +257,12 @@ def test_stochastic_and_dynamic_guards_fail_closed(section) -> None:
         config = {"bellman": {"gamma": 1.0}}
         match = "gamma"
     with pytest.raises(ValueError, match=match):
-        core.run_unified_math_prob_cycle(config)
+        _run_cycle(config)
 
 
 def test_bellman_iteration_budget_is_enforced() -> None:
     with pytest.raises(ValueError, match="did not converge"):
-        core.run_unified_math_prob_cycle({
+        _run_cycle({
             "bellman": {"max_iters": 1, "theta_conv": 1e-15}
         })
 
@@ -259,11 +277,11 @@ def test_non_finite_reward_is_rejected_before_bandit_construction(
 
     monkeypatch.setattr(core, "EventResetUcbBandit", ForbiddenBandit)
     with pytest.raises(ValueError, match="finite"):
-        core.run_unified_math_prob_cycle({"rewards": [0.1, bad_reward, 0.2]})
+        _run_cycle({"rewards": [0.1, bad_reward, 0.2]})
 
 
 def test_grounded_rewards_preserve_event_reset_e1_cap() -> None:
-    result = core.run_unified_math_prob_cycle({"rewards": [0.5, 0.25, 0.0]})
+    result = _run_cycle({"rewards": [0.5, 0.25, 0.0]})
     arms = result["event_reset_ucb"]["arms"]
     assert [arm["raw_pulls"] for arm in arms] == [1, 1, 1]
     assert [arm["total_reward"] for arm in arms] == [0.5, 0.25, 0.0]

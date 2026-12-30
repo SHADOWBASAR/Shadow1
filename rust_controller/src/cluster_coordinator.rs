@@ -274,8 +274,8 @@ impl ClusterCoordinator {
         let script_candidates = [
             "scripts/sync_pc_jetson_memory.py",
             "../scripts/sync_pc_jetson_memory.py",
-            "/opt/shadow/current/scripts/sync_pc_jetson_memory.py",
-            "/srv/shadow/prod/Shadow1/scripts/sync_pc_jetson_memory.py",
+            "/srv/shadow/prod/repo/scripts/sync_pc_jetson_memory.py",
+            "/srv/shadow/prod/scripts/sync_pc_jetson_memory.py",
             "/home/or/shadow1/scripts/sync_pc_jetson_memory.py",
         ];
         let script_path: String = if root_script.is_file() {

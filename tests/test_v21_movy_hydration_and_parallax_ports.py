@@ -166,11 +166,23 @@ def test_validate_local_endpoint_ports_and_schemes() -> None:
 
 
 def test_ptb_builder_imm_or_owned_encoding() -> None:
-    """Verify _PtbInputBuilder encodes CallArg::Object ImmOrOwnedObject correctly."""
+    """Verify _PtbInputBuilder encodes CallArg::Object ImmOrOwnedObject correctly.
+
+    PKG157/PKG162 alignment: the builder now validates the OWNED-object digest
+    (32 decoded bytes, non-zero). The legacy test used a degenerate base58 digest
+    ("1" * 32 decodes to 32 zero bytes) which the hardened builder rightly
+    rejects; a REAL base58-encoded 32-byte digest is used instead, and the
+    zero/short digest rejection is kept as an explicit counter-case."""
     builder = verifier._PtbInputBuilder()
     obj_id = "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     version = 42
-    digest_b58 = "1" * 32  # valid base58 string
+    # real non-zero 32-byte digest, base58-encoded with the verifier's own alphabet
+    _digest_num = int.from_bytes(bytes(range(1, 33)), "big")
+    _digest_chars = []
+    while _digest_num:
+        _digest_num, _rem = divmod(_digest_num, 58)
+        _digest_chars.append(verifier._BASE58_ALPHABET[_rem])
+    digest_b58 = "".join(reversed(_digest_chars))
 
     arg1 = builder.add_imm_or_owned(obj_id, version, digest_b58)
     assert arg1.kind == "input"
@@ -198,6 +210,11 @@ def test_ptb_builder_imm_or_owned_encoding() -> None:
     arg2 = builder.add_imm_or_owned(obj_id, version, digest_b58)
     assert arg2.index == arg1.index
     assert len(builder.inputs) == 1
+
+    # Counter-case (unchanged hardening): a zero or malformed digest must be
+    # rejected fail-closed, never encoded as a fake owned object.
+    with pytest.raises(ValueError):
+        builder.add_imm_or_owned(obj_id, version, "1" * 32)  # decodes to 32 zero bytes
 
 
 def test_ptb_builder_shared_object_encoding() -> None:
@@ -291,7 +308,12 @@ def test_synthesize_arg_for_param_resolves_live_registry_objects() -> None:
     assert clock_bcs[0] == 0x01  # CallArg::Object
     assert clock_bcs[1] == 0x01  # SharedObject
 
-    # 2. Parameter referencing Cetus Pool -> should resolve as ImmOrOwnedObject
+    # 2. Parameter referencing Cetus Pool -> resolves as ImmOrOwnedObject ONLY when
+    #    the REAL object metadata (object_type incl. generic identity, object_id,
+    #    positive version, valid digest, is_consensus_shared=False) is supplied in
+    #    resolved_objects. PKG157 contract: generic identity is never guessed from a
+    #    label or the static registry; an absent object yields a fail-closed Pure
+    #    placeholder -- never a fabricated object ID.
     pool_param = verifier.MoveParam(
         name="pool",
         type_str="&mut 0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC,0x2::sui::SUI>",
@@ -299,10 +321,30 @@ def test_synthesize_arg_for_param_resolves_live_registry_objects() -> None:
         is_ref=True,
         is_tx_context=False,
     )
+    _pool_digest_num = int.from_bytes(bytes(range(1, 33)), "big")
+    _pool_digest_chars = []
+    while _pool_digest_num:
+        _pool_digest_num, _rem = divmod(_pool_digest_num, 58)
+        _pool_digest_chars.append(verifier._BASE58_ALPHABET[_rem])
+    pool_digest_b58 = "".join(reversed(_pool_digest_chars))
+    pool_resolved_objects = {
+        "clock_0x6": {"initial_shared_version": 1},
+        "cetus_pool_usdc_sui": {
+            "object_id": "0x" + "21" * 32,
+            "object_type": (
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::Pool<"
+                "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC,"
+                "0x2::sui::SUI>"
+            ),
+            "is_consensus_shared": False,
+            "version": 1074239050,
+            "digest": pool_digest_b58,
+        },
+    }
     arg_pool = verifier._synthesize_arg_for_param(
         pool_param,
         builder=builder,
-        resolved_objects=resolved_objects,
+        resolved_objects=pool_resolved_objects,
         hydrated_shared_objects=hydrated_shared,
         witness_bytes=b"",
         patched_control=False,
@@ -313,6 +355,21 @@ def test_synthesize_arg_for_param_resolves_live_registry_objects() -> None:
     pool_bcs = pool_input.to_bcs()
     assert pool_bcs[0] == 0x01  # CallArg::Object
     assert pool_bcs[1] == 0x00  # ImmOrOwnedObject
+
+    # Counter-case (fail-closed, unchanged invariant): the SAME pool parameter with
+    # no matching object metadata must NOT produce a fabricated ImmOrOwnedObject;
+    # it degrades to a Pure placeholder input (zero-fake object contract).
+    arg_pool_absent = verifier._synthesize_arg_for_param(
+        pool_param,
+        builder=builder,
+        resolved_objects=resolved_objects,  # clock only: no pool metadata
+        hydrated_shared_objects=hydrated_shared,
+        witness_bytes=b"",
+        patched_control=False,
+    )
+    absent_input = builder.inputs[arg_pool_absent.index]
+    assert not isinstance(absent_input, verifier.CallArgImmOrOwnedObject)
+    assert not isinstance(absent_input, verifier.CallArgSharedObject)
 
     # 3. Primitive pure parameter -> should resolve as CallArg::Pure
     pure_param = verifier.MoveParam(
@@ -519,8 +576,9 @@ def test_orchestrator_dual_sat_does_not_synthesize_passed_patched_control(tmp_pa
     assert cand["patched_control_passed"] is False
     assert cand["require_patched_control"] is True
 
-    # Witness with explicitly verified patched control
-    verified_witness = [
+    # PKG162-P0 (Astra): a bare claimed pass (True / ZERO_LOSS_PASS / UNSAT) WITHOUT
+    # a real :9006 replay receipt must ALSO fail closed -- claims are not evidence.
+    bare_claim_witness = [
         {
             "target_protocol": "scallop",
             "predicate": "borrow_cap_check",
@@ -530,13 +588,174 @@ def test_orchestrator_dual_sat_does_not_synthesize_passed_patched_control(tmp_pa
             "patched_control_passed": True,
         }
     ]
+    wit_file.write_text(json.dumps(bare_claim_witness), encoding="utf-8")
+    cands_bare = orchestrator._build_antifp_candidates_from_skry_and_crashes(
+        ipc_root=ipc_root, movy_runs_root=movy_runs
+    )
+    assert len(cands_bare) == 1
+    assert cands_bare[0]["patched_control"] == "UNVERIFIED_PENDING_CONTROL"
+    assert cands_bare[0]["patched_control_passed"] is False
+    # the grounded_dual_smt candidate carries no executed flag by construction; a
+    # control replay execution may never be implied from a bare claim
+    assert cands_bare[0].get("patched_control_executed") is not True
+
+    # PKG162-P0 FINAL (Coordinator counter-check 2026-12-29): even a FULLY shaped
+    # :9006 replay receipt (source diff, bytecode diff, 64-hex digest, checkpoint,
+    # verified flag) is self-reported IPC state with no provenance-bound read-back
+    # and can always be fabricated. On this correlation path NO receipt ever grants
+    # a ControlPASS -- the predicate is permanently fail-closed; E2/ControlPASS
+    # requires a canonical gate verifier that is not wired into this path.
+    verified_witness = [
+        {
+            "target_protocol": "scallop",
+            "predicate": "borrow_cap_check",
+            "z3": {"status": "SAT"},
+            "cvc5": {"status": "SAT"},
+            "patched_control": "ZERO_LOSS_PASS",
+            "patched_control_passed": True,
+            "patched_control_replay": {
+                "rpc": "http://127.0.0.1:9006",
+                "checkpoint": 341905794,
+                "source_diff": "--- a/sources/borrow_cap.move\n+++ b/sources/borrow_cap.move\n@@ -12,3 +12,4 @@",
+                "bytecode_diff": "0xa11ceb0b..00010203 >> modules/borrow_cap.mv",
+                "reader_receipt": {"receipt_sha256": "b" * 64, "verified": True},
+            },
+        }
+    ]
     wit_file.write_text(json.dumps(verified_witness), encoding="utf-8")
     cands_verified = orchestrator._build_antifp_candidates_from_skry_and_crashes(
         ipc_root=ipc_root, movy_runs_root=movy_runs
     )
     assert len(cands_verified) == 1
-    assert cands_verified[0]["patched_control"] == "ZERO_LOSS_PASS"
-    assert cands_verified[0]["patched_control_passed"] is True
+    assert cands_verified[0]["patched_control"] == "UNVERIFIED_PENDING_CONTROL"
+    assert cands_verified[0]["patched_control_passed"] is False
+    assert cands_verified[0]["require_patched_control"] is True
+
+
+def test_pkg162_p0_smt_correlation_never_yields_control_or_nonvacuous_flags(tmp_path: Path) -> None:
+    """PKG162-P0 (Astra): lexically correlating a Skry violation or Movy crash with a
+    dual-SMT race is NOT patched-control replay evidence and NOT non-vacuity evidence;
+    package_digest must come from a real package artifact, never the formula sha."""
+    ipc_root = tmp_path / "ipc"
+    ipc_root.mkdir(parents=True)
+    movy_runs = tmp_path / "movy_runs"
+    crash_dir = movy_runs / "cetus_clmm" / "output_latest" / "crashes"
+    crash_dir.mkdir(parents=True)
+
+    # dual-SAT witness race for cetus -> feeds verified_smt_by_proto["cetus"]
+    (ipc_root / "solver_witnesses.json").write_text(json.dumps([
+        {
+            "target_protocol": "cetus",
+            "predicate": "pool_invariant",
+            "z3": {"status": "SAT"},
+            "cvc5": {"status": "SAT"},
+        }
+    ]), encoding="utf-8")
+    # Skry violation whose module_key lexically matches "cetus"
+    (ipc_root / "skry_gate_status.json").write_text(json.dumps({
+        "violations": [
+            {"module_key": "cetus_clmm::pool::add_liquidity", "rule_id": "PRECISION_LOSS"}
+        ]
+    }), encoding="utf-8")
+    # Movy crash whose display lexically matches "cetus"
+    (crash_dir / "crash_0001.json").write_text(json.dumps({
+        "display": "cetus_clmm flash swap abort",
+        "outcome": {"findings": [{"oracle": "PrecisionLoss", "extra": "cetus_clmm::pool"}]},
+    }), encoding="utf-8")
+
+    cands = orchestrator._build_antifp_candidates_from_skry_and_crashes(
+        ipc_root=ipc_root, movy_runs_root=movy_runs
+    )
+    correlated = [c for c in cands if c["source_kind"] in ("skry_violation", "movy_crash")]
+    assert len(correlated) == 2
+    for cand in correlated:
+        # correlation is never control replay, non-vacuity, or a package digest
+        assert cand["patched_control"] == "NOT_RUN"
+        assert cand["patched_control_passed"] is False
+        assert cand["patched_control_executed"] is False
+        assert cand["non_vacuous_state"] == "UNCHECKED"
+        assert cand["require_patched_control"] is True
+        assert cand["package_digest"] == ""  # no real package artifact -> honest absence
+        assert cand["formula_sha256"]  # the formula sha stays a formula sha
+        assert cand["package_digest"] != cand["formula_sha256"]
+        assert cand["secondary_solver_family"] in ("Z3_cvc5_SMT", "")
+
+
+def test_pkg162_p0_dual_smt_candidate_uses_real_package_digest_only(tmp_path: Path) -> None:
+    """The grounded dual-SMT candidate carries a package digest only from a real
+    package artifact on the witness record; the formula sha is never reused."""
+    ipc_root = tmp_path / "ipc"
+    ipc_root.mkdir(parents=True)
+    movy_runs = tmp_path / "movy_runs"
+    movy_runs.mkdir(parents=True)
+    (ipc_root / "solver_witnesses.json").write_text(json.dumps([
+        {
+            "target_protocol": "cetus",
+            "predicate": "pool_invariant",
+            "z3": {"status": "SAT"},
+            "cvc5": {"status": "SAT"},
+            "package_digest": "0xrealpackage24sha",
+        }
+    ]), encoding="utf-8")
+    cands = orchestrator._build_antifp_candidates_from_skry_and_crashes(
+        ipc_root=ipc_root, movy_runs_root=movy_runs
+    )
+    assert len(cands) == 1
+    assert cands[0]["package_digest"] == "0xrealpackage24sha"
+    assert cands[0]["package_digest"] != cands[0]["formula_sha256"]
+
+
+def test_pkg162_p0_leontief_feed_requires_dual_sat_no_fabricated_frameworks(tmp_path, monkeypatch) -> None:
+    """PKG162-P0 FINAL (Coordinator counter-check): this SOLVER_METRICS correlation
+    path delivers EXCLUSIVELY E1 candidates. Same-family z3+cvc5 dual SAT is NOT an
+    orthogonal witness pair; single-SAT is E1 with only the real SAT family listed;
+    a no-SAT race yields no finding at all. The fabricated ["z3","cvc5"] fallback is
+    gone and no E2 promotion exists on this path."""
+    cp = orchestrator.normalize_mainnet_checkpoint(orchestrator.MAINNET_LATEST_CHECKPOINT)
+    def _race(target, predicate, z3_status, cvc5_status):
+        return {
+            "grounded": True,
+            "provenance": "BYTECODE_GROUNDED_SMT2",
+            "checkpoint": cp,
+            "target": target,
+            "predicate": predicate,
+            "z3": {"status": z3_status},
+            "cvc5": {"status": cvc5_status},
+            "witness_hex": ["0x1"],
+            "witness_u64": [7],
+        }
+
+    metrics = {
+        "total_races": 3,
+        "recent_races": [
+            _race("cetus_clmm", "single_sat_p1", "SAT", "TIMEOUT"),
+            _race("navi_prime", "dual_sat_p2", "SAT", "SAT"),
+            _race("suilend", "no_sat_p3", "UNSAT", "UNSAT"),
+        ],
+    }
+    metrics_file = tmp_path / "solver_racing_metrics.json"
+    metrics_file.write_text(json.dumps(metrics), encoding="utf-8")
+    shm_wit = tmp_path / "solver_witnesses.json"
+    fed: list[dict] = []
+    monkeypatch.setattr(orchestrator, "SOLVER_METRICS", str(metrics_file))
+    monkeypatch.setattr(orchestrator, "SHM_WITNESSES", str(shm_wit))
+    monkeypatch.setattr(orchestrator, "SHM_IPC", str(tmp_path))
+    monkeypatch.setattr(
+        orchestrator,
+        "feed_new_findings_to_leontief_priors",
+        lambda findings: (fed.extend(findings), {"status": "TEST_HOOK"})[1],
+    )
+    orchestrator.inject_smt_witnesses_into_ipc_and_queues()
+    by_fn = {f["function"]: f for f in fed}
+    # single SAT -> E1 candidate, only the real SAT family, no E2 reward
+    assert by_fn["single_sat_p1"]["evidence_tier"] == "E1"
+    assert by_fn["single_sat_p1"]["frameworks"] == ["z3"]
+    # dual same-family SMT SAT -> still E1 (no orthogonal witness, no promotion)
+    assert by_fn["dual_sat_p2"]["evidence_tier"] == "E1"
+    assert "E2" not in by_fn["dual_sat_p2"]["evidence_tier"]
+    assert sorted(by_fn["dual_sat_p2"]["frameworks"]) == ["cvc5", "z3"]
+    # no SAT family at all -> no finding, no reward
+    assert "no_sat_p3" not in by_fn
 
 
 def test_verify_e2_ptb_negative_control_grpc_error_fails_closed(tmp_path: Path) -> None:
@@ -618,13 +837,25 @@ def test_verify_e2_ptb_negative_control_grpc_error_fails_closed(tmp_path: Path) 
         "balance_changes": [],
     }
 
-    result = verifier.verify_candidates_on_parallax(
-        db_path=db_file,
-        unpatched_rpc=f"http://{_LOOPBACK_9002}",
-        patched_rpc=f"http://{_LOOPBACK_9006}",
-        client=mock_unpatched,
-        patched_client=mock_patched,
-    )
+    # PKG157/PKG162 alignment: the REAL build_candidate_and_control_ptbs now binds
+    # every control object reference to the patched fork and honestly skips
+    # unhydrated candidates (CONTROL_MISSING_ONCHAIN_OBJECT_FOR_PARAM) instead of
+    # simulating a zero-object PTB. The established offline pattern (see the
+    # distinct-fork parity tests below) patches the builder so the SIMULATION-stage
+    # contract under test -- a control transport error must fail closed as
+    # CONTROL_ERROR and UNPROVEN -- stays fully verified without a live fork.
+    with patch(
+        "scripts.ops.verify_e2_ptb_on_parallax_9005.build_candidate_and_control_ptbs",
+        return_value=(b"candidate-ptb", b"control-ptb", {"template": "test"}),
+    ) as build_ptbs:
+        result = verifier.verify_candidates_on_parallax(
+            db_path=db_file,
+            unpatched_rpc=f"http://{_LOOPBACK_9002}",
+            patched_rpc=f"http://{_LOOPBACK_9006}",
+            client=mock_unpatched,
+            patched_client=mock_patched,
+        )
+        build_ptbs.assert_called_once()
 
     assert len(result["receipts"]) == 1
     rec = result["receipts"][0]
@@ -822,14 +1053,22 @@ def test_unattested_patched_state_writeback_preserves_queue_as_not_run(tmp_path:
 
 
 def test_build_multi_role_movy_commands_structure() -> None:
-    """Verify build_multi_role_movy_commands creates 6 fuzz, 2 treetracer, 1 static, 1 trace-tx roles."""
+    """Verify build_multi_role_movy_commands creates the 6 fuzz roles plus the
+    static-analysis role, while prerequisite-gated roles (2x treetracer replay-seed,
+    1x trace-tx) are HONESTLY OMITTED when their real inputs (seed file, verified
+    env.bin snapshot, mainnet tx digest) are absent (PKG-148 zero-fake contract).
+
+    Legacy expectation (10 unconditional roles) predates the PKG-148 honest-omission
+    hardening: blind scheduling of missing-prerequisite one-shots crash-looped into
+    quarantine on VM2. The positive case (replay-seed appears with a REAL env
+    snapshot + seed) is separately secured by
+    tests/test_movy_process_supervision.py::test_replay_seed_workers_are_omitted_until_real_env_snapshot_exists."""
     cmds = orchestrator.build_multi_role_movy_commands(
         rpc_url="http://127.0.0.1:9002",
         time_limit_secs=300,
         movy_runs_dir="/custom/runs",
         ipc_dir="/custom/ipc",
     )
-    assert len(cmds) == 10
     # 6 fuzz targets
     assert "cetus_clmm" in cmds
     assert "navi_prime" in cmds
@@ -839,18 +1078,20 @@ def test_build_multi_role_movy_commands_structure() -> None:
     assert "suilend" in cmds
     assert "movy sui fuzz" in cmds["cetus_clmm"]
 
-    # 2 treetracer targets
-    assert "treetracer_concolic_slot1" in cmds
-    assert "treetracer_concolic_slot2" in cmds
-    assert "movy sui replay-seed --trace" in cmds["treetracer_concolic_slot1"]
-
-    # 1 static analysis target
+    # 1 static analysis target (no external prerequisite)
     assert "movy_static_analysis" in cmds
     assert "movy sui static-analysis" in cmds["movy_static_analysis"]
 
-    # 1 trace-tx target
-    assert "movy_trace_tx_worker" in cmds
-    assert "movy sui trace-tx" in cmds["movy_trace_tx_worker"]
+    # Prerequisite-gated roles are honestly omitted without REAL inputs: no seed
+    # file, no verified env.bin snapshot under /custom/ipc, and no real mainnet
+    # tx digest -> no treetracer/trace-tx worker is ever scheduled with fabricated
+    # arguments (zero-fake contract; nothing may crash-loop into quarantine).
+    assert "treetracer_concolic_slot1" not in cmds
+    assert "treetracer_concolic_slot2" not in cmds
+    assert "movy_trace_tx_worker" not in cmds
+    for cmd in cmds.values():
+        assert "replay-seed" not in cmd
+        assert "trace-tx" not in cmd
 
     # Verify optional pyth-vaa-prefix injection
     cmds_pyth = orchestrator.build_multi_role_movy_commands(

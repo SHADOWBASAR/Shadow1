@@ -1,0 +1,68 @@
+{
+  "schema": "shadow.pkg163.backup-restore-inventory.v1",
+  "generated_utc": "2026-12-30T00:31:41.937Z",
+  "mode": "read-only four-host inventory by shadow-gcp-operator; no changes",
+  "r2": "docs/reports/2026-12-30-pkg163-final-r2-review.json",
+  "measured": {
+    "lan": {
+      "host": "ff@192.168.178.61",
+      "free_gib": 93,
+      "mirror": "/home/ff/shadow1_mirror",
+      "ladybug": {
+        "path": "ersin5_20261229/ladybug_rebuild_20261229T185133Z/ladybug_cpg_v27.lbug",
+        "bytes": 501796864,
+        "sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+        "manifest": "8/8 OK"
+      },
+      "sync": "Permission denied (publickey) for both VMs; mirror frozen"
+    },
+    "vm1": {
+      "host": "20.7.147.218",
+      "free_gib": 418,
+      "prod_memory": "empty except hydration",
+      "real_git": false,
+      "movy_binary": "/usr/local/bin/movy present",
+      "rust_controller_binary": "missing",
+      "runbooks": "/srv/shadow/staging/pkg162-ersin5-20261229/runbooks"
+    },
+    "vm2": {
+      "host": "20.84.49.17",
+      "free_gib": 448,
+      "ladybug_prod": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+      "real_worktree": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree",
+      "commits": 535,
+      "bundle": "/srv/shadow/staging/pkg162-ersin5-20261229/incoming/pkg163-real-worktree.bundle (71.6 MB, complete history)",
+      "rust_controller_binary": "missing",
+      "movy": "absent"
+    },
+    "jetson": {
+      "host": "or@192.168.178.36",
+      "free_gib": 247,
+      "generation": "gen-341905794-4ad89b169657e710",
+      "checkpoint": 341905794,
+      "sync": "shadow-jetson-leontief.service failed with rsync status=255/publickey"
+    },
+    "local": {
+      "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "dirty_entries": 443
+    }
+  },
+  "missing_for_full_restore": [
+    "central immutable LAN release bundle with source+Git history and git bundle verify",
+    "all 8 graph layers and 5 knowledge stores with per-layer manifests and reader readbacks",
+    "W11 arrow and semantic edges remain open, not fabricated",
+    "binary SHA manifests including movy and solver/tool binaries",
+    "pip freeze exports and offline wheels",
+    "systemd unit/drop-in collection",
+    "VM rebuild and restore runbook",
+    "ff and Jetson SSH authorization on VM1/VM2 (owner decision; no ACL change by agents)"
+  ],
+  "proposed_layout": "/home/ff/shadow1_mirror/<RELEASE_ID>/{00_manifests,10_source_git,20_ladybug,30_graphs,40_knowledge_stores,50_sqlite_arrow_sbf,60_configs_schemas,70_binaries,80_venvs,90_systemd,95_runbooks}",
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "acl_changes": false,
+    "service_changes": false
+  }
+}

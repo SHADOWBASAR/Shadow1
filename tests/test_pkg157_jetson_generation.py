@@ -504,20 +504,36 @@ def test_explicit_canonical_handoff_allows_divergent_live_base_without_data_loss
     assert rejected["blended_rows"] == 0
     assert base_path.read_bytes() == before_rejected
 
-    blended = _blend_jetson_priors_arrow(
+    # PKG161-ASTRA-P0 (fail-closed divergent handoff): a divergent live
+    # base (different snapshot_sha at the SAME checkpoint) may NO LONGER
+    # continue the base generation label through an anchored jetson blend.
+    # The blend is refused (base untouched -- no data loss); only an EXACT
+    # snapshot re-solve blends.
+    skipped = _blend_jetson_priors_arrow(
         memory_dir, ipc_dir, canonical_export_path=canonical_path
     )
-    assert blended["status"] == "BLENDED_ARROW_IPC_V2"
-    assert blended["blended_rows"] == 1
-    assert blended["delivery_receipt_verified"] is True
-    assert blended["canonical_handoff_verified"] is True
-    assert blended["divergent_base"] is True
-    assert blended["generation_id"] == live["generation_id"]
-    assert blended["jetson_generation_id"] == canonical["generation_id"]
+    assert skipped["status"] == "GENERATION_MISMATCH_SKIPPED"
+    assert skipped["blended_rows"] == 0
+    assert skipped["canonical_handoff_verified"] is False
+    assert skipped["divergent_base"] is True
+    assert base_path.read_bytes() == before_rejected  # base stays untouched
+
+    # NEGATIVE guard closed + POSITIVE exact-snapshot path: the base is
+    # re-solved to the EXACT canonical snapshot (byte-identical canonical
+    # export copy), so the anchored blend proceeds without any divergence.
+    canonical_export_bytes = Path(str(canonical["canonical_export_path"])).read_bytes()
+    base_path.write_bytes(canonical_export_bytes)
+    exact = _blend_jetson_priors_arrow(
+        memory_dir, ipc_dir, canonical_export_path=canonical_path
+    )
+    assert exact["status"] == "BLENDED_ARROW_IPC_V2"
+    assert exact["blended_rows"] == 1
+    assert exact["canonical_handoff_verified"] is True
+    assert exact["divergent_base"] is False
+    assert exact["jetson_generation_id"] == canonical["generation_id"]
     verified, _ = _read_arrow_any(base_path)
     assert verified is not None
-    assert verified.num_rows == live_table.num_rows
-    assert verified.column("bounded_e1_prior")[0].as_py() == 0.1625
+    assert verified.num_rows == jetson_table.num_rows
     assert verified.schema.metadata[b"jetson_blended_generation_id"].decode() == canonical[
         "generation_id"
     ]

@@ -1,0 +1,240 @@
+{
+  "schema": "shadow.pkg163.cognitive-ring-closure-report.v1",
+  "task_id": "PKG163-COGNITIVE-RING-CLOSURE",
+  "created_utc": "2026-12-29T19:01:46Z",
+  "agent": "shadow-knowledge-engineer",
+  "requester": "agent:shadow-coordinator:main",
+  "status": "COGNEE_CLOSED__NEO4J_READINESS_IMPLEMENTED__L3_IMPORT_AWAITING_COORDINATOR_GO",
+  "overall_rc": 0,
+  "source_revision": {
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "semantics": "Dirty PKG163-Arbeitsstand; fremde Änderungen und Claims bleiben erhalten. Kein Commit, Push, Deploy oder Produktivstart."
+  },
+  "scope": {
+    "edited_files": [
+      "rust_controller/src/storage_router/mod.rs",
+      "rust_controller/src/scheduler.rs",
+      "rust_controller/tests/pkg163_cognee_persisted_parity.rs",
+      "scripts/indexing/index_worktree_to_openclaw_neo4j.py",
+      "tests/test_pkg163_neo4j_l3_readiness.py",
+      "docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json"
+    ],
+    "explicitly_untouched": [
+      "rust_controller/src/main.rs",
+      "edge_memory/sync_unified_multi_graph.py",
+      "LadybugDB/Ladybug-Dateien",
+      "Track4BD/Helix-main.rs"
+    ],
+    "note": "Helix/main.rs gehört Track4BD und wurde nicht gelesen als Arbeitsauftrag oder verändert; der frühere Helix-Befund bleibt außerhalb dieses Closures."
+  },
+  "cognee_persisted_parity": {
+    "status": "CLOSED",
+    "rc": 0,
+    "implementation": {
+      "storage_router": "merge_cognee_penalty_without_weakening bei insights und SQLite-arm_penalties: cumulative strategy_penalties werden durch Einzel-Insight-Deltas einschließlich 0.0 nicht abgeschwächt; negative Werte werden mit dem bisherigen negativen Wert per Minimum gemergt.",
+      "scheduler": "hydrate_from_persisted_feedback verarbeitet im Cold- und Warmstart alle aliasgemappten negativen Penalties. penalize_arm behält deterministisch den tiefsten finalen Wert; kein Abbruch nach dem ersten Alias und keine Abschwächung eines bereits tieferen Runtime-Offsets.",
+      "source_locations": [
+        "rust_controller/src/storage_router/mod.rs:234-250 (Merge-Helfer), 3973-3987 (Insights), 4214-4218 (SQLite arm_penalties)",
+        "rust_controller/src/scheduler.rs:1524-1538 (Cold/Warm-Aliasloop)"
+      ]
+    },
+    "regression_test": {
+      "file": "rust_controller/tests/pkg163_cognee_persisted_parity.rs",
+      "name": "pkg163_cumulative_penalty_parity_and_deterministic_warm_alias_selection",
+      "assertions": [
+        "strategy_penalties und target_penalty_offsets bleiben -0.40 trotz -0.15/-0.30/0.0-Insights",
+        "16 frische Warmstarts mit bereits vorhandenem -0.15-Runtime-Offset enden immer bei -0.40",
+        "Cold-Hydration, sync_arm_penalties_from_persisted_feedback und direkter JSON-Reader enden bei -0.40",
+        "A/B-Auswahl wechselt von Sui_Move_Prover Score 0.85 zu Z3_cvc5_SMT Score 0.80"
+      ],
+      "result": "1 passed, RC=0"
+    },
+    "existing_regressions": [
+      "test_hydrate: 2 passed, RC=0",
+      "test_write_movy_ipc_control_and_load_persisted_feedback_state: 1 passed, RC=0"
+    ],
+    "rustfmt": "rustfmt --edition 2021 --check auf beiden Source-Dateien und dem neuen Test: RC=0"
+  },
+  "neo4j_l3_readiness": {
+    "status": "IMPLEMENTED_READ_ONLY__L3_DATA_IMPORT_PENDING_GO",
+    "implementation": {
+      "homogeneous_batches": "Bestehende strikte Gruppierung nach Label/Relation bleibt erhalten; Rows enthalten keinen Typ außerhalb der Batchgruppe.",
+      "id_parity": "Vollständige ID-Set-Digests für Nodes und Edges bleiben erhalten.",
+      "content_parity": "Neue kanonische Digests decken Label/Relation, Edge-Endpunkte und alle nichtvolatilen Properties ab. Gleiche Counts/IDs/Provenance reichen bei Payload-Tampering nicht mehr aus.",
+      "volatile_provenance": "indexed_at bleiben geschriebene Provenienz, wird aber aus dem Content-Digest ausgenommen, damit spätere Dry-run-Reads zeitstabil sind.",
+      "dry_run_reader": "--dry-run-read (Alias --read) verwendet ausschließlich session.execute_read. Kein apply_plan, keine Schreibtransaktion, kein Schema-Write. --apply und --dry-run-read sind mutually exclusive; normaler Dry-run öffnet weiterhin keine Verbindung.",
+      "apply_gate": "Apply-Readback verwendet jetzt require_content=true und damit vollständige Content-Parität; weiterhin nur additive MERGE und separates Passwort/GO erforderlich."
+    },
+    "tests": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_neo4j_l3_readiness.py tests/test_worktree_to_openclaw_neo4j.py -q --disable-warnings --maxfail=1",
+      "rc": 0,
+      "passed": 29,
+      "new_tests": 8,
+      "existing_tests": 21,
+      "coverage": [
+        "homogene Batches",
+        "Label-/Relation-/Endpoint-/Property-Digests",
+        "Node-/Edge-Tamper bei stabilen IDs/Counts/Provenance",
+        "indexed_at-Zeitstabilität",
+        "Dry-run-Read ohne Schreibzugriff",
+        "leerer Graph -> EXIT_PARITY=4",
+        "ungültige Flag-Kombination -> EXIT_VALIDATION=2"
+      ]
+    },
+    "real_offline_dry_run": {
+      "rc": 0,
+      "index_commit": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "index_content_sha256": "abcec7cf0d442307000ee2c930d9c50149a5419c96ae8b1c7fee7edc8c3bc804",
+      "planned_nodes": 9107,
+      "planned_edges": 8572,
+      "node_batches": 24,
+      "edge_batches": 18,
+      "node_content_digest": "3479d904181d9cd3b8fe90dd2a3119ba67819849f85ce3f78bce789336941390",
+      "edge_content_digest": "ad5071bbc94089fa5b92466c47eb6eaa460f37d744c4245ce78d0e6746951206",
+      "connection_opened": false
+    },
+    "live_lan_dry_run_read": {
+      "rc": 4,
+      "expected_readiness_failure": true,
+      "uri": "bolt://127.0.0.1:17687 über kurzzeitigen SSH-Tunnel zu ff@192.168.178.61",
+      "reader": "echter Neo4j-Driver 6.4.1, ausschließlich execute_read",
+      "readback": {
+        "node_total": 0,
+        "edge_total": 0,
+        "sample_ids": [],
+        "node_shas": [],
+        "edge_shas": [],
+        "node_content_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "edge_content_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "parity_failures": [
+        "node/edge counts",
+        "node/edge ID-set digests",
+        "node/edge provenance",
+        "leeres Sample",
+        "node/edge Content-Digests"
+      ],
+      "write_transactions": 0,
+      "schema_writes": 0,
+      "apply": false,
+      "interpretation": "Der Reader und die vollständige Paritätsprüfung funktionieren. Der LAN-Graph enthält weiterhin keinen importierten SHADOW-L3-Bestand; RC=4 ist daher der erwartete Readiness-Blocker, kein Verbindungsfehler."
+    }
+  },
+  "test_receipts": [
+    {
+      "name": "PKG163 Cognee Rust integration",
+      "target": "VM2 /srv/shadow/staging/pkg163-cognitive-ring/target-fresh",
+      "rc": 0,
+      "result": "1 passed"
+    },
+    {
+      "name": "Bestehende Hydrationstests",
+      "target": "VM2 gleiche isolierte Kopie",
+      "rc": 0,
+      "result": "2 passed"
+    },
+    {
+      "name": "Bestehender persisted Loader-Test",
+      "target": "VM2 gleiche isolierte Kopie",
+      "rc": 0,
+      "result": "1 passed"
+    },
+    {
+      "name": "Rustfmt Edition 2021",
+      "target": "VM2 gleiche isolierte Kopie",
+      "rc": 0,
+      "result": "keine Formatdiffs"
+    },
+    {
+      "name": "Neo4j Readiness + Bestand",
+      "target": "lokale Python-Venv",
+      "rc": 0,
+      "result": "29 passed"
+    },
+    {
+      "name": "Realer Offline-Dry-run",
+      "target": "lokale Indexdatei",
+      "rc": 0,
+      "result": "9107 Nodes / 8572 Edges geplant, keine Verbindung"
+    },
+    {
+      "name": "Realer LAN-Dry-run-Read",
+      "target": "ff@192.168.178.61 via SSH-Tunnel",
+      "rc": 4,
+      "result": "0/0 L3-Readback; keine Schreibtransaktion"
+    }
+  ],
+  "failed_attempts_and_recovery": [
+    {
+      "step": "Lokaler Windows-Cargo-Test",
+      "rc": 101,
+      "blocker": "Linker kann -lsqlite3 nicht finden; kein Testlauf. Danach isolierte VM2-Ausführung mit frischem Target verwendet."
+    },
+    {
+      "step": "Erste VM2-Testläufe",
+      "rc": 101,
+      "blocker": "Übertragung landete irrtümlich in ungenutztem src/mod.rs statt src/storage_router/mod.rs; dadurch alter Loader im Test. Pfadfehler erkannt, korrekte Datei übertragen und finaler Test RC=0. Kein Produktivpfad betroffen."
+    },
+    {
+      "step": "Rustfmt zunächst ohne Edition",
+      "rc": 1,
+      "blocker": "Rust 2015 async-Fehler; mit --edition 2021 final RC=0."
+    }
+  ],
+  "artifacts": {
+    "local_report": "docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json",
+    "source_sha256": {
+      "rust_controller/src/storage_router/mod.rs": "9d1c5d33fa453585a5fe55842cf3385d438c1fe7a2385dfcfe6d71d88cb751a3",
+      "rust_controller/src/scheduler.rs": "dbd78d15dfae9a160ff0df1c46d50cab7fc91d4f8480e244e17f62c28d5928bb",
+      "rust_controller/tests/pkg163_cognee_persisted_parity.rs": "528408c9b43edd096d86d10fa35ccd8b24d0cf46845b1a9010608fab4f5d774b",
+      "scripts/indexing/index_worktree_to_openclaw_neo4j.py": "d36bbcacf89c523f833be547a8607000f150329d5a2443017d8f87f1d04a42eb",
+      "tests/test_pkg163_neo4j_l3_readiness.py": "707d1702d37880a05046f6a72597ef7524b30e0f1d524f5e2ad647b427261e3e"
+    },
+    "vm2_test_receipt": {
+      "path": "/srv/shadow/staging/pkg163-cognitive-ring/results/cognee-test-receipt.json",
+      "sha256": "9800c8d2eb903a8bbbdd534aaa540028f89afae8d2c6446937b1be7f91c1b62b"
+    },
+    "vm2_source_parity": "Die finalen VM2-SHAs für storage_router/mod.rs, scheduler.rs und pkg163_cognee_persisted_parity.rs entsprechen den lokalen SHAs."
+  },
+  "protections": {
+    "ladybug_reads_or_writes": 0,
+    "main_rs_edits": 0,
+    "sync_unified_multi_graph_edits": 0,
+    "helix_track4bd_edits": 0,
+    "neo4j_apply": 0,
+    "neo4j_live_schema_writes": 0,
+    "production_activation": 0,
+    "database_or_graph_resets": 0,
+    "movy_cli_or_fuzz_execution": 0,
+    "commits_pushes_deploys": 0,
+    "secrets_in_report": 0,
+    "active_exec_sessions_at_finish": 0
+  },
+  "acceptance": {
+    "evidence_tier": "E1 isolierte Source-/Staging-Tests und read-only LAN-Readiness",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "production_accepted": false,
+    "reason": "Cognee ist mit echten Rust-Tests geschlossen. Neo4j ist readiness-seitig implementiert und read-only verifiziert, aber ohne autorisierten L3-Import und positiven Fach-Readback bleibt der produktive Ring offen."
+  },
+  "remaining_blockers": [
+    {
+      "id": "NEO4J-L3-IMPORT-AWAITING-GO",
+      "rc": 4,
+      "effect": "0 Nodes/0 Edges im aktuellen LAN-Readback; kein Auto-Combo-/UCB1-Effekt möglich. Erst separates Coordinator-GO für --apply, danach erneut vollständige Content-Parität und Fach-Reader mit >0 passenden Zeilen."
+    },
+    {
+      "id": "HELIX-TRACK4BD-OUT-OF-SCOPE",
+      "rc": "nicht erneut geprüft",
+      "effect": "Keine Änderung an main.rs/Helix in diesem Closure; separater Track4BD-Owner erforderlich."
+    }
+  ],
+  "next_steps": [
+    "Coordinator-GO für Neo4j-Apply einholen; erst danach den Importer mit --apply ausführen und vollständige Content-Parität plus echten L3-Fach-Reader nachweisen.",
+    "Cognee-Änderungen durch den zuständigen Integrationsowner reviewen und in den nächsten Source-Freeze übernehmen; keine Produktivaktivierung aus diesem Report ableiten.",
+    "Helix-Wirkung separat über Track4BD schließen, nicht in diesem Scope."
+  ]
+}

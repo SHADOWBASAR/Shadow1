@@ -9,13 +9,20 @@ Performs a live structured read-out of all data feeds across:
 import json
 import paramiko
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
 
 def read_ubuntu_pc_neo4j():
     uri = "bolt://192.168.178.41:7687"
     print("\n" + "="*80)
     print(f"1. UBUNTU PC NEO4J 5.26+ DATA FEED (bolt://192.168.178.41:7687)")
     print("="*80)
-    driver = GraphDatabase.driver(uri, auth=("neo4j", "shadow2026!"), connection_timeout=5)
+    driver = GraphDatabase.driver(uri, auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')), connection_timeout=5)
     with driver.session() as s:
         # Overview
         total_nodes = s.run("MATCH (n) RETURN count(n) as c").single()["c"]
@@ -57,7 +64,7 @@ def read_jetson_orin():
     print("="*80)
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect("192.168.178.36", port=22, username="or", password="Sila2018", timeout=10)
+    ssh.connect("192.168.178.36", port=22, username="or", password=_shadow_required_env('SHADOW_JETSON_PASSWORD'), timeout=10)
     
     # Process
     stdin, stdout, stderr = ssh.exec_command("ps aux | grep shadow-rust-controller | grep -v grep")
@@ -83,6 +90,7 @@ def read_jetson_orin():
     # SQLite tables
     py_sql = """python3 - << 'EOF'
 import sqlite3
+
 con = sqlite3.connect('/home/or/shadow1/data/memory/asi_arch_memory.db')
 cur = con.cursor()
 tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()]

@@ -946,16 +946,34 @@ def test_supra_spectral_bound_check_above_64_nodes():
     import numpy as np
 
     from src.sui_audit_workflow.unified_math_prob_core import run_unified_math_prob_cycle
+    from tests.test_pkg163_algebra_ac_live_wiring import _explicit_math_fixture
 
     n = 65
-    result = run_unified_math_prob_cycle(
-        {
-            "a_matrix": 0.1 * np.eye(n),
-            "direct_weights": np.ones(n),
-            "cost_vector": np.ones(n),
-            "node_ids": [f"node_{i}" for i in range(n)],
-        }
-    )
+    measured = _explicit_math_fixture()
+    a_matrix = 0.1 * np.eye(n)
+    direct = np.ones(n)
+    costs = np.ones(n)
+    measured.update({
+        "a_matrix": a_matrix,
+        "direct_weights": direct,
+        "cost_vector": costs,
+        "node_ids": [f"node_{i}" for i in range(n)],
+    })
+    measured["supra_diim"].update({
+        "a_liq": a_matrix,
+        "a_orc": 0.8 * a_matrix,
+        "a_obj": 0.6 * a_matrix,
+        "shock_u": np.concatenate([direct, 0.5 * direct, 0.25 * direct]),
+    })
+    measured["woodbury"].update({
+        "u_col": np.full(n, 0.01),
+        "v_row": np.full(n, 0.02),
+    })
+    measured["sink_barrier"].update({
+        "sink_distances": np.arange(n, dtype=np.float64),
+        "structural_targets_mask": np.zeros(n, dtype=bool),
+    })
+    result = run_unified_math_prob_cycle(measured)
     # The cycle must not raise (the bound-vs-exact mismatch previously
     # rejected this valid system); the reported effective spectral radius is
     # the exact per-node block eigenvalue

@@ -110,6 +110,27 @@ impl ToolArm {
     }
 }
 
+/// PKG-162 R4 (2026-12-29): typed outcome of a contextual UCB1 arm selection. A closed
+/// eligibility mask stays CLOSED - the production dispatch receives this typed Skip instead
+/// of the historical `base_available` reopen (which re-opened exactly the arms the mask
+/// had removed, including role-masked Movy arms on a heavy-verifier node) or a panic. The
+/// legacy tuple API keeps its pinned compat behavior and no longer serves the production
+/// controller dispatch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ArmSelectionOutcome {
+    /// An arm was selected (with exploration flag and exact contextual score).
+    Selected {
+        arm: ToolArm,
+        is_exploration: bool,
+        score: f64,
+    },
+    /// Eligibility stayed closed: nothing may be dispatched this round.
+    SkippedClosedEligibility {
+        eligible_arms: usize,
+        base_available_arms: usize,
+    },
+}
+
 /// Statistics tracked per tool arm in the UCB1 Bandit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArmStats {
@@ -1505,10 +1526,11 @@ impl Ucb1Bandit {
                 continue;
             }
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
-                if pen.is_finite()
-                    && pen < 0.0
-                    && (was_cold_start || !self.cognee_penalty_offset.contains_key(&arm))
-                {
+                if pen.is_finite() && pen < 0.0 {
+                    // Cold AND warm starts must evaluate every persisted alias.
+                    // `penalize_arm` keeps the deepest final negative offset,
+                    // so HashMap/alias iteration order cannot select a weaker
+                    // first penalty or overwrite an existing deeper one.
                     self.penalize_arm(arm, pen.abs());
                     hydrated += 1;
                 }
@@ -1532,9 +1554,10 @@ impl Ucb1Bandit {
         hydrated
     }
 
-    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`),
-    /// honoring an adaptive phase/context eligibility mask (`eligible_arms`).
-    pub fn select_arm_contextual_scored_with_mask(
+    /// Context-aware UCB1 selection (`F6`) honoring an adaptive phase/context eligibility
+    /// mask (`eligible_arms`), returning a TYPED outcome: a closed mask stays closed
+    /// (PKG-162 R4, 2026-12-29 - no `base_available` reopen, no panic).
+    pub fn select_arm_contextual_scored_with_mask_typed(
         &self,
         defect_predicate: &str,
         has_shared_objects: bool,
@@ -1542,7 +1565,7 @@ impl Ucb1Bandit {
         cpg_path_is_pool_drain: bool,
         eligible_arms: &HashSet<ToolArm>,
         catalog_prior: Option<(ToolArm, f64)>,
-    ) -> (ToolArm, bool, f64) {
+    ) -> ArmSelectionOutcome {
         let mut tracking = self.lock_for_selection();
         let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
         let mut pending_exploration = 0u64;
@@ -1638,7 +1661,12 @@ impl Ucb1Bandit {
 
         let base_available = self.available_arms();
         let active_arms: Vec<ToolArm> = if eligible_arms.is_empty() {
-            base_available
+            // PKG-162 R4: an empty eligibility mask stays CLOSED - typed Skip, never a
+            // reopen of `base_available` and never a panic.
+            return ArmSelectionOutcome::SkippedClosedEligibility {
+                eligible_arms: eligible_arms.len(),
+                base_available_arms: base_available.len(),
+            };
         } else {
             let mut filtered: Vec<ToolArm> = base_available
                 .iter()
@@ -1652,7 +1680,13 @@ impl Ucb1Bandit {
                 filtered.push(ToolArm::ParallaxForkReplay);
             }
             if filtered.is_empty() {
-                base_available
+                // PKG-162 R4: a mask that filters out every available arm stays CLOSED -
+                // typed Skip instead of the historical `base_available` reopen (the R4
+                // release-blocker hole that re-opened role-masked arms).
+                return ArmSelectionOutcome::SkippedClosedEligibility {
+                    eligible_arms: eligible_arms.len(),
+                    base_available_arms: base_available.len(),
+                };
             } else {
                 filtered
             }
@@ -1682,7 +1716,11 @@ impl Ucb1Bandit {
                 is_exploration: true,
                 selection_id: None,
             });
-            return (arm, true, init_score);
+            return ArmSelectionOutcome::Selected {
+                arm,
+                is_exploration: true,
+                score: init_score,
+            };
         }
 
         let discounted_total: f64 = active_arms
@@ -1724,7 +1762,11 @@ impl Ucb1Bandit {
                     is_exploration: true,
                     selection_id: None,
                 });
-                return (least_pulled, true, score);
+                return ArmSelectionOutcome::Selected {
+                    arm: least_pulled,
+                    is_exploration: true,
+                    score,
+                };
             }
         }
 
@@ -1744,7 +1786,69 @@ impl Ucb1Bandit {
             is_exploration: false,
             selection_id: None,
         });
-        (best_arm, false, highest_score)
+        ArmSelectionOutcome::Selected {
+            arm: best_arm,
+            is_exploration: false,
+            score: highest_score,
+        }
+    }
+
+    /// Context-aware UCB1 selection with an explicit eligibility mask - legacy tuple API.
+    ///
+    /// PKG-162 R4 (2026-12-29): the production controller dispatch now uses
+    /// [`Self::select_arm_contextual_scored_with_mask_typed`], which keeps a closed
+    /// eligibility mask CLOSED. This tuple API is pinned by existing integration tests
+    /// (`pkg92`, `v14`, `c06`) and therefore keeps the historical reopen of
+    /// `base_available` for compatibility only - it is no longer on the production
+    /// dispatch path. If even `base_available` is empty (every canonical arm marked
+    /// unavailable), it fails loudly instead of fabricating an arm.
+    pub fn select_arm_contextual_scored_with_mask(
+        &self,
+        defect_predicate: &str,
+        has_shared_objects: bool,
+        has_oracle_feed: bool,
+        cpg_path_is_pool_drain: bool,
+        eligible_arms: &HashSet<ToolArm>,
+        catalog_prior: Option<(ToolArm, f64)>,
+    ) -> (ToolArm, bool, f64) {
+        match self.select_arm_contextual_scored_with_mask_typed(
+            defect_predicate,
+            has_shared_objects,
+            has_oracle_feed,
+            cpg_path_is_pool_drain,
+            eligible_arms,
+            catalog_prior,
+        ) {
+            ArmSelectionOutcome::Selected {
+                arm,
+                is_exploration,
+                score,
+            } => (arm, is_exploration, score),
+            ArmSelectionOutcome::SkippedClosedEligibility { .. } => {
+                // Legacy-compat reopen - NOT the production path anymore (PKG-162 R4).
+                let reopened: HashSet<ToolArm> = self.available_arms().into_iter().collect();
+                match self.select_arm_contextual_scored_with_mask_typed(
+                    defect_predicate,
+                    has_shared_objects,
+                    has_oracle_feed,
+                    cpg_path_is_pool_drain,
+                    &reopened,
+                    catalog_prior,
+                ) {
+                    ArmSelectionOutcome::Selected {
+                        arm,
+                        is_exploration,
+                        score,
+                    } => (arm, is_exploration, score),
+                    ArmSelectionOutcome::SkippedClosedEligibility { .. } => {
+                        panic!(
+                            "legacy tuple selection API: no tool arm is available at all \
+                             (every canonical arm is marked unavailable)"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// Numerically stable `(n_eff, mean)` for Discounted UCB1 (`PKG-92` B2 fix):

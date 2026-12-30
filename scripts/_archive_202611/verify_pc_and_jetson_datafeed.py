@@ -2,6 +2,14 @@ import json
 import sqlite3
 import paramiko
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
 
 print("=================================================================")
 print("PROJECT SHADOW: LIVE DATA FEED VERIFICATION")
@@ -15,7 +23,7 @@ print("=================================================================\n")
 # -------------------------------------------------------------
 print("[1] Querying Neo4j on Ubuntu PC (bolt://192.168.178.41:7687)...")
 try:
-    driver = GraphDatabase.driver("bolt://192.168.178.41:7687", auth=("neo4j", "shadow2026!"), connection_timeout=5)
+    driver = GraphDatabase.driver("bolt://192.168.178.41:7687", auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')), connection_timeout=5)
     with driver.session() as s:
         # Node labels count
         lbl_res = s.run("CALL db.labels() YIELD label RETURN label ORDER BY label").values()
@@ -61,7 +69,7 @@ print("[2] Connecting via SSH to Ubuntu PC (ff@192.168.178.41)...")
 try:
     ssh_pc = paramiko.SSHClient()
     ssh_pc.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh_pc.connect("192.168.178.41", port=22, username="ff", password="123", timeout=10)
+    ssh_pc.connect("192.168.178.41", port=22, username="ff", password=_shadow_required_env('SHADOW_LAN_PASSWORD'), timeout=10)
     
     cmd_pc = "ls -la /home/ff && uname -a && uptime && free -h"
     stdin, stdout, stderr = ssh_pc.exec_command(cmd_pc)
@@ -90,7 +98,7 @@ print("[3] Connecting via SSH to Jetson Orin Nano (or@192.168.178.36)...")
 try:
     ssh_jetson = paramiko.SSHClient()
     ssh_jetson.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh_jetson.connect("192.168.178.36", port=22, username="or", password="Sila2018", timeout=10)
+    ssh_jetson.connect("192.168.178.36", port=22, username="or", password=_shadow_required_env('SHADOW_JETSON_PASSWORD'), timeout=10)
     
     cmd_jetson = "ls -la /home/or && uname -a && uptime && free -h"
     stdin, stdout, stderr = ssh_jetson.exec_command(cmd_jetson)

@@ -23,6 +23,13 @@ from typing import Any, Dict, List
 
 import paramiko
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
@@ -70,7 +77,7 @@ def fetch_neo4j_verified_bounties(uri: str = NEO4J_URI, limit: int = 20) -> List
         driver.verify_connectivity()
     except Exception:
         try:
-            driver = GraphDatabase.driver(uri, auth=("neo4j", "shadow2026!"), connection_timeout=3.0)
+            driver = GraphDatabase.driver(uri, auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')), connection_timeout=3.0)
             driver.verify_connectivity()
         except Exception as e:
             print(f"Warning: Could not connect to Neo4j at {uri}: {e}", file=sys.stderr)

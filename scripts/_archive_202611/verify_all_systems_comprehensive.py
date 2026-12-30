@@ -20,6 +20,14 @@ import paramiko
 from datetime import datetime, timezone
 from neo4j import GraphDatabase
 from google.cloud import bigquery, storage
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
 
 GCP_KEY_PATH = r"C:\Users\User\.ssh\google_compute_engine"
 UBUNTU_IP = "192.168.178.41"
@@ -57,7 +65,7 @@ def check_ubuntu_pc():
     # Neo4j Bolt
     start_t = time.time()
     try:
-        driver = GraphDatabase.driver("bolt://192.168.178.41:7687", auth=("neo4j", "shadow2026!"))
+        driver = GraphDatabase.driver("bolt://192.168.178.41:7687", auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')))
         with driver.session() as s:
             total_nodes = s.run("MATCH (n) RETURN count(n) AS c").single()["c"]
             total_edges = s.run("MATCH ()-[r]->() RETURN count(r) AS c").single()["c"]
@@ -75,7 +83,7 @@ def check_ubuntu_pc():
     try:
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        ssh.connect(UBUNTU_IP, port=22, username="ff", password="123", timeout=6)
+        ssh.connect(UBUNTU_IP, port=22, username="ff", password=_shadow_required_env('SHADOW_LAN_PASSWORD'), timeout=6)
         
         stdin, stdout, stderr = ssh.exec_command("uptime; free -m | grep Mem; df -h / | tail -n 1")
         sys_info = stdout.read().decode().strip().split("\n")
@@ -97,7 +105,7 @@ def check_jetson():
     try:
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        ssh.connect(JETSON_IP, port=22, username="or", password="Sila2018", timeout=6)
+        ssh.connect(JETSON_IP, port=22, username="or", password=_shadow_required_env('SHADOW_JETSON_PASSWORD'), timeout=6)
         
         stdin, stdout, stderr = ssh.exec_command("uptime; df -h / | tail -n 1; free -m | grep Mem")
         res = stdout.read().decode().strip().split("\n")

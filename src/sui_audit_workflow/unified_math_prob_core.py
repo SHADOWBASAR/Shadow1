@@ -8,6 +8,7 @@ No project database or graph store is opened.
 from __future__ import annotations
 
 import math
+import numbers
 import random
 from statistics import NormalDist
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
@@ -89,54 +90,211 @@ def _finite_vector(value: Any, name: str, *, size: Optional[int] = None) -> np.n
     return vector
 
 
+def _scaled_l2_norm(vector: np.ndarray) -> float:
+    """Underflow/overflow-safe Euclidean norm (BLAS-style scaling).
+
+    PKG163-SDOA-R2-FIX (39): a direct sqrt(dot(v, v)) underflows to 0.0 for
+    components around 1e-200 and overflows for components around 1e200.
+    Scaling by the largest magnitude first keeps a measured tiny-nonzero
+    vector distinguishable from an exact zero vector.
+    """
+    if vector.size == 0:
+        return 0.0
+    scale = float(np.max(np.abs(vector)))
+    if scale == 0.0 or not math.isfinite(scale):
+        return scale
+    scaled = vector / scale
+    return scale * float(math.sqrt(float(np.dot(scaled, scaled))))
+
+
+def _sparse_incidence_operator(B1: Any, name: str) -> Any:
+    """Build a sparse (nodes x edges) incidence operator without densifying.
+
+    scipy sparse CSR/CSC/COO input keeps duplicate entries summed; the
+    project SparseCsrMatrix container and scipy LinearOperator inputs are
+    used as-is; a dense array-like is accepted only for backward
+    compatibility and is the single path that allocates a dense copy.
+    """
+    from scipy.sparse import csr_matrix, issparse
+    from scipy.sparse.linalg import LinearOperator
+
+    if isinstance(B1, SparseCsrMatrix):
+        rows, cols = B1.shape
+        if rows <= 0 or cols <= 0:
+            raise ValueError(f"{name} must be a non-empty 2-D operator")
+        operator = csr_matrix(
+            (
+                np.asarray(B1.data, dtype=np.float64),
+                np.asarray(B1.indices),
+                np.asarray(B1.indptr),
+            ),
+            shape=(rows, cols),
+        )
+        operator.sum_duplicates()
+        # PKG163-SDOA-R2-FIX (38): sparse inputs are validated before return
+        # (shape non-empty + finite data); only the dense path did this, so a
+        # CSR NaN could previously reach the zero-flow shortcut.
+        if operator.data.size and not np.all(np.isfinite(operator.data)):
+            raise ValueError(f"{name} must contain only finite values")
+        return operator
+    if issparse(B1):
+        operator = csr_matrix(B1)
+        operator.sum_duplicates()
+        if operator.shape[0] == 0 or operator.shape[1] == 0:
+            raise ValueError(f"{name} must be a non-empty 2-D operator")
+        if operator.data.size and not np.all(np.isfinite(operator.data)):
+            raise ValueError(f"{name} must contain only finite values")
+        return operator
+    if isinstance(B1, LinearOperator):
+        if len(B1.shape) != 2 or B1.shape[0] == 0 or B1.shape[1] == 0:
+            raise ValueError(f"{name} must be a non-empty 2-D operator")
+        return B1
+    dense = np.asarray(B1, dtype=np.float64)
+    if dense.ndim != 2 or dense.shape[0] == 0 or dense.shape[1] == 0:
+        raise ValueError(f"{name} must be a non-empty 2-D matrix")
+    if not np.all(np.isfinite(dense)):
+        raise ValueError(f"{name} must contain only finite values")
+    return csr_matrix(dense)
+
+
+def _apply_sparse_operator(operator: Any, vector: np.ndarray) -> np.ndarray:
+    from scipy.sparse import issparse
+    from scipy.sparse.linalg import LinearOperator
+
+    if isinstance(operator, LinearOperator):
+        return np.asarray(operator.matvec(vector), dtype=np.float64).ravel()
+    if issparse(operator):
+        return np.asarray(operator @ vector, dtype=np.float64).ravel()
+    return np.asarray(operator @ vector, dtype=np.float64).ravel()
+
+
 def compute_hodge_1_flow_decomposition(
     B1: Any,
     f_obs: Any,
     *,
     tol: float = 1e-9,
+    method: str = "lsmr",
 ) -> Dict[str, Any]:
-    """Split edge flow into orthogonal gradient and cycle components."""
-    incidence = _dense_matrix(B1, "B1", square=False)
-    flow = _finite_vector(f_obs, "f_obs", size=incidence.shape[1])
+    """Split edge flow into orthogonal gradient and cycle components.
+
+    PKG162: the least-squares potential solve runs purely on sparse
+    CSR/CSC/LinearOperator algebra via scipy lsmr/lsqr (no dense lstsq, no
+    densification of sparse inputs); duplicate sparse entries are summed.
+    Convergence flags and norm-scaled residuals are reported and guarded. A
+    measured all-zero flow is an honest measured_zero measurement with zero
+    energies; only an absent observation is missing.
+    """
+    from scipy.sparse.linalg import lsmr, lsqr
+
     tolerance = _finite_float(tol, "tol")
     if tolerance <= 0.0:
         raise ValueError("tol must be positive")
+    if method not in ("lsmr", "lsqr"):
+        raise ValueError("method must be 'lsmr' or 'lsqr'")
 
-    observed_energy = float(np.dot(flow, flow))
-    if observed_energy <= 0.0:
+    if f_obs is None:
         return {
             "status": "missing",
-            "reason": "zero_energy_input",
+            "reason": "no_observation",
+            "solver": None,
             "observed_energy": None,
             "gradient_energy": None,
             "cycle_energy": None,
             "f_grad": None,
             "f_cycle": None,
             "reconstruction_residual_l2": None,
+            "reconstruction_residual_rel": None,
             "orthogonality_dot": None,
+            "orthogonality_rel": None,
             "divergence_residual_l2": None,
+            "divergence_residual_rel": None,
             "energy_conservation_residual": None,
+            "energy_conservation_residual_rel": None,
+            "convergence": None,
         }
 
-    potentials = np.linalg.lstsq(incidence.T, flow, rcond=None)[0]
-    f_grad = incidence.T @ potentials
+    incidence = _sparse_incidence_operator(B1, "B1")
+    edges = int(incidence.shape[1])
+    flow = _finite_vector(f_obs, "f_obs", size=edges)
+
+    # PKG163-SDOA-R2-FIX (39): classify the measured flow with a scaled norm
+    # so a tiny nonzero measurement (components around 1e-200) is not erased
+    # by a dot(x, x) underflow into the measured_zero shortcut.
+    flow_norm = _scaled_l2_norm(flow)
+    observed_energy = flow_norm * flow_norm
+    if flow_norm <= 0.0:
+        # A supplied all-zero flow is a real measurement of zero flow:
+        # report measured_zero with zero energies instead of "missing".
+        zero_flow = np.zeros_like(flow)
+        return {
+            "status": "measured_zero",
+            "reason": "zero_energy_measured",
+            "solver": "analytic_measured_zero",
+            "observed_energy": 0.0,
+            "gradient_energy": 0.0,
+            "cycle_energy": 0.0,
+            "f_grad": zero_flow,
+            "f_cycle": zero_flow.copy(),
+            "reconstruction_residual_l2": 0.0,
+            "reconstruction_residual_rel": 0.0,
+            "orthogonality_dot": 0.0,
+            "orthogonality_rel": 0.0,
+            "divergence_residual_l2": 0.0,
+            "divergence_residual_rel": 0.0,
+            "energy_conservation_residual": 0.0,
+            "energy_conservation_residual_rel": 0.0,
+            "convergence": {
+                "istop": 0,
+                "iterations": 0,
+                "converged": True,
+                "note": "analytic zero-flow branch, no iterative solve needed",
+            },
+        }
+
+    transpose = incidence.T
+    solver_fn = lsmr if method == "lsmr" else lsqr
+    # lsmr/lsqr stop on RELATIVE criteria; the divergence guard demands an
+    # absolute normal-equation residual of tol*||f_obs||, so solve with a
+    # tighter internal tolerance and let the explicit residual guards decide.
+    solve_tol = min(tolerance, 1e-12)
+    outcome = solver_fn(transpose, flow, atol=solve_tol, btol=solve_tol)
+    potentials = np.asarray(outcome[0], dtype=np.float64).ravel()
+    istop = int(outcome[1])
+    iterations = int(outcome[2])
+    if method == "lsmr":
+        normal_eq_residual = float(outcome[4])
+    else:
+        arnorm = outcome[7]
+        normal_eq_residual = float(arnorm) if arnorm is not None else None
+
+    f_grad = _apply_sparse_operator(transpose, potentials)
     f_cycle = flow - f_grad
-    reconstructed = f_grad + f_cycle
+    divergence = _apply_sparse_operator(incidence, f_cycle)
     gradient_energy = float(np.dot(f_grad, f_grad))
     cycle_energy = float(np.dot(f_cycle, f_cycle))
-    reconstruction_residual = float(np.linalg.norm(reconstructed - flow))
+    reconstruction_residual = float(np.linalg.norm(f_grad + f_cycle - flow))
     orthogonality_dot = float(np.dot(f_grad, f_cycle))
-    divergence_residual = float(np.linalg.norm(incidence @ f_cycle))
+    divergence_residual = float(np.linalg.norm(divergence))
     energy_residual = abs(observed_energy - gradient_energy - cycle_energy)
-    scale = max(1.0, math.sqrt(observed_energy))
-
-    if reconstruction_residual > tolerance * scale:
-        raise ValueError("Hodge reconstruction residual exceeds tolerance")
-    if abs(orthogonality_dot) > tolerance * max(
+    scale = max(1.0, flow_norm)
+    reconstruction_rel = reconstruction_residual / scale
+    divergence_rel = divergence_residual / scale
+    orthogonality_rel = abs(orthogonality_dot) / max(
         1.0, math.sqrt(gradient_energy * cycle_energy)
-    ):
+    )
+    energy_rel = energy_residual / max(1.0, observed_energy)
+
+    if istop == 0:
+        # istop=0 means the exact solution is the null vector (the flow is
+        # orthogonal to range(B1^T), e.g. a pure cycle): a VALID exact
+        # solution, not an invalid input. Acceptance is decided purely by
+        # the measured residuals below.
+        pass
+    if reconstruction_rel > tolerance:
+        raise ValueError("Hodge reconstruction residual exceeds tolerance")
+    if orthogonality_rel > tolerance:
         raise ValueError("Hodge gradient/cycle orthogonality guard failed")
-    if divergence_residual > tolerance * scale:
+    if divergence_rel > tolerance:
         raise ValueError("Hodge cycle divergence residual exceeds tolerance")
     if energy_residual > tolerance * max(1.0, observed_energy):
         raise ValueError("Hodge energy conservation guard failed")
@@ -155,17 +313,276 @@ def compute_hodge_1_flow_decomposition(
     return {
         "status": "ok",
         "reason": None,
+        "solver": "scipy_" + method,
         "observed_energy": observed_energy,
         "gradient_energy": gradient_energy,
         "cycle_energy": cycle_energy,
         "f_grad": f_grad,
         "f_cycle": f_cycle,
         "reconstruction_residual_l2": reconstruction_residual,
+        "reconstruction_residual_rel": reconstruction_rel,
         "orthogonality_dot": orthogonality_dot,
+        "orthogonality_rel": orthogonality_rel,
         "divergence_residual_l2": divergence_residual,
+        "divergence_residual_rel": divergence_rel,
         "energy_conservation_residual": energy_residual,
+        "energy_conservation_residual_rel": energy_rel,
+        "iterations": iterations,
+        "convergence": {
+            "istop": istop,
+            "iterations": iterations,
+            # istop 0/1/2 are exact or converged least-squares solutions
+            "converged": istop in (0, 1, 2),
+            "normal_eq_residual": normal_eq_residual,
+        },
     }
 
+
+# ---------------------------------------------------------------------------
+# PKG162 ALGEBRA-C: cellular sparse sheaf Laplacian L = delta^T delta
+# ---------------------------------------------------------------------------
+
+
+def _sheaf_restriction_matrix(value: Any, name: str) -> np.ndarray:
+    matrix = np.asarray(value, dtype=np.float64)
+    if matrix.ndim != 2:
+        raise ValueError(f"{name} must be a 2-D restriction map")
+    if not np.all(np.isfinite(matrix)):
+        raise ValueError(f"{name} must contain only finite values")
+    return matrix
+
+
+def build_cellular_sheaf_coboundary(
+    vertex_stalk_dims: Sequence[int],
+    edges: Sequence[Sequence[int]],
+    restriction_maps: Sequence[Sequence[Any]],
+):
+    """Assemble the cellular sheaf coboundary delta as a sparse block CSR.
+
+    For each 1-cell (edge) e = (u, v) with stalk dims d_u, d_v, d_e the row
+    block of delta is [R_{u->e} | -R_{v->e}] with the given restriction
+    maps, so delta x stacks R_{u->e} x_u - R_{v->e} x_v per edge. The
+    assembly is purely triplet-based (COO -> CSR with duplicate summation);
+    no global dense matrix is ever built.
+    """
+    from scipy.sparse import csr_matrix
+
+    dims = [int(value) for value in vertex_stalk_dims]
+    if not dims or any(value < 0 for value in dims):
+        raise ValueError("vertex_stalk_dims must be non-empty and non-negative")
+    edge_list = list(edges)
+    map_list = list(restriction_maps)
+    if len(edge_list) != len(map_list):
+        raise ValueError("edges and restriction_maps must have the same length")
+    vertex_offsets = np.zeros(len(dims) + 1, dtype=np.int64)
+    np.cumsum(dims, out=vertex_offsets[1:])
+    rows = []
+    cols = []
+    data = []
+    edge_offset = 0
+    for index, (edge, maps) in enumerate(zip(edge_list, map_list)):
+        if len(edge) != 2:
+            raise ValueError(f"edge {index} must be a (u, v) pair")
+        u, v = int(edge[0]), int(edge[1])
+        if not (0 <= u < len(dims)) or not (0 <= v < len(dims)):
+            raise ValueError(f"edge {index} references an unknown vertex")
+        if u == v:
+            raise ValueError(f"edge {index} must not be a self-loop")
+        if len(maps) != 2:
+            raise ValueError(f"restriction_maps[{index}] must be (map_u, map_v)")
+        map_u = _sheaf_restriction_matrix(maps[0], f"restriction_maps[{index}][0]")
+        map_v = _sheaf_restriction_matrix(maps[1], f"restriction_maps[{index}][1]")
+        edge_dim = map_u.shape[0]
+        if map_v.shape[0] != edge_dim:
+            raise ValueError(f"restriction_maps[{index}] row dims disagree")
+        if map_u.shape[1] != dims[u] or map_v.shape[1] != dims[v]:
+            raise ValueError(
+                f"restriction_maps[{index}] column dims disagree with the stalks"
+            )
+        for local_row in range(edge_dim):
+            for local_col in range(dims[u]):
+                value = float(map_u[local_row, local_col])
+                if value != 0.0:
+                    rows.append(edge_offset + local_row)
+                    cols.append(int(vertex_offsets[u]) + local_col)
+                    data.append(value)
+            for local_col in range(dims[v]):
+                value = -float(map_v[local_row, local_col])
+                if value != 0.0:
+                    rows.append(edge_offset + local_row)
+                    cols.append(int(vertex_offsets[v]) + local_col)
+                    data.append(value)
+        edge_offset += edge_dim
+    delta = csr_matrix(
+        (
+            np.asarray(data, dtype=np.float64),
+            (
+                np.asarray(rows, dtype=np.int64),
+                np.asarray(cols, dtype=np.int64),
+            ),
+        ),
+        shape=(edge_offset, int(vertex_offsets[-1])),
+    )
+    delta.sum_duplicates()
+    delta.sort_indices()
+    return delta
+
+
+def compute_cellular_sheaf_laplacian(
+    vertex_stalk_dims: Sequence[int],
+    edges: Sequence[Sequence[int]],
+    restriction_maps: Sequence[Sequence[Any]],
+    *,
+    section_values: Optional[Any] = None,
+    edge_targets: Optional[Any] = None,
+    tol: float = 1e-9,
+    method: str = "lsmr",
+) -> Dict[str, Any]:
+    """Cellular sheaf Laplacian L = delta^T delta, purely sparse.
+
+    Statuses stay honest and separated: "missing" when no observation is
+    supplied, "measured_zero" when every supplied observation channel is an
+    all-zero measurement, "ok" otherwise. The section channel reports the
+    Dirichlet energy x^T L x = ||delta x||^2 and the kernel residual
+    ||L x||/||x||; the edge channel solves the sparse least-squares global
+    section min ||delta x - y|| via scipy lsmr/lsqr and reports the
+    inconsistency ||delta x_hat - y||. No dense copy of a sparse operator
+    is ever materialized.
+    """
+    from scipy.sparse.linalg import lsmr, lsqr
+
+    tolerance = _finite_float(tol, "tol")
+    if tolerance <= 0.0:
+        raise ValueError("tol must be positive")
+    if method not in ("lsmr", "lsqr"):
+        raise ValueError("method must be 'lsmr' or 'lsqr'")
+
+    delta = build_cellular_sheaf_coboundary(vertex_stalk_dims, edges, restriction_maps)
+    laplacian = (delta.T @ delta).tocsr()
+    laplacian.sum_duplicates()
+    laplacian.sort_indices()
+    # PKG163-SDOA-R2-FIX (36): the assembled Laplacian and its symmetry
+    # metrics must be finite BEFORE any missing/measured_zero shortcut.
+    # Finite restriction maps can still overflow into a non-finite operator
+    # (e.g. 1e200 * 1e200), and NaN > tolerance is False, so the symmetry
+    # guard alone would let a non-finite operator reach the shortcuts.
+    if laplacian.data.size and not np.all(np.isfinite(laplacian.data)):
+        raise ValueError("sheaf Laplacian assembly produced a non-finite operator")
+    skew = (laplacian - laplacian.T).tocsr()
+    symmetry_residual = float(np.linalg.norm(skew.data)) if skew.nnz else 0.0
+    symmetry_rel = symmetry_residual / max(1.0, float(np.linalg.norm(laplacian.data)))
+    if not math.isfinite(symmetry_residual) or not math.isfinite(symmetry_rel):
+        raise ValueError("sheaf Laplacian assembly produced a non-finite symmetry value")
+    if symmetry_rel > tolerance:
+        raise ValueError("sheaf Laplacian assembly lost symmetry")
+
+    dims = [int(value) for value in vertex_stalk_dims]
+    result: Dict[str, Any] = {
+        "status": None,
+        "reason": None,
+        "assembly": "sparse_coo_block_csr",
+        "operator": "deltaT_delta",
+        "vertex_count": len(dims),
+        "edge_count": len(list(edges)),
+        "vertex_dim_total": int(laplacian.shape[1]),
+        "edge_dim_total": int(delta.shape[0]),
+        "coboundary_shape": [int(delta.shape[0]), int(delta.shape[1])],
+        "laplacian_shape": [int(laplacian.shape[0]), int(laplacian.shape[1])],
+        "coboundary_nnz": int(delta.nnz),
+        "laplacian_nnz": int(laplacian.nnz),
+        "symmetry_residual_rel": symmetry_rel,
+        "laplacian_operator": laplacian,
+        "coboundary_operator": delta,
+        "section_energy": None,
+        "coboundary_norm": None,
+        "kernel_residual_rel": None,
+        "least_squares_section": None,
+        "inconsistency_l2": None,
+        "inconsistency_rel": None,
+        "convergence": None,
+    }
+
+    section = None
+    if section_values is not None:
+        section = _finite_vector(
+            section_values, "section_values", size=int(laplacian.shape[1])
+        )
+    targets = None
+    if edge_targets is not None:
+        targets = _finite_vector(
+            edge_targets, "edge_targets", size=int(delta.shape[0])
+        )
+    if section is None and targets is None:
+        result["status"] = "missing"
+        result["reason"] = "no_observation"
+        return result
+
+    # PKG163-SDOA-R2-FIX (39): scaled norms keep measured tiny nonzero
+    # sections/targets out of the measured_zero shortcut.
+    section_zero = section is not None and _scaled_l2_norm(section) <= 0.0
+    targets_zero = targets is not None and _scaled_l2_norm(targets) <= 0.0
+    if (section is None or section_zero) and (targets is None or targets_zero):
+        result["status"] = "measured_zero"
+        result["reason"] = "zero_observation_measured"
+        if section is not None:
+            result["section_energy"] = 0.0
+            result["coboundary_norm"] = 0.0
+            result["kernel_residual_rel"] = 0.0
+        if targets is not None:
+            result["least_squares_section"] = np.zeros(int(laplacian.shape[1]))
+            result["inconsistency_l2"] = 0.0
+            result["inconsistency_rel"] = 0.0
+            result["convergence"] = {
+                "istop": 0,
+                "iterations": 0,
+                "converged": True,
+                "note": "analytic zero-target branch, no iterative solve needed",
+            }
+        return result
+
+    result["status"] = "ok"
+    if section is not None:
+        delta_section = np.asarray(delta @ section)
+        energy = float(section @ np.asarray(laplacian @ section))
+        coboundary_norm = float(np.linalg.norm(delta_section))
+        kernel_rel = float(np.linalg.norm(laplacian @ section)) / max(
+            1.0, float(np.linalg.norm(section))
+        )
+        if abs(energy - coboundary_norm * coboundary_norm) > tolerance * max(1.0, energy):
+            raise ValueError("sheaf Dirichlet energy guard failed")
+        if not all(math.isfinite(value) for value in (energy, coboundary_norm, kernel_rel)):
+            raise ValueError("sheaf section channel produced a non-finite value")
+        result["section_energy"] = energy
+        result["coboundary_norm"] = coboundary_norm
+        result["kernel_residual_rel"] = kernel_rel
+    if targets is not None:
+        solver_fn = lsmr if method == "lsmr" else lsqr
+        solve_tol = min(tolerance, 1e-12)
+        outcome = solver_fn(delta, targets, atol=solve_tol, btol=solve_tol)
+        x_hat = np.asarray(outcome[0], dtype=np.float64).ravel()
+        istop = int(outcome[1])
+        iterations = int(outcome[2])
+        delta_x_hat = np.asarray(delta @ x_hat)
+        inconsistency = float(np.linalg.norm(delta_x_hat - targets))
+        fit_energy = float(x_hat @ np.asarray(laplacian @ x_hat))
+        if abs(fit_energy - float(np.dot(delta_x_hat, delta_x_hat))) > tolerance * max(
+            1.0, fit_energy
+        ):
+            raise ValueError("sheaf least-squares fit energy guard failed")
+        if not math.isfinite(inconsistency) or not math.isfinite(fit_energy):
+            raise ValueError("sheaf edge channel produced a non-finite value")
+        result["least_squares_section"] = x_hat
+        result["inconsistency_l2"] = inconsistency
+        result["inconsistency_rel"] = inconsistency / max(
+            1.0, float(np.linalg.norm(targets))
+        )
+        result["convergence"] = {
+            "istop": istop,
+            "iterations": iterations,
+            "converged": istop in (0, 1, 2),
+            "solver": "scipy_" + method,
+        }
+    return result
 
 def _normal_cdf(value: float) -> float:
     return 0.5 * (1.0 + math.erf(value / math.sqrt(2.0)))
@@ -178,9 +595,13 @@ def _copula_joint_upper_frechet(rho: float, fpr1: float, fpr2: float) -> float:
         return fpr2
     if fpr2 >= 1.0:
         return fpr1
-    if math.isclose(rho, 1.0, abs_tol=1e-15):
-        return min(fpr1, fpr2)
-    if math.isclose(rho, -1.0, abs_tol=1e-15):
+    # PKG162: rho within sqrt(1 - rho^2) <= 1e-6 of the comonotone or
+    # antimonotone edge is handled analytically; the quadrature integrand
+    # degenerates to a step far thinner than any node spacing there, and the
+    # near-singular covariance destabilizes the scipy backend.
+    if 1.0 - rho * rho <= 1e-12:
+        if rho >= 0.0:
+            return min(fpr1, fpr2)
         return max(0.0, fpr1 + fpr2 - 1.0)
     if math.isclose(rho, 0.0, abs_tol=1e-15):
         return fpr1 * fpr2
@@ -192,14 +613,17 @@ def _copula_joint_upper_scipy(rho: float, fpr1: float, fpr2: float) -> float:
 
     threshold1 = _NORMAL.inv_cdf(1.0 - fpr1)
     threshold2 = _NORMAL.inv_cdf(1.0 - fpr2)
-    lower_cdf = float(
+    # PKG162: compute the joint UPPER tail directly as the lower CDF of the
+    # sign-flipped variables at (-t1, -t2); (-X, -Y) keeps the correlation
+    # rho. This avoids the catastrophic cancellation of the previous
+    # fpr1 + fpr2 - 1 + lower_cdf form for tiny tail probabilities.
+    return float(
         multivariate_normal.cdf(
-            [threshold1, threshold2],
+            [-threshold1, -threshold2],
             mean=[0.0, 0.0],
             cov=[[1.0, rho], [rho, 1.0]],
         )
     )
-    return fpr1 + fpr2 - 1.0 + lower_cdf
 
 
 def _copula_joint_upper_numpy(rho: float, fpr1: float, fpr2: float) -> float:
@@ -225,41 +649,59 @@ def compute_bivariate_copula_two_witness_posterior(
     fpr1: float = 0.10,
     sens2: float = 0.90,
     fpr2: float = 0.10,
-    rho_fpr: float = 0.0,
+    rho_fpr: Optional[float] = None,
     *,
     use_scipy: bool = True,
 ) -> Dict[str, Any]:
-    """Two-witness Gate-B posterior with a Gaussian copula under the null."""
+    """Two-witness Gate-B posterior with a Gaussian copula under the null.
+
+    PKG162: rho_fpr defaults to None (unknown correlation). An unknown rho
+    is NOT implicitly treated as independence; the joint FPR then uses the
+    conservative Frechet upper bound min(fpr1, fpr2) and the result is
+    explicitly marked unprovenanced, which fail-closes Gate-B. Only an
+    explicitly supplied rho activates the Gaussian copula (scipy direct
+    upper tail, pure NumPy Gauss-Legendre fallback, analytic Frechet edges).
+    """
     p_v = _probability(prior, "prior")
     sensitivity1 = _probability(sens1, "sens1")
     sensitivity2 = _probability(sens2, "sens2")
     false_positive1 = _probability(fpr1, "fpr1")
     false_positive2 = _probability(fpr2, "fpr2")
-    correlation = _finite_float(rho_fpr, "rho_fpr")
-    if not -1.0 <= correlation <= 1.0:
-        raise ValueError("rho_fpr must be in [-1, 1]")
+    rho_known = rho_fpr is not None
+    if rho_known:
+        correlation = _finite_float(rho_fpr, "rho_fpr")
+        if not -1.0 <= correlation <= 1.0:
+            raise ValueError("rho_fpr must be in [-1, 1]")
+    else:
+        correlation = None
 
-    joint_fpr = _copula_joint_upper_frechet(
-        correlation, false_positive1, false_positive2
-    )
-    if math.isnan(joint_fpr):
-        solver = "scipy_multivariate_normal" if use_scipy else "numpy_gauss_legendre"
-        if use_scipy:
-            try:
-                joint_fpr = _copula_joint_upper_scipy(
-                    correlation, false_positive1, false_positive2
-                )
-            except ImportError:
-                solver = "numpy_gauss_legendre"
+    if correlation is None:
+        # Fail-closed conservative bound: without provenance for the false
+        # positive correlation, assume the worst case (comonotone tails).
+        joint_fpr = min(false_positive1, false_positive2)
+        solver = "conservative_frechet_upper_bound"
+    else:
+        joint_fpr = _copula_joint_upper_frechet(
+            correlation, false_positive1, false_positive2
+        )
+        if math.isnan(joint_fpr):
+            solver = "scipy_multivariate_normal" if use_scipy else "numpy_gauss_legendre"
+            if use_scipy:
+                try:
+                    joint_fpr = _copula_joint_upper_scipy(
+                        correlation, false_positive1, false_positive2
+                    )
+                except ImportError:
+                    solver = "numpy_gauss_legendre"
+                    joint_fpr = _copula_joint_upper_numpy(
+                        correlation, false_positive1, false_positive2
+                    )
+            else:
                 joint_fpr = _copula_joint_upper_numpy(
                     correlation, false_positive1, false_positive2
                 )
         else:
-            joint_fpr = _copula_joint_upper_numpy(
-                correlation, false_positive1, false_positive2
-            )
-    else:
-        solver = "analytic_frechet_edge"
+            solver = "analytic_frechet_edge"
 
     lower_bound = max(0.0, false_positive1 + false_positive2 - 1.0)
     upper_bound = min(false_positive1, false_positive2)
@@ -280,8 +722,18 @@ def compute_bivariate_copula_two_witness_posterior(
     return {
         "gate_b_posterior": posterior,
         "posterior": posterior,
-        "gate_b_passed": bool(posterior >= CANONICAL_GATE_B_THRESHOLD),
+        # Fail-closed Gate-B: without explicit rho provenance the posterior
+        # upper estimate may be returned, but the gate may NEVER pass.
+        "gate_b_passed": (
+            bool(posterior >= CANONICAL_GATE_B_THRESHOLD) if rho_known else False
+        ),
         "rho_fpr": correlation,
+        "rho_fpr_known": rho_known,
+        "rho_fpr_provenance": (
+            "explicit_caller_value"
+            if rho_known
+            else "unknown_no_provenance_conservative_frechet_upper"
+        ),
         "joint_fpr": joint_fpr,
         "joint_sensitivity": joint_sensitivity,
         "solver": solver,
@@ -296,11 +748,26 @@ def compute_eckhardt_lee_ensemble_recall(
     ensemble_size: Optional[int] = None,
     rho: float = 0.0,
 ) -> Dict[str, Any]:
-    """Single-latent-factor Eckhardt-Lee recall using 80-point Gauss-Hermite."""
-    if np.isscalar(recalls):
-        count = 1 if ensemble_size is None else int(ensemble_size)
+    """Single-latent-factor Eckhardt-Lee recall using 80-point Gauss-Hermite.
+
+    PKG162: ensemble_size must be a strict int (bool is rejected). Recalls
+    of exactly 0 or 1 and the comonotone limit rho -> 1 are handled
+    analytically instead of pushing degenerate thresholds through
+    inv_cdf/quadrature: a perfect detector forces ensemble recall 1,
+    zero-recall detectors drop out of the joint miss product, an all-zero
+    ensemble measures recall 0, and rho -> 1 converges to the best detector.
+    """
+    if ensemble_size is not None:
+        if isinstance(ensemble_size, bool) or not isinstance(
+            ensemble_size, numbers.Integral
+        ):
+            raise ValueError("ensemble_size must be a strict int, not bool or float")
+        count = int(ensemble_size)
         if count < 1:
             raise ValueError("ensemble_size must be >= 1")
+    if np.isscalar(recalls):
+        if ensemble_size is None:
+            count = 1
         recall_values = [_probability(recalls, "recall")] * count
     else:
         if ensemble_size is not None:
@@ -313,12 +780,40 @@ def compute_eckhardt_lee_ensemble_recall(
             raise ValueError("recalls must be non-empty")
     correlation = _probability(rho, "rho")
 
-    if correlation >= 1.0:
-        ensemble_recall = max(recall_values)
-        weight_sum = 1.0
+    effective_values = [value for value in recall_values if value > 0.0]
+    weight_sum = 1.0
+    mode = "gauss_hermite"
+    if any(value >= 1.0 for value in recall_values):
+        # A perfect detector fires with certainty under the latent-factor
+        # model, so the ensemble never misses.
+        mode = "analytic_perfect_detector"
+        miss_probability = 0.0
+        ensemble_recall = 1.0
+    elif not effective_values:
+        # Every detector measured recall zero: an honest measured zero.
+        mode = "analytic_all_zero_detectors"
+        miss_probability = 1.0
+        ensemble_recall = 0.0
+    elif len(effective_values) == 1:
+        # Exactly one effective detector: E[Phi((t - sZ)/sigma)] = Phi(t)
+        # for EVERY rho, so the ensemble recall is that detector's recall
+        # exactly; no quadrature or comonotone shortcut is needed.
+        mode = "analytic_single_detector"
+        ensemble_recall = effective_values[0]
+        miss_probability = 1.0 - ensemble_recall
+    elif 1.0 - correlation <= 1e-6:
+        # Comonotone limit: all detectors share the same latent factor, so
+        # the ensemble recall converges to the best detector. Already at
+        # 1 - rho ~ 1e-6 the joint-miss integrand degenerates to a step far
+        # thinner than the 80-point Gauss-Hermite node spacing, so the
+        # analytic limit is strictly more accurate than the quadrature.
+        mode = "analytic_comonotone_limit"
+        ensemble_recall = max(effective_values)
         miss_probability = 1.0 - ensemble_recall
     else:
-        miss_thresholds = [_NORMAL.inv_cdf(1.0 - value) for value in recall_values]
+        miss_thresholds = [
+            _NORMAL.inv_cdf(1.0 - value) for value in effective_values
+        ]
         nodes, weights = np.polynomial.hermite.hermgauss(
             ECKHARDT_LEE_GAUSS_HERMITE_POINTS
         )
@@ -339,6 +834,7 @@ def compute_eckhardt_lee_ensemble_recall(
             ]
             miss_probability += float(weight) * math.prod(conditional_misses)
         ensemble_recall = 1.0 - miss_probability
+        mode = "gauss_hermite"
 
     if not (math.isfinite(ensemble_recall) and math.isfinite(miss_probability)):
         raise ValueError("Eckhardt-Lee quadrature produced a non-finite value")
@@ -349,6 +845,8 @@ def compute_eckhardt_lee_ensemble_recall(
         "miss_probability": 1.0 - ensemble_recall,
         "rho": correlation,
         "ensemble_size": len(recall_values),
+        "effective_detectors": len(effective_values),
+        "mode": mode,
         "quadrature_order": ECKHARDT_LEE_GAUSS_HERMITE_POINTS,
         "quadrature_weight_sum": weight_sum,
         "sqrt_two_change_of_variables": math.sqrt(2.0),
@@ -431,17 +929,12 @@ def _markov_cycle(config: Mapping[str, Any]) -> Dict[str, Any]:
     model = math_models.MarkovChainModel()
     supplied = config.get("transition_matrix", config.get("P"))
     if supplied is None:
-        transition = np.zeros((9, 9), dtype=np.float64)
-        transition[:7, :7] = model.Q
-        transition[:7, 7:] = model.R
-        transition[7, 7] = 1.0
-        transition[8, 8] = 1.0
-    else:
-        transition = _dense_matrix(supplied, "markov_transition")
-        if transition.shape != (9, 9):
-            raise ValueError("markov_transition must have shape (9, 9)")
-        model.Q = transition[:7, :7].copy()
-        model.R = transition[:7, 7:].copy()
+        raise ValueError("missing_measured_input:markov.transition_matrix")
+    transition = _dense_matrix(supplied, "markov_transition")
+    if transition.shape != (9, 9):
+        raise ValueError("markov_transition must have shape (9, 9)")
+    model.Q = transition[:7, :7].copy()
+    model.R = transition[:7, 7:].copy()
     if np.any(transition < 0.0) or np.any(transition > 1.0):
         raise ValueError("Markov probabilities must be in [0, 1]")
     row_sums = np.sum(transition, axis=1)
@@ -472,8 +965,8 @@ def _markov_cycle(config: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _bounded_bellman(config: Mapping[str, Any]) -> Dict[str, Any]:
     """Bounded form of math_models.BellmanDynamicSolver's value recurrence."""
-    states = [str(value) for value in config.get("states", ["S0", "S1"])]
-    actions = [str(value) for value in config.get("actions", ["audit", "wait"])]
+    states = [str(value) for value in _measured_value(config, "states")]
+    actions = [str(value) for value in _measured_value(config, "actions")]
     if not states or not actions or len(set(states)) != len(states):
         raise ValueError("Bellman states/actions must be non-empty and states unique")
     gamma = _finite_float(config.get("gamma", 0.95), "bellman gamma")
@@ -486,15 +979,26 @@ def _bounded_bellman(config: Mapping[str, Any]) -> Dict[str, Any]:
     if max_iters < 1:
         raise ValueError("Bellman max_iters must be >= 1")
 
-    raw_transitions = config.get("transition_probs")
-    raw_rewards = config.get("rewards")
-    transitions = dict(raw_transitions) if raw_transitions is not None else {
-        ("S0", "audit", "S1"): 1.0,
-        ("S0", "wait", "S0"): 1.0,
-        ("S1", "audit", "S1"): 1.0,
-        ("S1", "wait", "S0"): 1.0,
-    }
-    rewards = dict(raw_rewards) if raw_rewards is not None else {("S0", "audit"): 1.0}
+    raw_transitions = _measured_value(config, "transition_probs")
+    raw_rewards = _measured_value(config, "rewards")
+    if isinstance(raw_transitions, list):
+        transitions = {
+            (str(item["state"]), str(item["action"]), str(item["next_state"])): item["probability"]
+            for item in raw_transitions
+        }
+    elif isinstance(raw_transitions, Mapping):
+        transitions = dict(raw_transitions)
+    else:
+        raise ValueError("Bellman transition_probs must be a mapping or record list")
+    if isinstance(raw_rewards, list):
+        rewards = {
+            (str(item["state"]), str(item["action"])): item["reward"]
+            for item in raw_rewards
+        }
+    elif isinstance(raw_rewards, Mapping):
+        rewards = dict(raw_rewards)
+    else:
+        raise ValueError("Bellman rewards must be a mapping or record list")
 
     normalized_transitions: Dict[Tuple[str, str, str], float] = {}
     for key, value in transitions.items():
@@ -593,6 +1097,26 @@ def _json_safe(value: Any) -> Any:
     raise ValueError(f"unified math telemetry is not JSON serializable: {type(value).__name__}")
 
 
+def _measured_section(config: Mapping[str, Any], key: str) -> Dict[str, Any]:
+    value = config.get(key)
+    if not isinstance(value, Mapping):
+        raise ValueError(f"missing_measured_input:{key}")
+    return dict(value)
+
+
+def _measured_value(config: Mapping[str, Any], key: str, section: Optional[str] = None) -> Any:
+    source: Mapping[str, Any] = config
+    if section is not None:
+        nested = config.get(section)
+        if not isinstance(nested, Mapping):
+            raise ValueError(f"missing_measured_input:{section}.{key}")
+        source = nested
+    if key not in source or source[key] is None:
+        prefix = section + "." if section else ""
+        raise ValueError(f"missing_measured_input:{prefix}{key}")
+    return source[key]
+
+
 def run_unified_math_prob_cycle(
     inputs: Optional[Mapping[str, Any]] = None,
     **overrides: Any,
@@ -606,38 +1130,37 @@ def run_unified_math_prob_cycle(
     # The legacy bandit clamps non-finite rewards, so reject them before construction.
     _validate_bandit_rewards(raw_rewards)
 
-    default_a = np.array(
-        [[0.0, 0.20, 0.10], [0.10, 0.0, 0.15], [0.05, 0.10, 0.0]],
-        dtype=np.float64,
-    )
-    a_matrix = _dense_matrix(config.get("a_matrix", default_a), "a_matrix")
+    a_matrix = _dense_matrix(_measured_value(config, "a_matrix"), "a_matrix")
     if np.any(a_matrix < 0.0):
         raise ValueError("a_matrix must be non-negative")
     n = a_matrix.shape[0]
-    direct = _finite_vector(config.get("direct_weights", np.ones(n)), "direct_weights", size=n)
-    costs = _finite_vector(config.get("cost_vector", np.linspace(1.0, 1.2, n)), "cost_vector", size=n)
+    direct = _finite_vector(_measured_value(config, "direct_weights"), "direct_weights", size=n)
+    costs = _finite_vector(_measured_value(config, "cost_vector"), "cost_vector", size=n)
     if np.any(direct < 0.0) or np.any(costs < 0.0):
         raise ValueError("direct_weights and cost_vector must be non-negative")
-    node_ids = [str(value) for value in config.get("node_ids", [f"node_{i}" for i in range(n)])]
+    node_ids = [str(value) for value in _measured_value(config, "node_ids")]
     if len(node_ids) != n or len(set(node_ids)) != n:
         raise ValueError("node_ids must be unique and match a_matrix")
     alpha = _finite_float(config.get("alpha", 0.85), "alpha")
     if not 0.0 < alpha <= 1.0:
         raise ValueError("alpha must be in (0, 1]")
 
-    hodge_config = dict(config.get("hodge") or {})
-    default_b1 = np.array([[-1.0, 0.0, -1.0], [1.0, -1.0, 0.0], [0.0, 1.0, 1.0]])
+    hodge_config = _measured_section(config, "hodge")
+    hodge_b1 = hodge_config.get("B1", config.get("B1"))
+    hodge_f_obs = hodge_config.get("f_obs", config.get("f_obs"))
+    if hodge_b1 is None:
+        raise ValueError("missing_measured_input:hodge.B1")
+    if hodge_f_obs is None:
+        raise ValueError("missing_measured_input:hodge.f_obs")
     hodge = compute_hodge_1_flow_decomposition(
-        hodge_config.get("B1", config.get("B1", default_b1)),
-        hodge_config.get("f_obs", config.get("f_obs", [1.0, 0.25, 0.75])),
-        tol=hodge_config.get("tol", 1e-9),
+        hodge_b1, hodge_f_obs, tol=hodge_config.get("tol", 1e-9),
     )
 
-    supra_config = dict(config.get("supra_diim") or {})
+    supra_config = _measured_section(config, "supra_diim")
     layers = [
-        _dense_matrix(supra_config.get("a_liq", a_matrix), "a_liq"),
-        _dense_matrix(supra_config.get("a_orc", 0.8 * a_matrix), "a_orc"),
-        _dense_matrix(supra_config.get("a_obj", 0.6 * a_matrix), "a_obj"),
+        _dense_matrix(_measured_value(config, "a_liq", "supra_diim"), "a_liq"),
+        _dense_matrix(_measured_value(config, "a_orc", "supra_diim"), "a_orc"),
+        _dense_matrix(_measured_value(config, "a_obj", "supra_diim"), "a_obj"),
     ]
     if any(layer.shape != (n, n) for layer in layers):
         raise ValueError("Supra-DIIM layers must match a_matrix")
@@ -650,7 +1173,7 @@ def run_unified_math_prob_cycle(
     rho_raw = _spectral_radius(raw_operator)
     rho_effective = _spectral_radius(effective_operator)
     shock = _finite_vector(
-        supra_config.get("shock_u", np.concatenate([direct, 0.5 * direct, 0.25 * direct])),
+        _measured_value(config, "shock_u", "supra_diim"),
         "shock_u",
         size=3 * n,
     )
@@ -710,12 +1233,20 @@ def run_unified_math_prob_cycle(
         a_csr, direct, costs, alpha=alpha, max_iters=400, tol=1e-9
     )
 
-    en_config = dict(config.get("eisenberg_noe") or {})
-    default_pi = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.5, 0.0, 0.0]])
-    pi = _dense_matrix(en_config.get("relative_liabilities_pi", default_pi), "relative_liabilities_pi")
+    en_config = _measured_section(config, "eisenberg_noe")
+    pi = _dense_matrix(
+        _measured_value(config, "relative_liabilities_pi", "eisenberg_noe"),
+        "relative_liabilities_pi",
+    )
     en_n = pi.shape[0]
-    external = _finite_vector(en_config.get("external_assets_e", [10.0, 20.0, 30.0]), "external_assets_e", size=en_n)
-    obligations = _finite_vector(en_config.get("total_obligations_p_bar", [120.0] * en_n), "total_obligations_p_bar", size=en_n)
+    external = _finite_vector(
+        _measured_value(config, "external_assets_e", "eisenberg_noe"),
+        "external_assets_e", size=en_n,
+    )
+    obligations = _finite_vector(
+        _measured_value(config, "total_obligations_p_bar", "eisenberg_noe"),
+        "total_obligations_p_bar", size=en_n,
+    )
     if np.any(pi < 0.0) or np.any(external < 0.0) or np.any(obligations < 0.0):
         raise ValueError("Eisenberg-Noe inputs must be non-negative")
     if np.any(np.sum(pi, axis=1) > 1.0 + 1e-9):
@@ -742,7 +1273,7 @@ def run_unified_math_prob_cycle(
         "fixed_point_residual_linf": en_residual,
     }
 
-    woodbury_config = dict(config.get("woodbury") or {})
+    woodbury_config = _measured_section(config, "woodbury")
     woodbury_rhs = _finite_vector(woodbury_config.get("rhs_d", direct), "woodbury rhs_d", size=n)
     if np.any(woodbury_rhs < 0.0):
         raise ValueError("woodbury rhs_d must be non-negative")
@@ -752,8 +1283,8 @@ def run_unified_math_prob_cycle(
         )["total_effort"]
     else:
         x_previous = leontief["total_effort"]
-    u_col = _finite_vector(woodbury_config.get("u_col", np.full(n, 0.01)), "u_col", size=n)
-    v_row = _finite_vector(woodbury_config.get("v_row", np.full(n, 0.02)), "v_row", size=n)
+    u_col = _finite_vector(_measured_value(config, "u_col", "woodbury"), "u_col", size=n)
+    v_row = _finite_vector(_measured_value(config, "v_row", "woodbury"), "v_row", size=n)
     woodbury_result = sherman_morrison_woodbury_update(
         a_csr, x_previous, u_col, v_row,
         alpha=alpha,
@@ -791,14 +1322,13 @@ def run_unified_math_prob_cycle(
         "all_edges_non_positive": True,
         "hops_evaluated": max_plus_result["hops_evaluated"],
     }
-    sink_config = dict(config.get("sink_barrier") or {})
-    default_distances = np.arange(n, dtype=np.float64)
-    default_mask = np.zeros(n, dtype=bool)
-    if n > 1:
-        default_distances[-1] = np.inf
-        default_mask[-1] = True
-    sink_distances = np.asarray(sink_config.get("sink_distances", default_distances), dtype=np.float64).ravel()
-    structural_mask = np.asarray(sink_config.get("structural_targets_mask", default_mask), dtype=bool).ravel()
+    sink_config = _measured_section(config, "sink_barrier")
+    sink_distances = np.asarray(
+        _measured_value(config, "sink_distances", "sink_barrier"), dtype=np.float64
+    ).ravel()
+    structural_mask = np.asarray(
+        _measured_value(config, "structural_targets_mask", "sink_barrier"), dtype=bool
+    ).ravel()
     adjoint = np.asarray(leontief["adjoint_sensitivity"], dtype=np.float64)
     sink_priors = apply_red_herring_sink_distance_barrier(
         sink_config.get("priors", adjoint),
@@ -814,7 +1344,7 @@ def run_unified_math_prob_cycle(
         "structural_targets_retained": int(np.sum(structural_mask)),
     }
 
-    hdc_config = dict(config.get("hdc") or {})
+    hdc_config = _measured_section(config, "hdc")
     query = encode_qfHRR_phase(
         hdc_config.get("query_features", direct), dim=64, seed=int(hdc_config.get("seed", 150))
     )
@@ -826,14 +1356,14 @@ def run_unified_math_prob_cycle(
     if not np.array_equal(recovered, query):
         raise ValueError("qFHRR bind/unbind round trip failed")
     threshold = calibrate_conformal_threshold(
-        hdc_config.get("calibration_scores", [0.0, 0.05, 0.10, 0.15]),
+        _measured_value(config, "calibration_scores", "hdc"),
         alpha=float(hdc_config.get("alpha", 0.25)),
     )
     classification = classify_with_conformal_abstention(
         query, np.stack([query, secondary]), ["primary", "secondary"], threshold
     )
     if classification["decision"] != "IN_DOMAIN":
-        raise ValueError("ConformalHDC synthetic query unexpectedly abstained")
+        raise ValueError("ConformalHDC measured query unexpectedly abstained")
     hdc = {
         "bind_roundtrip_exact": True,
         "conformal_decision": classification["decision"],
@@ -842,26 +1372,38 @@ def run_unified_math_prob_cycle(
         "conformal_threshold": threshold,
     }
 
-    copula = compute_bivariate_copula_two_witness_posterior(**dict(config.get("copula") or {}))
-    eckhardt_lee = compute_eckhardt_lee_ensemble_recall(
-        **dict(config.get("eckhardt_lee") or {"recalls": [0.20, 0.25, 0.30], "rho": 0.10})
-    )
-    poisson_config = dict(config.get("poisson") or {})
-    if not poisson_config:
-        poisson_result = compute_inhomogeneous_poisson_rate(lambda t: 0.05 + 0.01 * t, 0.0, 10.0)
+    copula_config = _measured_section(config, "copula")
+    for measured_key in ("prior", "sens1", "fpr1", "sens2", "fpr2"):
+        _measured_value(config, measured_key, "copula")
+    # rho_fpr stays absent/None when its provenance is unknown. The operator
+    # then returns a conservative bound and gate_b_passed=False; never pin 0.
+    copula = compute_bivariate_copula_two_witness_posterior(**copula_config)
+    eckhardt_config = _measured_section(config, "eckhardt_lee")
+    _measured_value(config, "recalls", "eckhardt_lee")
+    _measured_value(config, "rho", "eckhardt_lee")
+    eckhardt_lee = compute_eckhardt_lee_ensemble_recall(**eckhardt_config)
+    poisson_config = _measured_section(config, "poisson")
+    if "intensity" not in poisson_config and "rate" not in poisson_config:
+        raise ValueError("missing_measured_input:poisson.intensity")
+    intensity = poisson_config.get("intensity", poisson_config.get("rate"))
+    start = _measured_value(config, "t_start", "poisson")
+    if "t_end" in poisson_config:
+        poisson_result = compute_inhomogeneous_poisson_rate(
+            intensity, start, poisson_config["t_end"],
+            quadrature_order=poisson_config.get("quadrature_order", POISSON_GAUSS_LEGENDRE_POINTS),
+        )
     else:
-        intensity = poisson_config.get("intensity", poisson_config.get("rate", 0.05))
-        start = poisson_config.get("t_start", 0.0)
-        if "t_end" in poisson_config:
-            poisson_result = compute_inhomogeneous_poisson_rate(
-                intensity, start, poisson_config["t_end"],
-                quadrature_order=poisson_config.get("quadrature_order", POISSON_GAUSS_LEGENDRE_POINTS),
-            )
-        else:
-            poisson_result = compute_inhomogeneous_poisson_rate(
-                intensity, poisson_config.get("duration", 10.0),
-                quadrature_order=poisson_config.get("quadrature_order", POISSON_GAUSS_LEGENDRE_POINTS),
-            )
+        # PKG163-SDOA-R2-FIX (30): the duration branch must honor the measured
+        # t_start and integrate [start, start + duration] instead of silently
+        # integrating [0, duration] and dropping start.
+        duration = _finite_float(
+            _measured_value(config, "duration", "poisson"), "poisson.duration"
+        )
+        start_value = _finite_float(start, "poisson.t_start")
+        poisson_result = compute_inhomogeneous_poisson_rate(
+            intensity, start_value, start_value + duration,
+            quadrature_order=poisson_config.get("quadrature_order", POISSON_GAUSS_LEGENDRE_POINTS),
+        )
     poisson = {
         "integrated_intensity": poisson_result["integrated_intensity"],
         "discovery_probability": poisson_result["discovery_probability"],
@@ -871,11 +1413,11 @@ def run_unified_math_prob_cycle(
 
     markov = _markov_cycle(dict(config.get("markov") or {}))
 
-    hawkes_config = dict(config.get("hawkes") or {})
+    hawkes_config = _measured_section(config, "hawkes")
     hawkes_model = math_models.HawkesSelfExcitingProcess(
-        mu=_finite_float(hawkes_config.get("mu", 0.1), "Hawkes mu"),
-        alpha=_finite_float(hawkes_config.get("alpha", 0.8), "Hawkes alpha"),
-        beta=_finite_float(hawkes_config.get("beta", 1.2), "Hawkes beta"),
+        mu=_finite_float(_measured_value(config, "mu", "hawkes"), "Hawkes mu"),
+        alpha=_finite_float(_measured_value(config, "alpha", "hawkes"), "Hawkes alpha"),
+        beta=_finite_float(_measured_value(config, "beta", "hawkes"), "Hawkes beta"),
     )
     if hawkes_model.mu < 0.0 or hawkes_model.alpha < 0.0 or hawkes_model.beta <= 0.0:
         raise ValueError("Hawkes requires mu, alpha >= 0 and beta > 0")
@@ -884,38 +1426,38 @@ def run_unified_math_prob_cycle(
         raise ValueError("Hawkes branching ratio must be < 1")
     event_times = [
         _finite_float(value, "Hawkes event time")
-        for value in hawkes_config.get("event_times", [0.0, 0.5])
+        for value in _measured_value(config, "event_times", "hawkes")
     ]
-    hawkes_t = _finite_float(hawkes_config.get("t", 1.0), "Hawkes t")
+    hawkes_t = _finite_float(_measured_value(config, "t", "hawkes"), "Hawkes t")
     hawkes_intensity = _finite_float(hawkes_model.intensity(hawkes_t, event_times), "Hawkes intensity")
     if hawkes_intensity < 0.0:
         raise ValueError("Hawkes intensity must be non-negative")
     hawkes = {"branching_ratio": branching_ratio, "intensity": hawkes_intensity, "stable": True}
 
-    ou_config = dict(config.get("ou") or {})
+    ou_config = _measured_section(config, "ou")
     ou_model = math_models.OrnsteinUhlenbeckDrift(
-        theta=_finite_float(ou_config.get("theta", 0.15), "OU theta"),
-        mu=_finite_float(ou_config.get("mu", 1.0), "OU mu"),
-        sigma=_finite_float(ou_config.get("sigma", 0.05), "OU sigma"),
+        theta=_finite_float(_measured_value(config, "theta", "ou"), "OU theta"),
+        mu=_finite_float(_measured_value(config, "mu", "ou"), "OU mu"),
+        sigma=_finite_float(_measured_value(config, "sigma", "ou"), "OU sigma"),
     )
     if ou_model.theta <= 0.0 or ou_model.sigma < 0.0:
         raise ValueError("OU requires theta > 0 and sigma >= 0")
-    ou_lag = _finite_float(ou_config.get("time_lag_sec", 2.0), "OU time_lag_sec")
+    ou_lag = _finite_float(_measured_value(config, "time_lag_sec", "ou"), "OU time_lag_sec")
     if ou_lag < 0.0:
         raise ValueError("OU time_lag_sec must be non-negative")
     ou = {
         "theta": ou_model.theta,
         "max_stale_deviation": _finite_float(
             ou_model.max_stale_deviation(
-                _finite_float(ou_config.get("x0", 1.0), "OU x0"), ou_lag
+                _finite_float(_measured_value(config, "x0", "ou"), "OU x0"), ou_lag
             ),
             "OU max_stale_deviation",
         ),
     }
 
-    kelly_config = dict(config.get("kelly") or {})
-    kelly_p = _probability(kelly_config.get("p", 0.60), "Kelly p")
-    kelly_b = _finite_float(kelly_config.get("b", 2.0), "Kelly b")
+    kelly_config = _measured_section(config, "kelly")
+    kelly_p = _probability(_measured_value(config, "p", "kelly"), "Kelly p")
+    kelly_b = _finite_float(_measured_value(config, "b", "kelly"), "Kelly b")
     kelly_cap = _finite_float(kelly_config.get("fractional_cap", 0.5), "Kelly fractional_cap")
     if kelly_b <= 0.0 or not 0.0 < kelly_cap <= 1.0:
         raise ValueError("Kelly requires b > 0 and fractional_cap in (0, 1]")
@@ -1010,9 +1552,14 @@ def run_unified_math_prob_cycle(
         "schema_version": "pkg150_unified_math_prob_v1",
         "status": "SUCCESS",
         "input_mode": config.get(
-            "input_mode", "synthetic" if inputs is None and not overrides else "provided"
+            "input_mode", "provided"
         ),
         "orientation": "A[target, source]",
+        "input_provenance": {
+            "source": "caller_provided" if not config.get("measurement_input_path") else "measurement_artifact",
+            "path": config.get("measurement_input_path"),
+            "sha256": config.get("measurement_sha256"),
+        },
         "hodge": hodge,
         "supra_diim": supra,
         "spa": spa,
@@ -1342,6 +1889,8 @@ __all__ = [
     "compute_bivariate_copula_two_witness_posterior",
     "compute_eckhardt_lee_ensemble_recall",
     "compute_hodge_1_flow_decomposition",
+    "build_cellular_sheaf_coboundary",
+    "compute_cellular_sheaf_laplacian",
     "compute_inhomogeneous_poisson_rate",
     "run_unified_math_prob_cycle",
     "defect_cluster_flag_profile",

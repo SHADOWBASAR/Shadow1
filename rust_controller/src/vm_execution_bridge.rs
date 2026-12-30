@@ -3,12 +3,13 @@
 //! Replaces mock stubs with real async execution via `tokio::process::Command`:
 //! - Generates real Move 2024 `#[ext(spec(prove))]` spec packages for the Asymptotic Sui Prover.
 //! - Generates real `.smt2` BitVector-256 formulas and invokes `z3 -smt2` and `cvc5 --lang=smt2`.
-//! - Invokes `movy` (all 8 v0.0.4 subcommands) with valid flags and local package/RPC isolation.
+//! - Invokes `movy` (all 10 canonical v0.0.4 subcommands) with valid flags and local package/RPC isolation.
 //! - Executes Sui gRPC dry-runs via `sui.rpc.v2.LedgerService.SimulateTransaction`.
 //! - Ingests live checkpoint streams via `sui.rpc.v2.SubscriptionService.SubscribeCheckpoints`.
 //! - Pure zero-mock: offline endpoints fail closed with explicit typed IO errors.
 
 use crate::prover_smt::{resolve_cvc5_binary, resolve_z3_binary};
+use crate::scheduler::ToolArm;
 use serde::{Deserialize, Serialize};
 use shadow_adapter_decompiler::{
     DecompiledModuleResult, DecompilerStatus, RevelaDecompilerAdapter,
@@ -610,6 +611,145 @@ impl MovySubcommand {
     }
 }
 
+/// PKG-162 R4 (2026-12-29): typed dual-VM node-role contract from `config/azure-targets.json`
+/// (`heavy_verifier_vm.node_role=azure_heavy_verifier`, primary `node_role=azure_primary_multirole`).
+/// VM1 `azure_primary_multirole` is the dedicated Movy engine (all 10 CLI subcommands,
+/// event-driven); VM2 `azure_heavy_verifier` runs ZERO ALL Movy (fuzz AND non-fuzz,
+/// including one-shots) and only the orthogonal frameworks. Resolution is an exact match on
+/// the existing `SHADOW_NODE_ROLE` node signal (`environments.json`: both VMs set it):
+/// no substring permissions, no invented environment switches, and no silent default for
+/// unknown roles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShadowNodeRole {
+    AzurePrimaryMultirole,
+    AzureHeavyVerifier,
+}
+
+impl ShadowNodeRole {
+    /// Exact (post-trim) resolution of a `SHADOW_NODE_ROLE` value onto a managed dual-VM
+    /// role. Any other string (legacy GCP roles, prefixes, typos, empty) stays unresolved.
+    pub fn from_role_string(role: &str) -> Option<ShadowNodeRole> {
+        match role.trim() {
+            "azure_primary_multirole" => Some(ShadowNodeRole::AzurePrimaryMultirole),
+            "azure_heavy_verifier" => Some(ShadowNodeRole::AzureHeavyVerifier),
+            _ => None,
+        }
+    }
+
+    /// Reads the existing `SHADOW_NODE_ROLE` process signal - the same source the
+    /// controller already uses for its movy fuzz gate. No new environment switch is
+    /// introduced.
+    pub fn detect_from_env() -> Option<ShadowNodeRole> {
+        std::env::var("SHADOW_NODE_ROLE")
+            .ok()
+            .as_deref()
+            .and_then(ShadowNodeRole::from_role_string)
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ShadowNodeRole::AzurePrimaryMultirole => "azure_primary_multirole",
+            ShadowNodeRole::AzureHeavyVerifier => "azure_heavy_verifier",
+        }
+    }
+}
+
+/// PKG-162 R4: typed spawn decision for a Primary/Secondary node. `UnmanagedNode` is an
+/// explicit third outcome: an unknown/unset role is NEVER silently defaulted onto either
+/// VM contract (the raw signal is preserved for evidence).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoleSpawnDecision {
+    /// Allowed under the node role contract.
+    Allowed,
+    /// The node role forbids this tool/subcommand (fail-closed with an honest reason).
+    RoleBlocked {
+        role: ShadowNodeRole,
+        reason: &'static str,
+    },
+    /// No managed node role declared (desktop/CI/staging): the dual-VM role contract does
+    /// not apply; the separate fail-closed movy fuzz gate stays in force unchanged.
+    UnmanagedNode { raw_role: Option<String> },
+}
+
+/// VM2 `azure_heavy_verifier` orthogonal arm allow-list (PKG-162 corrected role contract):
+/// Prover / Skry (incl. tree-sitter) / Revela / MoveScanner / Knowdit / Triple-SMT
+/// (Z3+cvc5) / PARALLAX fork replay. Movy arms and unlisted auxiliary arms fail closed
+/// there.
+const HEAVY_VERIFIER_ORTHOGONAL_ARMS: [ToolArm; 8] = [
+    ToolArm::SuiMoveProver,
+    ToolArm::Z3Cvc5Smt,
+    ToolArm::RevelaDecompile,
+    ToolArm::MoveScanner,
+    ToolArm::SkryDatalog,
+    ToolArm::SkryTreeSitter,
+    ToolArm::Knowdit,
+    ToolArm::ParallaxForkReplay,
+];
+
+/// Central Role x Subcommand decision for every `movy` CLI spawn: all 10 Movy subcommands
+/// are Movy - VM1 may run each of them (event-driven), VM2 may run none of them (ZERO ALL
+/// Movy, including one-shot `sui test` / `fuzz-one` / `replay-seed` supplements).
+pub fn movy_subcommand_spawn_decision_for_role(
+    raw_role: Option<&str>,
+    _subcommand: MovySubcommand,
+) -> RoleSpawnDecision {
+    match raw_role
+        .map(str::trim)
+        .and_then(ShadowNodeRole::from_role_string)
+    {
+        Some(ShadowNodeRole::AzurePrimaryMultirole) => RoleSpawnDecision::Allowed,
+        Some(ShadowNodeRole::AzureHeavyVerifier) => RoleSpawnDecision::RoleBlocked {
+            role: ShadowNodeRole::AzureHeavyVerifier,
+            reason: "VM2 azure_heavy_verifier contract is ZERO ALL Movy (fuzz AND non-fuzz, incl. one-shots); only the orthogonal frameworks run on VM2 (PKG-162 corrected role contract)",
+        },
+        None => RoleSpawnDecision::UnmanagedNode {
+            raw_role: raw_role.map(str::to_string),
+        },
+    }
+}
+
+/// Central Role x ToolArm decision for controller dispatch: VM1 keeps ONLY the Movy arms,
+/// VM2 keeps ONLY the orthogonal arms (ZERO ALL Movy), unmanaged nodes stay untouched.
+pub fn tool_arm_spawn_decision_for_role(raw_role: Option<&str>, arm: ToolArm) -> RoleSpawnDecision {
+    match raw_role
+        .map(str::trim)
+        .and_then(ShadowNodeRole::from_role_string)
+    {
+        Some(ShadowNodeRole::AzurePrimaryMultirole) => {
+            if matches!(arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic) {
+                RoleSpawnDecision::Allowed
+            } else {
+                RoleSpawnDecision::RoleBlocked {
+                    role: ShadowNodeRole::AzurePrimaryMultirole,
+                    reason: "VM1 azure_primary_multirole is the dedicated Movy engine (all 10 CLI subcommands, event-driven); non-Movy verification arms are denied on VM1 (PKG-162 role contract)",
+                }
+            }
+        }
+        Some(ShadowNodeRole::AzureHeavyVerifier) => {
+            if HEAVY_VERIFIER_ORTHOGONAL_ARMS.contains(&arm) {
+                RoleSpawnDecision::Allowed
+            } else {
+                RoleSpawnDecision::RoleBlocked {
+                    role: ShadowNodeRole::AzureHeavyVerifier,
+                    reason: "VM2 orthogonal set is Prover/Skry/Revela/MoveScanner/Knowdit/TripleSMT/PARALLAX; ZERO ALL Movy on VM2 (PKG-162 corrected role contract)",
+                }
+            }
+        }
+        None => RoleSpawnDecision::UnmanagedNode {
+            raw_role: raw_role.map(str::to_string),
+        },
+    }
+}
+
+/// Runtime convenience used by every bridge spawn chokepoint: resolves the node's own
+/// `SHADOW_NODE_ROLE` signal and applies the central Movy subcommand decision.
+pub fn movy_subcommand_spawn_decision_here(subcommand: MovySubcommand) -> RoleSpawnDecision {
+    movy_subcommand_spawn_decision_for_role(
+        std::env::var("SHADOW_NODE_ROLE").ok().as_deref(),
+        subcommand,
+    )
+}
+
 /// Real CLI options supported by stock Movy v0.0.4.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MovyExecutionOptions {
@@ -694,9 +834,24 @@ pub struct MovyExecutionOptions {
     /// `--exclude-functions <fn1,fn2>` scope filter for `movy sui fuzz`.
     #[serde(default)]
     pub exclude_functions: Vec<String>,
-    /// `--object-mapping <param=object_id>` entries for `movy sui fuzz` / `movy sui test`.
+    /// `--object-mapping <type>/0x<object_id>` entries for `movy sui test` ONLY (PKG-162
+    /// Astra-P0 2026-12-29: never `movy sui fuzz`). PKG-162 R4: the real Movy parser
+    /// (`movy/src/sui/test.rs` `resolve_object_mapping`) expects `<MoveType>/0x<object_id>`
+    /// and validates the object's actual on-store type - a `param=object_id` emission (or a
+    /// blind `param/object_id` rewrite) is always a CLI parse error. The real Move type
+    /// binding is therefore mandatory; a missing binding fails closed at build time.
     #[serde(default)]
-    pub object_mappings: Vec<(String, String)>,
+    pub object_mappings: Vec<MovyObjectMapping>,
+}
+
+/// PKG-162 R4: one `movy sui test --object-mapping <type>/0x<object_id>` entry. The
+/// upstream CLI maps TYPES to object ids (there is no parameter-name concept in
+/// `SuiTestArgs`), so `move_type` is a required, real Move type (e.g. `0x2::sui::SUI`) -
+/// never guessed and never a blind rewrite of a legacy parameter name.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MovyObjectMapping {
+    pub move_type: String,
+    pub object_id: String,
 }
 
 /// Precision CLI options for Asymptotic `sui-prover` (`PKG-33`).
@@ -931,7 +1086,7 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Central `SHADOW_DATA_ROOT` resolver (Env -> `/srv/shadow/prod` on Azure -> `/mnt/disks/shadow-data` legacy GCP).
+    /// Central `SHADOW_DATA_ROOT` resolver (Env -> canonical `/srv/shadow/prod`).
     pub fn resolve_shadow_data_root() -> String {
         if let Ok(v) = std::env::var("SHADOW_DATA_ROOT") {
             let trimmed = v.trim();
@@ -942,10 +1097,10 @@ impl VmExecutionBridge {
         if Path::new("/srv/shadow/prod").is_dir() {
             return "/srv/shadow/prod".to_string();
         }
-        "/mnt/disks/shadow-data".to_string()
+        "/srv/shadow/prod".to_string()
     }
 
-    /// Central `SHADOW_UPSTREAM_ROOT` resolver (Env -> `/opt/shadow/current/external_frameworks` on Azure -> `<DATA_ROOT>/upstream_frameworks`).
+    /// Central `SHADOW_UPSTREAM_ROOT` resolver (Env -> `/srv/shadow/prod/repo/external_frameworks`).
     pub fn resolve_shadow_upstream_root() -> String {
         if let Ok(v) = std::env::var("SHADOW_UPSTREAM_ROOT") {
             let trimmed = v.trim();
@@ -953,8 +1108,11 @@ impl VmExecutionBridge {
                 return trimmed.trim_end_matches(['/', '\\']).to_string();
             }
         }
-        if Path::new("/opt/shadow/current/external_frameworks").is_dir() {
-            return "/opt/shadow/current/external_frameworks".to_string();
+        if Path::new("/srv/shadow/prod/repo/external_frameworks").is_dir() {
+            return "/srv/shadow/prod/repo/external_frameworks".to_string();
+        }
+        if Path::new("/srv/shadow/prod").is_dir() {
+            return "/srv/shadow/prod/repo/external_frameworks".to_string();
         }
         Self::join_shadow_root(&Self::resolve_shadow_data_root(), "upstream_frameworks")
     }
@@ -973,7 +1131,7 @@ impl VmExecutionBridge {
             .to_string()
     }
 
-    /// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` / `SHADOW_IPC_DIR` -> `/dev/shm/shadow_ipc`).
+    /// Central durable `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` / `SHADOW_IPC_DIR` -> `/srv/shadow/prod/ipc`).
     pub fn resolve_shadow_ipc_root() -> String {
         for key in ["SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"] {
             if let Ok(v) = std::env::var(key) {
@@ -983,7 +1141,10 @@ impl VmExecutionBridge {
                 }
             }
         }
-        "/dev/shm/shadow_ipc".to_string()
+        crate::storage_router::resolve_shadow_ipc_root()
+            .to_string_lossy()
+            .trim_end_matches(['/', '\\'])
+            .to_string()
     }
 
     /// Dynamically resolves compact Movy snapshot directories under `resolve_movy_runs_dir()` (Azure-first, no hardcoded GCP paths).
@@ -1064,7 +1225,7 @@ impl VmExecutionBridge {
 
     /// Discovers compiled `*.mv` Move bytecode modules under `<pkg>/build/**/bytecode_modules` or `<pkg>`,
     /// plus Mainnet `defi_mainnet_mv` protocol modules when available, filtering strictly to genuine `0xa11ceb0b`
-    /// Move v6 bytecode magic and falling back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
+    /// Move v6 bytecode magic and falling back to `/srv/shadow/prod/tmp/shadow_canary_pkg/build`.
     pub fn discover_move_bytecode_files(package_path: &Path) -> Vec<PathBuf> {
         let mut raw_files = Vec::new();
         if !package_path.exists() {
@@ -1111,7 +1272,7 @@ impl VmExecutionBridge {
         }
         // Fail closed when neither local nor mainnet target `.mv` bytecodes pass `0xa11ceb0b` magic:
         // NEVER fall back to unfiltered/corrupt `raw_files` (which would cause `revela` BAD_MAGIC exit=101)
-        // and NEVER silently fall back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
+        // and NEVER silently fall back to `/srv/shadow/prod/tmp/shadow_canary_pkg/build`.
         combined
     }
 
@@ -2130,7 +2291,7 @@ impl VmExecutionBridge {
                 resolved_specs,
                 pkg_specs,
                 std::path::PathBuf::from("/srv/shadow/ref/move_targets/cetus_clmm_specs"),
-                std::path::PathBuf::from("/opt/shadow/current/packages/cetus_clmm_specs"),
+                std::path::PathBuf::from("/srv/shadow/prod/repo/packages/cetus_clmm_specs"),
             ] {
                 if p.join("Move.toml").exists() {
                     return Some(p);
@@ -4251,10 +4412,10 @@ impl VmExecutionBridge {
                         args.push(vaa.to_string());
                     }
                 }
-                for (param, obj_id) in &options.object_mappings {
-                    args.push("--object-mapping".to_string());
-                    args.push(format!("{}={}", param, obj_id));
-                }
+                // PKG-162 (Astra-P0, Coordinator 2026-12-29): `--object-mapping` is a
+                // `movy sui test`-only flag (SuiTestArgs, sui/*.rs CLI surface). It must
+                // NEVER be attached to `movy sui fuzz` — object_mappings are
+                // intentionally dropped here.
                 if options.onchain_packages.is_empty() {
                     args.push("-l".to_string());
                     args.push(local_package.display().to_string());
@@ -4272,16 +4433,41 @@ impl VmExecutionBridge {
                 if options.only_init {
                     args.push("--only-init".to_string());
                 }
-                if options.typed_bug_abort {
-                    args.push("--typed-bug-abort".to_string());
-                }
+                // PKG-162 R4-SUITEST-FLAG-CLOSURE (2026-12-29): `--typed-bug-abort`
+                // exists ONLY on `SuiFuzzArgs` (`movy/src/sui/fuzz.rs`); `SuiTestArgs`
+                // (`movy/src/sui/test.rs`) has no such flag - emitting it on
+                // `movy sui test` would be an upstream CLI parse error. The option is
+                // therefore deliberately NOT emitted here (dropped, documented), while
+                // the `sui fuzz` arm keeps it. Audited callers: `run_movy_sui_test`
+                // sets only install_dir/disable_dependency_checks (typed_bug_abort
+                // stays false), so no production path changes behavior.
                 if let Some(ref lcov) = options.lcov {
                     args.push("--lcov".to_string());
                     args.push(lcov.display().to_string());
                 }
-                for (param, obj_id) in &options.object_mappings {
+                for mapping in &options.object_mappings {
+                    let move_type = mapping.move_type.trim();
+                    let object_id = mapping.object_id.trim();
+                    // PKG-162 R4: the upstream parser (`resolve_object_mapping` in
+                    // `movy/src/sui/test.rs`) requires `<type>/0x<object_id>`, resolves the
+                    // Move type and validates the object's real on-store type. A missing
+                    // real Move type binding (empty, or a legacy parameter name without
+                    // `::`) fails closed here - never a `param=object_id` emission and
+                    // never a blind `param/object_id` rewrite.
+                    if !move_type.contains("::")
+                        || !object_id.starts_with("0x")
+                        || object_id.len() <= 2
+                    {
+                        return Err(format!(
+                            "movy sui test --object-mapping requires a real Move type \
+                             binding '<type>/0x<object_id>' (upstream resolve_object_mapping \
+                             rejects param=object entries); got move_type={:?} \
+                             object_id={:?}",
+                            mapping.move_type, mapping.object_id
+                        ));
+                    }
                     args.push("--object-mapping".to_string());
-                    args.push(format!("{}={}", param, obj_id));
+                    args.push(format!("{}/{}", move_type, object_id));
                 }
                 if let Some(ref mo) = options.machine_output {
                     args.push("--machine-output".to_string());
@@ -4519,6 +4705,11 @@ impl VmExecutionBridge {
         timeout_secs: u64,
         out_dir: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        // PKG-162 R4: direct `movy sui fuzz` spawn (this runner does not route through
+        // `exec_movy_cmd`) - the central Role x Subcommand chokepoint applies here too.
+        if let Some(blocked) = Self::movy_role_spawn_block_receipt(MovySubcommand::SuiFuzz) {
+            return Ok(blocked);
+        }
         let effective_out = if tokio::fs::try_exists(out_dir).await.unwrap_or(false) {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -4582,12 +4773,44 @@ impl VmExecutionBridge {
         ]
     }
 
+    /// PKG-162 R4 (2026-12-29) central Movy spawn chokepoint: EVERY `movy` process spawn -
+    /// all 10 CLI subcommands, including one-shot `sui test` supplements, concolic
+    /// fuzz-one/replay-seed fallbacks, static analysis and the analysis subcommands - passes
+    /// ONE typed Role x Subcommand decision before the process is created. A `RoleBlocked`
+    /// decision never spawns the binary: it returns an honest `exit_code=126` receipt
+    /// (126 = execution denied) with the decision marker mirrored in stdout AND stderr so
+    /// every caller surface keeps the evidence.
+    fn movy_role_spawn_block_receipt(subcommand: MovySubcommand) -> Option<ProcessRunResult> {
+        match movy_subcommand_spawn_decision_here(subcommand) {
+            RoleSpawnDecision::RoleBlocked { role, reason } => {
+                let tokens = subcommand.cli_subcommand_tokens().join(" ");
+                let marker = format!(
+                    "[MovyRoleSpawnGuard] denied movy {} on role={}: {}",
+                    tokens,
+                    role.as_str(),
+                    reason
+                );
+                Some(ProcessRunResult {
+                    exit_code: 126,
+                    stdout: marker.clone(),
+                    stderr: marker,
+                    duration_ms: 0,
+                })
+            }
+            RoleSpawnDecision::Allowed | RoleSpawnDecision::UnmanagedNode { .. } => None,
+        }
+    }
+
     /// Shared zero-panic runner for `movy` CLI subcommands with bounded timeout.
     async fn exec_movy_cmd(
+        subcommand: MovySubcommand,
         args: &[String],
         timeout_secs: u64,
         label: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        if let Some(blocked) = Self::movy_role_spawn_block_receipt(subcommand) {
+            return Ok(blocked);
+        }
         let start = std::time::Instant::now();
         let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
             .await
@@ -4777,7 +5000,7 @@ impl VmExecutionBridge {
     }
 
     /// Reads `privilege_functions` from `<ipc_dir>/movy_control_<target_name>.json`
-    /// (`SHADOW_IPC_DIR`, `/dev/shm/shadow_ipc`, or fallback `data/memory/shadow_ipc`), mirrors
+    /// (`SHADOW_IPC_DIR`, canonical `/srv/shadow/prod/ipc`, or local fallback), mirrors
     /// the IPC JSON into `worker_out/movy_control.json`, and normalizes returned CLI selectors
     /// into `<package>::<module>::<function>/<score>` so `--privilege-functions` never triggers
     /// clap exit code `2`.
@@ -4806,13 +5029,9 @@ impl VmExecutionBridge {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
         if candidates.is_empty() && !is_isolated {
-            if Path::new("/dev/shm").is_dir() {
-                candidates.push(PathBuf::from(format!(
-                    "/dev/shm/shadow_ipc/movy_control_{}.json",
-                    target_name
-                )));
-                candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
-            }
+            let default_ipc = PathBuf::from(Self::resolve_shadow_ipc_root());
+            candidates.push(default_ipc.join(format!("movy_control_{}.json", target_name)));
+            candidates.push(default_ipc.join("movy_control.json"));
             candidates.push(PathBuf::from(format!(
                 "data/memory/shadow_ipc/movy_control_{}.json",
                 target_name
@@ -4911,10 +5130,10 @@ impl VmExecutionBridge {
                 );
             }
         }
-        candidates.push(PathBuf::from(format!(
-            "/dev/shm/shadow_ipc/movy_objects_{}.json",
-            target_name
-        )));
+        candidates.push(
+            PathBuf::from(Self::resolve_shadow_ipc_root())
+                .join(format!("movy_objects_{}.json", target_name)),
+        );
         candidates.push(PathBuf::from(format!(
             "data/memory/shadow_ipc/movy_objects_{}.json",
             target_name
@@ -4997,7 +5216,7 @@ impl VmExecutionBridge {
     }
 
     /// Resolves any existing dynamic Move oracle source file (`shadow_oracle_<target>.move`) for `--extra-sources`,
-    /// checking `explicit_oracle`, `SHADOW_IPC_DIR/oracles/`, `/dev/shm/shadow_ipc/oracles/`, and `data/memory/shadow_ipc/oracles/`.
+    /// checking `explicit_oracle`, `SHADOW_IPC_DIR/oracles/`, canonical `prod/ipc/oracles/`, and local fallback.
     pub fn resolve_extra_oracle_sources_for_target(
         target_name: &str,
         explicit_oracle: Option<&Path>,
@@ -5038,7 +5257,11 @@ impl VmExecutionBridge {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
         if !is_isolated {
-            candidates.push(PathBuf::from("/dev/shm/shadow_ipc/oracles").join(&file_name));
+            candidates.push(
+                PathBuf::from(Self::resolve_shadow_ipc_root())
+                    .join("oracles")
+                    .join(&file_name),
+            );
             candidates.push(PathBuf::from("data/memory/shadow_ipc/oracles").join(&file_name));
         }
         for cand in candidates {
@@ -5163,13 +5386,9 @@ impl VmExecutionBridge {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
         if candidates.is_empty() && !is_isolated {
-            if Path::new("/dev/shm").is_dir() {
-                candidates.push(PathBuf::from(format!(
-                    "/dev/shm/shadow_ipc/movy_control_{}.json",
-                    target_name
-                )));
-                candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
-            }
+            let default_ipc = PathBuf::from(Self::resolve_shadow_ipc_root());
+            candidates.push(default_ipc.join(format!("movy_control_{}.json", target_name)));
+            candidates.push(default_ipc.join("movy_control.json"));
             candidates.push(PathBuf::from(format!(
                 "data/memory/shadow_ipc/movy_control_{}.json",
                 target_name
@@ -5456,7 +5675,13 @@ impl VmExecutionBridge {
         .map_err(|e| std::io::Error::other(e.to_string()))?
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
-        Self::exec_movy_cmd(&args, timeout_secs.saturating_add(15), "movy sui fuzz").await
+        Self::exec_movy_cmd(
+            MovySubcommand::SuiFuzz,
+            &args,
+            timeout_secs.saturating_add(15),
+            "movy sui fuzz",
+        )
+        .await
     }
 
     /// Executes `movy sui fuzz-one --trace` with resolved PARALLAX checkpoint/RPC and zero-leak install dir.
@@ -5489,7 +5714,13 @@ impl VmExecutionBridge {
         let args =
             Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOneTrace, &effective_pkg, &opts)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        Self::exec_movy_cmd(&args, timeout_secs, "movy sui fuzz-one --trace").await
+        Self::exec_movy_cmd(
+            MovySubcommand::SuiFuzzOneTrace,
+            &args,
+            timeout_secs,
+            "movy sui fuzz-one --trace",
+        )
+        .await
     }
 
     /// Executes `movy sui test --trace --disable-dependency-checks` on a Move package.
@@ -5508,7 +5739,13 @@ impl VmExecutionBridge {
         };
         let args = Self::build_movy_cmd_args(MovySubcommand::SuiTest, package_path, &opts)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        Self::exec_movy_cmd(&args, timeout_secs, "movy sui test").await
+        Self::exec_movy_cmd(
+            MovySubcommand::SuiTest,
+            &args,
+            timeout_secs,
+            "movy sui test",
+        )
+        .await
     }
 
     /// Executes `movy analysis export-repo-info --package <PKG> --database-url <URL>`.
@@ -5531,7 +5768,13 @@ impl VmExecutionBridge {
             });
         };
         let args = Self::build_movy_analysis_export_repo_info_args(&manifest_root, db_url);
-        Self::exec_movy_cmd(&args, 90, "movy analysis export-repo-info").await
+        Self::exec_movy_cmd(
+            MovySubcommand::AnalysisExportRepoInfo,
+            &args,
+            90,
+            "movy analysis export-repo-info",
+        )
+        .await
     }
 
     /// Runs Parallel Slice D (`movy analysis export-repo-info` on `iter_count % 5 == 0`, with
@@ -5692,7 +5935,13 @@ impl VmExecutionBridge {
         output: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let args = Self::build_movy_analysis_call_graph_args(modules, output);
-        Self::exec_movy_cmd(&args, 60, "movy analysis call-graph").await
+        Self::exec_movy_cmd(
+            MovySubcommand::AnalysisCallGraph,
+            &args,
+            60,
+            "movy analysis call-graph",
+        )
+        .await
     }
 
     /// Executes `movy analysis type-graph --modules <MODULES> --output <OUTPUT>`.
@@ -5701,7 +5950,13 @@ impl VmExecutionBridge {
         output: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let args = Self::build_movy_analysis_type_graph_args(modules, output);
-        Self::exec_movy_cmd(&args, 60, "movy analysis type-graph").await
+        Self::exec_movy_cmd(
+            MovySubcommand::AnalysisTypeGraph,
+            &args,
+            60,
+            "movy analysis type-graph",
+        )
+        .await
     }
 
     /// Executes either `movy analysis call-graph` or `movy analysis type-graph` via `build_movy_graph_analysis_args`.
@@ -5717,7 +5972,7 @@ impl VmExecutionBridge {
             MovySubcommand::AnalysisTypeGraph => "movy analysis type-graph",
             _ => "movy analysis",
         };
-        Self::exec_movy_cmd(&args, 60, label).await
+        Self::exec_movy_cmd(subcommand, &args, 60, label).await
     }
 
     /// Executes `movy sui trace-tx --tx <DIGEST> [--sequence] --trace`.
@@ -5728,7 +5983,13 @@ impl VmExecutionBridge {
     ) -> Result<ProcessRunResult, std::io::Error> {
         let args = Self::build_movy_trace_tx_args(tx_digest, trace_sequence)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui trace-tx").await
+        Self::exec_movy_cmd(
+            MovySubcommand::SuiTraceTx,
+            &args,
+            timeout_secs.max(1),
+            "movy sui trace-tx",
+        )
+        .await
     }
 
     /// Executes offline/local `movy sui build-deploy` (`EmptyStore`, `--graphql` disabled).
@@ -5739,7 +6000,13 @@ impl VmExecutionBridge {
     ) -> Result<ProcessRunResult, std::io::Error> {
         let args = Self::build_movy_build_deploy_args(local_package, options)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui build-deploy").await
+        Self::exec_movy_cmd(
+            MovySubcommand::SuiBuildDeploy,
+            &args,
+            timeout_secs.max(1),
+            "movy sui build-deploy",
+        )
+        .await
     }
 
     /// Builds CLI arguments for `movy sui replay-seed` matching live `shadow-control` binary signature:
@@ -5914,8 +6181,9 @@ impl VmExecutionBridge {
             .unwrap_or_else(|_| bcs_seed_path.to_path_buf())
     }
 
-    /// Reads `/dev/shm/shadow_ipc/tree_traces/<target>_*.tree.json` (`TreeTraceSnapshot` ring written by `sui_fuzz.rs`)
-    /// and archives any crash/error trace snapshots to persistent disk (`/mnt/disks/shadow-data/movy_runs/archived_tree_traces/`
+    /// Reads the explicitly volatile `/dev/shm/shadow_ipc/tree_traces/<target>_*.tree.json` ring
+    /// (`TreeTraceSnapshot` ring written by `sui_fuzz.rs`; never a durable IPC/DB root)
+    /// and archives any crash/error trace snapshots to persistent disk (`/srv/shadow/prod/movy_runs/archived_tree_traces/`
     /// when present) before the 12-snapshot SHM ring rotates them out (`G05`, `F13`).
     pub fn harvest_and_archive_movy_tree_traces(target: &str) -> Vec<serde_json::Value> {
         let shm_trace_dir = std::env::var("SHADOW_TREE_TRACE_DIR")
@@ -6168,6 +6436,10 @@ impl VmExecutionBridge {
         env_path: Option<&Path>,
         meta_path: Option<&Path>,
     ) -> Result<ProcessRunResult, String> {
+        // PKG-162 R4: direct `movy sui replay-seed` spawn - central role chokepoint.
+        if let Some(blocked) = Self::movy_role_spawn_block_receipt(MovySubcommand::SuiReplaySeed) {
+            return Ok(blocked);
+        }
         let start = std::time::Instant::now();
         let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
             .await
@@ -7382,21 +7654,13 @@ impl VmExecutionBridge {
             let trimmed = ipc_dir.trim();
             if !trimmed.is_empty() {
                 PathBuf::from(trimmed).join(format!("static_analysis_{}.json", pkg_tag))
-            } else if Path::new("/dev/shm").is_dir() {
-                PathBuf::from(format!(
-                    "/dev/shm/shadow_ipc/static_analysis_{}.json",
-                    pkg_tag
-                ))
             } else {
-                std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+                PathBuf::from(Self::resolve_shadow_ipc_root())
+                    .join(format!("static_analysis_{}.json", pkg_tag))
             }
-        } else if Path::new("/dev/shm").is_dir() {
-            PathBuf::from(format!(
-                "/dev/shm/shadow_ipc/static_analysis_{}.json",
-                pkg_tag
-            ))
         } else {
-            std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+            PathBuf::from(Self::resolve_shadow_ipc_root())
+                .join(format!("static_analysis_{}.json", pkg_tag))
         };
         let args = vec![
             "sui".to_string(),
@@ -7513,6 +7777,12 @@ impl VmExecutionBridge {
         package_path: &Path,
         detectors: &[crate::framework_adapters::MovyStaticDetector],
     ) -> Result<ProcessRunResult, std::io::Error> {
+        // PKG-162 R4: direct `movy sui static-analysis` spawn - central role chokepoint.
+        if let Some(blocked) =
+            Self::movy_role_spawn_block_receipt(MovySubcommand::SuiStaticAnalysis)
+        {
+            return Ok(blocked);
+        }
         let pkg_owned = package_path.to_path_buf();
         let det_owned = detectors.to_vec();
         let mut args = tokio::task::spawn_blocking(move || {
@@ -7574,8 +7844,8 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Resolves the concrete Skry source root containing `src/main.py` across Azure (`/srv/shadow/ref/upstream_frameworks/skry`),
-    /// GCP (`/mnt/disks/shadow-data/upstream_frameworks/skry`), env override (`SHADOW_SKRY_SRC`), and local layouts.
+    /// Resolves the concrete Skry source root containing `src/main.py` across the canonical
+    /// `/srv/shadow/prod/repo/external_frameworks` layout, env override (`SHADOW_SKRY_SRC`), and local layouts.
     pub fn resolve_skry_src_root() -> Option<PathBuf> {
         let mut candidates: Vec<PathBuf> = Vec::new();
         if let Ok(explicit) = std::env::var("SHADOW_SKRY_SRC") {
@@ -7594,9 +7864,8 @@ impl VmExecutionBridge {
                 "upstream_frameworks/skry",
             )),
             PathBuf::from("/srv/shadow/prod/upstream_frameworks/skry"),
-            PathBuf::from("/opt/shadow/upstream_frameworks/skry"),
-            PathBuf::from("/opt/shadow/current/external_frameworks/skry"),
-            PathBuf::from("/mnt/disks/shadow-data/upstream_frameworks/skry"),
+            PathBuf::from("/srv/shadow/prod/repo/external_frameworks/skry"),
+            PathBuf::from("/srv/shadow/prod/external_frameworks/skry"),
             PathBuf::from("/opt/skry"),
         ]);
         candidates
@@ -7616,7 +7885,7 @@ impl VmExecutionBridge {
         let mut candidates: Vec<PathBuf> = vec![
             PathBuf::from(Self::join_shadow_root(&bin_root, "skry")),
             PathBuf::from("/usr/local/bin/skry"),
-            PathBuf::from("/opt/shadow/bin/skry"),
+            PathBuf::from("/srv/shadow/prod/repo/bin/skry"),
             PathBuf::from("/srv/shadow/prod/bin/skry"),
         ];
         if let Some(path_var) = std::env::var_os("PATH") {
@@ -7828,8 +8097,8 @@ impl VmExecutionBridge {
                 &data_root,
                 "scripts/knowdit_rex_ityfuzz_graph_engine.py",
             )),
-            PathBuf::from("/opt/shadow/current/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
-            PathBuf::from("/srv/shadow/prod/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+            PathBuf::from("/srv/shadow/prod/repo/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+            PathBuf::from("/srv/shadow/prod/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
             PathBuf::from("/srv/shadow/prod/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
         ];
 
@@ -7872,15 +8141,13 @@ impl VmExecutionBridge {
             data_root.join("ipc").join("knowdit_facts.json"),
             data_root
                 .join("data")
-                .join("shm_ipc")
+                .join("ipc")
                 .join("knowdit_facts.json"),
             data_root
                 .join("data")
                 .join("memory")
                 .join("knowdit_facts.json"),
-            PathBuf::from("/opt/shadow/current/data/shm_ipc/knowdit_facts.json"),
             PathBuf::from("/srv/shadow/prod/ipc/knowdit_facts.json"),
-            PathBuf::from("/dev/shm/shadow_ipc/knowdit_facts.json"),
         ];
         for key in ["SHADOW_IPC_DIR", "SHADOW_IPC_ROOT"] {
             if let Ok(root) = std::env::var(key) {
@@ -7893,7 +8160,7 @@ impl VmExecutionBridge {
             candidates.push(
                 repo_root
                     .join("data")
-                    .join("shm_ipc")
+                    .join("ipc")
                     .join("knowdit_facts.json"),
             );
         }
@@ -8143,7 +8410,7 @@ impl VmExecutionBridge {
             venv_candidates.push(repo_root.join(".venv").join("Scripts").join("python.exe"));
             venv_candidates.push(repo_root.join(".venv").join("bin").join("python3"));
         }
-        venv_candidates.push(PathBuf::from("/opt/shadow/current/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from("/srv/shadow/prod/repo/.venv/bin/python3"));
         venv_candidates.push(PathBuf::from("/srv/shadow/prod/.venv/bin/python3"));
         venv_candidates.push(PathBuf::from(
             crate::storage_router::resolve_sqlite_python_bin(),
@@ -8819,6 +9086,11 @@ impl VmExecutionBridge {
         branch_offset: u64,
         install_dir: Option<&Path>,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        // PKG-162 R4: direct Movy TreeTracer spawn (`movy sui test --trace
+        // --disable-dependency-checks`) - central role chokepoint.
+        if let Some(blocked) = Self::movy_role_spawn_block_receipt(MovySubcommand::SuiTest) {
+            return Ok(blocked);
+        }
         let target_tag: String = package_path
             .file_name()
             .and_then(|s| s.to_str())
@@ -9312,6 +9584,17 @@ impl VmExecutionBridge {
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
         let is_replay_seed = args.get(1).map(|s| s.as_str()) == Some("replay-seed");
+        // PKG-162 R4: this runner spawns `movy` directly (replay-seed or the fuzz-one
+        // concolic fallback) - the central Role x Subcommand chokepoint applies with the
+        // ACTUAL resolved subcommand, never a guessed one.
+        let concolic_spawn_subcommand = if is_replay_seed {
+            MovySubcommand::SuiReplaySeed
+        } else {
+            MovySubcommand::SuiFuzzOne
+        };
+        if let Some(blocked) = Self::movy_role_spawn_block_receipt(concolic_spawn_subcommand) {
+            return Ok(blocked);
+        }
         let timeout_secs = if !is_replay_seed {
             fallback_timeout_cap_secs
                 .map(|cap| default_timeout_secs.min(cap).max(1))
@@ -11528,7 +11811,7 @@ mod tests {
     #[test]
     fn test_f1_f2_no_silent_mock_fallback_and_nonvacuous_specs() {
         // F1: Production NAVI or Scallop targets without a dedicated companion spec must NEVER resolve to navi_prime_mock_specs
-        let prod_navi = Path::new("/mnt/disks/shadow-data/move_targets/navi_prime");
+        let prod_navi = Path::new("/srv/shadow/prod/move_targets/navi_prime");
         let resolved_navi = VmExecutionBridge::resolve_spec_companion_package(prod_navi);
         assert!(
             !resolved_navi
@@ -11537,7 +11820,7 @@ mod tests {
                 .contains("mock"),
             "Production target must never silently fall back to navi_prime_mock_specs"
         );
-        let prod_scallop = Path::new("/mnt/disks/shadow-data/move_targets/scallop_protocol");
+        let prod_scallop = Path::new("/srv/shadow/prod/move_targets/scallop_protocol");
         let resolved_scallop = VmExecutionBridge::resolve_spec_companion_package(prod_scallop);
         assert_eq!(resolved_scallop, prod_scallop);
 
@@ -12046,7 +12329,10 @@ mod tests {
             include_types: vec!["0x2::coin::Coin".to_string()],
             exclude_types: vec!["0x2::clock::Clock".to_string()],
             exclude_functions: vec!["0xabc::admin::init".to_string()],
-            object_mappings: vec![("pool".to_string(), "0x999".to_string())],
+            object_mappings: vec![MovyObjectMapping {
+                move_type: "0x2::sui::SUI".to_string(),
+                object_id: "0x999".to_string(),
+            }],
             typed_bug_abort: true,
             lcov: Some(PathBuf::from("/tmp/cov.lcov")),
             ..Default::default()
@@ -12071,9 +12357,9 @@ mod tests {
         assert!(fuzz_args
             .windows(2)
             .any(|w| w == ["--exclude-functions", "0xabc::admin::init"]));
-        assert!(fuzz_args
-            .windows(2)
-            .any(|w| w == ["--object-mapping", "pool=0x999"]));
+        // PKG-162 (Astra-P0, Coordinator 2026-12-29): --object-mapping is sui-test-only
+        // and must NEVER appear on a `movy sui fuzz` command line.
+        assert!(!fuzz_args.contains(&"--object-mapping".to_string()));
         assert!(fuzz_args.contains(&"--typed-bug-abort".to_string()));
         assert!(fuzz_args
             .windows(2)
@@ -12084,6 +12370,10 @@ mod tests {
             machine_output: Some(PathBuf::from("/tmp/report.json")),
             trace_sequence: true,
             tx_digest: Some("0xtxdigest".to_string()),
+            object_mappings: vec![MovyObjectMapping {
+                move_type: "0x2::sui::SUI".to_string(),
+                object_id: "0x999".to_string(),
+            }],
             ..Default::default()
         };
         let test_args = VmExecutionBridge::build_movy_cmd_args(
@@ -12095,6 +12385,31 @@ mod tests {
         assert!(test_args
             .windows(2)
             .any(|w| w == ["--machine-output", "/tmp/report.json"]));
+        // PKG-162: --object-mapping belongs on `movy sui test` (positive case).
+        assert!(test_args
+            .windows(2)
+            .any(|w| w == ["--object-mapping", "0x2::sui::SUI/0x999"]));
+        // PKG-162 (Astra-P0): every other subcommand must NEVER carry --object-mapping.
+        for sub in [
+            MovySubcommand::SuiFuzzOne,
+            MovySubcommand::SuiReplaySeed,
+            MovySubcommand::SuiStaticAnalysis,
+            MovySubcommand::SuiTraceTx,
+            MovySubcommand::SuiBuildDeploy,
+            MovySubcommand::AnalysisExportRepoInfo,
+            MovySubcommand::AnalysisCallGraph,
+            MovySubcommand::AnalysisTypeGraph,
+        ] {
+            if let Ok(args) =
+                VmExecutionBridge::build_movy_cmd_args(sub, Path::new("dummy/pkg"), &test_opts)
+            {
+                assert!(
+                    !args.contains(&"--object-mapping".to_string()),
+                    "{:?} must never carry --object-mapping",
+                    sub
+                );
+            }
+        }
         let trace_args = VmExecutionBridge::build_movy_cmd_args(
             MovySubcommand::SuiTraceTx,
             Path::new("dummy/pkg"),
@@ -12124,15 +12439,23 @@ mod tests {
         assert!(!concolic_args.contains(&"--typed-bug-abort".to_string()));
 
         // MoveScanner native CLI args must use --path <pkg> detector (NEVER --scan), and --skip-build when bytecode_modules exists
+        // PKG-162: environment-independent fixture — the production
+        // /srv/shadow/ref path may contain a REAL bytecode_modules dir on the
+        // verify VMs, which correctly switches the builder to
+        // --path <pkg>/bytecode_modules --skip-build and broke the old assert.
+        let ms_root = std::env::temp_dir().join(format!("shadow_ms_plain_{}", std::process::id()));
+        std::fs::create_dir_all(&ms_root).unwrap();
         let ms_args = VmExecutionBridge::build_move_scanner_native_args(
-            Path::new("/srv/shadow/ref/move_targets/cetus_clmm"),
+            &ms_root,
             Some(Path::new("/tmp/ms.json")),
         );
         assert!(!ms_args.contains(&"--scan".to_string()));
         assert!(ms_args
             .windows(2)
-            .any(|w| w == ["--path", "/srv/shadow/ref/move_targets/cetus_clmm"]));
+            .any(|w| w == ["--path", &ms_root.display().to_string()]));
+        assert!(!ms_args.contains(&"--skip-build".to_string()));
         assert_eq!(ms_args.last().map(|s| s.as_str()), Some("detector"));
+        let _ = std::fs::remove_dir_all(&ms_root);
 
         let ms_bc_root = std::env::temp_dir().join(format!("shadow_ms_bc_{}", std::process::id()));
         let ms_bc_dir = ms_bc_root.join("bytecode_modules");

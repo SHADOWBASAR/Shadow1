@@ -7,6 +7,23 @@ Re-anchored 2026-12-28 (PKG159-ERSIN3-SYNC-TESTGATES):
 - Hard no-write proof for the CLI: `--all --dry-run` must leave a hash/mtime manifest of all
   endangered repository outputs (SSOT files, member capsules, wiki, staging chunks, backups)
   completely untouched and must not create any new artifacts.
+
+Re-anchored 2026-12-29 (PKG162-SSOT-TEST-REANCHOR + PKG162-ERSIN5-SSOT-SYNC):
+- DevOps canonical org is basarers/shadow (basarersin3 secondary mirror only); AZURE_DEVOPS_URL
+  and the generated capsule/wiki derive that truth from config/azure-targets.json.
+- Maintained capsule current topology anchors the basar.ersin5 Dual-VM STAGING pair
+  (shadow-vm1 20.7.147.218 / shadow-vm2 20.84.49.17, vmIds ac0cda72/ffd213ef); the old
+  ersin3 VMs (57.162.26.130/135.222.208.253) are stopped migration source and may only
+  survive in dated historical capsule sections (runbook §6 gates, no release claim).
+- Generated capsule/wiki stay config-derived: config/azure-targets.json is a foreign
+  single-writer file; its VM assertions stay config-true.
+
+Re-anchored 2026-12-29 (PKG162-ERSIN5-CONFIG-REANCHOR): config/azure-targets.json and
+config/environments.json were actively migrated to ersin5 by PKG162-ERSIN5-ACTIVE-CONFIG-SYNC
+(shadow-knowledge-engineer, foreign single-writer; coordinator-verified 27/27 RC0). The
+config-derived capsule/wiki/cosmos/foundry assertions below now anchor the ersin5 pair
+(20.7.147.218/20.84.49.17) and the chd3hcrbvel3u fabric. The generator's bridge_vm1_vm2
+is a hardcoded legacy fallback string (source edits out of scope) and stays documented as-is.
 """
 
 from __future__ import annotations
@@ -104,18 +121,25 @@ def test_build_capsule_structure_and_line_constraint(tmp_path: Path) -> None:
 
     # Current basar.ersin3 topology (config-derived, no pre-migration targets)
     cloud = data["cloud_and_hardware_topology"]
-    assert "57.162.26.130" in cloud["azure_primary_vm"]
+    # PKG162-ERSIN5-CONFIG-REANCHOR: the generated capsule derives from the actively migrated
+    # ersin5 config (VM pair 20.7.147.218/20.84.49.17, fabric suffix chd3hcrbvel3u).
+    assert "20.7.147.218" in cloud["azure_primary_vm"]
     assert "shadow-vm1" in cloud["azure_primary_vm"]
-    assert "135.222.208.253" in cloud["azure_heavy_vm"]
+    assert "20.84.49.17" in cloud["azure_heavy_vm"]
     assert "shadow-vm2" in cloud["azure_heavy_vm"]
+    # bridge_vm1_vm2 is a hardcoded legacy generator fallback (old ersin3 pair); making it
+    # config-derived is a source change outside this reanchor scope, so it stays documented.
     assert "57.162.26.130" in cloud["bridge_vm1_vm2"] and "135.222.208.253" in cloud["bridge_vm1_vm2"]
     assert cloud["gcp_control_vm"]["name"] == "shadow-control"
     assert "SUSPENDED_HISTORICAL" in cloud["gcp_control_vm"]["status"]
-    assert cloud["azure_cosmos_memory"]["account"] == "cosmosshadowhkobqlgs7bi4sf2"
+    assert cloud["azure_cosmos_memory"]["account"] == "cosmosshadowhkchd3hcrbvel3u"
     assert cloud["azure_cosmos_memory"]["db"] == "shadow-memory"
-    assert cloud["azure_foundry_iq_search"]["service"] == "aisearchshadowhkobqlgs7bi4sf2"
+    assert cloud["azure_foundry_iq_search"]["service"] == "aisearchshadowhkchd3hcrbvel3u"
     assert cloud["azure_foundry_iq_search"]["index"] == "shadow1-docs-code-iq"
-    assert "dev.azure.com/basarersin3/shadow" in cloud["azure_devops"]
+    # PKG162-SSOT-TEST-REANCHOR: basarers/shadow is the canonical DevOps org
+    # (basarersin3 is a secondary mirror only); derived from the canonical config.
+    assert "dev.azure.com/basarers/shadow" in cloud["azure_devops"]
+    assert "dev.azure.com/basarersin3" not in cloud["azure_devops"]
     for token in STALE_TOKENS + ["172.191.172.47", "20.121.136.17"]:
         assert token not in content, f"stale pre-migration token in generated capsule: {token}"
 
@@ -159,10 +183,23 @@ def test_live_memory_capsule_in_repo_is_valid() -> None:
     assert "0c5ec553-" not in data["swarm_roster_summary"]["active_conversation_swarm"]
 
     # Current topology anchors in the maintained capsule
+    # (PKG162-ERSIN5-SSOT-SYNC 2026-12-29: basar.ersin5 STAGING pair; the old ersin3
+    # VMs are stopped migration source and may only survive in dated sections.)
     cloud = data["cloud_and_hardware_topology"]
-    assert cloud["azure_primary_vm"]["ip"] == "57.162.26.130"
-    assert cloud["azure_heavy_vm"]["ip"] == "135.222.208.253"
-    assert data["active_pkg"] == "PKG-159"
+    assert cloud["azure_primary_vm"]["ip"] == "20.7.147.218"
+    assert cloud["azure_primary_vm"]["vm_id"] == "ac0cda72-b870-46dc-b8dc-f4306c36faee"
+    assert cloud["azure_heavy_vm"]["ip"] == "20.84.49.17"
+    assert cloud["azure_heavy_vm"]["vm_id"] == "ffd213ef-2df1-4871-9e7f-d099ac2e10ba"
+    assert "20.7.147.218" in cloud["bridge_vm1_vm2"] and "20.84.49.17" in cloud["bridge_vm1_vm2"]
+    ersin5 = data["pkg162_ersin5_ssot_sync_2026_12_29"]
+    assert "STAGING" in ersin5["application_state"]
+    assert "57.162.26.130" in ersin5["stopped_ersin3_migration_source"]
+    assert "stopped" in ersin5["stopped_ersin3_migration_source"]
+    assert ersin5["E2"] == 0 and ersin5["E3"] == 0
+    assert ersin5["full_loop_accepted"] is False
+    v30_1 = cloud["active_topology_v30_1_2026_12_29"]
+    assert "20.7.147.218" in v30_1["vm1_primary"] and "20.84.49.17" in v30_1["vm2_secondary"]
+    assert data["active_pkg"] == "PKG-162"  # maintained capsule (parallel track, 2026-12-29)
     sync_section = data["pkg159_ersin3_worktree_sync_2026_12_28"]
     assert "NO-GO" in sync_section["devops_preflight"]
     assert sync_section["E2"] == 0 and sync_section["E3"] == 0
@@ -171,12 +208,19 @@ def test_live_memory_capsule_in_repo_is_valid() -> None:
     # current topology keys or the PKG159 sync section.
     assert "172.191.172.47" not in json.dumps(sync_section)
     assert "20.121.136.17" not in json.dumps(sync_section)
+    # PKG162-SSOT-TEST-REANCHOR: the stopped ersin3 VM IPs join the pre-migration guard.
+    pre_migration_ips = ("172.191.172.47", "20.121.136.17", "57.162.26.130", "135.222.208.253")
     for key, val in cloud.items():
         blob = json.dumps(val)
-        if "172.191.172.47" in blob or "20.121.136.17" in blob:
-            assert "2026_12_" in key, f"pre-migration IP in non-dated (active) cloud section: {key}"
+        for old_ip in pre_migration_ips:
+            if old_ip in blob:
+                assert "2026_12_" in key, f"pre-migration IP {old_ip} in non-dated (active) cloud section: {key}"
     assert "172.191.172.47" not in json.dumps(cloud["azure_primary_vm"])
     assert "20.121.136.17" not in json.dumps(cloud["azure_heavy_vm"])
+    for old_ip in ("57.162.26.130", "135.222.208.253"):
+        assert old_ip not in json.dumps(cloud["azure_primary_vm"])
+        assert old_ip not in json.dumps(cloud["azure_heavy_vm"])
+        assert old_ip not in cloud["bridge_vm1_vm2"]
     # Stale pre-migration cloud fabric/VM tokens must not appear in any CURRENT
     # (non-dated) cloud section; dated historical snapshots keep their records.
     current_cloud_keys = [
@@ -317,7 +361,7 @@ def test_sync_cosmos_and_foundry_iq_dry_run() -> None:
     assert res_cosmos["chunks_to_upsert"] == 1
     assert res_cosmos["database"] == sync_mem.COSMOS_DATABASE == "shadow-memory"
     assert res_cosmos["container"] == "plan_chunks"
-    assert res_cosmos["cosmos_endpoint"] == "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/"
+    assert res_cosmos["cosmos_endpoint"] == "https://cosmosshadowhkchd3hcrbvel3u.documents.azure.com:443/"
 
     res_search = sync_mem.sync_foundry_iq(chunks=sample_chunks, dry_run=True)
     assert res_search["status"] == "DRY_RUN_SUCCESS"
@@ -325,13 +369,14 @@ def test_sync_cosmos_and_foundry_iq_dry_run() -> None:
     assert res_search["index_name"] == sync_mem.SEARCH_INDEX == "shadow1-docs-code-iq"
     assert res_search["dimensions"] == 1536
     assert res_search["embedding_endpoint"] == (
-        "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/"
+        "https://foundryshadowhkchd3hcrbvel3u.cognitiveservices.azure.com/"
     )
 
 
 def test_cosmos_four_container_routing_and_ast_pilots(tmp_path: Path) -> None:
-    assert sync_mem.FOUNDRY_OPENAI_ENDPOINT == "https://foundryshadowhkobqlgs7bi4sf2.cognitiveservices.azure.com/"
-    assert sync_mem.AZURE_DEVOPS_URL == "https://dev.azure.com/basarersin3/shadow"
+    assert sync_mem.FOUNDRY_OPENAI_ENDPOINT == "https://foundryshadowhkchd3hcrbvel3u.cognitiveservices.azure.com/"
+    # PKG162-SSOT-TEST-REANCHOR: canonical ADO org is basarers/shadow (basarersin3 = mirror).
+    assert sync_mem.AZURE_DEVOPS_URL == "https://dev.azure.com/basarers/shadow"
     chunks = [
         {"id": "1", "chunkId": "c1", "project": "shadow", "artifact_type": "master_section", "title": "t", "source": "s", "content": "x", "contentHash": "h"},
         {"id": "2", "chunkId": "c2", "project": "shadow", "artifact_type": "swarm_decision", "title": "t", "source": "s", "content": "x", "contentHash": "h"},
@@ -370,7 +415,8 @@ def test_build_wiki_portal_structure(tmp_path: Path) -> None:
     text = wiki_path.read_text(encoding="utf-8")
 
     assert "# \U0001f6e1\ufe0f Project SHADOW \u2014 Architecture, Governance & Swarm Wiki Portal" in text
-    assert "https://dev.azure.com/basarersin3/shadow/_wiki" in text
+    # PKG162-SSOT-TEST-REANCHOR: canonical ADO org is basarers/shadow (basarersin3 = mirror).
+    assert "https://dev.azure.com/basarers/shadow/_wiki" in text
     assert "1. System-Vision, Evolution & Leitgedanke" in text
     assert "2. Die 4-Maps / Atlas & Semantische Kartographie" in text
     assert "3. 5 Wissensklassen & Die EDSS-Erkenntniskette" in text
@@ -381,13 +427,13 @@ def test_build_wiki_portal_structure(tmp_path: Path) -> None:
     assert "8. Schwarm-Governance, Rollen & Schutzgesetze (F-27 / F-28)" in text
     assert "9. Master-Architekturplan Index & Roadmap (PKG-28C .. PKG-36)" in text
     # Current basar.ersin3 topology instead of pre-migration targets
-    assert "57.162.26.130" in text
-    assert "135.222.208.253" in text
+    assert "20.7.147.218" in text
+    assert "20.84.49.17" in text
     assert "shadow-vm1" in text and "shadow-vm2" in text
     assert "Standard_E8bds_v6" in text and "Standard_E8nds_v6" in text
-    assert "cosmosshadowhkobqlgs7bi4sf2" in text
-    assert "aisearchshadowhkobqlgs7bi4sf2" in text
-    assert "foundryshadowhkobqlgs7bi4sf2" in text
+    assert "cosmosshadowhkchd3hcrbvel3u" in text
+    assert "aisearchshadowhkchd3hcrbvel3u" in text
+    assert "foundryshadowhkchd3hcrbvel3u" in text
     for token in STALE_TOKENS + ["Standard_E8ds_v4", "swedencentral", "172.191.172.47", "20.121.136.17"]:
         assert token not in text, f"stale pre-migration token in generated wiki: {token}"
 

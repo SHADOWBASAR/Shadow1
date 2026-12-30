@@ -1,10 +1,10 @@
 // PKG159-OTLP-DCR-CREATE: dedicated additive Data Collection Rule for ShadowAcceptance_CL
 // Logs Ingestion (DCE + DCR immutableId + stream, api-version 2023-01-01).
 // References EXISTING DCE and Log Analytics workspace; creates exactly ONE new DCR.
-// Stream declaration covers all record fields actually sent by
-// scripts/monitoring/shadow_otlp_acceptance_exporter.py; the transform projects away
-// the four exporter-only metadata fields (Table, Workspace, TelemetryMode, Status)
-// so the output matches the existing LAW table schema exactly.
+// PKG162-QUARANTINE-DCR-SOURCE: transformKql is EXACTLY 'source' (no projection,
+// no casts). The stream declaration therefore matches the existing LAW table
+// ShadowAcceptance_CL 1:1 on its 14 columns; exporter-only metadata fields
+// (Table, Workspace, TelemetryMode, Status) never reach this stream.
 targetScope = 'resourceGroup'
 
 @description('Azure region of the DCR (must match DCE/LAW region).')
@@ -47,9 +47,6 @@ resource dcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
       'Custom-ShadowAcceptance_CL': {
         columns: [
           { name: 'TimeGenerated', type: 'datetime' }
-          { name: 'Table', type: 'string' }
-          { name: 'Workspace', type: 'string' }
-          { name: 'TelemetryMode', type: 'string' }
           { name: 'NodeName', type: 'string' }
           { name: 'NodeRole', type: 'string' }
           { name: 'GitCommit', type: 'string' }
@@ -63,7 +60,6 @@ resource dcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
           { name: 'E2TechnicalCount', type: 'int' }
           { name: 'E3Count', type: 'int' }
           { name: 'EvidenceTier', type: 'string' }
-          { name: 'Status', type: 'string' }
         ]
       }
     }
@@ -79,7 +75,9 @@ resource dcr 'Microsoft.Insights/dataCollectionRules@2023-03-11' = {
       {
         streams: [ streamName ]
         destinations: [ 'shadow-acceptance-law' ]
-        transformKql: 'source | project TimeGenerated=todatetime(TimeGenerated), NodeName=tostring(NodeName), NodeRole=tostring(NodeRole), GitCommit=tostring(GitCommit), RunId=tostring(RunId), ContentDigest=tostring(ContentDigest), HeartbeatAge=todouble(HeartbeatAge), DataAge=todouble(DataAge), ApplyLag=todouble(ApplyLag), SpectralRadiusHat=todouble(SpectralRadiusHat), FailedUnits=toint(FailedUnits), E2TechnicalCount=toint(E2TechnicalCount), E3Count=toint(E3Count), EvidenceTier=tostring(EvidenceTier)'
+        // 1:1 schema match with the 14 ShadowAcceptance_CL columns: the pass-through
+        // 'source' requires the stream declaration to equal the destination schema.
+        transformKql: 'source'
         outputStream: outputStream
       }
     ]

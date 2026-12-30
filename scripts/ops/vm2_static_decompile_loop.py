@@ -54,8 +54,8 @@ from urllib.parse import urlsplit
 REPO_ROOT = Path(__file__).resolve().parents[2]
 for _bootstrap_path in (
     REPO_ROOT,
-    "/opt/shadow/current",
-    "/opt/shadow/current/src",
+    "/srv/shadow/prod/repo",
+    "/srv/shadow/prod/repo/src",
 ):
     _bootstrap_text = str(_bootstrap_path)
     if _bootstrap_text not in sys.path:
@@ -74,7 +74,7 @@ IPC_DISASM_V7_DIR = Path("/srv/shadow/prod/ipc/disassembled_v7")
 IPC_DISASM_SOURCE_DIR = Path("/srv/shadow/prod/ipc/disassembled_sources")
 IPC_DB_PATH = Path("/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3")
 TARGETS_DIR = Path("/srv/shadow/ref/move_targets")
-KNOWDIT_SCRIPT = Path("/opt/shadow/current/external_frameworks/knowdit/import_to_neo4j.py")
+KNOWDIT_SCRIPT = Path("/srv/shadow/prod/repo/external_frameworks/knowdit/import_to_neo4j.py")
 IR_WORK_DIR = Path("/srv/shadow/prod/ipc/movescanner_irs")
 
 REVELA_BIN = "/usr/local/bin/revela"
@@ -1651,7 +1651,7 @@ def _worker_environment(env: dict[str, str] | None = None) -> dict[str, str]:
         "GIT_TERMINAL_PROMPT": "0",
         "CI": "true",
     })
-    pythonpath = [str(REPO_ROOT), "/opt/shadow/current", "/opt/shadow/current/src"]
+    pythonpath = [str(REPO_ROOT), "/srv/shadow/prod/repo", "/srv/shadow/prod/repo/src"]
     if resolved.get("PYTHONPATH"):
         pythonpath.append(str(resolved["PYTHONPATH"]))
     resolved["PYTHONPATH"] = os.pathsep.join(dict.fromkeys(pythonpath))

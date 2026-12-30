@@ -1,0 +1,174 @@
+{
+  "schema_version": "pkg163-main-helix-closure-report-v1",
+  "task_id": "PKG163-MAIN-HELIX-ELIGIBILITY-CLOSURE",
+  "completed_at": "2026-12-29T19:28:21.683Z",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "status": "IMPLEMENTED_AND_VERIFIED_NO_PRODUCTION_ACTIVATION",
+  "scope_files": [
+    "rust_controller/src/main.rs",
+    "rust_controller/tests/pkg163_main_helix_closure.rs",
+    "docs/reports/2026-12-29-pkg163-main-helix-closure.json"
+  ],
+  "source_sha256": {
+    "rust_controller/src/main.rs": "81AEF5DD534621F38969107148C97FD18AE4D5A5E4E46C38CA5EA58BD71104B8",
+    "rust_controller/tests/pkg163_main_helix_closure.rs": "D19438448156DCFEC48D6ABC8B7F7D8ACBEC7EDB417B3EC8380D7A65CBC2CEBE"
+  },
+  "findings": {
+    "coderabbit_21_22_role_and_eligibility": {
+      "result": "Central Role x Tool/Subcommand decisions now also govern Main primary, co-verifier, PARALLAX, Slice-D and adaptive-intake side paths.",
+      "desired_role_mapping": {
+        "vm1": "movy_only_primary -> azure_primary_multirole; only Movy arms and all ten Movy subcommands",
+        "vm2": "orthogonal_frameworks_graphs_zero_production_movy -> azure_heavy_verifier; zero Movy, orthogonal arms only"
+      },
+      "eligibility": "Production selection returns typed SkippedClosedEligibility. The legacy Main tuple wrapper delegates to the typed selector and cannot reopen base_available; it panics only because its tuple return type cannot represent Skip.",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:41",
+        "rust_controller/src/main.rs:5487",
+        "rust_controller/src/main.rs:6669",
+        "rust_controller/src/main.rs:13385",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:68",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:150"
+      ]
+    },
+    "helix_storage_and_s_novel": {
+      "result": "helix_summary, max_similarity and cluster_dedup_score now drive a real post-evidence MAP-Elites storage-routing switch instead of log-only telemetry.",
+      "formula": "S_novel = 1 - max(max_similarity, cluster_dedup_score), clamped to [0,1]",
+      "threshold": 0.25,
+      "routes": {
+        "MAP_ELITES_NOVELTY_ARCHIVE": "S_novel >= 0.25; insert 4D mission, 4D candidate and 10D candidate",
+        "HELIX_DEDUP_REVIEW": "S_novel < 0.25; preserve primary evidence but suppress archive boost and append routing receipt",
+        "PRIMARY_EVIDENCE_ONLY": "unavailable, malformed or non-finite Helix data; zero novelty credit and no archive insertion"
+      },
+      "routing_receipt": "effective_telemetry_dir/helix_storage_routing.jsonl",
+      "reward_or_prior_synthesis": false,
+      "primary_verified_writeback_changed": false,
+      "evidence_lines": [
+        "rust_controller/src/main.rs:235",
+        "rust_controller/src/main.rs:8585",
+        "rust_controller/src/main.rs:9422",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:197",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:244"
+      ]
+    },
+    "ranker_15_external_package_binding": {
+      "result": "Closed-loop receipts now persist the execution target's real package_digest separately from snapshot_sha256 in SQLite and JSONL.",
+      "sqlite": "Additive package_digest column; ALTER + UPDATE + independent readback in one IMMEDIATE transaction after the canonical receipt insert.",
+      "jsonl": "package_digest is added to the serialized receipt without changing snapshot_sha256 or the canonical payload hash.",
+      "python_consumer": "Current Python ranker projects package_digest when present and NULL otherwise; it never substitutes snapshot_sha256. The consumer file was read for verification but not written by this task.",
+      "no_self_compare": "Observation identity comes from the run receipt package_digest; ipc_movy_control remains only the independent current comparison anchor.",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:2139",
+        "rust_controller/src/main.rs:2169",
+        "rust_controller/src/main.rs:9855",
+        "rust_controller/src/main.rs:10272",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:262",
+        "rust_controller/tests/pkg163_main_helix_closure.rs:352"
+      ]
+    }
+  },
+  "verification": {
+    "cargo_environment": {
+      "CARGO_INCREMENTAL": "0",
+      "RUSTFLAGS": "-C debuginfo=0",
+      "jobs": 2,
+      "locked": true,
+      "SQLITE3_LIB_DIR": "rust_controller/target/openclaw-sqlite-lib (existing libsqlite3.a + sqlite3.dll)",
+      "single_writer": "No concurrent Cargo process owned by this task; a foreign Cargo lock holder was allowed to finish without interruption."
+    },
+    "native": [
+      {
+        "command": "cargo test --manifest-path rust_controller/Cargo.toml --test pkg163_main_helix_closure -j2 --locked",
+        "exit_code": 0,
+        "passed": 40,
+        "failed": 0,
+        "covers": "Role aliases and side paths, closed/mismatched eligibility, real Helix archive positive/negative switch, malformed Helix fail-closed behavior, SQLite/JSON digest separation, Python projection and F-27."
+      },
+      {
+        "command": "cargo test --manifest-path rust_controller/Cargo.toml --test pkg162_role_spawn_guard --test pkg162_framework_adapter_role_cli --test azure_heavy_no_movy_fuzz --test pkg25_ucb_knowledge_and_parallel_validation --test pkg30_gate_unblock_and_zero_json_bus --test pkg156_prover_activation --test pkg68_grounded_mission_and_closed_loop_receipt -j2 --locked",
+        "exit_code": 0,
+        "passed": 227,
+        "failed": 0,
+        "breakdown": {
+          "azure_heavy_no_movy_fuzz": 37,
+          "pkg156_prover_activation": 38,
+          "pkg162_framework_adapter_role_cli": 15,
+          "pkg162_role_spawn_guard": 45,
+          "pkg25_ucb_knowledge_and_parallel_validation": 40,
+          "pkg30_gate_unblock_and_zero_json_bus": 46,
+          "pkg68_grounded_mission_and_closed_loop_receipt": 6
+        }
+      },
+      {
+        "command": "cargo test --manifest-path rust_controller/Cargo.toml --lib -j2 --locked",
+        "exit_code": 0,
+        "passed": 163,
+        "failed": 0,
+        "duration_seconds": 36.36
+      }
+    ],
+    "native_test_executions_total": 430,
+    "python_ranker_end_to_end": {
+      "command": "Isolated inline Python probe using the real process_framework_observation_event consumer and a real 15-column closed-loop receipt",
+      "exit_code": 0,
+      "positive": {
+        "receipt_package_digest": "d*64",
+        "current_control_package_digest": "d*64",
+        "snapshot_sha256": "a*64 (distinct)",
+        "status": "APPLIED",
+        "reward": 0.1375
+      },
+      "negative": {
+        "receipt_package_digest": "c*64",
+        "current_control_package_digest": "d*64",
+        "same_checkpoint": true,
+        "status": "LATE_GENERATION_IGNORED",
+        "reward": 0
+      }
+    },
+    "protection_and_formatting": [
+      {
+        "command": ".venv/Scripts/python.exe scripts/release/gitops_guard.py check-protection",
+        "exit_code": 0,
+        "ok": true,
+        "expected_bound_local_crates": 28,
+        "errors": []
+      },
+      {
+        "command": "git diff --check -- rust_controller/src/main.rs",
+        "exit_code": 0
+      },
+      {
+        "command": "rustfmt --edition 2021 --check rust_controller/tests/pkg163_main_helix_closure.rs",
+        "exit_code": 0
+      }
+    ]
+  },
+  "interrupted_and_environmental_notes": {
+    "gateway_interrupted_run_id": "d63b85cd-1b86-4727-91c7-1397d7ec1421",
+    "interrupted_exec_session": "crisp-breeze:b33298057a51",
+    "unknown_effects": "The pre-restart compatibility batch had no terminal RC after the Gateway restart. Its result and any late effects are unknown and were not reused or promoted. Fresh final verification runs above produced the reported RCs.",
+    "full_ranker_pytest": "tests/test_pkg162_ranker_integration_prep.py previously returned RC 1 with 12 failures, all caused by durable-outbox disk-reserve backpressure while C: had only 0.239 GiB free. No guard or fixture was weakened. The later isolated real-consumer Match/Rollback probe passed with RC 0.",
+    "first_link_failure": "The initial native run failed to link -lsqlite3. The existing target/openclaw-sqlite-lib import library was then used successfully; no toolchain or dependency file was changed."
+  },
+  "protections": {
+    "bound_local_crates_count": 28,
+    "monitor_module_preserved": true,
+    "algebra_b_d_and_r4_contracts_preserved": true,
+    "foreign_dirty_diffs_preserved": true,
+    "consumer_file_written_by_this_task": false,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "productive_activation": false,
+    "vm_or_service_mutation": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "agent_kills": 0,
+    "synthetic_reward_or_prior_generation": false,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  }
+}

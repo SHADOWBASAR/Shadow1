@@ -1,0 +1,133 @@
+{
+  "schema_version": "shadow.pkg163.parallax-review-fix.v1",
+  "task_id": "PKG163-PARALLAX-REVIEW-FIX",
+  "status": "COMPLETED_STATIC_VERIFIED_CARGO_PENDING",
+  "completed_at": "2026-12-29T22:20:00+01:00",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "commit": false,
+    "push": false,
+    "deploy": false
+  },
+  "scope": {
+    "written_files": [
+      "rust_controller/src/parallax_fork.rs",
+      "rust_controller/tests/pkg163_parallax_review_fixes.rs (NEW)",
+      "docs/reports/2026-12-29-pkg163-parallax-review-fix.json (NEW)"
+    ],
+    "no_other_files_touched": true,
+    "cargo_not_run": "Coordinator owns the single Cargo slot; rustfmt and static checks only."
+  },
+  "source_hashes_sha256": {
+    "rust_controller/src/parallax_fork.rs": "6ee9ee6a630bfab9a3339519abdc1dcaa76b7593b9c92b93cf73b14cfd2b942e",
+    "rust_controller/tests/pkg163_parallax_review_fixes.rs": "d35a82daf8b8eb5b4df54a3c20623908949794edb72578aa8a28cd7090dd441a"
+  },
+  "findings": {
+    "1_non_finite_aggregates": {
+      "finding": "Reject non-finite P-invariant column values and reservoir totals/drawdown before max/comparisons.",
+      "verified_still_valid": "Entries are individually validated finite, but products/sums can still overflow to +/-inf or cancel to NaN. f64::max silently ignores NaN, so a NaN y^T C column kept invariant_yt_c_max at NEG_INFINITY and the invariant wrongly held; overflowing reservoir totals make drawdown = inf - inf = NaN where every comparison is false, silently accepting unauthorized value creation.",
+      "fix": "verify_economic_conservation now returns fail-closed errors for (a) each non-finite y^T C column aggregate BEFORE the invariant max, (b) non-finite reservoir totals BEFORE the drawdown, and (c) a non-finite drawdown BEFORE the accounting comparisons (defense-in-depth).",
+      "negative_tests": "NaN column (1e308*1e308 - 1e308*1e308), +inf column (f64::MAX*f64::MAX), symmetric and asymmetric overflowing reservoir totals; positive control keeps the finite conserved path green."
+    },
+    "2_observation_receipt_binding": {
+      "finding": "Bind economic observations to the live receipt identity.",
+      "verified_still_valid": "EconomicLiveBinding previously covered only identity fields (caller/package/checkpoint/PTB/control digests, source/bytecode/checkpoint/replay hashes). The observation content that DETERMINES the verdict (reservoir ids/balances, price vector, flow matrix, extracted_usd) was unbound, so it could be swapped after v3 receipt issuance while validate_case still passed.",
+      "fix": "New economic_observation_sha256 canonicalizes a case's exact observation content (rejecting non-finite values first because serde_json aliases NaN/Infinity to null). EconomicLiveBinding gains unpatched_observation_sha256/patched_observation_sha256 (validated lowercase-hex64), covered by binding_sha256 and therefore by the v3 receipt identity. New validate_case_for_control binds each control's case to its bound digest; verify_coupled_economic_conservation_live uses it for both controls; prepare_economic_live_binding now takes BOTH cases and locks both digests in.",
+      "negative_tests": "Swapped after-balance/flow-matrix with identical identity fields fails validate_case_for_control and verify_coupled before activation; rebuilt binding hash differs and a receipt issued for the original observations is rejected (binding mismatch)."
+    },
+    "3_replay_report_ptb_binding": {
+      "finding": "Bind replay reports to the exact verified PTB bytes/digests rather than labels.",
+      "verified_still_valid": "validate_coupled_live_report only checked status labels (has_concrete_candidate_ptb=true, replayed_*), endpoint and checkpoint binding; the report carried no reference to WHICH PTB bytes were replayed, so a report produced by different PTB bytes on the same endpoint/checkpoint activated a binding for other bytes.",
+      "fix": "The live replay path records ;candidate_ptb_sha256=<sha256-of-exact-submitted-BCS> in the report status for every encoding that really submits binary BCS to a fork call (SimulateTransaction bytes, Movy-seed-derived BCS passed to the fork verifier, decoded candidate_ptb_b64); delegated seed/trace handling, rejected payloads and fixtures stay unbound. New typed accessor ParallaxReplayReport::candidate_ptb_sha256() parses only exact 64-char lowercase-hex claims. validate_coupled_live_report gains expected_ptb_sha256 and fails closed on missing/mismatching digests ('status labels are not PTB identity').",
+      "design_note": "No new ParallaxReplayReport field was added: main.rs, multi_protocol_aggregator.rs and two existing test files contain exhaustive struct literals outside this task's write scope. The digest rides the already-serialized status string and is therefore covered by unpatched/patched_replay_sha256 in the binding and the receipt; validation compares the exact digest, not labels.",
+      "negative_tests": "Report bound to different PTB bytes, legacy label-only report and malformed digest claim all fail prepare_economic_live_binding; accessor test pins hex64-only parsing; static wiring test pins the live-path recording."
+    }
+  },
+  "compatibility": {
+    "python_parity": "tests/test_pkg163_algebra_d_live_wiring.py: 5 passed (all PKG-163 ALGEBRA-D source-contract assertions intact, schema gate_b_economic_live_v3 unchanged, activation order unchanged).",
+    "pkg162_regressions": "Entry-level NaN/Infinity validation and all existing pkg162_economic_conservation.rs behavior unchanged (new guards fire only after entry-level validation, on aggregates).",
+    "signature_changes": "prepare_economic_live_binding now takes (unpatched_case, patched_case, ...); all in-file callers updated. verify_economic_conservation/ParallaxReplayReport struct shapes unchanged.",
+    "python_mirror_note": "src/sui_audit_workflow/scheduler.py has the same aggregate-level gap; it is coordinator single-writer territory and is NOT modified here."
+  },
+  "tests": {
+    "new_integration_suite": {
+      "file": "rust_controller/tests/pkg163_parallax_review_fixes.rs",
+      "tests": 10,
+      "coverage": [
+        "non_finite_p_invariant_column_aggregates_are_rejected_before_the_max",
+        "non_finite_reservoir_totals_are_rejected_before_the_drawdown_comparisons",
+        "finite_conserved_case_still_verifies_after_the_new_guards",
+        "report_accessor_parses_only_exact_hex64_digest_claims",
+        "economic_observations_are_bound_to_the_live_receipt_identity",
+        "wrong_or_tampered_v3_receipts_fail_closed",
+        "replay_reports_must_bind_to_the_exact_verified_ptb_bytes",
+        "coupled_live_verification_requires_exact_observations_and_a_matching_receipt",
+        "zero_mainnet_and_patched_control_boundaries_are_preserved",
+        "live_replay_path_records_the_exact_ptb_digest_not_just_labels"
+      ],
+      "network_access": "none; reports/checkpoints are locally constructed fixtures for the pure binding validation paths",
+      "env_note": "Exactly one test touches ECONOMIC_ORACLE_ACTIVATION_ENV/ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV and restores them; no other test in the binary reads env."
+    },
+    "in_file_lib_tests": {
+      "extended": "pkg163_algebra_d_live_tests: fixture/bytecode test extended with different-PTB and label-only report negatives; new non_finite_column_and_reservoir_aggregates_fail_closed and swapped_observations_fail_closed_against_the_receipt_bound_binding tests; report builder and prepared_binding updated to the PTB digest binding."
+    }
+  },
+  "verification": [
+    {
+      "command": "rustfmt --edition 2021 --check rust_controller/src/parallax_fork.rs rust_controller/tests/pkg163_parallax_review_fixes.rs",
+      "status": "PASS",
+      "note": "Applied rustfmt first (also resolved the pre-existing formatting suggestions in the PKG-163 section); both files parse cleanly, which doubles as the no-Cargo syntax check."
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_algebra_d_live_wiring.py -q",
+      "status": "PASS",
+      "result": "5 passed in 1.37s"
+    },
+    {
+      "command": "static needle check of the 13 live-winding/binding markers against the final formatted parallax_fork.rs",
+      "status": "PASS",
+      "result": "13/13 found"
+    },
+    {
+      "command": "git diff --check -- rust_controller/src/parallax_fork.rs",
+      "status": "PASS",
+      "note": "Only the pre-existing LF/CRLF repo warning; no whitespace errors."
+    },
+    {
+      "command": "cargo test/build",
+      "status": "NOT_RUN_BY_POLICY",
+      "note": "Coordinator owns the single Cargo slot; compilation and the new suites are handed over for the coordinator's next cargo run."
+    }
+  ],
+  "coordinator_handoff": {
+    "suggested_cargo_runs": [
+      "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --lib pkg163_algebra_d_live_tests --locked -j2",
+      "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --test pkg163_parallax_review_fixes --locked -j2",
+      "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --test pkg162_economic_conservation --locked -j2",
+      "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --lib --locked -j2"
+    ],
+    "sqlite_note": "Reuse the existing SQLITE3_LIB_DIR/PATH setup from the PKG163 track runs if linking requires it.",
+    "python_mirror": "Mirror the aggregate-level non-finite guards in src/sui_audit_workflow/scheduler.py (yt_c_columns/total_before/total_after/drawdown) as coordinator single-writer follow-up; the Rust side is already strict."
+  },
+  "protections": {
+    "mainnet_transactions": 0,
+    "endpoints_touched": "none (no network, fork, daemon or database access)",
+    "patched_control_pair_preserved": ":9002 unpatched vs :9006 patched-control hard binding unchanged and re-tested",
+    "database_or_graph_resets": 0,
+    "swarm_kills": 0,
+    "secrets_or_credential_changes": 0,
+    "gateway_acl_changes": 0,
+    "reward_fields_emitted": false,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor_preserved": true,
+    "evidence": {
+      "E1": "Local source implementation, rustfmt-clean files, Python parity suite and static wiring checks only.",
+      "E2": [],
+      "E3": 0,
+      "full_loop_accepted": false
+    }
+  }
+}

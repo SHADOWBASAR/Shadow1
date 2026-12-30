@@ -582,7 +582,7 @@ fn extract_hex_mask_literal(body: &str) -> Option<String> {
     None
 }
 
-fn extract_decimal_constants(body: &str) -> Vec<u64> {
+pub fn extract_decimal_constants(body: &str) -> Vec<u64> {
     let mut out = Vec::new();
     for raw in body.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
         if raw.starts_with("0x") || raw.starts_with("0X") {
@@ -1821,7 +1821,7 @@ fn synthesize_grounded_smt2_from_source_with_mutation_inner(
         };
     }
 
-    // 4. General M3 Share/Reserve Conservation arithmetic (+ / -) fallback grounded in docs/64 §4.1
+    // 4. General M3 Share/Reserve Conservation arithmetic (+ / -) fallback grounded in docs/64 Â§4.1
     let has_conservation_arith = (body.contains('+') || body.contains('-'))
         && (body_lc.contains("balance")
             || body_lc.contains("reserve")
@@ -2300,8 +2300,8 @@ fn collect_keywords_from_json(val: &serde_json::Value, out: &mut HashSet<String>
 
 impl DomainKnowledgeIndex {
     /// Resolves the Shadow1 workspace root containing `data/knowledge` (supports repo root,
-    /// `SHADOW_REPO_ROOT`/`SHADOW_DATA_ROOT`, Azure `/opt/shadow/current` & `/srv/shadow/prod`,
-    /// GCP `/mnt/disks/shadow-data/Shadow1_release`, and `rust_controller/` test execution dirs).
+    /// `SHADOW_REPO_ROOT`/`SHADOW_DATA_ROOT`, canonical `/srv/shadow/prod/repo`, and
+    /// `rust_controller/` test execution dirs).
     pub fn resolve_workspace_root(hint: &Path) -> PathBuf {
         let mut candidates = vec![hint.to_path_buf()];
         if let Some(parent) = hint.parent() {
@@ -2325,7 +2325,7 @@ impl DomainKnowledgeIndex {
         candidates.push(resolved_data);
         candidates.push(PathBuf::from("."));
         candidates.push(PathBuf::from(".."));
-        candidates.push(PathBuf::from("/opt/shadow/current"));
+        candidates.push(PathBuf::from("/srv/shadow/prod/repo"));
         candidates.push(PathBuf::from("/srv/shadow/prod"));
         candidates.push(PathBuf::from("/srv/shadow/ref"));
         for c in &candidates {
@@ -2817,7 +2817,7 @@ impl DomainKnowledgeIndex {
                 "/srv/shadow/ref/cloud_results_backup/bigquery",
             ));
             bq_candidates.push(PathBuf::from(
-                "/opt/shadow/current/data/cloud_results_backup/bigquery",
+                "/srv/shadow/prod/data/cloud_results_backup/bigquery",
             ));
             bq_candidates
                 .iter()
@@ -2837,7 +2837,7 @@ impl DomainKnowledgeIndex {
                 .unwrap_or_else(|| data_base.join("cloud_results_backup").join("bigquery"))
         };
 
-        // 6. Load Group 1 Move findings (`domain_group1_move_findings.json` — 1,188 records)
+        // 6. Load Group 1 Move findings (`domain_group1_move_findings.json` â€” 1,188 records)
         let g1_path = bq_backup_dir.join("domain_group1_move_findings.json");
         if g1_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g1_path) {
@@ -2916,7 +2916,7 @@ impl DomainKnowledgeIndex {
             }
         }
 
-        // 7. Load Group 2 executable PropertySpec templates (`property_spec_templates.json` — 20 templates CAP-01..INV-20)
+        // 7. Load Group 2 executable PropertySpec templates (`property_spec_templates.json` â€” 20 templates CAP-01..INV-20)
         let g2_path = bq_backup_dir.join("property_spec_templates.json");
         if g2_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g2_path) {
@@ -3013,7 +3013,7 @@ impl DomainKnowledgeIndex {
             }
         }
 
-        // 8. Load Group 3 vulnerable-vs-patched calibration pairs (`domain_group3_calibration_pairs.json` — 16 pairs)
+        // 8. Load Group 3 vulnerable-vs-patched calibration pairs (`domain_group3_calibration_pairs.json` â€” 16 pairs)
         let g3_path = bq_backup_dir.join("domain_group3_calibration_pairs.json");
         if g3_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&g3_path) {
@@ -3276,9 +3276,9 @@ impl DomainKnowledgeIndex {
             .count()
     }
 
-    /// Maps canonical Kùzu L2 `W1..W10` Cypher predicates (`docs/64:144-165` + `shadow_movy_l0_l9_engine.py`
+    /// Maps canonical KÃ¹zu L2 `W1..W10` Cypher predicates (`docs/64:144-165` + `shadow_movy_l0_l9_engine.py`
     /// `W1_UNCHECKED_SHARED_OBJECT`..`W10_OBJECT_WRAPPING_UNVERIFIED` + `W11_PUBLIC_PACKAGE_ENTRY`) to
-    /// Group-2 `PropertySpecTemplateRecord` IDs (`CAP-01..INV-20`), keeping Kùzu W1..W10 strictly
+    /// Group-2 `PropertySpecTemplateRecord` IDs (`CAP-01..INV-20`), keeping KÃ¹zu W1..W10 strictly
     /// decoupled from Movy worker names.
     pub fn map_kuzu_w_hints_to_template_ids(kuzu_hints: &[String]) -> Vec<&'static str> {
         let mut out: Vec<&'static str> = Vec::new();
@@ -3466,7 +3466,7 @@ impl DomainKnowledgeIndex {
 
         // 1. Score all valid catalog patterns (skipping placeholder stubs DOM-INV-DOMAIN-83..94).
         //    Protocol equality alone scores +1.5 (< 2.5 threshold) so unrelated functions in the
-        //    same protocol NEVER blind-match every pattern without module/function/Kùzu/domain overlap!
+        //    same protocol NEVER blind-match every pattern without module/function/KÃ¹zu/domain overlap!
         let kuzu_template_ids = Self::map_kuzu_w_hints_to_template_ids(kuzu_hints);
         let mut scored_patterns: Vec<(f64, &DomainPatternMetadata)> = Vec::new();
         for pat in &self.catalog_patterns {
@@ -3770,7 +3770,7 @@ impl DomainKnowledgeIndex {
             }
         }
 
-        // 6. Match Group 2 PropertySpec templates (`CAP-01..INV-20`) driven by Kùzu W1..W10 hints,
+        // 6. Match Group 2 PropertySpec templates (`CAP-01..INV-20`) driven by KÃ¹zu W1..W10 hints,
         //    canonical target function boundary, or matched defect class
         summary.kuzu_mapped_templates = kuzu_template_ids.iter().map(|s| s.to_string()).collect();
         for tmpl in &self.group2_templates {
@@ -3949,7 +3949,7 @@ fn sanitize_move_ident(raw: &str) -> String {
 }
 
 /// Synthesizes a target-bound Movy `--extra-sources` Move 2024 oracle (`0xdeadbeef::shadow_oracle`)
-/// using `movy_pre_*` / `movy_post_*` + `0xdeadbeef::oracle::crash_because` (per MD 70 §10.2 & §11.4).
+/// using `movy_pre_*` / `movy_post_*` + `0xdeadbeef::oracle::crash_because` (per MD 70 Â§10.2 & Â§11.4).
 ///
 /// Only emitted when either a real `.move` signature is parsed from `pkg_path` OR at least one
 /// grounded `DomainKnowledgeIndex` pattern matched (never ungrounded boilerplate for unknown targets).
@@ -5526,8 +5526,26 @@ fn synthesize_recombined_grounded_smt2(
     }
 }
 
+// PKG162-ALGEBRA-B: thin re-export caller - the keyword-free QF_BV256-vs-Z ring
+// divergence with Stern-Brocot/2D-lattice rounding resonance lives in the wired
+// ring_resonance module of this crate (single-writer provenance unchanged).
+pub use crate::ring_resonance::{
+    analyze_ring_divergence, apply_ring_divergence_production_activation, extract_ring_op_trace,
+    parse_ring_expr_from_smt2, stern_brocot_best_rational, stern_brocot_path_approximations,
+    verify_ring_divergence_control_artifact, verify_ring_gate_b_receipt, RingDivergenceAnalysis,
+    RingDivergenceError, RingDivergenceKind, RingDivergenceRequest, RingDivergenceWitness,
+    RingExpr, RingOpTraceEntry, RingResonanceLatticePoint, RingSemanticsOp,
+    SternBrocotApproximation, SternBrocotError, SternBrocotResult, SternBrocotStatus,
+    PKG162_RING_DIVERGENCE_ACTIVATION_GATE, PKG162_RING_DIVERGENCE_ARTIFACT_VERSION,
+    PKG162_RING_DIVERGENCE_CONTROL_CHANNEL, PKG162_RING_DIVERGENCE_DEFAULT_LATTICE_POINTS,
+    PKG162_RING_DIVERGENCE_DEFAULT_LATTICE_STRIDE, PKG162_RING_DIVERGENCE_DEFAULT_SB_MAX_DEN,
+    PKG162_RING_DIVERGENCE_DEFAULT_SB_MAX_ITERATIONS, PKG162_RING_DIVERGENCE_EVIDENCE_CLASS,
+    PKG162_RING_DIVERGENCE_SCHEMA_VERSION, PKG162_RING_GATE_B_RECEIPT_SCHEMA_VERSION,
+};
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]

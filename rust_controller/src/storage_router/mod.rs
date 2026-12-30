@@ -225,6 +225,40 @@ pub struct PersistedFeedbackState {
     pub cognee_events_loaded: usize,
 }
 
+/// Merges persisted Cognee penalties without weakening an already deeper
+/// cumulative negative offset. `strategy_penalties` is the cumulative writer
+/// state; individual `insights[].ucb1_penalty_delta` values are evidence for
+/// that state and must never replace it with a shallower delta (or zero).
+/// Using the minimum for two negative values also makes the result independent
+/// of JSON/SQLite source and alias iteration order.
+fn merge_cognee_penalty_without_weakening(current: Option<f64>, candidate: f64) -> f64 {
+    let clamped = if candidate < 0.0 {
+        candidate.clamp(-0.40, -0.15)
+    } else {
+        candidate.clamp(0.0, 0.25)
+    };
+    match current {
+        Some(existing) if existing < 0.0 => existing.min(clamped),
+        _ => clamped,
+    }
+}
+
+/// PKG163-R2-REVIEW-FIX (#19): clamps a *cumulative* Cognee writer-state penalty
+/// read back from `strategy_penalties`/`target_penalties`. Unlike a freshly
+/// recorded insight delta (which keeps the documented [-0.40,-0.15] policy via
+/// `merge_cognee_penalty_without_weakening`), a cumulative value has already had
+/// the writer's gamma decay applied. A legitimately decayed value in (-0.15, 0]
+/// (e.g. -0.05) must therefore be preserved instead of being re-deepened to
+/// -0.15 on every load. The -0.40 floor is retained; non-negative (bonus)
+/// values keep the [0.0, 0.25] policy.
+fn clamp_cumulative_cognee_penalty(penalty: f64) -> f64 {
+    if penalty < 0.0 {
+        penalty.clamp(-0.40, 0.0)
+    } else {
+        penalty.clamp(0.0, 0.25)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StorageRouterConfig {
     pub base_data_dir: PathBuf,
@@ -312,7 +346,21 @@ fn env_is_truthy(key: &str) -> bool {
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+// PKG163 single-SSD canonical layout. Explicit SHADOW_* overrides still win.
+// `/dev/shm` is for volatile hot caches; `/mnt/nvme-scratch` is restricted to
+// cache/Cargo/temp corpora and is never a primary database root.
+pub const SHADOW_PROD_ROOT: &str = "/srv/shadow/prod";
+pub const SHADOW_REPO_ROOT: &str = "/srv/shadow/prod/repo";
+pub const SHADOW_MEMORY_ROOT: &str = "/srv/shadow/prod/data/memory";
+pub const SHADOW_IPC_ROOT: &str = "/srv/shadow/prod/ipc";
+pub const SHADOW_TMP_ROOT: &str = "/srv/shadow/prod/tmp";
+pub const SHADOW_NVME_SCRATCH_ROOT: &str = "/mnt/nvme-scratch";
+
 /// Returns true if `p` is one of the canonical production data roots on Azure, GCP, or local workspace.
+/// PKG-163 REVIEW FIX (staging/prod separation): `/srv/shadow/staging` is deliberately
+/// NOT a canonical prod root. A staging data dir resolves to its own explicit paths
+/// only, so a staging-configured router never fans Sophia/memory reads or writes out
+/// into production stores (and a prod router never picks up staging stores).
 pub fn is_canonical_prod_data_root(p: &Path) -> bool {
     let s = p.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
     let trimmed = s.trim_end_matches('/');
@@ -323,23 +371,15 @@ pub fn is_canonical_prod_data_root(p: &Path) -> bool {
             | "../data"
             | "/srv/shadow/prod"
             | "/srv/shadow/prod/data"
+            | "/srv/shadow/prod/repo"
+            | "/srv/shadow/prod/repo/data"
             | "/srv/shadow/data"
-            | "/opt/shadow/current"
-            | "/opt/shadow/current/data"
-            | "/mnt/shadow-stage"
-            | "/mnt/shadow-stage/data"
-            | "/mnt/disks/shadow-data"
-            | "/mnt/disks/shadow-data/shadow1"
-            | "/mnt/disks/shadow-data/shadow1/data"
-            | "/mnt/disks/shadow-data/shadow1_release"
-            | "/mnt/disks/shadow-data/shadow1_release/data"
             | "/home/or/shadow1"
             | "/home/or/shadow1/data"
     )
 }
 
-/// Central `SHADOW_DATA_ROOT` resolver (Azure `/srv/shadow/prod` / `/srv/shadow/data` / `/opt/shadow/current/data`
-/// -> GCP `/mnt/disks/shadow-data/Shadow1/data` -> legacy `/home/or/shadow1/data` -> local `./data`).
+/// Central `SHADOW_DATA_ROOT` resolver (canonical `/srv/shadow/prod/data` -> local `./data`).
 pub fn resolve_shadow_data_root() -> PathBuf {
     if let Some(p) = env_nonempty_path("SHADOW_DATA_DIR") {
         return p;
@@ -353,10 +393,8 @@ pub fn resolve_shadow_data_root() -> PathBuf {
     for cand in [
         "/srv/shadow/prod/data",
         "/srv/shadow/prod",
+        "/srv/shadow/prod/repo/data",
         "/srv/shadow/data",
-        "/opt/shadow/current/data",
-        "/mnt/disks/shadow-data/Shadow1_release/data",
-        "/mnt/disks/shadow-data/Shadow1/data",
         "/home/or/shadow1/data",
     ] {
         let p = PathBuf::from(cand);
@@ -371,19 +409,15 @@ pub fn resolve_shadow_data_root() -> PathBuf {
     }
 }
 
-/// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` -> `SHADOW_IPC_DIR` ->
-/// `/dev/shm/shadow_ipc` -> `<SHADOW_DATA_ROOT>/memory/shadow_ipc`).
+/// Central durable `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` -> `SHADOW_IPC_DIR` ->
+/// `/srv/shadow/prod/ipc`). Volatile `/dev/shm` paths require explicit overrides.
 pub fn resolve_shadow_ipc_root() -> PathBuf {
     if let Some(p) =
         env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR"))
     {
         return p;
     }
-    if Path::new("/dev/shm").is_dir() {
-        PathBuf::from("/dev/shm/shadow_ipc")
-    } else {
-        resolve_shadow_data_root().join("memory").join("shadow_ipc")
-    }
+    PathBuf::from(SHADOW_IPC_ROOT)
 }
 
 /// Resolves the canonical memory directory (`SHADOW_MEMORY_DIR` -> `<base_data_dir>/memory`)
@@ -419,15 +453,14 @@ pub fn resolve_data_root() -> PathBuf {
 
 /// Central Azure-first Move targets directory resolver (`SHADOW_MOVE_TARGETS_DIR` ->
 /// `/srv/shadow/ref/move_targets` -> `<SHADOW_DATA_ROOT>/move_targets` ->
-/// `/srv/shadow/prod/move_targets` -> `/mnt/disks/shadow-data/move_targets`).
+/// `/srv/shadow/prod/move_targets` -> `/srv/shadow/prod/repo/move_targets`).
 /// Avoids erroneous `/srv/shadow/prod/data/move_targets` lookups when `SHADOW_DATA_ROOT=/srv/shadow/prod/data`.
 pub fn resolve_move_targets_dir() -> PathBuf {
     let candidates = [
         PathBuf::from("/srv/shadow/ref/move_targets"),
         resolve_shadow_data_root().join("move_targets"),
         PathBuf::from("/srv/shadow/prod/move_targets"),
-        PathBuf::from("/opt/shadow/current/move_targets"),
-        PathBuf::from("/mnt/disks/shadow-data/move_targets"),
+        PathBuf::from("/srv/shadow/prod/repo/move_targets"),
     ];
     resolve_dir_with_env_candidates(
         "SHADOW_MOVE_TARGETS_DIR",
@@ -437,27 +470,24 @@ pub fn resolve_move_targets_dir() -> PathBuf {
 }
 
 /// Central Azure-first binary root resolver (`SHADOW_BIN_DIR` ->
-/// `/usr/local/bin` -> `/srv/shadow/prod/bin` -> `/opt/shadow/current/bin` ->
-/// `<SHADOW_DATA_ROOT>/bin` -> `/mnt/disks/shadow-data/bin`).
+/// `/usr/local/bin` -> `/srv/shadow/prod/repo/bin` -> `<SHADOW_DATA_ROOT>/bin`).
 pub fn resolve_bin_dir() -> PathBuf {
     let candidates = [
         PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/srv/shadow/prod/repo/bin"),
         PathBuf::from("/srv/shadow/prod/bin"),
-        PathBuf::from("/opt/shadow/current/bin"),
         resolve_shadow_data_root().join("bin"),
-        PathBuf::from("/mnt/disks/shadow-data/bin"),
     ];
     resolve_dir_with_env_candidates("SHADOW_BIN_DIR", &candidates, "/usr/local/bin")
 }
 
 /// Central Azure-first `movy_runs` root resolver (`SHADOW_MOVY_RUNS_DIR` ->
-/// `/srv/shadow/prod/movy_runs` -> `<SHADOW_DATA_ROOT>/movy_runs` -> `/mnt/disks/shadow-data/movy_runs`).
+/// `/srv/shadow/prod/movy_runs` -> `<SHADOW_DATA_ROOT>/movy_runs`).
 pub fn resolve_movy_runs_dir() -> PathBuf {
     let candidates = [
         PathBuf::from("/srv/shadow/prod/movy_runs"),
         resolve_shadow_data_root().join("movy_runs"),
-        PathBuf::from("/opt/shadow/current/movy_runs"),
-        PathBuf::from("/mnt/disks/shadow-data/movy_runs"),
+        PathBuf::from("/srv/shadow/prod/repo/movy_runs"),
     ];
     resolve_dir_with_env_candidates(
         "SHADOW_MOVY_RUNS_DIR",
@@ -501,9 +531,8 @@ pub fn resolve_sqlite_python_bin() -> String {
         ".venv/bin/python3",
         "../.venv/Scripts/python.exe",
         "../.venv/bin/python3",
-        "/opt/shadow/current/.venv/bin/python3",
+        "/srv/shadow/prod/repo/.venv/bin/python3",
         "/srv/shadow/prod/.venv/bin/python3",
-        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
     ] {
         let p = Path::new(cand);
         if p.is_file() {
@@ -576,14 +605,14 @@ print(json.dumps({"journal_mode": jm, "synchronous": sync, "wal_autocheckpoint":
 }
 
 /// Central `SHADOW_CHECKPOINT_ROOT` resolver (`SHADOW_CHECKPOINT_ROOT` ->
-/// `/srv/shadow/ref/checkpoint_full` -> `/mnt/disks/shadow-data/checkpoint_full` -> `<SHADOW_DATA_ROOT>/checkpoint_full`).
+/// `/srv/shadow/ref/checkpoint_full` -> `/srv/shadow/prod/data/checkpoint_full`).
 pub fn resolve_shadow_checkpoint_root() -> PathBuf {
     if let Some(p) = env_nonempty_path("SHADOW_CHECKPOINT_ROOT") {
         return p;
     }
     for cand in [
         "/srv/shadow/ref/checkpoint_full",
-        "/mnt/disks/shadow-data/checkpoint_full",
+        "/srv/shadow/prod/data/checkpoint_full",
     ] {
         let p = PathBuf::from(cand);
         if p.exists() {
@@ -731,7 +760,7 @@ impl StorageRouter {
         resolve_shadow_ipc_root()
     }
 
-    /// Canonical SQLite WAL bus path (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`).
+    /// Canonical durable SQLite WAL bus path (`/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3` or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`).
     pub fn effective_ipc_bus_db_path(&self) -> PathBuf {
         self.effective_ipc_dir().join("shadow_ipc_bus.sqlite3")
     }
@@ -761,6 +790,14 @@ impl StorageRouter {
         if s.starts_with("/tmp") || (!tmp.is_empty() && s.starts_with(&tmp)) || s.contains("test") {
             return false;
         }
+        // PKG-163 REVIEW FIX (staging/prod separation): a staging-rooted Sophia path is
+        // never classified as the default production workspace. Without this guard a
+        // staging-configured router (base `/srv/shadow/staging[/data]`) passed the
+        // `data/memory/asi_arch_memory.db` suffix check and fanned writes out into the
+        // hardcoded production Sophia paths - mixing staging into prod.
+        if s.contains("/srv/shadow/staging/") || s.contains("\\srv\\shadow\\staging\\") {
+            return false;
+        }
         let is_default_base = is_canonical_prod_data_root(&self.config.base_data_dir);
         if !is_default_base && !s.ends_with("asi_arch_memory.db") {
             return false;
@@ -768,9 +805,6 @@ impl StorageRouter {
         s.ends_with("data/memory/asi_arch_memory.db")
             || s.ends_with("data\\memory\\asi_arch_memory.db")
             || (is_default_base && s.contains("/srv/shadow/"))
-            || (is_default_base && s.contains("/opt/shadow/"))
-            || (is_default_base && s.contains("/mnt/shadow-stage/"))
-            || (is_default_base && s.contains("/mnt/disks/shadow-data/"))
             || (is_default_base && s.contains("/home/or/shadow1/"))
     }
 
@@ -806,9 +840,8 @@ impl StorageRouter {
         for cand in [
             "data/memory/asi_arch_memory.db",
             "/srv/shadow/data/memory/asi_arch_memory.db",
-            "/opt/shadow/current/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/asi_arch_memory.db",
+            "/srv/shadow/prod/data/memory/asi_arch_memory.db",
+            "/srv/shadow/prod/repo/data/memory/asi_arch_memory.db",
         ] {
             let p = PathBuf::from(cand);
             if p.exists() && !db_paths.iter().any(|x| x == &p) {
@@ -880,8 +913,8 @@ impl StorageRouter {
             "/srv/shadow/venvs/shadow/bin/python3",
             "/srv/shadow/venvs/shadow-py312/bin/python",
             "/srv/shadow/venvs/shadow-py312/bin/python3",
-            "/opt/shadow/current/.venv/bin/python3",
-            "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
+            "/srv/shadow/prod/repo/.venv/bin/python3",
+            "/srv/shadow/prod/.venv/bin/python3",
             "/home/or/shadow1/.venv/bin/python",
             "../.venv/bin/python3",
             ".venv/bin/python3",
@@ -907,8 +940,8 @@ impl StorageRouter {
             .parent()
             .map(|p| p.join("edge_memory/kuzu_cpg_engine.py"));
         let script_candidates = [
-            PathBuf::from("/opt/shadow/current/edge_memory/kuzu_cpg_engine.py"),
-            PathBuf::from("/mnt/disks/shadow-data/Shadow1/edge_memory/kuzu_cpg_engine.py"),
+            PathBuf::from("/srv/shadow/prod/repo/edge_memory/kuzu_cpg_engine.py"),
+            PathBuf::from("/srv/shadow/prod/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("/home/or/shadow1/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("../edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("edge_memory/kuzu_cpg_engine.py"),
@@ -3867,7 +3900,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
         Ok(hints)
     }
 
-    /// Queries Kùzu L2 (`SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
+    /// Queries Kùzu L2 (`SHADOW_KUZU_L2_DB_PATH` -> `/srv/shadow/prod/movy_engine/kuzu_l2_db`
     /// -> `data/memory/kuzu_l2_db` -> fallback `data/memory/kuzu_db`) for W1..W10 structural predicates
     /// with a bounded subprocess timeout (default 15s) so a locked Kùzu DB can NEVER hang the daemon.
     ///
@@ -3913,7 +3946,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 PathBuf::from("data/memory/cognee_feedback.json"),
                 fallback_cognee_env,
                 PathBuf::from("/srv/shadow/data/memory/cognee_feedback.json"),
-                PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
+                PathBuf::from("/srv/shadow/prod/data/memory/cognee_feedback.json"),
             ] {
                 if cand.exists() && !json_paths.iter().any(|x| x == &cand) {
                     json_paths.push(cand);
@@ -3929,11 +3962,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
                     if let Some(sp) = val.get("strategy_penalties").and_then(|v| v.as_object()) {
                         for (k, v) in sp {
                             if let Some(pen) = v.as_f64() {
-                                let clamped = if pen < 0.0 {
-                                    pen.clamp(-0.40, -0.15)
-                                } else {
-                                    pen.clamp(0.0, 0.25)
-                                };
+                                let clamped = clamp_cumulative_cognee_penalty(pen);
                                 state.arm_penalty_offsets.insert(k.clone(), clamped);
                                 state.target_penalty_offsets.insert(k.clone(), clamped);
                             }
@@ -3942,11 +3971,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
                     if let Some(tp) = val.get("target_penalties").and_then(|v| v.as_object()) {
                         for (k, v) in tp {
                             if let Some(pen) = v.as_f64() {
-                                let clamped = if pen < 0.0 {
-                                    pen.clamp(-0.40, -0.15)
-                                } else {
-                                    pen.clamp(0.0, 0.25)
-                                };
+                                let clamped = clamp_cumulative_cognee_penalty(pen);
                                 state.target_penalty_offsets.insert(k.clone(), clamped);
                             }
                         }
@@ -3962,17 +3987,34 @@ print(json.dumps({"hit": hit, "errors": errors}))
                                 .and_then(|d| d.as_f64())
                                 .unwrap_or(-0.20);
                             if !arm_or_target.is_empty() {
-                                let clamped = if delta < 0.0 {
-                                    delta.clamp(-0.40, -0.15)
-                                } else {
-                                    delta.clamp(0.0, 0.25)
-                                };
-                                state
-                                    .target_penalty_offsets
-                                    .insert(arm_or_target.to_string(), clamped);
-                                state
-                                    .arm_penalty_offsets
-                                    .insert(arm_or_target.to_string(), clamped);
+                                // PKG-163 REVIEW FIX (cumulative state load):
+                                // `strategy_penalties`/`target_penalties` are the
+                                // cumulative writer state (including its gamma decay).
+                                // Historical per-insight `ucb1_penalty_delta` values are
+                                // already incorporated there and must never be re-applied
+                                // on top of a possibly decayed cumulative value - that
+                                // would undo the decay and re-deepen history on every
+                                // restart. Insights only seed keys the cumulative maps do
+                                // not cover (legacy files without strategy_penalties);
+                                // episode counts keep counting every insight.
+                                if !state.target_penalty_offsets.contains_key(arm_or_target) {
+                                    let merged_target = merge_cognee_penalty_without_weakening(
+                                        state.target_penalty_offsets.get(arm_or_target).copied(),
+                                        delta,
+                                    );
+                                    state
+                                        .target_penalty_offsets
+                                        .insert(arm_or_target.to_string(), merged_target);
+                                }
+                                if !state.arm_penalty_offsets.contains_key(arm_or_target) {
+                                    let merged_arm = merge_cognee_penalty_without_weakening(
+                                        state.arm_penalty_offsets.get(arm_or_target).copied(),
+                                        delta,
+                                    );
+                                    state
+                                        .arm_penalty_offsets
+                                        .insert(arm_or_target.to_string(), merged_arm);
+                                }
                                 *state
                                     .target_episode_counts
                                     .entry(arm_or_target.to_string())
@@ -4156,9 +4198,16 @@ print(json.dumps({
                             {
                                 for (k, v) in tp {
                                     if let Some(pen) = v.as_f64() {
-                                        state
-                                            .target_penalty_offsets
-                                            .insert(k.clone(), pen.clamp(-0.40, 0.25));
+                                        // PKG-163 REVIEW FIX (cumulative state load):
+                                        // telemetry-derived target penalties are
+                                        // recomputed from historical event deltas; they
+                                        // only seed keys the cumulative writer state does
+                                        // not already cover.
+                                        if !state.target_penalty_offsets.contains_key(k) {
+                                            state
+                                                .target_penalty_offsets
+                                                .insert(k.clone(), pen.clamp(-0.40, 0.25));
+                                        }
                                     }
                                 }
                             }
@@ -4200,9 +4249,19 @@ print(json.dumps({
                             {
                                 for (k, v) in ap_map {
                                     if let Some(pen) = v.as_f64() {
-                                        state
-                                            .arm_penalty_offsets
-                                            .insert(k.clone(), pen.clamp(-0.40, -0.15));
+                                        // PKG-163 REVIEW FIX (cumulative state load):
+                                        // telemetry-derived arm penalties are recomputed
+                                        // from historical event deltas; they only seed
+                                        // keys the cumulative writer state does not
+                                        // already cover and never re-deepen a covered
+                                        // (decayed) cumulative value.
+                                        if !state.arm_penalty_offsets.contains_key(k) {
+                                            let merged = merge_cognee_penalty_without_weakening(
+                                                state.arm_penalty_offsets.get(k).copied(),
+                                                pen,
+                                            );
+                                            state.arm_penalty_offsets.insert(k.clone(), merged);
+                                        }
                                     }
                                 }
                             }
@@ -4225,7 +4284,7 @@ print(json.dumps({
         state
     }
 
-    /// Atomically writes `/dev/shm/shadow_ipc/movy_control_<target_name>.json` (and global `movy_control.json`
+    /// Atomically writes `/srv/shadow/prod/ipc/movy_control_<target_name>.json` (and global `movy_control.json`
     /// plus `<worker_out>/movy_control.json`) with `function_scores` (`BTreeMap<String, u64>`) and
     /// `privilege_functions` (`Vec<String>`) for active Movy v0.0.4 workers (`F6`).
     #[allow(clippy::too_many_arguments)]
@@ -4655,10 +4714,9 @@ print(json.dumps({
                     ipc_dir
                         .join("oracles")
                         .join(format!("shadow_oracle_{}.move", target_name)),
-                    PathBuf::from(format!(
-                        "/dev/shm/shadow_ipc/oracles/shadow_oracle_{}.move",
-                        target_name
-                    )),
+                    PathBuf::from(SHADOW_IPC_ROOT)
+                        .join("oracles")
+                        .join(format!("shadow_oracle_{}.move", target_name)),
                 ];
                 if let Some(found) = oracle_candidates.into_iter().find(|p| p.is_file()) {
                     payload_obj.insert(
@@ -5423,7 +5481,7 @@ pub fn verify_grpc_hydration_receipt(
     }
 }
 
-/// Canonical SQLite WAL Bus DDL for `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (`PKG-30` / `PKG-39`).
+/// Canonical durable SQLite WAL Bus DDL for `/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3` (`PKG-30` / `PKG-39`).
 /// Enforces `STRICT` typing, `non_vacuous_verified = 1`, `secondary_family IS NOT NULL`,
 /// `witness_families_mask` (`>= 2` disjoint witness families), `patched_control = 'ZERO_LOSS_PASS'`,
 /// and strict `UNPROVEN != FALSIFIED` separation at the database constraint layer.

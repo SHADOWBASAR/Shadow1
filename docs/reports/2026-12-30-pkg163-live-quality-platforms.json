@@ -1,0 +1,125 @@
+{
+  "schema": "shadow.pkg163.live-quality-platforms.v1",
+  "generated_utc": "2026-12-29T23:34:35.998Z",
+  "mode": "read-only live platform queries plus local source verification; no retry, no new review, no project/config/credential changes",
+  "gitlab": {
+    "project": "shadow7780953/Shadow1",
+    "pipeline_id": 3261692105,
+    "ref": "feat/openclaw-sync",
+    "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "status": "failed",
+    "failed_job": {
+      "id": 19398172313,
+      "name": "telemetry-ipc-and-atlas-contracts",
+      "url": "https://gitlab.com/shadow7780953/Shadow1/-/jobs/19398172313",
+      "result": "5 failed, 42 passed, 8 subtests passed",
+      "error": "ModuleNotFoundError: No module named 'edge_memory'",
+      "failed_tests": [
+        "research/quality_atlas/test_release_learning.py::ReleaseLearningCliTests::test_brier_is_mean_squared_error_of_emitted_forecasts",
+        "research/quality_atlas/test_release_learning.py::ReleaseLearningCliTests::test_initial_weights_and_equal_forecast",
+        "research/quality_atlas/test_release_learning.py::ReleaseLearningCliTests::test_labels_at_or_after_forecast_time_cannot_leak",
+        "research/quality_atlas/test_release_learning.py::ReleaseLearningCliTests::test_mature_label_can_change_later_weights",
+        "research/quality_atlas/test_release_learning.py::ReleaseLearningCliTests::test_simultaneous_events_order_is_immaterial"
+      ]
+    },
+    "other_jobs": {
+      "index_and_guards": "success",
+      "multi_graph_and_leontief_parity": "success",
+      "rust_controller_and_crates_verify": "success",
+      "shadow_clean_index": "success",
+      "security_and_release_gate": "skipped"
+    },
+    "current_source_counterfix": {
+      "file": "research/quality_atlas/release_learning.py",
+      "verified_lines": "27-31: REPO_ROOT=Path(__file__).resolve().parents[2] inserted into sys.path",
+      "status": "present in dirty worktree, absent from pipeline commit; not yet commit-bound CI proof"
+    },
+    "next_action": "include release_learning.py and .gitlab-ci.yml in the reviewed final commit; run a new pipeline only after the council/owner push decision"
+  },
+  "azure_devops": {
+    "organization": "basarersin5",
+    "project": "shadow",
+    "pipeline_id": 1,
+    "build_id": 5,
+    "source_branch": "refs/heads/feat/movy-01-06-integration",
+    "source_version": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+    "status": "completed",
+    "result": "failed",
+    "failed_job": "pytest",
+    "agent": "shadow-vm2-ersin5-ci",
+    "failed_log_id": 10,
+    "result_summary": "4 failed, 237 passed, 3 skipped, 5 deselected",
+    "failure_class": "KUZU_NOT_CONNECTED / missing real Kuzu connection",
+    "failed_tests": [
+      "tests/test_phase4_real_graph_ingestion.py::test_kuzu_l1_idempotent_merge_zero_edge_duplication_and_schema_tag",
+      "tests/test_ca2_ca3_telemetry_and_4maps.py::test_paket_b_4maps_kuzu_l1_projection_and_workflow_zero_mock_contracts",
+      "tests/test_c06c_knowledge_dualgraph_roundtrip.py::test_five_knowledge_stores_isolation_and_ks4_pattern_to_propertyspec",
+      "tests/test_c06c_knowledge_dualgraph_roundtrip.py::test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip"
+    ],
+    "current_source_counterfix": {
+      "files": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "tests/test_pkg155_ci_dependencies.py"
+      ],
+      "runtime": "/srv/shadow/venvs/test-kuzu0113 with kuzu==0.11.3",
+      "status": "helper discovery and isolated interpreter are present in the dirty worktree; not yet commit-bound ADO proof"
+    },
+    "next_action": "include the Kuzu helper and CI changes in the final commit; rerun ADO on that exact commit and preserve the four tests as positive controls"
+  },
+  "coderabbit": {
+    "source": "local completed CLI review in _pkg163_coderabbit_us_fresh.json",
+    "review_type": "uncommitted",
+    "branch": "feat/openclaw-sync",
+    "base": "origin/feat/movy-01-06-integration",
+    "status": "review_completed",
+    "findings_total": 44,
+    "severity_counts": {
+      "major": 17,
+      "minor": 23,
+      "trivial": 4
+    },
+    "usage": "findings were triaged in docs/reports/2026-12-29-pkg163-final-r2-review.json and drive the bounded daemon, Rust, edge/math and scheduler fixes",
+    "github_open_prs": [
+      1,
+      2,
+      5
+    ],
+    "current_branch_pr": "none; no current-head PR review claimed",
+    "next_action": "after the final source is frozen and VM checks are read back, perform one bounded independent r2 review; do not start duplicate reviews now"
+  },
+  "sonarqube": {
+    "cli_version": "1.13.1",
+    "active_connection": {
+      "server": "https://sonarcloud.io",
+      "organization": "shadowbasar-1",
+      "status": "connected"
+    },
+    "visible_projects": 0,
+    "visible_open_issues_for_legacy_key": 0,
+    "repository_connection": {
+      "server": "https://sonarqube.us",
+      "organization": "shadowbasar",
+      "project_key": "SHADOWBASAR_Shadow1"
+    },
+    "analysis_attempt": {
+      "file": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "result": "blocked",
+      "error": "Files belong to a project linked to another server or organization than the active connection"
+    },
+    "assessment": "No Shadow1 project/analysis/quality gate exists in the active EU organization. Zero visible issues is not a clean gate. The legacy US project cannot be queried with the active EU credential.",
+    "next_action": "owner/council must choose and complete EU project onboarding/re-linking or explicitly retain the US connection; no token search, credential change or host rewrite was attempted"
+  },
+  "protections": {
+    "commit": false,
+    "push": false,
+    "pipeline_retry": false,
+    "new_coderabbit_review": false,
+    "sonar_project_created": false,
+    "sonar_config_changed": false,
+    "credentials_changed": false,
+    "mainnet_transactions": 0,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

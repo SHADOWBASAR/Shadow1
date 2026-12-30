@@ -852,6 +852,22 @@ impl ParallaxReplayReport {
     pub fn technical_dos_abort_observed(&self) -> bool {
         self.status.contains("technical_e2_dos_abort_observed=true")
     }
+
+    /// Returns the exact SHA-256 (lowercase hex) over the concrete binary BCS
+    /// `TransactionData` bytes this replay actually submitted to a fork
+    /// execution/simulation/inspection call, when recorded via the
+    /// `;candidate_ptb_sha256=<hex>` status key (`None` for delegated
+    /// seed/trace encodings, rejected payloads, fixtures or malformed digest
+    /// claims). This is a cryptographic binding to the exact verified PTB
+    /// bytes, NOT a semantic status label: coupled-live validation compares it
+    /// against the digest of the supplied PTB bytes (PKG163-PARALLAX-REVIEW-FIX).
+    pub fn candidate_ptb_sha256(&self) -> Option<&str> {
+        self.status_kv("candidate_ptb_sha256").filter(|v| {
+            v.len() == 64
+                && v.chars()
+                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        })
+    }
 }
 
 impl ParallaxForkRunner {
@@ -4181,6 +4197,15 @@ impl ParallaxForkRunner {
             // Self::classify_candidate_ptb(candidate_ptb_bytes) strictly enforced
             Self::classify_candidate_ptb_strict(candidate_ptb_bytes)
         };
+        // PKG163-PARALLAX-REVIEW-FIX: cryptographically bind the live replay
+        // report to the EXACT binary BCS PTB bytes actually submitted to a fork
+        // call (`;candidate_ptb_sha256=<hex>` in the report status), so
+        // coupled-live validation compares the exact verified PTB digest
+        // instead of trusting status labels. Only encodings that really submit
+        // binary BCS to a fork execution/simulation/inspection call record a
+        // digest; delegated seed/trace handling and rejected payloads stay
+        // unbound (fail-closed for the coupled-live path).
+        let mut replayed_ptb_sha256: Option<String> = None;
         let mut has_concrete_candidate_ptb = matches!(
             ptb_encoding,
             CandidatePtbEncoding::ValidBcsTransaction
@@ -4202,6 +4227,8 @@ impl ParallaxForkRunner {
         );
 
         if ptb_encoding == CandidatePtbEncoding::ValidBcsTransaction {
+            // These exact bytes are submitted to SimulateTransaction below.
+            replayed_ptb_sha256 = Some(economic_sha256_hex(&built_ptb_bytes));
             let ptb_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                 transaction_bytes: built_ptb_bytes,
                 sender: default_sender.clone(),
@@ -4325,6 +4352,11 @@ impl ParallaxForkRunner {
                 // (or embedded tx_bcs_base64/tx_bcs_hex/bcs_tx_bytes) and pass Some(&bcs) — never None!
                 let seed_bcs_opt =
                     Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
+                // Bind to the exact BCS bytes handed to the fork verifier; a
+                // seed without buildable BCS stays unbound (fail-closed).
+                if let Some(seed_bcs) = seed_bcs_opt.as_ref() {
+                    replayed_ptb_sha256 = Some(economic_sha256_hex(seed_bcs));
+                }
                 let bcs_reject_reason = if seed_bcs_opt.is_none() {
                     let reason = serde_json::from_slice::<serde_json::Value>(&built_ptb_bytes)
                         .ok()
@@ -4455,6 +4487,9 @@ impl ParallaxForkRunner {
             if b64_encoding == CandidatePtbEncoding::ValidBcsTransaction {
                 has_concrete_candidate_ptb = true;
                 ptb_encoding = CandidatePtbEncoding::ValidBcsTransaction;
+                if let Some(decoded_ptb) = decoded_opt.as_ref() {
+                    replayed_ptb_sha256 = Some(economic_sha256_hex(decoded_ptb));
+                }
                 match self.dev_inspect_ptb(&default_sender, ptb_b64).await {
                     Ok(inspect_json) => {
                         grpc_status_recorded = Some("OK".to_string());
@@ -4738,6 +4773,9 @@ impl ParallaxForkRunner {
             exec_cross_ptb,
             ptb_encoding.as_str()
         );
+        if let Some(ref ptb_sha) = replayed_ptb_sha256 {
+            status_label.push_str(&format!(";candidate_ptb_sha256={}", ptb_sha));
+        }
         if let Some(ref gs) = grpc_status_recorded {
             status_label.push_str(&format!(";grpc_status={}", gs));
         }
@@ -5436,6 +5474,1641 @@ mod tests {
                 capability_pure_seed
             )
             .is_none()
+        );
+    }
+}
+
+// ============================================================================
+// PKG-162 ALGEBRA-D: Universal Metamorphic Economic Conservation Oracle
+// ============================================================================
+//
+// Mirrors the Python contract in `src/sui_audit_workflow/scheduler.py` 1:1:
+// - Explicit Caller/Reservoir accounting: every reservoir referenced by the
+//   'after' state must have been explicitly declared in the 'before' state
+//   (the oracle NEVER fabricates reservoirs).
+// - P-invariant y^T C <= 0: the flow matrix C holds one row per priced
+//   economic component and one column per transaction; every priced column
+//   (net value change per component) must be non-positive, so value may move
+//   between components but is never created.
+// - Reservoir accounting: the caller's extracted_usd must be covered by the
+//   reservoir drawdown (sum(before) - sum(after)) and no reservoir balance may
+//   increase without a declared inflow.
+// - Metamorphic control: the UNPATCHED PARALLAX local fork (:9002) is compared
+//   against the PATCHED control fork (:9006). Zero mainnet: only the two
+//   local-fork endpoints are ever accepted; mainnet/testnet endpoints are
+//   rejected outright.
+// - Fail-closed activation: without explicit test fixtures, verification is
+//   refused while production activation is OFF before Gate-B
+//   (`SHADOW_ENABLE_ECONOMIC_ORACLE_GATE_B`, default unset = OFF).
+
+/// Environment flag that activates the economic conservation oracle in
+/// production AFTER Gate-B (default unset = OFF before Gate-B).
+pub const ECONOMIC_ORACLE_ACTIVATION_ENV: &str = "SHADOW_ENABLE_ECONOMIC_ORACLE_GATE_B";
+
+/// Conservation tolerance for the P-invariant y^T C <= 0 (matches Python).
+pub const ECONOMIC_ORACLE_CONSERVATION_TOLERANCE: f64 = 1e-9;
+
+/// Environment variable pointing at the Gate-B receipt file that binds
+/// production activation (PKG162-NOGO-HARDENING: the env flag alone is no
+/// longer sufficient; default is OFF without a valid receipt).
+pub const ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV: &str = "SHADOW_ECONOMIC_ORACLE_GATE_B_RECEIPT";
+
+/// Default Gate-B receipt path (relative to the controller working directory).
+pub const DEFAULT_GATE_B_RECEIPT_PATH: &str = "state/gate_b_economic_oracle.json";
+
+/// Gate-B receipt schema version (v2: full binding + provenance required).
+pub const GATE_B_RECEIPT_SCHEMA_VERSION: &str = "gate_b_v2";
+
+/// The exact control pair a Gate-B receipt must bind (PKG162-NACHREVIEW-D).
+pub const GATE_B_CONTROL_BINDING: &str = "unpatched_9002_vs_patched_control_9006";
+
+/// Real provenance digest: SHA-256 over the canonical binding content
+/// (identical canonicalization in scheduler.py and parallax_fork.rs).
+pub fn gate_b_receipt_provenance_sha256(
+    package_id: &str,
+    generation: &str,
+    revision: &str,
+    witness: &str,
+    issuer: &str,
+    issued_at: &str,
+) -> String {
+    let canonical = format!(
+        "{}|B|{}|{}|{}|{}|{}|{}|{}",
+        GATE_B_RECEIPT_SCHEMA_VERSION,
+        package_id,
+        generation,
+        revision,
+        witness,
+        GATE_B_CONTROL_BINDING,
+        issuer,
+        issued_at
+    );
+    let digest = Sha256::digest(canonical.as_bytes());
+    digest.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+/// The only endpoints the economic conservation oracle may ever touch
+/// (unpatched PARALLAX fork :9002 and patched control fork :9006; 0 mainnet).
+pub fn economic_oracle_allowed_endpoints() -> Vec<String> {
+    vec![
+        PARALLAX_VM2_GRPC_ENDPOINT.to_string(),
+        PARALLAX_SERVICE_INFO_FALLBACK_9006.to_string(),
+    ]
+}
+
+/// Which local-fork control a conservation verdict was computed against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EconomicControlKind {
+    Unpatched9002,
+    PatchedControl9006,
+}
+
+impl EconomicControlKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EconomicControlKind::Unpatched9002 => "unpatched_9002",
+            EconomicControlKind::PatchedControl9006 => "patched_control_9006",
+        }
+    }
+
+    fn required_endpoint(self) -> &'static str {
+        match self {
+            EconomicControlKind::Unpatched9002 => PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::PatchedControl9006 => PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        }
+    }
+}
+
+/// Loads and strictly validates the Gate-B receipt (PKG162-NACHREVIEW-D,
+/// fail-closed). The receipt must carry EXACTLY the required keys with full
+/// binding: schema 'gate_b_v2', gate 'B', strict bool passed=true, a parseable
+/// RFC-3339 issued_at, non-empty package_id/generation/revision/witness/
+/// issuer, the exact control binding, and a provenance_sha256 (64 lowercase
+/// hex) matching the SHA-256 over the canonical binding content. A bare
+/// four-field JSON is explicitly rejected; anything invalid keeps production
+/// activation OFF.
+pub fn load_gate_b_receipt(path: &str) -> Result<serde_json::Value, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("unreadable Gate-B receipt {path:?}: {e}"))?;
+    let payload: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("malformed Gate-B receipt {path:?}: {e}"))?;
+    let obj = payload
+        .as_object()
+        .ok_or_else(|| "Gate-B receipt must be a JSON object".to_string())?;
+    const REQUIRED: &[&str] = &[
+        "schema_version",
+        "gate",
+        "passed",
+        "issued_at",
+        "package_id",
+        "generation",
+        "revision",
+        "witness",
+        "control",
+        "issuer",
+        "provenance_sha256",
+    ];
+    for key in obj.keys() {
+        if !REQUIRED.contains(&key.as_str()) {
+            return Err(format!("unknown Gate-B receipt key: {key}"));
+        }
+    }
+    let missing: Vec<&str> = REQUIRED
+        .iter()
+        .copied()
+        .filter(|k| !obj.contains_key(*k))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Gate-B receipt is missing mandatory binding keys (a bare four-field JSON is not acceptable): {missing:?}"
+        ));
+    }
+    if obj.get("schema_version").and_then(|v| v.as_str()) != Some(GATE_B_RECEIPT_SCHEMA_VERSION) {
+        return Err("unsupported Gate-B receipt schema_version".to_string());
+    }
+    if obj.get("gate").and_then(|v| v.as_str()) != Some("B") {
+        return Err("Gate-B receipt must carry gate 'B'".to_string());
+    }
+    if obj.get("passed") != Some(&serde_json::Value::Bool(true)) {
+        return Err("Gate-B receipt must carry the strict bool passed=true".to_string());
+    }
+    let issued_at = obj
+        .get("issued_at")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Gate-B receipt must carry a string issued_at".to_string())?;
+    if issued_at.trim().is_empty() {
+        return Err("Gate-B receipt must carry a non-empty issued_at timestamp".to_string());
+    }
+    chrono::DateTime::parse_from_rfc3339(issued_at)
+        .map_err(|e| format!("Gate-B receipt issued_at must be a valid RFC-3339 timestamp: {e}"))?;
+    for key in ["package_id", "generation", "revision", "witness", "issuer"] {
+        let value = obj
+            .get(key)
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("Gate-B receipt binding key {key} must be a string"))?;
+        if value.trim().is_empty() {
+            return Err(format!(
+                "Gate-B receipt binding key {key} must be a non-empty string"
+            ));
+        }
+    }
+    if obj.get("control").and_then(|v| v.as_str()) != Some(GATE_B_CONTROL_BINDING) {
+        return Err(format!(
+            "Gate-B receipt must bind the exact control pair {GATE_B_CONTROL_BINDING:?}"
+        ));
+    }
+    let provenance = obj
+        .get("provenance_sha256")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Gate-B receipt provenance_sha256 must be a string".to_string())?;
+    if provenance.len() != 64
+        || !provenance
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    {
+        return Err(
+            "Gate-B receipt provenance_sha256 must be a 64-char lowercase hex digest".to_string(),
+        );
+    }
+    let expected = gate_b_receipt_provenance_sha256(
+        obj.get("package_id").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("generation").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("revision").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("witness").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("issuer").and_then(|v| v.as_str()).unwrap_or(""),
+        issued_at,
+    );
+    if provenance != expected {
+        return Err(
+            "Gate-B receipt provenance_sha256 mismatch: the receipt content does not match its provenance digest"
+                .to_string(),
+        );
+    }
+    Ok(payload)
+}
+
+/// Production activation is OFF before Gate-B (default OFF). Requires BOTH the
+/// explicit env flag AND a valid Gate-B receipt (path from
+/// SHADOW_ECONOMIC_ORACLE_GATE_B_RECEIPT, default state/gate_b_economic_oracle.json).
+pub fn economic_oracle_production_active() -> bool {
+    let flag = std::env::var(ECONOMIC_ORACLE_ACTIVATION_ENV)
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
+    if !flag {
+        return false;
+    }
+    let receipt_path = std::env::var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV)
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_GATE_B_RECEIPT_PATH.to_string());
+    load_gate_b_receipt(&receipt_path).is_ok()
+}
+
+/// One explicit Caller/Reservoir economic conservation case (fixture or replay).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicConservationCase {
+    pub case_id: String,
+    pub caller_id: String,
+    /// Explicitly declared reservoir ids (the 'before' state).
+    pub declared_reservoir_ids: Vec<String>,
+    /// Reservoir ids observed in the 'after' state; must be exactly the
+    /// declared set (the oracle never fabricates reservoirs).
+    pub after_reservoir_ids: Vec<String>,
+    /// Balances aligned with `declared_reservoir_ids` (finite, >= 0).
+    pub reservoir_balances_before: Vec<f64>,
+    /// Balances aligned with `after_reservoir_ids` (finite, >= 0).
+    pub reservoir_balances_after: Vec<f64>,
+    /// Price vector y: one entry per priced economic component.
+    pub price_vector: Vec<f64>,
+    /// Flow matrix C: one row per priced component, one column per transaction;
+    /// C[k][t] is the net change of component k in transaction t.
+    pub flow_matrix: Vec<Vec<f64>>,
+    /// Gross USD value the caller extracted (must be covered by the drawdown).
+    pub extracted_usd: f64,
+    /// PKG162-NOGO-HARDENING (4): full observation binding identity. Two
+    /// verdicts are only comparable control-vs-control when caller, audited
+    /// package, checkpoint, PTB input digest AND the patched-control digest
+    /// all match.
+    #[serde(default)]
+    pub package_id: String,
+    #[serde(default)]
+    pub checkpoint_seq: u64,
+    #[serde(default)]
+    pub ptb_input_digest: String,
+    #[serde(default)]
+    pub patch_control_digest: String,
+}
+
+/// Verdict for one case on one control fork.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicConservationVerdict {
+    pub case_id: String,
+    pub caller_id: String,
+    pub endpoint: String,
+    pub control_kind: String,
+    pub invariant_yt_c_max: f64,
+    pub invariant_holds: bool,
+    pub reservoir_drawdown: f64,
+    pub extracted_usd: f64,
+    pub reservoir_violations: Vec<String>,
+    pub reservoir_accounting_holds: bool,
+    pub conserved: bool,
+    pub reason: String,
+    pub mainnet_touched: bool,
+    pub package_id: String,
+    pub checkpoint_seq: u64,
+    pub ptb_input_digest: String,
+    pub patch_control_digest: String,
+}
+
+/// Metamorphic unpatched (:9002) vs patched-control (:9006) comparison.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicControlComparison {
+    pub case_id: String,
+    pub caller_id: String,
+    pub unpatched_conserved: bool,
+    pub patched_control_conserved: bool,
+    pub divergence_on_unpatched_only: bool,
+    pub outcome: String,
+    pub mainnet_touched: bool,
+}
+
+/// Validates the endpoint for a control kind: 0 mainnet, allowed local-fork
+/// endpoints only, and the control kind is hard-bound to its canonical fork.
+pub fn economic_oracle_check_endpoint(
+    endpoint: &str,
+    control_kind: EconomicControlKind,
+) -> Result<(), String> {
+    let ep = endpoint.trim();
+    if ep.contains("mainnet.sui.io") || ep.contains("testnet.sui.io") {
+        return Err(format!(
+            "0 mainnet: the economic conservation oracle never touches Sui mainnet/testnet endpoints (rejected {ep:?})"
+        ));
+    }
+    let allowed = economic_oracle_allowed_endpoints();
+    if !allowed.iter().any(|a| a == ep) {
+        return Err(format!(
+            "endpoint not allowed for the economic conservation oracle (allowed: {allowed:?}, got {ep:?})"
+        ));
+    }
+    let required = control_kind.required_endpoint();
+    if ep != required {
+        return Err(format!(
+            "control kind {} requires endpoint {required:?}, got {ep:?}",
+            control_kind.as_str()
+        ));
+    }
+    Ok(())
+}
+
+/// Validates and verifies one economic conservation case against one control
+/// fork. `test_fixture_mode` permits offline verification of explicitly
+/// recorded fixtures; otherwise the Gate-B activation gate applies.
+pub fn verify_economic_conservation(
+    case: &EconomicConservationCase,
+    endpoint: &str,
+    control_kind: EconomicControlKind,
+    test_fixture_mode: bool,
+) -> Result<EconomicConservationVerdict, String> {
+    economic_oracle_check_endpoint(endpoint, control_kind)?;
+    if !test_fixture_mode && !economic_oracle_production_active() {
+        return Err(format!(
+            "economic conservation oracle production activation is OFF before Gate-B (set {}=1 only after Gate-B; use explicit recorded fixtures for offline verification)",
+            ECONOMIC_ORACLE_ACTIVATION_ENV
+        ));
+    }
+
+    // --- Explicit Caller/Reservoir validation (fail-closed) ---
+    if case.case_id.trim().is_empty() {
+        return Err("case_id must be a non-empty string".to_string());
+    }
+    if case.caller_id.trim().is_empty() {
+        return Err("caller_id must be a non-empty string".to_string());
+    }
+    // PKG162-NOGO-HARDENING (4): full observation binding identity.
+    if case.package_id.trim().is_empty() {
+        return Err(
+            "package_id must be a non-empty string (full observation identity)".to_string(),
+        );
+    }
+    if case.checkpoint_seq == 0 {
+        return Err("checkpoint_seq must be >= 1 (full observation identity)".to_string());
+    }
+    if case.ptb_input_digest.trim().is_empty() {
+        return Err(
+            "ptb_input_digest must be a non-empty string (full observation identity)".to_string(),
+        );
+    }
+    if case.patch_control_digest.trim().is_empty() {
+        return Err(
+            "patch_control_digest must be a non-empty string (full observation identity)"
+                .to_string(),
+        );
+    }
+    if case.declared_reservoir_ids.is_empty() {
+        return Err(
+            "declared_reservoir_ids must be non-empty (explicit reservoirs only)".to_string(),
+        );
+    }
+    if case
+        .declared_reservoir_ids
+        .iter()
+        .any(|id| id.trim().is_empty())
+        || case
+            .after_reservoir_ids
+            .iter()
+            .any(|id| id.trim().is_empty())
+    {
+        return Err("reservoir ids must be non-empty strings".to_string());
+    }
+    if case.reservoir_balances_before.len() != case.declared_reservoir_ids.len()
+        || case.reservoir_balances_after.len() != case.after_reservoir_ids.len()
+    {
+        return Err("reservoir balances must align with their reservoir id vectors".to_string());
+    }
+    for (label, balances) in [
+        ("before", &case.reservoir_balances_before),
+        ("after", &case.reservoir_balances_after),
+    ] {
+        for (idx, bal) in balances.iter().enumerate() {
+            if !bal.is_finite() || *bal < 0.0 {
+                return Err(format!(
+                    "reservoir balance [{label}][{idx}] must be finite and >= 0"
+                ));
+            }
+        }
+    }
+    // PKG162-NOGO-HARDENING (3): duplicate reservoir ids are rejected (they
+    // would alias balances and let value vanish or double-count).
+    {
+        let mut declared_set = case.declared_reservoir_ids.clone();
+        declared_set.sort();
+        declared_set.dedup();
+        if declared_set.len() != case.declared_reservoir_ids.len() {
+            return Err("duplicate declared reservoir ids are rejected".to_string());
+        }
+        let mut after_set = case.after_reservoir_ids.clone();
+        after_set.sort();
+        after_set.dedup();
+        if after_set.len() != case.after_reservoir_ids.len() {
+            return Err("duplicate 'after' reservoir ids are rejected".to_string());
+        }
+    }
+    // Exact before/after ID-set parity: a fabricated reservoir AND a vanished
+    // reservoir are BOTH rejected (a vanished reservoir would silently inflate
+    // the drawdown: before A100 B100 / after A100 must NOT count drawdown 100).
+    let mut declared_sorted = case.declared_reservoir_ids.clone();
+    declared_sorted.sort();
+    let mut after_sorted = case.after_reservoir_ids.clone();
+    after_sorted.sort();
+    if declared_sorted != after_sorted {
+        let undeclared: Vec<String> = case
+            .after_reservoir_ids
+            .iter()
+            .filter(|id| !case.declared_reservoir_ids.contains(id))
+            .cloned()
+            .collect();
+        if !undeclared.is_empty() {
+            return Err(format!(
+                "reservoir creation forbidden: the oracle never fabricates reservoirs; undeclared reservoir(s) appeared only in 'after': {undeclared:?}"
+            ));
+        }
+        let missing: Vec<String> = case
+            .declared_reservoir_ids
+            .iter()
+            .filter(|id| !case.after_reservoir_ids.contains(id))
+            .cloned()
+            .collect();
+        return Err(format!(
+            "reservoir parity violated: reservoir(s) declared in 'before' are missing from 'after' (a vanished reservoir would silently inflate the drawdown): {missing:?}"
+        ));
+    }
+
+    // --- Price vector / flow matrix validation ---
+    if case.price_vector.is_empty() {
+        return Err("price_vector must be non-empty".to_string());
+    }
+    for (idx, p) in case.price_vector.iter().enumerate() {
+        if !p.is_finite() {
+            return Err(format!("price_vector[{idx}] must be finite"));
+        }
+    }
+    let dim = case.price_vector.len();
+    if case.flow_matrix.len() != dim {
+        return Err(format!(
+            "flow_matrix must have one row per price_vector component ({dim}), got {}",
+            case.flow_matrix.len()
+        ));
+    }
+    let row_len = case.flow_matrix.first().map(|r| r.len()).unwrap_or(0);
+    if row_len == 0 || case.flow_matrix.iter().any(|r| r.len() != row_len) {
+        return Err(
+            "flow_matrix rows must be non-empty lists of identical length (columns = transactions)"
+                .to_string(),
+        );
+    }
+    for (i, row) in case.flow_matrix.iter().enumerate() {
+        for (j, v) in row.iter().enumerate() {
+            if !v.is_finite() {
+                return Err(format!("flow_matrix[{i}][{j}] must be finite"));
+            }
+        }
+    }
+    if !case.extracted_usd.is_finite() || case.extracted_usd < 0.0 {
+        return Err("extracted_usd must be finite and >= 0".to_string());
+    }
+
+    // --- P-invariant y^T C <= 0 (per transaction column) ---
+    let num_transactions = row_len;
+    let mut invariant_yt_c_max = f64::NEG_INFINITY;
+    for t in 0..num_transactions {
+        let mut column_value = 0.0_f64;
+        for k in 0..dim {
+            column_value += case.price_vector[k] * case.flow_matrix[k][t];
+        }
+        // PKG163-PARALLAX-REVIEW-FIX: reject non-finite y^T C column aggregates
+        // BEFORE the invariant max. Every entry is finite, but products/sums
+        // can still overflow to +/-inf or cancel to NaN, and f64::max silently
+        // ignores NaN, which would hide a non-conserved column behind the
+        // tolerance (a NaN column must never be skipped).
+        if !column_value.is_finite() {
+            return Err(format!(
+                "P-invariant column {t} value must be finite before the invariant max (non-finite y^T C aggregate: {column_value})"
+            ));
+        }
+        invariant_yt_c_max = invariant_yt_c_max.max(column_value);
+    }
+    let invariant_holds = invariant_yt_c_max <= ECONOMIC_ORACLE_CONSERVATION_TOLERANCE;
+
+    // --- Reservoir accounting (aggregate; PKG162-D8) ---
+    // Legitimate internal transfers BETWEEN declared reservoirs are
+    // conservation-neutral and MUST be accepted. Only unauthorized value
+    // CREATION (the declared reservoirs grow beyond covering the caller's
+    // extraction) and unauthorized value LOSS (value vanishes outside the
+    // declared reservoirs and the caller's extraction) are violations.
+    let mut total_before = 0.0_f64;
+    let mut total_after = 0.0_f64;
+    for (idx, rid) in case.declared_reservoir_ids.iter().enumerate() {
+        total_before += case.reservoir_balances_before[idx];
+        let after_pos = case
+            .after_reservoir_ids
+            .iter()
+            .position(|id| id == rid)
+            .expect("after ids are exactly the declared set (validated above)");
+        total_after += case.reservoir_balances_after[after_pos];
+    }
+    // PKG163-PARALLAX-REVIEW-FIX: reject non-finite reservoir totals BEFORE the
+    // accounting comparisons. Individually finite balances can overflow their
+    // sums to +inf, making drawdown = inf - inf = NaN; every NaN comparison is
+    // false, which would silently mark unauthorized value creation as
+    // conserved. The drawdown itself is re-checked for the same reason
+    // (defense-in-depth before the comparisons below).
+    if !total_before.is_finite() || !total_after.is_finite() {
+        return Err(format!(
+            "reservoir totals must be finite before the drawdown comparison (before={total_before}, after={total_after})"
+        ));
+    }
+    let drawdown = total_before - total_after;
+    if !drawdown.is_finite() {
+        return Err(format!(
+            "reservoir drawdown must be finite before the accounting comparisons (drawdown={drawdown})"
+        ));
+    }
+    let mut reservoir_violations: Vec<String> = Vec::new();
+    if case.extracted_usd > drawdown + ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        reservoir_violations.push("unauthorized_reservoir_value_creation".to_string());
+    }
+    if drawdown > case.extracted_usd + ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        reservoir_violations.push("unauthorized_reservoir_value_loss".to_string());
+    }
+    let reservoir_accounting_holds = reservoir_violations.is_empty();
+    let conserved = invariant_holds && reservoir_accounting_holds;
+    let reason = if conserved {
+        "conserved".to_string()
+    } else if !invariant_holds {
+        "p_invariant_violated_yt_c_positive".to_string()
+    } else {
+        "reservoir_accounting_violated".to_string()
+    };
+
+    Ok(EconomicConservationVerdict {
+        case_id: case.case_id.clone(),
+        caller_id: case.caller_id.clone(),
+        endpoint: endpoint.trim().to_string(),
+        control_kind: control_kind.as_str().to_string(),
+        invariant_yt_c_max,
+        invariant_holds,
+        reservoir_drawdown: drawdown,
+        extracted_usd: case.extracted_usd,
+        reservoir_violations,
+        reservoir_accounting_holds,
+        conserved,
+        reason,
+        mainnet_touched: false,
+        package_id: case.package_id.clone(),
+        checkpoint_seq: case.checkpoint_seq,
+        ptb_input_digest: case.ptb_input_digest.clone(),
+        patch_control_digest: case.patch_control_digest.clone(),
+    })
+}
+
+/// Metamorphic control comparison: unpatched :9002 vs patched control :9006.
+pub fn compare_economic_control(
+    unpatched: &EconomicConservationVerdict,
+    patched: &EconomicConservationVerdict,
+) -> Result<EconomicControlComparison, String> {
+    if unpatched.control_kind != EconomicControlKind::Unpatched9002.as_str() {
+        return Err(
+            "compare_economic_control requires an unpatched_9002 verdict first".to_string(),
+        );
+    }
+    if patched.control_kind != EconomicControlKind::PatchedControl9006.as_str() {
+        return Err(
+            "compare_economic_control requires a patched_control_9006 verdict second".to_string(),
+        );
+    }
+    if unpatched.case_id != patched.case_id {
+        return Err("compare_economic_control requires verdicts for the same case_id".to_string());
+    }
+    // PKG162-NOGO-HARDENING (4): bind the metamorphic comparison to the FULL
+    // observation identity so an alice-vs-bob pair sharing a case_id can never
+    // be compared.
+    if unpatched.caller_id != patched.caller_id
+        || unpatched.package_id != patched.package_id
+        || unpatched.checkpoint_seq != patched.checkpoint_seq
+        || unpatched.ptb_input_digest != patched.ptb_input_digest
+        || unpatched.patch_control_digest != patched.patch_control_digest
+    {
+        return Err(format!(
+            "compare_economic_control requires identical observation binding (caller/package/checkpoint/ptb_input_digest/patch_control_digest): {} vs {}",
+            unpatched.caller_id, patched.caller_id
+        ));
+    }
+    let u = unpatched.conserved;
+    let p = patched.conserved;
+    let outcome = if !p {
+        "systemic_violation_control_not_conserved"
+    } else if !u {
+        "anomaly_reproduced_on_unpatched_only"
+    } else {
+        "conserved_on_both_forks"
+    };
+    Ok(EconomicControlComparison {
+        case_id: unpatched.case_id.clone(),
+        caller_id: unpatched.caller_id.clone(),
+        unpatched_conserved: u,
+        patched_control_conserved: p,
+        divergence_on_unpatched_only: !u && p,
+        outcome: outcome.to_string(),
+        mainnet_touched: false,
+    })
+}
+
+// ============================================================================
+// PKG-163 ALGEBRA-D: source/bytecode/checkpoint-bound coupled live activation
+// ============================================================================
+//
+// The PKG162 functions above remain a pure offline/fixture calculator. This
+// separate path is the ONLY coupled-live entry point. It consumes real artifact
+// bytes and successful live PARALLAX reports, then requires a Gate-B v3 receipt
+// bound to the hash of that complete observation identity. No reward is emitted
+// here: reward/UCB commits belong to the Python single-writer integration and
+// require their own verified execution outcome.
+//
+// PKG163-PARALLAX-REVIEW-FIX hardening of this path:
+// - Replay reports bind to the EXACT verified PTB bytes/digest
+//   (`candidate_ptb_sha256`), never to status labels alone.
+// - Both controls' economic observations (reservoir ids/balances, price
+//   vector, flow matrix, extracted USD) are hashed into the binding and
+//   thereby into the v3 receipt identity.
+// - Non-finite y^T C column aggregates and reservoir totals/drawdown are
+//   rejected before the invariant max / accounting comparisons.
+
+pub const ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION: &str = "gate_b_economic_live_v3";
+
+/// Complete coupled-live identity. Every digest is SHA-256 over real bytes or
+/// serialized gRPC/replay observations; no package/checkpoint aliases are used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EconomicLiveBinding {
+    pub package_id: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub source_sha256: String,
+    pub bytecode_sha256: String,
+    pub checkpoint_seq: u64,
+    pub unpatched_checkpoint_sha256: String,
+    pub patched_checkpoint_sha256: String,
+    pub ptb_input_digest: String,
+    pub patch_control_digest: String,
+    pub unpatched_replay_sha256: String,
+    pub patched_replay_sha256: String,
+    /// PKG163-PARALLAX-REVIEW-FIX: SHA-256 over the EXACT economic observation
+    /// content (caller, reservoir ids + before/after balances, price vector,
+    /// flow matrix, extracted USD) of the unpatched-control case. Locks the
+    /// observations themselves into the receipt-bound identity: identity
+    /// fields alone (package/checkpoint/PTB/control digests) are NOT
+    /// sufficient, because they do not determine the conservation verdict.
+    pub unpatched_observation_sha256: String,
+    /// Same receipt-bound observation digest for the patched-control case.
+    pub patched_observation_sha256: String,
+}
+
+/// Successful coupled verification plus the exact activation provenance.
+/// Deliberately contains no reward/observed_delta field.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoupledEconomicConservationOutcome {
+    pub comparison: EconomicControlComparison,
+    pub binding: EconomicLiveBinding,
+    pub activation_provenance_sha256: String,
+}
+
+pub fn economic_sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn economic_json_sha256<T: Serialize>(value: &T, label: &str) -> Result<String, String> {
+    let bytes = serde_json::to_vec(value)
+        .map_err(|error| format!("serialize {label} for live binding: {error}"))?;
+    Ok(economic_sha256_hex(&bytes))
+}
+
+fn economic_is_lower_hex64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+/// Canonical SHA-256 over the EXACT economic observation content of a case
+/// (caller, reservoir ids + before/after balances, price vector, flow matrix,
+/// extracted USD and the full observation identity). Non-finite numbers are
+/// rejected BEFORE hashing because serde_json aliases NaN/Infinity to `null`,
+/// which would let two different non-finite cases share one digest
+/// (PKG163-PARALLAX-REVIEW-FIX: economic observations are bound to the live
+/// receipt identity through this digest).
+pub fn economic_observation_sha256(case: &EconomicConservationCase) -> Result<String, String> {
+    for (label, balances) in [
+        ("reservoir_balances_before", &case.reservoir_balances_before),
+        ("reservoir_balances_after", &case.reservoir_balances_after),
+    ] {
+        for (idx, balance) in balances.iter().enumerate() {
+            if !balance.is_finite() {
+                return Err(format!(
+                    "{label}[{idx}] must be finite for the observation digest"
+                ));
+            }
+        }
+    }
+    for (idx, price) in case.price_vector.iter().enumerate() {
+        if !price.is_finite() {
+            return Err(format!(
+                "price_vector[{idx}] must be finite for the observation digest"
+            ));
+        }
+    }
+    for (i, row) in case.flow_matrix.iter().enumerate() {
+        for (j, value) in row.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(format!(
+                    "flow_matrix[{i}][{j}] must be finite for the observation digest"
+                ));
+            }
+        }
+    }
+    if !case.extracted_usd.is_finite() {
+        return Err("extracted_usd must be finite for the observation digest".to_string());
+    }
+    economic_json_sha256(case, "economic observation")
+}
+
+impl EconomicLiveBinding {
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, value) in [
+            ("package_id", &self.package_id),
+            ("target_module", &self.target_module),
+            ("target_function", &self.target_function),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!("economic live binding {name} must be non-empty"));
+            }
+        }
+        if self.checkpoint_seq == 0 {
+            return Err("economic live binding checkpoint_seq must be >= 1".to_string());
+        }
+        for (name, value) in [
+            ("source_sha256", &self.source_sha256),
+            ("bytecode_sha256", &self.bytecode_sha256),
+            (
+                "unpatched_checkpoint_sha256",
+                &self.unpatched_checkpoint_sha256,
+            ),
+            ("patched_checkpoint_sha256", &self.patched_checkpoint_sha256),
+            ("ptb_input_digest", &self.ptb_input_digest),
+            ("patch_control_digest", &self.patch_control_digest),
+            ("unpatched_replay_sha256", &self.unpatched_replay_sha256),
+            ("patched_replay_sha256", &self.patched_replay_sha256),
+            (
+                "unpatched_observation_sha256",
+                &self.unpatched_observation_sha256,
+            ),
+            (
+                "patched_observation_sha256",
+                &self.patched_observation_sha256,
+            ),
+        ] {
+            if !economic_is_lower_hex64(value) {
+                return Err(format!(
+                    "economic live binding {name} must be a lowercase SHA-256 hex digest"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn validate_case(&self, case: &EconomicConservationCase) -> Result<(), String> {
+        self.validate()?;
+        if case.package_id != self.package_id
+            || case.checkpoint_seq != self.checkpoint_seq
+            || case.ptb_input_digest != self.ptb_input_digest
+            || case.patch_control_digest != self.patch_control_digest
+        {
+            return Err(
+                "economic case identity does not match the real source/bytecode/checkpoint/PTB/control binding"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// PKG163-PARALLAX-REVIEW-FIX: binds one control's economic observations
+    /// (reservoir balances, price vector, flow matrix, extracted USD) to the
+    /// exact observation digest locked into this live binding (and thereby
+    /// into the v3 receipt's binding_sha256). Identity fields alone are NOT
+    /// sufficient: swapping the observation content after receipt issuance
+    /// must fail closed, because the observations alone determine the
+    /// conservation verdict.
+    pub fn validate_case_for_control(
+        &self,
+        case: &EconomicConservationCase,
+        control_kind: EconomicControlKind,
+    ) -> Result<(), String> {
+        self.validate_case(case)?;
+        let expected = match control_kind {
+            EconomicControlKind::Unpatched9002 => &self.unpatched_observation_sha256,
+            EconomicControlKind::PatchedControl9006 => &self.patched_observation_sha256,
+        };
+        if &economic_observation_sha256(case)? != expected {
+            return Err(format!(
+                "economic observations for control {} do not match the receipt-bound observation identity (reservoir/price/flow/extracted content changed after receipt issuance)",
+                control_kind.as_str()
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub fn economic_live_binding_sha256(binding: &EconomicLiveBinding) -> Result<String, String> {
+    binding.validate()?;
+    economic_json_sha256(binding, "economic live binding")
+}
+
+fn validate_coupled_live_report(
+    report: &ParallaxReplayReport,
+    endpoint: &str,
+    checkpoint_seq: u64,
+    expected_ptb_sha256: &str,
+) -> Result<(), String> {
+    if report.grpc_endpoint_used.trim() != endpoint {
+        return Err(format!(
+            "coupled live replay endpoint mismatch: expected {endpoint}, got {}",
+            report.grpc_endpoint_used
+        ));
+    }
+    if report.temporal_window != "live_grpc_window"
+        || report.checkpoints_replayed == 0
+        || report.status.contains("test_fixture")
+        || report.status.contains("synthetic")
+        || !report.status.contains("has_concrete_candidate_ptb=true")
+        || !report.status.starts_with("replayed_")
+    {
+        return Err(
+            "coupled activation requires a successful non-fixture live PTB replay with real checkpoints"
+                .to_string(),
+        );
+    }
+    if report.observations.is_empty()
+        || report
+            .observations
+            .iter()
+            .any(|observation| observation.checkpoint_seq != checkpoint_seq)
+    {
+        return Err(format!(
+            "coupled live replay is not bound to checkpoint {checkpoint_seq}"
+        ));
+    }
+    // PKG163-PARALLAX-REVIEW-FIX: bind the replay report to the EXACT verified
+    // PTB bytes/digest. Status labels ("has_concrete_candidate_ptb=true",
+    // "replayed_candidate_ptb_*") are claims, not identity: a report produced
+    // by a DIFFERENT PTB on the same endpoint/checkpoint must fail closed
+    // here instead of activating a binding for other bytes.
+    if report.candidate_ptb_sha256() != Some(expected_ptb_sha256) {
+        return Err(format!(
+            "coupled live replay report is not bound to the exact verified PTB bytes: candidate_ptb_sha256={:?} does not match the supplied PTB digest {expected_ptb_sha256} (status labels are not PTB identity)",
+            report.candidate_ptb_sha256()
+        ));
+    }
+    Ok(())
+}
+
+fn validate_coupled_checkpoint(
+    checkpoint: &GrpcCheckpointData,
+    checkpoint_seq: u64,
+) -> Result<(), String> {
+    if checkpoint.sequence_number != checkpoint_seq
+        || checkpoint.checkpoint_digest.trim().is_empty()
+    {
+        return Err(format!(
+            "coupled gRPC checkpoint identity mismatch at sequence {checkpoint_seq}"
+        ));
+    }
+    Ok(())
+}
+
+/// PKG163-R2-REVIEW-FIX (#12): binds one control's economic case to the replay
+/// measurement it claims to describe. The v3 receipt binds observation
+/// *content* to the receipt identity, but identity binding alone does not prove
+/// the case is a measurement-derived observation: a case can carry arbitrary
+/// reservoir/price/flow/extraction numbers as long as its digest is locked in.
+/// This validates the reservoir/price/flow/extraction chain against the
+/// report's measured extraction BEFORE the binding is prepared:
+///   1. the report's own total measured extraction equals the sum of its
+///      per-observation measured extraction (measurement integrity),
+///   2. the case's claimed `extracted_usd` equals the report's measured
+///      extraction (extraction consistency),
+///   3. the case's priced flow equals its reservoir drawdown, i.e. the price,
+///      flow and reservoir views describe the same value movement.
+/// A case whose extraction is fabricated relative to the replay (e.g.
+/// `extracted_usd = 10` while both reports measured `0`) is rejected.
+pub fn validate_economic_case_against_replay_measurement(
+    case: &EconomicConservationCase,
+    report: &ParallaxReplayReport,
+    label: &str,
+) -> Result<(), String> {
+    if !report.total_anomalous_extraction_usd.is_finite()
+        || report.total_anomalous_extraction_usd < 0.0
+    {
+        return Err(format!(
+            "{label} replay total measured extraction must be finite and >= 0 (got {})",
+            report.total_anomalous_extraction_usd
+        ));
+    }
+    let mut measured_sum = 0.0_f64;
+    for (idx, observation) in report.observations.iter().enumerate() {
+        if !observation.anomalous_dust_extracted.is_finite()
+            || observation.anomalous_dust_extracted < 0.0
+        {
+            return Err(format!(
+                "{label} replay observation {idx} measured extraction must be finite and >= 0 (got {})",
+                observation.anomalous_dust_extracted
+            ));
+        }
+        measured_sum += observation.anomalous_dust_extracted;
+    }
+    if !measured_sum.is_finite()
+        || (measured_sum - report.total_anomalous_extraction_usd).abs()
+            > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE
+    {
+        return Err(format!(
+            "{label} replay measurement is internally inconsistent: total {} != sum of per-observation measured extraction {}",
+            report.total_anomalous_extraction_usd, measured_sum
+        ));
+    }
+    if !case.extracted_usd.is_finite()
+        || (case.extracted_usd - report.total_anomalous_extraction_usd).abs()
+            > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE
+    {
+        return Err(format!(
+            "{label} economic case extracted_usd {} does not match the replay-measured extraction {} (a case must be derived from the replay measurement, not merely receipt-hashed)",
+            case.extracted_usd, report.total_anomalous_extraction_usd
+        ));
+    }
+    // Price/flow/reservoir consistency. Full shape validation is performed by
+    // verify_economic_conservation; when the shape is not yet indexable we defer
+    // to that function instead of guessing here.
+    if case.declared_reservoir_ids.len() != case.reservoir_balances_before.len()
+        || case.after_reservoir_ids.len() != case.reservoir_balances_after.len()
+        || case.price_vector.is_empty()
+        || case.flow_matrix.len() != case.price_vector.len()
+    {
+        return Ok(());
+    }
+    let row_len = case.flow_matrix.first().map(|row| row.len()).unwrap_or(0);
+    if row_len == 0 || case.flow_matrix.iter().any(|row| row.len() != row_len) {
+        return Ok(());
+    }
+    let mut total_before = 0.0_f64;
+    let mut total_after = 0.0_f64;
+    for (idx, reservoir_id) in case.declared_reservoir_ids.iter().enumerate() {
+        total_before += case.reservoir_balances_before[idx];
+        let after_position = match case
+            .after_reservoir_ids
+            .iter()
+            .position(|id| id == reservoir_id)
+        {
+            Some(position) => position,
+            None => return Ok(()),
+        };
+        total_after += case.reservoir_balances_after[after_position];
+    }
+    if !total_before.is_finite() || !total_after.is_finite() {
+        return Ok(());
+    }
+    let drawdown = total_before - total_after;
+    let mut priced_flow = 0.0_f64;
+    for column in 0..row_len {
+        let mut column_value = 0.0_f64;
+        for (row, price) in case.price_vector.iter().enumerate() {
+            column_value += price * case.flow_matrix[row][column];
+        }
+        priced_flow += column_value;
+    }
+    if !drawdown.is_finite() || !priced_flow.is_finite() {
+        return Err(format!(
+            "{label} economic case flow/reservoir consistency requires finite values (drawdown={drawdown}, priced_flow={priced_flow})"
+        ));
+    }
+    if (-priced_flow - drawdown).abs() > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        return Err(format!(
+            "{label} economic case price/flow does not match its reservoir drawdown: -sum(y^T C) = {} vs drawdown {} (price, flow and reservoir views must describe the same extraction)",
+            -priced_flow, drawdown
+        ));
+    }
+    Ok(())
+}
+
+/// Prepares the complete binding from real source/bytecode/PTB/control bytes,
+/// BOTH control cases' economic observations and the two coupled live
+/// reports/checkpoints. This function performs no network call and never
+/// manufactures a replay or economic observation. PKG163-PARALLAX-REVIEW-FIX:
+/// the replay reports must carry the exact verified PTB digest
+/// (`candidate_ptb_sha256`), and both controls' economic observations are
+/// hashed into the binding so the v3 receipt identity covers the observation
+/// content itself, not just the caller/package/checkpoint/PTB identity.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_economic_live_binding(
+    unpatched_case: &EconomicConservationCase,
+    patched_case: &EconomicConservationCase,
+    target_module: &str,
+    target_function: &str,
+    source_bytes: &[u8],
+    bytecode_bytes: &[u8],
+    ptb_bytes: &[u8],
+    patch_control_bytes: &[u8],
+    unpatched_report: &ParallaxReplayReport,
+    patched_report: &ParallaxReplayReport,
+    unpatched_checkpoint: &GrpcCheckpointData,
+    patched_checkpoint: &GrpcCheckpointData,
+) -> Result<EconomicLiveBinding, String> {
+    if target_module.trim().is_empty() || target_function.trim().is_empty() {
+        return Err("economic live target module/function must be non-empty".to_string());
+    }
+    let source_text = std::str::from_utf8(source_bytes)
+        .map_err(|error| format!("economic live Move source is not UTF-8: {error}"))?;
+    if !source_text.contains("module ")
+        || !source_text.contains(target_module)
+        || !source_text.contains(&format!("fun {target_function}"))
+    {
+        return Err("economic live source does not contain the bound module/function".to_string());
+    }
+    if bytecode_bytes.len() < 8 || bytecode_bytes[..4] != [0xa1, 0x1c, 0xeb, 0x0b] {
+        return Err(
+            "economic live bytecode must start with real 0xa11ceb0b Move magic and a version"
+                .to_string(),
+        );
+    }
+    if ptb_bytes.is_empty() || patch_control_bytes.is_empty() {
+        return Err("economic live PTB and patched-control bytes must be non-empty".to_string());
+    }
+    if unpatched_case.case_id != patched_case.case_id
+        || unpatched_case.caller_id != patched_case.caller_id
+    {
+        return Err("coupled live cases must share case_id and caller_id".to_string());
+    }
+    let ptb_input_digest = economic_sha256_hex(ptb_bytes);
+    let patch_control_digest = economic_sha256_hex(patch_control_bytes);
+    for (label, case) in [("unpatched", unpatched_case), ("patched", patched_case)] {
+        if case.ptb_input_digest != ptb_input_digest
+            || case.patch_control_digest != patch_control_digest
+        {
+            return Err(format!(
+                "economic case ({label}) PTB/control digests do not match the supplied real bytes"
+            ));
+        }
+    }
+    validate_coupled_live_report(
+        unpatched_report,
+        PARALLAX_VM2_GRPC_ENDPOINT,
+        unpatched_case.checkpoint_seq,
+        &ptb_input_digest,
+    )?;
+    validate_coupled_live_report(
+        patched_report,
+        PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        patched_case.checkpoint_seq,
+        &ptb_input_digest,
+    )?;
+    validate_coupled_checkpoint(unpatched_checkpoint, unpatched_case.checkpoint_seq)?;
+    validate_coupled_checkpoint(patched_checkpoint, patched_case.checkpoint_seq)?;
+    // PKG163-R2-REVIEW-FIX (#12): the case must be a measurement-derived
+    // observation, not merely receipt-hashed. Reject cases whose reservoir /
+    // price / flow / extraction content contradicts the replay measurement.
+    validate_economic_case_against_replay_measurement(unpatched_case, unpatched_report, "unpatched")?;
+    validate_economic_case_against_replay_measurement(patched_case, patched_report, "patched")?;
+    // PKG163-PARALLAX-REVIEW-FIX: lock both controls' exact economic
+    // observations into the receipt-bound binding identity.
+    let unpatched_observation_sha256 = economic_observation_sha256(unpatched_case)?;
+    let patched_observation_sha256 = economic_observation_sha256(patched_case)?;
+    let binding = EconomicLiveBinding {
+        package_id: unpatched_case.package_id.clone(),
+        target_module: target_module.to_string(),
+        target_function: target_function.to_string(),
+        source_sha256: economic_sha256_hex(source_bytes),
+        bytecode_sha256: economic_sha256_hex(bytecode_bytes),
+        checkpoint_seq: unpatched_case.checkpoint_seq,
+        unpatched_checkpoint_sha256: economic_json_sha256(
+            unpatched_checkpoint,
+            "unpatched checkpoint",
+        )?,
+        patched_checkpoint_sha256: economic_json_sha256(patched_checkpoint, "patched checkpoint")?,
+        ptb_input_digest,
+        patch_control_digest,
+        unpatched_replay_sha256: economic_json_sha256(unpatched_report, "unpatched replay")?,
+        patched_replay_sha256: economic_json_sha256(patched_report, "patched replay")?,
+        unpatched_observation_sha256,
+        patched_observation_sha256,
+    };
+    binding.validate_case(unpatched_case)?;
+    binding.validate_case(patched_case)?;
+    Ok(binding)
+}
+
+pub fn economic_live_gate_b_provenance_sha256(
+    binding: &EconomicLiveBinding,
+    revision: &str,
+    witness: &str,
+    issuer: &str,
+    issued_at: &str,
+) -> Result<String, String> {
+    let binding_sha256 = economic_live_binding_sha256(binding)?;
+    let canonical = format!(
+        "{}|B|{}|{}|{}|{}|{}|{}",
+        ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION,
+        binding_sha256,
+        GATE_B_CONTROL_BINDING,
+        revision,
+        witness,
+        issuer,
+        issued_at
+    );
+    Ok(economic_sha256_hex(canonical.as_bytes()))
+}
+
+/// Strict v3 receipt validation against the freshly computed real binding.
+pub fn load_economic_live_gate_b_receipt(
+    path: &str,
+    binding: &EconomicLiveBinding,
+) -> Result<serde_json::Value, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|error| format!("unreadable economic live Gate-B receipt {path:?}: {error}"))?;
+    let payload: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|error| format!("malformed economic live Gate-B receipt: {error}"))?;
+    let object = payload
+        .as_object()
+        .ok_or_else(|| "economic live Gate-B receipt must be an object".to_string())?;
+    const REQUIRED: &[&str] = &[
+        "schema_version",
+        "gate",
+        "passed",
+        "issued_at",
+        "binding_sha256",
+        "control",
+        "revision",
+        "witness",
+        "issuer",
+        "provenance_sha256",
+    ];
+    if object.keys().any(|key| !REQUIRED.contains(&key.as_str()))
+        || REQUIRED.iter().any(|key| !object.contains_key(*key))
+    {
+        return Err(
+            "economic live Gate-B receipt requires exactly the v3 binding keys".to_string(),
+        );
+    }
+    if object.get("schema_version").and_then(|v| v.as_str())
+        != Some(ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION)
+        || object.get("gate").and_then(|v| v.as_str()) != Some("B")
+        || object.get("passed") != Some(&serde_json::Value::Bool(true))
+        || object.get("control").and_then(|v| v.as_str()) != Some(GATE_B_CONTROL_BINDING)
+    {
+        return Err("economic live Gate-B receipt schema/gate/passed/control mismatch".to_string());
+    }
+    let issued_at = object
+        .get("issued_at")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "economic live Gate-B issued_at must be a string".to_string())?;
+    chrono::DateTime::parse_from_rfc3339(issued_at)
+        .map_err(|error| format!("economic live Gate-B issued_at is invalid: {error}"))?;
+    for key in ["revision", "witness", "issuer"] {
+        if object
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_none()
+        {
+            return Err(format!("economic live Gate-B {key} must be non-empty"));
+        }
+    }
+    let expected_binding = economic_live_binding_sha256(binding)?;
+    if object.get("binding_sha256").and_then(|v| v.as_str()) != Some(expected_binding.as_str()) {
+        return Err(
+            "economic live Gate-B binding mismatch: source/bytecode/checkpoint/replay identity changed"
+                .to_string(),
+        );
+    }
+    let expected_provenance = economic_live_gate_b_provenance_sha256(
+        binding,
+        object
+            .get("revision")
+            .and_then(|v| v.as_str())
+            .unwrap_or(""),
+        object.get("witness").and_then(|v| v.as_str()).unwrap_or(""),
+        object.get("issuer").and_then(|v| v.as_str()).unwrap_or(""),
+        issued_at,
+    )?;
+    if object.get("provenance_sha256").and_then(|v| v.as_str())
+        != Some(expected_provenance.as_str())
+    {
+        return Err("economic live Gate-B provenance_sha256 mismatch".to_string());
+    }
+    Ok(payload)
+}
+
+/// Coupled-live activation requires BOTH the existing explicit env flag and a
+/// valid v3 receipt bound to the exact real artifacts and both live controls.
+pub fn economic_oracle_coupled_live_activation(
+    binding: &EconomicLiveBinding,
+) -> Result<String, String> {
+    let enabled = std::env::var(ECONOMIC_ORACLE_ACTIVATION_ENV)
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
+    if !enabled {
+        return Err(
+            "economic coupled-live activation is OFF: explicit env flag is unset".to_string(),
+        );
+    }
+    let receipt_path = std::env::var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV)
+        .ok()
+        .filter(|path| !path.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_GATE_B_RECEIPT_PATH.to_string());
+    let receipt = load_economic_live_gate_b_receipt(&receipt_path, binding)?;
+    receipt
+        .get("provenance_sha256")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| "economic live activation provenance is missing".to_string())
+}
+
+/// The only coupled-live oracle entry point. The pure calculator is invoked
+/// in fixture mode ONLY after this stricter live activation has succeeded;
+/// no network call or reward emission occurs inside this function.
+pub fn verify_coupled_economic_conservation_live(
+    unpatched_case: &EconomicConservationCase,
+    patched_case: &EconomicConservationCase,
+    binding: &EconomicLiveBinding,
+) -> Result<CoupledEconomicConservationOutcome, String> {
+    binding.validate_case_for_control(unpatched_case, EconomicControlKind::Unpatched9002)?;
+    binding.validate_case_for_control(patched_case, EconomicControlKind::PatchedControl9006)?;
+    if unpatched_case.case_id != patched_case.case_id
+        || unpatched_case.caller_id != patched_case.caller_id
+    {
+        return Err("coupled live cases must share case_id and caller_id".to_string());
+    }
+    let activation_provenance_sha256 = economic_oracle_coupled_live_activation(binding)?;
+    let unpatched = verify_economic_conservation(
+        unpatched_case,
+        PARALLAX_VM2_GRPC_ENDPOINT,
+        EconomicControlKind::Unpatched9002,
+        true,
+    )?;
+    let patched = verify_economic_conservation(
+        patched_case,
+        PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        EconomicControlKind::PatchedControl9006,
+        true,
+    )?;
+    let comparison = compare_economic_control(&unpatched, &patched)?;
+    Ok(CoupledEconomicConservationOutcome {
+        comparison,
+        binding: binding.clone(),
+        activation_provenance_sha256,
+    })
+}
+
+#[cfg(test)]
+mod pkg163_algebra_d_live_tests {
+    use super::*;
+
+    const CKPT: u64 = 341_905_794;
+
+    fn checkpoint(endpoint: &str) -> GrpcCheckpointData {
+        GrpcCheckpointData {
+            sequence_number: CKPT,
+            epoch: 99,
+            checkpoint_digest: format!("native-checkpoint-digest-{endpoint}"),
+            timestamp_ms: 1_767_000_000_000,
+            network_total_transactions: 7,
+            transaction_digests: vec!["real-transaction-digest".to_string()],
+            end_of_epoch_data: None,
+        }
+    }
+
+    fn report(endpoint: &str, fixture: bool, ptb_sha256: Option<&str>) -> ParallaxReplayReport {
+        let mut live_status = "replayed_candidate_ptb_via_tonic_grpc_no_net_extraction;has_concrete_candidate_ptb=true;grpc_status=OK".to_string();
+        if let Some(digest) = ptb_sha256 {
+            live_status.push_str(&format!(";candidate_ptb_sha256={digest}"));
+        }
+        ParallaxReplayReport {
+            mission_id: "real-coupled-economic-case".to_string(),
+            fork_snapshot_sha256: "ab".repeat(32),
+            checkpoints_replayed: 1,
+            protocols_evaluated: vec!["NAVI_Prime".to_string()],
+            oracles_evaluated: vec!["Pyth".to_string()],
+            simulated_oracle_lag_ms: 0,
+            total_anomalous_extraction_usd: 10.0,
+            observations: vec![ProtocolReplayObservation {
+                protocol: "NAVI_Prime".to_string(),
+                checkpoint_seq: CKPT,
+                oracle_price_usd: 1.0,
+                spot_price_usd: 1.0,
+                price_divergence_pct: 0.0,
+                share_ratio_delta: 0.0,
+                anomalous_dust_extracted: 10.0,
+                dynamic_field_check: DynamicFieldIsolationState {
+                    parent_object_id: "0xreal".to_string(),
+                    dynamic_field_count: 1,
+                    has_orphaned_keys: false,
+                    has_type_collision: false,
+                },
+                oracle_states: Vec::new(),
+                invariant_passed: true,
+            }],
+            reproduced_on_fork: false,
+            temporal_window: if fixture {
+                "test_fixture_window"
+            } else {
+                "live_grpc_window"
+            }
+            .to_string(),
+            status: if fixture {
+                "replayed_deterministic_test_fixtures;has_concrete_candidate_ptb=true".to_string()
+            } else {
+                live_status
+            },
+            grpc_streaming_active: true,
+            grpc_endpoint_used: endpoint.to_string(),
+            timestamp: "2026-12-29T00:00:00+00:00".to_string(),
+        }
+    }
+
+    fn case(ptb_digest: String, patch_digest: String, conserved: bool) -> EconomicConservationCase {
+        let drawdown = if conserved { 10.0 } else { 4.0 };
+        EconomicConservationCase {
+            case_id: "PKG163-LIVE-CASE".to_string(),
+            caller_id: "0xreal-caller".to_string(),
+            declared_reservoir_ids: vec!["reservoir".to_string()],
+            after_reservoir_ids: vec!["reservoir".to_string()],
+            reservoir_balances_before: vec![100.0],
+            reservoir_balances_after: vec![100.0 - drawdown],
+            price_vector: vec![1.0],
+            flow_matrix: vec![vec![-drawdown]],
+            extracted_usd: 10.0,
+            package_id: "0xreal-package".to_string(),
+            checkpoint_seq: CKPT,
+            ptb_input_digest: ptb_digest,
+            patch_control_digest: patch_digest,
+        }
+    }
+
+    fn prepared_binding() -> (
+        EconomicLiveBinding,
+        EconomicConservationCase,
+        EconomicConservationCase,
+    ) {
+        let source = br#"module 0xreal::pool {
+    public fun withdraw(amount: u64): u64 { amount }
+}"#;
+        let bytecode = [0xa1, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00];
+        let ptb = b"real-unsigned-transaction-data-v1";
+        let patch = b"real-patched-control-artifact";
+        let ptb_digest = economic_sha256_hex(ptb);
+        let unpatched_case = case(ptb_digest.clone(), economic_sha256_hex(patch), false);
+        let patched_case = case(ptb_digest.clone(), economic_sha256_hex(patch), true);
+        let binding = prepare_economic_live_binding(
+            &unpatched_case,
+            &patched_case,
+            "pool",
+            "withdraw",
+            source,
+            &bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect("prepare real coupled binding");
+        (binding, unpatched_case, patched_case)
+    }
+
+    fn write_receipt(binding: &EconomicLiveBinding, root: &std::path::Path) -> std::path::PathBuf {
+        let issued_at = "2026-12-29T00:00:00+00:00";
+        let provenance = economic_live_gate_b_provenance_sha256(
+            binding,
+            "56d5a0b3",
+            &"77".repeat(32),
+            "shadow-gate-b-issuer",
+            issued_at,
+        )
+        .expect("receipt provenance");
+        let receipt = serde_json::json!({
+            "schema_version": ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION,
+            "gate": "B",
+            "passed": true,
+            "issued_at": issued_at,
+            "binding_sha256": economic_live_binding_sha256(binding).expect("binding hash"),
+            "control": GATE_B_CONTROL_BINDING,
+            "revision": "56d5a0b3",
+            "witness": "77".repeat(32),
+            "issuer": "shadow-gate-b-issuer",
+            "provenance_sha256": provenance,
+        });
+        let path = root.join("gate_b_economic_live_v3.json");
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&receipt).expect("receipt json"),
+        )
+        .expect("write receipt");
+        path
+    }
+
+    #[test]
+    fn coupled_live_requires_real_binding_and_v3_receipt_without_reward() {
+        let root = std::env::temp_dir().join(format!(
+            "pkg163_economic_live_{}_{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).expect("temp receipt dir");
+        let (binding, unpatched, patched) = prepared_binding();
+        let receipt = write_receipt(&binding, &root);
+
+        std::env::remove_var(ECONOMIC_ORACLE_ACTIVATION_ENV);
+        std::env::set_var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV, &receipt);
+        assert!(economic_oracle_coupled_live_activation(&binding).is_err());
+        std::env::set_var(ECONOMIC_ORACLE_ACTIVATION_ENV, "1");
+        let outcome = verify_coupled_economic_conservation_live(&unpatched, &patched, &binding)
+            .expect("strictly activated coupled verification");
+        assert!(outcome.comparison.divergence_on_unpatched_only);
+        assert_eq!(outcome.activation_provenance_sha256.len(), 64);
+        let serialized = serde_json::to_value(&outcome).expect("serialize outcome");
+        assert!(serialized.get("reward").is_none());
+        assert!(serialized.get("observed_delta").is_none());
+
+        let mut changed = binding.clone();
+        changed.source_sha256 = economic_sha256_hex(b"changed source");
+        assert!(economic_oracle_coupled_live_activation(&changed).is_err());
+        std::env::remove_var(ECONOMIC_ORACLE_ACTIVATION_ENV);
+        std::env::remove_var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn fixture_report_and_bad_bytecode_cannot_prepare_live_binding() {
+        let source = br#"module 0xreal::pool { public fun withdraw(amount: u64): u64 { amount } }"#;
+        let ptb = b"real-unsigned-transaction-data-v1";
+        let patch = b"real-patched-control-artifact";
+        let ptb_digest = economic_sha256_hex(ptb);
+        let unpatched = case(ptb_digest.clone(), economic_sha256_hex(patch), false);
+        let patched = case(ptb_digest.clone(), economic_sha256_hex(patch), true);
+        let good_bytecode = [0xa1, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00];
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, true, None),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("fixture report must not activate live path");
+        assert!(error.contains("non-fixture live PTB replay"), "{error}");
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &[0xde, 0xad, 0xc0, 0xde, 0x06, 0x00, 0x00, 0x00],
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("bad bytecode magic must fail closed");
+        assert!(error.contains("0xa11ceb0b"), "{error}");
+        // PKG163-PARALLAX-REVIEW-FIX: a live report replayed with DIFFERENT PTB
+        // bytes (or no PTB digest at all) must never prepare the binding.
+        let other_ptb_digest = economic_sha256_hex(b"other-unsigned-transaction-data-v1");
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&other_ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("report bound to different PTB bytes must fail closed");
+        assert!(
+            error.contains("not bound to the exact verified PTB bytes"),
+            "{error}"
+        );
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, None),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("label-only live report must fail closed");
+        assert!(
+            error.contains("not bound to the exact verified PTB bytes"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn non_finite_column_and_reservoir_aggregates_fail_closed() {
+        // Individually finite entries whose y^T C column aggregate cancels to
+        // NaN (inf - inf): f64::max ignores NaN, so without the review fix the
+        // invariant would silently hold at -inf.
+        let mut nan_column = case("aa".repeat(32), "bb".repeat(32), true);
+        nan_column.price_vector = vec![1e308, 1e308];
+        nan_column.flow_matrix = vec![vec![1e308], vec![-1e308]];
+        let error = verify_economic_conservation(
+            &nan_column,
+            PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::Unpatched9002,
+            true,
+        )
+        .expect_err("NaN y^T C column aggregate must fail closed");
+        assert!(error.contains("P-invariant column 0"), "{error}");
+        // Individually finite balances whose totals overflow to +inf make the
+        // drawdown inf - inf = NaN; every NaN comparison is false, which would
+        // silently accept unauthorized value creation.
+        let mut inf_totals = case("aa".repeat(32), "bb".repeat(32), true);
+        inf_totals.declared_reservoir_ids = vec!["r1".to_string(), "r2".to_string()];
+        inf_totals.after_reservoir_ids = vec!["r1".to_string(), "r2".to_string()];
+        inf_totals.reservoir_balances_before = vec![f64::MAX, f64::MAX];
+        inf_totals.reservoir_balances_after = vec![f64::MAX, f64::MAX];
+        inf_totals.price_vector = vec![1.0];
+        inf_totals.flow_matrix = vec![vec![0.0]];
+        let error = verify_economic_conservation(
+            &inf_totals,
+            PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::Unpatched9002,
+            true,
+        )
+        .expect_err("non-finite reservoir totals must fail closed");
+        assert!(error.contains("reservoir totals must be finite"), "{error}");
+    }
+
+    #[test]
+    fn swapped_observations_fail_closed_against_the_receipt_bound_binding() {
+        let (binding, unpatched, patched) = prepared_binding();
+        // Swap ONLY the observation content; every identity field stays equal.
+        let mut swapped = unpatched.clone();
+        swapped.reservoir_balances_after = vec![50.0];
+        swapped.flow_matrix = vec![vec![-50.0]];
+        assert_eq!(swapped.ptb_input_digest, unpatched.ptb_input_digest);
+        let error = binding
+            .validate_case_for_control(&swapped, EconomicControlKind::Unpatched9002)
+            .expect_err("swapped observations must not validate");
+        assert!(
+            error.contains("receipt-bound observation identity"),
+            "{error}"
+        );
+        assert!(binding
+            .validate_case_for_control(&unpatched, EconomicControlKind::Unpatched9002)
+            .is_ok());
+        assert!(binding
+            .validate_case_for_control(&patched, EconomicControlKind::PatchedControl9006)
+            .is_ok());
+        assert_ne!(
+            economic_observation_sha256(&unpatched).unwrap(),
+            economic_observation_sha256(&swapped).unwrap()
         );
     }
 }

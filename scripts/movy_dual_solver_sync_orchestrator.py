@@ -386,18 +386,22 @@ VERIFIED_ONCHAINS = [
     "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
     "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
     "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+    "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706",  # Supra V1 (PKG163 proven)
     "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
     "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+    "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac",  # Switchboard Oracle V3 (PKG163 proven)
     "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
     # Additive canonical package IDs from the 17 Sui protocols (install_and_sync_sui_protocols.py / PKG-58)
     "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",  # Kriya CLMM
-    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",  # Turbos CLMM mainnet V1
+    "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",  # Turbos CLMM upgraded V2 (PKG163 proven)
     "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",  # FlowX CLMM
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",  # Scallop Lending upgraded
     "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",  # Bluefin Perps
     "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",  # Haedal LST (haSUI)
+    "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e",  # Haedal LST upgraded V2 (PKG163 proven)
     "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",   # Volo LST (vSUI)
+    "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20",   # Volo Pool upgraded V2 (PKG163 proven)
     "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",   # Typus DOV
     "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",   # Nemo Yield V1
     "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d",   # Nemo Yield upgraded
@@ -690,7 +694,6 @@ MAINNET_LATEST_EPOCH_MS = int(
 # Absent on public GraphQL at 2026-11-29. Passing them makes every Movy worker
 # abort in movy-replay env.rs before the first execution.
 _UNRESOLVED_ONCHAIN_PACKAGES = {
-    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
 }
 _UNRESOLVED_ROOT_OBJECTS = {
@@ -780,29 +783,22 @@ DEFAULT_SHM_SNAPSHOT_DIR = os.environ.get(
     "SHADOW_SHM_SNAPSHOT_DIR", "/dev/shm/shadow/hydrated_master_snapshot"
 )
 def _resolve_movy_build_root() -> str:
-    """Use a private build root; never fall back to a shared world-writable /tmp directory."""
-    if os.path.exists("/dev/shm"):
-        root = Path("/dev/shm/movy_builds")
-    else:
-        ipc_root = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
-        root = (
-            Path(ipc_root) / "movy_builds"
-            if ipc_root
-            else Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
-        )
-    root.mkdir(parents=True, exist_ok=True)
-    if os.name != "nt":
-        # PKG-161-CODERABBIT: a SHARED /dev/shm build dir owned by another UID makes
-        # os.chmod raise PermissionError AT MODULE IMPORT, breaking every pure
-        # analysis/audit call. The chmod is a best-effort hardening, never an import
-        # gate: skip it (with a stderr note) when the shared dir is not ours.
-        try:
+    """Use a private 0700 build root, never a shared world-writable directory."""
+    prod_root = Path("/srv/shadow/prod")
+    root = (
+        prod_root / "tmp" / "movy_builds"
+        if prod_root.is_dir()
+        else Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
+    )
+    try:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt":
             os.chmod(root, 0o700)
-        except PermissionError:
-            sys.stderr.write(
-                f"[MOVY-ORCHESTRATOR] WARNING: shared MOVY_BUILD_ROOT {root} is owned by "
-                "another UID; skipping chmod(0o700) (best-effort hardening only).\n"
-            )
+    except PermissionError:
+        # A pre-existing directory owned by another UID is not a safe build root.
+        # Fall back to tempfile's private 0700 directory instead of importing an
+        # insecure path or failing every read-only analysis call at module import.
+        root = Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
     return str(root)
 
 
@@ -1426,8 +1422,12 @@ def check_system_resource_budget(
     except Exception:
         pass
     try:
-        if os.path.exists("/dev/shm") and hasattr(os, "statvfs"):
-            st = os.statvfs("/dev/shm")
+        # Read-only filesystem statistics for the configured RAMFS lane.  The
+        # path is derived from the canonical SHM target, not a hardcoded public
+        # temporary directory; no file is created or modified here.
+        shm_fs_path = _DEFAULT_RAMFS if os.path.isdir(_DEFAULT_RAMFS) else os.path.dirname(_DEFAULT_RAMFS)
+        if os.path.exists(shm_fs_path) and hasattr(os, "statvfs"):
+            st = os.statvfs(shm_fs_path)
             if st.f_blocks > 0:
                 shm_used_pct = round(((st.f_blocks - st.f_bavail) / st.f_blocks) * 100.0, 2)
     except Exception:
@@ -3017,16 +3017,27 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
     # (`_is_grpc_only_local_fork` on the command's -r RPC) or a fully warm offline
     # snapshot (`_is_warm_offline_snapshot` on the command's -o output dir), and it
     # honors the builder-level kill switch SHADOW_DISABLE_GRAPHQL_DEPLOYMENT as well.
+    # PKG162-P0 (VM2 rapid-bloom, IndexError): `movy sui test --machine-output <report>`
+    # and other non-fuzz subcommands legitimately carry NO -o/--output flag; indexing
+    # the flag value unguarded crashed the monitor pass with IndexError.
+    # PKG163-CR: a command WITHOUT an output option is EXPLICITLY not warm. The
+    # warm check runs only with a real -o/--output path; the former empty-path
+    # fallback probed `env.bin`/`fuzz_meta.json` in the CURRENT WORKING
+    # DIRECTORY and could wrongly suppress --graphql-deployment for a command
+    # that has no snapshot dir at all.
+    _output_flag_values = _movy_flag_values(cmd_argv, ("-o", "--output"))
+    _warm_offline_snapshot = (
+        _is_warm_offline_snapshot(_output_flag_values[0], MAINNET_LATEST_CHECKPOINT)
+        if _output_flag_values
+        else False
+    )
     if (
         "--graphql-deployment" not in cmd_argv
         and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--graphql-deployment"]
         and os.environ.get("SHADOW_MOVY_DISABLE_GQL_INJECTION", "").strip() != "1"
         and os.environ.get("SHADOW_DISABLE_GRAPHQL_DEPLOYMENT", "").strip() != "1"
         and not _is_grpc_only_local_fork(_movy_flag_values(cmd_argv, ("-r", "--rpc"))[0] if _movy_flag_values(cmd_argv, ("-r", "--rpc")) else None)
-        and not _is_warm_offline_snapshot(
-            (_movy_flag_values(cmd_argv, ("-o", "--output"))[0] or ""),
-            MAINNET_LATEST_CHECKPOINT,
-        )
+        and not _warm_offline_snapshot
     ):
         extra_flags.append("--graphql-deployment")
 
@@ -3833,6 +3844,21 @@ def _movy_oneshot_cooldown_secs(target: str) -> float:
     return float(os.environ.get("SHADOW_NON_FUZZ_FAST_COOLDOWN_SECS", "300"))
 
 
+def _is_restart_quarantined_target(target: str) -> bool:
+    """PKG162-QUARANTINE: single shared predicate for the fail-closed crash-loop quarantine.
+
+    A quarantined target is HARD-excluded from every selection, respawn and spawn plan
+    (Astra finding 2026-12-29: it previously only sorted last in the non-fuzz rotator
+    and was accepted unfiltered whenever slots >= len(items)).  The non-fuzz rotator,
+    the scored fuzz rotation and the monitor's respawn gate all share this predicate
+    so no path can re-admit a quarantined target.
+    """
+    return (
+        _WORKER_RESTART_FAILURES.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+        or _WORKER_CRASH_RESTARTS.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+
+
 def _rotate_non_fuzz_pool_items(
     non_fuzz_pool: dict[str, str],
     max_slots: int,
@@ -3842,9 +3868,15 @@ def _rotate_non_fuzz_pool_items(
 
     Never-attempted commands run first.  A completed, failed (including test exit 74), backed-off
     or cooling-down command yields to commands with an older/no attempt.  Quarantined commands
-    always sort last so a permanent test failure cannot become a later head-of-line blocker.
+    are HARD-excluded from the result in EVERY case -- including slots >= len(items) and
+    slots == 0 -- so a permanently failing target never re-enters any selection or spawn
+    plan (PKG162-QUARANTINE), let alone becomes a head-of-line blocker.
     """
-    items = list(non_fuzz_pool.items())
+    items = [
+        (target, cmd)
+        for target, cmd in non_fuzz_pool.items()
+        if not _is_restart_quarantined_target(target)
+    ]
     slots = max(0, int(max_slots))
     if slots >= len(items):
         return items
@@ -3865,10 +3897,10 @@ def _rotate_non_fuzz_pool_items(
         attempt_ts = max(success_ts, exit_ts)
         cooling = success_ts > 0.0 and (eff_now - success_ts) < _movy_oneshot_cooldown_secs(target)
         backed_off = float(_WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0) or 0.0) > eff_now
-        quarantined = (
-            _WORKER_RESTART_FAILURES.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
-            or _WORKER_CRASH_RESTARTS.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
-        )
+        # Defense in depth only: the filter above already removed quarantined targets;
+        # the shared predicate keeps this classifier consistent with the monitor's
+        # respawn gate even if quarantine state changes between filter and sort.
+        quarantined = _is_restart_quarantined_target(target)
         category = 2 if quarantined else (1 if (cooling or backed_off) else 0)
         return (category, attempt_ts, index)
 
@@ -5094,6 +5126,12 @@ def rank_and_rotate_movy_targets(
 ) -> tuple[list[tuple[str, str]], dict[str, Any]]:
     """Order 17-protocol + triplet targets by 529 Leontief priors & 7-solver projection, then rotate a bounded window."""
     pool = dict(commands) if commands is not None else build_rotating_17_plus_triplet_commands()
+    # PKG162-QUARANTINE: quarantined targets are hard-excluded from the scored fuzz
+    # selection and spawn planning as well; they are never merely de-prioritised.
+    pool = {
+        target: cmd for target, cmd in pool.items()
+        if not _is_restart_quarantined_target(target)
+    }
     if not pool:
         return [], {"cursor": 0, "total_targets": 0, "active_targets": [], "rotation_advanced": False}
 
@@ -8972,13 +9010,13 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "bucket": [
         {
-            "object_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+            "object_id": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df",
             "name": "Bucket Protocol Core",
             "protocol": "Bucket",
             "package_id": BUCKET_CORE_PACKAGE_ID,
             "type_tag": f"{BUCKET_CORE_PACKAGE_ID}::buck::BucketProtocol",
             "version": 1058482377,
-            "initial_shared_version": 25000001,
+            "initial_shared_version": 6365975,
         },
     ],
     "turbos": [
@@ -8997,8 +9035,8 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
             "object_id": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
             "name": "Haedal Staking Pool",
             "protocol": "Haedal",
-            "package_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
-            "type_tag": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+            "package_id": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            "type_tag": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::staking::Staking",
             "version": 1058482377,
             "initial_shared_version": 31000001,
         },
@@ -9016,11 +9054,11 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "nemo": [
         {
-            "object_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "object_id": "0x6f8c395de3f250e08c01a25500c185d74cb182002d76750189c7e20a514befa8",
             "name": "Nemo Yield Market State",
             "protocol": "Nemo",
-            "package_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
-            "type_tag": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7::market::MarketState",
+            "package_id": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+            "type_tag": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a::registry::Registry",
             "version": 1058482377,
             "initial_shared_version": 33000001,
         },
@@ -10669,7 +10707,10 @@ def _build_leontief_finding_record(
     ).hexdigest()
     return {
         "canonical_finding_key": canon_key,
-        "evidence_tier": str(evidence_tier or "E2_TECHNICAL"),
+        # PKG162-R1 (Astra/Coordinator 2026-12-29): the DEFAULT tier is E1 -- E2 is
+        # granted only by a canonical gate verifier with provenance-bound read-back
+        # receipts, never by a helper default. Every caller must state its tier.
+        "evidence_tier": str(evidence_tier or "E1"),
         "protocol": proto_clean,
         "module": mod_clean,
         "function": fn_clean,
@@ -10707,23 +10748,6 @@ def feed_new_findings_to_leontief_priors(
 
     mem_dir = _resolve_leontief_memory_dir(memory_dir)
     eff_ipc = Path(ipc_dir or SHM_IPC).resolve()
-    ledger_path = mem_dir / "verified_findings_ledger.jsonl"
-
-    known_keys: set[str] = set()
-    try:
-        if ledger_path.is_file():
-            for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    rec = json.loads(line)
-                    ck = rec.get("canonical_finding_key")
-                    if ck:
-                        known_keys.add(str(ck))
-                except Exception:
-                    continue
-    except Exception as exc:
-        log(f"[Leontief t->t+1] Warning reading ledger {ledger_path}: {exc}")
 
     ingested_count = 0
     skipped_count = 0
@@ -10749,16 +10773,14 @@ def feed_new_findings_to_leontief_priors(
                 f"{raw_f.get('function', '')}|{raw_f.get('detector', raw_f.get('rule', ''))}"
             )
             canon_key = str(raw_f.get("canonical_finding_key") or hashlib.sha256(key_mat.encode("utf-8")).hexdigest())
-            with _LEONTIEF_FED_KEYS_LOCK:
-                if canon_key in known_keys or canon_key in _LEONTIEF_FED_KEYS:
-                    skipped_count += 1
-                    continue
             try:
                 res = ingest_verified_finding_and_recompute_priors(mem_dir, raw_f)
                 with _LEONTIEF_FED_KEYS_LOCK:
                     _LEONTIEF_FED_KEYS.add(canon_key)
-                known_keys.add(canon_key)
-                ingested_count += 1
+                if isinstance(res, dict) and res.get("appended_to_ledger") is True:
+                    ingested_count += 1
+                else:
+                    skipped_count += 1
                 last_recompute = res.get("leontief_recompute") if isinstance(res, dict) else None
             except Exception as exc:
                 errors += 1
@@ -10933,19 +10955,60 @@ def inject_smt_witnesses_into_ipc_and_queues():
     )
     if balanced_shm:
         try:
-            smt_findings = [
-                _build_leontief_finding_record(
-                    protocol=str(r.get("target") or "multi_target"),
-                    module="smt2_obligation",
-                    function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
-                    detector=f"DUAL_SOLVER_{_dual_solver_evidence_winner(r).upper()}",
-                    evidence_tier="E2_TECHNICAL",
-                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
-                    summary=f"Grounded Dual-Solver SAT witness for {r.get('predicate') or r.get('obligation')}",
+            # PKG162-P0-2 FINAL (Coordinator counter-check 2026-12-29): this
+            # SOLVER_METRICS/solver_witnesses correlation path delivers EXCLUSIVELY
+            # E1 candidates. z3 and cvc5 are the SAME solver family (no orthogonal
+            # witnesses), a boogie/sui_prover SAT label is not a proven independent
+            # witness, and no receipt accepted on this self-reported IPC path can
+            # prove a REAL :9006 patched-control replay. E2 / confirmed reward is
+            # granted ONLY by an already-existing canonical gate verifier with
+            # provenance-bound read-back receipts (none wired here) -- promotion
+            # stays fail-closed while the productive candidate flow (E1) continues.
+            # The frameworks list carries ONLY the families that actually reported
+            # SAT -- never a fabricated fallback.
+            smt_findings = []
+            for r in balanced_shm:
+                smt_sat_families = [
+                    fw for fw in ("z3", "cvc5")
+                    if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                ]
+                independent_families = [
+                    fw for fw in ("boogie", "sui_prover")
+                    if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                ]
+                if not smt_sat_families:
+                    continue  # no SAT family at all: no finding, no reward
+                replay_bound = _verified_patched_control_replay(r.get("patched_control_replay"))
+                e2_confirmed = bool(independent_families) and replay_bound
+                frameworks = smt_sat_families + independent_families
+                smt_findings.append(
+                    _build_leontief_finding_record(
+                        protocol=str(r.get("target") or "multi_target"),
+                        module="smt2_obligation",
+                        function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
+                        detector=(
+                            f"ORTHOGONAL_WITNESS_{'+'.join(f.upper() for f in frameworks)}"
+                            if e2_confirmed
+                            else f"SMT_SAT_E1_CANDIDATE_{'+'.join(f.upper() for f in smt_sat_families)}"
+                        ),
+                        evidence_tier="E2_TECHNICAL" if e2_confirmed else "E1",
+                        frameworks=frameworks,
+                        summary=(
+                            (
+                                "Orthogonally witnessed (independent family + bound :9006 "
+                                f"patched-control replay) finding for {r.get('predicate') or r.get('obligation')}"
+                            )
+                            if e2_confirmed
+                            else (
+                                "SMT SAT candidate (E1, no E2 reward: same-family SMT solvers "
+                                "are not orthogonal witnesses and no bound patched-control "
+                                f"replay is present) for {r.get('predicate') or r.get('obligation')}"
+                            )
+                        ),
+                    )
                 )
-                for r in balanced_shm
-            ]
-            feed_new_findings_to_leontief_priors(smt_findings)
+            if smt_findings:
+                feed_new_findings_to_leontief_priors(smt_findings)
         except Exception as exc:
             log(f"[Leontief t->t+1] Guarded SMT witness sync error: {exc}")
     return injected_count
@@ -11798,15 +11861,27 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     log(f"Grounded Dual-Solver Race completed: {len(races)} obligations, {sat_count} SAT, {witnesses_recorded} witnesses recorded.")
     if sat_count > 0:
         try:
+            # PKG162-R1: a grounded SMT2 race -- single OR dual same-family SMT SAT --
+            # is an E1 CANDIDATE, never E2_TECHNICAL: z3/cvc5 are one solver family,
+            # and no race result carries a provenance-bound :9006 patched-control
+            # read-back. The frameworks list carries ONLY the families that actually
+            # reported SAT (no fabricated ["z3", "cvc5"] fallback); E1 data keeps
+            # flowing to the Knowledge Writer unchanged.
             sat_findings = [
                 _build_leontief_finding_record(
                     protocol=Path(movy_run_dir).name or "multi_target",
                     module="smt2_race",
                     function=str(r.get("obligation") or "grounded_smt"),
-                    detector=f"SMT_RACE_{str(r.get('winner') or 'SAT').upper()}",
-                    evidence_tier="E2_TECHNICAL",
-                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
-                    summary=f"Grounded SMT2 race SAT for {r.get('obligation')}",
+                    detector=f"SMT_RACE_{str(r.get('winner') or 'SAT').upper()}_E1_CANDIDATE",
+                    evidence_tier="E1",
+                    frameworks=[
+                        fw for fw in ("z3", "cvc5")
+                        if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                    ],
+                    summary=(
+                        f"Grounded SMT2 race SAT (E1 candidate, no orthogonal witness "
+                        f"or bound patched-control readback) for {r.get('obligation')}"
+                    ),
                 )
                 for r in races
                 if r.get("z3", {}).get("status") == "SAT" or r.get("cvc5", {}).get("status") == "SAT"
@@ -11876,6 +11951,49 @@ def _find_tool_bin(name: str, win_rel: str = None):
 
 
 _MOVE_MODULE_RE = re.compile(r"\bmodule\s+([A-Za-z0-9_@]+::[A-Za-z0-9_]+)\b")
+
+# PKG162-QUARANTINE (Astra finding 2026-12-29): generated model-spec / quarantine /
+# calibration / mock packages are never prover input; only REAL Move packages with
+# genuine target-bound Move-2024 spec(prove) annotations qualify.
+_QUARANTINED_MODEL_SPEC_PATH_MARKERS = ("model_specs_quarantine",)
+_QUARANTINED_MODEL_SPEC_TEXT_MARKERS = (
+    "SHADOW_MODEL_SPEC",
+    "MODEL_SPEC_BOUND_TO_TARGET_DIGEST",
+    "MOCK_SPEC",
+    "CALIBRATION_ONLY",
+)
+
+
+def _is_quarantined_model_spec_dir(target_dir: str, move_files: Sequence[str] | None = None) -> bool:
+    """Return True when target_dir is a quarantine/generated model-spec package.
+
+    Hard exclusion BEFORE any resolve/spawn work: the sui-prover never executes a
+    quarantined or generated model-spec package (typed skip, never a CLI run).
+    Every package input is checked in full: no first-50-file or 64-KiB prefix
+    blind spot, and unreadable declared inputs fail closed.
+    """
+    norm = str(target_dir or "").replace("\\", "/").lower()
+    if any(marker in norm for marker in _QUARANTINED_MODEL_SPEC_PATH_MARKERS):
+        return True
+    candidates: set[Path] = {Path(path) for path in (move_files or [])}
+    root = Path(target_dir)
+    if root.is_dir():
+        candidates.update(root.rglob("*.move"))
+        candidates.update(root.rglob("Move.toml"))
+        candidates.update(root.rglob("Move.lock"))
+    elif root.is_file():
+        candidates.add(root)
+    for input_path in sorted(candidates, key=lambda path: str(path)):
+        path_norm = str(input_path).replace("\\", "/").lower()
+        if any(marker in path_norm for marker in _QUARANTINED_MODEL_SPEC_PATH_MARKERS):
+            return True
+        try:
+            content = input_path.read_text(encoding="utf-8", errors="ignore").upper()
+        except (OSError, ValueError):
+            return True
+        if any(marker in content for marker in _QUARANTINED_MODEL_SPEC_TEXT_MARKERS):
+            return True
+    return False
 _MOVE_FUN_RE = re.compile(
     r"(?:public(?:\([^)]*\))?\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?\s*\(([^)]*)\)[^{;]*\{",
     re.S,
@@ -12197,7 +12315,22 @@ def forward_movy_candidates_to_orthogonal_frameworks(
 
     prover_bin = _find_tool_bin("sui-prover", "sui-prover.exe")
     has_prover_pkg = bool(move_files or os.path.isfile(os.path.join(target_dir, "Move.toml")))
-    if prover_bin and run_cli and has_prover_pkg:
+    if prover_bin and run_cli and has_prover_pkg and _is_quarantined_model_spec_dir(target_dir, move_files):
+        # PKG162-QUARANTINE: hard exclusion BEFORE any resolve/spawn work -- the
+        # prover never executes a quarantine/generated model-spec package; only
+        # real target-bound Move-2024 spec(prove) packages are prover input.
+        # Typed skip result (never a CLI run, never exit(2)/panic semantics).
+        results["sui_prover"] = {
+            "status": "QUARANTINE_EXCLUDED",
+            "executed": False,
+            "binary_present": True,
+            "binary": prover_bin,
+            "reason": (
+                "target_dir is a quarantine/generated model-spec package; "
+                "only real target-bound spec packages are prover input"
+            ),
+        }
+    elif prover_bin and run_cli and has_prover_pkg:
         try:
             proc_sp = subprocess.run(
                 [prover_bin, "-v", "-p", target_dir],
@@ -12376,9 +12509,15 @@ def _collect_orthogonal_scan_findings(target_name: str, scan_res: dict[str, Any]
                 module="sui_prover",
                 function="ensures_check",
                 detector="SUI_PROVER_COUNTEREXAMPLE",
-                evidence_tier="E2_TECHNICAL",
+                # PKG162-R1: a sui-prover counterexample is a SINGLE-family verifier
+                # signal without an orthogonal witness and without a provenance-bound
+                # :9006 patched-control read-back -- an E1 candidate, never E2.
+                evidence_tier="E1",
                 frameworks=["sui_prover"],
-                summary=str(sp_info.get("stdout_excerpt") or f"sui-prover counterexample on {target_name}")[:200],
+                summary=(
+                    "sui-prover counterexample (E1 candidate, single family, no bound "
+                    f"patched-control readback) on {target_name}"
+                )[:200],
             )
         )
 
@@ -13139,7 +13278,8 @@ def publish_sheaf_hotspots_and_373k_batch(
     }
 
 
-SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or os.path.join(os.path.sep, "dev", "shm", "shadow")
+_DEFAULT_SHM_SHADOW_DIR = os.path.join(os.path.sep, "dev", "shm", "shadow")
+SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or _DEFAULT_SHM_SHADOW_DIR
 PERSISTENT_ABI_OVERLAY_PATH = os.path.join(BASE_DIR, "shadow_cache", "canonical_defi_oracle_abis.json")
 PERSISTENT_MASTER_ENV_CANDIDATES = (
     os.path.join(DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR, "env.bin"),
@@ -13166,9 +13306,18 @@ def stage_persistent_shm_cache(
         "hydrated_snapshot_staged": False,
     }
     if shm_shadow is None:
-        if not os.path.isdir("/dev/shm"):
-            return result
         eff_shm_shadow = SHM_SHADOW_DIR
+        if eff_shm_shadow == _DEFAULT_SHM_SHADOW_DIR and not Path(
+            _DEFAULT_SHM_SHADOW_DIR
+        ).parent.is_dir():
+            # PKG163-CR: only the OS-provided volatile /dev/shm parent gates the
+            # DEFAULT target (it is never synthesized, e.g. on non-Linux hosts).
+            # A CONFIGURED nested cache dir (SHADOW_MASTER_ENV_SHM_DIR, e.g.
+            # /srv/shadow/prod/ipc/cache/shadow while `cache` does not exist yet)
+            # is accepted for first use: the os.makedirs staging below creates
+            # the whole hierarchy, so missing intermediate parents no longer
+            # abort staging before a verified SSD master env can be provided.
+            return result
     else:
         eff_shm_shadow = shm_shadow
 
@@ -13182,6 +13331,8 @@ def stage_persistent_shm_cache(
 
     try:
         os.makedirs(eff_shm_shadow, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(eff_shm_shadow, 0o700)
         if eff_abis and os.path.isfile(eff_abis) and not os.path.isfile(shm_abis):
             tmp_abis = f"{shm_abis}.tmp.{os.getpid()}"
             shutil.copy2(eff_abis, tmp_abis)
@@ -13219,6 +13370,8 @@ def stage_persistent_shm_cache(
         if result["master_env_staged"] and result["master_env_source"]:
             try:
                 os.makedirs(shm_hydrated_dir, exist_ok=True)
+                if os.name != "nt":
+                    os.chmod(shm_hydrated_dir, 0o700)
                 if not os.path.isfile(shm_hydrated_env) or os.path.getsize(shm_hydrated_env) <= min_master_bytes:
                     tmp_hydrated = f"{shm_hydrated_env}.tmp.{os.getpid()}"
                     shutil.copy2(result["master_env_source"], tmp_hydrated)
@@ -13295,7 +13448,7 @@ _GCP_MOVY17_PACKAGE_IDS: dict[str, str] = {
     "navi_prime": NAVI_CORE_PACKAGE_ID,
     "cetus_clmm": CETUS_CLMM_PACKAGE_ID,
     "kriya": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
-    "turbos": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+    "turbos": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",
     "aftermath": AFTERMATH_CORE_PACKAGE_ID,
     "flowx": "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
     "scallop_protocol": SCALLOP_CORE_PACKAGE_ID,
@@ -14358,6 +14511,20 @@ def ingest_revela_decompiled_into_kuzu_cpg(
     }
 
 
+def _verified_patched_control_replay(replay: Any) -> bool:
+    """PKG162-P0 final (Coordinator counter-check 2026-12-29): NO acceptance schema
+    on this correlation path. The solver_witnesses/SOLVER_METRICS pipeline is
+    self-reported IPC state with no provenance-bound read-back; a syntactically
+    valid receipt (any 64-hex digest, any checkpoint, any target) can always be
+    fabricated, so no receipt shape -- however elaborate -- can prove a REAL
+    :9006 patched-control replay here. E2 / ControlPASS is granted ONLY by an
+    already-existing canonical gate verifier with provenance-bound read-back
+    receipts; none is wired into this path, therefore this predicate is
+    permanently fail-closed (always False) and the productive candidate flow
+    (E1 / UNVERIFIED_PENDING_CONTROL) is preserved."""
+    return False
+
+
 def _build_antifp_candidates_from_skry_and_crashes(
     ipc_root: Path,
     movy_runs_root: Path,
@@ -14413,7 +14580,17 @@ def _build_antifp_candidates_from_skry_and_crashes(
                     # Patched control MUST NOT be synthesized as passed from dual SAT alone without real verification!
                     raw_pc_status = str(wit.get("patched_control") or "").strip().upper()
                     raw_pc_passed = wit.get("patched_control_passed")
-                    if raw_pc_passed is True or raw_pc_status in {"ZERO_LOSS_PASS", "PATCHED_PASSED", "PASS", "UNSAT"}:
+                    # PKG162-P0 (Astra, fail-closed): a claimed patched-control PASS is
+                    # accepted ONLY together with a REAL :9006 patched-control replay
+                    # receipt -- source diff, bytecode diff, and reader receipt must all
+                    # be present. A bare True/UNSAT claim, a lexical SMT correlation, or
+                    # dual SAT alone NEVER passes the control.
+                    # PKG162-P0: shared, digest-bound receipt validation (missing or
+                    # manipulated receipt digests fail closed here as well).
+                    if _verified_patched_control_replay(wit.get("patched_control_replay")) and (
+                        raw_pc_passed is True
+                        or raw_pc_status in {"ZERO_LOSS_PASS", "PATCHED_PASSED", "PASS"}
+                    ):
                         pc_status = "ZERO_LOSS_PASS"
                         pc_passed = True
                     elif raw_pc_passed is False or raw_pc_status in {"FAIL", "CONTROL_FAILED", "CONTROL_ERROR", "REPRODUCED_IN_PATCH"}:
@@ -14428,7 +14605,9 @@ def _build_antifp_candidates_from_skry_and_crashes(
                         "target_function": f"{target_proto}::{predicate}",
                         "target_module": predicate.split("_")[0] if "_" in predicate else "solver",
                         "package_norm": target_proto,
-                        "package_digest": formula_sha,
+                        # PKG162-P0 (Astra): package_digest only from a REAL package
+                        # artifact; the formula sha is NOT a package digest.
+                        "package_digest": str(wit.get("package_digest") or wit.get("package_sha256") or ""),
                         "defect_class": predicate,
                         "root_cause_ast_sink": predicate,
                         "oracle_triggered": "Z3_cvc5_DualSolver",
@@ -14478,7 +14657,9 @@ def _build_antifp_candidates_from_skry_and_crashes(
                 "target_function": mod_fn,
                 "target_module": mod_fn.split("::")[0] if "::" in mod_fn else "unknown",
                 "package_norm": mod_fn.split("::")[0] if "::" in mod_fn else "",
-                "package_digest": fsha,
+                # PKG162-P0 (Astra): package_digest only from a REAL package artifact
+                # carried by the Skry fact; never the (correlated) formula sha.
+                "package_digest": str(row.get("package_digest") or row.get("package_sha256") or ""),
                 "defect_class": rule_id[:64],
                 "root_cause_ast_sink": rule_id,
                 "oracle_triggered": primary_tool,
@@ -14487,12 +14668,16 @@ def _build_antifp_candidates_from_skry_and_crashes(
                 "primary_formula_sha256": fsha,
                 "secondary_formula_sha256": fsha,
                 "formula_sha256": fsha,
-                "non_vacuous_state": "CONFIRMED_NON_VACUOUS" if sec_tool else "UNCHECKED",
-                "patched_control": "ZERO_LOSS_PASS" if sec_tool else "UNCHECKED",
-                "patched_control_passed": bool(sec_tool),
+                # PKG162-P0 (Astra, fail-closed): a lexical SMT correlation is NOT
+                # patched-control replay evidence and NOT non-vacuity evidence.
+                # ZERO_LOSS_PASS / patched_control_executed require a REAL :9006
+                # patched-control replay with source/bytecode diff and reader receipt.
+                "non_vacuous_state": "UNCHECKED",
+                "patched_control": "NOT_RUN",
+                "patched_control_passed": False,
                 "delta_accum_net": 0.0,
                 "require_patched_control": True,
-                "patched_control_executed": bool(sec_tool),
+                "patched_control_executed": False,
                 "source_kind": "skry_violation",
             })
 
@@ -14527,7 +14712,9 @@ def _build_antifp_candidates_from_skry_and_crashes(
                 "target_function": loc[:180] or resolved_cf.stem,
                 "target_module": loc.split("::")[0] if "::" in loc else "fuzz_crash",
                 "package_norm": loc.split("::")[0] if "::" in loc else "",
-                "package_digest": fsha,
+                # PKG162-P0 (Astra): package_digest only from a REAL package artifact
+                # carried by the crash record; never the (correlated) formula sha.
+                "package_digest": str(cdata.get("package_digest") or outcome.get("package_digest") or ""),
                 "defect_class": oracle,
                 "root_cause_ast_sink": f"{oracle} {loc[:180]}",
                 "oracle_triggered": oracle,
@@ -14536,12 +14723,17 @@ def _build_antifp_candidates_from_skry_and_crashes(
                 "primary_formula_sha256": fsha,
                 "secondary_formula_sha256": fsha,
                 "formula_sha256": fsha,
-                "non_vacuous_state": "CONFIRMED_NON_VACUOUS" if sec_tool else "UNCHECKED",
-                "patched_control": "ZERO_LOSS_PASS" if sec_tool else "UNCHECKED",
-                "patched_control_passed": bool(sec_tool),
+                # PKG162-P0 (Astra, fail-closed): cross-correlating a crash with a
+                # dual-SMT race is NOT a patched-control replay and NOT non-vacuity
+                # evidence. ZERO_LOSS_PASS / patched_control_executed require a REAL
+                # :9006 patched-control replay with source/bytecode diff and reader
+                # receipt; correlation alone never yields those flags.
+                "non_vacuous_state": "UNCHECKED",
+                "patched_control": "NOT_RUN",
+                "patched_control_passed": False,
                 "delta_accum_net": 0.0,
                 "require_patched_control": True,
-                "patched_control_executed": bool(sec_tool),
+                "patched_control_executed": False,
                 "source_kind": "movy_crash",
             })
     return candidates

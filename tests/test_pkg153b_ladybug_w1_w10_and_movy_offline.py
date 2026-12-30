@@ -490,3 +490,16 @@ def test_local_grpc_hydration_failures_never_fabricate_success(tmp_path):
             package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
             object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
         )
+
+
+def test_local_grpc_hydration_uses_movy_long_checkpoint_flag(tmp_path):
+    command = seeder.build_local_grpc_hydration_command(
+        output_dir=tmp_path / "output_latest",
+        rpc_endpoint="http://127.0.0.1:9002",
+        checkpoint=341905794,
+        package_ids=[orchestrator.CETUS_CLMM_PACKAGE_ID],
+        object_ids=[orchestrator.CANONICAL_ROOT_OBJECTS[0]],
+    )
+    assert "-c" not in command
+    checkpoint_index = command.index("--checkpoint")
+    assert command[checkpoint_index + 1] == "341905794"

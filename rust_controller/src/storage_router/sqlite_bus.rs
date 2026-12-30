@@ -513,21 +513,23 @@ struct PersistentSqliteWorker {
 const PERSISTENT_SQLITE_WORKER_PY: &str = r#"
 import json, os, sqlite3, sys
 conns = {}
-def get_conn(dbp):
+def get_conn(dbp, busy_timeout_ms):
     rp = os.path.realpath(dbp)
     c = conns.get(rp)
     if c is None:
         parent = os.path.dirname(rp)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        c = sqlite3.connect(rp, timeout=5.0, isolation_level=None)
+        c = sqlite3.connect(rp, timeout=busy_timeout_ms / 1000.0, isolation_level=None)
         c.execute("PRAGMA journal_mode = WAL")
         c.execute("PRAGMA synchronous = NORMAL")
-        c.execute("PRAGMA busy_timeout = 5000")
         c.execute("PRAGMA wal_autocheckpoint = 0")
         c.execute("PRAGMA foreign_keys = ON")
         c.execute("PRAGMA temp_store = MEMORY")
         conns[rp] = c
+    # PRAGMA busy_timeout accepts a numeric literal, not a bound parameter.
+    # The value is normalized to an integer before reaching this worker.
+    c.execute(f"PRAGMA busy_timeout = {busy_timeout_ms}")
     return c
 for line in sys.stdin:
     line = line.strip()
@@ -537,10 +539,18 @@ for line in sys.stdin:
         req = json.loads(line)
         dbp = req["db_path"]
         op = req["op"]
-        c = get_conn(dbp)
+        busy_timeout_ms = max(0, min(8000, int(req.get("busy_timeout_ms", 2000))))
+        c = get_conn(dbp, busy_timeout_ms)
         params = [sqlite3.Binary(bytes.fromhex(p["__blob_hex__"])) if isinstance(p, dict) and "__blob_hex__" in p else p for p in req.get("params", [])]
         if op == "exec_script":
-            c.executescript(req["sql"])
+            # Keep the canonical DDL's standalone 5s default for direct
+            # rusqlite callers, but never let it override this RPC's budget.
+            script = req["sql"].replace(
+                "PRAGMA busy_timeout = 5000;",
+                f"PRAGMA busy_timeout = {busy_timeout_ms};",
+            )
+            c.executescript(script)
+            c.execute(f"PRAGMA busy_timeout = {busy_timeout_ms}")
             resp = {"ok": True}
         elif op == "exec":
             c.execute("BEGIN IMMEDIATE")
@@ -647,21 +657,80 @@ fn persistent_sqlite_worker_slot() -> &'static std::sync::Mutex<Option<Persisten
 impl StorageRouter {
     fn sqlite_wal_rpc(&self, req: serde_json::Value) -> Result<serde_json::Value, String> {
         use std::io::Write;
+        let rpc_started = std::time::Instant::now();
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
-        let line_payload = format!("{}\n", req);
-        let mut guard = persistent_sqlite_worker_slot()
-            .lock()
-            .map_err(|_| "SQLite WAL worker mutex poisoned".to_string())?;
+        // PKG163 CROSSCUT: mutex backpressure, SQLite's own busy handler and
+        // both possible worker attempts share ONE total RPC deadline.  The
+        // remaining budget is sent to Python so SQLite never waits behind the
+        // caller's deadline with its former independent five-second timeout.
+        let bounded_ms = |name: &str, default: u64| -> u64 {
+            std::env::var(name)
+                .ok()
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(default)
+                .clamp(250, 8000)
+        };
+        let busy_timeout_ms = bounded_ms("SHADOW_SQLITE_RPC_BUSY_TIMEOUT_MS", 2000);
+        let rpc_timeout_ms = bounded_ms("SHADOW_SQLITE_RPC_TIMEOUT_MS", 2000);
+        let rpc_deadline = rpc_started + std::time::Duration::from_millis(rpc_timeout_ms);
+        let busy_deadline =
+            rpc_started + std::time::Duration::from_millis(busy_timeout_ms.min(rpc_timeout_ms));
+        let mut guard = loop {
+            match persistent_sqlite_worker_slot().try_lock() {
+                Ok(guard) => break guard,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+                    // recover a poisoned worker slot instead of blocking
+                    break poisoned.into_inner();
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    let now = std::time::Instant::now();
+                    if now >= busy_deadline || now >= rpc_deadline {
+                        return Err(format!(
+                            "SQLite WAL worker busy within total RPC budget {}ms (lock cap {}ms)",
+                            rpc_timeout_ms, busy_timeout_ms
+                        ));
+                    }
+                    let sleep_for = std::time::Duration::from_millis(25)
+                        .min(busy_deadline.saturating_duration_since(now))
+                        .min(rpc_deadline.saturating_duration_since(now));
+                    std::thread::sleep(sleep_for);
+                }
+            }
+        };
 
         for attempt in 0..2 {
             if guard.is_none() {
                 *guard = Some(spawn_persistent_sqlite_worker(&py_bin)?);
             }
+            let remaining = rpc_deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(format!(
+                    "SQLite WAL RPC total time budget exhausted ({}ms)",
+                    rpc_timeout_ms
+                ));
+            }
+            let remaining_ms = u64::try_from(remaining.as_millis())
+                .unwrap_or(u64::MAX)
+                .max(1);
+            let sqlite_budget_ms = remaining_ms.min(busy_timeout_ms);
+            let mut budgeted_req = req.clone();
+            let request_object = budgeted_req
+                .as_object_mut()
+                .ok_or_else(|| "SQLite WAL RPC request must be a JSON object".to_string())?;
+            request_object.insert(
+                "busy_timeout_ms".to_string(),
+                serde_json::Value::from(sqlite_budget_ms),
+            );
+            let line_payload = format!("{}\n", budgeted_req);
             if let Some(worker) = guard.as_mut() {
                 let write_ok = worker.stdin.write_all(line_payload.as_bytes()).is_ok()
                     && worker.stdin.flush().is_ok();
                 if write_ok {
-                    match worker.rx.recv_timeout(std::time::Duration::from_secs(12)) {
+                    // Spawn and pipe I/O consume the same total budget too;
+                    // never reuse the attempt's earlier, longer remainder.
+                    let remaining =
+                        rpc_deadline.saturating_duration_since(std::time::Instant::now());
+                    match worker.rx.recv_timeout(remaining) {
                         Ok(Ok(resp_line)) if !resp_line.trim().is_empty() => {
                             let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
                                 .map_err(|e| {
@@ -684,7 +753,10 @@ impl StorageRouter {
                             eprintln!("[sqlite_wal_rpc] Worker IO error: {}", e);
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                            eprintln!("[sqlite_wal_rpc] Timeout (12s) waiting for SQLite WAL response; killing worker child");
+                            eprintln!(
+                                "[sqlite_wal_rpc] Total RPC deadline {}ms reached (SQLite busy_timeout {}ms); killing worker child",
+                                rpc_timeout_ms, sqlite_budget_ms
+                            );
                         }
                         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                             eprintln!("[sqlite_wal_rpc] Worker reader disconnected");
@@ -695,10 +767,10 @@ impl StorageRouter {
                 let _ = worker.child.wait();
                 *guard = None;
                 if attempt == 1 {
-                    return Err(
-                        "Persistent SQLite WAL worker communication failed after respawn"
-                            .to_string(),
-                    );
+                    return Err(format!(
+                        "Persistent SQLite WAL worker communication failed after respawn within total RPC budget {}ms",
+                        rpc_timeout_ms
+                    ));
                 }
             }
         }

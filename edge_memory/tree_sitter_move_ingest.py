@@ -684,6 +684,8 @@ def _ingest_tree_nodes(
     stats = {"ast_nodes_merged": 0, "ast_child_edges_merged": 0, "truncated": 0}
     stack: list[tuple[Any, Optional[str]]] = [(root, None)]
     visited = 0
+    node_rows: list[dict[str, Any]] = []
+    edge_rows: list[dict[str, Any]] = []
     while stack:
         node, parent_id = stack.pop()
         if not getattr(node, "is_named", False):
@@ -696,7 +698,7 @@ def _ingest_tree_nodes(
         if node_id is None:
             node_id = _generic_ast_id(relative_path, node, target=target)
             code = source_bytes[int(node.start_byte):int(node.end_byte)].decode("utf-8", errors="replace")
-            engine.upsert_ast_node({
+            node_rows.append({
                 "node_id": node_id,
                 "ast_kind": f"tree_sitter:{node.type}",
                 "code_text": code[:4000],
@@ -705,20 +707,45 @@ def _ingest_tree_nodes(
             })
             stats["ast_nodes_merged"] += 1
         if parent_id:
-            engine._exec(
-                "MATCH (a:AstNode {node_id: $pa}), (b:AstNode {node_id: $pb}) "
-                "MERGE (a)-[r:AST_CHILD]->(b) SET r.child_role = $cr, r.child_index = $ci",
-                {
-                    "pa": parent_id,
-                    "pb": node_id,
-                    "cr": f"tree_sitter:{node.type}",
-                    "ci": visited - 1,
-                },
-            )
+            edge_rows.append({
+                "pa": parent_id,
+                "pb": node_id,
+                "cr": f"tree_sitter:{node.type}",
+                "ci": visited - 1,
+            })
             stats["ast_child_edges_merged"] += 1
         children = [child for child in getattr(node, "named_children", []) if getattr(child, "is_named", False)]
         for child in reversed(children):
             stack.append((child, node_id))
+
+    # PKG-163: preserve the exact node/edge identities and upsert semantics,
+    # but avoid two auto-committing Ladybug calls per syntax node.  Bounded
+    # UNWIND batches use the same engine protocol as the existing L2/domain
+    # writers and reduce a file from thousands of calls to a handful.
+    batch_size = 5000
+    for start in range(0, len(node_rows), batch_size):
+        engine._exec(
+            """UNWIND $rows AS row
+               MERGE (a:AstNode {node_id: row.node_id})
+               ON CREATE SET a.cpg_node_id = '', a.module_id = '',
+                   a.function_name = '', a.ast_kind = row.ast_kind,
+                   a.code_text = row.code_text, a.line_number = row.line_number,
+                   a.content_digest = row.content_digest
+               ON MATCH SET
+                   a.ast_kind = CASE WHEN row.ast_kind = '' THEN a.ast_kind ELSE row.ast_kind END,
+                   a.code_text = CASE WHEN row.code_text = '' THEN a.code_text ELSE row.code_text END,
+                   a.content_digest = CASE WHEN row.content_digest = '' THEN a.content_digest ELSE row.content_digest END,
+                   a.line_number = CASE WHEN a.line_number IS NULL THEN row.line_number ELSE a.line_number END""",
+            {"rows": node_rows[start:start + batch_size]},
+        )
+    for start in range(0, len(edge_rows), batch_size):
+        engine._exec(
+            """UNWIND $rows AS row
+               MATCH (a:AstNode {node_id: row.pa}), (b:AstNode {node_id: row.pb})
+               MERGE (a)-[r:AST_CHILD]->(b)
+               SET r.child_role = row.cr, r.child_index = row.ci""",
+            {"rows": edge_rows[start:start + batch_size]},
+        )
     return stats
 
 

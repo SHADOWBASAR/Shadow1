@@ -6,6 +6,17 @@ from the 64-GiB Azure heavy verification node to the local NVIDIA Jetson Orin Na
 Enforces all 5 numerical guards fail-closed (Residuum <= 1e-9) and outputs canonical
 `leontief_atlas_priors.sbf` (SHADOW_SBF_V1) and `leontief_atlas_priors.arrow` (ARROW1).
 Includes automatic high-performance SciPy/NumPy CPU fallback for nodes without CUDA.
+
+PKG162 JETSON-CUDA-PERFORMANCE (Astra ADR): the CUDA path reuses one stream,
+the CSR device buffers, the cuSPARSE descriptors and a single workspace
+buffer across all iterations, reduces the per-iteration host transfer from
+the full N-vector to block-reduction scalars (GPU L1/Linf reduction) and
+checks every CUDA/cuSPARSE return code fail-closed. Telemetry carries an
+honest Jetson environment manifest, explicit nullspace/gauge reporting and
+p50/p95/p99 percentiles over repeated same-snapshot solves plus host RAM.
+No absolute latency claim and no performance release without a real Jetson
+readback; 16D LinUCB stays CPU, U256/SMT stay exact and unoffloaded, and
+FP64 remains reserved for the E1 Leontief lane.
 """
 
 from __future__ import annotations
@@ -121,19 +132,71 @@ CUDA_KERNEL_SOURCE = r"""
 #include <cuda_runtime.h>
 #include <cusparse.h>
 
-__global__ void vec_add_and_diff(
+/* PKG162 JETSON-CUDA-PERFORMANCE (Astra ADR):
+ * - the per-iteration host transfer is reduced from the FULL n-vector
+ *   (n * 8 bytes) to block-reduction scalars (grid * 16 bytes); the
+ *   residual L1/Linf norms are computed by a GPU block reduction,
+ * - one reused non-default stream carries every kernel, SpMV and copy,
+ * - the CSR device buffers, the cuSPARSE matrix/vector descriptors, the
+ *   single max workspace buffer and both timing events are allocated ONCE
+ *   and reused across all iterations,
+ * - every cudaMalloc/cudaMemcpy/kernel-launch/cuSPARSE return code is
+ *   checked fail-closed with a distinct stats->status error code. */
+
+#define CUDA_CHECK(call, err) do { \
+    cudaError_t _cuda_e = (call); \
+    if (_cuda_e != cudaSuccess) { stats->status = (err); goto cleanup; } \
+} while (0)
+
+#define CUSPARSE_CHECK(call, err) do { \
+    cusparseStatus_t _cus_e = (call); \
+    if (_cus_e != CUSPARSE_STATUS_SUCCESS) { stats->status = (err); goto cleanup; } \
+} while (0)
+
+#define KERNEL_CHECK(err) do { \
+    cudaError_t _cuda_e = cudaGetLastError(); \
+    if (_cuda_e != cudaSuccess) { stats->status = (err); goto cleanup; } \
+} while (0)
+
+__global__ void vec_add_diff_reduce(
     const double* __restrict__ ax,
     const double* __restrict__ d,
     const double* __restrict__ x_old,
     double* __restrict__ x_new,
-    double* __restrict__ diff,
+    double* __restrict__ block_l1,
+    double* __restrict__ block_linf,
     int n)
 {
     int i = blockDim.x * blockIdx.x + threadIdx.x;
+    double diff = 0.0;
     if (i < n) {
         double val = ax[i] + d[i];
         x_new[i] = val;
-        diff[i] = fabs(val - x_old[i]);
+        diff = fabs(val - x_old[i]);
+    }
+    /* Two-stage warp/block reduction for sum and max of |x_new - x_old|;
+     * inactive lanes contribute 0.0 which is neutral for both. */
+    __shared__ double sh_l1[32];
+    __shared__ double sh_linf[32];
+    int lane = threadIdx.x & 31;
+    int warp = threadIdx.x >> 5;
+    int nwarps = (int)(blockDim.x + 31) >> 5;
+    double s = diff;
+    double m = diff;
+    for (int off = 16; off > 0; off >>= 1) {
+        s += __shfl_down_sync(0xffffffffu, s, off);
+        m = fmax(m, __shfl_down_sync(0xffffffffu, m, off));
+    }
+    if (lane == 0) { sh_l1[warp] = s; sh_linf[warp] = m; }
+    __syncthreads();
+    if (warp == 0) {
+        s = (lane < nwarps) ? sh_l1[lane] : 0.0;
+        m = (lane < nwarps) ? sh_linf[lane] : 0.0;
+        for (int off = 16; off > 0; off >>= 1) {
+            s += __shfl_down_sync(0xffffffffu, s, off);
+            m = fmax(m, __shfl_down_sync(0xffffffffu, m, off));
+        }
+        if (lane == 0) { block_l1[blockIdx.x] = s; block_linf[blockIdx.x] = m; }
     }
 }
 
@@ -188,93 +251,116 @@ int solve_cuda_leontief_csr(
     stats->adjoint_iters = 0;
 
     cusparseHandle_t handle = NULL;
-    if (cusparseCreate(&handle) != CUSPARSE_STATUS_SUCCESS) {
-        stats->status = -2;
-        return -2;
-    }
-
+    cudaStream_t stream = NULL;
+    cudaEvent_t ev0 = NULL, ev1 = NULL;
+    cusparseSpMatDescr_t matA = NULL;
+    cusparseDnVecDescr_t vecIn = NULL, vecOut = NULL;
     int *d_row_offsets = NULL, *d_col_indices = NULL;
     double *d_values = NULL;
     double *d_d = NULL, *d_c = NULL;
-    double *d_x0 = NULL, *d_x1 = NULL, *d_ax = NULL, *d_diff = NULL;
-    double *h_diff = (double*)malloc(n * sizeof(double));
-
-    cudaMalloc((void**)&d_row_offsets, (n + 1) * sizeof(int));
-    cudaMalloc((void**)&d_col_indices, nnz * sizeof(int));
-    cudaMalloc((void**)&d_values, nnz * sizeof(double));
-    cudaMalloc((void**)&d_d, n * sizeof(double));
-    cudaMalloc((void**)&d_c, n * sizeof(double));
-    cudaMalloc((void**)&d_x0, n * sizeof(double));
-    cudaMalloc((void**)&d_x1, n * sizeof(double));
-    cudaMalloc((void**)&d_ax, n * sizeof(double));
-    cudaMalloc((void**)&d_diff, n * sizeof(double));
-
-    cudaMemcpy(d_row_offsets, h_row_offsets, (n + 1) * sizeof(int), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_col_indices, h_col_indices, nnz * sizeof(int), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_values, h_values, nnz * sizeof(double), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_d, h_d, n * sizeof(double), cudaMemcpyHostToDevice);
-    cudaMemcpy(d_c, h_c, n * sizeof(double), cudaMemcpyHostToDevice);
-
-    cusparseSpMatDescr_t matA;
-    cusparseCreateCsr(&matA, n, n, nnz,
-                      d_row_offsets, d_col_indices, d_values,
-                      CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
-                      CUSPARSE_INDEX_BASE_ZERO, CUDA_R_64F);
-
-    cusparseDnVecDescr_t vecIn, vecOut;
-    cusparseCreateDnVec(&vecIn, n, d_x0, CUDA_R_64F);
-    cusparseCreateDnVec(&vecOut, n, d_ax, CUDA_R_64F);
-
-    double beta_zero = 0.0;
-    size_t buf_size_non_trans = 0, buf_size_trans = 0;
-    cusparseSpMV_bufferSize(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
-                            &alpha, matA, vecIn, &beta_zero, vecOut,
-                            CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, &buf_size_non_trans);
-    cusparseSpMV_bufferSize(handle, CUSPARSE_OPERATION_TRANSPOSE,
-                            &alpha, matA, vecIn, &beta_zero, vecOut,
-                            CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, &buf_size_trans);
-
-    size_t max_buf = buf_size_non_trans > buf_size_trans ? buf_size_non_trans : buf_size_trans;
+    double *d_x0 = NULL, *d_x1 = NULL, *d_ax = NULL;
+    double *d_block_l1 = NULL, *d_block_linf = NULL;
+    double *h_block_l1 = NULL, *h_block_linf = NULL;
     void* d_buffer = NULL;
-    if (max_buf > 0) cudaMalloc(&d_buffer, max_buf);
-
+    int have_stream = 0, have_events = 0;
+    /* PKG162 ASTRA-JETSON-NVCC-P0: every function-scope declaration is
+     * initialized BEFORE the first error path that jumps to cleanup;
+     * nvcc compiles this translation unit as C++, where a goto must
+     * not cross the initialization of a variable live at the label. */
     int block = 256;
     int grid = (n + block - 1) / block;
-
+    size_t block_bytes = (size_t)grid * sizeof(double);
+    double beta_zero = 0.0;
+    size_t buf_size_non_trans = 0, buf_size_trans = 0;
+    size_t max_buf = 0;
     double d_norm_l1 = 0.0, d_norm_linf = 0.0;
+    double d_scale_l1 = 1.0, d_scale_linf = 1.0;
+    double c_norm_l1 = 0.0, c_norm_linf = 0.0;
+    double c_scale_l1 = 1.0, c_scale_linf = 1.0;
+    int it = 0;
+    double res_l1 = 1.0, res_linf = 1.0;
+    float ms_primal = 0.0f, ms_adjoint = 0.0f, ms_sheaf = 0.0f;
+
+    CUSPARSE_CHECK(cusparseCreate(&handle), -2);
+    CUDA_CHECK(cudaStreamCreate(&stream), -3);
+    have_stream = 1;
+    CUSPARSE_CHECK(cusparseSetStream(handle, stream), -4);
+
+    CUDA_CHECK(cudaMalloc((void**)&d_row_offsets, (size_t)(n + 1) * sizeof(int)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_col_indices, (size_t)nnz * sizeof(int)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_values, (size_t)nnz * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_d, (size_t)n * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_c, (size_t)n * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_x0, (size_t)n * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_x1, (size_t)n * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_ax, (size_t)n * sizeof(double)), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_block_l1, block_bytes), -5);
+    CUDA_CHECK(cudaMalloc((void**)&d_block_linf, block_bytes), -5);
+    h_block_l1 = (double*)malloc(block_bytes);
+    h_block_linf = (double*)malloc(block_bytes);
+    if (!h_block_l1 || !h_block_linf) { stats->status = -6; goto cleanup; }
+
+    CUDA_CHECK(cudaMemcpyAsync(d_row_offsets, h_row_offsets, (size_t)(n + 1) * sizeof(int), cudaMemcpyHostToDevice, stream), -7);
+    CUDA_CHECK(cudaMemcpyAsync(d_col_indices, h_col_indices, (size_t)nnz * sizeof(int), cudaMemcpyHostToDevice, stream), -7);
+    CUDA_CHECK(cudaMemcpyAsync(d_values, h_values, (size_t)nnz * sizeof(double), cudaMemcpyHostToDevice, stream), -7);
+    CUDA_CHECK(cudaMemcpyAsync(d_d, h_d, (size_t)n * sizeof(double), cudaMemcpyHostToDevice, stream), -7);
+    CUDA_CHECK(cudaMemcpyAsync(d_c, h_c, (size_t)n * sizeof(double), cudaMemcpyHostToDevice, stream), -7);
+    CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+
+    CUSPARSE_CHECK(cusparseCreateCsr(&matA, n, n, nnz,
+                      d_row_offsets, d_col_indices, d_values,
+                      CUSPARSE_INDEX_32I, CUSPARSE_INDEX_32I,
+                      CUSPARSE_INDEX_BASE_ZERO, CUDA_R_64F), -9);
+    CUSPARSE_CHECK(cusparseCreateDnVec(&vecIn, n, d_x0, CUDA_R_64F), -10);
+    CUSPARSE_CHECK(cusparseCreateDnVec(&vecOut, n, d_ax, CUDA_R_64F), -10);
+
+    CUSPARSE_CHECK(cusparseSpMV_bufferSize(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
+                            &alpha, matA, vecIn, &beta_zero, vecOut,
+                            CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, &buf_size_non_trans), -11);
+    CUSPARSE_CHECK(cusparseSpMV_bufferSize(handle, CUSPARSE_OPERATION_TRANSPOSE,
+                            &alpha, matA, vecIn, &beta_zero, vecOut,
+                            CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, &buf_size_trans), -11);
+    max_buf = buf_size_non_trans > buf_size_trans ? buf_size_non_trans : buf_size_trans;
+    if (max_buf > 0) CUDA_CHECK(cudaMalloc(&d_buffer, max_buf), -12);
+
+    CUDA_CHECK(cudaEventCreate(&ev0), -13);
+    CUDA_CHECK(cudaEventCreate(&ev1), -13);
+    have_events = 1;
+
     for (int i = 0; i < n; i++) {
         double ad = fabs(h_d[i]);
         d_norm_l1 += ad;
         if (ad > d_norm_linf) d_norm_linf = ad;
     }
-    double d_scale_l1 = d_norm_l1 > 1.0 ? d_norm_l1 : 1.0;
-    double d_scale_linf = d_norm_linf > 1.0 ? d_norm_linf : 1.0;
+    d_scale_l1 = d_norm_l1 > 1.0 ? d_norm_l1 : 1.0;
+    d_scale_linf = d_norm_linf > 1.0 ? d_norm_linf : 1.0;
 
-    // --- PRIMAL SOLVE (I - alpha * A) x = d ---
-    cudaMemcpy(d_x0, d_d, n * sizeof(double), cudaMemcpyDeviceToDevice);
-    cudaEvent_t ev0, ev1;
-    cudaEventCreate(&ev0);
-    cudaEventCreate(&ev1);
-    cudaEventRecord(ev0);
+    /* --- PRIMAL SOLVE (I - alpha * A) x = d --- */
+    CUDA_CHECK(cudaMemcpyAsync(d_x0, d_d, (size_t)n * sizeof(double), cudaMemcpyDeviceToDevice, stream), -14);
+    CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+    CUDA_CHECK(cudaEventRecord(ev0, stream), -15);
 
-    int it = 0;
-    double res_l1 = 1.0, res_linf = 1.0;
     for (it = 0; it < max_iters; it++) {
-        cusparseDnVecSetValues(vecIn, d_x0);
-        cusparseDnVecSetValues(vecOut, d_ax);
-
-        cusparseSpMV(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
+        CUSPARSE_CHECK(cusparseDnVecSetValues(vecIn, d_x0), -16);
+        CUSPARSE_CHECK(cusparseDnVecSetValues(vecOut, d_ax), -16);
+        CUSPARSE_CHECK(cusparseSpMV(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
                      &alpha, matA, vecIn, &beta_zero, vecOut,
-                     CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer);
+                     CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer), -17);
 
-        vec_add_and_diff<<<grid, block>>>(d_ax, d_d, d_x0, d_x1, d_diff, n);
+        vec_add_diff_reduce<<<grid, block, 0, stream>>>(
+            d_ax, d_d, d_x0, d_x1, d_block_l1, d_block_linf, n);
+        KERNEL_CHECK(-18);
 
-        cudaMemcpy(h_diff, d_diff, n * sizeof(double), cudaMemcpyDeviceToHost);
+        /* D2H reduced to grid * 2 block-reduction scalars, not the full n-vector */
+        CUDA_CHECK(cudaMemcpyAsync(h_block_l1, d_block_l1, block_bytes, cudaMemcpyDeviceToHost, stream), -19);
+        CUDA_CHECK(cudaMemcpyAsync(h_block_linf, d_block_linf, block_bytes, cudaMemcpyDeviceToHost, stream), -19);
+        CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+
         res_l1 = 0.0;
         res_linf = 0.0;
-        for (int i = 0; i < n; i++) {
-            res_l1 += h_diff[i];
-            if (h_diff[i] > res_linf) res_linf = h_diff[i];
+        for (int b = 0; b < grid; b++) {
+            res_l1 += h_block_l1[b];
+            if (h_block_linf[b] > res_linf) res_linf = h_block_linf[b];
         }
         res_l1 /= d_scale_l1;
         res_linf /= d_scale_linf;
@@ -288,46 +374,50 @@ int solve_cuda_leontief_csr(
             break;
         }
     }
-    cudaEventRecord(ev1);
-    cudaEventSynchronize(ev1);
-    float ms_primal = 0.0f;
-    cudaEventElapsedTime(&ms_primal, ev0, ev1);
+    CUDA_CHECK(cudaEventRecord(ev1, stream), -15);
+    CUDA_CHECK(cudaEventSynchronize(ev1), -20);
+    CUDA_CHECK(cudaEventElapsedTime(&ms_primal, ev0, ev1), -21);
 
     stats->primal_iters = it;
     stats->primal_res_l1 = res_l1;
     stats->primal_res_linf = res_linf;
     stats->primal_time_ms = (double)ms_primal;
-    cudaMemcpy(h_out_x, d_x0, n * sizeof(double), cudaMemcpyDeviceToHost);
+    CUDA_CHECK(cudaMemcpyAsync(h_out_x, d_x0, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost, stream), -22);
+    CUDA_CHECK(cudaStreamSynchronize(stream), -8);
 
-    // --- ADJOINT SOLVE (I - alpha * A^T) y = c ---
-    double c_norm_l1 = 0.0, c_norm_linf = 0.0;
+    /* --- ADJOINT SOLVE (I - alpha * A^T) y = c --- */
     for (int i = 0; i < n; i++) {
         double ac = fabs(h_c[i]);
         c_norm_l1 += ac;
         if (ac > c_norm_linf) c_norm_linf = ac;
     }
-    double c_scale_l1 = c_norm_l1 > 1.0 ? c_norm_l1 : 1.0;
-    double c_scale_linf = c_norm_linf > 1.0 ? c_norm_linf : 1.0;
+    c_scale_l1 = c_norm_l1 > 1.0 ? c_norm_l1 : 1.0;
+    c_scale_linf = c_norm_linf > 1.0 ? c_norm_linf : 1.0;
 
-    cudaMemcpy(d_x0, d_c, n * sizeof(double), cudaMemcpyDeviceToDevice);
-    cudaEventRecord(ev0);
+    CUDA_CHECK(cudaMemcpyAsync(d_x0, d_c, (size_t)n * sizeof(double), cudaMemcpyDeviceToDevice, stream), -14);
+    CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+    CUDA_CHECK(cudaEventRecord(ev0, stream), -15);
 
     for (it = 0; it < max_iters; it++) {
-        cusparseDnVecSetValues(vecIn, d_x0);
-        cusparseDnVecSetValues(vecOut, d_ax);
-
-        cusparseSpMV(handle, CUSPARSE_OPERATION_TRANSPOSE,
+        CUSPARSE_CHECK(cusparseDnVecSetValues(vecIn, d_x0), -16);
+        CUSPARSE_CHECK(cusparseDnVecSetValues(vecOut, d_ax), -16);
+        CUSPARSE_CHECK(cusparseSpMV(handle, CUSPARSE_OPERATION_TRANSPOSE,
                      &alpha, matA, vecIn, &beta_zero, vecOut,
-                     CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer);
+                     CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer), -17);
 
-        vec_add_and_diff<<<grid, block>>>(d_ax, d_c, d_x0, d_x1, d_diff, n);
+        vec_add_diff_reduce<<<grid, block, 0, stream>>>(
+            d_ax, d_c, d_x0, d_x1, d_block_l1, d_block_linf, n);
+        KERNEL_CHECK(-18);
 
-        cudaMemcpy(h_diff, d_diff, n * sizeof(double), cudaMemcpyDeviceToHost);
+        CUDA_CHECK(cudaMemcpyAsync(h_block_l1, d_block_l1, block_bytes, cudaMemcpyDeviceToHost, stream), -19);
+        CUDA_CHECK(cudaMemcpyAsync(h_block_linf, d_block_linf, block_bytes, cudaMemcpyDeviceToHost, stream), -19);
+        CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+
         res_l1 = 0.0;
         res_linf = 0.0;
-        for (int i = 0; i < n; i++) {
-            res_l1 += h_diff[i];
-            if (h_diff[i] > res_linf) res_linf = h_diff[i];
+        for (int b = 0; b < grid; b++) {
+            res_l1 += h_block_l1[b];
+            if (h_block_linf[b] > res_linf) res_linf = h_block_linf[b];
         }
         res_l1 /= c_scale_l1;
         res_linf /= c_scale_linf;
@@ -341,53 +431,63 @@ int solve_cuda_leontief_csr(
             break;
         }
     }
-    cudaEventRecord(ev1);
-    cudaEventSynchronize(ev1);
-    float ms_adjoint = 0.0f;
-    cudaEventElapsedTime(&ms_adjoint, ev0, ev1);
+    CUDA_CHECK(cudaEventRecord(ev1, stream), -15);
+    CUDA_CHECK(cudaEventSynchronize(ev1), -20);
+    CUDA_CHECK(cudaEventElapsedTime(&ms_adjoint, ev0, ev1), -21);
 
     stats->adjoint_iters = it;
     stats->adjoint_res_l1 = res_l1;
     stats->adjoint_res_linf = res_linf;
     stats->adjoint_time_ms = (double)ms_adjoint;
-    cudaMemcpy(h_out_y, d_x0, n * sizeof(double), cudaMemcpyDeviceToHost);
+    CUDA_CHECK(cudaMemcpyAsync(h_out_y, d_x0, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost, stream), -22);
+    CUDA_CHECK(cudaStreamSynchronize(stream), -8);
 
-    // --- CELLULAR SHEAF DAMPED DIFFUSION ---
-    float ms_sheaf = 0.0f;
+    /* --- CELLULAR SHEAF DAMPED DIFFUSION (vector-only CSR, never dense N x N) --- */
     if (sheaf_steps > 0 && h_out_sheaf) {
-        cudaMemcpy(d_x0, h_out_x, n * sizeof(double), cudaMemcpyDeviceToDevice);
-        cudaEventRecord(ev0);
+        CUDA_CHECK(cudaMemcpyAsync(d_x0, h_out_x, (size_t)n * sizeof(double), cudaMemcpyHostToDevice, stream), -14);
+        CUDA_CHECK(cudaStreamSynchronize(stream), -8);
+        CUDA_CHECK(cudaEventRecord(ev0, stream), -15);
         for (int s = 0; s < sheaf_steps; s++) {
-            cusparseDnVecSetValues(vecIn, d_x0);
-            cusparseDnVecSetValues(vecOut, d_ax);
-            cusparseSpMV(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
+            CUSPARSE_CHECK(cusparseDnVecSetValues(vecIn, d_x0), -16);
+            CUSPARSE_CHECK(cusparseDnVecSetValues(vecOut, d_ax), -16);
+            CUSPARSE_CHECK(cusparseSpMV(handle, CUSPARSE_OPERATION_NON_TRANSPOSE,
                          &alpha, matA, vecIn, &beta_zero, vecOut,
-                         CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer);
-            vec_sheaf_step<<<grid, block>>>(d_x0, d_ax, d_x1, sheaf_gamma, n);
+                         CUDA_R_64F, CUSPARSE_SPMV_ALG_DEFAULT, d_buffer), -17);
+            vec_sheaf_step<<<grid, block, 0, stream>>>(d_x0, d_ax, d_x1, sheaf_gamma, n);
+            KERNEL_CHECK(-18);
             double* tmp = d_x0;
             d_x0 = d_x1;
             d_x1 = tmp;
         }
-        cudaEventRecord(ev1);
-        cudaEventSynchronize(ev1);
-        cudaEventElapsedTime(&ms_sheaf, ev0, ev1);
-        cudaMemcpy(h_out_sheaf, d_x0, n * sizeof(double), cudaMemcpyDeviceToHost);
+        CUDA_CHECK(cudaEventRecord(ev1, stream), -15);
+        CUDA_CHECK(cudaEventSynchronize(ev1), -20);
+        CUDA_CHECK(cudaEventElapsedTime(&ms_sheaf, ev0, ev1), -21);
+        CUDA_CHECK(cudaMemcpyAsync(h_out_sheaf, d_x0, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost, stream), -22);
+        CUDA_CHECK(cudaStreamSynchronize(stream), -8);
     }
     stats->sheaf_time_ms = (double)ms_sheaf;
 
-    // Cleanup
-    cudaEventDestroy(ev0);
-    cudaEventDestroy(ev1);
+cleanup:
+    if (have_events) { cudaEventDestroy(ev0); cudaEventDestroy(ev1); }
     if (d_buffer) cudaFree(d_buffer);
-    cudaFree(d_row_offsets); cudaFree(d_col_indices); cudaFree(d_values);
-    cudaFree(d_d); cudaFree(d_c); cudaFree(d_x0); cudaFree(d_x1); cudaFree(d_ax); cudaFree(d_diff);
-    free(h_diff);
-    cusparseDestroySpMat(matA);
-    cusparseDestroyDnVec(vecIn);
-    cusparseDestroyDnVec(vecOut);
-    cusparseDestroy(handle);
-
-    return 0;
+    if (d_row_offsets) cudaFree(d_row_offsets);
+    if (d_col_indices) cudaFree(d_col_indices);
+    if (d_values) cudaFree(d_values);
+    if (d_d) cudaFree(d_d);
+    if (d_c) cudaFree(d_c);
+    if (d_x0) cudaFree(d_x0);
+    if (d_x1) cudaFree(d_x1);
+    if (d_ax) cudaFree(d_ax);
+    if (d_block_l1) cudaFree(d_block_l1);
+    if (d_block_linf) cudaFree(d_block_linf);
+    if (h_block_l1) free(h_block_l1);
+    if (h_block_linf) free(h_block_linf);
+    if (vecOut) cusparseDestroyDnVec(vecOut);
+    if (vecIn) cusparseDestroyDnVec(vecIn);
+    if (matA) cusparseDestroySpMat(matA);
+    if (handle) cusparseDestroy(handle);
+    if (have_stream) cudaStreamDestroy(stream);
+    return stats->status == 0 ? 0 : stats->status;
 }
 }
 """
@@ -1434,6 +1534,315 @@ def read_canonical_leontief_generation(canonical_export: Path | str) -> Dict[str
     return identity
 
 
+def collect_jetson_environment_manifest() -> Dict[str, Any]:
+    """Honest Jetson environment manifest: JetPack/L4T/driver/toolkit/SM/library.
+
+    Every probe that is unavailable on the current host is reported as
+    "unavailable" instead of being guessed; no performance claim may be
+    derived from an unavailable probe.
+    """
+    manifest: Dict[str, Any] = {
+        "l4t_release": "unavailable",
+        "jetpack": "unavailable",
+        "cuda_driver": "unavailable",
+        "cuda_toolkit": "unavailable",
+        "sm_compute_capability": "unavailable",
+        "gpu_name": "unavailable",
+        "cusparse_library": "unavailable",
+    }
+    try:
+        tegra = Path("/etc/nv_tegra_release")
+        if tegra.is_file():
+            manifest["l4t_release"] = (
+                tegra.read_text(encoding="utf-8", errors="replace").strip().splitlines() or ["unavailable"]
+            )[0]
+    except OSError:
+        pass
+    for jetpack_file in (Path("/etc/nvjetpack"), Path("/opt/nvidia/jetpack/version")):
+        try:
+            if jetpack_file.is_file():
+                manifest["jetpack"] = jetpack_file.read_text(
+                    encoding="utf-8", errors="replace"
+                ).strip()
+                break
+        except OSError:
+            pass
+    try:
+        driver = Path("/proc/driver/nvidia/version")
+        if driver.is_file():
+            manifest["cuda_driver"] = (
+                driver.read_text(encoding="utf-8", errors="replace").strip().splitlines() or ["unavailable"]
+            )[0]
+    except OSError:
+        pass
+    nvcc = _find_nvcc_compiler()
+    if nvcc is not None:
+        try:
+            res = subprocess.run(
+                [str(nvcc), "--version"],
+                capture_output=True, text=True, check=False, timeout=15,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                manifest["cuda_toolkit"] = res.stdout.strip().splitlines()[-1]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    nvidia_smi = shutil.which("nvidia-smi")
+    if nvidia_smi:
+        try:
+            res = subprocess.run(
+                [nvidia_smi, "--query-gpu=name,compute_cap,driver_version", "--format=csv,noheader"],
+                capture_output=True, text=True, check=False, timeout=15,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                parts = [p.strip() for p in res.stdout.strip().splitlines()[0].split(",")]
+                if len(parts) == 3:
+                    manifest["gpu_name"] = parts[0]
+                    manifest["sm_compute_capability"] = parts[1]
+                    manifest["cuda_driver"] = parts[2]
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for lib_path in (
+        Path("/home/or/libcusparse_leontief.so"),
+        _REPO_ROOT / "libcusparse_leontief.so",
+    ):
+        if lib_path.is_file():
+            manifest["cusparse_library"] = str(lib_path)
+            break
+    manifest["probed_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    manifest["unavailable_probes_reported_honestly"] = True
+    return manifest
+
+
+def compute_timing_percentiles(samples: Sequence[float]) -> Optional[Dict[str, Any]]:
+    """p50/p95/p99 timing percentiles with linear interpolation; None when empty.
+
+    PKG162: replaces single-shot latency numbers; no absolute latency claim
+    may be attached without a real Jetson readback.
+    """
+    data = sorted(
+        float(value)
+        for value in samples
+        if value is not None and math.isfinite(float(value))
+    )
+    if not data:
+        return None
+
+    def _pct(p: float) -> float:
+        if len(data) == 1:
+            return data[0]
+        k = (len(data) - 1) * p / 100.0
+        lower = int(math.floor(k))
+        upper = int(math.ceil(k))
+        if lower == upper:
+            return data[lower]
+        return data[lower] + (data[upper] - data[lower]) * (k - lower)
+
+    return {
+        "n": len(data),
+        "min": data[0],
+        "p50": _pct(50.0),
+        "p95": _pct(95.0),
+        "p99": _pct(99.0),
+        "max": data[-1],
+    }
+
+
+def measure_host_peak_ram_mb() -> Optional[float]:
+    """Peak host RAM in MiB (ru_maxrss where available, else current RSS).
+
+    Returns None when neither probe is possible; never guesses a number.
+    """
+    try:
+        import resource
+
+        return float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) / 1024.0
+    except Exception:
+        pass
+    try:
+        import psutil
+
+        return psutil.Process().memory_info().rss / (1024.0 * 1024.0)
+    except Exception:
+        return None
+
+
+def _sheaf_csr_digest(
+    row_offsets: np.ndarray,
+    col_indices: np.ndarray,
+    values: np.ndarray,
+) -> str:
+    digest = hashlib.sha256()
+    digest.update(np.ascontiguousarray(row_offsets, dtype="<i4").tobytes())
+    digest.update(np.ascontiguousarray(col_indices, dtype="<i4").tobytes())
+    digest.update(np.ascontiguousarray(values, dtype="<f8").tobytes())
+    return digest.hexdigest()
+
+
+def _atomic_write_sheaf_receipt(path: Path, payload: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o750)
+    fd, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=".sheaf_receipt_")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True, allow_nan=False)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, str(path))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def write_sparse_sheaf_staging(
+    output_dir: Path | str,
+    *,
+    row_offsets: np.ndarray,
+    col_indices: np.ndarray,
+    values: np.ndarray,
+    section_values: np.ndarray,
+    sample_rhs: np.ndarray,
+    generation_id: str,
+    snapshot_sha256: str,
+    checkpoint_seq: int,
+    canonical_export_sha256: Optional[str],
+    provenance: str,
+) -> Dict[str, Any]:
+    """Build L=delta^T delta from the real A[target,source] CSR snapshot.
+
+    Each off-diagonal A[target,source]=w becomes an oriented source/target
+    cell with equal sqrt(w) restriction maps. Thus delta*x stacks
+    sqrt(w)*(x_source-x_target), the Laplacian remains sparse and symmetric,
+    and every value/edge is inherited from the exact solver input. The
+    artifact and receipt stay below output_dir/sheaf_staging and are blocked
+    from productive activation; only CPU reference verification is claimed.
+    """
+    from edge_memory.live_graph_analytics_and_sheaf_mutator import (
+        build_jetson_cusparse_sheaf_artifact,
+        verify_jetson_cusparse_sheaf_artifact,
+        write_jetson_sheaf_artifact,
+    )
+    from src.sui_audit_workflow.unified_math_prob_core import (
+        compute_cellular_sheaf_laplacian,
+    )
+    from research.quality_atlas.release_learning import compute_leontief_generation_id
+
+    offsets = np.asarray(row_offsets, dtype=np.int64).ravel()
+    columns = np.asarray(col_indices, dtype=np.int64).ravel()
+    data = np.asarray(values, dtype=np.float64).ravel()
+    if offsets.size < 2 or int(offsets[0]) != 0:
+        raise ValueError("sheaf CSR row_offsets must contain n+1 entries starting at zero")
+    n = int(offsets.size - 1)
+    if columns.size != data.size or int(offsets[-1]) != int(data.size):
+        raise ValueError("sheaf CSR column/value counts do not match row_offsets")
+    if np.any(offsets[1:] < offsets[:-1]):
+        raise ValueError("sheaf CSR row_offsets must be monotonic")
+    if np.any(columns < 0) or np.any(columns >= n):
+        raise ValueError("sheaf CSR column index is out of range")
+    if not np.all(np.isfinite(data)) or np.any(data < 0.0):
+        raise ValueError("sheaf CSR values must be finite and non-negative")
+    section = np.asarray(section_values, dtype=np.float64).ravel()
+    rhs = np.asarray(sample_rhs, dtype=np.float64).ravel()
+    if section.size != n or rhs.size != n:
+        raise ValueError("sheaf section/sample_rhs must match the CSR dimension")
+    if not np.all(np.isfinite(section)) or not np.all(np.isfinite(rhs)):
+        raise ValueError("sheaf section/sample_rhs must be finite")
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise ValueError("sheaf generation_id is required")
+    if not isinstance(snapshot_sha256, str) or len(snapshot_sha256) != 64:
+        raise ValueError("sheaf snapshot_sha256 is required")
+    try:
+        int(snapshot_sha256, 16)
+    except ValueError as exc:
+        raise ValueError("sheaf snapshot_sha256 must be hexadecimal") from exc
+    if (
+        isinstance(checkpoint_seq, bool)
+        or not isinstance(checkpoint_seq, (int, np.integer))
+        or int(checkpoint_seq) <= 0
+    ):
+        raise ValueError("sheaf checkpoint_seq must be a positive integer")
+    if generation_id != compute_leontief_generation_id(snapshot_sha256, int(checkpoint_seq)):
+        raise ValueError("sheaf generation_id does not match snapshot/checkpoint")
+    if canonical_export_sha256 is not None:
+        if not isinstance(canonical_export_sha256, str) or len(canonical_export_sha256) != 64:
+            raise ValueError("sheaf canonical_export_sha256 must be 64 hex characters")
+        try:
+            int(canonical_export_sha256, 16)
+        except ValueError as exc:
+            raise ValueError("sheaf canonical_export_sha256 must be hexadecimal") from exc
+
+    edges: List[Tuple[int, int]] = []
+    restriction_maps: List[Tuple[List[List[float]], List[List[float]]]] = []
+    for target in range(n):
+        for cursor in range(int(offsets[target]), int(offsets[target + 1])):
+            source = int(columns[cursor])
+            weight = float(data[cursor])
+            if source == target or weight == 0.0:
+                continue
+            restriction = math.sqrt(weight)
+            edges.append((source, target))
+            restriction_maps.append(([[restriction]], [[restriction]]))
+    if not edges:
+        raise ValueError("sheaf requires at least one non-self positive CSR edge")
+
+    sheaf = compute_cellular_sheaf_laplacian(
+        [1] * n,
+        edges,
+        restriction_maps,
+        section_values=section,
+    )
+    artifact = build_jetson_cusparse_sheaf_artifact(
+        sheaf,
+        generation_id=generation_id,
+        provenance=provenance,
+        sample_rhs=rhs,
+        reference_cap=min(16, n),
+    )
+    staging_dir = Path(output_dir) / "sheaf_staging"
+    staging_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
+    artifact_path = staging_dir / "sheaf_laplacian.bin"
+    receipt_path = staging_dir / "sheaf_laplacian_receipt.json"
+    write_jetson_sheaf_artifact(artifact_path, artifact)
+    written = artifact_path.read_bytes()
+    verified = verify_jetson_cusparse_sheaf_artifact(written, artifact["digest"])
+    if not verified["valid"] or not verified["digest_matches"] or not verified["matvec_matches"]:
+        raise RuntimeError("sparse sheaf staging artifact failed CPU verification")
+
+    receipt: Dict[str, Any] = {
+        "schema_version": "pkg163-sparse-sheaf-staging-v1",
+        "status": "CPU_REFERENCE_VERIFIED",
+        "generation_id": generation_id,
+        "snapshot_sha256": snapshot_sha256,
+        "checkpoint_seq": int(checkpoint_seq),
+        "canonical_export_sha256": canonical_export_sha256,
+        "canonical_generation_bound": canonical_export_sha256 is not None,
+        "provenance": provenance,
+        "orientation": "A[target,source]; sheaf edge=(source,target)",
+        "csr_sha256": _sheaf_csr_digest(offsets, columns, data),
+        "section_sha256": hashlib.sha256(np.ascontiguousarray(section, dtype="<f8").tobytes()).hexdigest(),
+        "sample_rhs_sha256": hashlib.sha256(np.ascontiguousarray(rhs, dtype="<f8").tobytes()).hexdigest(),
+        "artifact_path": str(artifact_path),
+        "artifact_digest": artifact["digest"],
+        "shape": artifact["shape"],
+        "nnz": artifact["nnz"],
+        "edge_count": len(edges),
+        "section_status": sheaf["status"],
+        "section_energy": sheaf["section_energy"],
+        "kernel_residual_rel": sheaf["kernel_residual_rel"],
+        "symmetry_residual_rel": sheaf["symmetry_residual_rel"],
+        "cpu_reference_valid": True,
+        "cuda_sheaf_readback": "NOT_RUN",
+        "staging_only": True,
+        "activation_status": "blocked_pending_gate_b",
+        "productive_activation": False,
+        "mainnet_tx_count": 0,
+    }
+    _atomic_write_sheaf_receipt(receipt_path, receipt)
+    return receipt
+
+
 def run_jetson_leontief_pipeline(
     output_dir: Path | str | None = None,
     alpha: float = 0.85,
@@ -1441,6 +1850,7 @@ def run_jetson_leontief_pipeline(
     tol: float = 1e-9,
     force_cpu: bool = False,
     benchmark: bool = False,
+    benchmark_repeats: int = 7,
     sheaf_steps: int = 10,
     sheaf_gamma: float = 0.15,
     *,
@@ -1534,6 +1944,33 @@ def run_jetson_leontief_pipeline(
         except Exception:
             gpu_result = None
 
+    cuda_runs: List[Dict[str, Any]] = []
+    cpu_runs: List[Dict[str, Any]] = []
+    performance_percentiles: Optional[Dict[str, Any]] = None
+    repeats = max(int(benchmark_repeats), 2) if benchmark else 1
+    if gpu_result is not None:
+        cuda_runs.append(gpu_result)
+        for _ in range(repeats - 1):
+            try:
+                cuda_runs.append(
+                    solve_cuda_leontief(
+                        cuda_lib,
+                        n,
+                        row_offsets,
+                        col_indices,
+                        values,
+                        d,
+                        c,
+                        alpha,
+                        max_iters,
+                        tol,
+                        sheaf_steps,
+                        sheaf_gamma,
+                    )
+                )
+            except Exception:
+                break
+
     if gpu_result is None or benchmark:
         cpu_result = solve_cpu_leontief_csr(
             n,
@@ -1548,6 +1985,23 @@ def run_jetson_leontief_pipeline(
             sheaf_steps,
             sheaf_gamma,
         )
+        cpu_runs.append(cpu_result)
+        for _ in range(repeats - 1):
+            cpu_runs.append(
+                solve_cpu_leontief_csr(
+                    n,
+                    row_offsets,
+                    col_indices,
+                    values,
+                    d,
+                    c,
+                    alpha,
+                    max_iters,
+                    tol,
+                    sheaf_steps,
+                    sheaf_gamma,
+                )
+            )
 
     chosen = gpu_result if gpu_result is not None else cpu_result
     if chosen is None:
@@ -1557,6 +2011,33 @@ def run_jetson_leontief_pipeline(
         t_gpu = max(gpu_result["primal_time_ms"] + gpu_result["adjoint_time_ms"], 1e-6)
         t_cpu = max(cpu_result["primal_time_ms"] + cpu_result["adjoint_time_ms"], 1e-6)
         speedup = t_cpu / t_gpu
+
+    if benchmark:
+        # p50/p95/p99 percentiles over repeated solves of the SAME CSR
+        # snapshot (identical row_offsets/col_indices/values/d/c inputs).
+        # No absolute latency claim is made without a real Jetson readback.
+        def _backend_runs(runs: List[Dict[str, Any]]) -> Dict[str, Any]:
+            if not runs:
+                return {"n_runs": 0, "unavailable_reason": "backend_not_available_on_this_host"}
+            return {
+                "n_runs": len(runs),
+                "primal_ms": compute_timing_percentiles([r["primal_time_ms"] for r in runs]),
+                "adjoint_ms": compute_timing_percentiles([r["adjoint_time_ms"] for r in runs]),
+                "sheaf_ms": compute_timing_percentiles([r["sheaf_time_ms"] for r in runs]),
+            }
+
+        performance_percentiles = {
+            "same_snapshot": True,
+            "cpu": _backend_runs(cpu_runs),
+            "cuda": _backend_runs(cuda_runs),
+            "host_peak_ram_mb": measure_host_peak_ram_mb(),
+            "per_iteration_d2h_bytes": {
+                "optimized_block_reduction": ((int(n) + 255) // 256) * 16,
+                "legacy_full_vector": int(n) * 8,
+            },
+            "absolute_latency_claim": "none_no_jetson_readback",
+            "performance_release": "blocked_no_jetson_readback",
+        }
 
     warp_coboundary = compute_warp_domain_gap_coboundary_csr(
         n,
@@ -1706,6 +2187,20 @@ def run_jetson_leontief_pipeline(
         metadata=meta,
     )
 
+    sparse_sheaf_receipt = write_sparse_sheaf_staging(
+        out_dir,
+        row_offsets=row_offsets,
+        col_indices=col_indices,
+        values=values,
+        section_values=x_arr,
+        sample_rhs=y_arr,
+        generation_id=env_generation_id,
+        snapshot_sha256=snapshot_sha256,
+        checkpoint_seq=int(checkpoint_seq),
+        canonical_export_sha256=canonical_export_sha256,
+        provenance=generation_identity_source,
+    )
+
     if use_domain_graph:
         gaps_out = out_dir / "domain_gap_hypotheses.json"
         gaps_out.write_text(
@@ -1747,6 +2242,35 @@ def run_jetson_leontief_pipeline(
         "canonical_export_sha256": canonical_export_sha256,
         "generation_identity_source": generation_identity_source,
         "solver_tier": tier_info["tier"],
+        "jetson_environment_manifest": collect_jetson_environment_manifest(),
+        "nullspace_gauge": {
+            "primal_system": "(I - alpha*A) x = d",
+            "adjoint_system": "(I - alpha*A^T) y = c",
+            "guard_1_rho_hat": guards["rho_hat"],
+            "nullspace": (
+                "trivial {0}: Guard 1 (rho(alpha*A) < 1 - 1e-10) makes both "
+                "systems invertible, the solution is unique and no gauge "
+                "freedom remains"
+            ),
+            "sheaf_diffusion_fixed_points": (
+                "null(I - alpha*A) = {0}; the damped diffusion contracts "
+                "for gamma in (0, 1]"
+            ),
+            "sheaf_memory": "vector-only CSR diffusion, never a dense N x N matrix",
+        },
+        "cuda_resource_reuse": {
+            "csr_device_buffers": "allocated_once_per_solve_reused_across_iterations",
+            "cusparse_descriptors": "created_once_reused",
+            "cusparse_workspace": "single_max_buffer_shared_by_all_spmv_calls",
+            "stream": "single_non_default_stream_for_all_kernels_copies_and_events",
+            "per_iteration_host_transfer": "block_reduction_scalars_only",
+        },
+        "performance_percentiles": performance_percentiles,
+        "sparse_sheaf": sparse_sheaf_receipt,
+        "linucb_16d_device": "cpu_no_gpu_activation",
+        "u256_smt_mode": "exact_unoffloaded",
+        "fp64_lane": "e1_leontief_only",
+        "performance_release": "blocked_no_jetson_readback",
         "primal_time_ms": chosen["primal_time_ms"],
         "adjoint_time_ms": chosen["adjoint_time_ms"],
         "sheaf_time_ms": chosen["sheaf_time_ms"],
@@ -1790,6 +2314,8 @@ def run_jetson_leontief_pipeline(
         "sbf_path": str(sbf_out),
         "telemetry_path": str(telemetry_out),
         "telemetry": telemetry_data,
+        "sparse_sheaf": sparse_sheaf_receipt,
+        "sheaf_artifact_path": sparse_sheaf_receipt["artifact_path"],
         "guards": guards,
     }
 
@@ -1802,6 +2328,12 @@ def main():
     parser.add_argument("--tol", type=float, default=1e-9, help="Residual tolerance")
     parser.add_argument("--force-cpu", action="store_true", help="Force CPU solver execution")
     parser.add_argument("--benchmark", action="store_true", help="Run both GPU and CPU to benchmark speedup")
+    parser.add_argument(
+        "--benchmark-repeats",
+        type=int,
+        default=7,
+        help="Repeat count for p50/p95/p99 percentile measurement on the same snapshot (>= 2)",
+    )
     parser.add_argument("--domain-graph", action="store_true", help="Solve full function-granular domain-knowledge CSR graph")
     parser.add_argument("--max-domain-nodes", type=int, default=529, help="Max nodes in domain CSR graph")
     parser.add_argument(
@@ -1830,6 +2362,7 @@ def main():
         tol=args.tol,
         force_cpu=args.force_cpu,
         benchmark=args.benchmark,
+        benchmark_repeats=args.benchmark_repeats,
         use_domain_graph=args.domain_graph,
         max_domain_nodes=args.max_domain_nodes,
         checkpoint_seq=args.checkpoint_seq,

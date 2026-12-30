@@ -1,0 +1,45 @@
+{
+  "schema": "shadow.ersin5.r123-native-rerun-receipt.v1",
+  "date": "2026-12-29",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "staging": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+  "production_source_sha256": "b1cfd3f2de7433dcbbecf5a13276f0d2851601ece4f6238bff7ea6eba730a5ae",
+  "test_file": "tests/test_pkg161_durable_outbox.py",
+  "test_sha256": "920e1dbecd4f2aa8e445e8eb359e82a51973c9c661295b9ca8973b9eeace58e4",
+  "local": {
+    "suites": [
+      "tests/test_pkg161_durable_outbox.py",
+      "tests/test_pkg162_r123_sink_retry_outbox.py"
+    ],
+    "passed": 24,
+    "failed": 0,
+    "exit_code": 0,
+    "duration_seconds": 114.37
+  },
+  "vm2": {
+    "host": "20.84.49.17",
+    "suites": [
+      "tests/test_pkg162_r123_sink_retry_outbox.py",
+      "tests/test_pkg161_durable_outbox.py",
+      "tests/test_pkg161_observation_graph.py",
+      "tests/test_pkg162_ranker_integration_prep.py",
+      "tests/test_pkg162_r1_evidence_producers.py"
+    ],
+    "passed": 57,
+    "failed": 0,
+    "exit_code": 0,
+    "duration_seconds": 132.58,
+    "log": "/srv/shadow/runs/ersin5-r123-native-20261229-rerun/pytest.log",
+    "log_sha256": "d75c36962e9ca40b7d85771a493163c3002e3e4bbba43aef563662621d21505e"
+  },
+  "contract_corrections": [
+    "Live at-least-once after_offset read is tested only after ACK of the earlier row; unacked redelivery remains enforced by R123 tests.",
+    "Never-drop WITNESS records at the configured row cap must return retryable BACKPRESSURE and must not append over cap."
+  ],
+  "production_code_changed_by_this_fix": false,
+  "e1": true,
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false,
+  "notes": "Native R123 gate green on the current Ersin5 staging sources. This is not an r2 release, commit, push, deployment, or E2/E3 acceptance."
+}

@@ -1,0 +1,197 @@
+{
+  "schema_version": "shadow.pkg163.sdoa-r2-edge-math-hardening.v1",
+  "task_id": "PKG163-SDOA-R2-EDGE-MATH-HARDENING",
+  "generated_at_utc": "2026-12-29T23:02:37.754Z",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true
+  },
+  "mode": {
+    "kind": "bounded_implementation_static_only",
+    "local_tests_executed": false,
+    "local_static_checks": [
+      "python -m py_compile on both edited sources and the new test file"
+    ],
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "note": "Coordinator runs the single final VM pytest matrix. No Windows pytest was run here by task/coordinator contract."
+  },
+  "scope_written_files": [
+    "edge_memory/sync_unified_multi_graph.py (edit)",
+    "src/sui_audit_workflow/unified_math_prob_core.py (edit)",
+    "tests/test_pkg163_r2_edge_math_hardening.py (NEW)",
+    "docs/reports/2026-12-29-pkg163-sdoa-r2-edge-math-hardening.json (NEW, this report)"
+  ],
+  "untouched_by_contract": [
+    "src/sui_audit_workflow/scheduler.py",
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+    "all daemon files"
+  ],
+  "findings_closed": [
+    {
+      "id": 4,
+      "severity": "trivial",
+      "status": "CLOSED_STATIC",
+      "title": "Configured durable outbox directory validated (realpath/allowed-root) before mkdir/sqlite connect",
+      "file": "edge_memory/sync_unified_multi_graph.py",
+      "change": [
+        "Added side-effect-free shared validator _assert_local_dir_allowed() (realpath + allowed-root + '..' traversal) and refactored _sanitize_local_dir() onto it.",
+        "_pkg161_durable_outbox_path() now validates the CONFIGURED override (SHADOW_DURABLE_OUTBOX_ROOT) and every derived location via _assert_local_dir_allowed(candidate.parent) BEFORE returning (no mkdir here).",
+        "_pkg161_validate_durable_outbox_dir() keeps the file-as-root guard and now also calls _assert_local_dir_allowed(parent) so the append's mkdir/sqlite3.connect only run on an allowed, traversal-free realpath."
+      ],
+      "evidence_lines": [
+        "edge_memory/sync_unified_multi_graph.py:3324",
+        "edge_memory/sync_unified_multi_graph.py:3347",
+        "edge_memory/sync_unified_multi_graph.py:6471",
+        "edge_memory/sync_unified_multi_graph.py:6497"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_outbox_override_traversal_rejected",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_outbox_override_outside_allowed_roots_rejected_before_mkdir",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_outbox_override_valid_tmp_root_accepted"
+      ]
+    },
+    {
+      "id": 6,
+      "severity": "major",
+      "status": "CLOSED_STATIC",
+      "title": "Ledger append lock is owner/token/fence bound; never stolen solely by age; safe owner-bound release",
+      "file": "edge_memory/sync_unified_multi_graph.py",
+      "change": [
+        "Lock file now carries a v2 owner record {schema,token,fence,pid,host,acquired_at}.",
+        "Stale detection never uses age for an identified owner: a LIVE same-host owner is never reclaimed; a same-host owner with a dead PID is stale; a remote/unverifiable owner is left untouched (fail-closed). Only a lock with NO parseable owner record (crash between exclusive-create and the owner write) falls back to the bounded 300s age window.",
+        "Reclaim is race-safe: the owner record is re-read immediately before an atomic rename to a per-process quarantine, and the quarantined body is re-checked afterwards so a lock a live owner replaced is never destroyed.",
+        "Release is owner-bound: only the token that still matches the lock file removes it, so a reclaimed/replaced lock is never deleted by a non-owner.",
+        "Yield payload now exposes {lock, token, fence}; the fence is a monotonic counter bumped past any reclaimed owner's fence."
+      ],
+      "evidence_lines": [
+        "edge_memory/sync_unified_multi_graph.py:13792",
+        "edge_memory/sync_unified_multi_graph.py:13796",
+        "edge_memory/sync_unified_multi_graph.py:13869",
+        "edge_memory/sync_unified_multi_graph.py:13894",
+        "edge_memory/sync_unified_multi_graph.py:13928"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_ledger_lock_live_owner_not_stolen_by_age",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_ledger_lock_release_is_owner_bound",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_ledger_lock_unparseable_fresh_not_stolen",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_ledger_lock_dead_owner_record_reclaimed",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_ledger_lock_unparseable_old_reclaimed_as_crashed_writer"
+      ],
+      "preserved_existing_tests": [
+        "tests/test_pkg163_edge_review_fixes.py::test_ledger_lock_mutually_excludes_and_serializes_visibility",
+        "tests/test_pkg163_edge_review_fixes.py::test_ledger_lock_breaks_stale_and_times_out_fail_closed"
+      ]
+    },
+    {
+      "id": 30,
+      "severity": "minor",
+      "status": "CLOSED_STATIC",
+      "title": "Poisson duration branch honors t_start ([start, start+duration])",
+      "file": "src/sui_audit_workflow/unified_math_prob_core.py",
+      "change": [
+        "run_unified_math_prob_cycle duration branch now converts duration with _finite_float and calls compute_inhomogeneous_poisson_rate(intensity, start, start + duration) instead of dropping start (which integrated [0, duration]).",
+        "compute_inhomogeneous_poisson_rate itself is unchanged, so the existing direct-call contract (t_end=None -> 0..t_start) is preserved."
+      ],
+      "evidence_lines": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:1396"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_poisson_duration_branch_reports_t_start_interval",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_poisson_duration_branch_integral_uses_t_start"
+      ]
+    },
+    {
+      "id": 36,
+      "severity": "minor",
+      "status": "CLOSED_STATIC",
+      "title": "Assembled sheaf Laplacian data/symmetry values checked finite before shortcuts",
+      "file": "src/sui_audit_workflow/unified_math_prob_core.py",
+      "change": [
+        "compute_cellular_sheaf_laplacian now rejects a non-finite laplacian.data and non-finite symmetry_residual/symmetry_rel BEFORE the missing/measured_zero shortcuts (NaN > tolerance is False, so the symmetry guard alone let a non-finite operator reach the shortcuts)."
+      ],
+      "evidence_lines": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:464"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sheaf_nonfinite_laplacian_raises_before_missing_shortcut",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sheaf_nonfinite_laplacian_raises_before_measured_zero_shortcut"
+      ]
+    },
+    {
+      "id": 38,
+      "severity": "minor",
+      "status": "CLOSED_STATIC",
+      "title": "Sparse CSR/SparseCsrMatrix incidence inputs validated (non-empty shape + finite data)",
+      "file": "src/sui_audit_workflow/unified_math_prob_core.py",
+      "change": [
+        "_sparse_incidence_operator now validates non-empty shape and finite .data for both the project SparseCsrMatrix branch and the scipy issparse branch after sum_duplicates, so a CSR NaN can no longer reach the zero-flow shortcut."
+      ],
+      "evidence_lines": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:134"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sparse_incidence_rejects_empty_shape_and_nonfinite_data"
+      ]
+    },
+    {
+      "id": 39,
+      "severity": "minor",
+      "status": "CLOSED_STATIC",
+      "title": "Measured tiny nonzero vectors not erased by dot(x,x) underflow",
+      "file": "src/sui_audit_workflow/unified_math_prob_core.py",
+      "change": [
+        "Added _scaled_l2_norm() (BLAS-style scaling). Hodge flow zero-classification now uses the scaled norm (observed_energy derived from it) instead of dot(flow,flow)<=0; sheaf section_zero/targets_zero use the scaled norm instead of dot(x,x)<=0.",
+        "Components around 1e-200 stay a small measurement (status ok) instead of being misclassified as measured_zero; an exact zero vector is still measured_zero."
+      ],
+      "evidence_lines": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:96",
+        "src/sui_audit_workflow/unified_math_prob_core.py:220",
+        "src/sui_audit_workflow/unified_math_prob_core.py:520"
+      ],
+      "negative_tests": [
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_hodge_tiny_nonzero_flow_not_measured_zero",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sheaf_tiny_nonzero_section_not_measured_zero"
+      ]
+    }
+  ],
+  "file_hashes_sha256": {
+    "edge_memory/sync_unified_multi_graph.py": "59D2AD7A92461C9D9FDE2722C053E59B6F7705A645DF9297E87EAB5E6A8E64CD",
+    "src/sui_audit_workflow/unified_math_prob_core.py": "2E38A7EC2E6523A19AE89DDD3D33C1D6167A554D25BD20C29EC4579482CB3692",
+    "tests/test_pkg163_r2_edge_math_hardening.py": "86C04215518337CB0BECA016A409564FF0E49BE0F577811C957E94553CE97D02"
+  },
+  "pre_edit_hashes_sha256_from_r2_review": {
+    "edge_memory/sync_unified_multi_graph.py": "04E1623CC2DD922399AA2067777D98DB6FEEFE78686720B2531536329876C220",
+    "src/sui_audit_workflow/unified_math_prob_core.py": "DC5DF09AD09E149F889043AA84ACAE408284843DF1053B690E574FCE99DF5F7E"
+  },
+  "diff_note": "Both edited sources were ALREADY dirty in the reviewed R2 worktree (prior PKG163 edge-review fixes); `git diff --stat` against HEAD therefore reflects all accumulated PKG163 work, not only this task. This task's change set is exactly the six SDOA-R2-FIX marker sites listed above.",
+  "exact_vm_pytest_commands": [
+    "cd /srv/shadow/prod/Shadow1 && .venv/bin/python -m pytest tests/test_pkg163_r2_edge_math_hardening.py -q",
+    "cd /srv/shadow/prod/Shadow1 && .venv/bin/python -m pytest tests/test_pkg163_edge_review_fixes.py tests/test_pkg163_r2_edge_math_hardening.py -q",
+    "cd /srv/shadow/prod/Shadow1 && .venv/bin/python -m pytest tests/test_pkg150_unified_math_prob.py tests/test_pkg162_sparse_sheaf_laplacian.py tests/test_pkg162_math_probability_regressions.py tests/test_pkg163_r2_edge_math_hardening.py -q",
+    "cd /srv/shadow/prod/Shadow1 && .venv/bin/python -m pytest tests/test_pkg163_outbox_coderabbit.py tests/test_pkg163_daemon_durable_state.py tests/test_pkg163_r2_edge_math_hardening.py -q"
+  ],
+  "evidence": {
+    "E1": "Independent current-source readback of the R2 review + bounded implementation with marker-verified edits; static py_compile only.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "productive_activation": false
+  },
+  "protection_boundaries": {
+    "F27": "not touched (no Rust crates/modules changed; bound_local_crates_count unaffected).",
+    "F28": "no source reset/delete of kuzu/neo4j/asi_arch_memory; 0 Mainnet transactions; 0 DB/graph/corpus resets; no credential/gateway/ACL changes; no deploy/systemd."
+  },
+  "open_items": [
+    "OFFEN: no local pytest execution (task/coordinator contract: single final VM matrix by coordinator). Local evidence is static (py_compile) + source readback only.",
+    "OFFEN: the additional R2 finding R2-OUTBOX-INIT (outbox Open/WAL/DDL/BEGIN IMMEDIATE bounded-retry coverage) is NOT in this task's six-point close list and was intentionally left unchanged (bounded scope; do not expand).",
+    "OFFEN: VM confirmation of #4/#6/#30/#36/#38/#39 remains for the coordinator's single final VM matrix.",
+    "OFFEN: this is a checkpoint of a nonproductive diff only; no commit/push/deploy was performed (R2 verdict nonproductive_commit = NO-GO stays in force)."
+  ]
+}

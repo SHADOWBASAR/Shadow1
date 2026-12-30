@@ -2516,3 +2516,307 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# ============================================================================
+# PKG162 ALGEBRA-C: Jetson cuSPARSE-compatible sparse sheaf Laplacian artifact.
+# Pure in-memory serialization / digest / verification helpers. No project
+# database is opened here, and NO productive activation happens before the
+# Gate-B acceptance: every artifact is born blocked_pending_gate_b.
+# ============================================================================
+
+SHEAF_ARTIFACT_SCHEMA_VERSION = "pkg162-algebra-c-sheaf-artifact-v1"
+JETSON_CUDA_RUNTIME_VERSION = "13.2"
+_SHEAF_ARTIFACT_ATOL = 1e-10
+
+
+def _sheaf_artifact_header(shape, nnz, generation_id, provenance, rhs_len, expected_len, reference_cap):
+    return {
+        "schema_version": SHEAF_ARTIFACT_SCHEMA_VERSION,
+        "generation_id": str(generation_id),
+        "provenance": str(provenance),
+        "shape": [int(shape[0]), int(shape[1])],
+        "nnz": int(nnz),
+        "cusparse": {
+            "library": "cusparse",
+            "layout": "csr",
+            "row_offsets_dtype": "int32",
+            "col_indices_dtype": "int32",
+            "values_dtype": "float64",
+            "byte_order": "little",
+            "cuda_runtime": JETSON_CUDA_RUNTIME_VERSION,
+        },
+        "reference": {
+            "rhs_dtype": "float64",
+            "rhs_len": int(rhs_len),
+            "expected_len": int(expected_len),
+            "reference_cap": int(reference_cap),
+        },
+    }
+
+
+def build_jetson_cusparse_sheaf_artifact(
+    laplacian_result,
+    generation_id,
+    provenance,
+    *,
+    sample_rhs=None,
+    reference_cap: int = 16,
+) -> dict:
+    """Serialize a sparse sheaf Laplacian as a Jetson cuSPARSE CSR artifact.
+
+    The artifact carries little-endian int32 row offsets / int32 column
+    indices / float64 values (the cuSPARSE CSR generic layout for CUDA 13.2
+    on Jetson), a deterministic canonical byte blob, its SHA-256 digest and
+    an embedded CPU reference matvec so a Jetson readback can be verified
+    against the CPU reference. The artifact is generated BLOCKED: productive
+    activation before Gate-B acceptance is explicitly refused.
+    """
+    import scipy.sparse as sp
+
+    laplacian = (laplacian_result or {}).get("laplacian_operator")
+    if laplacian is None or not sp.issparse(laplacian):
+        raise ValueError("laplacian_result must carry a sparse 'laplacian_operator'")
+    canonical = laplacian.tocsr()
+    canonical.sum_duplicates()
+    canonical.sort_indices()
+    rows_n, cols_n = int(canonical.shape[0]), int(canonical.shape[1])
+    if sample_rhs is None:
+        rhs = np.sin(0.7 * np.arange(cols_n, dtype=np.float64)) * 0.5
+    else:
+        rhs = np.asarray(sample_rhs, dtype=np.float64).ravel()
+    if rhs.size != cols_n:
+        raise ValueError("sample_rhs must match the Laplacian column count")
+    expected = np.asarray(canonical @ rhs, dtype=np.float64)
+    header = _sheaf_artifact_header(
+        (rows_n, cols_n), canonical.nnz, generation_id, provenance,
+        rhs.size, expected.size, reference_cap,
+    )
+    row_offsets = np.asarray(canonical.indptr, dtype="<i4").tobytes()
+    col_indices = np.asarray(canonical.indices, dtype="<i4").tobytes()
+    values = np.asarray(canonical.data, dtype="<f8").tobytes()
+    rhs_bytes = np.asarray(rhs, dtype="<f8").tobytes()
+    expected_bytes = expected.astype("<f8", copy=False).tobytes()
+    blob = (
+        json.dumps(header, sort_keys=True, separators=(",", ":")).encode(UTF8_ENCODING)
+        + b"\n"
+        + row_offsets
+        + col_indices
+        + values
+        + rhs_bytes
+        + expected_bytes
+    )
+    return {
+        "schema_version": SHEAF_ARTIFACT_SCHEMA_VERSION,
+        "generation_id": str(generation_id),
+        "provenance": str(provenance),
+        "shape": [rows_n, cols_n],
+        "nnz": int(canonical.nnz),
+        "cusparse": header["cusparse"],
+        "row_offsets": row_offsets,
+        "col_indices": col_indices,
+        "values": values,
+        "reference_rhs": rhs_bytes,
+        "reference_expected": expected_bytes,
+        "header": header,
+        "digest": hashlib.sha256(blob).hexdigest(),
+        "serialized": blob,
+        "activation_status": "blocked_pending_gate_b",
+        "productive_activation": False,
+        "cpu_reference_matvec": {
+            "rhs": rhs[:reference_cap].tolist(),
+            "expected": expected[:reference_cap].tolist(),
+        },
+    }
+
+
+def serialize_jetson_sheaf_artifact(artifact) -> bytes:
+    """Rebuild the canonical deterministic blob from an artifact dict."""
+    blob = (
+        json.dumps(artifact["header"], sort_keys=True, separators=(",", ":")).encode(UTF8_ENCODING)
+        + b"\n"
+        + artifact["row_offsets"]
+        + artifact["col_indices"]
+        + artifact["values"]
+        + artifact["reference_rhs"]
+        + artifact["reference_expected"]
+    )
+    return blob
+
+
+def write_jetson_sheaf_artifact(target_path, artifact) -> None:
+    """Atomically write the canonical artifact blob (bytes, not JSON)."""
+    target = Path(target_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    blob = serialize_jetson_sheaf_artifact(artifact)
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".sheaf_artifact_")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(blob)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, str(target))
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _parse_jetson_sheaf_blob(blob: bytes):
+    newline = blob.index(b"\n")
+    header = json.loads(blob[:newline].decode(UTF8_ENCODING))
+    if not isinstance(header, dict):
+        raise ValueError("sheaf artifact header must be a JSON object")
+    if header.get("schema_version") != SHEAF_ARTIFACT_SCHEMA_VERSION:
+        raise ValueError("unsupported sheaf artifact schema_version")
+    cusparse = header.get("cusparse")
+    if not isinstance(cusparse, dict):
+        raise ValueError("sheaf artifact header is missing the cuSPARSE object")
+    if (
+        cusparse.get("layout") != "csr"
+        or cusparse.get("row_offsets_dtype") != "int32"
+        or cusparse.get("col_indices_dtype") != "int32"
+        or cusparse.get("values_dtype") != "float64"
+        or cusparse.get("byte_order") != "little"
+    ):
+        raise ValueError("artifact is not in the cuSPARSE CSR int32/float64 little-endian layout")
+    shape = header.get("shape")
+    if not isinstance(shape, (list, tuple)) or len(shape) != 2:
+        raise ValueError("sheaf artifact shape must contain exactly two dimensions")
+
+    def _dimension(value, name: str) -> int:
+        # JSON booleans are Python ints too; neither booleans nor lossy float
+        # coercions are valid structural dimensions.
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"sheaf artifact {name} must be a non-negative integer")
+        return value
+
+    rows_n = _dimension(shape[0], "row count")
+    cols_n = _dimension(shape[1], "column count")
+    nnz = _dimension(header.get("nnz"), "nnz")
+    reference = header.get("reference")
+    if not isinstance(reference, dict):
+        raise ValueError("sheaf artifact header is missing the reference object")
+    rhs_len = _dimension(reference.get("rhs_len"), "reference rhs_len")
+    expected_len = _dimension(reference.get("expected_len"), "reference expected_len")
+    if rhs_len != cols_n or expected_len != rows_n:
+        raise ValueError("reference vector lengths do not match the matrix shape")
+    offset = newline + 1
+    offsets_end = offset + (rows_n + 1) * 4
+    indices_end = offsets_end + nnz * 4
+    values_end = indices_end + nnz * 8
+    rhs_end = values_end + rhs_len * 8
+    expected_end = rhs_end + expected_len * 8
+    if len(blob) != expected_end:
+        raise ValueError("artifact blob length does not match its header")
+    row_offsets = np.frombuffer(blob, dtype="<i4", count=rows_n + 1, offset=offset).copy()
+    col_indices = np.frombuffer(blob, dtype="<i4", count=nnz, offset=offsets_end).copy()
+    values = np.frombuffer(blob, dtype="<f8", count=nnz, offset=indices_end).copy()
+    rhs = np.frombuffer(blob, dtype="<f8", count=rhs_len, offset=values_end).copy()
+    expected = np.frombuffer(blob, dtype="<f8", count=expected_len, offset=rhs_end).copy()
+    return header, row_offsets, col_indices, values, rhs, expected
+
+
+def verify_jetson_cusparse_sheaf_artifact(blob: bytes, expected_digest=None, *, atol=_SHEAF_ARTIFACT_ATOL) -> dict:
+    """Verify an artifact blob: digest, cuSPARSE layout and CPU reference.
+
+    This is the CPU-side readback reference: the SAME bytes are handed to
+    cuSPARSE on Jetson (CUDA 13.2) and its matvec must reproduce the
+    embedded reference. Verification never activates anything.
+    """
+    digest = hashlib.sha256(blob).hexdigest()
+    digest_matches = None if expected_digest is None else bool(digest == expected_digest)
+    header, laplacian, matvec_matches = {}, None, False
+    parse_error = None
+    if digest_matches is False:
+        # A digest mismatch is an authentication failure: do not parse attacker-
+        # controlled offsets and NEVER execute a matvec on those bytes.
+        parse_error = "digest mismatch; CSR parsing and matvec skipped"
+    else:
+        try:
+            from scipy.sparse import csr_matrix
+
+            header, row_offsets, col_indices, values, rhs, expected = _parse_jetson_sheaf_blob(blob)
+            rows_n, cols_n = header["shape"]
+            laplacian = csr_matrix(
+                (values, col_indices, row_offsets), shape=(rows_n, cols_n)
+            )
+            # Validate every CSR invariant (including indptr bounds/monotonicity
+            # and column-index bounds) before the first arithmetic operation.
+            laplacian.check_format(full_check=True)
+            laplacian.sum_duplicates()
+            recomputed = np.asarray(laplacian @ rhs, dtype=np.float64)
+            matvec_matches = bool(
+                recomputed.shape == expected.shape
+                and (
+                    recomputed.size == 0
+                    or float(np.max(np.abs(recomputed - expected))) <= atol
+                )
+            )
+        except (
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            OverflowError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+        ) as exc:
+            header, laplacian, matvec_matches = {}, None, False
+            parse_error = str(exc)
+    return {
+        "digest": digest,
+        "digest_matches": digest_matches,
+        "schema_matches": bool(header.get("schema_version") == SHEAF_ARTIFACT_SCHEMA_VERSION),
+        "cusparse_layout": (header.get("cusparse") or {}),
+        "shape": header.get("shape"),
+        "nnz": header.get("nnz"),
+        "matvec_matches": matvec_matches,
+        "parse_error": parse_error,
+        "valid": bool(
+            (digest_matches is not False)
+            and matvec_matches
+            and header.get("schema_version") == SHEAF_ARTIFACT_SCHEMA_VERSION
+        ),
+        "reconstructed_laplacian": laplacian,
+        "activation_status": "blocked_pending_gate_b",
+        "productive_activation": False,
+    }
+
+
+def compare_jetson_sheaf_readback(blob: bytes, jetson_matvec, *, atol=_SHEAF_ARTIFACT_ATOL) -> dict:
+    """Compare a Jetson-side cuSPARSE matvec against the CPU reference.
+
+    Honest pass/fail only; this never flips the artifact activation status.
+    """
+    header, _row_offsets, _col_indices, _values, _rhs, expected = _parse_jetson_sheaf_blob(blob)
+    observed = np.asarray(jetson_matvec, dtype=np.float64).ravel()
+    shapes_match = observed.shape == expected.shape
+    # PKG163-EDGE-REVIEW-FIX (5): handle EMPTY reference vectors BEFORE the
+    # max calculation -- np.max over a zero-size array raises ValueError.
+    # A 0-row Laplacian artifact legitimately embeds an empty reference
+    # (the header contract allows rows_n == 0), and the vacuous comparison
+    # then matches exactly like verify_jetson_cusparse_sheaf_artifact
+    # (recomputed.size == 0 -> match); max_abs_diff is the honest vacuous 0.0.
+    if shapes_match and expected.size == 0:
+        matches = True
+        max_abs_diff = 0.0
+    elif shapes_match:
+        max_abs_diff = float(np.max(np.abs(observed - expected)))
+        matches = bool(max_abs_diff <= atol)
+    else:
+        matches = False
+        max_abs_diff = None
+    return {
+        "generation_id": header.get("generation_id"),
+        "expected_len": int(expected.size),
+        "observed_len": int(observed.size),
+        "matches": matches,
+        "max_abs_diff": max_abs_diff,
+        "atol": float(atol),
+        "jetson_readback": "pass" if matches else "fail",
+        "activation_status": "blocked_pending_gate_b",
+        "productive_activation": False,
+    }

@@ -378,12 +378,15 @@ def test_pkg161_162_modules_channels_and_master_anchors(loaded_index: dict) -> N
     } <= edge_ids
 
     master = json.loads((REPO_ROOT / "docs" / "00-MASTER-INDEX.json").read_text(encoding="utf-8"))
-    assert master["verified_commit"] == "de3307f63c5d376ec8a4f048bd967a17903d1f5a"
+    # PKG162-SSOT-TEST-REANCHOR (2026-12-29): verified_commit tracks the observed HEAD
+    # (56d5a0b3 backup commit), not the PKG159-era de3307f6.
+    assert master["verified_commit"] == "56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
     assert master["active_pkg"] == "PKG-162"
     assert master["worktree_dirty"] is True
     for anchor in (
         "pkg160_p0a_p1a2_execution_2026_12_28",
         "pkg161_162_observation_triage_and_ranker_2026_12_29",
         "pkg162_petri_closure_design_2026_12_29",
+        "pkg162_ersin5_ssot_sync_2026_12_29",
     ):
         assert anchor in master

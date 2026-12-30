@@ -1,0 +1,86 @@
+{
+  "schema": "shadow.ersin5.ladybug-rebuild-report.v1",
+  "task_id": "PKG162-ERSIN5-LADYBUG-REBUILD-STAGING",
+  "date": "2026-12-29",
+  "status": "COMPLETED_STAGING_AND_LAN_MIRROR_VERIFIED_SEMANTIC_GAPS_OPEN",
+  "source_vm": "shadow-vm2 20.84.49.17",
+  "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + dirty PKG162/PKG163 sources",
+  "staging_root": "/srv/shadow/staging/graph-restore-20261229/rebuild-ladybug-cpg-v27",
+  "build": {
+    "status": "COMPLETED",
+    "final_reader_utc": "2026-12-29T18:51:33Z",
+    "initial_full_run": "s2 tree_sitter timeout after 7200s; other stages completed",
+    "resume": {
+      "files_already_ingested": 252,
+      "files_this_pass": 709,
+      "total_files": 961,
+      "duration_seconds": 652.1,
+      "rc": 0,
+      "method": "content_digest skip + bounded UNWIND batches; no DB reset",
+      "native_batch_probe": "isolated LadybugDB: 3 AstNode/2 AST_CHILD, RC0"
+    },
+    "direct_reader": {
+      "AstNode": 1511064,
+      "CfgBlock": 2771,
+      "FunctionNode": 2992,
+      "AST_CHILD": 1510925,
+      "AST_OF_FUNCTION": 2771,
+      "CFG_OF_FUNCTION": 2771,
+      "L2WTargetNode": 79460,
+      "MigrationReceiptNode": 3
+    },
+    "ingest_stats_resume": {
+      "ast_nodes_merged": 1023529,
+      "ast_child_edges_merged": 1023585,
+      "cfg_blocks_merged": 2430,
+      "functions_merged": 2430,
+      "modules_merged": 284,
+      "truncated_files": 71
+    }
+  },
+  "artifacts": {
+    "ladybug_cpg_v27_lbug": {
+      "sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4"
+    },
+    "ladybug_cpg_depth_v1_lbug": {
+      "sha256": "9b329c24cae3c09a47e90858d662ee051e454565ada867c6e36e03f8075234a7"
+    },
+    "build_result_json": {
+      "sha256": "0d58c2797b507bf1d6735f0076cb2d88f54bc77765a5a762a569b60ead8fa498"
+    },
+    "build_result_summary_json": {
+      "sha256": "dc69b3532e452adffca0601fd2c5dbc29add0ec9c1702cf8191a9d8260ef9f0d"
+    },
+    "mirror_archive": {
+      "path": "/srv/shadow/staging/graph-restore-20261229/ladybug-mirror-20261229.tar.gz",
+      "bytes": 161359048,
+      "sha256": "c712fd8538b4659ba519337f784e1c103a07c4a09ed2d01a07d4f0fe547bd604"
+    }
+  },
+  "lan_mirror": {
+    "root": "/home/ff/shadow1_mirror/ersin5_20261229/ladybug_rebuild_20261229T185133Z",
+    "receipt": "/home/ff/shadow1_mirror/ersin5_20261229/ladybug_rebuild_20261229T185133Z/mirror_receipt.json",
+    "manifest_check_rc": 0,
+    "ladybug_reader_rc": 0,
+    "reader_backend": "ladybug 0.24.1 cp314 isolated venv",
+    "direct_counts_match_vm2": true
+  },
+  "semantic_gaps": {
+    "CFG_NEXT": 0,
+    "DATA_DEP": 0,
+    "UPGRADED_FROM": 0,
+    "TaintFlow": 0,
+    "W11": "OPEN",
+    "reason": "No grounded compiler/IR/framework edge evidence in this rebuild; syntax nodes are not semantic proof. Historical 90k parity receipts are not claimed as restored current depth."
+  },
+  "production": {
+    "prod_cutover": false,
+    "production_units_started": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "notes": "Rebuild is not a 1:1 restoration of the missing historical central DB. Current AST depth is verified by direct VM2 and LAN readers; semantic CFG/data/taint/upgrade edges remain open until grounded evidence is ingested."
+}

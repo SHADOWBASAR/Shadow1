@@ -34,6 +34,10 @@ use shadow_adapter_sui_simulation::{
 
 use crate::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
 use crate::scheduler::ToolArm;
+use crate::vm_execution_bridge::{
+    movy_subcommand_spawn_decision_for_role, MovyExecutionOptions, MovyObjectMapping,
+    MovySubcommand, RoleSpawnDecision, VmExecutionBridge,
+};
 
 /// The 5 Separated Knowledge Stores defined in Project SHADOW Architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -416,7 +420,9 @@ impl UnifiedFrameworkController {
 
     /// Prepares exact CLI arguments for Movy v0.0.4 execution.
     /// Strictly avoids `-f` (--force-removal), `--object-mapping`, and `--test-ty`.
-    pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Result<Vec<String>, String> {
         let timeout_secs = Self::effective_timeout_secs(req);
         let mut args = vec![
             "sui".to_string(),
@@ -429,13 +435,16 @@ impl UnifiedFrameworkController {
             req.target_package_id.clone(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for Asymptotic Sui Move Prover execution.
-    pub fn build_sui_prover_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_sui_prover_cli_args(
+        req: &FrameworkExecutionRequest,
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "move".to_string(),
             "prove".to_string(),
@@ -443,16 +452,17 @@ impl UnifiedFrameworkController {
             "--boogie-opt=/prover:z3 /timeout:30 /bv-arithmetic:true".to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for Certora CVLM (`cvl-move-proto`) rule verification.
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
     pub fn build_cvl_move_proto_cli_args(
         req: &FrameworkExecutionRequest,
         rule_name: &str,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "prove".to_string(),
             "--package-path".to_string(),
@@ -467,16 +477,17 @@ impl UnifiedFrameworkController {
             "256".to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic fuzzing.
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
     pub fn build_ityfuzz_sui_cli_args(
         req: &FrameworkExecutionRequest,
         touch_channel: &str,
-    ) -> Vec<String> {
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "sui".to_string(),
             "--target-package".to_string(),
@@ -491,9 +502,8 @@ impl UnifiedFrameworkController {
             req.timeout_seconds.to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     pub const DEFAULT_PURE_GRPC_ENDPOINT: &'static str =
@@ -709,13 +719,83 @@ impl UnifiedFrameworkController {
     /// Prepares exact CLI arguments for Movy v0.0.4 (`BitsLabSec/movy`) Autonomous L0-L9 Engine:
     /// Uses Pure Tonic gRPC (`quicknode,none,https://fullnode.mainnet.sui.io:443`) + Root Shared Objects (`--objects`),
     /// while strictly forbidding `-f` (`--force-removal`) to protect persistent `env.bin` & `fuzz_meta.json`.
+    ///
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE (2026-12-29, R4 follow-up): `--object-mapping`
+    /// is a `movy sui test`-only capability (`SuiTestArgs.object_mapping`, format
+    /// `<MoveType>/0x<object_id>`, validated by upstream `resolve_object_mapping`). The
+    /// old `sui fuzz` + `param=object` emission was always a CLI parse error. Non-empty
+    /// mappings therefore switch this builder onto the R4-validated `movy sui test`
+    /// construction (delegates to `build_movy_autonomous_cli_args_r4`); the mapping list
+    /// is typed (`MovyObjectMapping`) and a missing real Move type binding fails closed.
     pub fn build_movy_autonomous_cli_args(
         req: &FrameworkExecutionRequest,
         checkpoint: u64,
         rpc_url: &str,
-        object_mappings: &[(String, String)],
+        object_mappings: &[MovyObjectMapping],
         test_types: &[String],
     ) -> Vec<String> {
+        if !object_mappings.is_empty() {
+            let built = Self::build_movy_autonomous_cli_args_r4(
+                req,
+                checkpoint,
+                rpc_url,
+                object_mappings,
+                test_types,
+                None,
+            );
+            if !test_types.is_empty() {
+                // PKG163 CROSSCUT: the legacy Vec-returning API must not panic
+                // for the incompatible object_mappings + test_types combination.
+                // An empty vector is its fail-closed "no spawnable command"
+                // sentinel; callers needing the diagnostic use the typed R4 API.
+                return built.unwrap_or_else(|error| {
+                    eprintln!(
+                        "[FrameworkAdapterCliGuard] no Movy command built for object_mappings + test_types: {}",
+                        error
+                    );
+                    Vec::new()
+                });
+            }
+            // PKG-163 REVIEW FIX: report the R4 validation error and fail closed to
+            // the legacy empty "no spawnable command" sentinel instead of panicking.
+            return match built {
+                Ok(args) => args,
+                Err(error) => {
+                    eprintln!(
+                        "[FrameworkAdapterCliGuard] movy sui test object-mapping args failed closed (R4 <type>/0x<object_id>): {}",
+                        error
+                    );
+                    Vec::new()
+                }
+            };
+        }
+        // PKG-163 REVIEW FIX: the legacy Vec-returning API reports the validation
+        // error and fails closed to its empty "no spawnable command" sentinel
+        // instead of panicking; the typed R4 API keeps the real diagnostic.
+        match Self::build_autonomous_movy_fuzz_args_checked(req, checkpoint, rpc_url, test_types) {
+            Ok(args) => args,
+            Err(error) => {
+                eprintln!(
+                    "[FrameworkAdapterCliGuard] autonomous movy sui fuzz args failed closed: {}",
+                    error
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// PKG-163 REVIEW FIX: checked construction of the historical autonomous
+    /// `movy sui fuzz` argument set (empty object mappings). Shared verbatim by
+    /// the legacy Vec API (fail-closed empty sentinel + report) and the typed R4
+    /// API (real `Result` diagnostic), so adapter validation errors are returned
+    /// instead of panicking and the R4 path can never mask a fail-closed legacy
+    /// sentinel as `Ok`.
+    fn build_autonomous_movy_fuzz_args_checked(
+        req: &FrameworkExecutionRequest,
+        checkpoint: u64,
+        rpc_url: &str,
+        test_types: &[String],
+    ) -> Result<Vec<String>, String> {
         let effective_rpc =
             if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
                 Self::DEFAULT_PURE_GRPC_ENDPOINT
@@ -732,7 +812,6 @@ impl UnifiedFrameworkController {
         } else {
             (1296, 1730300000000)
         };
-
         let is_local_fork = effective_rpc.contains(":9002")
             || effective_rpc.contains(":9005")
             || effective_rpc.contains(":9006");
@@ -755,25 +834,113 @@ impl UnifiedFrameworkController {
             "-l".to_string(),
             req.target_package_id.clone(),
         ]);
-        if object_mappings.is_empty() {
-            for (_, obj_id) in Self::verified_mainnet_shared_objects() {
-                args.push("--objects".to_string());
-                args.push(obj_id.to_string());
-            }
-        } else {
-            for (param, obj_id) in object_mappings {
-                args.push("--object-mapping".to_string());
-                args.push(format!("{}={}", param, obj_id));
-            }
+        // PKG-162 FRAMEWORK-ADAPTER-CLOSURE: with empty mappings this stays the exact
+        // historical autonomous `movy sui fuzz` argument set; non-empty mappings never
+        // reach this point (they return the `movy sui test` construction above), so
+        // `--object-mapping` can never be attached to `movy sui fuzz` here.
+        for (_, obj_id) in Self::verified_mainnet_shared_objects() {
+            args.push("--objects".to_string());
+            args.push(obj_id.to_string());
         }
         for ty in test_types {
             args.push("--test-ty".to_string());
             args.push(ty.clone());
         }
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
+    }
+
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE (2026-12-29): role-gated, R4-validated
+    /// construction of autonomous Movy CLI arguments. Reuses the R4 API 1:1:
+    /// `movy_subcommand_spawn_decision_for_role` is the central Role x Subcommand
+    /// chokepoint (VM1 `azure_primary_multirole` = dedicated Movy engine, VM2
+    /// `azure_heavy_verifier` = ZERO ALL Movy, unknown/unset = typed `UnmanagedNode`),
+    /// and `VmExecutionBridge::build_movy_cmd_args` is the only argument builder that
+    /// emits `--object-mapping <MoveType>/0x<object_id>` under the upstream parser
+    /// contract (`movy/src/sui/test.rs` `resolve_object_mapping` - a missing real Move
+    /// type binding fails closed there). `--object-mapping` therefore stays exclusive
+    /// to `movy sui test`; an empty mapping list keeps the exact historical autonomous
+    /// `movy sui fuzz` arguments (incl. `-l` and the `--objects` fan-out).
+    pub fn build_movy_autonomous_cli_args_r4(
+        req: &FrameworkExecutionRequest,
+        checkpoint: u64,
+        rpc_url: &str,
+        object_mappings: &[MovyObjectMapping],
+        test_types: &[String],
+        node_role: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let subcommand = if object_mappings.is_empty() {
+            MovySubcommand::SuiFuzz
+        } else {
+            MovySubcommand::SuiTest
+        };
+        match movy_subcommand_spawn_decision_for_role(node_role, subcommand) {
+            RoleSpawnDecision::Allowed | RoleSpawnDecision::UnmanagedNode { .. } => {}
+            RoleSpawnDecision::RoleBlocked { role, reason } => {
+                return Err(format!(
+                    "[FrameworkAdapterRoleGuard] movy {:?} denied on role={}: {}",
+                    subcommand,
+                    role.as_str(),
+                    reason
+                ));
+            }
+        }
+        if object_mappings.is_empty() {
+            // PKG-163 REVIEW FIX: build the fuzz argument set through the shared
+            // checked constructor so a validation failure returns the real typed
+            // error instead of being masked as `Ok(empty-legacy-sentinel)`.
+            return Self::build_autonomous_movy_fuzz_args_checked(
+                req, checkpoint, rpc_url, test_types,
+            );
+        }
+        if !test_types.is_empty() {
+            // Upstream `SuiTestArgs.test_ty` pins a test function type parameter as
+            // `<pkg::module::func>:<index>/<type>`; the legacy bare-type entries were
+            // built for a different CLI surface. Fail closed instead of emitting a
+            // flag the real parser would reject.
+            return Err(format!(
+                "--test-ty entries cannot be emitted on the `movy sui test` \
+                 object-mapping path (upstream expects `<pkg::module::func>:<index>/<type>`); \
+                 got {test_types:?}"
+            ));
+        }
+        let effective_rpc =
+            if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
+                Self::DEFAULT_PURE_GRPC_ENDPOINT
+            } else {
+                rpc_url
+            };
+        let effective_checkpoint = if checkpoint == 0 {
+            Self::DEFAULT_MAINNET_CHECKPOINT
+        } else {
+            checkpoint
+        };
+        let (epoch, epoch_ms) = if effective_checkpoint == Self::DEFAULT_MAINNET_CHECKPOINT {
+            (Self::DEFAULT_MAINNET_EPOCH, Self::DEFAULT_MAINNET_EPOCH_MS)
+        } else {
+            (1296, 1730300000000)
+        };
+        let mut options = MovyExecutionOptions::default();
+        options.rpc_endpoint = Some(effective_rpc.to_string());
+        options.checkpoint = Some(effective_checkpoint);
+        options.epoch = Some(epoch);
+        options.epoch_ms = Some(epoch_ms);
+        // `--typed-bug-abort` is a `movy sui fuzz` flag (`SuiFuzzArgs`); it is NOT part
+        // of `SuiTestArgs`, so the option deliberately stays false here - the delegated
+        // bridge builder must never emit an invalid flag on `movy sui test`. Graphql
+        // flags are likewise not part of the bridge `SuiTest` contract and stay unset.
+        options.object_mappings = object_mappings.to_vec();
+        let mut args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiTest,
+            Path::new(req.target_package_id.trim()),
+            &options,
+        )?;
+        args.extend(req.custom_cli_flags.clone());
+        // PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+        // instead of panicking the controller process.
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Delegates CLI command construction for `sui-prover` to `shadow_adapter_sui_prover::SuiProverAdapter`.
@@ -2265,6 +2432,53 @@ mod tests {
             &"0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe".to_string()
         ));
         assert!(args.contains(&"--lcov".to_string()));
+    }
+
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE: object mappings are a `movy sui test`-only
+    /// capability - the builder must switch to `sui test`, emit the upstream
+    /// `<type>/0x<object_id>` format (never `param=object`), and keep the fuzz-only
+    /// `--objects` fan-out off that path.
+    #[test]
+    fn test_build_movy_autonomous_cli_args_object_mappings_are_sui_test_only() {
+        let req = FrameworkExecutionRequest {
+            job_id: "job-movy-002".to_string(),
+            target_protocol: "cetus".to_string(),
+            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+                .to_string(),
+            target_module: "clmm".to_string(),
+            tool: ToolArm::MovyFuzzer,
+            property_spec_id: "M1".to_string(),
+            oracle_harness_path: None,
+            msl_spec_path: None,
+            timeout_seconds: 60,
+            ptb_max_commands: 15,
+            simulated_oracle_lag_ms: 0,
+            custom_cli_flags: vec![],
+        };
+        let mapping = crate::vm_execution_bridge::MovyObjectMapping {
+            move_type: "0x2::sui::SUI".to_string(),
+            object_id: "0x9990000000000000000000000000000000000000000000000000000000000009"
+                .to_string(),
+        };
+        let args = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+            &req,
+            341905794,
+            "",
+            &[mapping],
+            &[],
+        );
+        assert_eq!(&args[0..2], &["sui".to_string(), "test".to_string()]);
+        let idx = args.iter().position(|a| a == "--object-mapping").unwrap();
+        assert_eq!(
+            args[idx + 1],
+            "0x2::sui::SUI/0x9990000000000000000000000000000000000000000000000000000000000009"
+        );
+        assert!(!args[idx + 1].contains('='));
+        assert!(!args.contains(&"--objects".to_string()));
+        assert!(!args.contains(&"--typed-bug-abort".to_string()));
+        assert!(args.contains(&"-l".to_string()));
+        assert!(args.contains(&"--checkpoint".to_string()));
+        assert!(args.contains(&"341905794".to_string()));
     }
 
     #[test]

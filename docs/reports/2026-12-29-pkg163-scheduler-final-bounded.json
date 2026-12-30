@@ -1,0 +1,110 @@
+{
+  "task_id": "PKG163-SCHEDULER-FINAL-BOUNDED",
+  "generated_utc": "2026-12-29T23:37:54.394Z",
+  "status": "IMPLEMENTED_PENDING_VM_VERIFICATION",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "coordinator_completion": "The specialist completed the source edits and initial regression file before two request timeouts. The coordinator verified the actual diff, added the missing dedicated #43 two-publisher regression and wrote this report. No code was rewritten from scratch.",
+  "files": {
+    "src/sui_audit_workflow/scheduler.py": {
+      "sha256": "E4F335BD9C039802DD35FA32EAF5C4398D01D6F037DC1A54B4ECEB803F3F599B",
+      "bytes": 139495
+    },
+    "tests/test_pkg162_ersin5_control_chain.py": {
+      "sha256": "4254BAA8C0B6DEF421CF2425A44B7757C0B4B72BEEBC8A7B4DC0B6556D13764B",
+      "bytes": 22518
+    },
+    "tests/test_pkg163_scheduler_state_review_fixes.py": {
+      "sha256": "4ED816EAC841E89A4F208F6D75A526D3119ACE359BB753A737BF77E383BCDD20",
+      "bytes": 22837,
+      "test_count": 12
+    }
+  },
+  "fixes": [
+    {
+      "id": 31,
+      "title": "directory fsync and duplicate durability",
+      "implementation": "real directory-sync failures are not acknowledged durable; duplicate durability requires the persisted ledger entry"
+    },
+    {
+      "id": 34,
+      "title": "generation reset durability",
+      "implementation": "locked load-reset-save transaction"
+    },
+    {
+      "id": 35,
+      "title": "lock ownership",
+      "implementation": "OS/process-bound lock with ownership token; no age-only stealing; owner-only release"
+    },
+    {
+      "id": 37,
+      "title": "stale snapshot protection",
+      "implementation": "payload assembled under lock and expected state write count checked before replace"
+    },
+    {
+      "id": 43,
+      "title": "publisher serialization",
+      "implementation": "per-target lock covers read/version-check/publish/readback; database timestamp fence preserved"
+    },
+    {
+      "id": 44,
+      "title": "Gate-B scope",
+      "implementation": "observation generation and revision are validated and bound to the receipt"
+    },
+    {
+      "id": 28,
+      "title": "reward/live-target binding",
+      "implementation": "reward generation package digest must equal the live target package digest; fixtures corrected without weakening assertions; A/B negative test added"
+    },
+    {
+      "id": 33,
+      "title": "loaded posterior SPD",
+      "implementation": "loaded V is checked with the same Cholesky solver path"
+    },
+    {
+      "id": 42,
+      "title": "ridge floor consistency",
+      "implementation": "constructor, loader and Cholesky share LINUCB_SPD_FLOOR=1e-12 with consistent boundary behavior"
+    }
+  ],
+  "regression_tests": {
+    "file": "tests/test_pkg163_scheduler_state_review_fixes.py",
+    "count": 12,
+    "coverage": [
+      "#31 fsync and duplicate",
+      "#34 reset transaction",
+      "#35 age/owner/dead-owner/release",
+      "#37 stale snapshot",
+      "#44 generation/revision",
+      "#33 SPD",
+      "#42 ridge boundaries",
+      "#28 A/B mismatch and positive match",
+      "#43 concurrent publishers with lock counter plus file/SQLite readback"
+    ],
+    "ci_wiring": {
+      "github_actions": true,
+      "azure_pipelines": true,
+      "gitlab_ci": true,
+      "contract_test": "tests/test_pkg155_ci_dependencies.py"
+    }
+  },
+  "verification": {
+    "git_diff_check": "PASS (only LF-to-CRLF informational warning)",
+    "local_pytest": "NOT_RUN (authoritative tests are VM-only)",
+    "vm2_matrix": "PENDING",
+    "independent_r2": "PENDING"
+  },
+  "limitations": [
+    "No green test claim before the VM2 readback.",
+    "No productive activation or Writer→Reader→Effect full-loop claim.",
+    "The old control-chain fixture is untracked and is included in the final source overlay."
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "mainnet_transactions": 0,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

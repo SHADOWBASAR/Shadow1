@@ -1,0 +1,152 @@
+{
+  "schema_version": "pkg163-sdoa-daemon-realignment-fix-report-v1",
+  "task_id": "PKG163-SDOA-DAEMON-REALIGNMENT-FIX",
+  "completed_at": "2026-12-29T23:59:00+01:00",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3 (dirty worktree; no commit/push performed)",
+  "status": "FIX_APPLIED_STATICALLY_VERIFIED_VM_TESTS_OPEN",
+  "owner": "SDOA endpoint (no final commit/push before council, no deploy/systemd, 0 Mainnet-TX, F-27/F-28)",
+  "scope_files_written": [
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+    "tests/test_pkg163_daemon_realignment_fix.py (NEW)",
+    "docs/reports/2026-12-29-pkg163-sdoa-daemon-realignment-fix.json"
+  ],
+  "changed_files_real": [
+    {
+      "path": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "git_status": "M (pre-existing uncommitted PKG159-163 hunks included; this task adds only the two hunks below)",
+      "bytes": 178774,
+      "sha256": "550f6cefdab15085fc55170d0d8f33e48c28822cb8614ffdbd805db16b82bdba"
+    },
+    {
+      "path": "tests/test_pkg163_daemon_realignment_fix.py",
+      "git_status": "?? (NEW)",
+      "bytes": 9888,
+      "sha256": "19bda1c9a05628a9a4318a225a915157a0d66080810db13fad28157da37c3836"
+    }
+  ],
+  "root_cause": {
+    "failing_test": "tests/test_pkg163_daemon_durable_state.py::test_rebuilt_bus_epoch_realignment_never_suppresses",
+    "observed": "reason == 'interval' (expected 'new_validation_queue_entries')",
+    "platform": "Linux (VM2). The same test PASSES on the Windows host -> platform-specific.",
+    "verdict": "REAL missed-wakeup bug (not a justified contract correction).",
+    "mechanism": [
+      "_bus_epoch(bus_path) returns 'ino:{st_dev}:{st_ino}' and was the ONLY rebuild signal for the durable cursor.",
+      "On ext4 (and tmpfs) the inode number is REUSED after unlink+recreate: _rebuild() deletes the bus (incl. -wal/-shm) and recreates it, so a rebuilt bus keeps an IDENTICAL (st_dev, st_ino) epoch.",
+      "Therefore the epoch guard stayed silent; the persisted cursor (rowid 2) equalled the rebuilt bus MAX(rowid)=2, so the 'persisted_rowid > max_rowid' sanity reset also did not fire and the fresh rows 1..2 were suppressed -> reason 'interval'."
+    ],
+    "vm2_readonly_evidence": {
+      "host": "azureuser@20.84.49.17 (shadow-vm2)",
+      "command": "python3: stat bus; unlink; recreate; stat bus",
+      "tmpdir_fs": "/dev/root ext4",
+      "epoch_before": "ino:66305:535184",
+      "epoch_after": "ino:66305:535184",
+      "epoch_changed": false,
+      "note": "Deterministic inode reuse confirmed on VM2 ext4 /tmp; no project file, DB or service was modified (read-only diagnostic)."
+    }
+  },
+  "fixes": {
+    "1_content_based_rebuilt_bus_realignment": {
+      "file": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "hunks": [
+        "NEW helper _validation_queue_job_id_at_rowid(con, id_column, rowid) -> pure read of the existing queue row at a rowid (no mutation/lease; id_column from a fixed whitelist).",
+        "wait loop: cursor_state gains a RAM anchor 'cursor_job_id'; set on every RAM-cursor advance (report branch, all-acked branch, baseline, restart-load); reset to '' on realign.",
+        "wait loop MID-RUN realign: in addition to the epoch check, when the RAM cursor > 0 the row at that rowid must still carry the anchor job id; a missing/different job id realigns the cursor to 0 (already-acked ids are still dropped by the durable ACK filter).",
+        "wait loop RESTART init: the durable cursor is trusted only when the row at the persisted rowid still exists AND is already ACKed (the durable cursor is only ever advanced together with a confirmed ACK); otherwise realign to 0. The epoch-mismatch and persisted_rowid>max_rowid resets are preserved."
+      ],
+      "why_safe": "No schema change and no persisted-format change; the durable cursor value is unchanged for the happy path. Realignment is fail-closed (only ever moves the cursor backwards to 0, where the ACK filter prevents duplicate re-processing). The loader return shape of _daemon_cursor_load is untouched."
+    },
+    "2_r2_24_single_bytes_read": {
+      "file": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "finding": "fresh-minor-302 (deferred in docs/reports/2026-12-29-pkg163-daemon-state-fix.json); relayed by the coordinator as r2 #24",
+      "implementation": "_load_unified_math_measured_config now reads the artifact bytes EXACTLY ONCE (path.read_bytes) and derives BOTH the parsed JSON and measurement_sha256 from the SAME bytes; missing/OSError/invalid-JSON/non-object still raise ValueError(missing_measured_input_file:<path>).",
+      "why": "Two independent reads (json first, then read_bytes for the digest) could straddle an atomic writer replace, so measurement_sha256 would not describe the configuration actually used (writer -> reader -> effect provenance mismatch)."
+    }
+  },
+  "regression_tests_new": {
+    "file": "tests/test_pkg163_daemon_realignment_fix.py",
+    "tests": [
+      "test_rebuilt_bus_realigns_when_epoch_is_not_a_reliable_identity: pins _bus_epoch to a CONSTANT (monkeypatch) to reproduce the ext4 inode-reuse condition on EVERY platform; asserts restart AND mid-run realignment report the rebuilt rows and that already-acked ids are still deduplicated.",
+      "test_restart_does_not_trust_a_durable_cursor_without_its_ack: a durable cursor whose row is not ACKed must realign (focused negative).",
+      "test_measured_config_digest_matches_the_parsed_bytes: positive digest + NEGATIVE atomic-replace (an os.replace during json.loads must not drift the digest away from the parsed bytes).",
+      "test_measured_config_fails_closed_on_missing_or_invalid: missing / invalid-JSON / non-object all raise ValueError."
+    ],
+    "note": "The Windows-only pass of the original test was NOT the contract; the constant-epoch test reproduces the Linux failure deterministically so CI on any platform catches a regression."
+  },
+  "verification_static_only": [
+    {
+      "command": ".venv/Scripts/python.exe -m py_compile scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "rc": 0,
+      "result": "COMPILE_RC=0"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m py_compile tests/test_pkg163_daemon_realignment_fix.py",
+      "rc": 0,
+      "result": "COMPILE_RC=0"
+    },
+    {
+      "command": "git diff --check",
+      "rc": 0,
+      "result": "DIFFCHECK_RC=0 (no whitespace errors)"
+    }
+  ],
+  "not_run": [
+    "pytest (no Windows test loop; per coordinator closing boundary the authoritative VM2 run is owned by the coordinator).",
+    "No commit, push, deploy, systemd change, DB/graph/corpus reset, credential/gateway/ACL change, swarm kill; 0 Mainnet transactions.",
+    "Rust files untouched: 28-crate bound and pub mod monitor preserved (no Rust change)."
+  ],
+  "open_items": [
+    {
+      "id": "OPEN-VM-VERIFY",
+      "item": "Authoritative VM2 run of tests/test_pkg163_daemon_durable_state.py (incl. test_rebuilt_bus_epoch_realignment_never_suppresses) and tests/test_pkg163_daemon_realignment_fix.py.",
+      "owner": "coordinator",
+      "reason": "Local Windows pytest intentionally not run this turn (coordinator closing boundary); the fix targets the Linux epoch behaviour and must be confirmed on VM2."
+    },
+    {
+      "id": "OPEN-REGRESSION-SWEEP",
+      "item": "Confirm no other daemon state test regressed on VM2 (e.g. test_all_acked_page_schedules_next_query_immediately, test_cursor_persists_only_with_confirmed_ack_at_least_once, test_no_wrong_ack_*_durable_restart_behavior).",
+      "owner": "coordinator",
+      "reason": "Same authoritative-run boundary."
+    },
+    {
+      "id": "OPEN-KNOWN-LIMITATION",
+      "item": "A rebuilt bus that reproduces the EXACT same (rowid -> job_id) at the cursor rowid is indistinguishable from the original; suppression is then correct (identical rows). Residual risk is a rebuilt bus where an already-ACKed id coincidentally lands at the persisted cursor rowid while an un-ACKed id sits below it (contrived; same limitation class as the epoch approach).",
+      "owner": "coordinator",
+      "reason": "Honest limitation, not addressed by this bounded fix."
+    }
+  ],
+  "protections": {
+    "files_written": [
+      "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "tests/test_pkg163_daemon_realignment_fix.py",
+      "docs/reports/2026-12-29-pkg163-sdoa-daemon-realignment-fix.json"
+    ],
+    "other_repo_files_touched": false,
+    "rust_files_touched": 0,
+    "bound_local_crates": "28 (unchanged)",
+    "pub_mod_monitor": "preserved",
+    "commit_performed": false,
+    "push_performed": false,
+    "deploy_performed": false,
+    "systemd_changes": 0,
+    "database_or_graph_resets": 0,
+    "project_databases_touched": false,
+    "swarm_kills": 0,
+    "mainnet_transactions": 0,
+    "credential_gateway_acl_changes": 0,
+    "productive_activation": false,
+    "test_stores": "isolated tmp_path SQLite/files only; VM2 diagnostic was read-only and wrote only a throwaway /tmp dir"
+  },
+  "evidence": {
+    "E1": [
+      "scripts/ops/shadow_multi_graph_feedback_daemon.py py_compile RC 0",
+      "tests/test_pkg163_daemon_realignment_fix.py py_compile RC 0",
+      "git diff --check RC 0",
+      "VM2 read-only probe: ext4 inode reuse (ino 535184 before==after) reproduced the root cause"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false
+}

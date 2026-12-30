@@ -32,8 +32,15 @@ import pyarrow.ipc as ipc
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
 DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
-DEFAULT_AZURE_HOST = "azureuser@172.191.172.47"
-DEFAULT_AZURE_HEAVY_HOST = "azureuser@20.121.136.17"
+# PKG161-FINALREVIEW (1): defaults/allowlist follow the ACTIVE basar.ersin3
+# topology (config/azure-targets.json): VM1 57.162.26.130 (all Movy
+# subcommands) and VM2 135.222.208.253 (0 Movy, orthogonal frameworks).
+# The pre-migration IPs 172.191.172.47 / 20.121.136.17 remain reachable ONLY
+# via explicit legacy/rollback aliases -- never as a default.
+DEFAULT_AZURE_HOST = "azureuser@57.162.26.130"
+DEFAULT_AZURE_HEAVY_HOST = "azureuser@135.222.208.253"
+AZURE_LEGACY_HOST = "azureuser@172.191.172.47"
+AZURE_LEGACY_HEAVY_HOST = "azureuser@20.121.136.17"
 DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
 DEFAULT_GCP_ZONE = "europe-west3-b"
 DEFAULT_GCP_PROJECT = "groovy-camera-517513-i1"
@@ -73,12 +80,18 @@ def _resolve_allowed_jetson_host(raw: str) -> str:
 
 
 def _resolve_allowed_azure_host(raw: str) -> str:
-    if raw in (DEFAULT_AZURE_HOST, "prod", "primary", "node1"):
+    if raw in (DEFAULT_AZURE_HOST, "prod", "primary", "node1", "vm1"):
         return DEFAULT_AZURE_HOST
-    if raw in (DEFAULT_AZURE_HEAVY_HOST, "heavy", "node2"):
+    if raw in (DEFAULT_AZURE_HEAVY_HOST, "heavy", "node2", "vm2"):
         return DEFAULT_AZURE_HEAVY_HOST
     if raw in ("both", "dual", "all", "nodes"):
         return "both"
+    # explicit legacy/rollback ONLY (pre-migration basar.ersin2 topology,
+    # rollback originals per F-28); never selected as a default.
+    if raw in (AZURE_LEGACY_HOST, "legacy", "legacy1", "rollback", "rollback1"):
+        return AZURE_LEGACY_HOST
+    if raw in (AZURE_LEGACY_HEAVY_HOST, "legacy2", "rollback2"):
+        return AZURE_LEGACY_HEAVY_HOST
     raise ValueError(f"Unsupported Azure host: {raw}")
 
 
@@ -342,15 +355,35 @@ EVIDENCE_LANE_TABLES = {
 }
 
 
-def _evidence_canonical_json(rows: list[dict[str, Any]]) -> str:
-    return json.dumps(rows, sort_keys=True, separators=(",", ":"), default=str)
+def _evidence_canonical_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def export_evidence_lanes(
     ipc_bus: Path, out_dir: Path, generation: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Export the four evidence lanes read-only, digest- and generation-bound.
+    """Export the four evidence lanes read-only, identity- and generation-bound.
 
+    PKG161-FINALREVIEW (2):
+    - Source generation check: the source bus's own newest
+      leontief_ucb1_generation is compared with the passed canonical
+      generation; a source without that table is marked honestly UNBOUND.
+    - PKG163-CR snapshot identity: the comparison follows the canonical
+      Rust CR4 reader (rust_controller/src/mission_filter/mod.rs): the bus
+      generation binds via generation_id == the passed canonical
+      snapshot_sha256 (case-insensitive) plus checkpoint_seq. The canonical
+      PKG-148 CR3 schema has no snapshot_sha256 column and
+      source_priors_sha256 carries the source priors export FILE hash --
+      it is never the snapshot identity; ERROR/SKIPPED rows keep synthetic
+      non-attributable generation ids and honestly mismatch.
+    - Full identity in the content addressing AND the file name: the lane
+      digest covers the canonical rows PLUS the complete generation identity
+      (generation_id, snapshot_sha256, checkpoint_seq), and the deterministic
+      file name carries lane + generation + digest.  Unchanged rows under a
+      NEW generation therefore produce a NEW additive file -- the old
+      evidence is never overwritten.
+    - Consistent read snapshot: ALL lanes are read inside ONE deferred
+      SQLite transaction, so no writer can interleave between lane queries.
     Honest MISSING: a lane whose table is absent on the source bus is
     reported MISSING, never as an empty measured set.
     """
@@ -368,28 +401,122 @@ def export_evidence_lanes(
         con.execute("PRAGMA busy_timeout=5000")
         con.execute("PRAGMA query_only=ON")
         con.row_factory = sqlite3.Row
+        # ONE consistent read snapshot for every lane (WAL snapshot pinning).
+        con.execute("BEGIN DEFERRED")
         tables = {
             r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
+        # --- source generation check / unbound marking ---
+        source_generation: dict[str, Any] | None = None
+        generation_schema_error: str | None = None
+        if "leontief_ucb1_generation" in tables:
+            generation_columns = {
+                str(row[1])
+                for row in con.execute("PRAGMA table_info(leontief_ucb1_generation)")
+            }
+            # PKG163-CR (canonical Rust CR4 reader contract,
+            # rust_controller/src/mission_filter/mod.rs::
+            # load_verified_leontief_ucb1_next_assignments, and the PKG-148
+            # CR4 writer in research/quality_atlas/release_learning.py): the
+            # bus generation identity binds via `generation_id` == the loaded
+            # priors' `snapshot_sha256` (64-hex, case-insensitive) plus
+            # `checkpoint_seq` -- NEVER via `source_priors_sha256`, which
+            # carries the source priors export FILE hash (SUCCESS rows write
+            # the envelope snapshot into generation_id; ERROR/SKIPPED rows
+            # keep synthetic non-attributable `pkg148-cp<cp>-ws<seq>` ids and
+            # honestly mismatch).  Legacy lane fixtures that carry an explicit
+            # `snapshot_sha256` column keep the direct column read.
+            snapshot_column = (
+                "snapshot_sha256"
+                if "snapshot_sha256" in generation_columns
+                else "generation_id"
+                if "generation_id" in generation_columns
+                else None
+            )
+            required = {"generation_id", "checkpoint_seq", "write_seq"}
+            if snapshot_column is None or not required.issubset(generation_columns):
+                generation_schema_error = (
+                    "leontief_ucb1_generation lacks generation_id/write_seq/"
+                    "checkpoint_seq and no snapshot identity column"
+                )
+            else:
+                gen_row = con.execute(
+                    f"SELECT generation_id, {snapshot_column} AS snapshot_sha256, checkpoint_seq"
+                    " FROM leontief_ucb1_generation ORDER BY write_seq DESC LIMIT 1"
+                ).fetchone()
+                if gen_row is not None:
+                    source_generation = dict(gen_row)
+        if generation_schema_error is not None:
+            generation_check = {
+                "status": "GENERATION_SCHEMA_MISMATCH",
+                "reason": generation_schema_error,
+            }
+        elif source_generation is None:
+            generation_check = {
+                "status": "UNBOUND",
+                "reason": "source bus carries no leontief_ucb1_generation state;"
+                          " the lane keeps only the passed canonical identity",
+            }
+        elif (
+            # PKG163-CR: CR4 binding -- the source bus's snapshot identity
+            # (explicit snapshot_sha256 column, else generation_id) must equal
+            # the passed canonical snapshot_sha256 (case-insensitive) with the
+            # same checkpoint_seq. The bus generation_id is NEVER compared to
+            # the canonical export's display generation_id: on the bus it
+            # plays the snapshot role (different identity domain).
+            str(source_generation.get("snapshot_sha256") or "").strip().lower()
+            != str(generation.get("snapshot_sha256") or "").strip().lower()
+            or int(source_generation.get("checkpoint_seq") or 0) != int(generation.get("checkpoint_seq") or 0)
+        ):
+            generation_check = {
+                "status": "GENERATION_MISMATCH",
+                "reason": "the source bus's newest generation differs from the passed"
+                          " canonical generation; lanes are exported as observed and marked",
+                "source_generation": source_generation,
+            }
+        else:
+            generation_check = {"status": "BOUND", "source_generation": source_generation}
+
+        generation_identity = {
+            "generation_id": str(generation.get("generation_id") or ""),
+            "snapshot_sha256": str(generation.get("snapshot_sha256") or ""),
+            "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
+        }
+        # full identity base for content addressing (rows + generation)
+        identity_base = (
+            generation_identity["generation_id"]
+            + "|" + generation_identity["snapshot_sha256"]
+            + "|" + str(generation_identity["checkpoint_seq"])
+        )
+        gen_tag = (
+            (generation_identity["snapshot_sha256"] or generation_identity["generation_id"] or "unbound")[:8]
+        )
         for lane, query in EVIDENCE_LANE_TABLES.items():
             table = query.split(" FROM ", 1)[1].split(" ", 1)[0].strip()
             if table not in tables:
                 lanes[lane] = {"status": "MISSING", "reason": f"{table} not present on the source bus"}
                 continue
             rows = [dict(r) for r in con.execute(query)]
-            digest = hashlib.sha256(_evidence_canonical_json(rows).encode("utf-8")).hexdigest()
+            # Once a source generation exists (or its schema is malformed), the
+            # complete generation_check is content-addressed too.  Otherwise a
+            # BOUND -> GENERATION_MISMATCH transition with identical rows would
+            # overwrite the prior lane under the same digest.  The absent-table
+            # UNBOUND case retains the legacy identity+rows digest for additive
+            # backwards compatibility; there is no source identity to bind yet.
+            digest_material = identity_base + "|"
+            if generation_check["status"] != "UNBOUND":
+                digest_material += _evidence_canonical_json(generation_check) + "|"
+            digest_material += _evidence_canonical_json(rows)
+            digest = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
             payload = {
                 "lane": lane,
-                "generation": {
-                    "generation_id": str(generation.get("generation_id") or ""),
-                    "snapshot_sha256": str(generation.get("snapshot_sha256") or ""),
-                    "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
-                },
+                "generation": dict(generation_identity),
+                "generation_check": dict(generation_check),
                 "row_count": len(rows),
                 "digest": digest,
                 "rows": rows,
             }
-            fname = f"evidence_{lane}_{digest[:16]}.json"
+            fname = f"evidence_{lane}_{gen_tag}_{digest[:16]}.json"
             fpath = out_dir / fname
             body = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
             if fpath.is_file() and fpath.read_text(encoding="utf-8") == body:
@@ -399,6 +526,7 @@ def export_evidence_lanes(
                 tmp.write_text(body, encoding="utf-8")
                 os.replace(tmp, fpath)
                 lanes[lane] = {"status": "EXPORTED", "file": fname, "digest": digest, "row_count": len(rows)}
+        con.execute("COMMIT")
     finally:
         con.close()
     return {
@@ -409,6 +537,7 @@ def export_evidence_lanes(
             "snapshot_sha256": str(generation.get("snapshot_sha256") or ""),
             "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
         },
+        "generation_check": generation_check,
         "lanes": lanes,
     }
 

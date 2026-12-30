@@ -21,9 +21,43 @@ use shadow_rust_controller::result_schema::{
     apply_phi_anti_fp_filter, ExecutionStatus, FrameworkLogicTelemetry, NormalizedResult,
     PropertyStatus, StrictGateVerdict,
 };
-use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
+use shadow_rust_controller::ring_resonance::{
+    analyze_ring_divergence, verify_ring_divergence_control_artifact, RingDivergenceRequest,
+};
+use shadow_rust_controller::scheduler::{ArmSelectionOutcome, ToolArm, Ucb1BiTelemetryRow};
 use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
-use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+use shadow_rust_controller::vm_execution_bridge::{
+    movy_subcommand_spawn_decision_for_role, tool_arm_spawn_decision_for_role, MovySubcommand,
+    RoleSpawnDecision, VmExecutionBridge,
+};
+
+pub const MOVY_ONLY_PRIMARY_DESIRED_ROLE: &str = "movy_only_primary";
+pub const ORTHOGONAL_ZERO_MOVY_DESIRED_ROLE: &str =
+    "orthogonal_frameworks_graphs_zero_production_movy";
+
+/// Maps the two desired-role labels from the active SSOT onto the exact runtime
+/// role signals consumed by the central VM-bridge Role x Tool/Subcommand matrix.
+/// Matching is exact after trimming; unknown values remain unmanaged.
+pub fn canonical_controller_spawn_role(raw_role: Option<&str>) -> Option<&str> {
+    match raw_role.map(str::trim) {
+        Some(MOVY_ONLY_PRIMARY_DESIRED_ROLE) => Some("azure_primary_multirole"),
+        Some(ORTHOGONAL_ZERO_MOVY_DESIRED_ROLE) => Some("azure_heavy_verifier"),
+        other => other,
+    }
+}
+
+/// Normalizes only the two documented desired-role aliases before any CLI or
+/// daemon side path can spawn a tool. Existing runtime role signals and unknown
+/// roles are left byte-identical. This mutates no file, service or cloud state.
+fn normalize_controller_node_role_env_for_spawn_contract() {
+    let raw = std::env::var("SHADOW_NODE_ROLE").ok();
+    let canonical = canonical_controller_spawn_role(raw.as_deref());
+    if canonical != raw.as_deref() {
+        if let Some(role) = canonical {
+            std::env::set_var("SHADOW_NODE_ROLE", role);
+        }
+    }
+}
 
 /// Only explicitly named Primary/Hybrid roles may launch controller-owned `movy sui fuzz`.
 /// An Azure Heavy Verifier hostname (`shadow-azure-worker`, `gcp-spot-recovery`, `shadow-azure-heavy`)
@@ -40,19 +74,25 @@ pub fn controller_movy_fuzz_allowed(role: Option<&str>, hostname: Option<&str>) 
     {
         return false;
     }
-    matches!(
-        role.map(str::trim)
-            .map(|r| r.to_ascii_lowercase())
-            .as_deref(),
-        Some(
-            "azure_primary_multirole"
-                | "azure_primary"
-                | "gcp_primary_multirole"
-                | "gcp_primary"
-                | "primary"
-                | "node1"
-        ) | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
-    )
+    match movy_subcommand_spawn_decision_for_role(
+        canonical_controller_spawn_role(role),
+        MovySubcommand::SuiFuzz,
+    ) {
+        RoleSpawnDecision::Allowed => true,
+        RoleSpawnDecision::RoleBlocked { .. } => false,
+        RoleSpawnDecision::UnmanagedNode { .. } => matches!(
+            role.map(str::trim)
+                .map(|r| r.to_ascii_lowercase())
+                .as_deref(),
+            Some(
+                "azure_primary"
+                    | "gcp_primary_multirole"
+                    | "gcp_primary"
+                    | "primary"
+                    | "node1"
+            ) | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
+        ),
+    }
 }
 
 fn controller_movy_fuzz_allowed_here() -> bool {
@@ -75,6 +115,384 @@ pub fn mask_controller_movy_fuzz_arm(
         if matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
             *catalog_prior = None;
         }
+    }
+}
+
+/// PKG-162 R4 (2026-12-29): the controller's own `SHADOW_NODE_ROLE` signal - the same
+/// existing source the fuzz gate reads; no new environment switch is introduced.
+fn controller_node_role_string() -> Option<String> {
+    let raw = std::env::var("SHADOW_NODE_ROLE").ok();
+    canonical_controller_spawn_role(raw.as_deref()).map(str::to_string)
+}
+
+/// PKG-162 R4: typed dual-VM role gating for the controller's arm eligibility, applied
+/// BEFORE any scheduler selection. VM1 `azure_primary_multirole` keeps ONLY the Movy arms
+/// (dedicated Movy engine: all 10 CLI subcommands, event-driven); VM2
+/// `azure_heavy_verifier` drops ALL Movy arms (ZERO ALL Movy, incl. one-shots) and keeps
+/// the orthogonal set (Prover/Skry/Revela/MoveScanner/Knowdit/TripleSMT/PARALLAX).
+/// Unknown/unset roles are `UnmanagedNode` - the mask is left untouched, so no unknown
+/// role is ever silently defaulted onto either VM contract.
+pub fn mask_controller_arms_for_node_role(
+    raw_role: Option<&str>,
+    eligible_arms: &mut std::collections::HashSet<ToolArm>,
+    catalog_prior: &mut Option<(ToolArm, f64)>,
+) {
+    let raw_role = canonical_controller_spawn_role(raw_role);
+    eligible_arms.retain(|arm| {
+        !matches!(
+            tool_arm_spawn_decision_for_role(raw_role, *arm),
+            RoleSpawnDecision::RoleBlocked { .. }
+        )
+    });
+    if let Some((prior_arm, _)) = *catalog_prior {
+        if !eligible_arms.contains(&prior_arm) {
+            *catalog_prior = None;
+        }
+    }
+}
+
+/// PKG-162 R4: direct-Main-caller gate for Movy subcommand spawns (the post-Prover
+/// `movy sui test` supplement). Returns `Some(denial)` exactly when the typed central
+/// decision is `RoleBlocked`; unmanaged nodes keep their historical behavior.
+pub fn controller_movy_subcommand_blocked_for_role(
+    raw_role: Option<&str>,
+    subcommand: MovySubcommand,
+) -> Option<String> {
+    match movy_subcommand_spawn_decision_for_role(
+        canonical_controller_spawn_role(raw_role),
+        subcommand,
+    ) {
+        RoleSpawnDecision::RoleBlocked { role, reason } => Some(format!(
+            "role={} denied movy {}: {}",
+            role.as_str(),
+            subcommand.cli_subcommand_tokens().join(" "),
+            reason
+        )),
+        RoleSpawnDecision::Allowed | RoleSpawnDecision::UnmanagedNode { .. } => None,
+    }
+}
+
+/// PKG-162 R4: direct-Main-caller gate for Movy tool-arm dispatches (the `MovyConcolic`
+/// arm and the co-verifier followup). Same typed contract as above.
+pub fn controller_tool_arm_blocked_for_role(
+    raw_role: Option<&str>,
+    arm: ToolArm,
+) -> Option<String> {
+    match tool_arm_spawn_decision_for_role(canonical_controller_spawn_role(raw_role), arm) {
+        RoleSpawnDecision::RoleBlocked { role, reason } => Some(format!(
+            "role={} denied arm {}: {}",
+            role.as_str(),
+            arm.name(),
+            reason
+        )),
+        RoleSpawnDecision::Allowed | RoleSpawnDecision::UnmanagedNode { .. } => None,
+    }
+}
+
+/// PKG-163 REVIEW FIX (VM1 Movy export): role decision for the Parallel Slice D
+/// repo-export path. The Movy `analysis export-repo-info` export is gated by its
+/// OWN central Role x Subcommand contract (VM1 `azure_primary_multirole` is the
+/// dedicated Movy engine and keeps it; VM2 `azure_heavy_verifier` denies every
+/// Movy subcommand), while the Revela `.mv` fallback is gated separately by the
+/// Role x ToolArm contract. The previous single guard tested only the Revela
+/// fallback arm, so VM1 wrongly lost its intended Movy export and VM2 could
+/// reach the export path through its allowed Revela arm.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SliceDExportRoleDecision {
+    /// The Movy export subcommand itself is role-blocked (VM2: ZERO ALL Movy):
+    /// the whole Parallel Slice D is skipped, fail-closed with the denial.
+    MovyExportRoleBlocked { denial: String },
+    /// The Movy export is allowed but the Revela fallback arm is role-blocked
+    /// (VM1 keeps ONLY Movy arms): export-only Slice D, no Revela fallback.
+    ExportOnlyRevelaBlocked { denial: String },
+    /// Export and Revela fallback are both allowed (unmanaged nodes: the
+    /// historical combined path with the Revela fallback stays available).
+    ExportWithRevelaFallback,
+}
+
+/// Resolves the Parallel Slice D role decision from the same central
+/// Role x Subcommand / Role x ToolArm chokepoints used by every other side path.
+pub fn controller_slice_d_export_role_decision(raw_role: Option<&str>) -> SliceDExportRoleDecision {
+    if let Some(denial) = controller_movy_subcommand_blocked_for_role(
+        raw_role,
+        MovySubcommand::AnalysisExportRepoInfo,
+    ) {
+        return SliceDExportRoleDecision::MovyExportRoleBlocked { denial };
+    }
+    match controller_tool_arm_blocked_for_role(raw_role, ToolArm::RevelaDecompile) {
+        Some(denial) => SliceDExportRoleDecision::ExportOnlyRevelaBlocked { denial },
+        None => SliceDExportRoleDecision::ExportWithRevelaFallback,
+    }
+}
+
+/// PKG-163 REVIEW FIX (VM1 Movy export): export-only Parallel Slice D for nodes
+/// whose role contract denies the Revela fallback arm (VM1
+/// `azure_primary_multirole` keeps ONLY Movy arms). Mirrors the cadence
+/// (`iter_count % 5 == 0`) and manifest-root resolution of
+/// `run_parallel_slice_d_repo_export_or_revela`, but never spawns the Revela
+/// decompiler: a denied fallback becomes a structured skip that carries the
+/// exact denial reason, never a role leak.
+async fn run_slice_d_movy_export_only(
+    pkg_path: &std::path::Path,
+    db_path: &std::path::Path,
+    iter_count: u64,
+    revela_denial: &str,
+) -> shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+    let start = std::time::Instant::now();
+    let skipped_revela = |mode: &'static str, reason: String| {
+        shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+            mode,
+            exit_code: 0,
+            duration_ms: start.elapsed().as_millis() as u64,
+            skipped: true,
+            skip_reason: Some(reason),
+            stdout: String::new(),
+            stderr: String::new(),
+        }
+    };
+    if iter_count % 5 != 0 {
+        return skipped_revela(
+            "skipped_revela_role_blocked",
+            format!("revela fallback denied by node role: {revela_denial}"),
+        );
+    }
+    let Some(manifest_root) = VmExecutionBridge::resolve_move_package_root_with_manifest(pkg_path)
+    else {
+        return skipped_revela(
+            "skipped_no_manifest_revela_role_blocked",
+            format!(
+                "no Move.toml manifest under {}; revela fallback denied by node role: {revela_denial}",
+                pkg_path.display()
+            ),
+        );
+    };
+    if let Some(parent) = db_path.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let db_url = VmExecutionBridge::format_sqlite_rwc_url(db_path);
+    match VmExecutionBridge::run_movy_analysis_export_repo_info(&manifest_root, &db_url).await {
+        Ok(res) if res.exit_code == 0 => {
+            shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+                mode: "movy_export_repo_info",
+                exit_code: 0,
+                duration_ms: res.duration_ms,
+                skipped: false,
+                skip_reason: None,
+                stdout: res.stdout,
+                stderr: res.stderr,
+            }
+        }
+        Ok(res) => {
+            let reason = format!(
+                "export_repo_info_exit_{}: {}; revela fallback denied by node role: {}",
+                res.exit_code,
+                res.stderr
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("export_repo_info_failed"),
+                revela_denial
+            );
+            shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+                mode: "skipped_export_failed_revela_role_blocked",
+                exit_code: 0,
+                duration_ms: res.duration_ms,
+                skipped: true,
+                skip_reason: Some(reason),
+                stdout: res.stdout,
+                stderr: res.stderr,
+            }
+        }
+        Err(e) => {
+            let reason = format!(
+                "export_repo_info_io_err: {e}; revela fallback denied by node role: {revela_denial}"
+            );
+            shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+                mode: "skipped_export_io_error_revela_role_blocked",
+                exit_code: 0,
+                duration_ms: start.elapsed().as_millis() as u64,
+                skipped: true,
+                skip_reason: Some(reason),
+                stdout: String::new(),
+                stderr: e.to_string(),
+            }
+        }
+    }
+}
+
+/// PKG-163 REVIEW FIX (cooldown deadlock): AdapterHealth cooldown windows are
+/// counted in bandit steps, but a closed-eligibility round performs no dispatch
+/// and therefore never advances `total_steps`. On the Movy-only node role (VM1),
+/// two cooled-down Movy arms previously wedged the daemon into a PERMANENT
+/// no-dispatch skip loop. Each closed round now ticks every non-permanent
+/// transient cooldown exactly one step toward expiry, so dispatch recovers after
+/// at most the bounded backoff window (<= 8 closed rounds). Permanently
+/// unavailable arms (exit 127 / three crash panics) stay fail-closed until an
+/// explicit successful probe; nothing reopens `base_available` and no pull,
+/// reward or step is fabricated.
+pub fn tick_closed_round_transient_cooldowns(
+    bandit: &mut shadow_rust_controller::scheduler::Ucb1Bandit,
+) -> usize {
+    let step = bandit.total_steps;
+    let mut ticked = 0usize;
+    for entry in bandit.adapter_health.entries.values_mut() {
+        if !entry.permanently_unavailable && entry.cooldown_until_step > step {
+            entry.cooldown_until_step -= 1;
+            ticked += 1;
+        }
+    }
+    ticked
+}
+
+/// PKG-163 REVIEW FIX (routing receipts): appends one Helix storage-routing
+/// receipt line to `<telemetry_dir>/helix_storage_routing.jsonl`. Every failure
+/// (serialization, directory creation, open, append) is returned as a `String`
+/// error so the daemon reports a failed routing receipt instead of silently
+/// dropping it.
+pub fn append_helix_storage_routing_receipt(
+    telemetry_dir: &std::path::Path,
+    record: &serde_json::Value,
+) -> Result<(), String> {
+    use std::io::Write;
+    let raw = serde_json::to_string(record)
+        .map_err(|error| format!("serialize helix routing receipt: {}", error))?;
+    let route_path = telemetry_dir.join("helix_storage_routing.jsonl");
+    let parent = route_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    std::fs::create_dir_all(parent).map_err(|error| {
+        format!(
+            "create helix routing receipt dir {}: {}",
+            parent.display(),
+            error
+        )
+    })?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&route_path)
+        .map_err(|error| {
+            format!(
+                "open helix routing receipt {}: {}",
+                route_path.display(),
+                error
+            )
+        })?;
+    writeln!(file, "{}", raw).map_err(|error| {
+        format!(
+            "append helix routing receipt {}: {}",
+            route_path.display(),
+            error
+        )
+    })?;
+    Ok(())
+}
+
+pub const HELIX_NOVELTY_ARCHIVE_THRESHOLD: f64 = 0.25;
+
+/// Additional storage routing after the mandatory verified-finding writeback.
+/// Novel candidates enter the MAP-Elites archive; duplicates stay available as
+/// primary evidence and receive a dedup-review receipt instead of an archive boost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum HelixStorageRoute {
+    MapElitesNoveltyArchive,
+    HelixDedupReview,
+    PrimaryEvidenceOnly,
+}
+
+impl HelixStorageRoute {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MapElitesNoveltyArchive => "MAP_ELITES_NOVELTY_ARCHIVE",
+            Self::HelixDedupReview => "HELIX_DEDUP_REVIEW",
+            Self::PrimaryEvidenceOnly => "PRIMARY_EVIDENCE_ONLY",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HelixStorageRoutingDecision {
+    pub source_job_id: String,
+    pub route: HelixStorageRoute,
+    pub s_novel: f64,
+    pub max_similarity: f64,
+    pub cluster_dedup_score: f64,
+    pub top_node_ids: Vec<String>,
+}
+
+impl HelixStorageRoutingDecision {
+    pub const fn permits_map_elites_archive(&self) -> bool {
+        matches!(self.route, HelixStorageRoute::MapElitesNoveltyArchive)
+    }
+}
+
+/// Consumes the actual read-only Helix query summary. S_novel is the remaining
+/// distance from the stronger of structural similarity and cluster dedup; it is
+/// used only for archive routing, never as a reward, bandit pull or Leontief prior.
+/// Missing, malformed or non-finite measurements receive zero novelty credit.
+pub fn decide_helix_storage_routing(
+    summary: &shadow_rust_controller::storage_router::HelixQuerySummary,
+    source_job_id: &str,
+) -> HelixStorageRoutingDecision {
+    let measurements_valid = summary.status.eq_ignore_ascii_case("OK")
+        && summary.max_similarity.is_finite()
+        && summary.cluster_dedup_score.is_finite()
+        && (0.0..=1.0).contains(&summary.max_similarity)
+        && (0.0..=1.0).contains(&summary.cluster_dedup_score);
+    if !measurements_valid {
+        return HelixStorageRoutingDecision {
+            source_job_id: source_job_id.to_string(),
+            route: HelixStorageRoute::PrimaryEvidenceOnly,
+            s_novel: 0.0,
+            max_similarity: 0.0,
+            cluster_dedup_score: 0.0,
+            top_node_ids: Vec::new(),
+        };
+    }
+    let max_similarity = summary.max_similarity.clamp(0.0, 1.0);
+    let cluster_dedup_score = summary.cluster_dedup_score.clamp(0.0, 1.0);
+    let s_novel = (1.0 - max_similarity.max(cluster_dedup_score)).clamp(0.0, 1.0);
+    let route = if s_novel >= HELIX_NOVELTY_ARCHIVE_THRESHOLD {
+        HelixStorageRoute::MapElitesNoveltyArchive
+    } else {
+        HelixStorageRoute::HelixDedupReview
+    };
+    HelixStorageRoutingDecision {
+        source_job_id: source_job_id.to_string(),
+        route,
+        s_novel,
+        max_similarity,
+        cluster_dedup_score,
+        top_node_ids: summary.top_node_ids.clone(),
+    }
+}
+
+/// Multiple verified candidates share one execution trace. A real Helix reading
+/// supersedes an unavailable reading; otherwise the most novel real candidate
+/// determines whether this trace earns an archive insertion.
+pub fn merge_helix_storage_routing(
+    current: &mut Option<HelixStorageRoutingDecision>,
+    candidate: HelixStorageRoutingDecision,
+) {
+    let replace = match current.as_ref() {
+        None => true,
+        Some(existing)
+            if existing.route == HelixStorageRoute::PrimaryEvidenceOnly
+                && candidate.route != HelixStorageRoute::PrimaryEvidenceOnly =>
+        {
+            true
+        }
+        Some(existing)
+            if existing.route != HelixStorageRoute::PrimaryEvidenceOnly
+                && candidate.route == HelixStorageRoute::PrimaryEvidenceOnly =>
+        {
+            false
+        }
+        Some(existing) => candidate.s_novel > existing.s_novel,
+    };
+    if replace {
+        *current = Some(candidate);
     }
 }
 
@@ -242,12 +660,57 @@ pub fn read_ipc_movy_control(
     Ok(control)
 }
 
-/// Materializes the already validated row into the legacy adapter handoff.
+/// Owned source target for the real PKG163 ring-divergence stage caller.
+/// `generation` is the controller's control-emission generation (the daemon
+/// iteration), never an alias for the Sui checkpoint or package digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RingControlStageInput {
+    pub package_path: std::path::PathBuf,
+    pub target_module: String,
+    pub target_function: String,
+    pub generation: u32,
+    pub tau: u128,
+}
+
+impl RingControlStageInput {
+    pub fn new(
+        package_path: std::path::PathBuf,
+        target_module: String,
+        target_function: String,
+        generation: u32,
+    ) -> Self {
+        Self {
+            package_path,
+            target_module,
+            target_function,
+            generation,
+            tau: 1,
+        }
+    }
+}
+
+/// Observable Writer -> adapter effect of one control-stage call. Analysis
+/// failures never fabricate ring values and never suppress the already
+/// validated legacy selector handoff; they are reported explicitly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RingControlStageEffect {
+    pub status: String,
+    pub magic_numbers_added: usize,
+    pub source_sha256: Option<String>,
+    pub detail: String,
+}
+
+/// Materializes the already validated row into the legacy adapter handoff and,
+/// when requested, runs the REAL source-grounded QF_BV256-vs-Z/Stern-Brocot
+/// analysis. The integrity-checked ring artifact stays nested and unchanged;
+/// only its numeric constants are deduplicated into the top-level
+/// `magic_numbers` array consumed by movy-fuzz `input.rs` -> FuzzMetadata.
 /// SQLite remains Python-single-writer; this JSON is only Rust's adapter input.
-fn stage_ipc_movy_control_json(
+pub fn stage_ipc_movy_control_json(
     control: &IpcMovyControlRow,
     target_path: &std::path::Path,
-) -> Result<(), String> {
+    ring_input: Option<&RingControlStageInput>,
+) -> Result<RingControlStageEffect, String> {
     let legacy = std::fs::read_to_string(target_path)
         .ok()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
@@ -257,7 +720,118 @@ fn stage_ipc_movy_control_json(
             target_path.display()
         ));
     }
-    let merged = control.merge_into_legacy_control_json(legacy);
+    let mut merged = control.merge_into_legacy_control_json(legacy);
+    let mut effect = RingControlStageEffect {
+        status: "not_requested".to_string(),
+        magic_numbers_added: 0,
+        source_sha256: None,
+        detail: "legacy selector staging only".to_string(),
+    };
+    let magic_token = |value: &serde_json::Value| {
+        value
+            .as_str()
+            .map(str::to_string)
+            .or_else(|| value.as_u64().map(|n| n.to_string()))
+    };
+    if let Some(input) = ring_input {
+        // A new analysis supersedes the previous ring artifact. Remove its
+        // old pool values before analyzing so a later NotGrounded/error cannot
+        // leave stale source provenance or stale ring constants in the adapter.
+        let previous_ring_magic = merged
+            .get("ring_divergence_artifact")
+            .and_then(|artifact| artifact.get("magic_numbers"))
+            .and_then(|values| values.as_array())
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(&magic_token)
+                    .collect::<std::collections::HashSet<_>>()
+            })
+            .unwrap_or_default();
+        if let Some(merged_obj) = merged.as_object_mut() {
+            merged_obj.remove("ring_divergence_artifact");
+            if !previous_ring_magic.is_empty() {
+                if let Some(values) = merged_obj.get_mut("magic_numbers") {
+                    let values = values
+                        .as_array_mut()
+                        .ok_or_else(|| "staged control magic_numbers must be an array".to_string())?;
+                    values.retain(|value| {
+                        magic_token(value)
+                            .map(|token| !previous_ring_magic.contains(&token))
+                            .unwrap_or(true)
+                    });
+                }
+            }
+        }
+        let request = RingDivergenceRequest::new(
+            &input.package_path,
+            &input.target_module,
+            &input.target_function,
+            input.tau,
+            input.generation,
+        );
+        match analyze_ring_divergence(&request) {
+            Ok(analysis) => {
+                let artifact = analysis.to_control_artifact();
+                verify_ring_divergence_control_artifact(
+                    &artifact,
+                    &analysis.source_sha256,
+                    input.generation,
+                )
+                .map_err(|error| format!("verify staged ring artifact: {error}"))?;
+                let target_matches = merged
+                    .get("target_module")
+                    .and_then(|v| v.as_str())
+                    == Some(input.target_module.as_str())
+                    && merged
+                        .get("target_function")
+                        .and_then(|v| v.as_str())
+                        == Some(input.target_function.as_str());
+                if !target_matches {
+                    return Err(
+                        "ring stage target mismatch: refusing cross-target magic-number injection"
+                            .to_string(),
+                    );
+                }
+                let ring_magic = analysis.magic_number_pool();
+                let merged_obj = merged
+                    .as_object_mut()
+                    .ok_or_else(|| "staged control must be a JSON object".to_string())?;
+                let magic = merged_obj
+                    .entry("magic_numbers".to_string())
+                    .or_insert_with(|| serde_json::json!([]));
+                let magic_arr = magic
+                    .as_array_mut()
+                    .ok_or_else(|| "staged control magic_numbers must be an array".to_string())?;
+                let mut existing = magic_arr
+                    .iter()
+                    .filter_map(&magic_token)
+                    .collect::<std::collections::HashSet<_>>();
+                for value in ring_magic {
+                    if existing.insert(value.clone()) {
+                        magic_arr.push(serde_json::Value::String(value));
+                        effect.magic_numbers_added += 1;
+                    }
+                }
+                merged_obj.insert(
+                    "ring_divergence_artifact".to_string(),
+                    artifact,
+                );
+                effect.status = "applied_source_bound_ring_control".to_string();
+                effect.source_sha256 = Some(analysis.source_sha256.clone());
+                effect.detail = format!(
+                    "kind={} stern_brocot={} generation={}",
+                    analysis.kind.as_str(),
+                    analysis.stern_brocot_status.as_str(),
+                    input.generation
+                );
+            }
+            Err(error) => {
+                effect.status = "skipped_fail_closed".to_string();
+                effect.detail = format!("{error:?}");
+            }
+        }
+    }
     let raw = serde_json::to_string_pretty(&merged)
         .map_err(|error| format!("serialize staged control: {}", error))?;
     let file_name = target_path
@@ -274,7 +848,8 @@ fn stage_ipc_movy_control_json(
             target_path.display(),
             error
         )
-    })
+    })?;
+    Ok(effect)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -464,7 +1039,8 @@ mod pkg157_control_channel_tests {
             .to_string(),
         )
         .unwrap();
-        stage_ipc_movy_control_json(&control, &control_path).unwrap();
+        let effect = stage_ipc_movy_control_json(&control, &control_path, None).unwrap();
+        assert_eq!(effect.status, "not_requested");
         let staged: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&control_path).unwrap()).unwrap();
         assert_eq!(staged["privilege_functions"][0], "pool::swap");
@@ -1748,6 +2324,132 @@ pub fn derive_closed_loop_verdict_and_next_decision(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClosedLoopReceiptTargetBinding {
+    pub run_id: String,
+    pub package_digest: String,
+    pub snapshot_sha256: String,
+    pub checkpoint_seq: u64,
+}
+
+/// Serializes the existing closed-loop receipt and adds the execution target's
+/// own package digest as a separate field. The generation snapshot remains
+/// untouched; no live-control value is read or copied into the observation identity.
+pub fn closed_loop_receipt_json_with_target_package_digest(
+    receipt: &shadow_rust_controller::storage_router::ClosedLoopCycleReceipt,
+    target_package_digest: &str,
+) -> Result<serde_json::Value, String> {
+    let package_digest = target_package_digest.trim();
+    if package_digest.is_empty() {
+        return Err("closed-loop target package_digest must be non-empty".to_string());
+    }
+    if !receipt.verify_payload_sha256() {
+        return Err(format!(
+            "closed-loop receipt payload hash mismatch for {}",
+            receipt.run_id
+        ));
+    }
+    let mut value = serde_json::to_value(receipt)
+        .map_err(|error| format!("serialize closed-loop receipt: {}", error))?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| "closed-loop receipt did not serialize as an object".to_string())?;
+    object.insert(
+        "package_digest".to_string(),
+        serde_json::Value::String(package_digest.to_string()),
+    );
+    Ok(value)
+}
+
+/// PKG163-R2-REVIEW-FIX (#10): binds package_digest on the exact run receipt
+/// through the StorageRouter's single serialized SQLite writer
+/// (\`ipc_bus_exec_immediate\`/\`ipc_bus_query\`, the persistent WAL worker with a
+/// bounded RPC budget) instead of opening a second per-call rusqlite
+/// connection with its own IMMEDIATE transaction. The digest comes only from
+/// the execution target, never from ipc_movy_control; snapshot_sha256 and
+/// checkpoint_seq must read back value-identical.
+pub fn bind_closed_loop_receipt_target_package_digest(
+    router: &shadow_rust_controller::storage_router::StorageRouter,
+    receipt: &shadow_rust_controller::storage_router::ClosedLoopCycleReceipt,
+    target_package_digest: &str,
+) -> Result<ClosedLoopReceiptTargetBinding, String> {
+    let package_digest = target_package_digest.trim();
+    if package_digest.is_empty() || receipt.run_id.trim().is_empty() {
+        return Err("closed-loop run_id and target package_digest must be non-empty".to_string());
+    }
+    if !receipt.verify_payload_sha256() {
+        return Err(format!(
+            "closed-loop receipt payload hash mismatch for {}",
+            receipt.run_id
+        ));
+    }
+    let existing_columns = router.ipc_bus_query(
+        "PRAGMA table_info(ipc_closed_loop_receipts)",
+        serde_json::json!([]),
+    )?;
+    let has_package_digest = existing_columns.iter().any(|row| {
+        row.get("name")
+            .and_then(|value| value.as_str())
+            .map(|name| name == "package_digest")
+            .unwrap_or(false)
+    });
+    if !has_package_digest {
+        router.ipc_bus_exec_immediate(
+            "ALTER TABLE ipc_closed_loop_receipts \
+             ADD COLUMN package_digest TEXT NOT NULL DEFAULT ''",
+            serde_json::json!([]),
+        )?;
+    }
+    let updated = router.ipc_bus_exec_immediate(
+        "UPDATE ipc_closed_loop_receipts SET package_digest = ? WHERE run_id = ?",
+        serde_json::json!([package_digest, receipt.run_id]),
+    )?;
+    if updated != 1 {
+        return Err(format!(
+            "closed-loop target binding expected one row for {}, got {}",
+            receipt.run_id, updated
+        ));
+    }
+    let rows = router.ipc_bus_query(
+        "SELECT package_digest, snapshot_sha256, checkpoint_seq \
+         FROM ipc_closed_loop_receipts WHERE run_id = ? LIMIT 1",
+        serde_json::json!([receipt.run_id]),
+    )?;
+    let row = rows.first().ok_or_else(|| {
+        format!(
+            "closed-loop target binding readback found no row for {}",
+            receipt.run_id
+        )
+    })?;
+    let binding = ClosedLoopReceiptTargetBinding {
+        run_id: receipt.run_id.clone(),
+        package_digest: row
+            .get("package_digest")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_string(),
+        snapshot_sha256: row
+            .get("snapshot_sha256")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+            .to_string(),
+        checkpoint_seq: row
+            .get("checkpoint_seq")
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0),
+    };
+    if binding.package_digest != package_digest
+        || binding.snapshot_sha256 != receipt.snapshot_sha256
+        || binding.checkpoint_seq != receipt.checkpoint_seq
+    {
+        return Err(format!(
+            "closed-loop target binding readback mismatch for {}",
+            receipt.run_id
+        ));
+    }
+    Ok(binding)
+}
+
 /// Returns true only when MoveScanner stdout/stderr reports an explicit template hit or finding rather than baseline eligibility.
 pub fn movescanner_has_pattern_finding(raw_output: &str) -> bool {
     const PATTERN_TOKENS: &[&str] = &[
@@ -2196,6 +2898,7 @@ enum Commands {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    normalize_controller_node_role_env_for_spawn_contract();
     let cli = Cli::parse();
     let storage_args = cli.storage.clone();
 
@@ -4364,8 +5067,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &mut catalog_prior,
                     controller_fuzz_allowed,
                 );
+                // PKG-162 R4: typed dual-VM role contract applied BEFORE selection - VM1
+                // azure_primary_multirole keeps ONLY Movy arms, VM2 azure_heavy_verifier
+                // drops ALL Movy arms (ZERO ALL Movy incl. one-shots); unknown/unset roles
+                // stay unmanaged (no silent default onto either VM).
+                mask_controller_arms_for_node_role(
+                    controller_node_role_string().as_deref(),
+                    &mut eligible_arms,
+                    &mut catalog_prior,
+                );
                 let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
-                    select_arm_with_catalog_prior(
+                    match select_arm_with_catalog_prior_typed(
                         &mut bandit,
                         &pred_label,
                         has_shared_objects,
@@ -4373,7 +5085,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         cpg_path_is_pool_drain,
                         &eligible_arms,
                         catalog_prior,
-                    );
+                    ) {
+                        ArmSelectionOutcome::Selected {
+                            arm,
+                            is_exploration,
+                            score,
+                        } => (arm, is_exploration, score),
+                        ArmSelectionOutcome::SkippedClosedEligibility {
+                            eligible_arms: eligible_count,
+                            base_available_arms,
+                        } => {
+                            // PKG-162 R4: closed eligibility stays closed - typed Skip of
+                            // this dispatch round (no base_available reopen, no panic).
+                            println!(
+                                "[SchedulerRoleSkip] step={} closed_eligibility eligible={} \
+                                 base_available={} - no tool dispatch this round (PKG-162 R4)",
+                                iter_count, eligible_count, base_available_arms
+                            );
+                            // PKG-163 REVIEW FIX (cooldown deadlock): a closed round
+                            // performs no dispatch, so step-counted transient cooldowns
+                            // would never expire (permanent no-dispatch when both Movy
+                            // arms cool down on the Movy-only role). Tick every
+                            // non-permanent cooldown one step toward expiry; permanent
+                            // unavailability still requires an explicit successful probe.
+                            let ticked_cooldowns =
+                                tick_closed_round_transient_cooldowns(&mut bandit);
+                            if ticked_cooldowns > 0 {
+                                println!(
+                                    "[SchedulerRoleSkip] step={} ticked {} transient \
+                                     cooldown(s) toward expiry (PKG-163)",
+                                    iter_count, ticked_cooldowns
+                                );
+                            }
+                            if max_iters > 0 && iter_count >= max_iters {
+                                println!("\n[RUST-CONTROLLER-DAEMON] Completed {} requested iterations. Terminating daemon.", iter_count);
+                                break;
+                            }
+                            // PKG-162 R4 (native validation): loop pacing on skip rounds -
+                            // mirror the loop-bottom sleep policy so a persistently closed
+                            // eligibility can never spin the daemon without pacing.
+                            let skip_sleep_secs = if max_iters > 0 {
+                                poll_interval_secs.min(2)
+                            } else {
+                                poll_interval_secs
+                            };
+                            tokio::time::sleep(tokio::time::Duration::from_secs(skip_sleep_secs))
+                                .await;
+                            continue;
+                        }
+                    };
                 // PKG-21A: Real `shadow-scheduler` (`discounted_arm_states`) readback & tie-breaker
                 // so discounted arm states actively inform the next arm decision (never write-only!).
                 let (tb_arm, tb_disc_score, tb_switched) = apply_discounted_arm_tie_breaker(
@@ -4389,7 +5149,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = bandit.cancel_pending_selections(orig_arm);
                     let mut single_mask = std::collections::HashSet::new();
                     single_mask.insert(tb_arm);
-                    let (re_arm, re_exp, re_sc) = select_arm_with_catalog_prior(
+                    // PKG-162 R4: the tie-break re-selection uses the typed API too - a
+                    // closed single-arm mask keeps the PRIMARY selection instead of
+                    // reopening anything.
+                    match select_arm_with_catalog_prior_typed(
                         &mut bandit,
                         &pred_label,
                         has_shared_objects,
@@ -4397,10 +5160,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         cpg_path_is_pool_drain,
                         &single_mask,
                         catalog_prior,
-                    );
-                    selected_arm = re_arm;
-                    is_exploration = re_exp;
-                    selected_arm_score = re_sc;
+                    ) {
+                        ArmSelectionOutcome::Selected {
+                            arm,
+                            is_exploration: re_exploration,
+                            score: re_score,
+                        } => {
+                            selected_arm = arm;
+                            is_exploration = re_exploration;
+                            selected_arm_score = re_score;
+                        }
+                        ArmSelectionOutcome::SkippedClosedEligibility { .. } => {}
+                    }
                     println!(
                         "[DiscountedSchedulerReadback] tie_break_override={} -> {} (discounted_score={:.4})",
                         orig_arm.name(),
@@ -4753,14 +5524,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let staged_control = control.clone();
                         let staged_path = effective_ipc_dir
                             .join(format!("movy_control_{}.json", resolved_ctx.target_name));
+                        let ring_input = RingControlStageInput::new(
+                            pkg_path.to_path_buf(),
+                            active_seed.target_module.clone(),
+                            active_seed.target_function.clone(),
+                            u32::try_from(iter_count).unwrap_or(0),
+                        );
                         match tokio::task::spawn_blocking(move || {
-                            stage_ipc_movy_control_json(&staged_control, &staged_path)
+                            stage_ipc_movy_control_json(
+                                &staged_control,
+                                &staged_path,
+                                Some(&ring_input),
+                            )
                         })
                         .await
                         {
-                            Ok(Ok(())) => println!(
-                                "[ControlChannel] effect=staged_movy_selectors target={}",
-                                resolved_ctx.target_name
+                            Ok(Ok(effect)) => println!(
+                                "[ControlChannel] effect=staged_movy_selectors target={} ring_status={} ring_magic_added={} ring_source={} ring_detail={}",
+                                resolved_ctx.target_name,
+                                effect.status,
+                                effect.magic_numbers_added,
+                                effect.source_sha256.unwrap_or_else(|| "none".to_string()),
+                                effect.detail
                             ),
                             Ok(Err(error)) => {
                                 eprintln!("[ControlChannel][STAGE_ERROR] {}", error)
@@ -4890,6 +5675,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     measured_metrics.coverage_estimate = coverage_estimate;
                 } else {
                     let primary_fut = async {
+                        if let Some(denial) = controller_tool_arm_blocked_for_role(
+                            controller_node_role_string().as_deref(),
+                            selected_arm,
+                        ) {
+                            execution_status = "RoleBlocked".to_string();
+                            exec_status_enum = ExecutionStatus::Unsupported;
+                            formal_verdict = FormalVerdict::NotApplicable;
+                            exit_code = 126;
+                            raw_output = format!("[ControllerRoleGuard] primary arm denied: {}", denial);
+                            return;
+                        }
                         match selected_arm {
                             ToolArm::MovyFuzzer => {
                                 if !controller_movy_fuzz_allowed_here() {
@@ -5133,7 +5929,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     .await
                                     .unwrap_or(false)
                                 {
-                                    if let Ok(test_res) =
+                                    // PKG-162 R4: the post-Prover `movy sui test` one-shot
+                                    // is a direct Main caller and is role-gated exactly
+                                    // like every other Movy spawn (VM2: ZERO ALL Movy).
+                                    if let Some(denial) =
+                                        controller_movy_subcommand_blocked_for_role(
+                                            controller_node_role_string().as_deref(),
+                                            MovySubcommand::SuiTest,
+                                        )
+                                    {
+                                        raw_output.push_str(&format!(
+                                            "\n[MovySuiTest]: RoleBlocked: {}",
+                                            denial
+                                        ));
+                                    } else if let Ok(test_res) =
                                         VmExecutionBridge::run_movy_sui_test(pkg_path, 45).await
                                     {
                                         raw_output.push_str(&format!(
@@ -5616,6 +6425,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                             ToolArm::MovyConcolic => {
+                                // PKG-162 R4: MovyConcolic is Movy - this direct Main
+                                // caller is role-gated exactly like every other Movy
+                                // spawn (VM2 azure_heavy_verifier: ZERO ALL Movy).
+                                if let Some(denial) = controller_tool_arm_blocked_for_role(
+                                    controller_node_role_string().as_deref(),
+                                    ToolArm::MovyConcolic,
+                                ) {
+                                    execution_status = "RoleBlocked".to_string();
+                                    exec_status_enum = ExecutionStatus::Unsupported;
+                                    formal_verdict = FormalVerdict::NotApplicable;
+                                    exit_code = 127;
+                                    raw_output = format!(
+                                        "[ControllerRoleGuard] movy concolic denied: {}",
+                                        denial
+                                    );
+                                    return;
+                                }
                                 match VmExecutionBridge::run_movy_concolic_with_context(
                                     &resolved_ctx,
                                 )
@@ -6034,6 +6860,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         instructions_executed = measured_metrics.instructions_executed;
                     };
                     let parallax_fut = async {
+                        if let Some(denial) = controller_tool_arm_blocked_for_role(
+                            controller_node_role_string().as_deref(),
+                            ToolArm::ParallaxForkReplay,
+                        ) {
+                            println!(
+                                "[ControllerRoleGuard] PARALLAX side path denied: {}",
+                                denial
+                            );
+                            return None;
+                        }
                         // PKG-148: concrete PTB harvesting scans worker traces/dirs
                         // (blocking read_dir/read); relocate it to the blocking pool.
                         // A failed probe task yields no candidate PTB (nothing is
@@ -6078,7 +6914,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::MovyConcolic
                             | ToolArm::SuiMoveProver
                             | ToolArm::CertoraCvlm => {
-                                if is_ungrounded_free_var_smt(
+                                let co_verifier_arm = if is_ungrounded_free_var_smt(
+                                    &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                ) {
+                                    ToolArm::MoveScanner
+                                } else {
+                                    ToolArm::Z3Cvc5Smt
+                                };
+                                if let Some(denial) = controller_tool_arm_blocked_for_role(
+                                    controller_node_role_string().as_deref(),
+                                    co_verifier_arm,
+                                ) {
+                                    (
+                                        "ControllerRoleGuard".to_string(),
+                                        "role_blocked".to_string(),
+                                        false,
+                                        format!(
+                                            "co-verifier {:?} denied: {}",
+                                            co_verifier_arm, denial
+                                        ),
+                                    )
+                                } else if is_ungrounded_free_var_smt(
                                     &compiled_artifacts.smtlib2_qf_bv256_theorem,
                                 ) {
                                     match VmExecutionBridge::run_movescanner_cli(pkg_path, None)
@@ -6217,7 +7073,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::SuiEdssSensor
                             | ToolArm::Knowdit => {
                                 // 2-Stage Promotion in the same cycle: static/decompiler hit -> targeted SuiMoveProver or MovyFuzzer
-                                if has_companion_spec {
+                                let co_verifier_arm = if has_companion_spec {
+                                    ToolArm::SuiMoveProver
+                                } else {
+                                    ToolArm::MovyFuzzer
+                                };
+                                if let Some(denial) = controller_tool_arm_blocked_for_role(
+                                    controller_node_role_string().as_deref(),
+                                    co_verifier_arm,
+                                ) {
+                                    (
+                                        "ControllerRoleGuard".to_string(),
+                                        "role_blocked".to_string(),
+                                        false,
+                                        format!(
+                                            "static-followup {:?} denied: {}",
+                                            co_verifier_arm, denial
+                                        ),
+                                    )
+                                } else if has_companion_spec {
                                     let mut prover_opts = shadow_rust_controller::vm_execution_bridge::SuiProverRunOptions::default();
                                     if !active_seed.target_function.trim().is_empty() {
                                         prover_opts
@@ -6291,39 +7165,80 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                             _ => {
-                                match VmExecutionBridge::run_movy_concolic_for_target_bounded(
-                                    &resolved_ctx,
-                                    &active_seed.target_module,
-                                    &active_seed.target_function,
-                                    Some(20),
-                                )
-                                .await
-                                {
-                                    Ok(r) => {
-                                        let out = format!("{}\n{}", r.stdout, r.stderr);
-                                        let tr = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&out);
-                                        let has_signal = !tr.inverted_candidate_offsets.is_empty()
-                                            || out.contains("INVERSION_SUCCESS")
-                                            || movy_output_has_real_oracle_witness(&out)
-                                            || extract_mist_deltas(&out).iter().any(|&d| d != 0);
-                                        (
+                                // PKG-162 R4: the co-verifier (secondary followup) Movy
+                                // dispatch is a direct Main caller and is role-gated like
+                                // every other Movy spawn (VM2: ZERO ALL Movy incl. the
+                                // concolic followup witness).
+                                if let Some(denial) = controller_tool_arm_blocked_for_role(
+                                    controller_node_role_string().as_deref(),
+                                    ToolArm::MovyConcolic,
+                                ) {
+                                    (
+                                        "ControllerRoleGuard".to_string(),
+                                        "role_blocked".to_string(),
+                                        false,
+                                        format!("movy concolic denied: {}", denial),
+                                    )
+                                } else {
+                                    match VmExecutionBridge::run_movy_concolic_for_target_bounded(
+                                        &resolved_ctx,
+                                        &active_seed.target_module,
+                                        &active_seed.target_function,
+                                        Some(20),
+                                    )
+                                    .await
+                                    {
+                                        Ok(r) => {
+                                            let out = format!("{}\n{}", r.stdout, r.stderr);
+                                            let tr = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&out);
+                                            let has_signal =
+                                                !tr.inverted_candidate_offsets.is_empty()
+                                                    || out.contains("INVERSION_SUCCESS")
+                                                    || movy_output_has_real_oracle_witness(&out)
+                                                    || extract_mist_deltas(&out)
+                                                        .iter()
+                                                        .any(|&d| d != 0);
+                                            (
+                                                "Movy_Concolic".to_string(),
+                                                "movy_concolic_treetracer".to_string(),
+                                                has_signal,
+                                                out,
+                                            )
+                                        }
+                                        Err(e) => (
                                             "Movy_Concolic".to_string(),
                                             "movy_concolic_treetracer".to_string(),
-                                            has_signal,
-                                            out,
-                                        )
+                                            false,
+                                            e.to_string(),
+                                        ),
                                     }
-                                    Err(e) => (
-                                        "Movy_Concolic".to_string(),
-                                        "movy_concolic_treetracer".to_string(),
-                                        false,
-                                        e.to_string(),
-                                    ),
                                 }
                             }
                         }
                     };
                     let slice_d_fut = async {
+                        // PKG-163 REVIEW FIX (VM1 Movy export): the Slice D gate now
+                        // checks the intended Movy export subcommand itself (VM1 keeps
+                        // it; VM2 ZERO ALL Movy denies it) instead of gating the whole
+                        // slice on the Revela fallback arm, which wrongly skipped the
+                        // export on the dedicated Movy engine VM1.
+                        let slice_d_role = controller_slice_d_export_role_decision(
+                            controller_node_role_string().as_deref(),
+                        );
+                        if let SliceDExportRoleDecision::MovyExportRoleBlocked { denial } =
+                            &slice_d_role
+                        {
+                            let outcome = shadow_rust_controller::vm_execution_bridge::ParallelSliceDOutcome {
+                                mode: "role_blocked_movy_export",
+                                exit_code: 126,
+                                duration_ms: 0,
+                                skipped: true,
+                                skip_reason: Some(denial.clone()),
+                                stdout: String::new(),
+                                stderr: denial.clone(),
+                            };
+                            return (outcome, None);
+                        }
                         let db_path = if storage_isolated {
                             let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
                             effective_ipc_dir.join("movy_analysis.sqlite3")
@@ -6348,6 +7263,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             None
                         };
+                        if let SliceDExportRoleDecision::ExportOnlyRevelaBlocked { denial } =
+                            &slice_d_role
+                        {
+                            // PKG-163 REVIEW FIX (VM1 Movy export): VM1 keeps its intended
+                            // Movy `analysis export-repo-info` export; only the Revela
+                            // fallback is denied by the role contract, so the slice runs
+                            // export-only with structured skips instead of the fallback.
+                            let slice_res = run_slice_d_movy_export_only(
+                                pkg_path, &db_path, iter_count, denial,
+                            )
+                            .await;
+                            return (slice_res, lint_opt);
+                        }
                         let slice_res =
                             VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(
                                 pkg_path, &db_path, iter_count,
@@ -7612,6 +8540,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 let mut strictly_verified = Vec::new();
+                let mut cycle_helix_storage_routing: Option<HelixStorageRoutingDecision> = None;
                 let mut cycle_patched_control = "NOT_RUN".to_string();
                 let gate_d_tripped = circuit_breaker.status
                     == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped;
@@ -7871,6 +8800,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         helix_summary.max_similarity,
                         helix_summary.cluster_dedup_score,
                         resolved_mv_bytecode.as_ref().map(|b| b.len()).unwrap_or(0)
+                    );
+                    let helix_routing = decide_helix_storage_routing(&helix_summary, &vf.job_id);
+                    println!(
+                        "[HelixStorageRouting] candidate={} route={} S_novel={:.6} \
+                         max_similarity={:.6} cluster_dedup_score={:.6}",
+                        vf.job_id,
+                        helix_routing.route.as_str(),
+                        helix_routing.s_novel,
+                        helix_routing.max_similarity,
+                        helix_routing.cluster_dedup_score
+                    );
+                    merge_helix_storage_routing(
+                        &mut cycle_helix_storage_routing,
+                        helix_routing,
                     );
                     let phi_input =
                         shadow_rust_controller::validation_gate::FullGateEvaluationInput {
@@ -8695,12 +9638,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     },
                     scalar_score: final_reward,
                 };
-                let _ = map_elites_archive.insert_4d_mission(
-                    mission_dims,
-                    behavior_desc,
-                    pareto_trace.clone(),
-                );
-                let _ = map_elites_archive.insert_candidate(pareto_trace);
+                let helix_map_elites_insert = cycle_helix_storage_routing
+                    .as_ref()
+                    .map_or(true, HelixStorageRoutingDecision::permits_map_elites_archive);
+                if helix_map_elites_insert {
+                    let _ = map_elites_archive.insert_4d_mission(
+                        mission_dims,
+                        behavior_desc,
+                        pareto_trace.clone(),
+                    );
+                    let _ = map_elites_archive.insert_candidate(pareto_trace.clone());
+                } else if let Some(ref routing) = cycle_helix_storage_routing {
+                    println!(
+                        "[HelixStorageRouting] trace={} archive_insert=false route={} S_novel={:.6}",
+                        pareto_trace.trace_id, routing.route.as_str(), routing.s_novel
+                    );
+                }
 
                 let candidate_10d = shadow_rust_controller::scheduler_mmode::ParetoTrace10D {
                     trace_id: format!("TRACE10D-{}-{}", iter_count, Utc::now().timestamp_millis()),
@@ -8721,7 +9674,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     },
                     hypervolume_score: final_reward,
                 };
-                let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
+                if helix_map_elites_insert {
+                    let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
+                }
+                if !dry_run {
+                    if let Some(ref routing) = cycle_helix_storage_routing {
+                        // PKG-163 REVIEW FIX (routing receipts): a failed routing receipt
+                        // is reported, never silently dropped. The append runs on the
+                        // blocking pool and every failure (serialize/create/open/append)
+                        // surfaces through `[HelixStorageRouting][RECEIPT_ERROR]`.
+                        let route_receipt_record = serde_json::json!({
+                            "recorded_at_ms": Utc::now().timestamp_millis(),
+                            "trace_id": pareto_trace.trace_id.clone(),
+                            "mission_id": mission_key.clone(),
+                            "target": format!(
+                                "{}::{}::{}",
+                                active_seed.target_protocol,
+                                active_seed.target_module,
+                                active_seed.target_function
+                            ),
+                            "package_digest": active_seed.package_digest.clone(),
+                            "source_job_id": routing.source_job_id.clone(),
+                            "route": routing.route.as_str(),
+                            "s_novel": routing.s_novel,
+                            "max_similarity": routing.max_similarity,
+                            "cluster_dedup_score": routing.cluster_dedup_score,
+                            "top_node_ids": routing.top_node_ids.clone(),
+                            "archive_inserted": helix_map_elites_insert
+                        });
+                        let route_telemetry_dir = effective_telemetry_dir.clone();
+                        let route_trace_id = pareto_trace.trace_id.clone();
+                        let route_name = routing.route.as_str();
+                        let route_receipt_result = tokio::task::spawn_blocking(move || {
+                            append_helix_storage_routing_receipt(
+                                &route_telemetry_dir,
+                                &route_receipt_record,
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|join_error| {
+                            Err(format!("helix routing receipt worker join: {}", join_error))
+                        });
+                        if let Err(error) = route_receipt_result {
+                            eprintln!(
+                                "[HelixStorageRouting][RECEIPT_ERROR] trace={} route={} error={}",
+                                route_trace_id, route_name, error
+                            );
+                        }
+                    }
+                }
                 if !dry_run {
                     let top_k_json = map_elites_archive.to_top_k_json(128).to_string();
                     let _ = tokio::fs::write(&map_elites_archive_path, top_k_json).await;
@@ -9072,11 +10073,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .map(|generation| generation.checkpoint_seq)
                             .unwrap_or(0),
                     );
+                let closed_loop_receipt_json = closed_loop_receipt_json_with_target_package_digest(
+                    &closed_loop_receipt,
+                    &active_seed.package_digest,
+                )?;
                 println!(
-                    "[ClosedLoopReceipt] run_id={} target={} invariant_id={} leontief_prior={:.4} ucb_arm={} verifier_family={} verdict={} patched_control={} next_decision={} payload_sha256={}",
+                    "[ClosedLoopReceipt] run_id={} target={} invariant_id={} package_digest={} snapshot_sha256={} leontief_prior={:.4} ucb_arm={} verifier_family={} verdict={} patched_control={} next_decision={} payload_sha256={}",
                     closed_loop_receipt.run_id,
                     closed_loop_receipt.target,
                     closed_loop_receipt.invariant_id,
+                    active_seed.package_digest,
+                    closed_loop_receipt.snapshot_sha256,
                     closed_loop_receipt.leontief_prior,
                     closed_loop_receipt.ucb_arm,
                     closed_loop_receipt.verifier_family,
@@ -9095,6 +10102,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "arm": selected_arm.name(),
                     "arm_score": selected_arm_score,
                     "target": closed_loop_receipt.target,
+                    "package_digest": active_seed.package_digest,
+                    "snapshot_sha256": closed_loop_receipt.snapshot_sha256,
                     "defect_triple": active_seed.defect_triple_id,
                     "execution_status": execution_status,
                     "exit_code": exit_code,
@@ -9218,7 +10227,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     let telem_row_clone = telem_row.clone();
                     let ev_line_opt = serde_json::to_string(&exec_event).ok();
-                    let receipt_line_opt = serde_json::to_string(&closed_loop_receipt).ok();
+                    let receipt_line_opt = serde_json::to_string(&closed_loop_receipt_json).ok();
                     let eff_telem_dir = effective_telemetry_dir.clone();
                     let resolved_memory_dir =
                         shadow_rust_controller::storage_router::resolve_shadow_memory_dir(
@@ -9412,7 +10421,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "telemetry_span": iter_telemetry_span,
                             "handoff_ig_per_sec": handoff_ig_per_sec,
                             "handoff_early_abort": handoff_early_abort,
-                            "closed_loop_receipt": &closed_loop_receipt,
+                            "closed_loop_receipt": &closed_loop_receipt_json,
                             "observability_baseline": live_monitor.system_reliability_baseline(),
                             "pareto_fitness_5d": pareto_fitness_5d,
                             "e3_verified_bounties_count": live_e3_bounties_total,
@@ -9476,12 +10485,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             recorded_at_ms: Utc::now().timestamp_millis(),
                         },
                     );
-                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt)
-                    {
+                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt) {
                         eprintln!(
                             "[ClosedLoopReceipt] Warning persisting receipt '{}': {}",
                             closed_loop_receipt.run_id, e
                         );
+                    } else {
+                        // PKG-163 REVIEW FIX (async worker): the extra target-package-digest
+                        // SQLite binding (IMMEDIATE transaction: PRAGMA table_info + ALTER +
+                        // UPDATE + readback) is blocking rusqlite work and must not run on
+                        // the async worker; relocate it to the blocking pool (same
+                        // fail-closed error contract and the same honest
+                        // TARGET_BINDING_ERROR report - no snapshot/live-control digest
+                        // substitution performed).
+                        let bind_config = storage_router.config.clone();
+                        let bind_run_id = closed_loop_receipt.run_id.clone();
+                        let bind_package_digest = active_seed.package_digest.clone();
+                        let bind_result = tokio::task::spawn_blocking(move || {
+                            let bind_router =
+                                shadow_rust_controller::storage_router::StorageRouter::new(
+                                    bind_config,
+                                );
+                            bind_closed_loop_receipt_target_package_digest(
+                                &bind_router,
+                                &closed_loop_receipt,
+                                &bind_package_digest,
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|join_error| {
+                            Err(format!("closed-loop binding worker join: {}", join_error))
+                        });
+                        if let Err(e) = bind_result {
+                            eprintln!(
+                                "[ClosedLoopReceipt][TARGET_BINDING_ERROR] run_id={} error={} \
+                                 (no snapshot/live-control digest substitution performed)",
+                                bind_run_id, e
+                            );
+                        }
                     }
                 }
 
@@ -11013,13 +12054,46 @@ pub fn select_arm_with_catalog_prior(
     eligible: &std::collections::HashSet<ToolArm>,
     catalog: Option<(ToolArm, f64)>,
 ) -> (ToolArm, bool, f64) {
+    match select_arm_with_catalog_prior_typed(
+        bandit, predicate, shared, oracle, pool_drain, eligible, catalog,
+    ) {
+        ArmSelectionOutcome::Selected {
+            arm,
+            is_exploration,
+            score,
+        } => (arm, is_exploration, score),
+        ArmSelectionOutcome::SkippedClosedEligibility {
+            eligible_arms,
+            base_available_arms,
+        } => panic!(
+            "legacy tuple selection cannot represent closed eligibility; use the typed API \
+             (eligible={}, base_available={}; base_available reopen is forbidden)",
+            eligible_arms, base_available_arms
+        ),
+    }
+}
+
+/// PKG-162 R4 (2026-12-29): typed production variant of the legacy tuple wrapper.
+/// The production controller dispatch uses this one so that a closed eligibility mask
+/// stays CLOSED (typed `SkippedClosedEligibility`). The tuple wrapper delegates here too
+/// and panics only because its historical return type cannot represent Skip; it never
+/// reopens `base_available`.
+pub fn select_arm_with_catalog_prior_typed(
+    bandit: &mut shadow_rust_controller::scheduler::Ucb1Bandit,
+    predicate: &str,
+    shared: bool,
+    oracle: bool,
+    pool_drain: bool,
+    eligible: &std::collections::HashSet<ToolArm>,
+    catalog: Option<(ToolArm, f64)>,
+) -> ArmSelectionOutcome {
     let catalog = catalog.map(|(arm, prior)| {
         (
             arm,
             shadow_rust_controller::bandit_policy::decayed_catalog_prior(bandit, arm, prior),
         )
     });
-    bandit.select_arm_contextual_scored_with_mask(
+    bandit.select_arm_contextual_scored_with_mask_typed(
         predicate, shared, oracle, pool_drain, eligible, catalog,
     )
 }
@@ -12547,6 +13621,16 @@ async fn run_adaptive_movy_intake_for_target(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
     storage_router: &shadow_rust_controller::storage_router::StorageRouter,
 ) {
+    if let Some(denial) = controller_movy_subcommand_blocked_for_role(
+        controller_node_role_string().as_deref(),
+        MovySubcommand::SuiStaticAnalysis,
+    ) {
+        println!(
+            "[ControllerRoleGuard] adaptive Movy intake skipped for target={}: {}",
+            ctx.target_name, denial
+        );
+        return;
+    }
     // PKG-148: the static-analysis output path probe is a blocking filesystem scan;
     // relocate it to the blocking pool (resolved path unchanged).
     let sa_out_resolved = {

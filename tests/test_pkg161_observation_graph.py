@@ -166,7 +166,12 @@ def _make_helix(db: Path, node_id: str) -> None:
 # ---------------------------------------------------------------------------
 # 1. full event chain: Observation -> GRAPH_COMMIT -> REWARD_COMMITTED + dedup
 # ---------------------------------------------------------------------------
-def test_observation_event_chain_and_idempotent_dedup(tmp_path):
+def test_observation_event_chain_and_idempotent_dedup(tmp_path, monkeypatch):
+    # Pin the Neo4j probe to a guaranteed-unreachable endpoint so the honest
+    # MISSING assertion is environment-independent (a parallel track may run
+    # a local Neo4j on :17687 -- the probe must then report PRESENT, which
+    # this test deliberately does not depend on).
+    monkeypatch.setenv("SHADOW_NEO4J_BOLT_URI", "bolt://127.0.0.1:1")
     ipc = tmp_path / "ipc"
     ipc.mkdir()
     mem = tmp_path / "mem"

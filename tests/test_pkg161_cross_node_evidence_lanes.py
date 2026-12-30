@@ -32,6 +32,32 @@ GENERATION = {
     "snapshot_sha256": "f" * 64,
     "checkpoint_seq": 341905794,
 }
+GENERATION_NEXT = {
+    "generation_id": "gen-pkg161-next",
+    "snapshot_sha256": "e" * 64,
+    "checkpoint_seq": 341905795,
+}
+
+
+def _identity_base(generation: dict) -> str:
+    return (
+        str(generation["generation_id"])
+        + "|" + str(generation["snapshot_sha256"])
+        + "|" + str(int(generation["checkpoint_seq"]))
+    )
+
+
+def _gen_tag(generation: dict) -> str:
+    return str(generation["snapshot_sha256"])[:8]
+
+
+def _expected_digest(generation: dict, rows: list) -> str:
+    import hashlib
+
+    canonical = json.dumps(rows, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(
+        (_identity_base(generation) + "|" + canonical).encode("utf-8")
+    ).hexdigest()
 
 
 def _make_bus(bus: Path) -> None:
@@ -90,6 +116,9 @@ def test_evidence_lanes_export_digest_generation_and_idempotency(tmp_path):
 
     result = export_evidence_lanes(bus, out, GENERATION)
     assert result["status"] == "EXPORTED_LANES"
+    # PKG161-FINALREVIEW (2): the source bus carries no generation state
+    # table here -- that is marked honestly UNBOUND, never silently bound.
+    assert result["generation_check"]["status"] == "UNBOUND"
     lanes = result["lanes"]
     assert set(lanes) == {"observations", "assignments", "rewards", "effect_receipts"}
     for name, info in lanes.items():
@@ -101,13 +130,15 @@ def test_evidence_lanes_export_digest_generation_and_idempotency(tmp_path):
         # generation-bound: the canonical identity travels with every lane
         assert payload["generation"]["snapshot_sha256"] == "f" * 64
         assert payload["generation"]["checkpoint_seq"] == 341905794
-        # digest-bound: the recorded digest matches the row set
-        import hashlib
-
-        canonical = json.dumps(payload["rows"], sort_keys=True, separators=(",", ":"), default=str)
-        assert payload["digest"] == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-        # deterministic, digest-derived file name
-        assert info["file"] == f"evidence_{name}_{payload['digest'][:16]}.json"
+        assert payload["generation_check"]["status"] == "UNBOUND"
+        # full identity in the content addressing: digest covers rows AND the
+        # complete generation identity (id, snapshot, checkpoint)
+        assert payload["digest"] == _expected_digest(GENERATION, payload["rows"])
+        # full identity in the deterministic file name: lane + generation +
+        # digest
+        assert info["file"] == (
+            f"evidence_{name}_{_gen_tag(GENERATION)}_{payload['digest'][:16]}.json"
+        )
 
     # idempotency: unchanged rows -> UNCHANGED, byte-identical file, no new file
     before = sorted(p.name for p in out.glob("evidence_*.json"))
@@ -131,8 +162,78 @@ def test_evidence_lanes_export_digest_generation_and_idempotency(tmp_path):
     obs = result3["lanes"]["observations"]
     assert obs["status"] == "EXPORTED" and obs["row_count"] == 2
     files = sorted(p.name for p in out.glob("evidence_observations_*.json"))
-    assert len(files) == 2  # both generations kept additively
+    assert len(files) == 2  # both row generations kept additively
     assert result3["lanes"]["rewards"]["status"] == "UNCHANGED"
+
+    # PKG161-FINALREVIEW (2) NEGATIVE: UNCHANGED rows under a NEW generation
+    # produce a NEW additive lane file with the new generation in name AND
+    # digest -- the old evidence file is never overwritten.
+    old_files = {p.name: p.read_bytes() for p in out.glob("evidence_*.json")}
+    result_next = export_evidence_lanes(bus, out, GENERATION_NEXT)
+    for name, info in result_next["lanes"].items():
+        if info["status"] == "MISSING":
+            continue
+        assert info["status"] == "EXPORTED", (name, info)
+        assert _gen_tag(GENERATION_NEXT) in info["file"]
+    # every old file is byte-identical still present (nothing overwritten)
+    for fname, blob in old_files.items():
+        assert (out / fname).read_bytes() == blob
+    # the same lane now exists for BOTH generations (additive, not
+    # replaced): observations carries its two row versions under the OLD
+    # generation (from the row change above) plus the new-generation file;
+    # the unchanged lanes carry exactly one file per generation.
+    expected_per_lane = {
+        "observations": 3,
+        "rewards": 2,
+        "effect_receipts": 2,
+        "assignments": 2,
+    }
+    for lane, expected in expected_per_lane.items():
+        per_lane = [p.name for p in out.glob(f"evidence_{lane}_*.json")]
+        assert len(per_lane) == expected, (lane, per_lane)
+        # and the old generation's files are still the majority carrier of
+        # the old evidence (never overwritten by the new generation)
+        assert any(_gen_tag(GENERATION) in name for name in per_lane), (lane, per_lane)
+        assert any(_gen_tag(GENERATION_NEXT) in name for name in per_lane), (lane, per_lane)
+    # and the same generation again -> UNCHANGED (idempotent)
+    result_next2 = export_evidence_lanes(bus, out, GENERATION_NEXT)
+    for name, info in result_next2["lanes"].items():
+        if info["status"] != "MISSING":
+            assert info["status"] == "UNCHANGED", (name, info)
+
+
+def test_evidence_lanes_generation_check_bound_and_mismatch(tmp_path):
+    """The source bus's own newest generation is verified against the passed
+    canonical generation: BOUND on match, GENERATION_MISMATCH honestly marked."""
+    bus = tmp_path / "shadow_ipc_bus.sqlite3"
+    _make_bus(bus)
+    con = sqlite3.connect(str(bus))
+    try:
+        con.execute(
+            "CREATE TABLE leontief_ucb1_generation (generation_id TEXT NOT NULL,"
+            " snapshot_sha256 TEXT NOT NULL, checkpoint_seq INTEGER NOT NULL,"
+            " write_seq INTEGER NOT NULL) STRICT"
+        )
+        con.execute(
+            "INSERT INTO leontief_ucb1_generation VALUES (?,?,?,?)",
+            (GENERATION["generation_id"], GENERATION["snapshot_sha256"],
+             GENERATION["checkpoint_seq"], 1),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    bound = export_evidence_lanes(bus, tmp_path / "lanes_bound", GENERATION)
+    assert bound["generation_check"]["status"] == "BOUND"
+    assert bound["generation_check"]["source_generation"]["snapshot_sha256"] == "f" * 64
+
+    mismatch = export_evidence_lanes(bus, tmp_path / "lanes_mismatch", GENERATION_NEXT)
+    assert mismatch["generation_check"]["status"] == "GENERATION_MISMATCH"
+    payload = json.loads(
+        (tmp_path / "lanes_mismatch" / mismatch["lanes"]["observations"]["file"]).read_text(encoding="utf-8")
+    )
+    assert payload["generation_check"]["status"] == "GENERATION_MISMATCH"
+    assert payload["generation_check"]["source_generation"]["checkpoint_seq"] == 341905794
 
 
 def test_evidence_lanes_read_only_and_honest_missing(tmp_path):

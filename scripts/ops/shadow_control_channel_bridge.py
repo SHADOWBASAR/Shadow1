@@ -776,6 +776,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Only verify Rust/Python bus schema parity; no database is opened.",
     )
     parser.add_argument(
+        "--outbox-replay", action="store_true",
+        help="PKG161: rebuild the persistent Event-Reset bandit state from the"
+             " durable SSD outbox (recovery after a volatile /dev/shm bus loss;"
+             " idempotent per assignment_id)",
+    )
+    parser.add_argument(
         "--process-observation-run-id", action="append", default=None,
         help="PKG-161: trigger the observation event chain for one framework run_id"
              " (repeatable). Explicit event trigger, no timer loop.",
@@ -785,6 +791,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Memory dir for the PKG-161 observation event graph stores.",
     )
     args = parser.parse_args(argv)
+    if args.outbox_replay:
+        if args.ipc_dir is None:
+            parser.error("--ipc-dir is required with --outbox-replay")
+        from edge_memory.sync_unified_multi_graph import (
+            _pkg161_durable_outbox_path,
+            _pkg161_durable_outbox_replay_rewards,
+        )
+
+        replay = _pkg161_durable_outbox_replay_rewards(
+            _pkg161_durable_outbox_path(Path(args.ipc_dir)),
+            Path(args.ipc_dir) / "persistent_bandit_state.json",
+        )
+        print(json.dumps({"status": "OUTBOX_REPLAY", **replay}, sort_keys=True, default=str),
+              flush=True)
+        return 0
     if args.process_observation_run_id:
         # PKG161-CODERABBIT-TRIAGE (ipc-dir guard): validate --ipc-dir BEFORE
         # the observation branch uses it; the generic requirement check below

@@ -22,6 +22,14 @@ import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+# Direct CLI execution puts research/quality_atlas (not the repository root)
+# on sys.path.  Resolve the root from this file so the same command works in
+# GitLab runners, local checkouts and from any caller working directory.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
 
 

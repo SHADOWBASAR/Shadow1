@@ -4250,7 +4250,7 @@ class KuzuCpgEngine:
         self,
         neo4j_uri: str = "bolt://127.0.0.1:7687",
         neo4j_user: str = "neo4j",
-        neo4j_password: str = "shadow2026!",
+        neo4j_password: str | None = None,
         iterations: int = 3,
     ) -> Dict[str, Any]:
         """Measure real wall-clock latency of W1..W10 in Kùzu L1 vs Neo4j Bolt without hardcoded speedup numbers."""
@@ -4264,6 +4264,11 @@ class KuzuCpgEngine:
         neo4j_err = None
         neo4j_results: Dict[str, Any] = {}
         neo4j_total_ms = 0.0
+        effective_neo4j_password = (
+            neo4j_password
+            or os.environ.get("SHADOW_NEO4J_PASS")
+            or os.environ.get("NEO4J_PASSWORD", "")
+        )
 
         try:
             from neo4j import GraphDatabase
@@ -4278,7 +4283,7 @@ class KuzuCpgEngine:
 
         for cand_uri in neo4j_uris:
             try:
-                driver = GraphDatabase.driver(cand_uri, auth=(neo4j_user, neo4j_password), connection_timeout=3.0)
+                driver = GraphDatabase.driver(cand_uri, auth=(neo4j_user, effective_neo4j_password), connection_timeout=3.0)
                 with driver.session() as session:
                     # Warm-up pass
                     for spec in specs:

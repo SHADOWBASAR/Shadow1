@@ -1,0 +1,367 @@
+{
+  "schema": "shadow.pkg163.vm1-registry-repair.v1",
+  "task_id": "PKG163-CUTOVER-VM1-REGISTRY-PREP",
+  "agent": "shadow-fw-movy",
+  "date": "2026-12-29 (Europe/Berlin)",
+  "window_utc": "2026-12-29T21:36:16Z bis 21:53:20Z",
+  "host": "shadow-vm1 20.7.147.218 (Ersin5)",
+  "revision": "56d5a0b3405e8de6d2ace829f735f92968fa5b6",
+  "authorization": "FINAL CUTOVER GO autorisiert (Coordinator); in diesem Track KEIN systemd-Activation und KEIN commit/push",
+  "inputs": {
+    "track3_report": "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+    "registry_pre_state": {
+      "path_local": "data/knowledge/sui_mainnet_live_registry.json",
+      "path_vm_staging": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/data/knowledge/sui_mainnet_live_registry.json",
+      "sha256_local_and_vm_identical": "36c0b3271636b625503c0de01b78d2e57e24c04c752193b0d8221cb74b4d32f9",
+      "drift_note": "kein lokaler vs. VM-Drift (beide Kopien vor Sync byte-identisch; Track-3-Drift-Verdacht widerlegt)"
+    },
+    "spec_sections": [
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md §49.4 (Fähigkeitsmatrix Movy v0.0.4, PARALLAX :9002/:9005)",
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md §49.12 (Evidenzregeln E1/E2/E3, 8-Glieder-Vertrag, defensive Zweckbindung)"
+    ],
+    "repo_contracts": "scripts/movy_dual_solver_sync_orchestrator.py (VERIFIED_ONCHAINS, _UNRESOLVED_ONCHAIN_PACKAGES, HAEDAL_LST_PACKAGE_ID, 17-Protokoll-Map), scripts/ops/install_and_sync_sui_protocols.py (nemo mainnet/upgraded/shared_objects), rust_controller (FlowX/Haedal-LST/Nemo-upgraded bereits korrekt)"
+  },
+  "method": {
+    "mainnet_graphql_read_only": {
+      "endpoint": "https://graphql.mainnet.sui.io/graphql",
+      "live_checkpoints_observed": [
+        "361359833 @ 21:39:38Z",
+        "361360365 @ 21:41:48Z (Per-ID-Existenz)",
+        "361362387 @ 21:50:01Z (Linkage-Scan)"
+      ],
+      "mainnet_transaction_count": 0
+    },
+    "fork_grpc_read_only": {
+      "endpoint": "http://127.0.0.1:9002 (sui-fork pid 85550, CP 341905794, nohup seit 17:34:32Z, kein systemd)",
+      "method": "LedgerService/GetObject read-only (Track-3 warmup-probe.json + bounded Re-Run)",
+      "mainnet_transaction_count": 0
+    }
+  },
+  "not_found_10": [
+    {
+      "id": "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+      "registry_entry": "packages.Aftermath_Router",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    },
+    {
+      "id": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+      "registry_entry": "packages.Turbos_CLMM",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved (vertraglich: _UNRESOLVED_ONCHAIN_PACKAGES)"
+    },
+    {
+      "id": "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+      "registry_entry": "packages.Supra",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    },
+    {
+      "id": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "registry_entry": "packages.Supra_Dora",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    },
+    {
+      "id": "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+      "registry_entry": "packages.Switchboard_Oracle",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    },
+    {
+      "id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+      "registry_entry": "packages.Haedal (Tippfehler-Zwilling von Kiosk_Rules 0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3)",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "FIXED -> 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"
+    },
+    {
+      "id": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "registry_entry": "packages.Haedal_LST",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    },
+    {
+      "id": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "registry_entry": "packages.Volo_Pool + shared_objects.Volo Native Staking Pool (Praefix-Verwechslung mit FlowX 0xba153169...cae0)",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved (Objekt) / packages-Eintrag unresolved"
+    },
+    {
+      "id": "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922",
+      "registry_entry": "packages.Nemo (Haedal-Präfix-Korruption)",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "FIXED -> 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a"
+    },
+    {
+      "id": "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+      "registry_entry": "packages.Pyth_Oracle (E1_OFFLINE_REGISTRY_PRIOR)",
+      "fork_cp_341905794": "NOT_FOUND (warmup-probe.json, gRPC GetObject)",
+      "live_mainnet_361360365": "NOT_FOUND (GraphQL)",
+      "verdict": "unresolved"
+    }
+  ],
+  "fixed_entries": [
+    {
+      "entry": "packages.Haedal",
+      "old_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+      "new_id": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+      "changes": "nur package_id; version 1 und module_names [staking, hasui] unveraendert (beide Module live im Paket enthalten)",
+      "grounding": [
+        "Live-Mainnet GraphQL: Haedal-Staking-Pool-Objekt 0x47b22476... (Shared, v1167237594, digest AhCNPRtFMwi65QsQfZnQfinqEWf2kinhj7rdatixEQtr) hat Typ 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::staking::Staking",
+        "Fork-gRPC @CP341905794: dasselbe Objekt found v1073018034, object_type identisch (fork_warmup_probe_extracts.json)",
+        "VERIFIED_ONCHAINS + HAEDAL_LST_PACKAGE_ID == 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d; Rust (search_space_4d.rs, vm_execution_bridge.rs, parallax_fork.rs, framework_adapters.rs) nutzt diese ID bereits",
+        "Track-3-Receipt + bounded Re-Run: CP-Hydration v1, digest 9LwGcaXts4yAejxf1LWH5BwHu7r42fDHHYEJvCDF8qjs",
+        "Live-Module (Auszug): staking, hasui, vault, breaker, config, interface, manage, minorsign, operate, reward_scan, robot, table_queue, util (Move-Paket-Version 9)"
+      ]
+    },
+    {
+      "entry": "shared_objects.Haedal Staking Pool.type_tag",
+      "old_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+      "new_id": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::staking::Staking",
+      "object_id_unchanged": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
+      "grounding": [
+        "Live-Typ und CP-Typ des Objekts 0x47b22476... (siehe packages.Haedal)"
+      ]
+    },
+    {
+      "entry": "packages.Nemo",
+      "old_id": "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922",
+      "new_id": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+      "changes": "package_id korrigiert; module_names [market, sy, py] -> live-Module [current_version, mmt_adapter, price_source, pyth_adapter, registry, version]; modules_count 3 -> 6; version 1 (Objekt-Version) unveraendert",
+      "grounding": [
+        "Live-Mainnet GraphQL: Nemo-Market-State-Shared-Object 0x6f8c395d... (install_and_sync_sui_protocols.py nemo.shared_objects) ist getypt 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a::registry::Registry",
+        "install_and_sync_sui_protocols.py: nemo.mainnet_package_id == 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a; Orchestrator 17-Protokoll-Map nemo == 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+        "VERIFIED_ONCHAINS enthaelt 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a (Nemo Yield V1) und 0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d (upgraded); beide live (v1/v2 Immutable) und CP-gehydratet",
+        "bounded Re-Run: Nemo V1 v1 digest rraZPCQxcoWDofTdJmFsenswRouKL2ZQAN4mChsfSKR; Nemo-Market-State v603049679 hydratisiert"
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+      "label": "packages.Aftermath_Router",
+      "reason": "keine quellebasierte ErsatzID (kein Repo-Zwilling, kein Live-Objekt auf Mainnet); Eintrag bleibt unverändert dokumentiert"
+    },
+    {
+      "id": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+      "label": "packages.Turbos_CLMM",
+      "reason": "vertraglich unaufloesbar (_UNRESOLVED_ONCHAIN_PACKAGES); Eintrag unverändert"
+    },
+    {
+      "id": "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+      "label": "packages.Supra",
+      "reason": "keine quellebasierte ErsatzID; Eintrag unverändert"
+    },
+    {
+      "id": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "label": "packages.Supra_Dora",
+      "reason": "keine quellebasierte ErsatzID; Eintrag unverändert"
+    },
+    {
+      "id": "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+      "label": "packages.Switchboard_Oracle",
+      "reason": "keine quellebasierte ErsatzID (Switchboard 0x08d79f4d... und v2 0xe6717fb7... sind bereits separat und live); Eintrag unverändert"
+    },
+    {
+      "id": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "label": "packages.Haedal_LST",
+      "reason": "kein zweites Live-Haedal-Paket (behauptete Module [staking, hasui] liegen im korrigierten Haedal-Paket); keine begründete ErsatzID; Eintrag unverändert"
+    },
+    {
+      "id": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "label": "packages.Volo_Pool + shared_objects.Volo Native Staking Pool",
+      "reason": "Praefix-Verwechslung mit FlowX-Paket 0xba153169...cae0; behauptete Volo_Pool-Module [native_pool, validator_set] existieren im Live-Volo-Paket 0x549e8b69... (Move v2); kein separates Live-Volo_Pool-Paket und keine begründete Ersatz-ObjektID; Eintraege unverändert"
+    },
+    {
+      "id": "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+      "label": "packages.Pyth_Oracle (source: shadow_scp_ro_registry, E1_OFFLINE_REGISTRY_PRIOR)",
+      "reason": "kein Live-Objekt auf Mainnet; echtes Pyth-Paket 0x04e20ddf... ist bereits als packages.Pyth (live) erfasst; keine begründete ErsatzID; Eintrag unverändert"
+    },
+    {
+      "id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+      "label": "shared_objects.Bucket Protocol Core",
+      "reason": "Objekt NOT_FOUND am CP und auf Live-Mainnet; definierendes Bucket-Paket 0xce7ff77a... ist live, aber keine begründete Ersatz-ObjektID; Eintrag unverändert"
+    }
+  ],
+  "flowx_note": "FlowX 0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0 ist live (v1, Immutable, Module comparator/factory/math/pair/router/swap_utils/treasury/type_helper), wird ueber VERIFIED_ONCHAINS hydratisiert und ist KEIN Registry-Eintrag (lokal wie VM identisch); der Track-3-'Registry-Drift'-Verdacht ist damit abschließend widerlegt",
+  "kiosk_rules_note": "Kiosk_Rules 0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 bleibt unveraendert (live v4, Module inkl. kiosk_lock_rule); nach der Haedal-Korrektur besteht kein Identifier-Overlap mehr",
+  "counts_unchanged": {
+    "total_packages": 42,
+    "total_shared_objects": 22,
+    "total_exposed_functions": 221,
+    "functions_len": 221
+  },
+  "system_state_0x5": {
+    "registry_type_tag_unchanged": "0x0000000000000000000000000000000000000000000000000000000000000003::sui_system::SuiSystemState",
+    "evidence": {
+      "fork_cp_341905794": "GetObject: found, version 1073020382, object_type 0x3::sui_system::SuiSystemState (warmup-probe)",
+      "live_mainnet": "GraphQL: found, Shared, version 1167237595, digest F6RhmCfUNa4b1JTCjEknrGvoqUryMiRYchqbNF254CJB, Typ 0x3::sui_system::SuiSystemState (21:43Z); Sui_System-Paket 0x3 live v35",
+      "track3_receipt_recheck": "0x5 IST in grpc_hydration_receipt.json enthalten (padded 0x000...005, v1073020382, digest 8zSnKbT5vM9JjmHBafirqcakwjjhHBaBtzuuP49GaN4x); ebenso 0x6 (v1019403352) — die Track-3-Aussage '0x5/0x6 nicht im Receipt' war ein Short-vs-Padded-ID-Normalisierungsfehler der Abdeckungsanalyse, KEINE Hydrationslücke"
+    },
+    "strategy_conclusion": "0x5 ist ueber explizite --objects-Anforderung (read-only GetObject gegen lokale Fork-gRPC :9002) vollstaendig hydratisierbar und receipt-gedeckt (im bounded Re-Run erneut 21/21 verifiziert); keine native Sonderbehandlung noetig; Katalog-/Coverage-Skripte muessen kurze System-IDs padded normalisieren (Regressionstest test_seeder_normalizes_short_system_ids deckt diese Fehlerklasse ab)"
+  },
+  "linkage_warning_0xecf47609": {
+    "package_status": "LIVE auf Mainnet (GraphQL: v1, Immutable, digest DbvKXDLKKEruXzKiNkEBjjEB12W9ifN7JzQgRmxo7VLr)",
+    "modules": [
+      "entry",
+      "mint_allowance",
+      "roles",
+      "stablecoin",
+      "treasury",
+      "version_control"
+    ],
+    "own_linkage_deps": [
+      "0x1",
+      "0x2",
+      "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a (DeepBook_Predict_Oracle)"
+    ],
+    "depender_scan": "2-Ebenen-Scan ueber alle 35 Track-3-Onchain-Targets (linkage originalId+upgradedId, 70 Level-1-Dependences + deren linkage): KEIN Depender gefunden — die Track-3-WARN-Referenz stammt aus tieferer transitiver Auflösung (>= Ebene 3) oder einer Typ-Origin-Referenz",
+    "impact": "nicht fatal (Track-3 rc=0; bounded Re-Run rc=0)",
+    "bounded_rerun_warn": "1 erholter transienter Laufzeitfehler im Re-Run: 'package 0xc3c7e6eb7202e9fb0389a2f7542b91cc40e4f7a33c02554fec11c4c92f938ea3 not found' (movy-replay exec.rs:134, Recovering 1/50) — gleiche Klasse (transitives Paket nicht im Store), Kampagne lief weiter, rc=0, 0 Crashes",
+    "follow_up": "Depender-Kette via movy-Debug-Auflösung oder Level-3+-Linkage-Scan klären; transitive Pakete (0xecf47609..., 0xc3c7e6eb...) ggf. in künftige Hydrations-Kataloge aufnehmen"
+  },
+  "vm1_staging_sync": {
+    "registry_path": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/data/knowledge/sui_mainnet_live_registry.json",
+    "backup_path": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/data/knowledge/sui_mainnet_live_registry.json.bak-pkg163-registry-repair-20261229",
+    "backup_sha256": "36c0b3271636b625503c0de01b78d2e57e24c04c752193b0d8221cb74b4d32f9",
+    "synced_sha256": "3d023f6ce7cf6fdd0b4ff7c583fc96d9a0a918cc3be284e1a931766933df2e6b",
+    "local_sha256": "3d023f6ce7cf6fdd0b4ff7c583fc96d9a0a918cc3be284e1a931766933df2e6b",
+    "sync_verify": "SYNC_VERIFY_OK: korrigierte Haedal/Nemo-IDs, type_tag-Praefix und Counts (42/22/221) wurden aus der GESYNCTEN Staging-Datei gelesen und assertiert (RC 0)"
+  },
+  "bounded_hydration_rerun": {
+    "run_root": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229",
+    "command": "/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 --checkpoint 341905794 --graphql-deployment -o /srv/shadow/runs/pkg163-registry-repair-vm1-20261229/ipc/output_repair --time-limit 5 --onchains <5: Haedal-live, Nemo V1, Nemo upgraded, Pyth_Original, Pyth v2> --objects <16: 0x5, 0x6, Haedal-Staking-Pool, Nemo-Market-State, 12 Pyth-PriceInfoObjects> --include-packages <5> --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk",
+    "command_provenance": "identisch zum Output von scripts/ops/seed_local_parallax_fork_and_master_env.py::build_local_grpc_hydration_command (lokale gefixte Fassung, --checkpoint-Langflag; Befehl lokal erzeugt und auf VM1 ausgefuehrt; exakte Datei bounded-repair.cmd)",
+    "catalog_source": "Haedal/Nemo-IDs wurden vor dem Run aus der GESYNCTEN Staging-Registry gelesen und gegen die Sollwerte assertiert",
+    "onchains_count": 5,
+    "objects_count": 16,
+    "rc": 0,
+    "exit_mode": "natuerlicher Exit nach internem --time-limit 5 (5 Zyklen, 35 Ausfuehrungen, stability 1/1 (100%), 0 Crashes)",
+    "receipt": {
+      "hydrated": "21/21",
+      "verdict": "valid=true, reason=verified, entry_count=21 (Staging-Verifier verify_local_grpc_hydration_receipt, RC 0)",
+      "sha256": "2da530be97c7d8161f0031dbe4f511e12deb4202bdb0a12b8d8eb9a11d293b52",
+      "hydration_digest_sha256": "01d1de6ed6430100f4950b401013e745972ec8e57779a02d226f4568bad92925",
+      "timestamp_utc": "2026-12-29T21:52:27Z"
+    },
+    "env_bin": {
+      "size_bytes": 1994651,
+      "sha256": "e006f3b4d52e3c76cf8520e7fe3c546ddcdb9304c66979357b635ea6bfb2772c"
+    },
+    "corrected_ids_hydrated_at_cp": {
+      "haedal_live": "v1 digest 9LwGcaXts4yAejxf1LWH5BwHu7r42fDHHYEJvCDF8qjs",
+      "nemo_v1": "v1 digest rraZPCQxcoWDofTdJmFsenswRouKL2ZQAN4mChsfSKR",
+      "nemo_upgraded": "v2 digest FiKvMLa7c1pJ1xLcTq8xtEcz2DSwWDNH8UkU7kYHT5kx",
+      "system_state_0x5": "v1073020382 digest 8zSnKbT5vM9JjmHBafirqcakwjjhHBaBtzuuP49GaN4x",
+      "clock_0x6": "v1019403352 digest FuMyXVJPgUH2hr6URxfaV8dGwfuQmJp3FNRcaBsgqMtp",
+      "haedal_staking_pool": "v1073018034 digest 7QxUyiFfYR5aG8X5x8oAnz5inRJzSsm87jDmucK8FjRg",
+      "nemo_market_state": "v603049679 digest BNFaMUTVcoxDabsz3HDaqrrbWPS4AnPAVHDYprBGDuFx"
+    },
+    "pyth_149b": {
+      "ok_count": 12,
+      "status": "ONCHAIN_PYTH_PRICE_INFO",
+      "all_in_repair_receipt": true,
+      "prices_usd_auszug": {
+        "SUI_USD": 0.80864996,
+        "USDC_USD": 0.99989469,
+        "BTC_USD": 77050.09038657,
+        "ETH_USD": 2744.20885109,
+        "MUSD_USD": 0.99757312,
+        "WAL_USD": 0.03227545
+      },
+      "evidence_file": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/pyth-149b-repair.json",
+      "evidence_sha256": "2c375e33f4b96c77557613c739c62351b69f5b5abef766989b9d8cab948e255c",
+      "sui_usd_crosscheck": "SUI/USD 0.80864996 byte-genau identisch zum Track-3/kanonischen CP-341905794-Wert"
+    }
+  },
+  "evidence_files_vm1": [
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/mainnet_graphql_evidence.json",
+      "sha256": "1410ee11d967cefda3fbb9cfd7239bff8cad155089e7bfd83c8cd36653384021",
+      "note": "Per-ID-Existenz Live-Mainnet (10x NOT_FOUND, Zwillinge found)"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/mainnet_graphql_linkage_modules.json",
+      "sha256": "11aa07da9e15c90cfd47c34b9a240527df90f17c10da1d80da83bc6d1155d1ae",
+      "note": "Live-Module Schluesselpakete (Haedal, Nemo, FlowX, Volo, Kiosk, ECF, 0x3, Pyth)"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/mainnet_graphql_nemo_ecf.json",
+      "sha256": "325084f0dfeec18fd0719308943a8eb1248c5878d1624706b7421caeaffde046",
+      "note": "Nemo-Kandidaten + ECF-Linkage-Scan (originalId+upgradedId, 2 Ebenen)"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/fork_warmup_probe_extracts.json",
+      "sha256": "cd6cbc208e0e7f5d0059bd277c760cd58bf3f9dc4be45efafe8af147e2c17962",
+      "note": "Track-3-Warmup-Probe Per-ID-Records (Fork CP)"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/bounded-repair.cmd",
+      "sha256": "0c4c1983713448ed4ff786440c2e4e9d36ce983f630498cb9f2996199fb2c5de"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/bounded-repair-hydration.log",
+      "sha256": "3a9262da33e2bfba5a17d3cf3abfba0c91085700552e5a41f53cb7ae788ee73a"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/verify-bounded-repair.json",
+      "sha256": "eff1c2d3f7c28485b2b80b775db5cea1afcf79d68cd7decf4b92ee1852fa881a"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/pyth-149b-repair.json",
+      "sha256": "2c375e33f4b96c77557613c739c62351b69f5b5abef766989b9d8cab948e255c"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/ipc/output_repair/env.bin",
+      "sha256": "e006f3b4d52e3c76cf8520e7fe3c546ddcdb9304c66979357b635ea6bfb2772c"
+    },
+    {
+      "path": "/srv/shadow/runs/pkg163-registry-repair-vm1-20261229/ipc/output_repair/grpc_hydration_receipt.json",
+      "sha256": "2da530be97c7d8161f0031dbe4f511e12deb4202bdb0a12b8d8eb9a11d293b52"
+    }
+  ],
+  "track3_references": {
+    "warmup_probe_sha256": "b23d7565774552bdf6308d54fe642b129af4f71b29c73baf1926887d4e470ccc",
+    "receipt_sha256": "c67132de9948b352ff9f88474a31cf523cb6f9582af3b70d0062bdaebfa71a74",
+    "env_bin_sha256": "c9c72e440524ebe03f0c12f3c942349a6eabd4a5948f1f3d5236c839b7e067d8",
+    "cmd_sha256": "ea0c383c1cdc2fa494be47956c08058121cfa5fc96623d8b9de98f721b2366ea"
+  },
+  "local_artifacts": {
+    "data/knowledge/sui_mainnet_live_registry.json": {
+      "sha256": "3d023f6ce7cf6fdd0b4ff7c583fc96d9a0a918cc3be284e1a931766933df2e6b",
+      "sha256_before": "36c0b3271636b625503c0de01b78d2e57e24c04c752193b0d8221cb74b4d32f9",
+      "git_diff": "3 Hunks / 17 Zeilen (10+, 7-), nur die korrigierten Felder"
+    },
+    "tests/test_pkg163_registry_repair.py": "NEU: 12 deterministische Offline-Regressionstests (Registry-Reparatur, Unverändertkeit der Unresolved-IDs, Counts, 0x5-Typ, VERIFIED-Abgleich, Seeder-Padded-Normalisierung, Helper-Befehlsbau)",
+    "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json": "dieser Report"
+  },
+  "guards": {
+    "mainnet_transaction_count": 0,
+    "systemd": "kein systemd-Start von Movy/Parallax/RustController; einzig laufender shadow-Service ist der vohandelnde shadow-prometheus-exporter.service (:9101, unverändert seit vor diesem Track)",
+    "prod": "/srv/shadow/prod von diesem Track NICHT geschrieben (alle Schreibziele: /srv/shadow/runs/pkg163-registry-repair-vm1-20261229 + Staging-Registry + Backup); die beobachteten mtime-Aenderungen an /srv/shadow/prod/ipc/otlp_acceptance_last.json (21:37/21:52/21:53Z) stammen vom vohandelnden Telemetrie-Acceptance-Schreiber (15-min-Takt, auch vor dem Run beobachtet)",
+    "no_commit_push": true,
+    "vm2": "unberührt (0 Movy)",
+    "fork_state": "sui-fork pid 85550 laeuft weiter (kein Kill, kein Neustart, kein :9005-Start)",
+    "e_class_separation": "E1 = native read-only Ausfuehrungen/Readbacks auf VM1 (hashgebundene Run-Artefakte) + lokale deterministische Tests; E2/E3 streng getrennt und nicht beansprucht"
+  },
+  "open_points": [
+    "tests/test_pkg18_live_cognition_and_registry.py (F-44) required-ID-Liste enthaelt noch 0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 (# Haedal) und muss vom Coordinator auf 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d aktualisiert werden (ausserhalb meines Schreibbereichs); Worktree-Ist: genau dieser eine Test ist aktuell rot (nachgewiesen), alle anderen Registry-Assertions unveraendert gruen",
+    "8 Paket-IDs und 2 Objekt-IDs (9 Unique) bleiben unresolved dokumentiert (keine quellebasierten ErsatzIDs; keine Erfindung)",
+    "Orchestrator-eigene Katalog-Korruptionen (scripts/movy_dual_solver_sync_orchestrator.py ~9025/9030): Haedal-Eintrag nutzt noch 0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 und der 'Nemo Yield Market State' nutzt 0x0a1a2add... (real: Kiosk-Card-Paket, Module buyback/card/kiosk_lock_rule/kiosk_royalty_rule) statt Objekt 0x6f8c395d... mit Typ 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a::registry::Registry — Coordinator-Follow-up (Quelle befindet sich ausserhalb meines Schreibbereichs)",
+    "Linkage-WARN 0xecf47609...: Paket live (Stablecoin/Treasury, abhaengig von DeepBook_Predict_Oracle 0xe0917b74...), Depender-Kette unklar (>= Ebene 3); nicht fatal; im Re-Run analog 1 erholttransienter Fehler (0xc3c7e6eb...)",
+    "Persistenter Movy/:9005-Wechsel weiterhin nur nach Coordinator-GO; kein systemd"
+  ],
+  "evidence_class": "E1",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false
+}

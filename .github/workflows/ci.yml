@@ -74,11 +74,13 @@ jobs:
             tests/test_telemetry_and_storage_resync.py \
             tests/test_dual_solver_smt_racer.py \
             tests/test_movy_process_supervision.py \
+            tests/test_worktree_to_openclaw_neo4j.py \
             tests/test_pkg78_8op_proactive_leontief.py \
             tests/test_pkg78_movy_scope_pruning.py \
             tests/test_pkg78_mcp_guard_and_overwatch.py \
             tests/test_overwatch_forecast_evaluation.py \
             tests/test_sonar_ci_contract.py \
+            tests/test_pkg163_ci_security.py \
             tests/test_pkg79_wal_fastpath_and_30class_adaptive.py \
             tests/test_pkg79_migrate_to_ersin_gcp.py \
             tests/test_release_manifest.py \
@@ -137,10 +139,28 @@ jobs:
             tests/test_pkg161_observation_graph.py \
             tests/test_pkg161_persistent_ucb.py \
             tests/test_pkg161_warm_ram_roles.py \
+            tests/test_pkg162_linucb_economic_oracle.py \
+            tests/test_pkg162_math_probability_regressions.py \
+            tests/test_pkg162_sparse_sheaf_laplacian.py \
             tests/test_pkg162_observation_ranker.py \
             tests/test_pkg162_petri_closure_contract.py \
             tests/test_pkg162_pret8_fixes.py \
             tests/test_pkg162_ranker_integration_prep.py \
+            tests/test_pkg163_algebra_ac_live_wiring.py \
+            tests/test_pkg163_algebra_d_live_wiring.py \
+            tests/test_pkg163_coderabbit_crosscut.py \
+            tests/test_pkg163_daemon_durable_state.py \
+            tests/test_pkg163_daemon_realignment_fix.py \
+            tests/test_pkg163_edge_review_fixes.py \
+            tests/test_pkg163_neo4j_l3_readiness.py \
+            tests/test_pkg163_outbox_coderabbit.py \
+            tests/test_pkg163_r2_edge_math_hardening.py \
+            tests/test_pkg163_registry_repair.py \
+            tests/test_pkg163_scheduler_nonfinite.py \
+            tests/test_pkg163_scheduler_state_review_fixes.py \
+            tests/test_pkg163_scripts_config_review_fixes.py \
+            tests/test_pkg163_single_ssd_paths.py \
+            tests/test_pkg163_tree_sitter_batch.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \
@@ -187,9 +207,9 @@ jobs:
     needs: python
     permissions:
       contents: read
-    # Job labels must be valid before any step runs. The configured repository value
-    # [self-hosted,linux,azure-shadow] is not JSON and prevented job/check-run creation.
-    runs-on: [self-hosted, linux, azure-shadow]
+    # SonarCloud US uses hosted Linux by default. An explicit LAN runner override
+    # remains available through a valid JSON SONAR_RUNNER_LABELS repository value.
+    runs-on: ${{ fromJSON(vars.SONAR_RUNNER_LABELS || '"ubuntu-latest"') }}
     timeout-minutes: 15
 
     steps:
@@ -326,7 +346,7 @@ jobs:
       - name: Run offline controller tests
         run: |
           set -euo pipefail
-          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence --test pkg162_economic_conservation --test pkg162_ring_resonance --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30

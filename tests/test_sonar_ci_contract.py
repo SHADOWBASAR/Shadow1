@@ -78,7 +78,7 @@ def test_sonar_consumes_the_python_jobs_required_coverage(workflow):
 def test_sonar_uses_configured_server_and_waits_for_the_gate(workflow):
     sonar = workflow["jobs"]["sonar"]
     assert "continue-on-error" not in sonar
-    assert sonar["runs-on"] == ["self-hosted", "linux", "azure-shadow"]
+    assert sonar["runs-on"] == "${{ fromJSON(vars.SONAR_RUNNER_LABELS || '\"ubuntu-latest\"') }}"
     steps = sonar["steps"]
     preflight, checkout, *_, scanner = steps
     scanner_environment = {

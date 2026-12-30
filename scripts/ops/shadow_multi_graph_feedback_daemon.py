@@ -287,6 +287,83 @@ def _read_json_safe(path: Path) -> Optional[Any]:
         return None
 
 
+def _load_unified_math_measured_config(ipc_dir: Path) -> Dict[str, Any]:
+    """Load explicit measured operator inputs; never synthesize missing data.
+
+    PKG163-DAEMON-REALIGNMENT-FIX (r2 #24): the artifact is read EXACTLY ONCE
+    and BOTH the parsed JSON and the provenance digest are derived from the
+    SAME bytes.  Two independent reads (json first, then read_bytes for the
+    digest) could straddle an atomic writer replace, so the recorded
+    measurement_sha256 would not describe the configuration actually used.
+    """
+    path = Path(
+        os.environ.get("SHADOW_UNIFIED_MATH_INPUTS", "").strip()
+        or str(Path(ipc_dir) / "unified_math_prob_inputs.json")
+    )
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError:
+        raise ValueError(f"missing_measured_input_file:{path}")
+    try:
+        payload = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+    except ValueError:
+        raise ValueError(f"missing_measured_input_file:{path}")
+    if not isinstance(payload, dict):
+        raise ValueError(f"missing_measured_input_file:{path}")
+    config = dict(payload)
+    config["input_mode"] = "daemon_measured_input_artifact"
+    config["measurement_input_path"] = str(path)
+    config["measurement_sha256"] = hashlib.sha256(raw_bytes).hexdigest()
+    return config
+
+
+def _run_petri_closure_queue_step(
+    ipc_dir: Path,
+    signature_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Run digest-bound Algebra-A inputs into the existing IPC queue.
+
+    No signature artifact means MISSING_INPUT, never a synthetic Petri net.
+    Invalid artifacts and solver/queue failures propagate to the caller's
+    fail-closed cycle handling.
+    """
+    candidate = signature_path or Path(
+        os.environ.get("SHADOW_PETRI_CLOSURE_SIGNATURES", "").strip()
+        or str(Path(ipc_dir) / "petri_closure_signatures.json")
+    )
+    if not candidate.is_file():
+        return {
+            "status": "MISSING_INPUT",
+            "input_path": str(candidate),
+            "enqueued": 0,
+            "evidence_tier": "E1",
+            "productive_activation": False,
+            "mainnet_tx_count": 0,
+        }
+    bus_path = Path(ipc_dir) / "shadow_ipc_bus.sqlite3"
+    if not bus_path.is_file():
+        return {
+            "status": "MISSING_BUS",
+            "input_path": str(candidate),
+            "bus_path": str(bus_path),
+            "enqueued": 0,
+            "evidence_tier": "E1",
+            "productive_activation": False,
+            "mainnet_tx_count": 0,
+        }
+    from src.sui_audit_workflow.petri_closure_engine import (
+        load_petri_closure_document,
+        publish_petri_closure_document,
+    )
+
+    published = publish_petri_closure_document(
+        load_petri_closure_document(candidate), bus_path, source="multi_graph_feedback_daemon"
+    )
+    published["input_path"] = str(candidate)
+    published["bus_path"] = str(bus_path)
+    return published
+
+
 def _count_jsonl_lines(path: Path) -> int:
     if not path.is_file():
         return 0
@@ -1123,6 +1200,15 @@ def _blend_jetson_priors_arrow(
         and canonical_anchor_generation == delivery_generation
         and canonical_anchor_sha256 == canonical_export_sha256
         and jetson_generation == delivery_generation
+        # PKG161-ASTRA-P0 (divergent handoff): the FULL generation identity
+        # must match -- snapshot_sha256 AND checkpoint_seq.  The previous
+        # checkpoint-only comparison (base_generation[1] == jetson_generation[1])
+        # allowed a DIVERGENT snapshot digest under the same checkpoint to
+        # continue the base generation label.  Fail-closed: a digest
+        # divergence at the same checkpoint is NOT a handoff -- it requires
+        # an exact-snapshot re-solve or an unambiguous NEW derived
+        # generation, never a base-label continuation.
+        and base_generation[0] == jetson_generation[0]
         and base_generation[1] == jetson_generation[1]
         and jetson_bound
         and jetson_canonical_export_sha256 == canonical_export_sha256
@@ -1183,6 +1269,41 @@ def _blend_jetson_priors_arrow(
             ),
             "canonical_handoff_verified": divergent_handoff,
             "canonical_handoff_error": canonical_anchor_error,
+            "blended_rows": 0,
+            "base_arrow_unchanged": True,
+        }
+    if (
+        jetson_tbl is not None
+        and jetson_tbl.num_rows > 0
+        and base_generation is not None
+        and jetson_generation is not None
+        and base_generation != jetson_generation
+    ):
+        # PKG-162 (Astra-P0, Coordinator 2026-12-29): a Base label must NEVER
+        # silently continue with divergent Base/Jetson snapshot_sha256 values at
+        # the same checkpoint. Blending foreign rows into the base-labeled Arrow
+        # requires an explicit NEW derived generation (or an exact-snapshot
+        # re-solve). Fail closed: leave both files untouched and demand the
+        # derived generation.
+        return {
+            "status": "DERIVED_GENERATION_REQUIRED",
+            "base_generation": base_generation[:2],
+            "jetson_generation": jetson_generation[:2],
+            "delivery_generation": (
+                delivery_generation[:2] if delivery_generation is not None else None
+            ),
+            "base_generation_id": base_generation[2],
+            "jetson_generation_id": jetson_generation[2],
+            "delivery_receipt_verified": False,
+            "receipt_canonical_export_sha256": canonical_export_sha256,
+            "base_canonical_export_sha256": base_sha_after,
+            "jetson_source_kind": jetson_kind,
+            "divergent_base": True,
+            "canonical_handoff_verified": False,
+            "canonical_handoff_error": (
+                "divergent base/jetson snapshot_sha256 requires a new derived generation"
+                " (base-label continuation forbidden)"
+            ),
             "blended_rows": 0,
             "base_arrow_unchanged": True,
         }
@@ -2273,17 +2394,17 @@ def _run_feedback_cycle_pre_writer_steps(
     results["live_signals"] = live_signals
     results["dual_graph_merge"] = {"nodes": len(dg_nodes), "edges": len(dg_edges), "stats": merge_stats}
     results["math_4maps"] = math_summary
+    # PKG163 Algebra-A: real digest/checkpoint-bound signatures only. The
+    # existing queue reader routes Triple-SMT E1 candidates to the canonical
+    # PTB verifier; this producer itself never executes a PTB or promotes E2.
+    results["petri_closure"] = _run_petri_closure_queue_step(ipc_dir)
     # PKG-150 Track 2B: this call remains inside the pre-writer catch. Any
     # numerical/guard failure therefore publishes ERROR and skips the writer.
-    results["unified_math_prob"] = run_unified_math_prob_cycle({
-        "input_mode": "daemon_live_canonical_matrix",
-        "a_matrix": math_summary["a_target_source"],
-        "direct_weights": math_summary["direct_weights"],
-        "cost_vector": math_summary["cost_vector"],
-        "node_ids": labels if False else math_summary["labels"],
-        "package_digest": str(live_signals.get("package_digest", "")),
-        "rewards": live_signals.get("grounded_rewards"),
-    })
+    unified_math_config = _load_unified_math_measured_config(ipc_dir)
+    unified_math_config.setdefault("package_digest", str(live_signals.get("package_digest", "")))
+    if "rewards" not in unified_math_config and live_signals.get("grounded_rewards") is not None:
+        unified_math_config["rewards"] = live_signals.get("grounded_rewards")
+    results["unified_math_prob"] = run_unified_math_prob_cycle(unified_math_config)
 
     # 1. HelixDB SQLite Graph+Vector+HDC
     try:
@@ -2419,6 +2540,404 @@ def _wal_inotify_wakeup(bus_path: Path, poll_secs: float, remaining: float) -> N
                 pass
 
 
+
+# ---------------------------------------------------------------------------
+# PKG161-ASTRA-ADR: durable validation-queue cursor + inbox ACK.
+# The wait cursor was RAM-only (a restart re-based on MAX(rowid) and could
+# misreport the backlog as fresh / lose the wake window).  The cursor and the
+# consumed-job ACKs now live in a small STRICT WAL state DB on the durable
+# SSD location (same mapping rule as the pkg161 outbox: /dev/shm IPC dirs
+# map to /srv/shadow/prod; configurable via SHADOW_DURABLE_OUTBOX_ROOT).
+# Semantics: at-least-once (a crash between report and ACK re-reports the
+# ids after restart); inotify stays a wakeup HINT only -- the read-only WAL
+# poll with the persisted cursor is authoritative.  No network
+# exactly-once is claimed anywhere.
+# ---------------------------------------------------------------------------
+# PKG163-DAEMON-STATE-FIX: sqlite3.Connection.execute accepts exactly ONE
+# statement.  The previous single two-statement DAEMON_DURABLE_STATE_DDL
+# string raised ProgrammingError on every initialization attempt, so
+# _daemon_cursor_save silently persisted nothing while
+# _daemon_inbox_ack_mark escaped to the outer error handler: neither the
+# cursor nor any ACK was ever durable.  Each statement now runs separately
+# (see _daemon_durable_state_init) and that initialization also enables
+# the promised WAL journal mode on the writer connections.  The cursor row
+# is additionally bound to a bus epoch (_bus_epoch) and the PTB retry
+# state (including the blocked-for-reconciliation flag) is durable.
+DAEMON_DURABLE_STATE_DDL_STATEMENTS: Tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS daemon_validation_queue_cursor (
+        scope TEXT PRIMARY KEY,
+        cursor_rowid INTEGER NOT NULL,
+        bus_epoch TEXT NOT NULL DEFAULT '',
+        updated_at_ms INTEGER NOT NULL
+    ) STRICT;
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS daemon_inbox_ack (
+        job_id TEXT PRIMARY KEY,
+        acked_at_ms INTEGER NOT NULL
+    ) STRICT;
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS daemon_ptb_retry_state (
+        job_id TEXT PRIMARY KEY,
+        primary_tool TEXT NOT NULL DEFAULT '',
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_wall_ms INTEGER,
+        retry_blocked INTEGER NOT NULL DEFAULT 0,
+        last_status TEXT NOT NULL DEFAULT '',
+        last_report_path TEXT NOT NULL DEFAULT '',
+        updated_at_ms INTEGER NOT NULL
+    ) STRICT;
+    """,
+)
+
+DAEMON_CURSOR_SCOPE = "ipc_validation_queue"
+
+
+def _bus_epoch(bus_path: Path) -> str:
+    """Best-effort stable identity of the bus DATABASE FILE (not content).
+
+    PKG163-DAEMON-STATE-FIX: the durable cursor must be bound to the
+    lifetime of the bus database.  A lost and rebuilt /dev/shm bus restarts
+    the rowid sequence at 1, so a stale persisted cursor would suppress
+    exactly the freshly rebuilt rows.  (st_dev, st_ino) identifies the
+    same file object across arbitrary writes and changes when the file is
+    deleted/recreated or atomically replaced.  On filesystems without a
+    usable inode id this degrades to a near-constant value; the wait loop
+    then still guards with the persisted-cursor > MAX(rowid) sanity check.
+    Unstatable paths return '' (alignment is then left unchanged)."""
+    try:
+        st = os.stat(bus_path)
+    except OSError:
+        return ""
+    return f"ino:{st.st_dev}:{st.st_ino}"
+
+
+def _daemon_durable_state_init(con: sqlite3.Connection) -> None:
+    """Create/upgrade the durable state schema and enable WAL.
+
+    One DDL statement per execute (idempotent); pre-PKG163 state DBs are
+    migrated in place by adding the bus_epoch column."""
+    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("PRAGMA journal_mode=WAL")
+    for statement in DAEMON_DURABLE_STATE_DDL_STATEMENTS:
+        con.execute(statement)
+    try:
+        con.execute(
+            "ALTER TABLE daemon_validation_queue_cursor ADD COLUMN"
+            " bus_epoch TEXT NOT NULL DEFAULT ''"
+        )
+    except sqlite3.OperationalError:
+        pass  # column already present (fresh schema or already migrated)
+
+
+def _daemon_durable_state_path(ipc_dir: Path) -> Path:
+    root = str(os.environ.get("SHADOW_DURABLE_OUTBOX_ROOT", "")).strip()
+    if root:
+        return Path(root).expanduser() / "daemon_validation_queue_state.sqlite3"
+    ipc = Path(ipc_dir)
+    if "/dev/shm" in str(ipc).replace(chr(92), "/"):
+        return Path("/srv/shadow/prod/ipc/durable_outbox/daemon_validation_queue_state.sqlite3")
+    return ipc / "durable_outbox" / "daemon_validation_queue_state.sqlite3"
+
+
+def _daemon_cursor_load(bus_path: Path) -> Optional[Dict[str, Any]]:
+    """Load the durable cursor row TOGETHER with the bus epoch it was
+    written for (None when no durable state exists)."""
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return None
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            try:
+                row = con.execute(
+                    "SELECT cursor_rowid, bus_epoch FROM daemon_validation_queue_cursor"
+                    " WHERE scope = ?",
+                    (DAEMON_CURSOR_SCOPE,),
+                ).fetchone()
+            except sqlite3.OperationalError:
+                # pre-PKG163 state DB without the bus_epoch column: read
+                # the legacy row; the empty epoch then forces a realign
+                # reset instead of suppressing a rebuilt bus.
+                row = con.execute(
+                    "SELECT cursor_rowid FROM daemon_validation_queue_cursor"
+                    " WHERE scope = ?",
+                    (DAEMON_CURSOR_SCOPE,),
+                ).fetchone()
+                if row is not None:
+                    row = (row[0], "")
+            if row is None:
+                return None
+            return {"cursor_rowid": int(row[0]), "bus_epoch": str(row[1] or "")}
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return None
+
+
+def _daemon_cursor_save(
+    bus_path: Path, cursor_rowid: int, *, bus_epoch: Optional[str] = None
+) -> None:
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    try:
+        state_db.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            _daemon_durable_state_init(con)
+            epoch = _bus_epoch(bus_path) if bus_epoch is None else str(bus_epoch)
+            con.execute(
+                "INSERT INTO daemon_validation_queue_cursor"
+                " (scope, cursor_rowid, bus_epoch, updated_at_ms)"
+                " VALUES (?,?,?,?) ON CONFLICT(scope) DO UPDATE SET"
+                " cursor_rowid=excluded.cursor_rowid, bus_epoch=excluded.bus_epoch,"
+                " updated_at_ms=excluded.updated_at_ms",
+                (DAEMON_CURSOR_SCOPE, int(cursor_rowid), epoch, int(time.time() * 1000)),
+            )
+            con.commit()
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        # the durable cursor is a RECONCILIATION aid, never a hard gate: on
+        # state-DB errors the RAM cursor keeps working (honest degradation)
+        pass
+
+
+def _daemon_inbox_ack_filter(bus_path: Path, job_ids: List[str]) -> List[str]:
+    """Drop already-acked job ids from a reported batch (bounded IN list)."""
+    if not job_ids:
+        return job_ids
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return job_ids
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            placeholders = ",".join("?" for _ in job_ids)
+            acked = {
+                str(r[0]) for r in con.execute(
+                    f"SELECT job_id FROM daemon_inbox_ack WHERE job_id IN ({placeholders})",
+                    job_ids,
+                )
+            }
+            return [j for j in job_ids if j not in acked]
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return job_ids
+
+
+def _daemon_inbox_ack_mark(
+    bus_path: Path,
+    job_ids: List[str],
+    *,
+    advance_cursor_rowid: Optional[int] = None,
+    bus_epoch: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Durably ACK consumed validation-queue job ids (never a drop: the ack
+    only prevents duplicate re-reporting; rows stay untouched).
+
+    PKG163-DAEMON-STATE-FIX: callers pass only ACTUALLY CONFIRMED ids
+    (see _daemon_select_confirmed_ack_ids).  When the whole reported batch
+    is confirmed, advance_cursor_rowid moves the durable cursor forward in
+    the SAME commit as the ACK -- a crash between processing and this
+    commit re-reports the batch after restart (at-least-once)."""
+    job_ids = [str(j) for j in job_ids if str(j)]
+    if not job_ids and advance_cursor_rowid is None:
+        return {"status": "NOTHING_TO_ACK", "acked": 0}
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    state_db.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(state_db), timeout=5.0)
+    try:
+        _daemon_durable_state_init(con)
+        now_ms = int(time.time() * 1000)
+        if job_ids:
+            con.executemany(
+                "INSERT OR IGNORE INTO daemon_inbox_ack (job_id, acked_at_ms) VALUES (?,?)",
+                [(j, now_ms) for j in job_ids],
+            )
+        advanced_to = 0
+        if advance_cursor_rowid is not None:
+            epoch = _bus_epoch(bus_path) if bus_epoch is None else str(bus_epoch)
+            con.execute(
+                "INSERT INTO daemon_validation_queue_cursor"
+                " (scope, cursor_rowid, bus_epoch, updated_at_ms)"
+                " VALUES (?,?,?,?) ON CONFLICT(scope) DO UPDATE SET"
+                " cursor_rowid=excluded.cursor_rowid, bus_epoch=excluded.bus_epoch,"
+                " updated_at_ms=excluded.updated_at_ms",
+                (DAEMON_CURSOR_SCOPE, int(advance_cursor_rowid), epoch, now_ms),
+            )
+            advanced_to = int(advance_cursor_rowid)
+        con.commit()
+        return {
+            "status": "ACKED",
+            "acked": len(job_ids),
+            "cursor_advanced_to": advanced_to,
+        }
+    finally:
+        con.close()
+
+
+def _daemon_select_confirmed_ack_ids(
+    reported_job_ids: List[str],
+    batch_ptb_job_ids: List[str],
+    *,
+    cycle_status: str,
+    ptb_confirmed_job_ids: List[str],
+) -> List[str]:
+    """Return the job ids that may be durably ACKed for one reported batch.
+
+    PKG163-DAEMON-STATE-FIX: the feedback-cycle confirmation and the PTB
+    confirmation are deliberately SEPARATE:
+
+    * a non-PTB queue id is confirmed only by a COMPLETED feedback cycle
+      (cycle_status == "OK") -- a fail-closed ERROR cycle never acks;
+    * a PTB id is confirmed only by the canonical verifier receipt
+      (ptb_confirmed_job_ids) -- TOOL_UNAVAILABLE, INVALID_REPORT, TIMEOUT
+      or partially-missing ids stay un-acked and keep retrying.
+
+    Verifier-confirmed ids are acked even when they are retry candidates
+    from an earlier batch (their confirmation is independent of the
+    current cycle status)."""
+    batch_ptb = set(_ordered_ptb_job_ids(batch_ptb_job_ids))
+    confirmed_ptb = _ordered_ptb_job_ids(ptb_confirmed_job_ids)
+    cycle_completed = str(cycle_status) == "OK"
+    acked: List[str] = []
+    seen = set()
+    for raw in reported_job_ids:
+        job_id = str(raw)
+        if not job_id or job_id in batch_ptb or job_id in seen:
+            continue
+        if cycle_completed:
+            acked.append(job_id)
+            seen.add(job_id)
+    for job_id in confirmed_ptb:
+        if job_id and job_id not in seen:
+            acked.append(job_id)
+            seen.add(job_id)
+    return acked
+
+
+def _daemon_ptb_retry_load(bus_path: Path) -> Dict[str, Dict[str, Any]]:
+    """Load the durable PTB retry map (empty when no state exists; honest
+    degradation on state-DB errors -- the stalled durable cursor then
+    still re-reports the un-acked ids after a restart)."""
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    if not state_db.is_file():
+        return {}
+    try:
+        con = sqlite3.connect(str(state_db), timeout=5.0)
+        try:
+            con.execute("PRAGMA busy_timeout=5000")
+            con.execute("PRAGMA query_only=ON")
+            now_wall_ms = time.time() * 1000.0
+            now_monotonic = time.monotonic()
+            candidates: Dict[str, Dict[str, Any]] = {}
+            for row in con.execute(
+                "SELECT job_id, primary_tool, attempt_count, next_retry_wall_ms,"
+                " retry_blocked, last_status, last_report_path"
+                " FROM daemon_ptb_retry_state"
+            ):
+                job_id = str(row[0])
+                state: Dict[str, Any] = {
+                    "job_id": job_id,
+                    "primary_tool": str(row[1] or ""),
+                    "attempt_count": int(row[2] or 0),
+                    "retry_blocked": bool(row[4]),
+                    "last_status": str(row[5] or ""),
+                    "last_report_path": str(row[6] or ""),
+                }
+                if row[3] is None:
+                    state["next_retry_monotonic"] = None
+                else:
+                    state["next_retry_monotonic"] = now_monotonic + max(
+                        0.0, (float(row[3]) - now_wall_ms) / 1000.0
+                    )
+                candidates[job_id] = state
+            return candidates
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return {}
+
+
+def _daemon_ptb_retry_save(
+    bus_path: Path, retry_candidates: Dict[str, Dict[str, Any]]
+) -> Dict[str, Any]:
+    """Atomically replace the durable PTB retry map (DELETE + INSERT in one
+    commit; confirmed ids removed from the map are removed from the state
+    DB too).
+
+    Errors PROPAGATE: silently losing the blocked-for-reconciliation flag
+    would let a restart blindly re-run potentially committed verifier
+    effects."""
+    state_db = _daemon_durable_state_path(Path(bus_path).parent)
+    state_db.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(state_db), timeout=5.0)
+    try:
+        _daemon_durable_state_init(con)
+        now_wall_ms = time.time() * 1000.0
+        now_monotonic = time.monotonic()
+        now_ms = int(now_wall_ms)
+        rows = []
+        for raw_id, state in retry_candidates.items():
+            job_id = str(raw_id)
+            if not job_id or not isinstance(state, dict):
+                continue
+            next_monotonic = state.get("next_retry_monotonic")
+            if next_monotonic is None:
+                next_retry_wall_ms = None
+            else:
+                next_retry_wall_ms = int(
+                    now_wall_ms
+                    + max(0.0, float(next_monotonic) - now_monotonic) * 1000.0
+                )
+            rows.append((
+                job_id,
+                str(state.get("primary_tool") or ""),
+                int(state.get("attempt_count", 0) or 0),
+                next_retry_wall_ms,
+                1 if bool(state.get("retry_blocked")) else 0,
+                str(state.get("last_status") or ""),
+                str(state.get("last_report_path") or ""),
+                now_ms,
+            ))
+        con.execute("DELETE FROM daemon_ptb_retry_state")
+        con.executemany(
+            "INSERT INTO daemon_ptb_retry_state"
+            " (job_id, primary_tool, attempt_count, next_retry_wall_ms,"
+            " retry_blocked, last_status, last_report_path, updated_at_ms)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            rows,
+        )
+        con.commit()
+        return {"status": "SAVED", "pending_ptb_count": len(rows)}
+    finally:
+        con.close()
+
+
+def _validation_queue_job_id_at_rowid(
+    con: sqlite3.Connection, id_column: str, rowid: int
+) -> Optional[str]:
+    """Return the exact job id stored at ``rowid``, or None when absent.
+
+    PKG163-DAEMON-REALIGNMENT-FIX: verifies that a cursor still points at the
+    row it was advanced for.  This is a pure read of the existing queue row
+    (no mutation, no lease) and detects a rebuilt bus even when the OS reuses
+    the same inode (which keeps ``_bus_epoch`` identical on ext4/tmpfs).
+    ``id_column`` is a name from a fixed whitelist, never caller input."""
+    row = con.execute(
+        f"SELECT {id_column} FROM ipc_validation_queue WHERE rowid = ?",
+        (int(rowid),),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
 def _wait_for_validation_queue_change(
     bus_path: Path,
     cursor_state: Dict[str, Any],
@@ -2440,6 +2959,7 @@ def _wait_for_validation_queue_change(
     poll_secs = min(2.0, max(0.05, float(poll_interval_secs)))
     id_limit = min(1024, max(1, int(max_new_ids)))
     cursor_state.setdefault("cursor_rowid", 0)
+    cursor_state.setdefault("cursor_job_id", "")
     cursor_state.setdefault("trigger_generation", 0)
     cursor_state.setdefault("initialized", False)
     con: Optional[sqlite3.Connection] = None
@@ -2512,12 +3032,118 @@ def _wait_for_validation_queue_change(
                     None,
                 )
                 journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+                current_epoch = _bus_epoch(bus_path)
+                if (
+                    current_epoch
+                    and bool(cursor_state.get("initialized"))
+                    and str(cursor_state.get("bus_epoch", "")) != current_epoch
+                ):
+                    # PKG163-DAEMON-STATE-FIX: the bus file was replaced
+                    # (rebuilt bus, new rowid sequence).  Re-align the
+                    # cursor to 0 instead of letting a stale cursor
+                    # suppress the rebuilt rows; already-acked job ids keep
+                    # preventing duplicate re-processing.
+                    cursor_state["bus_epoch"] = current_epoch
+                    cursor_state["cursor_rowid"] = 0
+                    cursor_state["cursor_job_id"] = ""
+                    _daemon_cursor_save(bus_path, 0, bus_epoch=current_epoch)
+                    data_version = None
+                    needs_query = True
+                if (
+                    bool(cursor_state.get("initialized"))
+                    and int(cursor_state.get("cursor_rowid", 0) or 0) > 0
+                ):
+                    # PKG163-DAEMON-REALIGNMENT-FIX: (st_dev, st_ino) is NOT
+                    # a reliable bus identity -- ext4/tmpfs reuse the inode
+                    # number after unlink+recreate, so a rebuilt bus keeps an
+                    # IDENTICAL epoch and the epoch check above stays silent.
+                    # Verify the CONTENT instead: the row at the RAM cursor
+                    # must still carry the anchor job id we last consumed.  A
+                    # missing or different job id means the bus was replaced;
+                    # realign to 0 (already-acked ids are still dropped by
+                    # the durable ACK filter, so no duplicate re-processing).
+                    anchor_job_id = str(cursor_state.get("cursor_job_id", ""))
+                    current_job_id = _validation_queue_job_id_at_rowid(
+                        con, id_column, int(cursor_state.get("cursor_rowid", 0) or 0)
+                    )
+                    if current_job_id is None or (
+                        anchor_job_id and current_job_id != anchor_job_id
+                    ):
+                        cursor_state["bus_epoch"] = current_epoch
+                        cursor_state["cursor_rowid"] = 0
+                        cursor_state["cursor_job_id"] = ""
+                        _daemon_cursor_save(bus_path, 0, bus_epoch=current_epoch)
+                        data_version = None
+                        needs_query = True
                 if not bool(cursor_state.get("initialized")):
+                    # PKG161-ASTRA-ADR: resume from the DURABLE cursor first
+                    # (a restart keeps the exact wake window; rows inserted
+                    # while the daemon was down are still reported).  Only a
+                    # daemon without any persisted state bases on MAX(rowid)
+                    # -- and persists that baseline immediately.
+                    cursor_state["bus_epoch"] = current_epoch
                     max_rowid = int(con.execute(
                         "SELECT COALESCE(MAX(rowid), 0) FROM ipc_validation_queue"
                     ).fetchone()[0])
-                    cursor_state["cursor_rowid"] = max_rowid
-                    cursor_state["initialized"] = True
+                    persisted = _daemon_cursor_load(bus_path)
+                    if persisted is not None:
+                        persisted_rowid = int(persisted.get("cursor_rowid", 0) or 0)
+                        persisted_epoch = str(persisted.get("bus_epoch", ""))
+                        restart_realign = False
+                        if current_epoch and persisted_epoch != current_epoch:
+                            # PKG163-DAEMON-STATE-FIX: epoch mismatch -- the
+                            # persisted cursor belongs to a PREVIOUS bus
+                            # database (a lost/rebuilt /dev/shm bus restarts
+                            # the rowid sequence at 1; legacy pre-PKG163
+                            # rows carry no epoch at all).  NEVER let a
+                            # stale cursor suppress the rebuilt bus:
+                            # realign to rowid 0 -- the durable ACK filter
+                            # still drops already-confirmed job ids.
+                            restart_realign = True
+                        elif persisted_rowid > max_rowid:
+                            # same epoch but the table no longer reaches the
+                            # persisted cursor (e.g. inode-id reuse after a
+                            # rebuild): realign to 0 as well.
+                            restart_realign = True
+                        elif persisted_rowid > 0:
+                            # PKG163-DAEMON-REALIGNMENT-FIX: the epoch is NOT
+                            # a reliable bus identity (ext4/tmpfs inode reuse
+                            # keeps it identical after unlink+recreate).  The
+                            # durable cursor ONLY ever points at an
+                            # already-ACKed row, so trust it only when the row
+                            # at that rowid still exists AND is acked;
+                            # otherwise the bus was rebuilt and the stale
+                            # cursor would suppress the fresh rows below it.
+                            anchor_job_id = _validation_queue_job_id_at_rowid(
+                                con, id_column, persisted_rowid
+                            )
+                            if not anchor_job_id or _daemon_inbox_ack_filter(
+                                bus_path, [anchor_job_id]
+                            ):
+                                restart_realign = True
+                        if restart_realign:
+                            cursor_state["cursor_rowid"] = 0
+                            cursor_state["cursor_job_id"] = ""
+                            _daemon_cursor_save(bus_path, 0, bus_epoch=current_epoch)
+                        else:
+                            cursor_state["cursor_rowid"] = persisted_rowid
+                            cursor_state["cursor_job_id"] = (
+                                _validation_queue_job_id_at_rowid(
+                                    con, id_column, persisted_rowid
+                                ) or ""
+                                if persisted_rowid > 0
+                                else ""
+                            )
+                        cursor_state["initialized"] = True
+                    else:
+                        cursor_state["cursor_rowid"] = max_rowid
+                        cursor_state["cursor_job_id"] = (
+                            _validation_queue_job_id_at_rowid(con, id_column, max_rowid) or ""
+                            if max_rowid > 0
+                            else ""
+                        )
+                        cursor_state["initialized"] = True
+                        _daemon_cursor_save(bus_path, max_rowid, bus_epoch=current_epoch)
                     data_version = int(con.execute("PRAGMA data_version").fetchone()[0])
                     # Re-read rowid > high-watermark immediately: an insert
                     # may commit between MAX(rowid) and data_version.
@@ -2540,10 +3166,39 @@ def _wait_for_validation_queue_change(
                         batch = rows[:id_limit]
                         truncated = len(rows) > id_limit
                         new_job_ids = [str(row[1]) for row in batch]
+                        # PKG161-ASTRA-ADR: reconciliation -- already-acked
+                        # (consumed) job ids are filtered out of the report
+                        # so a restart never re-triggers a completed cycle
+                        new_job_ids = _daemon_inbox_ack_filter(bus_path, new_job_ids)
+                        if not new_job_ids:
+                            # everything in this batch is already consumed:
+                            # advance the cursor and keep polling (no wake)
+                            cursor_state["cursor_rowid"] = int(batch[-1][0])
+                            cursor_state["cursor_job_id"] = str(batch[-1][1])
+                            _daemon_cursor_save(
+                                bus_path,
+                                int(batch[-1][0]),
+                                bus_epoch=str(cursor_state.get("bus_epoch", "")),
+                            )
+                            # PKG163-DAEMON-STATE-FIX: a fully-acked page
+                            # must schedule the NEXT query immediately
+                            # (needs_query=True, no wakeup sleep first) --
+                            # previously needs_query stayed False, so new
+                            # jobs behind an acked page stayed unreported
+                            # until the next bus commit changed data_version.
+                            needs_query = True
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0.0:
+                                reason = "all_acked"
+                                break
+                            continue
                         new_entries = []
                         ptb_candidate_job_ids = []
                         canonical_tools = set()
+                        reported = set(new_job_ids)
                         for row in batch:
+                            if str(row[1]) not in reported:
+                                continue  # already-acked job: not re-reported
                             raw_tool = str(row[2] or "") if tool_column is not None else ""
                             canonical_tool = _canonical_ptb_trigger_tool(raw_tool)
                             job_id = str(row[1])
@@ -2556,7 +3211,16 @@ def _wait_for_validation_queue_change(
                                 ptb_candidate_job_ids.append(job_id)
                                 canonical_tools.add(canonical_tool)
                         ptb_trigger_tools = sorted(canonical_tools)
+                        # PKG163-DAEMON-STATE-FIX (at-least-once): advance
+                        # only the RAM cursor here.  The durable cursor must
+                        # NOT be persisted before the batch is processed and
+                        # confirmed -- a crash between this report and the
+                        # confirmed ACK has to re-report these rows after a
+                        # restart, and the SQL query only reads rows ABOVE
+                        # the persisted cursor.  The durable cursor advances
+                        # together with the confirmed ACK in the main loop.
                         cursor_state["cursor_rowid"] = int(batch[-1][0])
+                        cursor_state["cursor_job_id"] = str(batch[-1][1])
                         cursor_state["trigger_generation"] = int(
                             cursor_state.get("trigger_generation", 0)
                         ) + 1
@@ -2586,6 +3250,7 @@ def _wait_for_validation_queue_change(
         "ptb_trigger_tools": ptb_trigger_tools,
         "trigger_generation": int(cursor_state.get("trigger_generation", 0)),
         "cursor_rowid": int(cursor_state.get("cursor_rowid", 0)),
+        "bus_epoch": str(cursor_state.get("bus_epoch", "")),
         "truncated": bool(truncated),
         "journal_mode": journal_mode,
         "read_only": True,
@@ -2993,7 +3658,6 @@ def run_feedback_cycle(
     results["graph_sources"] = graph_sources_to_json(graph_sources)
     results["source_backend"] = graph_sources["source_backend"]
     results["graph_hint_policy"] = graph_sources["graph_hint_policy"]
-
     # PKG-148 CR5 task 4: errors BEFORE the live writer step (e.g. a
     # _record_duckdb_feedback_cycle SQLite failure) previously escaped
     # run_feedback_cycle WITHOUT invalidating the bus, leaving a previously
@@ -3121,7 +3785,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     cycle = 0
     validation_trigger_state: Dict[str, Any] = {}
-    ptb_retry_candidates: Dict[str, Dict[str, Any]] = {}
+    # PKG163-DAEMON-STATE-FIX: PTB retry state is durable -- after a restart
+    # the RAM map is gone, and a blocked-for-reconciliation id must NOT be
+    # blindly re-run just because the realigned cursor re-reports it.
+    ptb_retry_candidates: Dict[str, Dict[str, Any]] = _daemon_ptb_retry_load(
+        ipc_dir / PKG148_BUS_SQLITE_FILENAME
+    )
     pending_trigger = _wait_for_validation_queue_change(
         ipc_dir / PKG148_BUS_SQLITE_FILENAME,
         validation_trigger_state,
@@ -3169,6 +3838,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                             ptb_feedback,
                             base_backoff_secs=args.ptb_retry_base_secs,
                             max_backoff_secs=args.ptb_retry_max_secs,
+                        )
+                        # PKG163-DAEMON-STATE-FIX: persist the retry map
+                        # right after the outcome update (confirmed ids are
+                        # removed; retries/backoff/blocked flags survive a
+                        # restart).  Errors propagate: silently losing the
+                        # blocked flag could re-run committed effects.
+                        _daemon_ptb_retry_save(
+                            ipc_dir / PKG148_BUS_SQLITE_FILENAME,
+                            ptb_retry_candidates,
                         )
                         print(json.dumps({
                             "event": "ptb_verifier_feedback",
@@ -3220,6 +3898,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         ),
                         flush=True,
                     )
+                    # PKG163-DAEMON-STATE-FIX: durable inbox ACK of ONLY
+                    # actually confirmed work.  Non-PTB queue ids are
+                    # confirmed by a completed feedback cycle (status OK);
+                    # PTB ids ONLY by the canonical verifier receipt
+                    # (confirmed_job_ids) -- never all new_job_ids.  An
+                    # ERROR cycle or a TOOL_UNAVAILABLE/invalid/timeout
+                    # verifier run leaves its ids un-acked, so a restart
+                    # re-reports them (at-least-once) while the durable PTB
+                    # retry state keeps retrying them.  The durable cursor
+                    # advances only when the whole reported batch is
+                    # confirmed -- in the SAME commit as the ACK.
+                    reported_job_ids = [
+                        str(job_id)
+                        for job_id in (pending_trigger.get("new_job_ids") or [])
+                        if str(job_id)
+                    ]
+                    ack_job_ids = _daemon_select_confirmed_ack_ids(
+                        reported_job_ids,
+                        list(pending_trigger.get("ptb_candidate_job_ids") or []),
+                        cycle_status=str(res.get("status") or ""),
+                        ptb_confirmed_job_ids=list(
+                            (ptb_feedback or {}).get("confirmed_job_ids") or []
+                        ),
+                    )
+                    if ack_job_ids:
+                        batch_complete = bool(reported_job_ids) and set(
+                            reported_job_ids
+                        ) <= set(ack_job_ids)
+                        _daemon_inbox_ack_mark(
+                            ipc_dir / PKG148_BUS_SQLITE_FILENAME,
+                            ack_job_ids,
+                            advance_cursor_rowid=(
+                                int(pending_trigger.get("cursor_rowid", 0) or 0)
+                                if batch_complete
+                                else None
+                            ),
+                            bus_epoch=str(pending_trigger.get("bus_epoch") or "") or None,
+                        )
                     if args.once:
                         # PKG-148 CR5 task 4: a fail-closed cycle result
                         # (pre-writer error caught + bus invalidated with an

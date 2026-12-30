@@ -1,15 +1,4 @@
 {
-  "schema_version": "2026-11-29",
-  "updated_at": "2026-12-28T16:55:00+00:00",
-  "active_pkg": "PKG-159",
-  "active_work_order": "PKG-159-ERSIN3-WORKTREE-SYNC",
-  "completed_through_pkg": "PKG-158",
-  "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
-  "pkg154_deployment_status": "NOT_DEPLOYED",
-  "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
-  "active_stage_dir": "docs/plans/stages",
-  "schemas_dir": "schemas",
   "active_execution_order": [
     "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — DONE)",
     "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI — DONE)",
@@ -44,106 +33,368 @@
     "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)",
     "STAGE-28C: PKG-146 (Azure replacement VM2, controlled deployment, AST/SSOT refresh and productive Skry E1 — DONE; previous Primary remained SSH-blocked and is superseded by PKG-147)",
     "STAGE-28D: PKG-147 (new Azure Primary 172.191.172.47, full framework/graph/feedback runtime acceptance and dual-Azure sync — CLOSED/SUPERSEDED BY PKG-148 PRIMARY CUTOVER; historical E2=0, E3=0, full_loop_accepted=false)",
-    "STAGE-28E: PKG-148 / PKG-148B (Primary 172.191.172.47 on a70949ac with PREPARE_OK/CUTOVER_OK, verified hashes/units and generation-bound Writer->Reader->Effect; previous VM2 20.83.33.78 deallocated, new Secondary 20.121.136.17 bootstrap in progress; >100k Ladybug parity and VM2 non-fuzz open; E2=0, E3=0, full_loop_accepted=false)"
+    "STAGE-28E: PKG-148 / PKG-148B (Primary 172.191.172.47 on a70949ac with PREPARE_OK/CUTOVER_OK, verified hashes/units and generation-bound Writer->Reader->Effect; previous VM2 20.83.33.78 deallocated, new Secondary 20.121.136.17 bootstrap in progress; >100k Ladybug parity and VM2 non-fuzz open; E2=0, E3=0, full_loop_accepted=false)",
+    "STAGE-29: PKG-159..PKG-162 (basar.ersin3 198c9da7-... / rg-shadow-prod Dual-VM Migration shadow-vm1 57.162.26.130 [100% Warm-RAM Movy 30-45+ GiB 10/10 subcommands, 0 timer-kills] + shadow-vm2 135.222.208.253 [0x Movy, 7 Orthogonal Frameworks + PARALLAX :9002/:9005/:9006 + 8 Graphs + shadow-vm2-new-ci], 9 Managed-Disk-Snapshots + shadowbackups29, Foundry IQ aisearchshadowhkobqlgs7bi4sf2 + Cosmos DB cosmosshadowhkobqlgs7bi4sf2, SonarQube Cloud US https://sonarqube.us, CodeRabbit Advanced US + Verify 97b87cf5-..., Proactive Leontief Atlas + Event-Reset C2UCB/16-D LinUCB + PKG-162 Algebraic Boost & Astra resp_052b1608... fixes; E2=0, E3=0, full_loop_accepted=false)"
   ],
+  "active_pkg": "PKG-162",
+  "active_stage_dir": "docs/plans/stages",
+  "active_work_order": "PKG162-CURRENT-TOPOLOGY-SSOT-RECONCILIATION",
+  "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
+  "completed_through_pkg": "PKG-160",
+  "pkg154_deployment_status": "NOT_DEPLOYED",
+  "pkg154_source_revision": "5533a11ef3eb309eabfc22bb21dca59247b827e1",
+  "pkg157_deployment_status": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "lanpc_mirror": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets were the pre-migration VMs (superseded 2026-12-28 by the basar.ersin3 dual-VM topology)",
+    "t8_n9_matrix": "source/CI only; no VM deployment inferred",
+    "vm1": "3ddd4b2adf8392627bf7894584eb5855d037ff1d; active workers preserved; N4 cutover not performed",
+    "vm2": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd active; N4/N5/N7 readbacks verified"
+  },
+  "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
+  "pkg158_deployment_status": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "source": "merge and test only; no VM deployment inferred"
+  },
+  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
+  "pkg162_current_topology_ssot_2026_12_29": {
+    "acceptance_honesty": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    },
+    "canonical_pointers": {
+      "active_pkg": "PKG-162",
+      "azure_devops_org": "https://dev.azure.com/basarers/shadow",
+      "resource_group": "rg-shadow-prod",
+      "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2"
+    },
+    "correction_round_1_2026_12_29": {
+      "added_keys": [
+        "planes.PRODUCTION_AZURE_PRIMARY.pkg162_role_contract.measured_state_2026_12_29.measured_evidence",
+        "planes.PRODUCTION_AZURE_PRIMARY.pkg162_role_contract.measured_state_2026_12_29.movy_processes",
+        "planes.PRODUCTION_AZURE_PRIMARY.pkg162_role_contract.measured_state_2026_12_29.historical_preflight_2026_12_28",
+        "planes.PRODUCTION_AZURE_SECONDARY.pkg162_role_contract.measured_state_2026_12_29.measured_evidence",
+        "planes.PRODUCTION_AZURE_SECONDARY.pkg162_role_contract.measured_state_2026_12_29.movy_process_observation_2026_12_29",
+        "pkg162_current_topology_ssot_2026_12_29.role_contract_summary.desired_limits_note",
+        "pkg162_current_topology_ssot_2026_12_29.evidence.runner_role_readback",
+        "pkg162_current_topology_ssot_2026_12_29.evidence.runner_observed_window_utc",
+        "pkg162_current_topology_ssot_2026_12_29.correction_round_1_2026_12_29"
+      ],
+      "evidence": {
+        "evidence_class": "E1 = live SSH readback by this session (shadow-gcp-operator subagent); items marked external are unverified third-party claims",
+        "observed_window_utc": "2026-12-29T02:49:54Z..2026-12-29T02:54:30Z",
+        "runner_role_readback": "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json"
+      },
+      "executed_at_utc": "2026-12-29T03:01:14Z",
+      "mirrored_copies": "plane role texts and all other fields unchanged; only the pkg162_role_contract sub-blocks were corrected",
+      "protections": "no other edits: identities, canonical pointers, desired_role ids, provenance, snapshots and all historical fields unchanged; original round-1 values preserved in superseded_values_archive",
+      "ruling": "the round-1 measured-state claim 'zero production Movy execution on VM2' is RETRACTED as UNPROVEN (the identity readback proves identities and service states, not process-level Movy absence); observed instead per E1 runner readback: non-fuzz Movy children of the production orchestrator inside its service cgroup -> ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED; corrected contract: VM2 desired = ZERO ALL Movy (fuzz AND non-fuzz, not only fuzz); VM1 6x HARNESS_CRASH exit 101 is the HISTORICAL 2026-12-28 PKG159 preflight finding, separated from the current paused state (MainPID=0, no movy processes observed 2026-12-29); desired limits are design targets, not a hard RAM acceptance",
+      "superseded_values_archive": {
+        "/pkg162_current_topology_ssot_2026_12_29/role_contract_summary/measurement_note": {
+          "after": "Service names and open ports do not prove framework executions or graph effects; identity readbacks prove identities/services but NOT process-level Movy presence or absence - process-level statements require process readbacks (see correction_round_1_2026_12_29 and docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json)",
+          "before": "Service names and open ports do not prove framework executions or graph effects (identity readback note).",
+          "reason": "identity readback does not prove process-level Movy presence/absence"
+        },
+        "/pkg162_current_topology_ssot_2026_12_29/role_contract_summary/vm1/measured": {
+          "after": "movy paused (orchestrator enabled/inactive MainPID=0, no movy processes observed, current 2026-12-29 E1; 2026-12-28 PKG159 HARNESS_CRASH preflight is HISTORICAL), controller inactive",
+          "before": "movy paused (movy_orchestrator enabled/inactive; fuzz NO-GO per PKG159 preflight), controller disabled/inactive, leontief+prometheus active",
+          "reason": "separate current state from historical finding"
+        },
+        "/pkg162_current_topology_ssot_2026_12_29/role_contract_summary/vm2/measured": {
+          "after": "orchestrator active (MainPID=3839) with non-fuzz Movy children observed -> ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED; 'zero production Movy' retracted as UNPROVEN (desired is zero ALL Movy), controller inactive",
+          "before": "movy_orchestrator enabled/active (orchestrator role; zero production Movy on VM2), controller disabled/inactive, formal/static/leontief/prometheus active",
+          "reason": "retraction of unproven measured-zero claim"
+        },
+        "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/movy_orchestrator": {
+          "after": "enabled/inactive, MainPID=0 (movy paused; current 2026-12-29 E1 service state)",
+          "before": "enabled/inactive (movy paused; 0 running fuzz processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101 per PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28)",
+          "reason": "VM1 current paused state separated from historical 2026-12-28 finding"
+        },
+        "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/desired_role_note": {
+          "after": "ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29 - not only fuzz); 7 orthogonal frameworks + PARALLAX :9002/:9005/:9006 + 8 graphs dedicated; VM2 Cargo build/test is isolated staging only, not production Movy acceptance",
+          "before": "zero production Movy on VM2; 7 orthogonal frameworks + PARALLAX :9002/:9005/:9006 + 8 graphs dedicated; movy orchestrator service runs in orchestrator role; VM2 Cargo build/test is isolated staging only, not production Movy acceptance",
+          "reason": "corrected contract: VM2 = zero ALL Movy"
+        },
+        "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/movy_orchestrator": {
+          "after": "enabled/active since 2026-12-28 14:22:02 UTC, NRestarts=5, MainPID=3839 (service-level E1; process-level Movy execution is NOT excluded by the identity readback)",
+          "before": "enabled/active (orchestrator role active; zero production Movy execution on VM2)",
+          "reason": "VM2 'zero production Movy' retracted as UNPROVEN; ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED"
+        },
+        "/updated_at": {
+          "after": "2026-12-29T03:01:14Z",
+          "before": "2026-12-29T02:51:40Z",
+          "reason": "round-2 correction timestamp"
+        }
+      },
+      "trigger": "shadow-coordinator correction dispatch 2026-12-29 (round 2 of PKG162-CURRENT-TOPOLOGY-SSOT-RECONCILIATION)"
+    },
+    "evidence": {
+      "coordination_state_pointer": "docs/progress.json#/pkg162_docs_ssot_2026_12_29",
+      "identity_readback": "docs/reports/2026-12-29-current-dual-vm-identity-readback.json",
+      "observed_at_utc": "2026-12-29T02:45:26.503Z",
+      "runner_observed_window_utc": "2026-12-29T02:49:54Z..2026-12-29T02:54:30Z",
+      "runner_role_readback": "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json"
+    },
+    "executed_at_utc": "2026-12-29T02:51:40Z",
+    "full_contract_pointer": "config/azure-targets.json#/pkg162_current_topology_ssot_2026_12_29",
+    "pending": "final AST rebuild (docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json) remains pending until all source is frozen",
+    "preserved": {
+      "active_execution_order": "all 35 entries incl. STAGE-29 PKG-159..PKG-162 retained",
+      "pkg162_merge_provenance": "unchanged and deep-equal to the VM2 semantic merge (18 superseded paths)",
+      "planes": "all planes retained incl. remote-only additions (previous_primary, rollback_origin, foundry_llm_reserve_resource, ci_pipelines.azure_devops with canonical org)"
+    },
+    "revision_honesty": {
+      "vm_deployed_commit_measured": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd (measured on both VMs; not final)",
+      "worktree_source_candidate": "feat/openclaw-sync @ 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (uncommitted PKG162 changes on top) - source candidate only, NOT deployed/live, NOT final"
+    },
+    "role_contract_summary": {
+      "controllers_inactive_on_both_vms": true,
+      "desired_limits_note": "desired limits are design targets, not a hard RAM acceptance and not a measured guarantee",
+      "measurement_note": "Service names and open ports do not prove framework executions or graph effects; identity readbacks prove identities/services but NOT process-level Movy presence or absence - process-level statements require process readbacks (see correction_round_1_2026_12_29 and docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json)",
+      "vm1": {
+        "desired_role": "movy_only_primary",
+        "measured": "movy paused (orchestrator enabled/inactive MainPID=0, no movy processes observed, current 2026-12-29 E1; 2026-12-28 PKG159 HARNESS_CRASH preflight is HISTORICAL), controller inactive"
+      },
+      "vm2": {
+        "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
+        "measured": "orchestrator active (MainPID=3839) with non-fuzz Movy children observed -> ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED; 'zero production Movy' retracted as UNPROVEN (desired is zero ALL Movy), controller inactive"
+      }
+    },
+    "scope_and_protections": {
+      "ast_or_master_index_touched": false,
+      "commit_or_push": false,
+      "gateway_model_acl_credential_changes": false,
+      "service_operations": false,
+      "tests_weakened": false
+    },
+    "superseded_values_archive": {
+      "/active_work_order": {
+        "after": "PKG162-CURRENT-TOPOLOGY-SSOT-RECONCILIATION",
+        "before": "PKG-161-162-SINGLE-LINE-AND-ALGEBRAIC-BOOST",
+        "reason": "current work order is the PKG162 topology SSOT reconciliation dispatch; previous value was the VM2 merge pick for the algebra work order; coordination authority remains docs/progress.json#/pkg162_docs_ssot_2026_12_29"
+      },
+      "/updated_at": {
+        "after": "2026-12-29T02:51:40Z",
+        "before": "2026-12-29T01:05:00Z",
+        "reason": "PKG162 reconciliation timestamp"
+      }
+    },
+    "task_id": "PKG162-CURRENT-TOPOLOGY-SSOT-RECONCILIATION"
+  },
+  "pkg162_merge_provenance": {
+    "desktop_only_or_superseded_values": {
+      "/active_execution_order": {
+        "desktop": [
+          "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — DONE)",
+          "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI — DONE)",
+          "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth — DONE)",
+          "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph — DONE)",
+          "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates — DONE)",
+          "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s — DONE)",
+          "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout — DONE)",
+          "STAGE-8: PKG-54 (GCP 17-Protocol gRPC/GraphQL/Revela Hydration, Pyth 12/12 Usable & Skry/Knowdit Live Gate — DONE)",
+          "STAGE-9: PKG-55 (Offensive 373,248 Multi-Tier Defect Space, Hebbian-Sheaf-Leontief & Closed-Loop Recombination — DONE)",
+          "STAGE-10: PKG-56A/B (6-Graph Parity Gate incl. LAN-PC Neo4j 192.168.178.41 & Jetson Orin CUDA 13.2 cuSPARSE Offload — DONE)",
+          "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — DONE)",
+          "STAGE-12: PKG-58 & PKG-59 (Live Daemon Recombiner, :9005 BCS TransactionData::V1 Move-VM Receipts & Jetson CUDA 13.2 Sync — DONE)",
+          "STAGE-13: PKG-60 & PKG-61 (SonarQube Zero-Issues Gate, ABI-Verified PTB Synthesis & OpenClaw Coupling — DONE)",
+          "STAGE-14: PKG-62..64 (Live Graph Analytics, --privilege-functions Movy Prior & On-Chain PTB — DONE)",
+          "STAGE-15: PKG-65..67 ([GraphActionLoop], 17-Target Rotation & SplitCoins PTB — DONE)",
+          "STAGE-16: PKG-68..73 (Function-Granular 8-Operator Leontief SHM, 28 Crates, 6/6 Movy Workers, 12/12 Pyth & Kuzu, 5 Knowledge Stores + 10D SignedU256 E1->E2 Correlator, Standalone VM Fast-Path & ersin GCP Migration Tooling — VERIFIED ON 326bb815)",
+          "STAGE-17: PKG-74..82 (4-Node Full-Power GCP 12-vCPU/112-GiB Spot, Azure Dual-Fork 1.85.2 CP 341905794, DuckDB WAL Fastpath, Adaptive 30-Class Loop & Jetson 8-Op 29k CPG — VERIFIED ON 2bc08046)",
+          "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)",
+          "STAGE-19: PKG-90..95 (Offensive Leontief-UCB GCP Graph Parity & Live Debug — VERIFIED ON 13d6ef3c)",
+          "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — DONE)",
+          "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — DONE)",
+          "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — VERIFIED & DEPLOYED ON c34dd2a8 / 9b4ceaec)",
+          "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)",
+          "STAGE-24: PKG-128 (SHADOW v25.0 Dual-Azure Spot-SSD, 9-DB Memory, Cosmos DB, Foundry IQ & OpenClaw Nodes — SSOT SYNCED)",
+          "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — DONE)",
+          "STAGE-25B: PKG-130 / PKG-131 (SHADOW v25.4 4-Node Active Compute, VM1 12x Movy + Rotator, VM2 4x sui-prover/CVL + Momentum/Walrus, Jetson CUDA 13.2 Direct-Push, LAN-PC Docker, Closed Graph->Framework Feedback Loop — LIVE VERIFIED)",
+          "STAGE-26: PKG-132 (SHADOW v26.0 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, VM2 Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation & LAN-PC SSH Mirror — VERIFIED)",
+          "STAGE-26B: PKG-133 (SHADOW v26.1 All 9 Non-Fuzz Movy Subcommands across VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/start_new_session/killpg, Modular Rules 00..40 & Target Architecture Delta — VERIFIED)",
+          "STAGE-27: PKG-134/136/137 (SHADOW v27.0/v27.1 Azure Auth Singleton, LadybugDB 0.24.0 L2 + NaviX + Arrow IPC v2, ArcadeDB >=26.10.1 Guard, Event-Reset UCB + Defensive Sparse-Leontief, Zero-Overwrite Monotonic 4-Node Sync & Cross-Framework Bridge — LIVE)",
+          "STAGE-28: PKG-138/139/140 (SHADOW v27.3 Phase 1 schemars/lefthook/5-JSON Auto-Sync/40-char SHAs/research pilots, Phase 3 kuzu_cache Strangler-Fig/Tokio async/nextest/uv.lock/VM1+VM2 LadybugDB cutover, Phase 5 MAF CosmosCheckpointStorage/OTel GenAI/Direct OTLP ShadowAcceptance_CL/Grafana 60s/DevTest Labs Bicep/24h-Soak — VERIFIED)",
+          "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)",
+          "STAGE-28C: PKG-146 (Azure replacement VM2, controlled deployment, AST/SSOT refresh and productive Skry E1 — DONE; previous Primary remained SSH-blocked and is superseded by PKG-147)",
+          "STAGE-28D: PKG-147 (new Azure Primary 172.191.172.47, full framework/graph/feedback runtime acceptance and dual-Azure sync — CLOSED/SUPERSEDED BY PKG-148 PRIMARY CUTOVER; historical E2=0, E3=0, full_loop_accepted=false)",
+          "STAGE-28E: PKG-148 / PKG-148B (Primary 172.191.172.47 on a70949ac with PREPARE_OK/CUTOVER_OK, verified hashes/units and generation-bound Writer->Reader->Effect; previous VM2 20.83.33.78 deallocated, new Secondary 20.121.136.17 bootstrap in progress; >100k Ladybug parity and VM2 non-fuzz open; E2=0, E3=0, full_loop_accepted=false)",
+          "STAGE-29: PKG-159..PKG-162 (basar.ersin3 198c9da7-... / rg-shadow-prod Dual-VM Migration shadow-vm1 57.162.26.130 [100% Warm-RAM Movy 30-45+ GiB 10/10 subcommands, 0 timer-kills] + shadow-vm2 135.222.208.253 [0x Movy, 7 Orthogonal Frameworks + PARALLAX :9002/:9005/:9006 + 8 Graphs + shadow-vm2-new-ci], 9 Managed-Disk-Snapshots + shadowbackups29, Foundry IQ aisearchshadowhkobqlgs7bi4sf2 + Cosmos DB cosmosshadowhkobqlgs7bi4sf2, SonarQube Cloud US https://sonarqube.us, CodeRabbit Advanced US + Verify 97b87cf5-..., Proactive Leontief Atlas + Event-Reset C2UCB/16-D LinUCB + PKG-162 Algebraic Boost & Astra resp_052b1608... fixes; E2=0, E3=0, full_loop_accepted=false)"
+        ],
+        "openclaw": [
+          "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — DONE)",
+          "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI — DONE)",
+          "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth — DONE)",
+          "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph — DONE)",
+          "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates — DONE)",
+          "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s — DONE)",
+          "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout — DONE)",
+          "STAGE-8: PKG-54 (GCP 17-Protocol gRPC/GraphQL/Revela Hydration, Pyth 12/12 Usable & Skry/Knowdit Live Gate — DONE)",
+          "STAGE-9: PKG-55 (Offensive 373,248 Multi-Tier Defect Space, Hebbian-Sheaf-Leontief & Closed-Loop Recombination — DONE)",
+          "STAGE-10: PKG-56A/B (6-Graph Parity Gate incl. LAN-PC Neo4j 192.168.178.41 & Jetson Orin CUDA 13.2 cuSPARSE Offload — DONE)",
+          "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — DONE)",
+          "STAGE-12: PKG-58 & PKG-59 (Live Daemon Recombiner, :9005 BCS TransactionData::V1 Move-VM Receipts & Jetson CUDA 13.2 Sync — DONE)",
+          "STAGE-13: PKG-60 & PKG-61 (SonarQube Zero-Issues Gate, ABI-Verified PTB Synthesis & OpenClaw Coupling — DONE)",
+          "STAGE-14: PKG-62..64 (Live Graph Analytics, --privilege-functions Movy Prior & On-Chain PTB — DONE)",
+          "STAGE-15: PKG-65..67 ([GraphActionLoop], 17-Target Rotation & SplitCoins PTB — DONE)",
+          "STAGE-16: PKG-68..73 (Function-Granular 8-Operator Leontief SHM, 28 Crates, 6/6 Movy Workers, 12/12 Pyth & Kuzu, 5 Knowledge Stores + 10D SignedU256 E1->E2 Correlator, Standalone VM Fast-Path & ersin GCP Migration Tooling — VERIFIED ON 326bb815)",
+          "STAGE-17: PKG-74..82 (4-Node Full-Power GCP 12-vCPU/112-GiB Spot, Azure Dual-Fork 1.85.2 CP 341905794, DuckDB WAL Fastpath, Adaptive 30-Class Loop & Jetson 8-Op 29k CPG — VERIFIED ON 2bc08046)",
+          "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)",
+          "STAGE-19: PKG-90..95 (Offensive Leontief-UCB GCP Graph Parity & Live Debug — VERIFIED ON 13d6ef3c)",
+          "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — DONE)",
+          "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — DONE)",
+          "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — VERIFIED & DEPLOYED ON c34dd2a8 / 9b4ceaec)",
+          "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)",
+          "STAGE-24: PKG-128 (SHADOW v25.0 Dual-Azure Spot-SSD, 9-DB Memory, Cosmos DB, Foundry IQ & OpenClaw Nodes — SSOT SYNCED)",
+          "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — DONE)",
+          "STAGE-25B: PKG-130 / PKG-131 (SHADOW v25.4 4-Node Active Compute, VM1 12x Movy + Rotator, VM2 4x sui-prover/CVL + Momentum/Walrus, Jetson CUDA 13.2 Direct-Push, LAN-PC Docker, Closed Graph->Framework Feedback Loop — LIVE VERIFIED)",
+          "STAGE-26: PKG-132 (SHADOW v26.0 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, VM2 Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation & LAN-PC SSH Mirror — VERIFIED)",
+          "STAGE-26B: PKG-133 (SHADOW v26.1 All 9 Non-Fuzz Movy Subcommands across VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/start_new_session/killpg, Modular Rules 00..40 & Target Architecture Delta — VERIFIED)",
+          "STAGE-27: PKG-134/136/137 (SHADOW v27.0/v27.1 Azure Auth Singleton, LadybugDB 0.24.0 L2 + NaviX + Arrow IPC v2, ArcadeDB >=26.10.1 Guard, Event-Reset UCB + Defensive Sparse-Leontief, Zero-Overwrite Monotonic 4-Node Sync & Cross-Framework Bridge — LIVE)",
+          "STAGE-28: PKG-138/139/140 (SHADOW v27.3 Phase 1 schemars/lefthook/5-JSON Auto-Sync/40-char SHAs/research pilots, Phase 3 kuzu_cache Strangler-Fig/Tokio async/nextest/uv.lock/VM1+VM2 LadybugDB cutover, Phase 5 MAF CosmosCheckpointStorage/OTel GenAI/Direct OTLP ShadowAcceptance_CL/Grafana 60s/DevTest Labs Bicep/24h-Soak — VERIFIED)",
+          "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)",
+          "STAGE-28C: PKG-146 (Azure replacement VM2, controlled deployment, AST/SSOT refresh and productive Skry E1 — DONE; previous Primary remained SSH-blocked and is superseded by PKG-147)",
+          "STAGE-28D: PKG-147 (new Azure Primary 172.191.172.47, full framework/graph/feedback runtime acceptance and dual-Azure sync — CLOSED/SUPERSEDED BY PKG-148 PRIMARY CUTOVER; historical E2=0, E3=0, full_loop_accepted=false)",
+          "STAGE-28E: PKG-148 / PKG-148B (Primary 172.191.172.47 on a70949ac with PREPARE_OK/CUTOVER_OK, verified hashes/units and generation-bound Writer->Reader->Effect; previous VM2 20.83.33.78 deallocated, new Secondary 20.121.136.17 bootstrap in progress; >100k Ladybug parity and VM2 non-fuzz open; E2=0, E3=0, full_loop_accepted=false)"
+        ]
+      },
+      "/active_pkg": {
+        "desktop": "PKG-162",
+        "openclaw": "PKG-159"
+      },
+      "/active_work_order": {
+        "desktop": "PKG-161-162-SINGLE-LINE-AND-ALGEBRAIC-BOOST",
+        "openclaw": "PKG-159-ERSIN3-WORKTREE-SYNC"
+      },
+      "/completed_through_pkg": {
+        "desktop": "PKG-160",
+        "openclaw": "PKG-158"
+      },
+      "/planes/EDGE_JETSON_GPU/verification_readback": {
+        "desktop": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794, generation gen-341905794-2539c6a71f15, 29,196 nodes, 112,182 NNZ, MRR 0.986957, all guards passed) delivered with identical SHA-256 to Dual-Azure 172.191.172.47 / 20.83.33.78 via Laptop relay; historical Alt-Azure/GCP push hooks disabled with backup; Rust reader/UCB effect remains separately open.",
+        "openclaw": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794, generation gen-341905794-2539c6a71f15, 29,196 nodes, 112,182 NNZ, MRR 0.986957, all guards passed) delivered with identical SHA-256 to the then-active pre-migration Dual-Azure VMs via Laptop relay (historical); historical Alt-Azure/GCP push hooks disabled with backup; Rust reader/UCB effect remains separately open."
+      },
+      "/planes/GATE_AND_CI/ci_pipelines/coderabbit_config": {
+        "desktop": ".coderabbit.yaml (SHADOWBASAR US Advanced Trial, Coding Env 8fb51646-83fd-4048-a12c-2c88e45cd9dc, Published Verify 97b87cf5-6b2d-4fbb-bb5e-a5ec9d32b563)",
+        "openclaw": ".coderabbit.yaml"
+      },
+      "/planes/GATE_AND_CI/ci_pipelines/github_pr": {
+        "desktop": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success; SONAR_HOST_URL=https://sonarqube.us)",
+        "openclaw": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success)"
+      },
+      "/planes/GATE_AND_CI/ci_pipelines/sonarqube_project": {
+        "desktop": "SHADOWBASAR_Shadow1 (SonarQube Cloud US https://sonarqube.us, Org shadowbasar)",
+        "openclaw": "SHADOWBASAR_Shadow1"
+      },
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/foundry_llm_resource": {
+        "desktop": "shado222",
+        "openclaw": "basarersin2-0756-resource"
+      },
+      "/planes/PRODUCTION_AZURE_PRIMARY/operational_status": {
+        "desktop": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; E2=0, E3=0, full_loop_accepted=false)",
+        "openclaw": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; Movy fuzz NO-GO per preflight: 0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; E2=0, E3=0, full_loop_accepted=false)"
+      },
+      "/planes/PRODUCTION_AZURE_SECONDARY_BOOTSTRAP/host": {
+        "desktop": "azureuser@20.121.136.17 / guest hostname shadowvm2",
+        "openclaw": "superseded; pre-migration bootstrap host preserved untouched per F-28 (historical, NOT an active or rollback deployment target)"
+      },
+      "/planes/PRODUCTION_AZURE_SECONDARY_BOOTSTRAP/operational_status": {
+        "desktop": "COORDINATOR_BOOTSTRAP_IN_PROGRESS_NO_SHADOW_INSTALLATION",
+        "openclaw": "SUPERSEDED_HISTORICAL_2026_12_28 (see PRODUCTION_AZURE_SECONDARY)"
+      },
+      "/planes/PRODUCTION_AZURE_SECONDARY_BOOTSTRAP/role": {
+        "desktop": "PKG-148B new Secondary bootstrap target; SSH/host facts confirmed by owner, coordinator bootstrap in progress, no SHADOW runtime or non-fuzz acceptance yet",
+        "openclaw": "SUPERSEDED_HISTORICAL PKG-148B secondary bootstrap target; replaced on 2026-12-28 by PRODUCTION_AZURE_SECONDARY (shadow-vm2 135.222.208.253, basar.ersin3)"
+      },
+      "/planes/PRODUCTION_GCP/operational_status": {
+        "desktop": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (PKG-148B Primary 172.191.172.47; previous VM2 deallocated; new Secondary bootstrap in progress; GCP snapshot reference retained)",
+        "openclaw": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (superseded by the 2026-12-28 basar.ersin3 dual-VM topology; GCP snapshot reference retained)"
+      },
+      "/planes/PRODUCTION_GCP/role": {
+        "desktop": "Historical GCP POC Primary Execution Node (NO ACTIVE RUNTIME; active Azure Primary 172.191.172.47; snapshot reference cs-poc-ztew0bop6s0tpsplajemt7d BILLING_PROTECTED_DO_NOT_DETACH)",
+        "openclaw": "Historical GCP POC Primary Execution Node (NO ACTIVE RUNTIME; superseded by the 2026-12-28 basar.ersin3 dual-VM topology; snapshot reference cs-poc-ztew0bop6s0tpsplajemt7d BILLING_PROTECTED_DO_NOT_DETACH)"
+      },
+      "/planes/PRODUCTION_GCP_ACTIVE/role": {
+        "desktop": "HISTORICAL_NO_ACTIVE_RUNTIME GCP Secondary Worker Node (no active deployment; PKG-148B topology is Primary 172.191.172.47, previous VM2 20.83.33.78 deallocated and new Secondary 20.121.136.17 bootstrapping)",
+        "openclaw": "HISTORICAL_NO_ACTIVE_RUNTIME GCP Secondary Worker Node (no active deployment; superseded by the 2026-12-28 basar.ersin3 dual-VM topology)"
+      },
+      "/planes/STAGING_AZURE/historical_archive_node": {
+        "desktop": "172.191.172.47 (ROLLBACK_ORIGIN, 40b755f7) / 40.90.237.97 (DEALLOCATED_HISTORICAL)",
+        "openclaw": "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)"
+      },
+      "/updated_at": {
+        "desktop": "2026-12-29T01:05:00Z",
+        "openclaw": "2026-12-28T16:55:00+00:00"
+      }
+    },
+    "desktop_stage3_sha256": "088dbfa01a11902e3f6e51f70734f2c6f1c13fc884cb0cd94565e9bc4260ccef",
+    "openclaw_stage2_sha256": "ecc90e4572af64e891d458b083981a72c45a53a8d39239347df83fe0baa23af4",
+    "policy": "recursive additive union; canonical conflicts retained with the superseded counterpart below; no Desktop-only key dropped"
+  },
   "planes": {
     "DEVELOPMENT": {
-      "role": "Single-writer code implementation & fast local tests (T0/T1/T2)",
+      "allowed_mutations": "Disjoint claimed source/schema/doc edits + local pytest/cargo test",
+      "branch": "feat/movy-01-06-integration",
       "host": "windows-desktop",
       "path": "C:/Users/User/Desktop/Shadow1",
-      "branch": "feat/movy-01-06-integration",
-      "allowed_mutations": "Disjoint claimed source/schema/doc edits + local pytest/cargo test",
-      "prohibited": "Never SCP raw dirty tarballs directly to Production VMs"
+      "prohibited": "Never SCP raw dirty tarballs directly to Production VMs",
+      "role": "Single-writer code implementation & fast local tests (T0/T1/T2)"
+    },
+    "EDGE_JETSON_GPU": {
+      "active_path": "/home/or/shadow1",
+      "active_services_and_timers": [
+        "shadow-jetson-leontief.timer (active, 5 min interval, loginctl linger active)"
+      ],
+      "canonical_python": "/home/or/venvs/shadow-gpu-current/bin/python3",
+      "host": "or@192.168.178.36",
+      "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)",
+      "resolved_venv": "/home/or/venvs/torch-cu132",
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (push targets migrated on 2026-12-28 to shadow-vm1 57.162.26.130 & shadow-vm2 135.222.208.253 with live SSH verified) [DATED 2026-12-28 push-target statement: those targets are now the STOPPED ersin3 VMs; see push_target_status_2026_12_29]",
+      "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
+      "usb_fallback_host": "10.42.0.61",
+      "verification_readback": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794, generation gen-341905794-2539c6a71f15, 29,196 nodes, 112,182 NNZ, MRR 0.986957, all guards passed) delivered with identical SHA-256 to the then-active pre-migration Dual-Azure VMs via Laptop relay (historical); historical Alt-Azure/GCP push hooks disabled with backup; Rust reader/UCB effect remains separately open.",
+      "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
+      "push_target_status_2026_12_29": "STILL_OLD_ERSIN3_IPS_FROZEN_STATUS_255 (57.162.26.130/135.222.208.253 stopped; NOT reconfigured; pending build/reader gate per runbook section 6; Jetson remains the live Leontief prior writer - shadow_ipc trio 2026-12-29T15:43Z SHA-stable)"
+    },
+    "ELASTIC_CLOUD_POC": {
+      "indexer_entrypoint": "scripts/indexing/index_shadow_to_elasticsearch.py",
+      "marketplace_order": "orders/26aadfd0-f776-4f0e-9251-8ada75c022b3",
+      "operational_status": "VERIFIED_DRY_RUN (10,314 docs verified via --dry-run)",
+      "role": "Elastic Cloud POC Marketplace Indexer & Hybrid Search",
+      "verified_commit": "45198926",
+      "verified_dry_run_docs": 10314
     },
     "GATE_AND_CI": {
-      "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
-      "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
-      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
-      "verified_head": "f69979fd32147f1dd4452771c4fa1250f13c5c33",
       "ci_pipelines": {
+        "azure_devops": "https://dev.azure.com/basarers/shadow Pipeline #1 SHADOWBASAR.Shadow1 (canonical org; ersin5 DevOps agent PREPARED on shadow-vm2: CI-Agent 5.282.0 at /opt/azp-agent-basarers, Agent.Listener --version ok, registration shadow-vm2-ersin5-ci PENDING owner authentication; historical agents shadow-vm2-new-ci/shadow-vm2-ci ran on the STOPPED ersin3 VM2 135.222.208.253, dated) + shadow.wiki",
+        "coderabbit_config": ".coderabbit.yaml",
         "github_pr": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success)",
         "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3160395356 6/6 success)",
-        "sonarqube_project": "SHADOWBASAR_Shadow1",
-        "coderabbit_config": ".coderabbit.yaml"
+        "sonarqube_project": "SHADOWBASAR_Shadow1"
       },
+      "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
+      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
       "required_checks": [
         "python scripts/release/gitops_guard.py check-protection",
         "python scripts/release/gitops_guard.py check-doc-integrity",
         "python scripts/release/gitops_guard.py check-push-safety --range 52813a8c..HEAD",
         "sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 3"
-      ]
-    },
-    "STAGING_AZURE": {
-      "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
-      "host": "shadow-vm1 (57.162.26.130, eastus2, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2) & shadow-vm2 (135.222.208.253, eastus)",
-      "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)",
-      "path": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
-      "verified_stage_dir": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
-      "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
-    },
-    "PRODUCTION_AZURE_PRIMARY": {
-      "role": "Active Azure Primary Multi-Role Node in basar.ersin3 / ich@basarersin3web.onmicrosoft.com (shadow-vm1, Standard_E8bds_v6, 128 GB OS SSD + persistent 512 GB Premium_LRS shadow-vm1-data-v2 on /srv/shadow + local temporary 440 GB NVMe on /mnt/shadow-expansion, eastus2 Z1, SHADOW_NODE_ROLE=azure_primary_multirole)",
-      "host": "shadow-vm1 (public IP 57.162.26.130, azureuser, eastus2, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6)",
-      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
-      "verified_controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
-      "verified_movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
-      "active_services_and_timers": [
-        "shadow-rust-controller.service",
-        "shadow-movy-orchestrator.service",
-        "shadow-leontief-ucb-loop.service",
-        "shadow-formal-worker.service",
-        "shadow-static-decompile-loop.service",
-        "shadow-prometheus-exporter.service",
-        "sui-fork-9002.service",
-        "sui-fork-9006.service",
-        "neo4j.service"
       ],
-      "listeners": [
-        ":9002",
-        ":9006",
-        ":9101"
-      ],
-      "memory_and_ai_fabric": {
-        "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
-        "tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
-        "resource_group": "rg-shadow-prod",
-        "cosmos_db": "cosmosshadowhkobqlgs7bi4sf2",
-        "foundry_iq": "aisearchshadowhkobqlgs7bi4sf2",
-        "foundry_indexing_resource": "foundryshadowhkobqlgs7bi4sf2",
-        "foundry_llm_resource": "basarersin2-0756-resource",
-        "log_analytics": "log-shadow-hk-obqlgs7bi4sf2",
-        "app_insights": "appi-shadow-hk-obqlgs7bi4sf2",
-        "otlp_dce": "https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com"
-      },
-      "operational_status": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; Movy fuzz NO-GO per preflight: 0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; E2=0, E3=0, full_loop_accepted=false)",
-      "reachability_note": "Live SSH verified as azureuser@57.162.26.130 (vm2_key.pem) and from Jetson or@192.168.178.36 on 2026-12-28.",
-      "verified_mainnet_fork_checkpoint": 341905794,
-      "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL)"
+      "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
+      "verified_head": "f69979fd32147f1dd4452771c4fa1250f13c5c33"
     },
-    "PRODUCTION_AZURE_SECONDARY": {
-      "role": "Active Azure Heavy Verifier & Non-Fuzz Node in basar.ersin3 / ich@basarersin3web.onmicrosoft.com (shadow-vm2, Standard_E8nds_v6, 128 GB OS SSD + persistent 512 GB PremiumV2_LRS shadow-vm2-data-v2 on /srv/shadow + 440 GB NVMe, eastus Z1, SHADOW_NODE_ROLE=azure_heavy_verifier, MOVY_FUZZ_PROCS=0)",
-      "host": "shadow-vm2 (public IP 135.222.208.253, azureuser, eastus, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6)",
-      "verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
-      "active_services_and_timers": [
-        "shadow-rust-controller.service",
-        "shadow-movy-orchestrator.service",
-        "shadow-leontief-ucb-loop.service",
-        "shadow-formal-worker.service",
-        "shadow-static-decompile-loop.service",
-        "shadow-prometheus-exporter.service",
-        "sui-fork-9002.service",
-        "sui-fork-9006.service",
-        "neo4j.service"
-      ],
-      "operational_status": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; duplicate vsts agent disabled cleanly pending DevOps transfer; non-fuzz acceptance, E2=0, E3=0, full_loop_accepted=false remain open)",
-      "verified_mainnet_fork_checkpoint": 341905794,
-      "rollback_note": "Pre-migration secondary VM is preserved untouched per F-28; historical, NOT an active or rollback deployment target."
+    "LAN_PC_NEO4J": {
+      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
+      "host": "192.168.178.61 (:22 SSH / 127.0.0.1:17687 Docker Project-Graph / 127.0.0.1:18011 Cognee API via SSH-Tunnel)",
+      "reachability_note": "Open on home LAN 192.168.178.61 (updated from legacy .41 on 2026-12-26); WAN IP 195.14.216.165 ports closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.61",
+      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.61, 16 GB RAM — decoupled from cloud hot-path)"
     },
     "PRODUCTION_AZURE": {
-      "role": "PKG-146/148 previous Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v6, centralus, SHADOW_NODE_ROLE=azure_heavy_verifier; now deallocated, historical runtime inventory preserved; non-fuzz acceptance remains open)",
-      "host": "shadow-vm2-replacement (public IP 20.83.33.78, azureuser, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
-      "historical_previous_host": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; no data reset",
-      "verified_commit": "46516c41",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
@@ -152,50 +403,234 @@
         "neo4j.service (:7687/:7474)",
         "openclaw-node.service"
       ],
-      "operational_status": "DEALLOCATED_SUCCEEDED_PKG148B (last known CUTOVER_OK_PKG146_PRODUCTIVE_SKRY_E1; az vm start rejected ReadOnlyDisabledSubscription; no bypass; VM2 non-fuzz not deployed or accepted)",
-      "power_state": "deallocated",
-      "provisioning_state": "Succeeded",
-      "start_error": "ReadOnlyDisabledSubscription",
-      "services_inventory_note": "active_services_and_timers is the last known PKG-146 inventory, not a claim that services run while the VM is deallocated",
-      "reachability_note": "Historical PKG-146 SSH access used azureuser@20.83.33.78; PKG-148B owner readback reports deallocated/Succeeded and start failure ReadOnlyDisabledSubscription; full Writer->Reader->Effect and non-fuzz acceptance remain open",
       "historical_archive_nodes": [
         "40.90.237.97 (DEALLOCATED_HISTORICAL)",
         "20.55.83.42 (DEALLOCATED_HISTORICAL, shadow-azure-worker, rg-ersinb-6722)"
       ],
+      "historical_previous_host": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; no data reset",
+      "host": "shadow-vm2-replacement (public IP 20.83.33.78, azureuser, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
+      "operational_status": "DEALLOCATED_SUCCEEDED_PKG148B (last known CUTOVER_OK_PKG146_PRODUCTIVE_SKRY_E1; az vm start rejected ReadOnlyDisabledSubscription; no bypass; VM2 non-fuzz not deployed or accepted)",
+      "power_state": "deallocated",
+      "provisioning_state": "Succeeded",
+      "reachability_note": "Historical PKG-146 SSH access used azureuser@20.83.33.78; PKG-148B owner readback reports deallocated/Succeeded and start failure ReadOnlyDisabledSubscription; full Writer->Reader->Effect and non-fuzz acceptance remain open",
+      "role": "PKG-146/148 previous Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v6, centralus, SHADOW_NODE_ROLE=azure_heavy_verifier; now deallocated, historical runtime inventory preserved; non-fuzz acceptance remains open)",
+      "services_inventory_note": "active_services_and_timers is the last known PKG-146 inventory, not a claim that services run while the VM is deallocated",
+      "start_error": "ReadOnlyDisabledSubscription",
+      "verified_commit": "46516c41",
       "verified_mainnet_fork_checkpoint": 341905794
     },
+    "PRODUCTION_AZURE_PRIMARY": {
+      "active_services_and_timers": [
+        "shadow-prometheus-exporter.service",
+        "shadow-otlp-acceptance.timer"
+      ],
+      "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL)",
+      "host": "shadow-vm1 (public IP 20.7.147.218, private 10.41.1.4, azureuser, eastus2 Z1, RG rg-shadow-prod, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, vmId ac0cda72-b870-46dc-b8dc-f4306c36faee, MI ea33b952-1cd2-43ae-a7cd-fc4178c7a33c)",
+      "listeners": [],
+      "memory_and_ai_fabric": {
+        "app_insights": "appi-shadow-hk-chd3hcrbvel3u",
+        "cosmos_db": "cosmosshadowhkchd3hcrbvel3u",
+        "foundry_indexing_resource": "foundryshadowhkchd3hcrbvel3u",
+        "foundry_iq": "aisearchshadowhkchd3hcrbvel3u",
+        "foundry_llm_reserve_resource": "shado222",
+        "foundry_llm_resource": "basarersin2-0756-resource",
+        "log_analytics": "log-shadow-hk-chd3hcrbvel3u",
+        "otlp_dce": "https://dce-shadow-hk-chd3hcrbvel3u-kyta.eastus-1.ingest.monitor.azure.com",
+        "resource_group": "rg-shadow-prod",
+        "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+        "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+        "cloud_fabric_deployment": "shadow-cloud-fabric-ersin5-20261229 Succeeded (suffix chd3hcrbvel3u); DCR/RBAC/LAW completion NOT claimed"
+      },
+      "operational_status": "ERSIN5_RUNNING_STAGING_ONLY_20261229 (deployment Succeeded, cloud-init done, VNet peering Connected/FullyInSync; staging bundle + graph-restore populated; application STAGING ONLY with monitoring/OTLP ACTIVE: shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer active, 597 shadow_- metric lines, HTTP204 receipts, KQL ShadowAcceptance_CL 7 rows; no Movy/formal/controller production units; E2=0, E3=0, full_loop_accepted=false)",
+      "pkg162_role_contract": {
+        "desired_role": "movy_only_primary",
+        "desired_role_note": "all Movy workloads dedicated to VM1 (all 10 Movy subcommands, 6 fuzz workers, 100% Warm-RAM Movy 30-45+ GiB, 0 timer-kills); controller/formal/static not desired on VM1; leontief+prometheus remain auxiliary services",
+        "measured_state_2026_12_29": {
+          "ersin5_application_state": "STAGING_ONLY",
+          "units": "monitoring/OTLP units active (shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer; 597 shadow_- metric lines each, HTTP204 receipts, KQL 7/7 rows; coordinator-verified coordinator-verified E1 2026-12-29: runbook section 7 + docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md); no Movy/formal/controller production units",
+          "measured_evidence": "E1 SSH readback 2026-12-29 (staging dirs verified; no systemd unit measurement performed); telemetry/OTLP evidence: coordinator-verified E1 2026-12-29: runbook section 7 + docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md",
+          "application_state": "STAGING_ONLY (monitoring/OTLP active)"
+        },
+        "note": "additive PKG162 role contract; the plane role text above is retained unchanged as the historical/infra description",
+        "measured_state_2026_12_29_ersin3_vm": {
+          "controller": "disabled/inactive",
+          "formal": "disabled/inactive",
+          "historical_preflight_2026_12_28": "HISTORICAL PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28 finding (NOT the current 2026-12-29 status): 0 running fuzz processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101",
+          "leontief": "enabled/active",
+          "measured_at_utc": "2026-12-29T02:45:26.503Z",
+          "measured_evidence": "identity readback 2026-12-29T02:45:26.503Z + active-VM role/runner readback 2026-12-29T02:49:54Z..2026-12-29T02:54:30Z (E1)",
+          "movy_orchestrator": "enabled/inactive, MainPID=0 (movy paused; current 2026-12-29 E1 service state)",
+          "movy_processes": "none observed on 2026-12-29 (E1: no movy processes, no cargo/rustc, no dawn/dune processes)",
+          "prometheus": "enabled/active",
+          "static": "disabled/inactive",
+          "tcp_ports": {
+            "9002": true,
+            "9005": false,
+            "9006": true,
+            "9101": true
+          }
+        }
+      },
+      "previous_primary": "172.191.172.47 (rollback origin in 40b755f7 ReadOnlyDisabledSubscription; untouched per F-28)",
+      "reachability_note": "Live SSH verified as azureuser@20.7.147.218 (vm2_key.pem) on 2026-12-29 (E1 staging readback by shadow-knowledge-engineer subagent; staging dirs + bundle manifests verified; no unit/service claims)",
+      "role": "Active Azure Primary Multi-Role Node in basar.ersin5@web.de (shadow-vm1, Standard_E8bds_v6, 8 vCPU/64 GiB, single 512-GiB Premium_LRS boot disk root ext4 ~495 GiB on /srv/shadow, eastus2 Z1, SHADOW_NODE_ROLE=azure_primary_multirole; APPLICATION STAGING ONLY per runbook section 6 - no productive units)",
+      "verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "verified_controller_sha256": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
+      "verified_mainnet_fork_checkpoint": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
+      "verified_movy_sha256": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
+      "vm_id": "ac0cda72-b870-46dc-b8dc-f4306c36faee",
+      "managed_identity": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c",
+      "historical_ersin3_services_and_timers": [
+        "shadow-rust-controller.service",
+        "shadow-movy-orchestrator.service",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-formal-worker.service",
+        "shadow-static-decompile-loop.service",
+        "shadow-prometheus-exporter.service",
+        "sui-fork-9002.service",
+        "sui-fork-9006.service",
+        "neo4j.service"
+      ],
+      "active_services_note": "monitoring/OTLP units active (coordinator-verified E1 2026-12-29, runbook section 7); no Movy/formal/controller production units (application staging only); previous ersin3 unit list preserved under historical_ersin3_services_and_timers (dated)",
+      "historical_ersin3_listeners": [
+        ":9002",
+        ":9006",
+        ":9101"
+      ],
+      "historical_ersin3_readbacks": {
+        "verified_controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+        "verified_movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+        "verified_mainnet_fork_checkpoint": 341905794,
+        "note": "measured on the STOPPED ersin3 VM1 57.162.26.130 (dated 2026-12-28/29); ersin5 has no deployed binaries"
+      },
+      "stopped_ersin3_predecessor": "57.162.26.130 (shadow-vm1 ersin3, rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2; STOPPED 2026-12-29, dated migration source only)"
+    },
+    "PRODUCTION_AZURE_SECONDARY": {
+      "active_services_and_timers": [
+        "shadow-prometheus-exporter.service",
+        "shadow-otlp-acceptance.timer"
+      ],
+      "host": "shadow-vm2 (public IP 20.84.49.17, private 10.40.1.4, azureuser, eastus Z1, RG rg-shadow-prod, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba, MI 1ab1eb97-b6d7-453a-b0b7-4f22aff74510)",
+      "operational_status": "ERSIN5_RUNNING_STAGING_ONLY_20261229 (deployment Succeeded; staging bundle + graph-restore-20261229 full set verified: 75 files, sha256sum -c RC=0, readers green; application STAGING ONLY with monitoring/OTLP ACTIVE: shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer active, 597 shadow_- metric lines, HTTP204 receipts, KQL ShadowAcceptance_CL 7 rows; no Movy/formal/controller production units; E2=0, E3=0, full_loop_accepted=false)",
+      "pkg162_role_contract": {
+        "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
+        "desired_role_note": "ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29 - not only fuzz); 7 orthogonal frameworks + PARALLAX :9002/:9005/:9006 + 8 graphs dedicated; VM2 Cargo build/test is isolated staging only, not production Movy acceptance",
+        "measured_state_2026_12_29": {
+          "ersin5_application_state": "STAGING_ONLY",
+          "units": "monitoring/OTLP units active (shadow-prometheus-exporter.service + shadow-otlp-acceptance.timer; 597 shadow_- metric lines each, HTTP204 receipts, KQL 7/7 rows; coordinator-verified coordinator-verified E1 2026-12-29: runbook section 7 + docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md); no Movy/formal/controller production units",
+          "measured_evidence": "E1 SSH readback 2026-12-29 (staging + graph-restore dirs verified; no systemd unit measurement performed); telemetry/OTLP evidence: coordinator-verified E1 2026-12-29: runbook section 7 + docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md",
+          "application_state": "STAGING_ONLY (monitoring/OTLP active)"
+        },
+        "note": "additive PKG162 role contract; the plane role text above is retained unchanged as the historical/infra description",
+        "measured_state_2026_12_29_ersin3_vm": {
+          "controller": "disabled/inactive",
+          "formal": "enabled/active",
+          "leontief": "enabled/active",
+          "measured_at_utc": "2026-12-29T02:45:26.503Z",
+          "measured_evidence": "identity readback 2026-12-29T02:45:26.503Z + active-VM role/runner readback 2026-12-29T02:49:54Z..2026-12-29T02:54:30Z (E1)",
+          "movy_orchestrator": "enabled/active since 2026-12-28 14:22:02 UTC, NRestarts=5, MainPID=3839 (service-level E1; process-level Movy execution is NOT excluded by the identity readback)",
+          "movy_process_observation_2026_12_29": "ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED: E1 runner readback observed non-fuzz Movy children of the production orchestrator INSIDE its service cgroup (02:53:26Z PIDs 3481636, 3481650, comm=movy, PPID=3839; 02:53:41Z both defunct/zombies; journal 02:50:40Z Started Movy instance for sui_fuzz_one PID 3467853 RESTARTED, exited before 02:52:07Z; status_json 02:51:46Z non_fuzz_fleet pool_size 8, subcommands incl. fuzz-one, rotation_slots 9, native_fuzz_process_limit 0, MOVY_FUZZ_PROCS=0; readback verdict: transient sanctioned non-fuzz rotation fleet, no movy-sui-fuzz argv, no persistent or wrong Movy production process found). The earlier claim zero-production-Movy-execution-on-VM2 is RETRACTED as UNPROVEN (the identity readback proves identities/services, not process-level Movy absence); under the corrected PKG162 contract (VM2 = zero ALL Movy, not only fuzz) this observed non-fuzz Movy fleet is a ROLE_MISMATCH, not an accepted state. Evidence: docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json",
+          "prometheus": "enabled/active",
+          "static": "enabled/active",
+          "tcp_ports": {
+            "9002": true,
+            "9005": false,
+            "9006": true,
+            "9101": true
+          }
+        }
+      },
+      "role": "Active Azure Heavy Verifier & Non-Fuzz Node in basar.ersin5@web.de (shadow-vm2, Standard_E8nds_v6, 8 vCPU/64 GiB, single 512-GiB Premium_LRS boot disk root ext4 ~495 GiB on /srv/shadow, eastus Z1, SHADOW_NODE_ROLE=azure_heavy_verifier, desired ZERO ALL Movy incl. one-shots; CANONICAL GRAPH WRITER per runbook section 6.1.1; APPLICATION STAGING ONLY - no productive units)",
+      "rollback_note": "Pre-migration secondary VM is preserved untouched per F-28; historical, NOT an active or rollback deployment target.",
+      "rollback_origin": "shadowvm2 20.121.136.17 (RG hk, Sub 61167f2b-f822-4b41-9d3e-c9f9efa99e4b, running untouched per F-28)",
+      "verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "verified_mainnet_fork_checkpoint": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
+      "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+      "managed_identity": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510",
+      "historical_ersin3_services_and_timers": [
+        "shadow-rust-controller.service",
+        "shadow-movy-orchestrator.service",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-formal-worker.service",
+        "shadow-static-decompile-loop.service",
+        "shadow-prometheus-exporter.service",
+        "sui-fork-9002.service",
+        "sui-fork-9006.service",
+        "neo4j.service"
+      ],
+      "active_services_note": "monitoring/OTLP units active (coordinator-verified E1 2026-12-29, runbook section 7); no Movy/formal/controller production units (application staging only); previous ersin3 unit list preserved under historical_ersin3_services_and_timers (dated)",
+      "historical_ersin3_readbacks": {
+        "verified_mainnet_fork_checkpoint": 341905794,
+        "note": "measured on the STOPPED ersin3 VM2 135.222.208.253 (dated); ersin5 has no deployed binaries"
+      },
+      "graph_restore_staging_2026_12_29": "/srv/shadow/staging/graph-restore-20261229 (full 75-file set, sha256sum -c RC=0, readers green; docs/reports/2026-12-29-ersin5-graph-restore.json)",
+      "memory_and_ai_fabric": {
+        "app_insights": "appi-shadow-hk-chd3hcrbvel3u",
+        "cosmos_db": "cosmosshadowhkchd3hcrbvel3u",
+        "foundry_indexing_resource": "foundryshadowhkchd3hcrbvel3u",
+        "foundry_iq": "aisearchshadowhkchd3hcrbvel3u",
+        "log_analytics": "log-shadow-hk-chd3hcrbvel3u",
+        "otlp_dce": "https://dce-shadow-hk-chd3hcrbvel3u-kyta.eastus-1.ingest.monitor.azure.com",
+        "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+        "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+        "cloud_fabric_deployment": "shadow-cloud-fabric-ersin5-20261229 Succeeded (suffix chd3hcrbvel3u); DCR/RBAC/LAW completion NOT claimed"
+      }
+    },
     "PRODUCTION_AZURE_SECONDARY_BOOTSTRAP": {
-      "role": "SUPERSEDED_HISTORICAL PKG-148B secondary bootstrap target; replaced on 2026-12-28 by PRODUCTION_AZURE_SECONDARY (shadow-vm2 135.222.208.253, basar.ersin3)",
-      "host": "superseded; pre-migration bootstrap host preserved untouched per F-28 (historical, NOT an active or rollback deployment target)",
-      "ssh_key_name": "shadowvm2_key.pem",
-      "ssh_verified": true,
-      "vcpus": 8,
-      "memory_gib": 64,
-      "os": "Ubuntu 24.04",
-      "root_disk_gb": 123,
-      "shadow_installation_present": false,
       "azure_resource_confirmed": false,
       "azure_resource_name": null,
+      "azure_subscription_recognized_in_az_login": false,
+      "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1; no independent Azure resource readback by this SSOT task",
+      "host": "superseded; pre-migration bootstrap host preserved untouched per F-28 (historical, NOT an active or rollback deployment target)",
+      "memory_gib": 64,
+      "note": "Do not invent an Azure resource, resource group or full subscription ID. The unrecognized 61167f2b prefix is retained only as an owner-reported observation.",
+      "observed_at_utc": "2026-12-25T13:47:00Z",
+      "operational_status": "SUPERSEDED_HISTORICAL_2026_12_28 (see PRODUCTION_AZURE_SECONDARY)",
+      "os": "Ubuntu 24.04",
       "resource_group": null,
+      "role": "SUPERSEDED_HISTORICAL PKG-148B secondary bootstrap target; replaced on 2026-12-28 by PRODUCTION_AZURE_SECONDARY (shadow-vm2 135.222.208.253, basar.ersin3)",
+      "root_disk_gb": 123,
+      "shadow_installation_present": false,
+      "ssh_key_name": "shadowvm2_key.pem",
+      "ssh_verified": true,
       "subscription_id": null,
       "unrecognized_subscription_id_prefix": "61167f2b",
-      "azure_subscription_recognized_in_az_login": false,
-      "operational_status": "SUPERSEDED_HISTORICAL_2026_12_28 (see PRODUCTION_AZURE_SECONDARY)",
-      "observed_at_utc": "2026-12-25T13:47:00Z",
-      "evidence_source": "Owner-Auftrag PKG-148B, 2026-12-25 14:47 GMT+1; no independent Azure resource readback by this SSOT task",
-      "note": "Do not invent an Azure resource, resource group or full subscription ID. The unrecognized 61167f2b prefix is retained only as an owner-reported observation."
+      "vcpus": 8
+    },
+    "PRODUCTION_GCP": {
+      "historical_active_release_path_2026_12_29": "/opt/shadow/current",
+      "active_services_and_timers": [
+        "shadow-rust-controller.service",
+        "shadow-movy-orchestrator.service",
+        "shadow-formal-worker.service",
+        "shadow-prometheus-exporter.service (:9101)"
+      ],
+      "historical_suspended_node": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
+      "host": "shadow-spot-recovery (project cs-poc-ztew0bop6s0tpsplajemt7d, europe-west3-a, IAP)",
+      "ipc_shm_root": "/dev/shm/shadow_ipc",
+      "operational_status": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (superseded by the 2026-12-28 basar.ersin3 dual-VM topology; GCP snapshot reference retained)",
+      "reachability_note": "Historical access path only; do not deploy or schedule work here. Current work uses the Azure Primary and the owner-confirmed Secondary bootstrap target.",
+      "role": "Historical GCP POC Primary Execution Node (NO ACTIVE RUNTIME; superseded by the 2026-12-28 basar.ersin3 dual-VM topology; snapshot reference cs-poc-ztew0bop6s0tpsplajemt7d BILLING_PROTECTED_DO_NOT_DETACH)",
+      "verification_readback": "4/4 unthrottled systemd units active on commit 45198926, controller sha256 1356c367..., Cloud NAT shadow-poc-nat, live SSH bridge to historical Azure 20.55.83.42 (DEALLOCATED_HISTORICAL) verified.",
+      "verified_commit": "74cf6b3c",
+      "verified_controller_sha256_prefix": "330ce17f",
+      "verified_mainnet_fork_checkpoint": 341905794,
+      "historical_verified_release_target_2026_12_29": "/opt/shadow/current -> /srv/shadow/staging/Shadow1"
+    },
+    "PRODUCTION_GCP_ACTIVE": {
+      "historical_suspended_nodes": [
+        "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
+        "instance-20261210-151437 (shadow1-517117, SUSPENDED_HISTORICAL)"
+      ],
+      "host": "shadow-gcp-worker (project groovy-camera-517513-i1, internal IP 10.156.0.2, ersin_antifalsebounty_de, europe-west3-b)",
+      "operational_status": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (not a deployment or scheduling target; current work is the Azure Primary plus new Secondary bootstrap)",
+      "reachability_note": "Historical access path only; do not deploy or schedule work here. Current work uses the Azure Primary and the owner-confirmed Secondary bootstrap target.",
+      "role": "HISTORICAL_NO_ACTIVE_RUNTIME GCP Secondary Worker Node (no active deployment; superseded by the 2026-12-28 basar.ersin3 dual-VM topology)",
+      "verified_commit": "74cf6b3c",
+      "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_GCP_HEAVY_VERIFIER": {
-      "role": "Historical 64-GiB Heavy Verification Node (c2d-highmem-8, 8 vCPU / 64 GiB RAM, project shadow1-517117)",
-      "host": "instance-20261210-151437 (project shadow1-517117, europe-west3-b, external IP 35.234.72.132, internal IP 10.156.0.2)",
-      "active_release_symlink": "/opt/shadow/current",
-      "verified_release_target": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
-      "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
-      "operational_status": "SUSPENDED_HISTORICAL (legacy Node 2 instance-20261210-151437 in project shadow1-517117; superseded by active 4-node topology on commit 45198926)",
-      "data_root": "/srv/shadow/prod/data",
-      "ipc_shm_root": "/dev/shm/shadow_ipc",
-      "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
-      "verified_controller_sha256": "87091f1419aaa2e3aff20c1f044eb485967bc7651feb7762b857788748718d0c",
+      "historical_active_release_symlink_2026_12_29": "/opt/shadow/current",
       "active_services_and_timers": [
         "neo4j.service (7,907 nodes / 894 rels, bolt :7687, http :7474)",
         "shadow-sui-fork-9006.service (patched control fork CP 341905794)",
@@ -205,95 +640,151 @@
         "kuzu-l2-store (node2_kuzu_l2_w1_w10.arrow 22 MiB / 79,259 rows mirrored backup)",
         "shadow-pgq-duckdb (shadow_pgq.duckdb 2.3 MB offline analytical sink)"
       ],
-      "reachability_note": "Reachable via gcloud compute ssh --zone europe-west3-b instance-20261210-151437 --project shadow1-517117",
-      "verification_readback": "Node 2 verified on commit 9b4ceaec: neo4j (7,907 nodes/894 rels) persistent SSH tunnel from Node 1 (:7687/:7474/:9006), Kùzu CPG (189,491 nodes/325,609 edges), formal worker (>15,169 SAT witnesses), scoped skry & sui-prover timeout hardening verified (0.257s / 1.889s), persistent SSD backup target active (6,365 files / 78.07 MB on /srv/shadow/backups/node1_spot_mirror/)"
-    },
-    "PRODUCTION_GCP_ACTIVE": {
-      "role": "HISTORICAL_NO_ACTIVE_RUNTIME GCP Secondary Worker Node (no active deployment; superseded by the 2026-12-28 basar.ersin3 dual-VM topology)",
-      "host": "shadow-gcp-worker (project groovy-camera-517513-i1, internal IP 10.156.0.2, ersin_antifalsebounty_de, europe-west3-b)",
-      "verified_commit": "74cf6b3c",
-      "operational_status": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (not a deployment or scheduling target; current work is the Azure Primary plus new Secondary bootstrap)",
-      "reachability_note": "Historical access path only; do not deploy or schedule work here. Current work uses the Azure Primary and the owner-confirmed Secondary bootstrap target.",
-      "historical_suspended_nodes": [
-        "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
-        "instance-20261210-151437 (shadow1-517117, SUSPENDED_HISTORICAL)"
-      ],
-      "verified_mainnet_fork_checkpoint": 341905794
-    },
-    "PRODUCTION_GCP": {
-      "role": "Historical GCP POC Primary Execution Node (NO ACTIVE RUNTIME; superseded by the 2026-12-28 basar.ersin3 dual-VM topology; snapshot reference cs-poc-ztew0bop6s0tpsplajemt7d BILLING_PROTECTED_DO_NOT_DETACH)",
-      "host": "shadow-spot-recovery (project cs-poc-ztew0bop6s0tpsplajemt7d, europe-west3-a, IAP)",
-      "operational_status": "SUSPENDED_HISTORICAL_NO_ACTIVE_RUNTIME (superseded by the 2026-12-28 basar.ersin3 dual-VM topology; GCP snapshot reference retained)",
-      "active_release_path": "/opt/shadow/current",
-      "verified_release_target": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
-      "verified_commit": "74cf6b3c",
-      "verified_controller_sha256_prefix": "330ce17f",
-      "verified_mainnet_fork_checkpoint": 341905794,
+      "data_root": "/srv/shadow/prod/data",
+      "host": "instance-20261210-151437 (project shadow1-517117, europe-west3-b, external IP 35.234.72.132, internal IP 10.156.0.2)",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
-      "active_services_and_timers": [
-        "shadow-rust-controller.service",
-        "shadow-movy-orchestrator.service",
-        "shadow-formal-worker.service",
-        "shadow-prometheus-exporter.service (:9101)"
-      ],
-      "reachability_note": "Historical access path only; do not deploy or schedule work here. Current work uses the Azure Primary and the owner-confirmed Secondary bootstrap target.",
-      "historical_suspended_node": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
-      "verification_readback": "4/4 unthrottled systemd units active on commit 45198926, controller sha256 1356c367..., Cloud NAT shadow-poc-nat, live SSH bridge to historical Azure 20.55.83.42 (DEALLOCATED_HISTORICAL) verified."
-    },
-    "ELASTIC_CLOUD_POC": {
-      "role": "Elastic Cloud POC Marketplace Indexer & Hybrid Search",
-      "marketplace_order": "orders/26aadfd0-f776-4f0e-9251-8ada75c022b3",
-      "indexer_entrypoint": "scripts/indexing/index_shadow_to_elasticsearch.py",
-      "verified_dry_run_docs": 10314,
-      "verified_commit": "45198926",
-      "operational_status": "VERIFIED_DRY_RUN (10,314 docs verified via --dry-run)"
-    },
-    "EDGE_JETSON_GPU": {
-      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (push targets migrated on 2026-12-28 to shadow-vm1 57.162.26.130 & shadow-vm2 135.222.208.253 with live SSH verified)",
-      "host": "or@192.168.178.36",
-      "usb_fallback_host": "10.42.0.61",
-      "active_path": "/home/or/shadow1",
-      "canonical_python": "/home/or/venvs/shadow-gpu-current/bin/python3",
-      "resolved_venv": "/home/or/venvs/torch-cu132",
-      "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
-      "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
-      "active_services_and_timers": [
-        "shadow-jetson-leontief.timer (active, 5 min interval, loginctl linger active)"
-      ],
-      "verification_readback": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794, generation gen-341905794-2539c6a71f15, 29,196 nodes, 112,182 NNZ, MRR 0.986957, all guards passed) delivered with identical SHA-256 to the then-active pre-migration Dual-Azure VMs via Laptop relay (historical); historical Alt-Azure/GCP push hooks disabled with backup; Rust reader/UCB effect remains separately open.",
-      "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
-    },
-    "LAN_PC_NEO4J": {
-      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.61, 16 GB RAM — decoupled from cloud hot-path)",
-      "host": "192.168.178.61 (:22 SSH / 127.0.0.1:17687 Docker Project-Graph / 127.0.0.1:18011 Cognee API via SSH-Tunnel)",
-      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
-      "reachability_note": "Open on home LAN 192.168.178.61 (updated from legacy .41 on 2026-12-26); WAN IP 195.14.216.165 ports closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.61"
+      "operational_status": "SUSPENDED_HISTORICAL (legacy Node 2 instance-20261210-151437 in project shadow1-517117; superseded by active 4-node topology on commit 45198926)",
+      "reachability_note": "Reachable via gcloud compute ssh --zone europe-west3-b instance-20261210-151437 --project shadow1-517117",
+      "role": "Historical 64-GiB Heavy Verification Node (c2d-highmem-8, 8 vCPU / 64 GiB RAM, project shadow1-517117)",
+      "verification_readback": "Node 2 verified on commit 9b4ceaec: neo4j (7,907 nodes/894 rels) persistent SSH tunnel from Node 1 (:7687/:7474/:9006), Kùzu CPG (189,491 nodes/325,609 edges), formal worker (>15,169 SAT witnesses), scoped skry & sui-prover timeout hardening verified (0.257s / 1.889s), persistent SSD backup target active (6,365 files / 78.07 MB on /srv/shadow/backups/node1_spot_mirror/)",
+      "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+      "verified_controller_sha256": "87091f1419aaa2e3aff20c1f044eb485967bc7651feb7762b857788748718d0c",
+      "historical_verified_release_target_2026_12_29": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
+      "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99"
     },
     "PROTECTED_REFERENCE": {
-      "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
+      "allowed_mutations": "NONE until full Dual-VM production sign-off by Owner",
       "paths": [
         "C:/Users/User/Desktop/Shadow1-main (branch main @ 0ab16ba)",
         "azure:/srv/shadow/ref/checkpoint_full",
         "edge-jetson:192.168.178.36 (optional batch cuSPARSE/HDC co-processor)"
       ],
-      "allowed_mutations": "NONE until full Dual-VM production sign-off by Owner"
+      "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)"
+    },
+    "STAGING_AZURE": {
+      "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)",
+      "host": "shadow-vm1 (20.7.147.218, eastus2, RG rg-shadow-prod, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6) & shadow-vm2 (20.84.49.17, eastus) - both RUNNING, application staging only",
+      "path": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+      "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /srv/shadow/prod/repo",
+      "prod_repo_root": "/srv/shadow/prod/repo",
+      "prod_memory_root": "/srv/shadow/prod/data/memory",
+      "prod_ipc_root": "/srv/shadow/prod/ipc",
+      "prod_tmp_root": "/srv/shadow/prod/tmp",
+      "volatile_shm_root": "/dev/shm (volatile caches only)",
+      "nvme_scratch_root": "/mnt/nvme-scratch (cache/Cargo/temp corpora only; no primary databases)",
+      "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync",
+      "verified_stage_dir": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+      "historical_ersin3_host": "shadow-vm1 (57.162.26.130, eastus2, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2) & shadow-vm2 (135.222.208.253, eastus) (dated ersin3; both VMs STOPPED 2026-12-29)",
+      "historical_ersin3_stage_dir": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "graph_restore_dir_2026_12_29": "/srv/shadow/staging/graph-restore-20261229 (VM2 full 75 files / VM1 reduced 8 files; verified)"
     }
   },
-  "pkg157_source_revision": "0d86cbf9f090fc05d98360142132f1df68bd9c5d",
-  "pkg157_deployment_status": {
-    "vm1": "3ddd4b2adf8392627bf7894584eb5855d037ff1d; active workers preserved; N4 cutover not performed",
-    "vm2": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd active; N4/N5/N7 readbacks verified",
-    "t8_n9_matrix": "source/CI only; no VM deployment inferred",
-    "E2": 0,
-    "E3": 0,
-    "full_loop_accepted": false,
-    "lanpc_mirror": "LAN-PC mirror cron updated with backup /home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg157_20261227T021815Z; bash -n OK; local test 4 passed; targets were the pre-migration VMs (superseded 2026-12-28 by the basar.ersin3 dual-VM topology)"
-  },
-  "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
-  "pkg158_deployment_status": {
-    "source": "merge and test only; no VM deployment inferred",
-    "E2": 0,
-    "E3": 0,
-    "full_loop_accepted": false
+  "schema_version": "2026-11-29",
+  "schemas_dir": "schemas",
+  "updated_at": "2026-12-29T15:29:48+00:00",
+  "pkg162_ersin5_active_config_sync_2026_12_29": {
+    "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
+    "executed_at_utc": "2026-12-29T15:13:51+00:00",
+    "executed_by": "agent:shadow-knowledge-engineer:subagent:db8d62d0-eb01-45a8-bfbc-62044c181049 (dispatched by shadow-coordinator)",
+    "supersedes": "canonical_pointers of pkg162_current_topology_ssot_2026_12_29 (dated 03:01 UTC ersin3 snapshot; block preserved untouched)",
+    "active_pointers": {
+      "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+      "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+      "resource_group": "rg-shadow-prod",
+      "vm1": "azureuser@20.7.147.218 (shadow-vm1, 10.41.1.4, vmId ac0cda72-b870-46dc-b8dc-f4306c36faee)",
+      "vm2": "azureuser@20.84.49.17 (shadow-vm2, 10.40.1.4, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba)"
+    },
+    "application_state": "STAGING_ONLY on both VMs; no productive SHADOW units; old ersin3 VMs 57.162.26.130/135.222.208.253 stopped dated migration sources",
+    "pending_readbacks": [
+      "commit-bound telemetry/reindex (E1-Heartbeats only, GitCommit=unknown)",
+      "DevOps agent registration shadow-vm2-ersin5-ci pending (prepared, owner authentication required)",
+      "Jetson/LAN mirror reconfiguration (status 255/frozen, gated)",
+      "ladybug_cpg_v27.lbug rebuild (runtime gate)"
+    ],
+    "superseded_values_archive": {
+      "/planes/EDGE_JETSON_GPU/role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (push targets migrated on 2026-12-28 to shadow-vm1 57.162.26.130 & shadow-vm2 135.222.208.253 with live SSH verified)",
+      "/planes/GATE_AND_CI/ci_pipelines/azure_devops": "https://dev.azure.com/basarers/shadow Pipeline #1 SHADOWBASAR.Shadow1 (Self-Hosted Agent shadow-vm2-new-ci on 135.222.208.253, Pool Default) + shadow.wiki",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/0": "shadow-rust-controller.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/1": "shadow-movy-orchestrator.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/2": "shadow-leontief-ucb-loop.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/3": "shadow-formal-worker.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/4": "shadow-static-decompile-loop.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/5": "shadow-prometheus-exporter.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/6": "sui-fork-9002.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/7": "sui-fork-9006.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/active_services_and_timers/8": "neo4j.service",
+      "/planes/PRODUCTION_AZURE_PRIMARY/host": "shadow-vm1 (public IP 57.162.26.130, azureuser, eastus2, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/listeners/0": ":9002",
+      "/planes/PRODUCTION_AZURE_PRIMARY/listeners/1": ":9006",
+      "/planes/PRODUCTION_AZURE_PRIMARY/listeners/2": ":9101",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/app_insights": "appi-shadow-hk-obqlgs7bi4sf2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/cosmos_db": "cosmosshadowhkobqlgs7bi4sf2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/foundry_indexing_resource": "foundryshadowhkobqlgs7bi4sf2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/foundry_iq": "aisearchshadowhkobqlgs7bi4sf2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/log_analytics": "log-shadow-hk-obqlgs7bi4sf2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/otlp_dce": "https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+      "/planes/PRODUCTION_AZURE_PRIMARY/memory_and_ai_fabric/tenant_id": "10644c50-0bf6-4ba0-a844-3301e84ac1f6",
+      "/planes/PRODUCTION_AZURE_PRIMARY/operational_status": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; Movy fuzz NO-GO per preflight: 0 running, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101; E2=0, E3=0, full_loop_accepted=false)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/controller": "disabled/inactive",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/formal": "disabled/inactive",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/historical_preflight_2026_12_28": "HISTORICAL PKG159-DUAL-VM-DEVOPS-PREFLIGHT 2026-12-28 finding (NOT the current 2026-12-29 status): 0 running fuzz processes, 6x RESTART_QUARANTINED HARNESS_CRASH exit 101",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/leontief": "enabled/active",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/measured_at_utc": "2026-12-29T02:45:26.503Z",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/measured_evidence": "identity readback 2026-12-29T02:45:26.503Z + active-VM role/runner readback 2026-12-29T02:49:54Z..2026-12-29T02:54:30Z (E1)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/movy_orchestrator": "enabled/inactive, MainPID=0 (movy paused; current 2026-12-29 E1 service state)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/movy_processes": "none observed on 2026-12-29 (E1: no movy processes, no cargo/rustc, no dawn/dune processes)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/prometheus": "enabled/active",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/static": "disabled/inactive",
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9002": true,
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9005": false,
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9006": true,
+      "/planes/PRODUCTION_AZURE_PRIMARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9101": true,
+      "/planes/PRODUCTION_AZURE_PRIMARY/reachability_note": "Live SSH verified as azureuser@57.162.26.130 (vm2_key.pem) and from Jetson or@192.168.178.36 on 2026-12-28.",
+      "/planes/PRODUCTION_AZURE_PRIMARY/role": "Active Azure Primary Multi-Role Node in basar.ersin3 / ich@basarersin3web.onmicrosoft.com (shadow-vm1, Standard_E8bds_v6, 128 GB OS SSD + persistent 512 GB Premium_LRS shadow-vm1-data-v2 on /srv/shadow + local temporary 440 GB NVMe on /mnt/shadow-expansion, eastus2 Z1, SHADOW_NODE_ROLE=azure_primary_multirole)",
+      "/planes/PRODUCTION_AZURE_PRIMARY/verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "/planes/PRODUCTION_AZURE_PRIMARY/verified_controller_sha256": "c20ee72c2c8a46b5fd10779359332126d27957ad0848fd411332ddc75540dacf",
+      "/planes/PRODUCTION_AZURE_PRIMARY/verified_mainnet_fork_checkpoint": 341905794,
+      "/planes/PRODUCTION_AZURE_PRIMARY/verified_movy_sha256": "2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/0": "shadow-rust-controller.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/1": "shadow-movy-orchestrator.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/2": "shadow-leontief-ucb-loop.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/3": "shadow-formal-worker.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/4": "shadow-static-decompile-loop.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/5": "shadow-prometheus-exporter.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/6": "sui-fork-9002.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/7": "sui-fork-9006.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/active_services_and_timers/8": "neo4j.service",
+      "/planes/PRODUCTION_AZURE_SECONDARY/host": "shadow-vm2 (public IP 135.222.208.253, azureuser, eastus, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, Tenant 10644c50-0bf6-4ba0-a844-3301e84ac1f6)",
+      "/planes/PRODUCTION_AZURE_SECONDARY/operational_status": "MIGRATED_LIVE_20261228_9_OF_9_UNITS_ACTIVE (running/Succeeded; duplicate vsts agent disabled cleanly pending DevOps transfer; non-fuzz acceptance, E2=0, E3=0, full_loop_accepted=false remain open)",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/controller": "disabled/inactive",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/formal": "enabled/active",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/leontief": "enabled/active",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/measured_at_utc": "2026-12-29T02:45:26.503Z",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/measured_evidence": "identity readback 2026-12-29T02:45:26.503Z + active-VM role/runner readback 2026-12-29T02:49:54Z..2026-12-29T02:54:30Z (E1)",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/movy_orchestrator": "enabled/active since 2026-12-28 14:22:02 UTC, NRestarts=5, MainPID=3839 (service-level E1; process-level Movy execution is NOT excluded by the identity readback)",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/movy_process_observation_2026_12_29": "ROLE_MISMATCH_NONFUZZ_MOVY_OBSERVED: E1 runner readback observed non-fuzz Movy children of the production orchestrator INSIDE its service cgroup (02:53:26Z PIDs 3481636, 3481650, comm=movy, PPID=3839; 02:53:41Z both defunct/zombies; journal 02:50:40Z Started Movy instance for sui_fuzz_one PID 3467853 RESTARTED, exited before 02:52:07Z; status_json 02:51:46Z non_fuzz_fleet pool_size 8, subcommands incl. fuzz-one, rotation_slots 9, native_fuzz_process_limit 0, MOVY_FUZZ_PROCS=0; readback verdict: transient sanctioned non-fuzz rotation fleet, no movy-sui-fuzz argv, no persistent or wrong Movy production process found). The earlier claim zero-production-Movy-execution-on-VM2 is RETRACTED as UNPROVEN (the identity readback proves identities/services, not process-level Movy absence); under the corrected PKG162 contract (VM2 = zero ALL Movy, not only fuzz) this observed non-fuzz Movy fleet is a ROLE_MISMATCH, not an accepted state. Evidence: docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/prometheus": "enabled/active",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/static": "enabled/active",
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9002": true,
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9005": false,
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9006": true,
+      "/planes/PRODUCTION_AZURE_SECONDARY/pkg162_role_contract/measured_state_2026_12_29/tcp_ports/9101": true,
+      "/planes/PRODUCTION_AZURE_SECONDARY/role": "Active Azure Heavy Verifier & Non-Fuzz Node in basar.ersin3 / ich@basarersin3web.onmicrosoft.com (shadow-vm2, Standard_E8nds_v6, 128 GB OS SSD + persistent 512 GB PremiumV2_LRS shadow-vm2-data-v2 on /srv/shadow + 440 GB NVMe, eastus Z1, SHADOW_NODE_ROLE=azure_heavy_verifier, MOVY_FUZZ_PROCS=0)",
+      "/planes/PRODUCTION_AZURE_SECONDARY/verified_commit": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "/planes/PRODUCTION_AZURE_SECONDARY/verified_mainnet_fork_checkpoint": 341905794,
+      "/planes/STAGING_AZURE/host": "shadow-vm1 (57.162.26.130, eastus2, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2) & shadow-vm2 (135.222.208.253, eastus)",
+      "/planes/STAGING_AZURE/path": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "/planes/STAGING_AZURE/verified_stage_dir": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "/updated_at": "2026-12-29T03:01:14Z"
+    },
+    "honesty": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "prod_starts": 0,
+      "F28": "no deletions; historical blocks preserved"
+    },
+    "gates": "docs/reports/2026-12-29-ersin5-deployment-runbook.md section 6"
   }
 }

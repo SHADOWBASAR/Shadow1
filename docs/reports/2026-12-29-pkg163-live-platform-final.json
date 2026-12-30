@@ -1,0 +1,416 @@
+{
+  "schema": "shadow.pkg163.live-platform-final.v1",
+  "task_id": "PKG163-LIVE-PLATFORM-READBACK-FINAL",
+  "recorded_at_utc": "2026-12-29T22:29:43.887Z",
+  "recorded_at_local": "2026-12-29 ~23:32 GMT+1 (Europe/Berlin)",
+  "mode": "READ-ONLY live readback: no commits, no pushes, no pipeline triggers, no service changes, no credential output, no token/ACL changes, no historical endpoint guessing",
+  "tooling": {
+    "glab_cli": "1.130.0",
+    "az_cli": "2.94.1 (azure-devops extension 1.0.12)",
+    "sonar_cli_local_windows_host": "1.13.1",
+    "mcp_servers_used": [
+      "gitlab",
+      "sonarqube"
+    ],
+    "skills": "sonar-onboard / sonar-integrate / shadow-ci-quality-devops-clis-master located via skills_search; direct CLI/MCP readback with existing credentials sufficed, so no skill-driven onboarding or mutation was executed"
+  },
+  "local_repo": {
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "branch": "feat/openclaw-sync",
+    "dirty": {
+      "modified_files": 97,
+      "untracked_files": 321,
+      "note": "dirty PKG163 source on top of HEAD 56d5a0b3; uncommitted and unpushed to every remote; pipelines cannot see any of it"
+    },
+    "remotes": {
+      "origin": "https://github.com/SHADOWBASAR/Shadow1.git",
+      "gitlab": "https://gitlab.com/shadow7780953/Shadow1.git",
+      "azure": "https://dev.azure.com/basarersin5/shadow/_git/shadow",
+      "legacy_unused": [
+        "azure-basarers-legacy (dev.azure.com/basarers)",
+        "gitlab-legacy-antifalse (gitlab.com/antifalse-group)"
+      ]
+    },
+    "recent_commits": [
+      "56d5a0b3 chore(backup): preserve pre-PKG162 worktree state",
+      "de3307f6 feat(pkg159): integrate movy06 master skills and devops updates"
+    ],
+    "readback_commands": [
+      {
+        "command": "git -C C:/Users/User/Desktop/Shadow1-openclaw-wt rev-parse HEAD",
+        "rc": 0,
+        "result": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
+      },
+      {
+        "command": "git -C C:/Users/User/Desktop/Shadow1-openclaw-wt branch --show-current",
+        "rc": 0,
+        "result": "feat/openclaw-sync"
+      },
+      {
+        "command": "git -C C:/Users/User/Desktop/Shadow1-openclaw-wt status --porcelain",
+        "rc": 0,
+        "result": "97 modified, 321 untracked"
+      },
+      {
+        "command": "git -C C:/Users/User/Desktop/Shadow1-openclaw-wt remote -v",
+        "rc": 0,
+        "result": "origin/gitlab/azure (+2 legacy)"
+      },
+      {
+        "command": "git -C C:/Users/User/Desktop/Shadow1-openclaw-wt diff --numstat -- research/quality_atlas/release_learning.py",
+        "rc": 0,
+        "result": "8\t0\tresearch/quality_atlas/release_learning.py"
+      }
+    ]
+  },
+  "revision_distinction": {
+    "current_head_56d5a0b3405e8de6d2ace829f735f929f68fa5b6": "equals local HEAD; pushed to GitLab feat/openclaw-sync; GitLab pipeline 3261692105 FAILED; no Azure DevOps run exists for this SHA",
+    "old_revision_abaed15d4620fa095aede4ca034e8726b61e8c2f": "OLD revision on feat/movy-01-06-integration: GitLab pipeline 3261692092 SUCCESS (2026-12-29T21:20:12Z), but ADO pipeline runs 1/4/5 FAILED (2026-12-29T16:32-18:24Z) - the ADO red state is old-revision status, not current-HEAD status",
+    "old_pr6_merge_6aa80cead60ac00223cc16f5fcefad6d9201389a": "ADO run 3 FAILED on refs/pull/6/merge (old revision)",
+    "main_33ef0ff5263297a537c347fb787b3cb9e5068f83": "GitLab pipeline 3261692069 skipped (CI rules skip main)",
+    "dirty_pkg163_source": "97 modified + 321 untracked files on top of HEAD; contains the release_learning.py sys.path fix (+8/-0) that resolves the GitLab telemetry failure; not committed/pushed anywhere, so no pipeline has run it"
+  },
+  "gitlab": {
+    "remote": "gitlab -> https://gitlab.com/shadow7780953/Shadow1.git",
+    "project": {
+      "id": 90887827,
+      "path_with_namespace": "shadow7780953/Shadow1",
+      "default_branch": "main",
+      "visibility": "private",
+      "web_url": "https://gitlab.com/shadow7780953/Shadow1"
+    },
+    "pipelines_total": 3,
+    "pipelines": [
+      {
+        "id": 3261692092,
+        "iid": 2,
+        "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+        "ref": "feat/movy-01-06-integration",
+        "status": "success",
+        "source": "push",
+        "created_at": "2026-12-29T21:15:56.216Z",
+        "updated_at": "2026-12-29T21:20:12.675Z",
+        "web_url": "https://gitlab.com/shadow7780953/Shadow1/-/pipelines/3261692092",
+        "classification": "old revision - SUCCESS, no quota block (replaced antifalse-group)"
+      },
+      {
+        "id": 3261692105,
+        "iid": 3,
+        "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+        "ref": "feat/openclaw-sync",
+        "status": "failed",
+        "source": "push",
+        "created_at": "2026-12-29T21:15:56.488Z",
+        "updated_at": "2026-12-29T21:20:01.828Z",
+        "web_url": "https://gitlab.com/shadow7780953/Shadow1/-/pipelines/3261692105",
+        "classification": "current HEAD - FAILED"
+      },
+      {
+        "id": 3261692069,
+        "iid": 1,
+        "sha": "33ef0ff5263297a537c347fb787b3cb9e5068f83",
+        "ref": "main",
+        "status": "skipped",
+        "source": "push",
+        "created_at": "2026-12-29T21:15:55.684Z",
+        "updated_at": "2026-12-29T21:15:55.684Z",
+        "web_url": "https://gitlab.com/shadow7780953/Shadow1/-/pipelines/3261692069",
+        "classification": "main - skipped by CI rules"
+      }
+    ],
+    "current_head_pipeline": {
+      "id": 3261692105,
+      "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "ref": "feat/openclaw-sync",
+      "status": "failed",
+      "jobs": [
+        {
+          "id": 19398172310,
+          "name": "index-and-guards",
+          "stage": "verify",
+          "status": "success"
+        },
+        {
+          "id": 19398172311,
+          "name": "multi-graph-and-leontief-parity",
+          "stage": "verify",
+          "status": "success"
+        },
+        {
+          "id": 19398172312,
+          "name": "rust-controller-and-crates-verify",
+          "stage": "verify",
+          "status": "success"
+        },
+        {
+          "id": 19398172313,
+          "name": "telemetry-ipc-and-atlas-contracts",
+          "stage": "verify",
+          "status": "failed",
+          "allow_failure": false
+        },
+        {
+          "id": 19398172314,
+          "name": "shadow-clean-index",
+          "stage": "verify",
+          "status": "success"
+        },
+        {
+          "id": 19398172315,
+          "name": "security-and-release-gate",
+          "stage": "quality_and_security",
+          "status": "skipped",
+          "note": "skipped because the verify stage failed"
+        }
+      ],
+      "failed_job": {
+        "id": 19398172313,
+        "name": "telemetry-ipc-and-atlas-contracts",
+        "web_url": "https://gitlab.com/shadow7780953/Shadow1/-/jobs/19398172313",
+        "exit_code": 1,
+        "log_total_bytes": 18990,
+        "log_read_window": {
+          "start": 12990,
+          "end": 18990,
+          "truncated": false
+        },
+        "failure": "research/quality_atlas/release_learning.py line 25: 'from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock' raises ModuleNotFoundError: No module named 'edge_memory' when the CLI is executed directly from research/quality_atlas (repository root missing from sys.path)",
+        "failed_tests": [
+          "ReleaseLearningCliTests::test_brier_is_mean_squared_error_of_emitted_forecasts",
+          "ReleaseLearningCliTests::test_initial_weights_and_equal_forecast",
+          "ReleaseLearningCliTests::test_labels_at_or_after_forecast_time_cannot_leak",
+          "ReleaseLearningCliTests::test_mature_label_can_change_later_weights",
+          "ReleaseLearningCliTests::test_simultaneous_events_order_is_immaterial"
+        ],
+        "test_summary": "5 failed, 42 passed, 8 subtests passed in 2.90s",
+        "final_log_line": "ERROR: Job failed: exit code 1",
+        "local_fix_status": "dirty PKG163 source contains the fix (REPO_ROOT = Path(__file__).resolve().parents[2]; sys.path.insert before the edge_memory import; diff +8/-0); uncommitted, so pipeline SHA 56d5a0b3 does not contain it and the failure persists live"
+      }
+    },
+    "webhooks": {
+      "count": 0
+    },
+    "integrations": {
+      "active_count": 0,
+      "note": "no SonarCloud/CodeRabbit or any other active integration visible on the project"
+    },
+    "readback_commands": [
+      {
+        "tool": "MCP.gitlab.getProject({project_id:'shadow7780953/Shadow1'})",
+        "result": "id 90887827, default_branch main, private"
+      },
+      {
+        "tool": "MCP.gitlab.listPipelines({id:'90887827',per_page:12,order_by:'updated_at',sort:'desc'})",
+        "result": "3 pipelines (all listed above; none newer than 3261692105)"
+      },
+      {
+        "tool": "MCP.gitlab.getPipeline({id:'90887827',pipeline_id:3261692105,include:['jobs']})",
+        "result": "6 jobs: 4 success, 1 failed, 1 skipped"
+      },
+      {
+        "tool": "MCP.gitlab.getJob({id:'90887827',job_id:19398172313,include:['log'],from:'end',byte_limit:6000})",
+        "result": "log tail with ModuleNotFoundError evidence"
+      },
+      {
+        "command": "glab api \"projects/90887827/hooks\"",
+        "rc": 0,
+        "result": "no webhooks"
+      },
+      {
+        "command": "glab api \"projects/90887827/integrations\"",
+        "rc": 0,
+        "result": "no active integrations"
+      }
+    ],
+    "conclusion": "GitLab project shadow7780953/Shadow1 is live and executes jobs without the legacy antifalse-group quota block. The current-HEAD pipeline 3261692105 is RED solely because of the known release_learning CLI sys.path bug; the fix exists only in the dirty PKG163 source and has not been pushed. The old-revision pipeline (abaed15d) is GREEN."
+  },
+  "azure_devops": {
+    "organization": "https://dev.azure.com/basarersin5",
+    "project": "shadow",
+    "cli_defaults": "az devops configure --list -> organization=https://dev.azure.com/basarersin5, project=shadow (RC 0); primary target verified, not the basarersin3 mirror",
+    "pipeline": {
+      "id": 1,
+      "name": "SHADOWBASAR.Shadow1",
+      "note": "only pipeline in the project"
+    },
+    "runs_visible": 4,
+    "runs": [
+      {
+        "id": 5,
+        "result": "failed",
+        "status": "completed",
+        "sourceBranch": "refs/heads/feat/movy-01-06-integration",
+        "sourceVersion": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+        "queueTime": "2026-12-29T18:18:33Z",
+        "finishTime": "2026-12-29T18:24:32Z",
+        "classification": "old revision"
+      },
+      {
+        "id": 4,
+        "result": "failed",
+        "status": "completed",
+        "sourceBranch": "refs/heads/feat/movy-01-06-integration",
+        "sourceVersion": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+        "queueTime": "2026-12-29T18:09:54Z",
+        "finishTime": "2026-12-29T18:11:19Z",
+        "classification": "old revision"
+      },
+      {
+        "id": 1,
+        "result": "failed",
+        "status": "completed",
+        "sourceBranch": "refs/heads/feat/movy-01-06-integration",
+        "sourceVersion": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+        "queueTime": "2026-12-29T16:32:25Z",
+        "finishTime": "2026-12-29T18:07:53Z",
+        "classification": "old revision"
+      },
+      {
+        "id": 3,
+        "result": "failed",
+        "status": "completed",
+        "sourceBranch": "refs/pull/6/merge",
+        "sourceVersion": "6aa80cead60ac00223cc16f5fcefad6d9201389a",
+        "queueTime": "2026-12-29T17:38:41Z",
+        "finishTime": "2026-12-29T17:45:16Z",
+        "classification": "old PR#6 merge revision"
+      }
+    ],
+    "run_for_current_head_56d5a0b3": false,
+    "run_created_in_this_task": false,
+    "agent_pool": {
+      "id": 1,
+      "name": "Default",
+      "isHosted": false,
+      "size": 1
+    },
+    "agent": {
+      "id": 17,
+      "name": "shadow-vm2-ersin5-ci",
+      "status": "online",
+      "enabled": true,
+      "provisioningState": "Provisioned",
+      "os": "Ubuntu 24.04.5 LTS",
+      "agentVersion": "5.282.0",
+      "maxParallelism": 1,
+      "createdOn": "2026-12-29T16:31:35Z",
+      "statusChangedOn": "2026-12-29T16:31:47Z"
+    },
+    "readback_commands": [
+      {
+        "command": "az pipelines list --organization https://dev.azure.com/basarersin5 --project shadow --detect false",
+        "rc": 0,
+        "result": "pipeline id 1 SHADOWBASAR.Shadow1"
+      },
+      {
+        "command": "az pipelines runs list --pipeline-ids 1 --organization https://dev.azure.com/basarersin5 --project shadow --top 10 --detect false --query \"[].{id:id,result:result,status:status,sourceBranch:sourceBranch,sourceVersion:sourceVersion,finishTime:finishTime,queueTime:queueTime}\" -o json",
+        "rc": 0,
+        "result": "4 runs, all failed, none on 56d5a0b3"
+      },
+      {
+        "command": "az pipelines pool list --organization https://dev.azure.com/basarersin5 --detect false",
+        "rc": 0,
+        "result": "pool Default id=1 (self-hosted, size 1) plus hosted pools"
+      },
+      {
+        "command": "az devops invoke --organization https://dev.azure.com/basarersin5 --area distributedtask --resource agents --route-parameters poolId=1",
+        "rc": 0,
+        "result": "agent 17 shadow-vm2-ersin5-ci status=online"
+      },
+      {
+        "command": "az devops configure --list",
+        "rc": 0,
+        "result": "defaults: basarersin5/shadow"
+      }
+    ],
+    "conclusion": "ADO pipeline #1 SHADOWBASAR.Shadow1 is live and the self-hosted agent shadow-vm2-ersin5-ci on VM2 is ONLINE (Ubuntu 24.04.5, agent 5.282.0), so execution infrastructure is healthy. All four visible runs failed on OLD revisions (abaed15d x3, PR#6 merge x1); no run exists for current HEAD 56d5a0b3 and none was triggered by this read-only task."
+  },
+  "sonarcloud_eu": {
+    "target": "https://sonarcloud.io (EU), organization shadowbasar-1",
+    "organization_readback": {
+      "tool": "MCP.sonarqube.listOrganizations({})",
+      "result": [
+        {
+          "key": "shadowbasar-1",
+          "name": "SHADOWBASAR",
+          "id": "AaLDOdV-rx5_EFyjrUqH",
+          "uuidV4": "cb9c7a77-3d60-4950-90e8-08445363d582"
+        }
+      ],
+      "conclusion": "the sonarqube MCP connection is authorized for SonarCloud EU and sees organization shadowbasar-1"
+    },
+    "projects": {
+      "tool_all": "MCP.sonarqube.searchMySonarqubeProjects({pageIndex:1,pageSize:50})",
+      "result_all": {
+        "projects": [],
+        "total": 0
+      },
+      "tool_search": "MCP.sonarqube.searchMySonarqubeProjects({q:'SHADOWBASAR'})",
+      "result_search": {
+        "total": 0
+      },
+      "conclusion": "organization shadowbasar-1 contains 0 projects; the configured project SHADOWBASAR_Shadow1 does NOT exist there"
+    },
+    "quality_gate_probe": {
+      "tool": "MCP.sonarqube.getProjectQualityGateStatus({projectKey:'SHADOWBASAR_Shadow1'})",
+      "result": "blocked by this run's tool policy ('outside the tools this run allows'); not retried; project absence is already proven by searchMySonarqubeProjects total=0"
+    },
+    "repo_sonar_config": {
+      "file": "sonar-project.properties",
+      "relevant_lines": [
+        "sonar.projectKey=SHADOWBASAR_Shadow1",
+        "sonar.organization=shadowbasar",
+        "sonar.host.url=https://sonarqube.us"
+      ],
+      "note": "the repository configuration still targets the OLD US host sonarqube.us with organization shadowbasar (which answered HTTP 401 in the prior PKG163 platform readback), NOT SonarCloud EU organization shadowbasar-1; no config change was made in this read-only task"
+    },
+    "gitlab_connection": {
+      "gitlab_side": {
+        "webhooks": 0,
+        "active_integrations": 0,
+        "commands": [
+          "glab api \"projects/90887827/hooks\" (RC 0)",
+          "glab api \"projects/90887827/integrations\" (RC 0)"
+        ]
+      },
+      "sonarcloud_side": "no ALM/GitLab binding exists or is readable: the organization holds 0 projects, so no project-level ALM binding can exist; the sonarqube MCP exposes no alm_integrations tool and no token/ACL change was attempted",
+      "conclusion": "no live SonarCloud<->GitLab connection is visible from either side"
+    },
+    "conclusion": "SonarCloud EU organization shadowbasar-1 is reachable and authorized, but empty (0 projects): SHADOWBASAR_Shadow1 was never created there, the repo still points at the old US host, and no GitLab integration exists on either side. Parallel-quality-loop closure on SonarCloud EU remains blocked until onboarding prerequisites (repository visibility / app authorization and a host/org re-anchor decision) are resolved by the owner."
+  },
+  "blockers": [
+    {
+      "id": "B1-gitlab-head-pipeline-red",
+      "detail": "GitLab pipeline 3261692105 (HEAD 56d5a0b3) failed in job telemetry-ipc-and-atlas-contracts (19398172313) via 5 release_learning CLI tests failing with ModuleNotFoundError 'edge_memory'",
+      "resolution": "commit and push the already locally verified sys.path fix in research/quality_atlas/release_learning.py (dirty source, +8/-0) - outside this read-only task; expected to turn the pipeline green like the old-revision pipeline 3261692092"
+    },
+    {
+      "id": "B2-ado-no-current-head-run",
+      "detail": "Azure DevOps pipeline #1 has no run for current HEAD 56d5a0b3; all 4 visible runs failed on old revisions (abaed15d x3, PR#6 merge 6aa80cea), so current-HEAD ADO status is UNKNOWN, not red",
+      "resolution": "after the PKG163 commit/push decision, trigger or wait for a run on the current revision (agent infrastructure is online and ready)"
+    },
+    {
+      "id": "B3-sonarcloud-eu-project-missing",
+      "detail": "SonarCloud EU org shadowbasar-1 holds 0 projects; SHADOWBASAR_Shadow1 absent; repo sonar-project.properties still points to https://sonarqube.us / org shadowbasar (HTTP 401 previously); no GitLab<->SonarCloud connection exists on either side",
+      "resolution": "owner decision + onboarding prerequisites required (repository visibility / app authorization per prior readback, host/org re-anchor of sonar-project.properties, then project creation and optional GitLab ALM binding); read-only task made no attempt"
+    },
+    {
+      "id": "B4-sonar-qg-probe-policy",
+      "detail": "MCP.sonarqube.getProjectQualityGateStatus was outside the tools this run allows; probe skipped after one refusal",
+      "mitigation": "project absence independently proven via searchMySonarqubeProjects (total 0); no impact on conclusions"
+    }
+  ],
+  "protections": {
+    "commits": 0,
+    "pushes": 0,
+    "pipeline_triggers_or_retries": 0,
+    "service_or_config_changes": 0,
+    "credential_or_token_output": "none; only existing CLI/MCP credentials were used read-only; no tokens appear in this report",
+    "files_written": [
+      "docs/reports/2026-12-29-pkg163-live-platform-final.json (this new report; only file written by this task)"
+    ],
+    "e3": 0,
+    "full_loop_accepted": false
+  }
+}

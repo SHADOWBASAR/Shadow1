@@ -1,6 +1,7 @@
-"""PKG-159 DCR contract tests: bicep/otlp_acceptance_dcr.bicep must declare a stream
-whose columns cover EXACTLY the fields the exporter actually sends, with matching
-types, and route them via a dataFlow to Microsoft-ShadowAcceptance_CL in the existing LAW.
+"""PKG-159/PKG-162 DCR contract tests: bicep/otlp_acceptance_dcr.bicep must declare a
+stream whose columns match the existing ShadowAcceptance_CL LAW table 1:1 (exactly its
+14 columns, with matching types) and route them via a dataFlow with transformKql EXACTLY
+'source' (no projection, no casts) to Custom-ShadowAcceptance_CL in the existing LAW.
 
 Pure static contract checks (no network, no Azure mutation).
 """
@@ -11,6 +12,7 @@ import json
 import pathlib
 import re
 import sys
+from datetime import datetime, timezone
 
 import pytest
 
@@ -25,12 +27,11 @@ PARAMS_PATH = REPO_ROOT / "bicep" / "otlp_acceptance_dcr.parameters.json"
 EXPECTED_STREAM = "Custom-ShadowAcceptance_CL"
 EXPECTED_OUTPUT_STREAM = "Custom-ShadowAcceptance_CL"
 
-# Record field -> DCR column type (mirrors the exporter record semantics).
+# LAW column -> DCR column type: 1:1 with the existing ShadowAcceptance_CL table.
+# PKG162: transformKql 'source' forbids any projection, so the stream declaration
+# must equal the destination schema exactly (14 columns, no exporter metadata).
 EXPECTED_TYPES = {
     "TimeGenerated": "datetime",
-    "Table": "string",
-    "Workspace": "string",
-    "TelemetryMode": "string",
     "NodeName": "string",
     "NodeRole": "string",
     "GitCommit": "string",
@@ -44,8 +45,11 @@ EXPECTED_TYPES = {
     "E2TechnicalCount": "int",
     "E3Count": "int",
     "EvidenceTier": "string",
-    "Status": "string",
 }
+
+# Exporter-only record metadata: present in the exporter's local record but never a
+# LAW column; with transformKql 'source' these must never be declared in the stream.
+EXPORTER_METADATA_FIELDS = ("Table", "Workspace", "TelemetryMode", "Status")
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +61,7 @@ def test_bicep_exists_and_declares_exactly_one_new_resource(bicep_text):
     # exactly one resource WITHOUT the existing keyword (the new DCR); DCE/LAW are existing refs
     new_resources = [
         m
-        for m in re.finditer(r"^resource\s+\S+\s+['\"]([^'\"]+)['\"](?![^=]*\bexisting\b)", bicep_text, re.M)
+        for m in re.finditer(r"^resources+\S+\s+['\"]([^'\"]+)['\"](?![^=]*\bexisting\b)", bicep_text, re.M)
     ]
     declarations = re.findall(r"^resource\s+(\S+)\s+['\"]([^'\"]+)['\"]", bicep_text, re.M)
     new_ones = [d for d in declarations if not re.search(
@@ -73,9 +77,8 @@ def test_bicep_exists_and_declares_exactly_one_new_resource(bicep_text):
             assert re.search(r"resource\s+" + name + r"\b[^\n]*\bexisting\b", bicep_text)
 
 
-def test_stream_declaration_covers_all_exporter_record_fields(bicep_text):
-    record = otlp_exp.build_shadow_acceptance_record(None, env="prod")
-    assert set(record.keys()) == set(EXPECTED_TYPES.keys())
+def test_stream_declaration_matches_law_table_1_1(bicep_text):
+    assert len(EXPECTED_TYPES) == 14, EXPECTED_TYPES
     block = re.search(
         r"['\"]" + EXPECTED_STREAM + r"['\"]\s*:\s*\{(.*?)\n\s*\}\s*\n\s*\}",
         bicep_text,
@@ -85,6 +88,14 @@ def test_stream_declaration_covers_all_exporter_record_fields(bicep_text):
     declared = dict(re.findall(r"\{\s*name:\s*['\"](\w+)['\"]\s*,\s*type:\s*['\"](\w+)['\"]\s*\}", block.group(1)))
     assert set(declared.keys()) == set(EXPECTED_TYPES.keys()), set(EXPECTED_TYPES) - set(declared)
     assert declared == EXPECTED_TYPES
+    # exporter-only metadata fields must never be declared in the 'source' stream
+    for meta in EXPORTER_METADATA_FIELDS:
+        assert meta not in declared
+    # the exporter record still carries the metadata locally (receipt/dry-run scope);
+    # the 1:1 stream is the ingestion contract, not the local receipt contract
+    record = otlp_exp.build_shadow_acceptance_record(None, env="prod")
+    assert set(EXPECTED_TYPES) <= set(record.keys())
+    assert set(EXPORTER_METADATA_FIELDS) <= set(record.keys())
 
 
 def test_dataflow_routes_to_microsoft_table_stream(bicep_text):
@@ -100,41 +111,77 @@ def test_dataflow_routes_to_microsoft_table_stream(bicep_text):
     assert re.search(r"workspaceResourceId:\s*law\.id", bicep_text)
 
 
-LAW_COLUMNS = {
-    "TimeGenerated": "todatetime",
-    "NodeName": "tostring",
-    "NodeRole": "tostring",
-    "GitCommit": "tostring",
-    "RunId": "tostring",
-    "ContentDigest": "tostring",
-    "HeartbeatAge": "todouble",
-    "DataAge": "todouble",
-    "ApplyLag": "todouble",
-    "SpectralRadiusHat": "todouble",
-    "FailedUnits": "toint",
-    "E2TechnicalCount": "toint",
-    "E3Count": "toint",
-    "EvidenceTier": "tostring",
-}
+LAW_COLUMNS = set(EXPECTED_TYPES)
 
 
-def test_transform_projects_exactly_14_law_columns_with_type_casts(bicep_text):
+def test_transform_kql_is_exactly_source(bicep_text):
     m = re.search(r"transformKql:\s*['\"]([^'\"]+)['\"]", bicep_text)
     assert m, "transformKql not found"
     kql = m.group(1)
-    assert "project-away" not in kql
+    # PKG162: exactly the pass-through 'source'; any projection/cast would break the
+    # 1:1 schema match with the 14-column LAW table and reintroduce transformation
+    # errors at the ingestion plane (TransformationErrors_Count, 2026-12-28).
+    assert kql == "source", kql
+    assert "project" not in kql
     assert "coalesce" not in kql.lower()  # null semantics: no 0-substitution ever
-    proj = re.search(r"project\s+(.*)$", kql).group(1)
-    entries = [p.strip() for p in proj.split(",")]
-    assert len(entries) == 14, entries
-    for entry in entries:
-        name, cast = re.match(r"(\w+)=to(\w+)\(\1\)", entry).groups()
-        assert name in LAW_COLUMNS, name
-        assert cast == LAW_COLUMNS[name].removeprefix("to"), entry
-    assert set(LAW_COLUMNS) == {e.split("=")[0] for e in entries}
-    # exporter-only metadata must never reach the LAW table
-    for meta in ("Table", "Workspace", "TelemetryMode", "Status"):
-        assert meta not in {e.split("=")[0] for e in entries}
+    assert len(LAW_COLUMNS) == 14
+
+
+def test_ingestion_body_exactly_14_dcr_law_columns_and_type_parity(bicep_text):
+    """PKG162 follow-up: the exporter ingestion body carries EXACTLY the 14
+    DCR/LAW columns (metadata is receipt-only); JSON value types match the DCR
+    column types 1:1, and null semantics stay consistent (missing == null)."""
+    now = datetime(2026, 12, 29, 1, 0, tzinfo=timezone.utc)
+    payload = {
+        "ts_utc": "2026-12-29T00:59:00Z",
+        "kuzu_l2_arrow": {"updated_at": "2026-12-29T00:58:00Z"},
+        "math_4maps": {"spectral_radius_hat": 1.25},
+    }
+    record = otlp_exp.build_shadow_acceptance_record(
+        payload,
+        node_name="vm1",
+        node_role="gcp_primary_multirole",
+        git_commit="abc1234",
+        run_id="r1",
+        failed_units=0,
+        apply_lag_secs=1.5,
+        e2_technical_count=0,
+        e3_count=0,
+        evidence_tier="E1",
+        now_utc=now,
+    )
+    body = otlp_exp.build_ingestion_body(record)
+    # exactly the 14 declared columns minus TimeGenerated (service-stamped)
+    assert set(body.keys()) == set(EXPECTED_TYPES) - {"TimeGenerated"}
+    for meta in EXPORTER_METADATA_FIELDS:
+        assert meta not in body
+    # JSON value type parity with the DCR column types
+    for key, value in body.items():
+        col_type = EXPECTED_TYPES[key]
+        if col_type == "string":
+            assert isinstance(value, str), (key, value)
+        elif col_type == "int":
+            assert isinstance(value, int) and not isinstance(value, bool), (key, value)
+        elif col_type == "real":
+            assert isinstance(value, (int, float)) and not isinstance(value, bool), (key, value)
+        else:  # pragma: no cover - datetime column is never sent
+            raise AssertionError(f"unexpected sent column {key}")
+    # null semantics: offline record omits null-valued fields entirely
+    offline = otlp_exp.build_shadow_acceptance_record(None, now_utc=now)
+    offline_body = otlp_exp.build_ingestion_body(offline)
+    assert None not in offline_body.values()
+    assert set(offline_body.keys()) <= set(EXPECTED_TYPES) - {"TimeGenerated"}
+    # exporter SSOT == DCR stream declaration (bicep 1:1 parity)
+    block = re.search(
+        r"['\"]" + EXPECTED_STREAM + r"['\"]\s*:\s*\{(.*?)\n\s*\}\s*\n\s*\}",
+        bicep_text,
+        re.S,
+    )
+    assert block, "streamDeclarations block not found"
+    declared = re.findall(r"\{\s*name:\s*['\"](\w+)['\"]\s*,\s*type:\s*['\"](\w+)['\"]\s*\}", block.group(1))
+    assert {name for name, _t in declared} == set(otlp_exp.SHADOW_ACCEPTANCE_INGESTION_COLUMNS)
+    assert set(otlp_exp.EXPORTER_RECEIPT_ONLY_METADATA) == set(EXPORTER_METADATA_FIELDS)
+
 
 def test_dcr_must_associate_existing_dce(bicep_text):
     # Live-proven 2026-12-28: without this association Logs Ingestion returns HTTP 403

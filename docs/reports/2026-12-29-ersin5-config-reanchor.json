@@ -1,0 +1,135 @@
+{
+  "schema": "pkg162.ersin5-config-reanchor.v1",
+  "task_id": "PKG162-ERSIN5-CONFIG-REANCHOR",
+  "executed_at_utc": "2026-12-29T15:26:56.847032+00:00",
+  "agent": "shadow-indexer (subagent; requester: agent:shadow-coordinator:main)",
+  "preceding_round": "post_pkg162_ersin5_ssot_sync (2026-12-29, C-20261229-PKG162-ERSIN5-SSOT-SYNC)",
+  "trigger": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (shadow-knowledge-engineer, foreign single-writer) actively migrated config/azure-targets.json + config/environments.json to ersin5; coordinator verified tests/test_ersin5_active_config_sync.py + tests/test_worktree_ast_4tables_query.py = 27/27 RC0 and JSON parse RC0",
+  "scope_written": [
+    "tests/test_swarm_and_architecture_memory_sync.py",
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+    "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json (additive versioned round 4)",
+    "docs/reports/2026-12-29-ersin5-config-reanchor.json (this report)",
+    "docs/00-AGENT-COMMUNICATION.md (append-only claim + result)"
+  ],
+  "not_touched": [
+    "config/azure-targets.json",
+    "config/environments.json (status fields and everything else)",
+    "source Rust/Python (incl. scripts/ops/sync_swarm_and_architecture_memory.py)",
+    "commit/push/deploy"
+  ],
+  "baseline_failures_2026_12_29": {
+    "tests/test_swarm_and_architecture_memory_sync.py": {
+      "passed": 10,
+      "failed": 4,
+      "rc": 1,
+      "classes": [
+        "test_build_capsule_structure_and_line_constraint: generated capsule VM pair now ersin5",
+        "test_sync_cosmos_and_foundry_iq_dry_run: cosmos/foundry endpoints now chd3hcrbvel3u",
+        "test_cosmos_four_container_routing_and_ast_pilots: FOUNDRY_OPENAI_ENDPOINT now chd3hcrbvel3u",
+        "test_build_wiki_portal_structure: generated wiki VM pair now ersin5"
+      ]
+    },
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": {
+      "passed": 22,
+      "failed": 2,
+      "rc": 1,
+      "classes": [
+        "test_post_ersin3_topology_sync_section: config sha drift vs round-3 pins",
+        "test_post_pkg162_ersin5_ssot_sync_section: config sha drift vs round-3 pins"
+      ]
+    }
+  },
+  "reanchor_changes": {
+    "tests/test_swarm_and_architecture_memory_sync.py": [
+      "docstring: PKG162-ERSIN5-CONFIG-REANCHOR paragraph (foreign config migration, coordinator-verified)",
+      "generated capsule VM asserts -> 20.7.147.218/20.84.49.17; cosmos account + ai-search service -> chd3hcrbvel3u",
+      "cosmos/foundry dry-run endpoints + FOUNDRY_OPENAI_ENDPOINT -> chd3hcrbvel3u URLs",
+      "wiki asserts -> ersin5 VM pair + chd3hcrbvel3u fabric tokens",
+      "bridge_vm1_vm2 stays documented as hardcoded legacy generator fallback (making it config-derived is a source edit outside this scope)"
+    ],
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": [
+      "_reanchored_meta: versioned routing extended with round 4 post_pkg162_ersin5_active_config_sync (newest wins)",
+      "azure-targets needle check -> active ersin5 targets (20.7.147.218, 20.84.49.17, rg-shadow-prod, dev.azure.com/basarers/shadow)",
+      "pre-migration IP guard: stopped ersin3 IPs (57.162.26.130/135.222.208.253) added; historical subtrees path-skipped with the same set as the foreign knowledge test + marker guard -> 0 offenders for all four old IPs",
+      "round-3 test loop now routes via the newest versioned round (same semantics as the pkg160 loop)",
+      "NEW test_post_pkg162_ersin5_active_config_sync_section: strict round-4 sha/bytes/lines pins, historical rounds asserted untouched (round-3 pins present and different), active ersin5 config values (vm/heavy/sub/fabric), writer_report provenance"
+    ]
+  },
+  "round4_registry": {
+    "key": "post_pkg162_ersin5_active_config_sync",
+    "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
+    "reanchor_task_id": "PKG162-ERSIN5-CONFIG-REANCHOR",
+    "written_at_utc": "2026-12-29T15:25:08.502982+00:00",
+    "pinned_files": {
+      "config/azure-targets.json": {
+        "sha256": "7E476457F067B455B31E9BE3D9A93BA65B12B5D927E864373FAE28C46DF72A2E",
+        "bytes": 62113,
+        "lines": 765,
+        "reason": "active ersin5 values written by PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (shadow-knowledge-engineer, foreign single-writer; coordinator-verified test_ersin5_active_config_sync + ast suite 27/27 RC0, JSON parse RC0); re-pinned by PKG162-ERSIN5-CONFIG-REANCHOR, not written by it"
+      },
+      "config/environments.json": {
+        "sha256": "62BB8B36EDBAF2D7345B9DA78C2C3B09241B4AB21AF8C866B8EABCCF6284EBA9",
+        "bytes": 76170,
+        "lines": 776,
+        "reason": "active ersin5 values written by PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (shadow-knowledge-engineer, foreign single-writer; coordinator-verified test_ersin5_active_config_sync + ast suite 27/27 RC0, JSON parse RC0); re-pinned by PKG162-ERSIN5-CONFIG-REANCHOR, not written by it"
+      }
+    },
+    "historical_rounds_untouched": [
+      "source_sha256 (PKG159 original manifest)",
+      "post_ersin3_topology_sync",
+      "post_pkg160_execution",
+      "post_pkg162_ersin5_ssot_sync"
+    ],
+    "drift_precheck": "only the 2 actively migrated configs drifted; all other 20 pinned files MATCH their effective pins",
+    "newline_handling": "pkg159 report is CRLF; round 4 written newline-canonical (verified before pinning)"
+  },
+  "no_weakening": {
+    "skips_added": 0,
+    "xfails_added": 0,
+    "deselections": 0,
+    "assertions_removed": 0,
+    "note": "re-anchor strengthens: new round-4 pin test (+1 test), extended IP guard with path-skips + markers, routing keeps every historical pin byte-verified"
+  },
+  "test_timeline": {
+    "baseline": "swarm 10/4 rc1; pkg159 22/2 rc1 (coordinator expectation reproduced locally 2026-12-29T15:2xZ)",
+    "final_singles": "swarm 14/0 rc0; pkg159 25/0 rc0; ast 18/0 rc0; knowledge 9/0 rc0",
+    "combined_final": {
+      "passed": 66,
+      "failed": 0,
+      "rc": 0,
+      "seconds": 12.05
+    },
+    "expected_65_note": "66 instead of the expected 65 because this reanchor adds the strengthening round-4 pin test; no test was skipped, deselected or weakened"
+  },
+  "coordinator_addendum_fabric": {
+    "received": "shadow-coordinator inter-session message 2026-12-29 (~15:20Z)",
+    "content": "external fabric track complete: DCR otlp-acceptance-dcr-ersin5, MMP on the new managed identities, HTTP-204 and LAW rows directly verified by the coordinator; active config status fields still say DCR/RBAC/LAW pending, no services, SKIPPED_NO_ENDPOINT",
+    "handling": "per coordinator instruction NO config status fields were changed by this round; Knowledge will update exactly those status fields afterwards, followed by a final 65-test run/reanchor instead of competing edits"
+  },
+  "verification": {
+    "json_parse": {
+      "files_checked": 4,
+      "errors": [],
+      "rc": 0
+    },
+    "f27": {
+      "gitops_guard_ok": true,
+      "expected_bound_local_crates": 28,
+      "pub_mod_monitor_git_grep_rc": 0,
+      "rc": 0
+    },
+    "git_diff_check_rc": 0,
+    "final_combined_run": "66 passed, 0 failed, rc=0 (swarm 14 + pkg159 25 + ast 18 + knowledge 9; 12.05 s)",
+    "verdict": "ALL_OK"
+  },
+  "honest_limits": [
+    "config/azure-targets.json and config/environments.json are foreign single-writer files; this round only re-pinned and re-anchored assertions, it did not write them",
+    "the generator's bridge_vm1_vm2 remains a hardcoded legacy fallback (old ersin3 IPs); fixing it is a source change outside this scope and it stays documented as-is",
+    "local pytest results are E1; E2=0, E3=0, full_loop_accepted=false",
+    "config status fields (DCR/RBAC/LAW/no-services/SKIPPED_NO_ENDPOINT) intentionally left for the Knowledge follow-up per coordinator instruction"
+  ],
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

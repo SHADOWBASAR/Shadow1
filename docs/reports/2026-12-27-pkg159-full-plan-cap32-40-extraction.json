@@ -1501,5 +1501,235 @@
     "E2": 0,
     "E3": 0,
     "full_loop_accepted": false
+  },
+  "post_pkg162_ersin5_ssot_sync": {
+    "task_id": "PKG162-ERSIN5-SSOT-SYNC",
+    "reanchor_task_id": "PKG162-SSOT-TEST-REANCHOR",
+    "date": "2026-12-29",
+    "executed_at_utc": "2026-12-29T15:04:38.676848+00:00",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "note": "Versioned re-anchor round 3: ersin5 Dual-VM staging sync (new target VMs 20.7.147.218/20.84.49.17; old ersin3 VMs stopped migration source) + ADO basarers/shadow canonical (basarersin3 mirror) + runbook §6 gates; historical PKG159/ERSIN3/PKG160 manifests untouched; newest round wins in tests via _reanchored_meta routing",
+    "runbook_gate": "docs/reports/2026-12-29-ersin5-deployment-runbook.md §6",
+    "evidence_precheck": "docs/reports/2026-12-29-ersin5-evidence-precheck.md (S1/S2/S3/F1: staging snapshot without .git, 4 post-bundle drift files + missing bicep test, 45 scratch/cache overlay files, fabric deployed without §6.2.6 evidence)",
+    "report": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
+    "test_reanchor_report": "docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json",
+    "changed_files_current_state": {
+      "implementation_plan.md": {
+        "sha256": "61E96562260BD4C39D00AE2C0A1884EBA677B1BB5DA9E88F2C50E8A79F56326A",
+        "bytes": 1034243,
+        "lines": 5776,
+        "reason": "additive §57.16 ersin5 staging + test reanchor section (written by this task)"
+      },
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+        "sha256": "D9D25616C68EBC8B7F09D4056E547AF2F02E7F16763FD2500A9443641817AC7B",
+        "bytes": 876141,
+        "lines": 6825,
+        "reason": "additive §63.11 ersin5 staging topology + test reanchor section and head router block (written by this task)"
+      },
+      "docs/progress.json": {
+        "sha256": "929578784034061A0496232246BBDB03F01F3E5299321F0C35FF43EF4B437E48",
+        "bytes": 266505,
+        "lines": 4582,
+        "reason": "pkg162_ersin5_ssot_sync_2026_12_29 block, evidence/freeze keys and current pointers (written by this task)"
+      },
+      "docs/coordination.json": {
+        "sha256": "7C376326A99CDB6252803DD2E560A82DB7D2740CD0FDE1039AE809338E26EE51",
+        "bytes": 189903,
+        "lines": 3011,
+        "reason": "pkg162_ersin5_ssot_sync block, current_execution topology pointers and active ersin5 fabric separation with dated obqlgs7bi4sf2 history (written by this task)"
+      },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": {
+        "sha256": "11AE3016946B7D143A8CDF694A9CC87FAD325FFE4CC3F8F01D7F51B130E52A00",
+        "bytes": 119568,
+        "lines": 1914,
+        "reason": "current cloud sections re-anchored to ersin5 target VMs and new chd3hcrbvel3u fabric; dated active_topology_v30_1_2026_12_29 and cloud_fabric_superseded_obqlgs7bi4sf2_2026_12_28 history blocks added; historical sections preserved (written by this task)"
+      },
+      "docs/openclaw_queue.json": {
+        "sha256": "0BBCE23F3F0DF8D6727EE1D9A47546D91D765A5307199979E1DA6020AAFD3528",
+        "bytes": 87288,
+        "lines": 1220,
+        "reason": "pkg162_ersin5_ssot_sync block, current_task/active_topology/vm_status staging, active ersin5 fabric in topology, evidence/freeze keys and test_summary reanchor state (written by this task)"
+      },
+      "docs/00-MASTER-INDEX.json": {
+        "sha256": "F5EA9A2B165AD7CDD248225263E25558882453143FEEB5A1CC1619A7760E0D23",
+        "bytes": 405223,
+        "lines": 10402,
+        "reason": "pkg162_ersin5_ssot_sync block, §63.11 section entry and updated master snapshot hashes (written by this task)"
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "ABCEC7CF0D442307000EE2C930D9C50149A5419C96AE8B1C7FEE7EDC8C3BC804",
+        "bytes": 1933475,
+        "lines": 60,
+        "reason": "additive pkg162_ersin5_ssot_sync reanchor block with versioned reanchor_data; index NOT regenerated, historical fingerprint/manifests preserved (written by this task)"
+      },
+      "config/azure-targets.json": {
+        "sha256": "63026F15A86743B7E6AE984A189780F75B9C50FA51B009CB6C742B2F3667CED5",
+        "bytes": 44078,
+        "lines": 603,
+        "reason": "observed current state (foreign single-writer topology reconciliation task); re-pinned by this reanchor, not written by it"
+      },
+      "config/environments.json": {
+        "sha256": "187400318F30134F71B009D8602FFECDC1B1711C07832F6BB118285B1F67B9DD",
+        "bytes": 58560,
+        "lines": 624,
+        "reason": "observed current state (foreign single-writer topology reconciliation task); re-pinned by this reanchor, not written by it"
+      },
+      "docs/00-PROGRESS.md": {
+        "sha256": "D5045B16345D50DFE485B3D38FBF6DB2F03A6B625F0C210BD03BE5559F93856A",
+        "bytes": 228415,
+        "lines": 1131,
+        "reason": "observed current state (foreign writers); re-pinned by this reanchor, not written by it"
+      }
+    },
+    "observed_not_written": [
+      "config/azure-targets.json",
+      "config/environments.json",
+      "docs/00-PROGRESS.md"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "post_pkg162_ersin5_active_config_sync": {
+    "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
+    "reanchor_task_id": "PKG162-ERSIN5-CONFIG-REANCHOR",
+    "date": "2026-12-29",
+    "executed_at_utc": "2026-12-29T15:25:08.502982+00:00",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "note": "Versioned re-anchor round 4: config/azure-targets.json and config/environments.json actively migrated to ersin5 by the foreign single-writer knowledge task; historical PKG159/ERSIN3/PKG160/ERSIN5-SSOT-SYNC pins untouched; newest round wins in tests via _reanchored_meta routing; no blind hash replacement",
+    "writer_report": "docs/reports/2026-12-29-ersin5-active-config-sync.json",
+    "reanchor_report": "docs/reports/2026-12-29-ersin5-config-reanchor.json",
+    "coordinator_verification": "tests/test_ersin5_active_config_sync.py + tests/test_worktree_ast_4tables_query.py = 27/27 RC0; JSON parse RC0 (coordinator-verified before this reanchor)",
+    "changed_files_current_state": {
+      "config/azure-targets.json": {
+        "sha256": "4851F4AB331827611AC1EBF8A18255AAFBC3FB4BDA4F6577C93240B73D89AF4A",
+        "bytes": 65586,
+        "lines": 770,
+        "reason": "active ersin5 values written by PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (shadow-knowledge-engineer, foreign single-writer; coordinator-verified test_ersin5_active_config_sync + ast suite 27/27 RC0, JSON parse RC0); re-pinned by PKG162-ERSIN5-CONFIG-REANCHOR, not written by it"
+      },
+      "config/environments.json": {
+        "sha256": "4D47EDBCD6354B21F7CA3D41B91934C2AC047DB7A9655B300E7AECB9C72DA4CB",
+        "bytes": 78689,
+        "lines": 790,
+        "reason": "active ersin5 values written by PKG162-ERSIN5-ACTIVE-CONFIG-SYNC (shadow-knowledge-engineer, foreign single-writer; coordinator-verified test_ersin5_active_config_sync + ast suite 27/27 RC0, JSON parse RC0); re-pinned by PKG162-ERSIN5-CONFIG-REANCHOR, not written by it"
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "post_pkg162_ersin5_telemetry_status_sync": {
+    "task_id": "PKG162-ERSIN5-TELEMETRY-STATUS-SYNC",
+    "reanchor_task_id": "PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL",
+    "date": "2026-12-29",
+    "executed_at_utc": "2026-12-29T15:32:50.318591+00:00",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "note": "Versioned re-anchor round 5: 28 telemetry/CI status fields in both configs updated to directly verified E1 facts by the foreign single-writer knowledge task (prepared CI agent, two active monitoring units, DCR/MMP/HTTP204/LAW verified; GitCommit=unknown stays honest; no release claim); historical PKG159/ERSIN3/PKG160/ERSIN5-SSOT-SYNC/ERSIN5-ACTIVE-CONFIG pins untouched; newest round wins in tests via _reanchored_meta routing; no blind hash replacement",
+    "writer_report": "docs/reports/2026-12-29-ersin5-telemetry-status-sync.json",
+    "reanchor_report": "docs/reports/2026-12-29-ersin5-telemetry-reanchor.json",
+    "coordinator_verification": "DCR otlp-acceptance-dcr-ersin5, MMP on the new managed identities, HTTP-204 and LAW rows directly verified by the coordinator (inter-session 2026-12-29); Swarm 14/14 and AST 18/18 RC0 before this reanchor",
+    "changed_files_current_state": {
+      "config/azure-targets.json": {
+        "sha256": "4851F4AB331827611AC1EBF8A18255AAFBC3FB4BDA4F6577C93240B73D89AF4A",
+        "bytes": 65586,
+        "lines": 770,
+        "reason": "telemetry/CI status fields updated to directly verified E1 facts by PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (shadow-knowledge-engineer, foreign single-writer, 28 fields; coordinator-verified: DCR_RBAC_LAW_VERIFIED_E1, E1_HTTP204_LAW_VERIFIED, CI agent PREPARED_ON_VM2_REGISTRATION_PENDING, two active monitoring units; GitCommit=unknown honest); re-pinned by PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL, not written by it"
+      },
+      "config/environments.json": {
+        "sha256": "4D47EDBCD6354B21F7CA3D41B91934C2AC047DB7A9655B300E7AECB9C72DA4CB",
+        "bytes": 78689,
+        "lines": 790,
+        "reason": "telemetry/CI status fields updated to directly verified E1 facts by PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (shadow-knowledge-engineer, foreign single-writer, 28 fields; coordinator-verified: DCR_RBAC_LAW_VERIFIED_E1, E1_HTTP204_LAW_VERIFIED, CI agent PREPARED_ON_VM2_REGISTRATION_PENDING, two active monitoring units; GitCommit=unknown honest); re-pinned by PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL, not written by it"
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "coordinator_reconciliation_2026_12_30": {
+    "selective_only": true,
+    "historical_source_sha256_and_older_rounds_preserved": true,
+    "changes": [
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/azure-targets.json",
+        "field": "sha256",
+        "before": "7E476457F067B455B31E9BE3D9A93BA65B12B5D927E864373FAE28C46DF72A2E",
+        "after": "4851F4AB331827611AC1EBF8A18255AAFBC3FB4BDA4F6577C93240B73D89AF4A"
+      },
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/azure-targets.json",
+        "field": "bytes",
+        "before": 62113,
+        "after": 65586
+      },
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/azure-targets.json",
+        "field": "lines",
+        "before": 765,
+        "after": 770
+      },
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/environments.json",
+        "field": "sha256",
+        "before": "62BB8B36EDBAF2D7345B9DA78C2C3B09241B4AB21AF8C866B8EABCCF6284EBA9",
+        "after": "4D47EDBCD6354B21F7CA3D41B91934C2AC047DB7A9655B300E7AECB9C72DA4CB"
+      },
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/environments.json",
+        "field": "bytes",
+        "before": 76170,
+        "after": 78689
+      },
+      {
+        "section": "post_pkg162_ersin5_active_config_sync",
+        "file": "config/environments.json",
+        "field": "lines",
+        "before": 776,
+        "after": 790
+      },
+      {
+        "section": "post_pkg162_ersin5_telemetry_status_sync",
+        "file": "config/azure-targets.json",
+        "field": "bytes",
+        "before": 64975,
+        "after": 65586
+      },
+      {
+        "section": "post_pkg162_ersin5_telemetry_status_sync",
+        "file": "config/azure-targets.json",
+        "field": "lines",
+        "before": 762,
+        "after": 770
+      },
+      {
+        "section": "post_pkg162_ersin5_telemetry_status_sync",
+        "file": "config/environments.json",
+        "field": "sha256",
+        "before": "40A0DFC7EDF6516501036185822245C6472E4C52D049654EBCAA4D6716B906FB",
+        "after": "4D47EDBCD6354B21F7CA3D41B91934C2AC047DB7A9655B300E7AECB9C72DA4CB"
+      },
+      {
+        "section": "post_pkg162_ersin5_telemetry_status_sync",
+        "file": "config/environments.json",
+        "field": "bytes",
+        "before": 78234,
+        "after": 78689
+      },
+      {
+        "section": "post_pkg162_ersin5_telemetry_status_sync",
+        "file": "config/environments.json",
+        "field": "lines",
+        "before": 784,
+        "after": 790
+      }
+    ]
   }
 }

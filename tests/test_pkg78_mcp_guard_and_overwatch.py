@@ -149,7 +149,7 @@ def test_watchdog_env_overrides_and_azure_default_resolution(
     monkeypatch.delenv("SHADOW_SOPHIA_DB_PATH", raising=False)
     monkeypatch.setattr(watchdog.os.path, "exists", lambda _p: False)
     assert watchdog.resolve_movy_runs_dir() == "/srv/shadow/prod/movy_runs"
-    assert watchdog.resolve_asi_memory_db_path() == "/opt/shadow/current/data/memory/asi_arch_memory.db"
+    assert watchdog.resolve_asi_memory_db_path() == "/srv/shadow/prod/data/memory/asi_arch_memory.db"
 
 
 def test_watchdog_sqlite_ro_check_and_atomic_iteration(
@@ -299,15 +299,11 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        # config/azure-targets.json (SSOT) keeps shadow-vm1 57.162.26.130
-        # (active primary) and shadow-vm2 135.222.208.253 (active heavy
-        # verifier) as the only active Azure VMs; the LAN-PC is
-        # 192.168.178.61 (legacy .41 retired on 2026-12-26). The pre-migration
-        # rollback originals 172.191.172.47 / 20.121.136.17 (F-28, preserved)
-        # and former PKG-78 Azure/GCP addresses (40.90.237.97, 20.55.83.42,
-        # 20.91.202.61, 48.217.232.252, 20.83.33.78) are historical and must
-        # stay unreachable in this mocked probe.
-        is_azure = host in ("57.162.26.130", "135.222.208.253")
+        # config/azure-targets.json (SSOT) keeps Ersin5 shadow-vm1
+        # 20.7.147.218 and shadow-vm2 20.84.49.17 as the only active Azure
+        # VMs; the LAN-PC is 192.168.178.61 (legacy .41 retired). Ersin3 and
+        # all pre-migration addresses remain historical and unreachable here.
+        is_azure = host in ("20.7.147.218", "20.84.49.17")
         return {
             "host": host,
             "port": port,
@@ -333,7 +329,7 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     assert rc == 0
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["mode"] == "live"
-    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "57.162.26.130"
+    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "20.7.147.218"
     assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
     assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
     assert report["live_probes"]["gcp_telemetry"]["node2_heavy"]["ok"] is False

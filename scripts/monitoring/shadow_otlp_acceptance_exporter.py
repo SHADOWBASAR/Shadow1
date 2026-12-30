@@ -31,6 +31,50 @@ DEFAULT_LOGS_INGESTION_API_VERSION = "2023-01-01"
 AZURE_MONITOR_DEFAULT_SCOPE = "https://monitor.azure.com/.default"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+# PKG162-QUARANTINE-DCR-SOURCE follow-up (2026-12-29): the ingestion payload is the
+# EXACT 1:1 contract with the DCR stream declaration in bicep/otlp_acceptance_dcr.bicep
+# (transformKql 'source'): only these 14 ShadowAcceptance_CL LAW columns are ever sent.
+# Exporter metadata (Table, Workspace, TelemetryMode, Status) is receipt-only and
+# must never appear in the ingestion body; undeclared fields would break the
+# pass-through 'source' transform at the ingestion plane.
+SHADOW_ACCEPTANCE_INGESTION_COLUMNS = (
+    "TimeGenerated",  # declared for schema parity; the service stamps it (never sent)
+    "NodeName",
+    "NodeRole",
+    "GitCommit",
+    "RunId",
+    "ContentDigest",
+    "HeartbeatAge",
+    "DataAge",
+    "ApplyLag",
+    "FailedUnits",
+    "SpectralRadiusHat",
+    "E2TechnicalCount",
+    "E3Count",
+    "EvidenceTier",
+)
+EXPORTER_RECEIPT_ONLY_METADATA = ("Table", "Workspace", "TelemetryMode", "Status")
+
+
+def build_ingestion_body(record: dict[str, Any]) -> dict[str, Any]:
+    """Build the Logs Ingestion payload: exactly the 14 DCR/LAW columns.
+
+    - Receipt-only metadata (Table/Workspace/TelemetryMode/Status) is never sent.
+    - TimeGenerated is never sent: Azure Monitor stamps ingestion time itself
+      (sending it caused a metriken-proven KQL TransformationErrors_Count on
+      2026-12-28); the column stays declared in the DCR for schema parity.
+    - Null-valued fields are omitted: missing properties are treated as null by
+      Logs Ingestion, and explicit nulls in declared columns were a suspected
+      transformation-error cause. Local receipts keep every field (incl. None).
+    """
+    return {
+        key: value
+        for key, value in record.items()
+        if key in SHADOW_ACCEPTANCE_INGESTION_COLUMNS
+        and key != "TimeGenerated"
+        and value is not None
+    }
+
 
 def validate_grafana_scrape_interval(seconds: int) -> int:
     """Enforce Grafana Cloud Free minimum scrape interval of 60 seconds."""
@@ -395,15 +439,10 @@ def export_otlp_acceptance(
             "record": record,
         }
 
-    # Azure Monitor Logs Ingestion sets TimeGenerated from ingestion time itself;
-    # providing it in the payload caused a metriken-proven KQL transformation error
-    # (TransformationErrors_Count, 2026-12-28). Null-valued fields are likewise omitted:
-    # missing properties are treated as null by Logs Ingestion, and explicit nulls in
-    # declared stream columns are a suspected transformation-error cause. Local
-    # receipts keep every field (including None values and TimeGenerated).
-    ingestion_body = {
-        k: v for k, v in record.items() if k != "TimeGenerated" and v is not None
-    }
+    # PKG162: the ingestion body is exactly the 14 DCR/LAW columns (1:1 with the
+    # 'source' stream declaration); metadata is receipt-only, TimeGenerated is
+    # stamped by the service, and null-valued fields are omitted.
+    ingestion_body = build_ingestion_body(record)
     # Logs Ingestion API verlangt auch fuer einen einzelnen Datensatz ein
     # JSON-Array (Request-Vertrag, MS Learn "Logs ingestion API").
     body = json.dumps([ingestion_body]).encode("utf-8")

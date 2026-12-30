@@ -1,0 +1,189 @@
+{
+ "schema": "shadow.ersin5.jetson-lan-sync-report.v1",
+ "task_id": "PKG162-ERSIN5-JETSON-LAN-SYNC",
+ "created_utc": "2026-12-29T16:20:00Z",
+ "agent": "agent:shadow-gcp-operator:subagent:e378be1b-fe42-40b5-93a9-bae05392d82a",
+ "requester": "agent:shadow-coordinator:main",
+ "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync, dirty PKG162); dieser Report ist eine neue ungetrackte Datei",
+ "runbook_refs": "Ersin5-Deployment-Runbook 2026-12-29: §4 (Anwendung STAGING ONLY), §6.1.1 (VM2 kanonischer Graph-Writer; VM1 nur generationsgebundene Projektionen/Seeds; ladybug_cpg_v27.lbug = REBUILD), §6.2 (LAN-Mirror additiv mit Quelle/Generation/SHA/Reader; Jetson-Ziele nur bei gleichem Snapshot-/Generationsanker), §7 (Graph-Staging verifiziert)",
+ "status": "CONFIGS_SWITCHED_TO_ERSIN5_STAGING_VERIFIED_EDGE_SSH_AUTH_BLOCKED_PENDING_OWNER_DECISION",
+ "summary": "Jetson push-azure.conf und LAN lanpc_graph_mirror_sync.sh wurden nach read-only Inspektion mit Zeitstempel/SHA-Backups atomisch auf die neuen Ersin5-VMs (VM1 azureuser@20.7.147.218, VM2 azureuser@20.84.49.17) umgestellt. Ziele/Quellen sind ausschliesslich STAGING (kein Prod-Schreiben). Der generationsgleiche snapshot_sha256-Blend wurde verifiziert und durch einen neuen systemd-Guard erzwungen. Ein echter kleiner Push des Leontief-Satzes (4 Dateien) in die vereinbarten Staging-Pfade und ein nicht-destruktiver voller Mirror-Lauf des Graph-Restore-Stagings auf den LAN-PC wurden mit Pre/Post-SHA, Manifest-Checks und Reader-Readbacks nachgewiesen. Blocker bleibt die Edge-SSH-Authentifizierung: Kein Jetson-/LAN-Key ist auf den neuen VMs autorisiert (Permission denied, rc=255/12); die unattended rsync-Ebenen (Jetson-Timer, LAN-Cron) scheitern daher weiterhin harmlos, bis der Owner die authorized_keys-Entscheidung trifft. Alle manuellen Nachweise wurden workstation-vermittelt mit identischen SHA-Ketten erbracht.",
+ "ssh_auth_matrix_new_vms": {
+  "workstation_vm2_key.pem_to_vm1_20.7.147.218": {
+   "rc": 0,
+   "result": "shadow-vm1"
+  },
+  "workstation_shadowvm2_key.pem_to_vm2_20.84.49.17": {
+   "rc": 0,
+   "result": "shadow-vm2"
+  },
+  "jetson_or_id_ed25519_to_vm1_vm2": {
+   "rc": 255,
+   "result": "Permission denied (publickey)"
+  },
+  "jetson_or_id_ed25519_pc_chat_to_vm1_vm2": {
+   "rc": 255,
+   "result": "Permission denied (publickey)"
+  },
+  "lan_ff_id_ed25519_to_vm1_vm2": {
+   "rc": 255,
+   "result": "Permission denied (publickey), Hostkey via accept-new akzeptiert"
+  },
+  "provisioning_note": "bicep/shadow_dual_vm_ersin5.bicep provisioniert je VM genau einen Admin-Key (adminSshKeyVm1/Vm2 = Workstation-PEMs); Edge-Pubkeys sind dort nicht autorisiert. NSG Allow-SSH-Admin-Only freigegeben fuer LAN-Egress (Erreichbarkeit gegeben).",
+  "known_hosts_side_effect": "Neue VM-Hostkeys wurden via accept-new auf Jetson + LAN-PC hinzugefuegt (notwendig, nicht-destruktiv, dokumentiert)."
+ },
+ "jetson": {
+  "backup": {
+   "path": "/home/or/.config/systemd/user/shadow-jetson-leontief.service.d/push-azure.conf.bak_pkg162_ersin5_20261229T160405Z",
+   "sha256": "06ad6bc52e19dc196fc5dca7e4667d9070d2011017219ffe878195e1f8e6e653",
+   "identical_to_original": true
+  },
+  "old_conf": {
+   "targets": "azureuser@57.162.26.130 + azureuser@135.222.208.253 (gestoppte Ersin3-VMs), /srv/shadow/prod/{data/memory/jetson_latest,ipc/jetson}/",
+   "sha256": "06ad6bc52e19dc196fc5dca7e4667d9070d2011017219ffe878195e1f8e6e653"
+  },
+  "new_conf": {
+   "sha256": "b3ca1bdc69ee6ef3d976a5817b22afe2908916bb6202766b3022396aeed7f8f1",
+   "install": "atomisch (scp -> cp .pkg162tmp -> mv), systemd-analyze --user verify ohne Befund, systemctl --user daemon-reload rc=0",
+   "execstartpost_order": "50-pkg157-canonical.conf Worker -> jetson_push_generation_guard.sh -> 4x rsync (Drop-in Merge, pkg157 < push-azure alphabetisch)",
+   "targets": [
+    "azureuser@20.7.147.218:/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/jetson_latest/",
+    "azureuser@20.7.147.218:/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ipc/jetson/",
+    "azureuser@20.84.49.17:/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/jetson_latest/",
+    "azureuser@20.84.49.17:/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ipc/jetson/"
+   ]
+  },
+  "generation_guard": {
+   "path": "/home/or/shadow1/scripts/ops/jetson_push_generation_guard.sh",
+   "sha256": "a27e7b613290a69849d3a19d499a01b2495cbec791954885369f49b26c2172e9",
+   "mode": "755, bash -n rc=0",
+   "direct_run": "rc=0, '[jetson-push-guard] generation blend ok: gen-341905794-4ad89b169657e710 / snapshot_sha256=4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82'",
+   "systemd_run_evidence": "systemd-run --user --wait --pipe rc=0, gleiche Ausgabe (transiente Unit pkg162-guard-evidence)",
+   "enforcement": "Jedes Vorkommen von generation_id in priors.json/domain_gap.json/priors.arrow muss identisch sein; snapshot_sha256-Werte aller Felder muessen identisch sein; gen-Suffix == snapshot_sha256[:16]; Bruch -> Push wird abgebrochen (unit failed, rsyncs skipped)",
+   "development_notes": "v1 schlug mit rc=141 (SIGPIPE durch grep|head unter pipefail) fehl, v2 fiel auf minifizierte Ein-Zeilen-JSON (grep -m1 -o liefert alle Treffer); beide Fehler real gefunden und behoben, v3 robust (Capture-All + sort -u, keine head-Pipes)."
+  },
+  "intended_path_rsync_attempt": {
+   "rc": 255,
+   "output": "azureuser@20.7.147.218: Permission denied (publickey). rsync: connection unexpectedly closed ... rsync error: unexplained error (code 255)"
+  },
+  "timer_after_switch": {
+   "journal": "Lauf 17:11:15 CET + kontrollierter manueller Lauf 17:14:33 CET: Worker gelaufen (12.5-12.7s CPU), Guard bestanden (rsyncs liefen), erster rsync endet Permission denied -> status=255/EXCEPTION, restliche rsyncs korrekt uebersprungen",
+   "service_log": "/tmp/shadow_jetson_leontief.log enthaelt rsync-stderr (neue IP + Staging-Ziel); stdout-Routing des Guards in das truncate-Log ist eine systemd-Routing-Eigenheit, Guard-beleg daher zusaetzlich per systemd-run",
+   "conclusion": "Config aktiv und korrekt; Push bleibt auth-blockiert bis Owner-Entscheidung"
+  },
+  "graph_restore_staging_untouched": "/srv/shadow/staging/graph-restore-20261229/ (manifestverifiziert 75/8 Dateien) wurde nicht angetastet; Live-Push-Feed erhaelt eigenes Verzeichnis pkg162-ersin5-jetson-lan-sync/"
+ },
+ "push_verification": {
+  "source": "or@192.168.178.36:/home/or/shadow1/data/memory/shadow_ipc/, Worker-Lauf 2026-12-29 17:05:49 +0100",
+  "method": "workstation-vermittelt (Jetson -> Workstation -> VM1/VM2), Pre/Post-SHA an jedem Hop identisch; jetson-nativer rsync endet rc=255 (Auth)",
+  "files": {
+   "leontief_atlas_priors.arrow": {
+    "bytes": 105306,
+    "sha256": "6ade237972044a05c807b5d3942e2334f2b932f8dfcabcc9936cf91756ef8af7"
+   },
+   "leontief_atlas_priors.json": {
+    "bytes": 265475,
+    "sha256": "c1b5cc426d1d29aea4eadea47db97feac1184fcc4aa3d60d97a30b6bf28db2c7"
+   },
+   "leontief_atlas_priors.sbf": {
+    "bytes": 29525,
+    "sha256": "dd5d7f9c67301c54f47b8786415ee2e61a1694afc326e989ef6595126faab497"
+   },
+   "domain_gap_hypotheses.json": {
+    "bytes": 66061,
+    "sha256": "f8999cd8df2403f840bdd8392813dace6dc3746237a706a919f98648c6cd2c8c"
+   }
+  },
+  "transfer_rcs": "8x scp rc=0 (4 Dateien x 2 Zielpfade je VM); lokale Get-FileHash = Jetson-SHAs; VM-seitige sha256sum = identisch (8/8 je VM)",
+  "manifest": "sha256sum -c manifest.sha256 9/9 OK rc=0 je VM (inkl. vm_reader_probe.py); manifest + push_receipt.json liegen in beiden pkg162-Verzeichnissen",
+  "reader_probe": "python3 vm_reader_probe.py rc=0 je VM: ARROW1-Magic (head 4152524f57310000), JSON-Parse OK mit identischen Generationsfeldern, SBF-Magic SHADOW_SBF_V, blend_equal=true",
+  "pyarrow_note": "pyarrow auf beiden VMs nicht installiert -> Magic-Fallback; vollstaendige pyarrow-Lesung (196 Zeilen + Schemametadaten) auf Jetson durchgefuehrt"
+ },
+ "generation_blend": {
+  "generation_id": "gen-341905794-4ad89b169657e710",
+  "snapshot_sha256": "4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
+  "checkpoint_seq": 341905794,
+  "canonical_generation_bound": "True",
+  "generation_identity_source": "canonical_vm_export_arrow",
+  "canonical_export": "/home/or/pkg157_6098b2ff/Shadow1/data/memory/canonical_vm_leontief_atlas_priors.arrow, sha256 f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1",
+  "anchor_equality": "Alle 4 Push-Dateien (inkl. Arrow-Schemametadaten) tragen identische generation_id/snapshot_sha256; das auf VM1 gestagte jetson-live-Trio (graph-restore-20261229, Stand 14:54 UTC) traegt denselben Anker -> Runbook §6.2-Ankerbedingung fuer die Zielumschaltung erfuellt",
+  "enforcement": "jetson_push_generation_guard.sh als erste rsync-vorgelagerte ExecStartPost-Instanz erzwingt Blend-Gleichheit bei jedem Timer-Lauf"
+ },
+ "lan_sync": {
+  "backup": {
+   "path": "/home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg162_ersin5_20261229T160754Z",
+   "sha256": "d4fd871a37e68f1afbd7e57c160b76328de5fbf66ad9d0a1bf0f76bac6a2b4d9",
+   "identical_to_original": true
+  },
+  "old_script": {
+   "sha256": "d4fd871a37e68f1afbd7e57c160b76328de5fbf66ad9d0a1bf0f76bac6a2b4d9",
+   "defaults": "azureuser@172.191.172.47 / azureuser@20.121.136.17 (historische Rollback-IPs), Quellen /srv/shadow/prod/{data/memory,ipc}"
+  },
+  "new_script": {
+   "sha256": "544300609d3a9bbcc4d8c6bab8fac984b8376e5a7d49e9d2dbf996c1d542beda",
+   "bytes": 5315,
+   "mode": "775, bash -n rc=0, atomisch installiert (cp .lanpc_pkg162_tmp + mv)",
+   "changes": "VM1_HOST/VM2_HOST auf Ersin5-IPs; Quellbasis /srv/shadow/staging/graph-restore-20261229 (Prod-Pfade der neuen VMs sind leer: prod/data/memory leer, prod/ipc nur otlp_acceptance_last.json); MIRROR_ROOT-Default /home/ff/shadow1_mirror/ersin5_20261229 (alte vm1/vm2-Bestaende eingefroren und unberuehrt); SSH_OPTS + StrictHostKeyChecking=accept-new; ehrliche Artefakt-Checkliste (MEMORY_FILES/IPC_FILES, ladybug_cpg_v27.lbug bewusst NICHT aufgenommen); additiver Neo4j-MERGE-Node lanpc-pkg162-ersin5-20261229 mit Quelle, mirror_root, source_base; Header-Doku inkl. Auth-pending",
+   "development_notes": "Zwei pipefail/SIGPIPE-Fallen im Entwurf (find|grep -q, find|wc -l) vor Installation gefunden und behoben."
+  },
+  "manual_script_run": {
+   "rc": 0,
+   "behavior": "vm1/vm2-rsync enden Permission denied (rsync code 255) -> ehrliche Warnungen, Bestand unveraendert; Checklist vm1 4/12 (8 designgemässe fehlt-Zeilen: VM1-Staging haelt nur Projektionen/Seeds) + vm2 12/12; neo4j MERGE ok; done 2026-12-29T16:11:42Z (vm1_files=12, vm2_files=83); Ausgabe per tee in sync.log dokumentiert",
+   "rsync_parameter_probe": "sichtbarer Echtparameter-Lauf: Permission denied, rsync error code 12"
+  },
+  "mirror_run_mediated": {
+   "method": "VM-Staging je VM als tar.gz -> Workstation (SHA-Hop-Check) -> LAN; additiv extrahiert",
+   "vm2_tar": {
+    "sha256": "7273888e55b7ccc94b6d438086dd50e20a394b6f393218e71b41ef29f496fba6",
+    "bytes": 18350712,
+    "files_on_disk": 83,
+    "manifest_files": 75
+   },
+   "vm1_tar": {
+    "sha256": "be1a317eb2f5ddb4ec9e5c40b6a6fefa34aa0d9c68216a1c7d7dfdb3f064c10f",
+    "bytes": 1388770,
+    "files_on_disk": 12,
+    "manifest_files": 8
+   },
+   "target": "/home/ff/shadow1_mirror/ersin5_20261229/{vm1,vm2}/ + incoming/ (Tars als Reproduzierbarkeitsbeleg behalten)",
+   "manifest_check": "sha256sum -c manifest.sha256: VM2 75/75 OK rc=0, VM1 8/8 OK rc=0",
+   "reader_check": "kanonisches readers_vm.py aus dem Staging-Satz: full (vm2) rc=0 (Arrow-Formate/Magics, SQLite-quick_check via Scriptmodus), reduced (vm1) rc=0 (ARROW1, JSON-Parse, MeTTa); python 3.14.4",
+   "receipts_on_lan": "pkg162_vm1_check.log, pkg162_vm2_check.log, pkg162_vm1_reader.json, pkg162_vm2_reader.json in /home/ff/shadow1_mirror/ersin5_20261229/",
+   "neo4j_readback": {
+    "rc": 0,
+    "old_node_preserved": "lanpc-pkg132: last_sync 2026-12-29T16:04:02Z, vm1_files=11, vm2_files=12, source 172.191.172.47/20.121.136.17 (datierte Historie unangetastet)",
+    "new_node": "lanpc-pkg162-ersin5-20261229: last_sync 2026-12-29T16:11:42Z, vm1_files=12, vm2_files=83, source 20.7.147.218/20.84.49.17, mirror_root /home/ff/shadow1_mirror/ersin5_20261229, note 'Ersin5-STAGING-Mirror; Edge-SSH-Auth pending Owner'"
+   },
+   "frozen_stocks_check": "/home/ff/shadow1_mirror/vm1 (Stand 2026-12-25) und /vm2 (Stand 2026-12-22) unveraendert; keine Loeschung/Ueberschreibung divergenter Daten"
+  },
+  "cron": "Crontab unveraendert (vorbestehend */10 * * * *); kein neues Aktivieren/Deaktivieren gemaess Aufgabenpunkt (4); rsync-Ebene bleibt auth-blockiert (harmlos), Mirror-Baseline liegt vor"
+ },
+ "constraints_compliance": {
+  "staging_only": "Alle VM-Schreibzugriffe ausschliesslich /srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ bzw. LAN-Mirror; kein Prod-Schreiben (Prod-Verzeichnisse nur read-only geprueft)",
+  "no_db_resets_no_service_kills": "F-27/F-28 unveraendert; kein swarm kill; einzige systemd-Operationen: daemon-reload + ein kontrollierter manueller Oneshot-Start (identisch zum Timer-Takt) + eine transiente Read-only-Guard-Testeinheit",
+  "no_credential_acl_changes": "Kein authorized_keys/IAM/Gateway/ACL-Zugriff irgendwo; Hostkey-accept-new-Eintraege dokumentiert; Workstation-Admin-PEMs nur fuer autorisierte Transfers genutzt",
+  "no_secrets_in_logs": "Neo4j-MERGE nutzt Container-Runtime-Env (nie ausgegeben); keine Schluessel/Passwoerter in Ausgaben",
+  "memory_files_list": "ladybug_cpg_v27.lbug NICHT in MEMORY_FILES aufgenommen (Rebuild existiert nicht; keine fehlende Datei als Erfolg behauptet)",
+  "no_ucb_reward": "Kein UCB-Reward, keine Leontief-UCB-Loop-Anbindung; Push ist rein STAGING",
+  "evidence_levels": "Alle Nachweise sind E1-artige Readbacks/Transfers; E2=0, E3=0, full_loop_accepted=false"
+ },
+ "open_points": [
+  "OWNER-ENTSCHEIDUNG Edge-SSH-Auth: Jetson (or@192.168.178.36, id_ed25519) und LAN (ff@192.168.178.61, id_ed25519) sind auf beiden Ersin5-VMs NICHT autorisiert (Permission denied, rc=255/12). Abhilfe nur durch Owner (authorized_keys = ACL-Aenderung, bewusst nicht durch diesen Task) oder Re-Routing der Push-/Mirrorpfade. Bis dahin enden Jetson-Timer (status=255) und LAN-Cron-rsync-Ebene harmlos fehlerhaft.",
+  "Staging-Zielpfad-Benennung /srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ (jetson_latest + ipc/jetson) als vereinbarter Vorschlag; Rueckbenennung/Uebernahme in graph-restore-Struktur oder Prod-Cutover-Pfade sind separate Owner-Entscheidungen gemaess Runbook-Gates.",
+  "ladybug_cpg_v27.lbug: Rebuild ausstehend (Runbook §6.1.1 fuehrt es als REBUILD); Aufnahme in MEMORY_FILES erst nach Existenz.",
+  "pyarrow auf beiden VMs nicht installiert (Reader-Sonden dort Magic-Fallback; vollstaendige pyarrow-Lesung auf Jetson erfolgt).",
+  "VM1-Checkliste 4/12 kanonischer Artefakte ist designgemass (Runbook §6.1.1: VM1 erhaelt nur Projektionen/Seeds); keine Aufwaertsveraenderung ohne Owner.",
+  "VM2-Staging enthaelt 83 Dateien auf Platte vs. 75 manifestierten (8 Receipt-/Log-Dateien der Graph-Restore-Runde); unangetastet, nur dokumentiert.",
+  "LAN-Cron/Jetson-Timer verbleiben im vorbestehenden aktiven Zustand; 'gruen' gilt derzeit nur fuer die workstation-vermittelten manuellen Nachweise, nicht fuer die unattended rsync-Ebenen."
+ ],
+ "evidence_paths": {
+  "jetson_conf_backup": "/home/or/.config/systemd/user/shadow-jetson-leontief.service.d/push-azure.conf.bak_pkg162_ersin5_20261229T160405Z",
+  "jetson_guard": "/home/or/shadow1/scripts/ops/jetson_push_generation_guard.sh",
+  "jetson_service_log": "/tmp/shadow_jetson_leontief.log",
+  "vm1_staging_push": "/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ (jetson_latest/, ipc/jetson/, manifest.sha256, vm_reader_probe.py, push_receipt.json)",
+  "vm2_staging_push": "/srv/shadow/staging/pkg162-ersin5-jetson-lan-sync/ (dito)",
+  "lan_script_backup": "/home/ff/shadow1_mirror/backups/lanpc_graph_mirror_sync.sh.pre_pkg162_ersin5_20261229T160754Z",
+  "lan_mirror": "/home/ff/shadow1_mirror/ersin5_20261229/ (vm1/, vm2/, incoming/, pkg162_*_check.log, pkg162_*_reader.json)",
+  "lan_sync_log": "/home/ff/shadow1_mirror/sync.log"
+ }
+}

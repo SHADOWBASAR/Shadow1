@@ -353,7 +353,9 @@ def test_parallel_worker_thompson_spread() -> None:
 
 
 def test_unified_math_prob_cycle_green() -> None:
-    result = core.run_unified_math_prob_cycle()
+    from tests.test_pkg163_algebra_ac_live_wiring import _explicit_math_fixture
+
+    result = core.run_unified_math_prob_cycle(_explicit_math_fixture())
     assert result["schema_version"] == "pkg150_unified_math_prob_v1"
     assert result["status"] == "SUCCESS"
     for key in (

@@ -140,7 +140,7 @@ impl StorageRouter {
     }
 
     /// Resolves the active Kùzu L2 database path in strict priority order:
-    /// `SHADOW_KUZU_L2_DB_PATH` -> `/mnt/disks/shadow-data/movy_engine/kuzu_l2_db`
+    /// `SHADOW_KUZU_L2_DB_PATH` -> `/srv/shadow/prod/data/movy_engine/kuzu_l2_db`
     /// -> `data/memory/kuzu_l2_db` (`base_data_dir/memory/kuzu_l2_db`) -> fallback `kuzu_db_path` (`data/memory/kuzu_db`).
 
     pub async fn fetch_live_neo4j_visit_and_ucb1_map(

@@ -95,15 +95,44 @@ DEFECT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _resolve_cli_output_path(raw: str | Path) -> Path:
+    """Resolve CLI output inside explicit local roots and reject traversal (S8707)."""
+    candidate = Path(raw).expanduser().resolve()
+    roots = {
+        ROOT_DIR.resolve(),
+        Path.cwd().resolve(),
+        Path(DATA_ROOT).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path(SHM_IPC).resolve(),
+        Path(SHM_SNAPSHOTS).resolve(),
+    }
+    for key in ("SHADOW_ALLOWED_LOCAL_ROOTS", "SHADOW_DATA_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            roots.update(Path(item).expanduser().resolve() for item in value.split(os.pathsep) if item.strip())
+    if not any(candidate == root or candidate.is_relative_to(root) for root in roots):
+        raise ValueError(f"Output path outside allowed SHADOW roots rejected: {candidate}")
+    return candidate
+
+
 def _atomic_write_json(target_path: str | Path, payload: object) -> None:
-    target = Path(target_path)
+    target = _resolve_cli_output_path(target_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}")
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp_path, target)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent,
+            prefix=f".{target.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 def _strip_comments(src: str) -> str:
@@ -1585,12 +1614,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    output_json = _resolve_cli_output_path(args.output_json) if args.output_json else None
     pkg_raw = args.package or os.getcwd()
     pkg_dir = Path(pkg_raw)
     if not pkg_dir.exists():
         err_payload = {"status": "PACKAGE_NOT_FOUND", "package": str(pkg_dir)}
-        if args.output_json:
-            _atomic_write_json(args.output_json, err_payload)
+        if output_json:
+            _atomic_write_json(output_json, err_payload)
         print(json.dumps(err_payload, indent=2))
         return 2
 
@@ -1618,8 +1648,8 @@ def main(argv: list[str] | None = None) -> int:
         analysis["neo4j_synced"] = False
         analysis["sophia_synced"] = False
 
-    if args.output_json:
-        _atomic_write_json(args.output_json, analysis)
+    if output_json:
+        _atomic_write_json(output_json, analysis)
     print(json.dumps(analysis, indent=2))
     return 0 if analysis["status"] == "OK" else 2
 

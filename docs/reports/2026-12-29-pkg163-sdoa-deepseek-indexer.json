@@ -1,0 +1,701 @@
+{
+  "task_id": "PKG163-SDOA-DEEPSEEK-INDEXER",
+  "report_kind": "shadow-indexer READ-ONLY index/consistency review (no commit, no push, no deploy)",
+  "agent": "shadow-indexer",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "generated_at_utc": "2026-12-29T22:36:08.703Z",
+  "status": "COMPLETED_READ_ONLY_REVIEW_NO_COMMIT_NO_PUSH",
+  "owner_dispatch": "PKG163: SDOA endpoints, binding tests/builds on VMs (not Windows), no final commits/pushes before a joint council recommendation",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "counts": {
+      "tracked_modified": 98,
+      "untracked": 325,
+      "untracked_scratch": 193,
+      "untracked_non_scratch": 132
+    }
+  },
+  "branch_remote_divergence": {
+    "method": "git rev-list --left-right --count A...B (left=A-only, right=B-only)",
+    "measurements": [
+      {
+        "a": "origin/main",
+        "b": "feat/openclaw-sync(HEAD)",
+        "left_origin_main_only": 4,
+        "right_head_only": 224,
+        "reading": "HEAD is 224 ahead of origin/main and 4 behind; owner wording 'origin/main 224 voraus' is imprecise (it is HEAD that is 224 ahead)"
+      },
+      {
+        "a": "gitlab/main",
+        "b": "HEAD",
+        "left": 4,
+        "right": 224,
+        "reading": "gitlab/main identical to origin/main for this pair"
+      },
+      {
+        "a": "azure/main",
+        "b": "HEAD",
+        "left": 4,
+        "right": 224,
+        "reading": "azure/main identical to origin/main for this pair"
+      },
+      {
+        "a": "feat/movy-01-06-integration",
+        "b": "HEAD",
+        "left_movy_only": 3,
+        "right_head_only": 55
+      },
+      {
+        "a": "origin/main",
+        "b": "feat/movy-01-06-integration",
+        "left_origin_main_only": 4,
+        "right_movy_only": 172
+      },
+      {
+        "a": "origin/main",
+        "b": "main(local)",
+        "left_origin_main_only": 231,
+        "right_main_only": 0,
+        "reading": "local main is 231 behind origin/main, 0 ahead"
+      }
+    ],
+    "merge_bases": {
+      "HEAD..origin/main": "969f06cb4d1bf697c189b885678c05ba3d34666b",
+      "feat/movy-01-06-integration..origin/main": "969f06cb4d1bf697c189b885678c05ba3d34666b",
+      "feat/movy-01-06-integration..HEAD": "e454759a5adad10ff3335ff4daff000f14961556"
+    },
+    "origin_main_only_commits": [
+      "33ef0ff5 Set up CI with Azure Pipelines",
+      "5dc3cdfc Add shadow-ci-cd-gates skill",
+      "d3d1c113 Add shadow-elastic-knowledge skill",
+      "0b7f0784 Add elastic/README.md"
+    ],
+    "movy_only_commits": [
+      "6a4faa1f fix(ci): format shadow-graph-projection, default Azure pipeline to shadowvm2-ci",
+      "8c3fc611 feat(azure+ci): add basar.ersin2 cloud fabric Bicep + Foundry IQ/Cosmos indexer",
+      "abaed15d fix(ci+azure): isolate MoveScanner Rust test from VM2 host path"
+    ],
+    "notes": [
+      "feat/openclaw-sync (56d5a0b3) and feat/movy-01-06-integration (abaed15d) share merge-base e454759a; both descend from origin/main merge-base 969f06cb.",
+      "HEAD-only vs movy = 55 commits (pkg154..pkg159 + backup); movy-only vs HEAD = 3 commits (6a4faa1f/8c3fc611/abaed15d).",
+      "origin/main carries 4 commits not in HEAD (GitHub skills + CI setup).",
+      "Divergence numbers above are for committed refs only; the current dirty PKG162/163 deltas are NOT in any commit yet."
+    ]
+  },
+  "merge_order": {
+    "required_isolated_order": [
+      "feat/openclaw-sync",
+      "feat/movy-01-06-integration",
+      "main"
+    ],
+    "rationale": [
+      "Step 1: integrate feat/openclaw-sync (HEAD 56d5a0b3 + the new scratch-free PKG162/163 commit) into feat/movy-01-06-integration (abaed15d). This reconciles HEAD-only 55 commits against movy-only 3 commits at merge-base e454759a.",
+      "Step 2: integrate feat/movy-01-06-integration into main. main must first be brought to origin/main (33ef0ff5) because local main is 231 behind and origin/main carries 4 commits not present in either feature branch.",
+      "Isolation rule: do not fold the three branches into one; keep each promotion isolated so movy's 3 CI commits and HEAD's 55 commits are independently attributable.",
+      "Only after the joint council recommendation and runbook section 6 gates: final commit, then commit-bound CI, then staged VM2->VM1 rollout."
+    ],
+    "preconditions": [
+      "joint council recommendation (owner: no final commit/push before it)",
+      "runbook section 6 gate sequence",
+      "source-freeze + r2 manifest"
+    ],
+    "warnings": [
+      "origin/main 4 commits (skills/CI) are not in HEAD or movy; the main promotion must reconcile them.",
+      "Do not use scratch clones; reuse the existing worktree (policy)."
+    ]
+  },
+  "gitlab_pipeline_3261692092": {
+    "source": "MCP.gitlab.getPipeline(project shadow7780953/Shadow1)",
+    "id": 3261692092,
+    "status": "success",
+    "ref": "feat/movy-01-06-integration",
+    "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+    "source_event": "push",
+    "web_url": "https://gitlab.com/shadow7780953/Shadow1/-/pipelines/3261692092",
+    "jobs_all_green": 6,
+    "jobs": [
+      {
+        "id": 19398172170,
+        "name": "security-and-release-gate",
+        "stage": "quality_and_security",
+        "status": "success"
+      },
+      {
+        "id": 19398172169,
+        "name": "shadow-clean-index",
+        "stage": "verify",
+        "status": "success"
+      },
+      {
+        "id": 19398172168,
+        "name": "telemetry-ipc-and-atlas-contracts",
+        "stage": "verify",
+        "status": "success"
+      },
+      {
+        "id": 19398172167,
+        "name": "rust-controller-and-crates-verify",
+        "stage": "verify",
+        "status": "success"
+      },
+      {
+        "id": 19398172166,
+        "name": "multi-graph-and-leontief-parity",
+        "stage": "verify",
+        "status": "success"
+      },
+      {
+        "id": 19398172165,
+        "name": "index-and-guards",
+        "stage": "verify",
+        "status": "success"
+      }
+    ],
+    "owner_claim_check": "CONFIRMED: all 6 jobs green",
+    "caveat": "The green pipeline is bound to committed movy head abaed15d (NOT to openclaw-sync HEAD 56d5a0b3 and NOT to the current dirty PKG162/163 deltas). It is not evidence for the uncommitted changes."
+  },
+  "ci_wiring": {
+    "github_actions": {
+      "file": ".github/workflows/ci.yml",
+      "triggers": [
+        "push: main, feat/openclaw-sync, feat/movy-01-06-integration",
+        "pull_request"
+      ],
+      "jobs": [
+        "python",
+        "sonar (needs python)",
+        "rust-workspace",
+        "rust-controller",
+        "rust-movy-adapters"
+      ],
+      "sonar_job": {
+        "host": "SONAR_HOST_URL var",
+        "projectKey": "SHADOWBASAR_Shadow1",
+        "note": "LAN-host guard via SONAR_RUNNER_LABELS"
+      },
+      "other_workflows": [
+        ".github/workflows/frameworks-smoke.yml",
+        ".github/workflows/movy-export-guard.yml",
+        ".github/workflows/shadow-clean-index.yml",
+        ".github/workflows/ssot-5json-autosync.yml"
+      ],
+      "gap": "only tests/test_pkg163_ci_security.py is wired; the other 12 test_pkg163_*.py and the 6 rust_controller/tests/pkg163_*.rs are NOT referenced in ci.yml (rust-controller job still lists pkg162 tests only)"
+    },
+    "azure_devops": {
+      "file": "azure-pipelines.yml",
+      "triggers": [
+        "trigger: main (paths exclude *.md, docs/*, .github/*, .gitlab-ci.yml)",
+        "pr: main"
+      ],
+      "parameters": {
+        "agentPool": "default 'Azure Pipelines' (hosted); self-hosted selectable"
+      },
+      "stages": [
+        "Rust",
+        "Python",
+        "Infra (bicep build: shadow_dual_vm_ersin5.bicep, shadow-cloud-fabric-hk.bicep, otlp_acceptance_dcr.bicep)",
+        "Report"
+      ],
+      "pkg163_wiring": "python stage includes tests/test_pkg163_ci_security.py; rust stage lists pkg162_economic_conservation/pkg162_ring_resonance only",
+      "org_ambiguity": "coordination.json + environments.json call https://dev.azure.com/basarers/shadow canonical; azure-targets.json labels basarers/shadow LEGACY (basar.ersin2) and basarersin3/shadow secondary; track5 report + AGENTS.md use https://dev.azure.com/basarersin5/shadow",
+      "agent_ambiguity": "configs: shadow-vm2-ersin5-ci PREPARED_ON_VM2_REGISTRATION_PENDING; track5 report + AGENTS.md: shadow-vm2-ersin5-ci ONLINE (id 17, v5.282.0, Pool Default)"
+    },
+    "gitlab_ci": {
+      "file": ".gitlab-ci.yml",
+      "stages": [
+        "verify",
+        "quality_and_security"
+      ],
+      "jobs": [
+        "index-and-guards",
+        "multi-graph-and-leontief-parity",
+        "rust-controller-and-crates-verify",
+        "telemetry-ipc-and-atlas-contracts",
+        "security-and-release-gate",
+        "shadow-clean-index"
+      ],
+      "rules": [
+        "merge_request_event",
+        "branch review|ci|feat/",
+        "web|api"
+      ],
+      "note": "no pkg163-specific job; relies on generic suites"
+    },
+    "sonar": {
+      "files": [
+        ".sonarcloud.properties",
+        "sonar-project.properties",
+        ".sonar-config.json"
+      ],
+      "configured": {
+        "host": "https://sonarqube.us",
+        "organization": "shadowbasar",
+        "projectKey": "SHADOWBASAR_Shadow1",
+        "region": "us"
+      },
+      "conflict": "AGENTS.md role routing names SonarQube Cloud EU https://sonarcloud.io (Org shadowbasar-1); environments.json STAGE-29 also says 'SonarQube Cloud US https://sonarqube.us' -> EU/US + org-name conflict to reconcile"
+    },
+    "coderabbit": {
+      "file": ".coderabbit.yaml",
+      "language": "de-DE",
+      "profile": "assertive",
+      "base_branches": [
+        "main",
+        "feat/.*"
+      ],
+      "path_filters_note": "test_pkg163_* is reviewed (filters exclude test_a..test_o, pkg0-5, pkg60-67); rust_controller/** gets zero-mock/E1-E3 instructions",
+      "runtime_status": "CodeRabbit CLI present; review --agent NOT run (secrets preflight auth-blocked per track5 report)"
+    }
+  },
+  "ssot_consistency_findings": [
+    {
+      "id": "S1",
+      "severity": "high",
+      "area": "sonar",
+      "finding": "Repo configs (sonarqube.us, org shadowbasar, projectKey SHADOWBASAR_Shadow1) contradict AGENTS.md EU claim (sonarcloud.io, shadowbasar-1); environments.json mixes both.",
+      "action": "Choose one canonical Sonar host/org; update configs or AGENTS.md accordingly after cutover."
+    },
+    {
+      "id": "S2",
+      "severity": "high",
+      "area": "azure_devops",
+      "finding": "Three different ADO orgs referenced: basarers/shadow (coordination.json 'canonical', environments.json 'canonical'), basarers/shadow as 'legacy basar.ersin2' (azure-targets.json), basarersin5/shadow (AGENTS.md + track5 report).",
+      "action": "Reconcile to the true canonical org (basarersin5/shadow per AGENTS.md) in all SSOT JSONs."
+    },
+    {
+      "id": "S3",
+      "severity": "medium",
+      "area": "azure_devops",
+      "finding": "Configs mark shadow-vm2-ersin5-ci as PREPARED_ON_VM2_REGISTRATION_PENDING while track5 report + AGENTS.md say it is ONLINE (id 17).",
+      "action": "Sync config agent status to the verified live state after cutover."
+    },
+    {
+      "id": "S4",
+      "severity": "medium",
+      "area": "llm",
+      "finding": "configs foundry_llm_resource=basarersin2-0756-resource and coordination.json active_topology.llm='azure-basarersin2-0756/*' contradict AGENTS.md active providers (azure-shadowskkk, azure-hjjklhlkhk, shadow-foundry).",
+      "action": "Reconcile LLM provider pointers."
+    },
+    {
+      "id": "S5",
+      "severity": "medium",
+      "area": "pkg163_ssot",
+      "finding": "docs/coordination.json#/current_execution.id is still PKG-162 with state_pointer docs/progress.json#/pkg162_ersin5_ssot_sync_2026_12_29; no pkg163 block in docs/progress.json; no PKG163 claim in docs/00-AGENT-COMMUNICATION.md.",
+      "action": "Add PKG163 execution/state entries + claim after the council recommendation and cutover."
+    },
+    {
+      "id": "S6",
+      "severity": "info",
+      "area": "runbook",
+      "finding": "docs/reports/2026-12-29-ersin5-deployment-runbook.md section 6 is the binding gate (no push/prod/golden/fabric-deploy before gates); SSOT correctly records staging-only, E2=0, E3=0, full_loop_accepted=false.",
+      "action": "Keep runbook section 6 as the cutover gate; update section 5/7 only after verified stand."
+    },
+    {
+      "id": "S7",
+      "severity": "medium",
+      "area": "ci_wiring",
+      "finding": "New PKG163 tests are largely unwired: ci.yml/azure-pipelines.yml reference only tests/test_pkg163_ci_security.py; the other 12 test_pkg163_*.py and 6 rust_controller/tests/pkg163_*.rs are absent.",
+      "action": "Add the remaining PKG163 suites to GitHub/Azure (and optionally GitLab) before the commit-bound CI claim."
+    },
+    {
+      "id": "S8",
+      "severity": "low",
+      "area": "configs",
+      "finding": "config/azure-targets.json and config/environments.json correctly preserve ersin3 historical/superseded values (superseded_values_archive) per F-28.",
+      "action": "Do not delete historical blocks; additive only."
+    },
+    {
+      "id": "S9",
+      "severity": "medium",
+      "area": "configs",
+      "finding": "DRIFT: config/azure-targets.json (65586 B) and config/environments.json (78689 B) no longer match the last claim (TELEMETRY-STATUS-SYNC) SHAs/sizes (azure-targets D7205050.../64975 B; environments 40A0DFC7.../78234 B). Measured working-tree SHA256 azure-targets 4851F4AB..., environments 4D47EDBC... (deltas +611 B and +455 B => further content edits after that claim, likely a concurrent writer).",
+      "action": "Identify the post-claim writer, then re-anchor the config pins (tests/test_pkg159_..., tests/test_ersin5_active_config_sync) before the final commit."
+    }
+  ],
+  "files_not_to_stage": {
+    "rule": "Stage the scratch-free subset only; scratch/dump/cache artifacts are excluded (not deleted), per runbook section 6.3.7.",
+    "scratch_patterns": [
+      "%SystemDrive%/",
+      ".pkg147_*",
+      ".pkg149_*",
+      ".pkg161_*",
+      ".pkg162_*",
+      ".pkg163_*",
+      "_pkg*",
+      "_tmp_*",
+      "_scan.json",
+      "_dump/",
+      ".track2_*",
+      ".tree_sitter_cache/"
+    ],
+    "scratch_count": 193,
+    "scratch_explicit": [
+      "%SystemDrive%/",
+      ".pkg147_dirlist.txt",
+      ".pkg147_s10.txt",
+      ".pkg147_s11.txt",
+      ".pkg147_s12.txt",
+      ".pkg147_s13.txt",
+      ".pkg147_s14.txt",
+      ".pkg147_s15.txt",
+      ".pkg147_s16.txt",
+      ".pkg147_s17.txt",
+      ".pkg147_s18.txt",
+      ".pkg147_s19.txt",
+      ".pkg147_s20.txt",
+      ".pkg147_s21.txt",
+      ".pkg147_s22.txt",
+      ".pkg147_s23.txt",
+      ".pkg147_s24.txt",
+      ".pkg147_s25.txt",
+      ".pkg147_s26.txt",
+      ".pkg147_s27.txt",
+      ".pkg147_s28.txt",
+      ".pkg147_s29.txt",
+      ".pkg147_s3.txt",
+      ".pkg147_s30.txt",
+      ".pkg147_s31.txt",
+      ".pkg147_s32.txt",
+      ".pkg147_s33.txt",
+      ".pkg147_s34.txt",
+      ".pkg147_s35.txt",
+      ".pkg147_s36.txt",
+      ".pkg147_s37.txt",
+      ".pkg147_s38.txt",
+      ".pkg147_s39.txt",
+      ".pkg147_s4.txt",
+      ".pkg147_s40.txt",
+      ".pkg147_s5.txt",
+      ".pkg147_s6.txt",
+      ".pkg147_s7.txt",
+      ".pkg147_s8.txt",
+      ".pkg147_s9.txt",
+      ".pkg147_search1.txt",
+      ".pkg147_search2.txt",
+      ".pkg147_wt.json",
+      ".pkg149_five_store_e2e.log",
+      ".pkg149_full_kb_results.json",
+      ".pkg149_full_kb_run.log",
+      ".pkg149_full_kb_verify.py",
+      ".pkg149_pkg136_single.log",
+      ".pkg149_suite_final.log",
+      ".pkg149_suite_final2.log",
+      ".pkg149_ts_native.log",
+      ".pkg149_ts_probe_rs.log",
+      ".pkg161_incr_vm2.sh",
+      ".pkg161_probe_vm1.sh",
+      ".pkg161_probe_vm1b.sh",
+      ".pkg161_probe_vm2.sh",
+      ".pkg161_probe_vm2b.sh",
+      ".pkg161_probe_vm2c.sh",
+      ".pkg161_probe_vm2d.sh",
+      ".pkg162_blk.txt",
+      ".pkg162_cfg_ast.log",
+      ".pkg162_cfg_new.log",
+      ".pkg162_cfg_pkg159.log",
+      ".pkg162_cfg_swarm.log",
+      ".pkg162_check.py",
+      ".pkg162_check_out.txt",
+      ".pkg162_ersin5_build_fork.sh",
+      ".pkg162_ersin5_final_collect.sh",
+      ".pkg162_ersin5_parallax_prep.sh",
+      ".pkg162_ersin5_parallax_prep2.sh",
+      ".pkg162_ersin5_parallax_prep3.sh",
+      ".pkg162_ersin5_parallax_prep4.sh",
+      ".pkg162_ersin5_parallax_prep5.sh",
+      ".pkg162_ersin5_parallax_prep6.sh",
+      ".pkg162_ersin5_parallax_prep7.sh",
+      ".pkg162_ersin5_parallax_prep8.sh",
+      ".pkg162_ersin5_parallax_prep9.sh",
+      ".pkg162_ersin5_parallax_start.sh",
+      ".pkg162_ersin5_parallax_verify1.sh",
+      ".pkg162_ersin5_parallax_verify10.sh",
+      ".pkg162_ersin5_parallax_verify11.sh",
+      ".pkg162_ersin5_parallax_verify12.sh",
+      ".pkg162_ersin5_parallax_verify13.sh",
+      ".pkg162_ersin5_parallax_verify14.sh",
+      ".pkg162_ersin5_parallax_verify15.sh",
+      ".pkg162_ersin5_parallax_verify16.sh",
+      ".pkg162_ersin5_parallax_verify2.sh",
+      ".pkg162_ersin5_parallax_verify3.sh",
+      ".pkg162_ersin5_parallax_verify4.sh",
+      ".pkg162_ersin5_parallax_verify5.sh",
+      ".pkg162_ersin5_parallax_verify6.sh",
+      ".pkg162_ersin5_parallax_verify7.sh",
+      ".pkg162_ersin5_parallax_verify8.sh",
+      ".pkg162_ersin5_parallax_verify9.sh",
+      ".pkg162_ersin5_smoke_a.sh",
+      ".pkg162_ersin5_smoke_a2.sh",
+      ".pkg162_ersin5_smoke_b.sh",
+      ".pkg162_ersin5_tsmt_restart.sh",
+      ".pkg162_exes.txt",
+      ".pkg162_final.py",
+      ".pkg162_final.txt",
+      ".pkg162_git.txt",
+      ".pkg162_r4_bridge_transfer.patch",
+      ".pkg162_r4_diff_main.patch",
+      ".pkg162_r4_diff_scheduler.patch",
+      ".pkg162_r4_head_bridge.rs",
+      ".pkg162_r4_head_main.rs",
+      ".pkg162_r4_head_scheduler.rs",
+      ".pkg162_r4_movy_v2.sh",
+      ".pkg162_r4_receipt_helper.py",
+      ".pkg162_r4_remote_bridge.rs",
+      ".pkg162_r4_run_sequence.sh",
+      ".pkg162_r4_summary.json",
+      ".pkg162_r4_transfer_receipt.json",
+      ".pkg162_smoke.py",
+      ".pkg162_sql.txt",
+      ".pkg162_tail.ps1",
+      ".pkg162_tel_ast.log",
+      ".pkg162_tel_gitcheck.log",
+      ".pkg162_tel_new.log",
+      ".pkg162_tel_pkg159.log",
+      ".pkg162_tel_swarm.log",
+      ".track2_fabric_deploy.json",
+      ".track2_fabric_deploy2.json",
+      ".track2_fabric_deploy3.json",
+      ".track2_fabric_whatif.txt",
+      ".track2_vm_setup.sh",
+      ".tree_sitter_cache/",
+      "_dump/",
+      "_pkg160_pytest.log",
+      "_pkg162_r123_final.log",
+      "_pkg162_r123_full.log",
+      "_pkg162_r123_run.log",
+      "_pkg163_algebra_d_lib_tests.log",
+      "_pkg163_coderabbit_existing_findings.txt",
+      "_pkg163_coderabbit_ranker.json",
+      "_pkg163_coderabbit_tracked_fresh.json",
+      "_pkg163_coderabbit_us_fresh.json",
+      "_pkg163_final_test_pkg161_durable_outbox.log",
+      "_pkg163_final_test_pkg161_observation_graph.log",
+      "_pkg163_final_test_pkg162_r123_sink_retry_outbox.log",
+      "_pkg163_final_test_pkg162_ranker_integration_prep.log",
+      "_pkg163_final_test_pkg163_coderabbit_crosscut.log",
+      "_pkg163_final_test_pkg163_edge_review_fixes.log",
+      "_pkg163_final_test_pkg163_outbox_coderabbit.log",
+      "_pkg163_outbox_followup_verified.log",
+      "_pkg163_r123_collect.log",
+      "_pkg163_r123_final_verified.log",
+      "_pkg163_ranker_verified.log",
+      "_pkg163_rust_review_tests.log",
+      "_pkg163_sonar_secrets_all_code.log",
+      "_pkg163_sonar_secrets_batch_0.log",
+      "_pkg163_sonar_secrets_batch_1.log",
+      "_pkg163_sonar_secrets_batch_2.log",
+      "_pkg163_sonar_secrets_batch_3.log",
+      "_pkg163_sonar_secrets_batch_4.log",
+      "_pkg163_sonar_secrets_batch_5.log",
+      "_pkg163_sonar_secrets_batch_6.log",
+      "_pkg163_sonar_secrets_batch_7.log",
+      "_pkg163_sonar_secrets_scan.log",
+      "_pkg163_test_pkg161_durable_outbox_verified.log",
+      "_pkg163_test_pkg161_observation_graph_verified.log",
+      "_pkg163_test_pkg162_r123_sink_retry_outbox_verified.log",
+      "_pkg163_test_pkg162_r1_evidence_producers_verified.log",
+      "_pkg_final.log",
+      "_scan.json",
+      "_tmp_baseline_orchestrator.py",
+      "_tmp_baseline_verify.py",
+      "_tmp_dump.py",
+      "_tmp_dump2.py",
+      "_tmp_dump3.py",
+      "_tmp_dump4.py",
+      "_tmp_dump5.py",
+      "_tmp_dump6.py",
+      "_tmp_extract.py",
+      "_tmp_pkg152_debug.py",
+      "_tmp_pkg152_debug2.py",
+      "_tmp_pkg152_debug2_cetus.py",
+      "_tmp_pkg152_debug_baseline_cetus.py",
+      "_tmp_pkg152_debug_cetus.py",
+      "_tmp_pkg162_v21_debug.py",
+      "_tmp_scan.py",
+      "_tmp_scan10.py",
+      "_tmp_scan2.py",
+      "_tmp_scan3.py",
+      "_tmp_scan4.py",
+      "_tmp_scan5.py",
+      "_tmp_scan6.py",
+      "_tmp_scan7.py",
+      "_tmp_scan8.py",
+      "_tmp_scan9.py",
+      "_tmp_trace_outbox.py",
+      "_tmp_trace_outbox_cap.py"
+    ],
+    "review_before_staging": [
+      {
+        "paths": [
+          "bicep/otlp_acceptance_dcr.json",
+          "bicep/otlp_acceptance_dcr_ersin5.parameters.json",
+          "bicep/shadow-cloud-fabric-hk.json",
+          "bicep/shadow_dual_vm_ersin5.json",
+          "bicep/shadow_dual_vm_ersin5.parameters.json"
+        ],
+        "reason": "az bicep build outputs (ARM JSON); confirm whether generated artifacts are intended to be committed or gitignored"
+      },
+      {
+        "paths": [
+          "external_frameworks/movy/crates/movy-fuzz/tests/"
+        ],
+        "reason": "untracked movy-fuzz test dir; confirm intended (nested external_frameworks)"
+      },
+      {
+        "paths": [
+          "shadow1_azure_full_stack_completion_plan.md"
+        ],
+        "reason": "root-level plan doc; confirm intended in commit"
+      }
+    ],
+    "must_stage_candidates_note": "The 98 modified tracked files plus the non-scratch new source/test/report files (rust_controller/src/ring_resonance.rs, scripts/indexing/*.py, src/sui_audit_workflow/petri_closure_engine.py, tests/test_pkg163_*.py, rust_controller/tests/pkg163_*.rs, docs/reports/*pkg162/163*.json|md, configs, CI files) are the commit candidates."
+  },
+  "ssot_pointers_to_update_after_cutover": [
+    {
+      "pointer": "docs/coordination.json#/current_execution",
+      "change": "id PKG-162->PKG-163, updated_at, source_revision->new commit, state_pointer, entry, next_action, commit_pending=false"
+    },
+    {
+      "pointer": "docs/progress.json",
+      "change": "new pkg163_* execution block + state_pointer target referenced by coordination.current_execution"
+    },
+    {
+      "pointer": "docs/00-MASTER-INDEX.json",
+      "change": "add PKG163 index entry"
+    },
+    {
+      "pointer": "docs/openclaw_queue.json",
+      "change": "PKG163 roadmap/pointer"
+    },
+    {
+      "pointer": "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "change": "current topology/verified_commit + PKG163 status"
+    },
+    {
+      "pointer": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "change": "additive block for new symbols/files"
+    },
+    {
+      "pointer": "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+      "change": "if pipeline/ledger changes (one of the 5 canonical JSONs)"
+    },
+    {
+      "pointer": "README.md, docs/00-NAVIGATION-HUB.md, docs/00-PROGRESS.md, docs/00-MASTER-ARCHITECTURE-PLAN.md, implementation_plan.md, docs/00-AGENT-COMMUNICATION.md",
+      "change": "additive PKG163 sections + claim/result entries"
+    },
+    {
+      "pointer": "config/azure-targets.json, config/environments.json",
+      "change": "canonicalize ADO org + agent status + LLM pointers (S2/S3/S4)"
+    },
+    {
+      "pointer": ".sonarcloud.properties, sonar-project.properties, .sonar-config.json",
+      "change": "only if Sonar host/org canonicalized (S1)"
+    },
+    {
+      "pointer": "schemas/ssot_5_main_jsons.schema.json",
+      "change": "add a Pkg163Status $def if a PKG163 status envelope is validated"
+    },
+    {
+      "pointer": ".github/workflows/ssot-5json-autosync.yml (behavioral)",
+      "change": "on push it validates and auto-commits docs/memory/, coordination.json, progress.json, schemas/ with [skip ci]; coordinate so the cutover push does not create an unexpected bot commit"
+    }
+  ],
+  "canonical_5_main_jsons": [
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+    "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "docs/coordination.json",
+    "docs/progress.json"
+  ],
+  "active_claims_protecting_files": [
+    {
+      "claim": "C-20261229-PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
+      "owner": "shadow-knowledge-engineer",
+      "paths": [
+        "config/azure-targets.json",
+        "config/environments.json",
+        "tests/test_ersin5_active_config_sync.py"
+      ]
+    },
+    {
+      "claim": "C-20261229-PKG162-ERSIN5-CONFIG-REANCHOR",
+      "owner": "shadow-indexer",
+      "paths": [
+        "tests/test_swarm_and_architecture_memory_sync.py",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+        "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json"
+      ]
+    },
+    {
+      "claim": "C-20261229-PKG162-ERSIN5-TELEMETRY-STATUS-SYNC",
+      "owner": "shadow-knowledge-engineer",
+      "paths": [
+        "config/azure-targets.json",
+        "config/environments.json"
+      ]
+    },
+    {
+      "claim": "C-20261229-PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL",
+      "owner": "shadow-indexer",
+      "paths": [
+        "tests/test_ersin5_active_config_sync.py",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+        "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json"
+      ]
+    }
+  ],
+  "config_current_hashes": {
+    "config/azure-targets.json": "4851F4AB331827611AC1EBF8A18255AAFBC3FB4BDA4F6577C93240B73D89AF4A",
+    "config/environments.json": "4D47EDBCD6354B21F7CA3D41B91934C2AC047DB7A9655B300E7AECB9C72DA4CB",
+    "measured_bytes": { "config/azure-targets.json": 65586, "config/environments.json": 78689 },
+    "note": "DRIFT CONFIRMED vs latest claim SHAs/sizes (azure-targets D7205050.../64975 B, environments 40A0DFC7.../78234 B); working-tree bytes now 65586/78689 (+611/+455). See finding S9."
+  },
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "f27_f28_unchanged": true,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd_changes": false,
+    "secrets_exposed": false,
+    "read_only_repo": true,
+    "wrote_only_own_report": true
+  },
+  "recommendation": {
+    "decision": "NO_PUSH",
+    "summary": "Keep everything read-only. The GitLab #3261692092 all-green result is valid only for committed movy head abaed15d and does not cover the dirty PKG162/163 deltas. Do not commit/push before the joint council recommendation and runbook section 6 gates.",
+    "next_steps": [
+      "Get the joint council recommendation before any final commit/push.",
+      "Prepare the scratch-free staging set (exclude the 193 scratch files; review bicep generated json).",
+      "Reconcile the SSOT conflicts S1-S4 (Sonar host/org, ADO org, ADO agent status, LLM providers) additively.",
+      "Wire the remaining PKG163 tests into CI (S7) before claiming commit-bound CI.",
+      "After gates: commit on feat/openclaw-sync, then isolate-merge openclaw-sync -> feat/movy-01-06-integration -> main; run commit-bound CI; staged VM2->VM1 rollout.",
+      "Update the SSOT pointers listed above only after the verified cutover stand."
+    ]
+  },
+  "checks_performed": [
+    "git rev-parse/status/branch -vv/remote -v/log; rev-list --left-right --count; merge-base",
+    "read docs/coordination.json#/current_execution + docs/progress.json pkg162_ersin5_ssot_sync block",
+    "read docs/reports/2026-12-29-ersin5-deployment-runbook.md (section 6 gates)",
+    "read docs/reports/2026-12-29-pkg163-track5-ci-sonar.json",
+    "MCP.gitlab.getPipeline(shadow7780953/Shadow1, 3261692092, jobs)",
+    "read .github/workflows/ci.yml, azure-pipelines.yml, .gitlab-ci.yml, .coderabbit.yaml, .sonarcloud.properties, sonar-project.properties, .sonar-config.json, .github/workflows/ssot-5json-autosync.yml",
+    "read scripts/ci/validate_5_main_jsons.py (canonical 5 JSONs)",
+    "grep config/azure-targets.json, config/environments.json, config/gcp-targets.json for active/legacy IPs and orgs",
+    "git status --porcelain classification (scratch vs candidates)",
+    "grep docs/00-AGENT-COMMUNICATION.md for active claims / PKG163"
+  ],
+  "limitations": [
+    "Read-only: no VM SSH, no builds/tests executed in this task (no local cargo/pytest run).",
+    "Divergence/merge-base measured against locally fetched refs; remotes may be stale until a fetch.",
+    "Sonar/CodeRabbit live status not re-measured (auth-blocked per track5 report); used reported + config evidence only.",
+    "Worktree is concurrently written by sibling agents (new untracked files appeared during the run, e.g. docs/reports/2026-12-29-pkg163-sdoa-deepseek-knowledge.json, 2026-12-29-pkg163-systemd-cutover-plan.json); counts are a snapshot."
+  ]
+}

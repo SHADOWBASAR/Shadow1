@@ -1,0 +1,225 @@
+{
+  "task_id": "PKG162-ERSIN5-RUNTIME-READBACK",
+  "report_type": "read-only runtime readback: new basar.ersin5 dual-VM (Azure control plane + IMDS + SSH + staging) and Jetson/LAN-PC priors/graph-mirror/health; no setup/service/DB mutation",
+  "observed_window_utc": "2026-12-29T14:38:10Z..2026-12-29T14:47:24.946Z (per-section timestamps below; edge-node local times CET+0100 converted to UTC)",
+  "written_at_utc": "2026-12-29T14:47:24.946Z",
+  "author": "shadow-gcp-operator subagent session agent:shadow-gcp-operator:subagent:c101df61-a37c-46bc-9a60-8e534d16862f (requester: shadow-coordinator)",
+  "owner_correction_2026_12_29": "Per coordinator/owner instruction received during this readback: no new cloud-fabric/snapshot/golden-backup/production-start steps and no config/SSOT commits were initiated; the running read-only readback was completed reversibly; no processes aborted; no DBs deleted or overwritten. This report therefore documents Ist-Zustand, prerequisites, measured benefit and residual risks only.",
+  "evidence_class": "E1 = live readback by this session (read-only az CLI GETs, SSH commands, IMDS). Items marked external = unverified third-party claims (deployment receipt JSON / deployment runbook MD).",
+  "mutations_performed": "none on any host or cloud resource: no service/unit changes, no process kills, no DB/graph/corpus/evidence writes, no staging writes, no snapshots, no credential/gateway/ACL/model changes, no old-VM contact, no commits. Local client side effects only: known_hosts entries for 20.7.147.218 / 20.84.49.17 / 192.168.178.61 (StrictHostKeyChecking=accept-new) and these two new uncommitted report files.",
+  "guardrail_status": "F-27/F-28 respected; 0 Mainnet-TX; E2=0; E3=0; full_loop_accepted=false (also literally encoded in the staged manifest.json footer); local readback tests are never E2.",
+  "az_context_e1": "az CLI default account basar.ersin3@web.de (sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2, state Warned); ersin5 subscription f0378b3f-2882-43e9-97ee-c07cd45d0ae6 (tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, user basar.ersin5@web.de, state Enabled) is accessible read-only via --subscription override; no az login change performed.",
+  "azure_control_plane_e1": {
+    "commands": "az vm show -d --subscription f0378b3f-2882-43e9-97ee-c07cd45d0ae6 -g rg-shadow-prod -n shadow-vm1|shadow-vm2 --output json; az network vnet peering list (both vnets); all exit code 0",
+    "vm1": {
+      "name": "shadow-vm1",
+      "vmId": "ac0cda72-b870-46dc-b8dc-f4306c36faee",
+      "location": "eastus2",
+      "vmSize": "Standard_E8bds_v6",
+      "powerState": "VM running",
+      "provisioningState": "Succeeded",
+      "publicIps": "20.7.147.218",
+      "privateIps": "10.41.1.4",
+      "osDisk": "shadow-vm1-os-512, 512 GB Premium_LRS",
+      "dataDisks": "[]",
+      "security": "TrustedLaunch, secureBoot+vTpm enabled",
+      "adminUsername": "azureuser",
+      "timeCreated": "2026-12-29T14:16:46.5734876Z",
+      "identityPrincipalId": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c (SystemAssigned)",
+      "tags": {
+        "Migration": "ersin5",
+        "Project": "SHADOW",
+        "Role": "azure_primary_multirole"
+      },
+      "nic": "nic-shadow-vm1-ersin5"
+    },
+    "vm2": {
+      "name": "shadow-vm2",
+      "vmId": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+      "location": "eastus",
+      "vmSize": "Standard_E8nds_v6",
+      "powerState": "VM running",
+      "provisioningState": "Succeeded",
+      "publicIps": "20.84.49.17",
+      "privateIps": "10.40.1.4",
+      "osDisk": "shadow-vm2-os-512, 512 GB Premium_LRS",
+      "dataDisks": "[]",
+      "security": "TrustedLaunch, secureBoot+vTpm enabled",
+      "adminUsername": "azureuser",
+      "timeCreated": "2026-12-29T14:16:50.7348098Z",
+      "identityPrincipalId": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510 (SystemAssigned)",
+      "tags": {
+        "Migration": "ersin5",
+        "Project": "SHADOW",
+        "Role": "azure_heavy_verifier"
+      },
+      "nic": "nic-shadow-vm2-ersin5"
+    },
+    "peering": {
+      "vnet-shadow-eastus-ersin5": "peer-to-shadow-eastus2: peeringState Connected, peeringSyncLevel FullyInSync, provisioningState Succeeded, remote 10.41.0.0/16, allowVirtualNetworkAccess+allowForwardedTraffic true",
+      "vnet-shadow-eastus2-ersin5": "peer-to-shadow-eastus: peeringState Connected, peeringSyncLevel FullyInSync, provisioningState Succeeded, remote 10.40.0.0/16, allowVirtualNetworkAccess+allowForwardedTraffic true"
+    },
+    "deployment_receipt_external": "docs/reports/2026-12-29-ersin5-dual-vm-deployment.json: deployment shadow-dual-vm-ersin5-20261229 Succeeded, duration PT52.2119256S, outputs vm1/vm2 resource IDs, private/public IPs, principalIds, osDiskSizeGB 512, applicationDeployment=NOT_DEPLOYED_SEPARATE_GATED_STEP (external claim, not re-verified by this session)"
+  },
+  "imds_e1": {
+    "vm1": {
+      "observed": "name shadow-vm1; vmId ac0cda72-b870-46dc-b8dc-f4306c36faee; vmSize Standard_E8bds_v6; subscriptionId f0378b3f-2882-43e9-97ee-c07cd45d0ae6; resourceGroupName rg-shadow-prod; location eastus2; osDisk 512 GB Premium_LRS (shadow-vm1-os-512); image ubuntu-24_04-lts/server 24.04.202612220; secureBootEnabled+virtualTpmEnabled true; tags Role:azure_primary_multirole; privateIpAddress 10.41.1.4 (subnet 10.41.1.0/24); publicIpAddress empty at NIC (Standard-SKU PIP; public IP 20.7.147.218 verified via control plane); COMPUTE-RC=0, NETWORK-RC=0"
+    },
+    "vm2": {
+      "observed": "name shadow-vm2; vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba; vmSize Standard_E8nds_v6; subscriptionId f0378b3f-2882-43e9-97ee-c07cd45d0ae6; resourceGroupName rg-shadow-prod; location eastus; osDisk 512 GB Premium_LRS (shadow-vm2-os-512); image ubuntu-24_04-lts/server 24.04.202612220; secureBootEnabled+virtualTpmEnabled true; tags Role:azure_heavy_verifier; privateIpAddress 10.40.1.4 (subnet 10.40.1.0/24); publicIpAddress empty at NIC (public IP 20.84.49.17 verified via control plane); COMPUTE-RC=0, NETWORK-RC=0"
+    }
+  },
+  "vm1_ssh_e1": {
+    "observed_at_utc": "~2026-12-29T14:38:16Z (uptime 'up 20 min'; boot ~14:18Z, matches timeCreated 14:16Z)",
+    "hardware": "nproc=8; MemTotal 65,836,384 kB (~62.8 GiB usable on 64-GiB SKU); load 0.15/0.16/0.14; 1 user (readback session)",
+    "disks": "one 512G NVMe OS disk with 511G root partition (ext4 / = 495G, 4.1G used, 491G avail; EFI/boot partitions) + one additional 440G local NVMe present WITHOUT mountpoint (unused; device naming nvme0n1/nvme1n1 differs per host); no data disk (control plane dataDisks=[])",
+    "os": "Ubuntu 24.04.5 LTS; kernel 7.0.0-1027-azure; systemctl is-system-running = running",
+    "cloud_init": "cloud-init status = done; cloud-init 26.2-0ubuntu1~24.04.3",
+    "versions_readonly": "git 2.43.0; Python 3.12.3; cargo/rustc/node NOT installed (command not found) - reported as state, no installation success claim",
+    "shadow_units": "systemctl list-units --all | grep -i shadow: EMPTY (UNITS-SHADOW-RC=1); list-unit-files | grep -i shadow/movy/sui: EMPTY each (RC=1) => no SHADOW units active AND none installed",
+    "processes": "ps aux | grep -i [s]hadow / [m]ovy: only the readback's own bash -c line matched (self-match via /srv/shadow path strings); no SHADOW service processes",
+    "ports": "ss -tln: only 0.0.0.0:22 + [::]:22 (sshd) and 127.0.0.53/127.0.0.54:53 (systemd-resolved); NO 9002/9005/9006/9090/9101/18766/17687",
+    "user_units": "systemctl --user list-unit-files: only generated/dbus/dirmngr defaults; no shadow user units",
+    "prod_state": "/srv/shadow/prod exists (cloud-init skeleton, 14:18Z): data/memory + ipc EMPTY; /srv/shadow/venvs EMPTY; /opt/shadow ABSENT (ls RC=2)",
+    "peering_ping": "ping -c 3 -W 2 10.40.1.4 (VM2 private over peering): 3/3 received, 0% loss, rtt min/avg/max 5.080/7.715/12.975 ms, PING-VM2-RC=0"
+  },
+  "vm2_ssh_e1": {
+    "observed_at_utc": "~2026-12-29T14:38:16Z (uptime 'up 20 min'; boot ~14:18Z)",
+    "hardware": "nproc=8; MemTotal 65,836,388 kB; load 0.17/0.14/0.10; 1 user (readback session)",
+    "disks": "one 512G NVMe OS disk with 511G root partition (ext4 / = 495G, 4.1G used, 491G avail) + one additional 440G local NVMe present WITHOUT mountpoint; no data disk",
+    "os": "Ubuntu 24.04.5 LTS; kernel 7.0.0-1027-azure; systemctl is-system-running = running",
+    "cloud_init": "cloud-init status = done; cloud-init 26.2-0ubuntu1~24.04.3",
+    "versions_readonly": "git 2.43.0; Python 3.12.3; cargo/rustc/node NOT installed",
+    "shadow_units": "identical negative result to VM1: all four greps EMPTY (RC=1)",
+    "processes": "only readback self-match; no SHADOW processes",
+    "ports": "only :22 and :53 listeners",
+    "user_units": "no shadow user units",
+    "prod_state": "/srv/shadow/prod skeleton (data/memory + ipc EMPTY); venvs EMPTY; /opt/shadow ABSENT (RC=2)",
+    "peering_ping": "ping -c 3 -W 2 10.41.1.4 (VM1 private over peering): 3/3 received, 0% loss, rtt min/avg/max 6.383/12.398/23.970 ms, PING-VM1-RC=0"
+  },
+  "staging_e1": {
+    "path": "/srv/shadow/staging/pkg162-ersin5-20261229 (identical on both VMs, verified by SHA256; VM1 staged 14:24-14:25Z, VM2 staged 14:22-14:23Z; manifest created 2026-12-29T14:21:16.854246Z)",
+    "bundle_files_both_vms": {
+      "base-head.tar.gz": "68,436,454 bytes; sha256 52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c (matches runbook Base SHA)",
+      "overlay.tar.gz": "3,466,277 bytes; sha256 657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c (matches runbook Overlay SHA)",
+      "manifest.json": "21,416 bytes; sha256 bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf (matches runbook Manifest SHA)",
+      "deletions.txt": "2 bytes (empty + newline); sha256 7eb70257593da06f682a3ddda54a9d260d4fc514f645237f5ca74b08f8da61a6",
+      "sha256sum exit code": "0 on both VMs (SHA-RC=0)"
+    },
+    "manifest_content_e1": "schema shadow.ersin5.staging-bundle.v1; created_utc 2026-12-29T14:21:16.854246Z; branch feat/openclaw-sync; head 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (EXACT match with local worktree HEAD and task claim); overlay_files = 187 entries (derivation: 203 manifest lines total; 189 lines containing a 64-hex digest, minus 2 header digests base_sha256/overlay_sha256 = 187); deletions []; footer: application_deployment=STAGING_ONLY_NO_PRODUCTION_GO, e2=0, e3=0, full_loop_accepted=false",
+    "repo_dir_e1": "repo/ is an extracted worktree copy WITHOUT .git: 'git -C repo rev-parse HEAD' -> 'fatal: not a git repository' with RC=128 on both VMs; repo/.git absent; tree = 400M, 7,596 files, includes untracked worktree artifacts (%SystemDrive%/, .pkg147_*.txt). The HEAD binding is therefore proven via manifest head field + hash-verified base-head.tar.gz, NOT via a live .git inside repo/ (property of this staging method, no defect claim).",
+    "bicep_fix_gap_e1": "staged bicep/shadow_dual_vm_ersin5.bicep sha256 df209986443a27310e0f29bc516ac635e8d75af4a8006261a7249a64ea026cbe (identical on VM1 and VM2) != local worktree file sha256 34509650699c53ac549096743f738f72de1e93cd7173a8f4681793cea4e3ed22; staged tests/test_ersin5_dual_vm_bicep.py MISSING ('No such file or directory' on both VMs). => the post-deployment Bicep cloud-init substitution fix (runbook: 4 PASS RC0) is NOT yet contained in the staged trees - pending the next source sync, exactly as the runbook states.",
+    "no_installation_success_claim": "cargo/rustc/node absent, venvs empty; no build/test/apply performed or claimed by this session"
+  },
+  "jetson_e1": {
+    "observed_at_utc": "2026-12-29T14:42:10Z (remote date -u); host or@192.168.178.36 (ssh alias jetson, key id_rsa)",
+    "health": "up 6d 29m; load 0.17/0.06/0.01; Mem 7.2 GiB total / 2.0 GiB used / 5.2 GiB available; Swap 15 GiB (8.5 MiB used); / 456G with 43% used; nvidia-smi responds (Orin (nvgpu); memory/utilization fields [N/A] on this platform)",
+    "leontief_timer": "systemctl --user shadow-jetson-leontief.timer ACTIVE (OnBootSec=1min, OnUnitActiveSec=5min, AccuracySec=30s, Persistent=true); last main process exit 2026-12-29 15:37:51 CET with ExecMainStatus=0 (worker itself succeeds, ~12.4s CPU per cycle)",
+    "unit_failure_e1": "journalctl --user -n 18: EVERY recent cycle ends 'Control process exited, code=exited, status=255/EXCEPTION' -> 'Failed with result exit-code' (observed 15:21:37, 15:27:07, 15:32:36, 15:38:06 CET). Cause per unit drop-ins: ExecStartPost rsync pushes to OLD VM IPs azureuser@57.162.26.130 and azureuser@135.222.208.253 (both stopped) fail with ssh exit 255. Priors are still COMPUTED fresh locally every 5 min, but the cross-node push is currently ineffective.",
+    "priors_bestand_e1": {
+      "fresh_shadow_ipc": "/home/or/shadow1/data/memory/shadow_ipc @ 2026-12-29 15:37 CET: leontief_atlas_priors.arrow 105,306 B; leontief_atlas_priors.json 265,458 B; leontief_atlas_priors.sbf 29,525 B; domain_gap_hypotheses.json 66,061 B; jetson_warp_domain_telemetry.json 1,697 B (plus older Dec 6 verify/29k_8op artifacts)",
+      "stable_memory_set": "/home/or/shadow1/data/memory: leontief_atlas_priors.json 21,611 B @ 2026-12-20 22:41 CET, sha256 d8addb5506974888409520181464d2f918fbe3773a53fa33e3dec1ed2f858b8a; leontief_atlas_priors.arrow 16,658 B; .sbf 2,542 B; kuzu_cpg_projection.arrow 12,510,954 B; kuzu_db 269,852,672 B; asi_arch_memory.db 385,024 B; sync_delta_log.jsonl 130,463,584 B; graphnosis.gai 145,413 B; move_rules.metta 3,472 B; cognee_feedback.json 11,582 B",
+      "further_copies": "/home/or/shadow1/data/jetson_leontief/ and /home/or/pkg149_fin1/jetson_stage_20261225T172218Z/; canonical export path per drop-in 50-pkg157-canonical.conf: /home/or/pkg157_6098b2ff/Shadow1/data/memory/canonical_vm_leontief_atlas_priors.arrow"
+    },
+    "topology_note": "/srv/shadow does NOT exist on Jetson (worker roots at /home/or/shadow1, venv /home/or/venvs/shadow-gpu-current, scripts run_jetson_cuda_leontief_worker.py --max-domain-nodes 529 and run_jetson_29k_cpg_warp_leontief.py --checkpoint-seq 341905794); no shadow SYSTEM units (grep RC=1); no lbug artifacts on Jetson"
+  },
+  "lan_pc_e1": {
+    "observed_at_utc": "~2026-12-29T14:38:15Z (first battery) and ~14:45-14:50Z (follow-up); host ff@192.168.178.61 - LINUX with bash (probe: /home/ff, $env:COMPUTERNAME not expanded), NOT the historical Windows description",
+    "health": "up 12h58m; load 1.56/1.54/1.45; Mem 14 GiB total / 6.0 used / 9.0 available; Swap 4 GiB unused; / 212G with 54% used; kernel 7.0.0-56-generic",
+    "docker_compose": "compose project global-openclaw-memory running(4): global-openclaw-memory-project-graph-1 (neo4j:5.26-community, Up 13h, healthy, 127.0.0.1:17687->7687); global-openclaw-memory-local-api-1 (nginx:1.28-alpine, Up 13h, 127.0.0.1:18011); global-openclaw-memory-cognee-1 (cognee/cognee:1.6.13, Up 13h, healthy); global-openclaw-memory-cognee-graph-1 (neo4j:5.26-community, Up 13h, healthy); docker compose ls RC=0; config files /home/ff/openclaw-migration/state/.openclaw/memory-integration/compose.yaml + /home/ff/global-openclaw-memory/compose.yaml",
+    "cognee_http": "curl http://127.0.0.1:18011/ -> HTTP 200, COGNEE-RC=0",
+    "listeners": "127.0.0.1:17687 (Neo4j bolt), 127.0.0.1:18011 (Cognee API), 0.0.0.0:18789 + 0.0.0.0:18790 (OpenClaw Gateway on the LAN-PC), 0.0.0.0:22, 127.0.0.53/127.0.0.54:53, 127.0.0.1:631, Tailscale 100.94.163.112:50366, 127.0.0.1:38765",
+    "graph_mirror_bestand_e1": {
+      "root": "/home/ff/shadow1_mirror (57M total): vm1/ 21M, vm2/ 36M, backups/ 8K (one pre_pkg157 script copy), sync.log 1.7M, lanpc_graph_mirror_sync.sh 3,528 B (+ .bak_pkg137)",
+      "vm1_dir_11_files_asof_2026-12-25": {
+        "asi_arch_memory.db": "9,711,616 B",
+        "lbug_l2_w1_w10.arrow": "7,716,704 B",
+        "leontief_atlas_priors.json": "1,739,564 B",
+        "dual_graph_state.json": "1,217,826 B",
+        "graphnosis.gai": "159,762 B",
+        "helix_graph_vector.sqlite3": "258,048 B",
+        "ladybug_migration_receipt_v27.json": "4,187 B",
+        "move_rules.metta": "4,675 B",
+        "verified_findings_ledger.jsonl": "145,881 B",
+        "prover_batch_status.json": "205 B",
+        "cross_framework_bridge_status.json": "4,337 B"
+      },
+      "vm2_dir_12_files_asof_2026-12-22": {
+        "asi_arch_memory.db": "9,756,672 B",
+        "lbug_l2_w1_w10.arrow": "19,625,056 B",
+        "leontief_atlas_priors.json": "2,289,499 B",
+        "graphnosis.gai": "2,250,030 B",
+        "helix_graph_vector.sqlite3": "1,490,944 B",
+        "dual_graph_state.json": "1,217,826 B",
+        "ladybug_migration_receipt_v27.json": "4,145 B",
+        "move_rules.metta": "4,675 B",
+        "verified_findings_ledger.jsonl": "26,983 B",
+        "static_decompile_status.json": "1,430 B",
+        "prover_batch_status.json": "205 B",
+        "cross_framework_bridge_status.json": "5,006 B"
+      }
+    },
+    "mirror_sync_state_e1": "cron '*/10 * * * * /home/ff/shadow1_mirror/lanpc_graph_mirror_sync.sh >> sync.log' ACTIVE (log written 15:34 CET). Script defaults: VM1_HOST=azureuser@172.191.172.47, VM2_HOST=azureuser@20.121.136.17 (OLDEST rollback IPs, unreachable) -> every cycle logs 'warn: ... missing' for all files; last completed cycle 'done at 2026-12-29T14:34:02Z (vm1_files=11, vm2_files=12)' delivered NO new data (mirror effectively frozen at Dec 22/25 state); 'neo4j MERGE ok' recorded. Script supports env overrides SHADOW_VM1_HOST/SHADOW_VM2_HOST (not used by cron).",
+    "ladybug_cpg_v27": "ladybug_cpg_v27.lbug NOT found on the LAN mirror (E1 find negative; consistent with runbook: central current CPG DB has no local/LAN copy - only migration receipts + lbug_l2_w1_w10.arrow L2 extract)"
+  },
+  "deployed_infra_vs_application_staging_vs_production": {
+    "deployed_infra_e1_verified": "Both VMs RUNNING with exact vmIds/sizes/IPs; single 512-GiB Premium_LRS OS disk each (root ext4 495G); bidirectional vnet peering Connected/FullyInSync plus live private ICMP in both directions (3/3, 0% loss, RC=0); TrustedLaunch; cloud-init status done; NSG/PIP/VNet/NIC resources per deployment receipt (external). Infra deployment succeeded - infra is NOT application acceptance.",
+    "application_staging_e1_verified": "Source staged as hash-verified bundle: base at HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187-file overlay + 0 deletions; all four SHA256s match the runbook and are identical VM1=VM2; repo/ extracted (400M, 7,596 files) WITHOUT .git; prod skeleton dirs exist but are EMPTY; NO Rust toolchain (cargo/rustc/node absent), NO venvs, NO build/test performed; Bicep cloud-init fix NOT yet synced into the staged trees.",
+    "production_not_started_e1_verified": "NO shadow/movy/sui units (neither active nor installed; all greps RC=1); NO shadow processes; NO shadow ports (only 22/53); /opt/shadow absent (RC=2); prod data/ipc empty; staged manifest footer itself: STAGING_ONLY_NO_PRODUCTION_GO, e2=0, e3=0, full_loop_accepted=false; deployment output applicationDeployment=NOT_DEPLOYED_SEPARATE_GATED_STEP (external)."
+  },
+  "remaining_data_migration": [
+    "1. Prod memory/graph data NOT yet on the new VMs (/srv/shadow/prod/data/memory empty on both). Verified available sources (E1): LAN mirror vm1/@2026-12-25 (11 files) + vm2/@2026-12-22 (12 files) incl. asi_arch_memory.db, dual_graph_state.json, graphnosis.gai, helix_graph_vector.sqlite3, lbug_l2_w1_w10.arrow, leontief_atlas_priors.json, receipts, ledgers; plus Jetson fresh priors in shadow_ipc.",
+    "2. ladybug_cpg_v27.lbug (central current Ladybug CPG) has NO LAN/local copy (E1 find negative + runbook external) -> recovery only from old ersin3 VM snapshots/disks (9 snapshots read-only visible per runbook, external; old subscription ReadOnlyDisabled) or a rebuild; a restore counts as exact copy only with hash/schema/reader parity, otherwise it must be called a rebuild (runbook rule).",
+    "3. Jetson prior push (drop-in push-azure.conf) still targets the OLD VM IPs 57.162.26.130 / 135.222.208.253 (stopped) -> every 5-min cycle fails at the rsync step (status 255/EXCEPTION). Re-pointing to the new VMs (10.41.1.4 / 10.40.1.4 or new public IPs) is pending; until then fresh priors reach no VM.",
+    "4. LAN mirror sync still defaults to the OLDEST rollback IPs 172.191.172.47 / 20.121.136.17 (unreachable) -> mirror frozen since Dec 22/25; re-pointing (env SHADOW_VM1_HOST/SHADOW_VM2_HOST or script edit by its owner) pending.",
+    "5. Bicep cloud-init substitution fix + tests/test_ersin5_dual_vm_bicep.py not yet in the staged trees (staged bicep sha df209986... != local 345096...; test file missing) - next source sync pending.",
+    "6. No Rust toolchain/venvs on the new VMs yet: native build/test + r2 manifest + independent check + final commit + commit-bound CI + staged VM2->VM1 production rollout all pending (runbook plan; per owner correction 2026-12-29 none of these §-8-type steps was started by this session)."
+  ],
+  "measured_benefit_and_residual_risks": {
+    "measured_benefit": "The readback converts prior claims into E1 facts: (a) both VM identities/sizes/disks/IPs/peering verified live from three independent sources (ARM, IMDS, SSH); (b) the entire staging bundle is hash-identical on both VMs and matches the runbook SHAs, with manifest head 56d5a0b3... and exactly 187 overlay entries; (c) production non-start is proven negatively (units/processes/ports/opt all absent, prod dirs empty); (d) two concrete broken cross-node paths were located precisely (Jetson rsync 255 to old VM IPs; LAN sync to oldest rollback IPs) - these are the actual blockers for prior/graph data flow after the VM switch; (e) the Bicep-fix gap in staging was measured by hash.",
+    "residual_risks": "(a) repo/ in staging has no .git: HEAD binding rests on manifest+bundle hashes only; a git-level verification on the VMs is impossible until a git-based staging or clone is introduced; (b) the 187 overlay files were not individually hash-checked against the manifest (archive-level verification only); (c) LAN mirror data is from Dec 22/25 - any prod data written on the old VMs after those dates exists only in old VM snapshots/disks (not accessible now); (d) ladybug_cpg_v27.lbug has no LAN copy - central CPG recovery depends on old-subscription reactivation or rebuild; (e) Jetson keeps computing priors that currently reach no VM (wasted cycles until re-pointing); (f) setup on the VMs was possibly still in progress during observation (toolchain absent at 14:38Z) - states are snapshots, not final."
+  },
+  "not_claimed": [
+    "No claim that setup/installation succeeded on the VMs (only version/process/port states reported; cargo/rustc/node absent at observation time).",
+    "No claim of application deployment, service start, E2/E3 or full loop (all zero/false).",
+    "No verification of the 9 old snapshots or old-subscription state (external runbook claims; old VMs deliberately not contacted).",
+    "No per-file hash verification of the 187 individual overlay files against manifest entries (verified: archive SHA256s, manifest self-consistency with head/branch/entry-count/footer; per-file spot checks possible as follow-up).",
+    "IMDS publicIpAddress field empty at NIC (Standard-SKU PIP); public IPs verified via Azure control plane instead.",
+    "Some grep/pipeline RCs are masked by trailing 'head' in compound commands (noted); the definitive negatives (unit-files greps) carry their own RC=1 evidence."
+  ],
+  "method_notes_e1": {
+    "ssh": "ssh -n -o BatchMode=yes -o IdentitiesOnly=yes -i <key>: VM1 azureuser@20.7.147.218 key Downloads/vm2_key.pem; VM2 azureuser@20.84.49.17 key Downloads/shadowvm2_key.pem; Jetson or@192.168.178.36 via ~/.ssh/config alias (id_rsa); LAN ff@192.168.178.61 id_rsa. Read-only commands only.",
+    "quoting_hazard_reconfirmed": "Double quotes ARE stripped in the Windows->ssh->remote-bash chain even inside PowerShell single-quote grouping (probe on VM1: awk -F: \"{print $1}\" arrived as {print } -> awk syntax error, DQ-RC=1). Compound remote commands, pipes and remote $? RC echo DO work via single-quote grouping; backslash escapes (find \\; \\() survive. Unquoted find globs can be expanded by remote bash against cwd (cosmetic risk, results sanity-checked).",
+    "rc_evidence": "Real RCs captured: az 0 (all four calls), IMDS curls 0 (both VMs), unit-file greps 1 (negative proof, both VMs), git rev-parse 128 (no .git, both VMs), ls /opt/shadow 2 (absent, both VMs), ping 0 (both directions), sha256sum 0 (both VMs), docker/cognee 0, manifest count 0.",
+    "out_of_order_results": "Parallel exec shell results arrive completion-ordered, NOT call-ordered; VM1/VM2 batteries were attributed via their unique ping targets (VM1 pings 10.40.1.4, VM2 pings 10.41.1.4) and cross-checked with staging timestamps."
+  },
+  "references": [
+    "docs/reports/2026-12-29-ersin5-dual-vm-deployment.json (external: deployment receipt Succeeded)",
+    "docs/reports/2026-12-29-ersin5-deployment-runbook.md (external: target values, migration rules, staging SHAs)",
+    "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json (prior OLD-VM readback; style template)",
+    "This report pair: docs/reports/2026-12-29-ersin5-runtime-readback.json + .md"
+  ],
+  "plan_addendum_cross_check_2026_12_29": {
+    "basis": "docs/reports/2026-12-29-ersin5-deployment-runbook.md section 6 (Owner correction 2026-12-29): section 8 only with benefit/dependency gate; no push/production start/golden snapshot/fabric deploy before those gates; readbacks only; Jetson/mirror re-pointing and snapshots wait for build/reader gate and generation anchor.",
+    "addendum_at_utc": "2026-12-29T14:51:56.959Z",
+    "gates_respected_by_this_session": "no section 6.2/6.3 action initiated (no golden bundle, no snapshot, no fabric/OTLP deploy, no push/commit, no production start, no Jetson/mirror re-pointing); running reversible work untouched",
+    "ist_vs_plan": [
+      "6.1.1 Graph-Restore: LAN + Jetson inventories E1-verified (files/sizes/mtimes); ladybug_cpg_v27.lbug absent on LAN (E1) -> led as REBUILD per 6.1.1, not exact restoration; per-file SHA-256/schema/reader probes NOT yet performed (next gated step); new VMs hold no graph data (prod/data/memory empty) - no restore executed, no divergent dual writer created; VM2 as canonical graph-writer currently inactive (no units at all).",
+      "6.1.2 Parallel Builds: no toolchain on either VM (cargo/rustc/node absent, venvs empty; 8 vCPU per VM E1-confirmed, i.e. 16 vCPU total, not per VM); builds not started; one-writer-per-build-target therefore not violated; VM2 runs no Movy (no units at all).",
+      "6.1.3 Live-Readback/SSOT: only measured identities reported; no SSOT/config update, no blanket ersin5=True, historical IPs/accounts preserved as dated history.",
+      "6.2.4 Golden-Bundle/LAN-Mirror: not created; LAN mirror frozen at Dec 22/25 (sync defaults on oldest rollback IPs 172.191.172.47/20.121.136.17); re-pointing waits for build/reader gate + generation anchor per order; Jetson push to old VM IPs still failing (rsync 255) - deliberately NOT re-pointed by this session.",
+      "6.2.5 Snapshots: none created (az used read-only only).",
+      "6.2.6 Cloud-Fabric/OTLP: no action; what-if/deploy pending behind gates.",
+      "6.3.7 Source-Freeze/r2: no final commit/push (worktree at 56d5a0b3 + dirty); staged bundle is r1-era with footer STAGING_ONLY_NO_PRODUCTION_GO.",
+      "6.3.8 Staged production start: not begun (E1 negative: no units/processes/ports/opt deploy); E2=0, E3=0, full_loop_accepted=false."
+    ],
+    "deviations_and_peculiarities_e1": [
+      "staging repo/ has no .git (rev-parse RC=128): future 6.1.2 binary binding can currently rest only on manifest head 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + archive SHA256s; a git-based staging would have to be introduced as a gated decision.",
+      "Bicep cloud-init fix absent from staged trees (staged sha df209986443a27310e0f29bc516ac635e8d75af4a8006261a7249a64ea026cbe != local 34509650699c53ac549096743f738f72de1e93cd7173a8f4681793cea4e3ed22; tests/test_ersin5_dual_vm_bicep.py missing) - known, scheduled for next source sync per runbook section 4.",
+      "Jetson cycles: worker itself OK (ExecMainStatus=0, ~12.4s CPU) but unit result exit-code due to rsync 255 against stopped old VM IPs 57.162.26.130/135.222.208.253; fresh priors reach no VM until the gated re-pointing.",
+      "LAN mirror frozen; cron active with dead source IPs; 'neo4j MERGE ok' continues per sync.log.",
+      "local neo4j-openclaw-ro MCP (127.0.0.1:17687) currently unreachable (laptop Docker off; runtime context retry-after 2026-12-29T14:31:23Z); 6.1.1 reader probes should target the healthy LAN reader ff@192.168.178.61:17687 (E1: neo4j 5.26 container healthy) or future VM readers, not local Docker.",
+      "no toolchain state at observation time 14:38Z - no inference about setup success or progress (snapshot, not final state)."
+    ]
+  }
+}

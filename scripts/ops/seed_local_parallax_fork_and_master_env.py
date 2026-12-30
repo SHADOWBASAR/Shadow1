@@ -339,7 +339,7 @@ def build_local_grpc_hydration_command(
         "fuzz",
         "-r",
         rpc_url,
-        "-c",
+        "--checkpoint",
         str(int(checkpoint)),
         "--graphql-deployment",
         "-o",

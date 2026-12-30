@@ -1,0 +1,126 @@
+{
+  "schema": "pkg162.ersin5-telemetry-reanchor.v1",
+  "task_id": "PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL",
+  "executed_at_utc": "2026-12-29T15:34:25.136663+00:00",
+  "agent": "shadow-indexer (subagent; requester: agent:shadow-coordinator:main)",
+  "trigger": "PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (shadow-knowledge-engineer, foreign single-writer) updated 28 telemetry/CI status fields to directly verified E1 facts; coordinator directly verified DCR otlp-acceptance-dcr-ersin5, MMP on the new managed identities, HTTP-204 and LAW rows; Swarm 14/14 and AST 18/18 already RC0 before this reanchor",
+  "scope_written": [
+    "tests/test_ersin5_active_config_sync.py (semantic status re-anchors)",
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py (routing round 5 + round-4 loop routing)",
+    "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json (additive versioned round 5)",
+    "docs/reports/2026-12-29-ersin5-telemetry-reanchor.json (this report)",
+    "docs/00-AGENT-COMMUNICATION.md (append-only claim + result)"
+  ],
+  "not_touched": [
+    "config/azure-targets.json",
+    "config/environments.json",
+    "tests/test_swarm_and_architecture_memory_sync.py (run only)",
+    "tests/test_worktree_ast_4tables_query.py (run only)",
+    "source Rust/Python",
+    "commit/push/deploy"
+  ],
+  "baseline_failures_2026_12_29": {
+    "tests/test_ersin5_active_config_sync.py": {
+      "passed": 6,
+      "failed": 3,
+      "rc": 1,
+      "classes": [
+        "test_azure_targets_ado_agent_and_jetson_honesty: NOT_INSTALLED_ON_ERSIN5 anchor",
+        "test_environments_planes_ersin5: active_services_and_timers == [] anchor",
+        "test_environments_sync_block_and_untouched_dated_blocks: 'NOT installed yet' anchor"
+      ]
+    },
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": {
+      "passed": 22,
+      "failed": 3,
+      "rc": 1,
+      "classes": [
+        "config sha drift vs round-4 pins in test_post_ersin3_topology_sync_section, test_post_pkg162_ersin5_ssot_sync_section, test_post_pkg162_ersin5_active_config_sync_section"
+      ]
+    }
+  },
+  "reanchor_changes": {
+    "tests/test_ersin5_active_config_sync.py": [
+      "azure_devops_agent anchor -> PREPARED_ON_VM2_REGISTRATION_PENDING + 'pending owner authentication' (no CI claim beyond preparation)",
+      "p1.active_services_and_timers -> exactly the two active monitoring units [shadow-prometheus-exporter.service, shadow-otlp-acceptance.timer] + 'staging only' note assert",
+      "p2.active_services_and_timers strengthened to the same two-unit list",
+      "ADO pipeline string -> 'PREPARED on shadow-vm2' + 'PENDING owner authentication'",
+      "NEW honesty anchors: runtime_health.otlp_live_export contains E1_HTTP204_LAW_VERIFIED and GitCommit=unknown"
+    ],
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": [
+      "_reanchored_meta routing extended with round 5 post_pkg162_ersin5_telemetry_status_sync (newest wins)",
+      "round-4 test loop now routes via the newest versioned round (same semantics as pkg160/round-3 loops)"
+    ]
+  },
+  "round5_registry": {
+    "key": "post_pkg162_ersin5_telemetry_status_sync",
+    "task_id": "PKG162-ERSIN5-TELEMETRY-STATUS-SYNC",
+    "reanchor_task_id": "PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL",
+    "written_at_utc": "2026-12-29T15:32:50.318591+00:00",
+    "pinned_files": {
+      "config/azure-targets.json": {
+        "sha256": "D72050502DE90F684D23793E72114A4E2C0C87EF67F21AE9ABBFEB684EEF80B6",
+        "bytes": 64975,
+        "lines": 762,
+        "reason": "telemetry/CI status fields updated to directly verified E1 facts by PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (shadow-knowledge-engineer, foreign single-writer, 28 fields; coordinator-verified: DCR_RBAC_LAW_VERIFIED_E1, E1_HTTP204_LAW_VERIFIED, CI agent PREPARED_ON_VM2_REGISTRATION_PENDING, two active monitoring units; GitCommit=unknown honest); re-pinned by PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL, not written by it"
+      },
+      "config/environments.json": {
+        "sha256": "40A0DFC7EDF6516501036185822245C6472E4C52D049654EBCAA4D6716B906FB",
+        "bytes": 78234,
+        "lines": 784,
+        "reason": "telemetry/CI status fields updated to directly verified E1 facts by PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (shadow-knowledge-engineer, foreign single-writer, 28 fields; coordinator-verified: DCR_RBAC_LAW_VERIFIED_E1, E1_HTTP204_LAW_VERIFIED, CI agent PREPARED_ON_VM2_REGISTRATION_PENDING, two active monitoring units; GitCommit=unknown honest); re-pinned by PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL, not written by it"
+      }
+    },
+    "historical_rounds_untouched": [
+      "source_sha256 (PKG159 original manifest)",
+      "post_ersin3_topology_sync",
+      "post_pkg160_execution",
+      "post_pkg162_ersin5_ssot_sync",
+      "post_pkg162_ersin5_active_config_sync"
+    ],
+    "drift_precheck": "only the 2 telemetry-status-synced configs drifted; all other pinned files MATCH",
+    "newline_handling": "pkg159 report is CRLF; round 5 written newline-canonical (verified before pinning)"
+  },
+  "no_weakening": {
+    "skips_added": 0,
+    "xfails_added": 0,
+    "deselections": 0,
+    "assertions_removed": 0,
+    "note": "re-anchor strengthens: exact two-unit service lists on both planes, explicit E1_HTTP204_LAW_VERIFIED + GitCommit=unknown honesty anchors, pending-registration wording pinned; every historical pin stays byte-verified"
+  },
+  "test_timeline": {
+    "baseline": "knowledge 6/3 rc1; pkg159 22/3 rc1 (coordinator expectation reproduced locally)",
+    "final_singles": "knowledge 9/0 rc0; pkg159 25/0 rc0; swarm 14/0 rc0; ast 18/0 rc0",
+    "combined_final": {
+      "passed": 66,
+      "failed": 0,
+      "rc": 0,
+      "seconds": 12.21
+    }
+  },
+  "verification": {
+    "json_parse": {
+      "files_checked": 4,
+      "errors": [],
+      "rc": 0
+    },
+    "f27": {
+      "gitops_guard_ok": true,
+      "expected_bound_local_crates": 28,
+      "pub_mod_monitor_git_grep_rc": 0,
+      "rc": 0
+    },
+    "git_diff_check_rc": 0,
+    "final_combined_run": "66 passed, 0 failed, rc=0 (swarm 14 + pkg159 25 + ast 18 + knowledge 9; 12.21 s)",
+    "verdict": "ALL_OK"
+  },
+  "honest_limits": [
+    "config/azure-targets.json and config/environments.json are foreign single-writer files; this round only re-pinned and re-anchored assertions",
+    "GitCommit=unknown stays honest: E1 heartbeats are not commit-bound yet; commit-bound telemetry/reindex pending; no release claim",
+    "CI agent is prepared but registration is pending owner authentication; no CI run claimed",
+    "local pytest results are E1; E2=0, E3=0, full_loop_accepted=false"
+  ],
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

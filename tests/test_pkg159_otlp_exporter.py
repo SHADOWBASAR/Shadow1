@@ -111,7 +111,12 @@ def test_export_sends_bearer_and_exact_uri(monkeypatch):
     body = json.loads(req.data.decode("utf-8"))
     # Logs Ingestion API contract: body is a JSON array even for one record.
     assert isinstance(body, list) and len(body) == 1
-    assert body[0]["Table"] == "ShadowAcceptance_CL"
+    # PKG162: the body carries exactly the 14 DCR/LAW columns; receipt-only
+    # metadata (Table/Workspace/TelemetryMode/Status) is never ingested.
+    assert "Table" not in body[0]
+    assert "Workspace" not in body[0]
+    assert "TelemetryMode" not in body[0]
+    assert "Status" not in body[0]
 
 
 @pytest.mark.parametrize("status", [401, 403, 404])
@@ -235,16 +240,18 @@ def test_http_body_omits_timegenerated_and_null_fields(monkeypatch):
     assert "TimeGenerated" not in record_body
     assert None not in record_body.values()
     offline = _record()
-    expected = {k: v for k, v in offline.items() if k != "TimeGenerated" and v is not None}
+    expected = otlp_exp.build_ingestion_body(offline)
     # RunId is generated once per export and may legitimately cross a second
     # boundary before _record() is called again for this comparison.
     assert re.fullmatch(r"otlp-\d{8}T\d{6}Z", record_body["RunId"])
     assert {k: v for k, v in record_body.items() if k != "RunId"} == {
         k: v for k, v in expected.items() if k != "RunId"
     }
-    # offline record: 12 of 18 fields are null/offline on Linux (FailedUnits=0 there);
-    # on Windows FailedUnits is None as well, so assert via the expected set, not a count
-    assert {"Table", "Workspace", "TelemetryMode", "NodeName", "NodeRole", "GitCommit", "RunId", "ContentDigest", "E3Count", "EvidenceTier", "Status"} <= set(record_body.keys())
+    # PKG162: every body key is one of the 14 DCR/LAW columns; the four
+    # receipt-only metadata fields never appear in the ingestion payload.
+    assert set(record_body.keys()) <= set(otlp_exp.SHADOW_ACCEPTANCE_INGESTION_COLUMNS)
+    for meta in ("Table", "Workspace", "TelemetryMode", "Status"):
+        assert meta not in record_body
     # local receipt keeps ALL fields including None values and TimeGenerated
     receipt = result["record"]
     assert set(receipt.keys()) == set(offline.keys())

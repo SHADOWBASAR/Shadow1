@@ -1,0 +1,282 @@
+{
+  "schema_version": "pkg163-edge-review-fix-report-v1",
+  "task_id": "PKG163-EDGE-REVIEW-FIX",
+  "completed_at": "2026-12-29T22:53:00+01:00",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "worktree_state": "shared dirty PKG162/PKG163 worktree (pre-existing, see docs/reports/2026-12-29-pkg163-track5-coderabbit-followup.json); this task changed only the scope files below; no commit/push/deploy",
+  "status": "IMPLEMENTED_AND_TESTED_NO_COMMIT",
+  "findings": {
+    "1_serialize_rank_comparison_with_ledger_append": {
+      "verdict": "CONFIRMED_DEFECT_FIXED",
+      "evidence": "Pre-fix edge_memory/sync_unified_multi_graph.py (ingest_verified_finding_and_recompute_priors): _read_latest_verified_finding_records -> tier rank comparison -> open(ledger, 'a') append ran with NO serialization. The latest-per-key ledger reader resolves by LAST line, so two parallel ingests of the same canonical_finding_key could both read previous_record=None and append in either order -- a lower-tier record landing after a promotion silently rolled the recorded tier back (E2 -> E1 downgrade). Production callers run in parallel-capable stages: scripts/movy_dual_solver_sync_orchestrator.py:10730,10739,10774 (graph feedback loop and control bridge).",
+      "fix": "New fail-closed ledger append lock _verified_findings_ledger_lock (sync_unified_multi_graph.py:13771): O_CREAT|O_EXCL lock file '<ledger>.append.lock', stale window 300s, bounded timeout 30s (RuntimeError, never a silent skip), same protocol as the PKG161 reward lock replica. The read + rank comparison + append decision is serialized under it at :13887."
+    },
+    "2_prevent_exhausted_retry_rows_consuming_whole_selection_budget": {
+      "verdict": "CONFIRMED_DEFECT_FIXED",
+      "evidence": "Pre-fix process_pending_framework_observation_events filled the bounded 'want' selection with non-PROCESSED rows only; retry-capped rows (attempts >= SHADOW_DRAIN_MAX_RETRY_ATTEMPTS) consumed the whole budget and the processing loop then emitted RETRY_CAP_REACHED stubs -- fresh rows behind a capped poison prefix were starved forever (the durable cursor only advances past CONSUMED rows).",
+      "fix": "Hybrid selection at sync_unified_multi_graph.py:8709 with new helper _pkg161_drain_retry_capped_rowids (:7427, fail-open to empty set on storage errors so an unreadable retry store degrades to the previous bounded behavior): capped rows no longer count toward the budget (the selection pages forward until 'want' ACTIONABLE rows are found), while they are still REPORTED per pass as RETRY_CAP_REACHED (bounded to 'want' stubs) and remain unprocessed and unacknowledged (never dropped, never acked). The per-row cap check in the processing loop is kept as defense in depth. New additive return key retry_capped_skipped (:8825). The pinned contract of tests/test_pkg163_outbox_coderabbit.py::test_drain_retry_cap_is_explicit_and_never_acks_row (capped row reported every pass, processor called exactly twice, cursor never advances) is preserved -- no test was weakened."
+    },
+    "3_outbox_capacity_check_and_append_in_one_write_transaction": {
+      "verdict": "CONFIRMED_DEFECT_FIXED",
+      "evidence": "Pre-fix _pkg161_durable_outbox_append ran the assignment dedup SELECT, the unacked row/byte caps SELECT, the disk-reserve check and the MAX(seq)+1 allocation OUTSIDE any write transaction; only the final INSERT opened the implicit deferred transaction. Check-then-act window: two parallel writers could both pass the caps check and both append (admitting beyond the configured bounds), and two same-assignment writers could race onto the assignment_id UNIQUE constraint (IntegrityError escaping).",
+      "fix": "BEGIN IMMEDIATE right after the schema DDL (sync_unified_multi_graph.py:6593-6601): the dedup read, coalesce stats, admission stats, disk-reserve check, seq allocation and the UPDATE/INSERT all run inside ONE write transaction; every early-return path executes ROLLBACK, success paths use explicit COMMIT -- mirroring the established _pkg161_durable_outbox_ack pattern. Deterministic thread tests pin the invariants (exactly max_rows admissions, clean DUPLICATE resolution for same-assignment races)."
+    },
+    "4_validate_configured_outbox_directory_before_writing": {
+      "verdict": "CONFIRMED_DEFECT_FIXED",
+      "evidence": "A SHADOW_DURABLE_OUTBOX_ROOT (or ipc-dir durable_outbox mapping) pointing at an existing FILE resolved the outbox parent to a non-directory; mkdir(parents=True, exist_ok=True) then crashed deep in the append/retry-recorder path with an opaque FileExistsError and no indication which configuration was wrong.",
+      "fix": "New _pkg161_validate_durable_outbox_dir (sync_unified_multi_graph.py:6461): fail-closed ValueError naming the exact configured parent path, the would-be outbox file and the responsible env var, executed BEFORE any mkdir/write in _pkg161_durable_outbox_append (:6574) and _pkg161_drain_retry_record. Nothing is created or written when validation fails."
+    },
+    "5_handle_empty_reference_vectors_before_max_calculations": {
+      "verdict": "CONFIRMED_DEFECT_FIXED",
+      "evidence": "Pre-fix compare_jetson_sheaf_readback (edge_memory/live_graph_analytics_and_sheaf_mutator.py:2796-2804) computed np.max(np.abs(observed - expected)) with no empty guard. The sheaf artifact header contract explicitly allows rows_n == 0 (non-negative dimensions), so a 0-row Laplacian artifact embeds an EMPTY CPU reference and the comparison raised ValueError (zero-size reduction) -- while verify_jetson_cusparse_sheaf_artifact already guards recomputed.size == 0.",
+      "fix": "Guard at live_graph_analytics_and_sheaf_mutator.py:2797: shapes_match and expected.size == 0 -> matches True with the honest vacuous max_abs_diff 0.0, exactly consistent with the verify path; non-empty match/mismatch and shape-mismatch (matches False, max_abs_diff None) behavior unchanged."
+    },
+    "6_pydantic_v2_header_contract": {
+      "verdict": "FALSE_POSITIVE_NOT_APPLICABLE_NO_CHANGE",
+      "evidence": "pydantic 2.14.4 is installed in the venv but is NOT used by the target modules and there is no repo contract requiring it for edge_memory: a repo-wide case-insensitive grep for 'pydantic' in tracked code matches only cloud_platform/adk_swarm_app (a separate ADK app with its own requirements), a scoped agents rule (.agents/rules/20-python-azure-cosmos-and-uv.md:33, Azure/Cosmos/uv workstream), archive logs and disabled skills. The sheaf artifact header contract is hand-rolled, strict (bool-as-int rejected, non-negative dimensions, reference-length binding), digest-gated (a digest mismatch never parses attacker-controlled offsets), and its established failure contract valid=false + parse_error with no reconstructed matrix was explicitly implemented and regression-tested in PKG163-CODERABBIT-CROSSCUT-R2 (finding 13, tests/test_pkg163_coderabbit_crosscut.py). The outbox envelope header contract is DDL-enforced (STRICT tables + CHECK constraints). Replacing either with a Pydantic-v2 model would change the established, tested fail-closed error semantics and add a runtime dependency to a security-relevant parse path; the suggestion is therefore not valid for this codebase. Re-verified post-changes: tests/test_pkg163_coderabbit_crosscut.py 14/14 RC 0."
+    }
+  },
+  "triage_residuals": {
+    "coalescing_shrink_semantics_docstring": {
+      "verdict": "CONFIRMED_STALE_DOCSTRING_FIXED",
+      "evidence": "The _pkg161_durable_outbox_append docstring claimed 'Over-cap never-drop records are still appended, but the OLDEST coalescable rows are DLQ-MARKED (retained, never deleted)' -- contradicting the implemented PKG162-R3 semantics (over-cap appends of ANY class are refused with bounded BACKPRESSURE; nothing is admitted beyond the configured bounds; no DLQ-marking of oldest coalescable rows happens in the append path). The coalesce byte accounting itself is shrink-safe and needed no code change (projected_bytes = unacked_bytes - current_bytes_if_unacked + new_bytes; the disk-reserve guard only applies to growth).",
+      "fix": "Docstring rewritten to the actual semantics including shrink-safe coalesce accounting (sync_unified_multi_graph.py:6563-6570). No behavior change."
+    },
+    "shadow_ipc_dir_root_precedence": {
+      "verdict": "VERIFIED_NO_CONCRETE_DEFECT_NO_CODE_CHANGE",
+      "evidence": "Every resolver is consistent with its respective canonical counterpart for the SAME artifact: (a) sync resolve_canonical_vm_ipc_root and _resolve_private_ipc_dir are ROOT-first -- documented in the resolver docstring ('SHADOW_IPC_ROOT/SHADOW_IPC_DIR') and TEST-PINNED by tests/test_pkg158_memory_path_and_graph_depth.py::test_canonical_vm_ipc_root_resolution_priority (ROOT wins when both are set; suite re-run 10/10 RC 0). (b) sync _resolve_trusted_validation_bus_path (:13498) is DIR-first and matches the canonical STRICT WAL bus resolver research/quality_atlas/release_learning.py:2662-2663 (SHADOW_IPC_DIR or SHADOW_IPC_ROOT) for the very same artifact shadow_ipc_bus.sqlite3; the Rust-side resolver (rust_controller/src/kuzu_cache/mod.rs resolve_shadow_ipc_root) is DIR-first as well. (c) The analytics module's DIR-first env fallback (live_graph_analytics_and_sheaf_mutator.py:2388-2392) matches the Rust resolver for the IPC artifacts it reads. config/ sets NEITHER variable. Aligning any side to the other would either break the PKG-158 tested contract or diverge from the canonical bus resolver -- no concrete defect, therefore no change (fixing only concrete defects, per triage instruction)."
+    }
+  },
+  "coordinator_addendum": {
+    "crosscut_test_semantic_correction": {
+      "request": "Verify tests/test_pkg163_coderabbit_crosscut.py::test_real_generation_schema_and_generation_check_are_digest_bound against the canonical Rust CR4 reader; correct a stale source_priors_sha256 assumption without weakening; add a negative test that rejects the confusion.",
+      "analysis": "The failing test encoded the RETIRED assumption ('the on-bus snapshot digest is source_priors_sha256'): its fixture wrote the canonical DISPLAY generation_id into the bus generation_id column and the canonical snapshot into source_priors_sha256. The canonical Rust CR4 reader (rust_controller/src/mission_filter/mod.rs:3376-3631, esp. 3551-3603) binds via generation_id == the loaded priors' snapshot_sha256 (64-hex, COLLATE NOCASE) plus checkpoint_seq -- NEVER via source_priors_sha256, which carries the separate source priors export FILE hash; the dirty-worktree export_evidence_lanes implements exactly this. The fixture was stale, not the script.",
+      "changes": "tests/test_pkg163_coderabbit_crosscut.py: _make_real_generation_bus now models the canonical CR4 bus (generation_id = canonical snapshot_sha256, source_priors_sha256 = separate 'e'*64 file hash); the BOUND assertion states the CR4 identity domains (the bus generation_id plays the SNAPSHOT role, distinct from the canonical display generation_id). ALL existing assertions retained (BOUND status, digest binding over identity_base + generation_check + rows, additive artifact on GENERATION_MISMATCH, no overwrite of the old artifact, exactly 2 lane files). NEW negative test test_generation_binding_rejects_source_priors_confusion: the retired encoding (display id in the bus generation_id column, snapshot in source_priors_sha256) is rejected fail-closed as GENERATION_MISMATCH -- source_priors_sha256 equality can never rescue the binding; the confusion stays honestly visible in source_generation (the display id leaked into the snapshot role); lanes are exported as observed and marked, never dropped. No weakening: the positive path still requires exact snapshot + checkpoint binding. Post-fix: suite 14/14 RC 0."
+    },
+    "lock_initialization_refinement": {
+      "request": "Harden the new lock/transaction initialization against Windows start races observed as flakes.",
+      "observed_flakes": "During the final RC-capture run tests/test_pkg163_edge_review_fixes.py showed 1 failed / 12 passed: Windows can return SQLITE_BUSY immediately while another thread changes journal_mode or creates the initial schema (even with busy_timeout set), and O_EXCL contention can surface as PermissionError. One RC-capture run of tests/test_pkg162_r123_sink_retry_outbox.py also produced no parseable summary (PowerShell wrapper anomaly; superseded by the re-verification below).",
+      "fix_applied_by_coordinator": "(1) New _pkg161_outbox_connect_with_retry (sync_unified_multi_graph.py:6494): bounded 8-attempt backoff retry around connect + busy_timeout=30000 + WAL configuration + schema DDL, retrying ONLY 'locked' OperationalErrors (anything else re-raises); the admission decision itself stays ONE BEGIN IMMEDIATE transaction. (2) New _pkg161_outbox_begin_immediate_with_retry (:6520): bounded 8-attempt retry for BEGIN IMMEDIATE start races, only 'locked'. (3) Ledger lock PermissionError handling (:13796-13801): PermissionError is treated as O_EXCL contention ONLY when the lock file actually exists; a real permission/ACL failure re-raises (fail-closed).",
+      "post_fix_verification": "tests/test_pkg163_edge_review_fixes.py 13/13 RC 0; tests/test_pkg162_r123_sink_retry_outbox.py 15/15 RC 0; tests/test_pkg163_coderabbit_crosscut.py 14/14 RC 0 (coordinator-verified on the final state)."
+    }
+  },
+  "development_iterations_honest_notes": [
+    "Intermediate Fix-2 variant: the first implementation skipped capped rows from the selection entirely, which broke the pinned contract test tests/test_pkg163_outbox_coderabbit.py::test_drain_retry_cap_is_explicit_and_never_acks_row (capped rows must still be REPORTED per pass). Redesigned to the hybrid semantics (reported stubs, but never consuming the actionable budget); the pinned test passes unchanged and no test was weakened or edited for it.",
+    "Environment condition (not a code defect): drive C: had ~0.55 GB free at run time, below the 1 GiB SHADOW_OUTBOX_DISK_RESERVE_BYTES production default, so the FIRST unbounded runs of the outbox suites failed exactly on the pre-existing disk-reserve guard (BACKPRESSURE 'disk reserve below 1073741824 bytes'). Rerun with the ESTABLISHED process-local test setting SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 (same convention as the PKG163 Track5 receipt: process-local test setting only; production defaults and dedicated backpressure tests unchanged). The dedicated disk-reserve backpressure tests are unaffected.",
+    "Receipt honesty: early suite invocations through the PowerShell wrapper reported exitCode 0 even when pytest had failures (wrapper anomaly); all final receipts below therefore rely on explicit $LASTEXITCODE capture or coordinator verification on the final state."
+  ],
+  "tests": [
+    {
+      "suite": "tests/test_pkg163_edge_review_fixes.py",
+      "scope": "NEW focused suite (all five fixes + lock semantics + hybrid drain selection + outbox single-transaction invariants + dir validation + empty reference)",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_edge_review_fixes.py -q",
+      "rc": 0,
+      "passed": 13,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "13/13 in three runs before the lock-init refinement and 13/13 RC 0 re-verified by the coordinator on the final state; the single flake in between is documented under coordinator_addendum.lock_initialization_refinement"
+    },
+    {
+      "suite": "tests/test_pkg163_outbox_coderabbit.py",
+      "scope": "existing outbox/authority follow-up negatives incl. the pinned drain retry-cap contract",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg163_outbox_coderabbit.py -q",
+      "rc": 0,
+      "passed": 25,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "25/25 after the hybrid drain redesign and all production changes of this task; predates only the lock-init retry refinement (init-only, behavior-preserving on the happy path)"
+    },
+    {
+      "suite": "tests/test_pkg161_durable_outbox.py",
+      "scope": "existing durable outbox dedup/offset/fencing/coalesce",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg161_durable_outbox.py -q",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "9/9 after all production changes of this task; predates only the lock-init retry refinement"
+    },
+    {
+      "suite": "tests/test_pkg162_r123_sink_retry_outbox.py",
+      "scope": "existing R123 sink/retry/outbox regressions",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg162_r123_sink_retry_outbox.py -q",
+      "rc": 0,
+      "passed": 15,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "15/15 RC 0 re-verified by the coordinator on the final state (15/15 also before the refinement)"
+    },
+    {
+      "suite": "tests/test_pkg162_ranker_integration_prep.py",
+      "scope": "ranker receipt-identity integration prep",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg162_ranker_integration_prep.py -q",
+      "rc": 0,
+      "passed": 12,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "12/12 after all production changes of this task; predates only the lock-init retry refinement"
+    },
+    {
+      "suite": "tests/test_pkg162_observation_ranker.py",
+      "scope": "observation ranker",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_observation_ranker.py -q",
+      "rc": 0,
+      "passed": 14,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "14/14 after all production changes of this task"
+    },
+    {
+      "suite": "tests/test_pkg161_observation_graph.py",
+      "scope": "observation graph/consumer chain",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg161_observation_graph.py -q",
+      "rc": 0,
+      "passed": 13,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "13/13 after all production changes of this task"
+    },
+    {
+      "suite": "tests/test_pkg162_sparse_sheaf_laplacian.py",
+      "scope": "sheaf artifact build/verify/readback incl. compare_jetson_sheaf_readback",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_sparse_sheaf_laplacian.py -q",
+      "rc": 0,
+      "passed": 11,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "11/11 with the empty-reference guard in place (untouched by the later lock-init refinement)"
+    },
+    {
+      "suite": "tests/test_pkg163_coderabbit_crosscut.py",
+      "scope": "sheaf header contract + evidence-lane generation binding (incl. corrected CR4 fixture and NEW confusion negative)",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_coderabbit_crosscut.py -q",
+      "rc": 0,
+      "passed": 14,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "14/14 on the final state (13 pre-existing tests with the corrected CR4 semantics + 1 new negative test; was 12 passed / 1 failed before the semantic correction -- the failure was the stale fixture, not the script)"
+    },
+    {
+      "suite": "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py",
+      "scope": "analytics module end-to-end",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg63_live_graph_analytics_and_nodes_edges.py -q",
+      "rc": 0,
+      "passed": 11,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "11/11 with the empty-reference guard in place"
+    },
+    {
+      "suite": "tests/test_pkg158_memory_path_and_graph_depth.py",
+      "scope": "PKG-158 resolver contracts incl. the IPC precedence pin (untouched, sanity)",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg158_memory_path_and_graph_depth.py -q",
+      "rc": 0,
+      "passed": 10,
+      "failed": 0,
+      "verified_on_final_state": true,
+      "note": "10/10 -- no resolver was changed; proves the precedence residual analysis did not disturb the pinned contract"
+    },
+    {
+      "suite": "tests/test_pkg162_r1_evidence_producers.py",
+      "scope": "R1 evidence producers",
+      "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg162_r1_evidence_producers.py -q",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "verified_on_final_state": false,
+      "note": "8/8 after all production changes of this task"
+    }
+  ],
+  "tests_aggregate": {
+    "suites": 12,
+    "passed": 157,
+    "failed": 0,
+    "rc_nonzero": 0
+  },
+  "scope_files": [
+    {
+      "path": "edge_memory/sync_unified_multi_graph.py",
+      "change": "modified",
+      "summary": "Fixes 1-4 + coalescing docstring + hybrid drain selection + (coordinator) bounded init retries and PermissionError contention guard; new helpers _verified_findings_ledger_lock (:13771), _pkg161_validate_durable_outbox_dir (:6461), _pkg161_outbox_connect_with_retry (:6494), _pkg161_outbox_begin_immediate_with_retry (:6520), _pkg161_drain_retry_capped_rowids (:7427); BEGIN IMMEDIATE single admission transaction (:6593-6601); serialized ledger decision (:13887); retry_capped_skipped return key (:8825)"
+    },
+    {
+      "path": "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+      "change": "modified",
+      "summary": "Fix 5: empty-reference guard before the max calculations in compare_jetson_sheaf_readback (:2797)"
+    },
+    {
+      "path": "tests/test_pkg163_edge_review_fixes.py",
+      "change": "new",
+      "summary": "13 focused tests covering all five fixes, lock mutual exclusion/stale/timeout, promotion-dedup-downgrade semantics, parallel never-downgrade invariant, hybrid drain selection (capped reported, fresh not starved, processor never called for capped), single-write-transaction invariants (row cap, same-assignment UNIQUE race, sequential BACKPRESSURE), configured-directory validation and empty/non-empty readback controls"
+    },
+    {
+      "path": "tests/test_pkg163_coderabbit_crosscut.py",
+      "change": "modified (coordinator addendum)",
+      "summary": "CR4-semantic fixture correction in _make_real_generation_bus + test_real_generation_schema_and_generation_check_are_digest_bound; NEW negative test test_generation_binding_rejects_source_priors_confusion; all prior assertions retained"
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-edge-review-fix.json",
+      "change": "new",
+      "summary": "this report"
+    }
+  ],
+  "false_positives": [
+    {
+      "finding": "Pydantic-v2 header contract",
+      "disposition": "not valid for this codebase",
+      "proof": "see findings.6_pydantic_v2_header_contract.evidence"
+    },
+    {
+      "finding": "SHADOW_IPC_DIR/ROOT precedence (triage residual)",
+      "disposition": "no concrete defect",
+      "proof": "see triage_residuals.shadow_ipc_dir_root_precedence.evidence"
+    },
+    {
+      "finding": "Initial outbox-suite failures (disk reserve)",
+      "disposition": "environmental, not a code defect",
+      "proof": "drive C: ~0.55 GB free < 1 GiB default reserve; the pre-existing disk-reserve guard fired identically before and after this task's changes; suites pass with the established process-local test reserve (see development_iterations_honest_notes[1])"
+    },
+    {
+      "finding": "Crosscut test failure test_real_generation_schema_and_generation_check_are_digest_bound",
+      "disposition": "stale TEST fixture, not a script defect",
+      "proof": "canonical Rust CR4 reader binds via generation_id == snapshot_sha256 + checkpoint_seq, never source_priors_sha256 (rust_controller/src/mission_filter/mod.rs:3551-3603); corrected per coordinator addendum, no weakening"
+    }
+  ],
+  "final_reverification": {
+    "verified_at": "2026-12-29T23:01:00+01:00",
+    "suites": [
+      {"file":"tests/test_pkg163_edge_review_fixes.py","passed":13,"rc":0,"log":"_pkg163_final_test_pkg163_edge_review_fixes.log"},
+      {"file":"tests/test_pkg163_outbox_coderabbit.py","passed":25,"rc":0,"log":"_pkg163_final_test_pkg163_outbox_coderabbit.log"},
+      {"file":"tests/test_pkg162_r123_sink_retry_outbox.py","passed":15,"rc":0,"log":"_pkg163_final_test_pkg162_r123_sink_retry_outbox.log"},
+      {"file":"tests/test_pkg161_durable_outbox.py","passed":9,"rc":0,"log":"_pkg163_final_test_pkg161_durable_outbox.log"},
+      {"file":"tests/test_pkg161_observation_graph.py","passed":13,"rc":0,"log":"_pkg163_final_test_pkg161_observation_graph.log"},
+      {"file":"tests/test_pkg162_ranker_integration_prep.py","passed":12,"rc":0,"log":"_pkg163_final_test_pkg162_ranker_integration_prep.log"},
+      {"file":"tests/test_pkg163_coderabbit_crosscut.py","passed":14,"rc":0,"log":"_pkg163_final_test_pkg163_coderabbit_crosscut.log"}
+    ],
+    "aggregate": {"passed":101,"failed":0,"rc_nonzero":0,"test_reserve":"process-local SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 only"}
+  },
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "agent_kills": 0,
+    "f27_f28_unchanged": true,
+    "bound_local_crates_touched": false,
+    "credential_gateway_acl_changes": false,
+    "secrets_touched": 0,
+    "production_defaults_changed": false,
+    "tests_weakened": false,
+    "commit": false,
+    "push": false,
+    "deploy": false
+  },
+  "open_items": [
+    "No commit/push/deploy performed (per task instruction); the changes remain in the shared dirty worktree for the release flow.",
+    "Independent production-diff review, CodeRabbit/SonarQube re-analysis and the commit-bound CI gates of the mandatory parallel quality loop remain open for the release owner.",
+    "The suites marked verified_on_final_state=false were green at the code state before the (init-only, behavior-preserving) lock-initialization refinement; a release-owner re-run of the full set on the final state is recommended alongside the quality gates."
+  ]
+}

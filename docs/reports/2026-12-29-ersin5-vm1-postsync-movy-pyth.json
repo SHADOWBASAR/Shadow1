@@ -1,0 +1,59 @@
+{
+  "schema": "shadow.ersin5.vm1-postsync-movy-pyth.v1",
+  "verified_utc": "2026-12-29T15:58:27Z",
+  "host": "shadow-vm1 20.7.147.218",
+  "source_manifest_sha256": "bda49c963f030f19ac359823013a21cbf8056c0c655f0a78ce51f43e30ca0223",
+  "movy": {
+    "version": "movy 0.0.4",
+    "sha256": "2f1930e75e281793593277b579d2f8bf13e3192493b0f4634576a9694fb790b3",
+    "subcommands": {
+      "sui fuzz": 0,
+      "sui fuzz-one": 0,
+      "sui replay-seed": 0,
+      "sui static-analysis": 0,
+      "sui trace-tx": 0,
+      "sui test": 0,
+      "sui build-deploy": 0,
+      "analysis call-graph": 0,
+      "analysis type-graph": 0,
+      "analysis export-repo-info": 0
+    },
+    "flag_contract": {
+      "sui_test_typed_bug_abort_absent": true,
+      "sui_test_test_ty_present": true,
+      "sui_test_object_mapping_present": true,
+      "sui_fuzz_typed_bug_abort_present": true,
+      "sui_fuzz_test_ty_absent": true
+    }
+  },
+  "sui": "sui 1.85.2-e36218779b8c",
+  "rustc": "1.101.0",
+  "python": {
+    "pyarrow": "27.0.0",
+    "ladybug": "0.24.1",
+    "z3": "ok",
+    "neo4j": "ok"
+  },
+  "ports": {
+    "9002": "not_listening",
+    "9005": "not_listening",
+    "9006": "not_listening",
+    "9101": "listening"
+  },
+  "hydration": {
+    "env_bin": "missing",
+    "checkpoint_full": "missing",
+    "staging_checkpoint_full": "missing"
+  },
+  "pyth": {
+    "PYTH_HERMES_URL": "UNSET",
+    "PYTH_HERMES_API_KEY": "UNSET",
+    "HERMES_API_KEY": "UNSET",
+    "PYTH_API_KEY": "UNSET",
+    "consumer_effect": "NOT_PROVEN"
+  },
+  "status": "E1_TOOLCHAIN_AND_CLI_READY_HYDRATION_PYTH_FORK_BLOCKED",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false
+}

@@ -1956,7 +1956,7 @@ impl MultiProtocolAggregator {
         ))
     }
 
-    /// Ingests live Movy crashes from disk campaigns (/mnt/disks/shadow-data/movy_runs) or structured oracle logs.
+    /// Ingests live Movy crashes from disk campaigns (`/srv/shadow/prod/movy_runs`) or structured oracle logs.
     /// Strictly filters out local calibration harnesses (`movy_isolated_markets`, `suilend_defensive_audit`,
     /// `navi_prime_defensive_audit`, `shadow_canary_pkg`, `movy_post_*`) as CalibrationHarnessFP,
     /// retaining only verified live Mainnet target modules.
@@ -2647,7 +2647,8 @@ impl MultiProtocolAggregator {
     }
 }
 
-/// Concrete multi-protocol candidate PTB seed emitted to `/dev/shm/shadow_ipc/seeds/cross_protocol_ptb_*.json` (`PKG-20A`).
+/// Concrete multi-protocol candidate PTB seed emitted to the durable IPC seed lane
+/// (`/srv/shadow/prod/ipc/seeds/cross_protocol_ptb_*.json`; `/dev/shm` is volatile-only).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SynthesizedCrossProtocolPtbSeed {
     pub seed_id: String,

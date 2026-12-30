@@ -67,13 +67,23 @@ RE_GHOST_OP = re.compile(r"(?:cvlm::ghost::)?(ghost_read|ghost_write|ghost_destr
 
 
 def _atomic_write_json(path: Path, payload: Any) -> None:
+    path = _resolve_allowed_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    tmp: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            tmp = Path(handle.name)
+            json.dump(payload, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def find_cvlm_root(explicit: str | None = None) -> Path | None:
@@ -250,6 +260,7 @@ def find_real_certora_prover() -> str | None:
 
 def run_verify(args: argparse.Namespace) -> int:
     """Parse CVLM specs and either fail honestly (127/2) or invoke `certoraSuiProver`."""
+    output_json = _resolve_allowed_path(args.output_json) if args.output_json else None
     package_dir = _resolve_allowed_path(args.package)
     if not package_dir.is_dir():
         err_payload = {
@@ -260,8 +271,8 @@ def run_verify(args: argparse.Namespace) -> int:
             "package": str(package_dir),
             "exit_code": 2,
         }
-        if args.output_json:
-            _atomic_write_json(Path(args.output_json), err_payload)
+        if output_json:
+            _atomic_write_json(output_json, err_payload)
         print(json.dumps(err_payload, indent=2))
         return 2
 
@@ -319,8 +330,8 @@ def run_verify(args: argparse.Namespace) -> int:
     }
 
     if missing_requirements:
-        if args.output_json:
-            _atomic_write_json(Path(args.output_json), payload)
+        if output_json:
+            _atomic_write_json(output_json, payload)
         print(json.dumps(payload, indent=2))
         print(
             f"BLOCKED_BY_MISSING_CERTORA_PROVER: {'; '.join(missing_requirements)} "
@@ -347,8 +358,8 @@ def run_verify(args: argparse.Namespace) -> int:
         payload["prover_stdout"] = ""
         payload["prover_stderr"] = str(exc)
         exit_rc = payload["exit_code"]
-    if args.output_json:
-        _atomic_write_json(Path(args.output_json), payload)
+    if output_json:
+        _atomic_write_json(output_json, payload)
     print(json.dumps(payload, indent=2))
     return exit_rc
 
