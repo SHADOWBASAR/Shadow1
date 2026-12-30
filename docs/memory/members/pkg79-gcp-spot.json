@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg79-gcp-spot",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 184.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg79-gcp-spot.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 151,
+      "time": "2026-12-06 15:34:16",
+      "report": "@coordinator [done] PKG-79 GCP 12-vCPU / >100 GB RAM Spot VM LIVE & VERIFIED on `project-6edb9a2f-24f9-4dec-a8c` (`Ersin.basar@web.de`):\n\n1. **GCP Accounts & Billing Truth (all explicit `--account`/`--billing-project`/`--quiet`, 0 global config edits):**\n   - `Ersin.basar@web.de`: active project `project-6edb9a2f-24f9-4dec-a8c` (`#309744378628`), **billing OPEN & ENABLED** (`billingAccounts/01CC6C-ADC4A8-15BAA5`, EUR). Enabled `cloudbilling.googleapis.com`, `compute.googleapis.com`, `iap.googleapis.com` via `--billing-project=project-6edb9a2f-24f9-4dec-a8c`. Quotas (`europe-west3`): `CPUS 0/32`, `N2_CPUS 0/32`, `SSD_TOTAL_GB 250`, `DISKS_TOTAL_GB 2048`.\n   - `ersin@antifalsebounty.de` & `silaeren2018@protonmail.com`: org `371828326920` (incl. `shadow-511912`, `shadow-9cd16-513712`); 1 open billing account `010E8A-13F8C1-445308`, others closed.\n   - `Ersin-basar@gmx.de`: `0194D6-9E0AB5-E0DAFE` closed (`open: false`). `fatmabasar001@gmail.com`: 5 active projects, Cloud Billing API disabled on default OAuth project `681255809395`.\n\n2. **Live Spot VM Provisioning & Readback (`shadow-spot-control`, `id: 5391110933730348259`):**\n   - GCE note: `n2-custom-12-114688` requires the GCE extended-memory suffix **`n2-custom-12-114688-ext`** (> 8 GiB/vCPU). Updated default + auto-normalizer in `scripts/cloud_migration/migrate_to_ersin_gcp.py` (with `e2-highmem-16` auto-fallback if `N2_CPUS < 12` or quota/capacity error).\n   - `gcloud compute instances describe shadow-spot-control`: **`RUNNING`**, `zone=europe-west3-a`, `machineType=n2-custom-12-114688-ext` (`12 vCPU / 114688 MiB = 112 GiB = 120.26 GB RAM`), `provisioningModel=SPOT`, `instanceTerminationAction=STOP`, `onHostMaintenance=TERMINATE`, Shielded Secure Boot + vTPM + Integrity Monitoring, `disks=[50 GB pd-ssd boot autoDelete=false, 200 GB pd-ssd shadow-spot-data autoDelete=false]`, `networkIP=10.156.0.2`, `natIP=34.159.211.156`, `tags=[shadow-iap-ssh]`, `shadow-allow-iap-ssh` (`35.235.240.0/20 tcp:22`). *(Note: brand-new default VPC still contains Google's stock `default-allow-ssh`/`rdp`/`icmp`; not deleted per zero-deletion rule; VM enforces `enable-oslogin=TRUE` + `PasswordAuthentication no` + `PermitRootLogin no`.)*\n   - Live IAP SSH readback (`--tunnel-through-iap`): `nproc=12`, `Mem=110Gi total / 108Gi available`, `tmpfs /dev/shm = 32G (0% used)`.\n\n3. **Owned Files & Tests (`S8705`/`S8707`/`S5443` clean, 0 `/tmp` paths, path-traversal + identifier validators added, honest `FAILED` status/rc=1 on apply erro"
+    }
+  ]
+}

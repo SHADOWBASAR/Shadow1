@@ -212,7 +212,7 @@ def test_kuzu_cpg_uses_tree_sitter_when_grammar_available(
 
 def test_storage_router_ingest_movy_sqlite_to_kuzu_real_persistence(tmp_path: Path) -> None:
     """F-04: StorageRouter::ingest_movy_sqlite_to_kuzu no longer returns static False; embedded Python persists SQLite into Kùzu & IPC."""
-    sr_path = REPO_ROOT / "rust_controller" / "src" / "storage_router.rs"
+    sr_path = REPO_ROOT / "rust_controller" / "src" / "storage_router" / "mod.rs"
     sr_text = sr_path.read_text(encoding="utf-8")
 
     fn_idx = sr_text.index("pub fn ingest_movy_sqlite_to_kuzu(")
@@ -223,9 +223,11 @@ def test_storage_router_ingest_movy_sqlite_to_kuzu_real_persistence(tmp_path: Pa
     assert "ingest_movy_repo_graph" in fn_block
     assert "populate_ast_cfg_cpg_from_sources" in fn_block
 
-    m = re.search(r'let py_code = r#"(.*?)"#;', fn_block, flags=re.DOTALL)
+    m = re.search(r'let py_code = (?:format_python_with_sqlite_wal\(\s*)?r#"(.*?)"#', fn_block, flags=re.DOTALL)
     assert m is not None, "Could not extract embedded Python block from ingest_movy_sqlite_to_kuzu"
     py_code = m.group(1)
+    if "_shadow_sqlite_connect" in py_code:
+        py_code = "import sqlite3 as _s\ndef _shadow_sqlite_connect(p, **kw): return _s.connect(p, **kw)\n" + py_code
 
     sqlite_path = tmp_path / "movy_repo_info.sqlite3"
     conn = sqlite3.connect(str(sqlite_path))

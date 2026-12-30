@@ -1,0 +1,367 @@
+{
+  "task_id": "PKG162-DUALVM-JETSON-PREDEPLOY-READBACK",
+  "report_type": "current-runtime-predeploy-readback (READ-ONLY, keine Mutationen)",
+  "operator_role": "shadow-gcp-operator (subagent)",
+  "requester": "shadow-coordinator",
+  "written_at_utc": "2026-12-29T04:15:23Z",
+  "observed_window_utc": "2026-12-29T04:11:15Z..2026-12-29T04:13:30Z",
+  "scope": "VM1/VM2/Jetson/LAN ausschließlich READ-ONLY; keine Cargo-/Service-/DB-/Timer-/Deploy-Aktionen, keine Snapshots, keine Kills; keine Duplizierung laufender R1-R4-Fixes; keine Alt-IPs (nur 57.162.26.130 / 135.222.208.253 / 192.168.178.36 / 192.168.178.61); Laptop-Docker ausgelassen; keine Config-/MCP-Änderung",
+  "evidence_class": "E1 = live SSH/IMDS/HTTP-Readback dieser Session; Koordinations-/Progress-Angaben als SSOT-Aufzeichnung zitiert, nicht nachgemessen",
+  "evidence_levels": {
+    "E1": "alle Befunde dieser Datei",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "note": "E2/E3 nur aus autoritativer Evidenz; R4-Report des Framework-Owners (E2 nativ fuer R4-Scope) wird als Fremdclaim zitiert, nicht uebernommen"
+  },
+  "mutations_performed": "none",
+  "repo_context": {
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "head_subject": "chore(backup): preserve pre-PKG162 worktree state",
+    "dirty_state": "zahlreiche modifizierte Dateien (u.a. rust_controller/src/*, tests/*) + untracked .pkg162_*/.pkg161_*/.pkg147_* Arbeitsdateien; R1-R4-Fixes uncommittet (commit_pending=true)",
+    "coordination_current_execution": {
+      "id": "PKG-162",
+      "updated_at": "2026-12-29T01:02:28Z",
+      "status": "IN_PROGRESS_UNIFIED_MERGE_FIXES_AND_FUNCTIONAL_GATES",
+      "integration_status": "IN_PROGRESS_NOT_ACCEPTED",
+      "state_pointer": "docs/progress.json#/pkg162_docs_ssot_2026_12_29",
+      "state_pointer_status": "production_acceptance NOT_GRANTED; unified_merge IN_PROGRESS_VM2_ISOLATED; tracks math/petri/dcr/ranker IN_PROGRESS",
+      "full_loop_accepted": false,
+      "next_action_quote": "VM1 prioritized only after checkpoint_full, fresh backups and G0; isolated VM2 merge/build continues; each cutover separately authorized; PKG162-T8 then PKG162-T9; E2=0 E3=0 full_loop_accepted=false"
+    },
+    "r1_r4_status": "NOGO (keine Aktivierung); laufende Fixes nicht dupliziert; neueste Fremdreports: 2026-12-29-pkg162-r4-role-cli.md (05:06 Lokalzeit), r123-coordinator-counterexamples.json (05:01), r1-vm2-fixture.json (04:46), r1-evidence-producers.md (04:33)",
+    "deployed_release_on_vms": "beide VMs: 7d2d77b1d9b48b65b4928436d512ad72d6b907bd (pkg157) via /opt/shadow/current -> /srv/shadow/staging/pkg157_7d2d77b1/Shadow1; cur_dirty 7 (VM1) / 8 (VM2); Worktree-HEAD 56d5a0b3 ist NICHT deployed (erwartet, Deploy wartet auf Code GO)"
+  },
+  "identity_e1": {
+    "vm1": {
+      "ip": "57.162.26.130",
+      "imds_vmId": "ce9f9036-9c58-4349-886b-e10112d607f3",
+      "expected_match": true,
+      "name": "shadow-vm1",
+      "rg": "rg-shadow-prod",
+      "subscription": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+      "location": "eastus2"
+    },
+    "vm2": {
+      "ip": "135.222.208.253",
+      "imds_vmId": "0d5d1922-1b97-4143-ab1c-80a5f1b4bd1f",
+      "expected_match": true,
+      "name": "shadow-vm2",
+      "rg": "rg-shadow-prod",
+      "location": "eastus"
+    },
+    "key_policy": "IdentitiesOnly=yes + BatchMode=yes; VM1 vm2_key.pem, VM2 shadowvm2_key.pem, Jetson ssh-Alias (id_rsa), LAN default-key ff@; Skripte via stdin (bash -s) wegen Quoting-Strip-Hazard"
+  },
+  "vm1_e1": {
+    "role": "azure_primary_multirole (movy-only Primaerprofil angestrebt; Controller + Movy-Orchestrator derzeit inaktiv)",
+    "units_running": [
+      "neo4j.service (pid 4675)",
+      "shadow-leontief-ucb-loop.service (pid 4691)",
+      "shadow-prometheus-exporter.service (pid 4682)",
+      "sui-fork-9002.service (pid 4676)",
+      "sui-fork-9006.service (pid 4680)"
+    ],
+    "units_inactive": {
+      "shadow-rust-controller": "inactive/dead, letzter Stop 2026-12-28 21:34:01Z clean (Deactivated successfully; 5h37m CPU, 2.3G Peak; PKG161-Quarantaene; nrestarts=6; Unit-Beschreibung veraltet 'azure_heavy_verifier')",
+      "shadow-movy-orchestrator": "inactive/dead, letzter Stop 2026-12-28 17:29:17Z clean (13min CPU, 4.5G Peak; letzter MainPID 737219; Journal-Warnungen 'record_cpg_verification_links requires the active single writer' 16:55-17:28Z)",
+      "shadow-formal-worker": "inactive",
+      "shadow-static-decompile-loop": "inactive",
+      "sui-fork-9005": "inactive (Port 9005 nicht lauschend)"
+    },
+    "movy_processes": 0,
+    "cargo_processes": 0,
+    "timers_active": [
+      "shadow-ptb-verifier.timer (last 04:08:29Z)",
+      "shadow-otlp-acceptance.timer (last 04:11:11Z)",
+      "shadow-cross-node-bridge.timer (last 04:11:11Z)"
+    ],
+    "productive_processes_e1": [
+      "pid 4691 shadow_multi_graph_feedback_daemon.py --memory-dir /srv/shadow/prod/data/memory --ipc-dir /srv/shadow/prod/ipc --interval-secs 120 (RSS ~656 MB)",
+      "pid 4682 shadow_prometheus_exporter.py (RSS ~192 MB)",
+      "pid 4676/4680 sui-fork-real start --network mainnet --checkpoint 341905794 --rpc-addr 127.0.0.1:9002|9006 (RSS ~162/87 MB)",
+      "pid 612380 (ptb-verifier, Kind von 4691) verify_e2_ptb_on_parallax_9005.py --db-path /srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 --json-out /srv/shadow/prod/ipc/receipts/ptb_verifier/... (RSS ~81 MB)",
+      "pid 612358 shadow_cross_node_bridge_sync.py --local-peer VM1 (+ ssh-Kind zu azureuser@10.40.1.4=VM2 privater IP)",
+      "pid 4675 neo4j (MemoryCurrent ~6.2 GB)"
+    ],
+    "rss_note": "RSS/MemoryCurrent reine Messwerte, keine Quota-Aussage",
+    "ports": {
+      "9002": "LISTEN 127.0.0.1 sui-fork-real(4676)",
+      "9005": "NOT listening (Profil ohne 9005)",
+      "9006": "LISTEN 127.0.0.1 sui-fork-real(4680)",
+      "9101": "LISTEN 0.0.0.0 python3(4682)"
+    },
+    "release_identity": {
+      "opt_current": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "head": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "dirty_files": 7,
+      "binaries_sha256": {
+        "sui-fork-real_/usr/local/bin": "8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781 (identisch VM1=VM2)",
+        "python3_/srv/shadow/venvs/shadow/bin": "665275d9e92ca17f6d04903b20c235ff1071d121c9a920ce1e08b6f234c7091a (identisch VM1=VM2)",
+        "orchestrator_script_/opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py": "ff2d57e727440ea0 (16-Praefix; deckungsgleich mit 02:54Z-Readback ff2d57e727440ea0f7d0304db274ef75bbfffffb7c759bd7746740082ad20559; lesbar)",
+        "rust-controller_/usr/local/bin": "41c6e4373f440cf1 (16-Praefix; lesbar)",
+        "neo4j_/opt/neo4j-current/bin": "ef0877a3a23b214c9225c7a58ce8d91b774d268ec4238a14dd4272bc19969833"
+      }
+    },
+    "feedback_live": {
+      "ts": "2026-12-29T04:13:26Z",
+      "cycle": 3579,
+      "node_role": "azure_primary_multirole",
+      "sqlite": "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY",
+      "arrow_blend": "GENERATION_MISMATCH_SKIPPED",
+      "leontief_ucb1_writer": "SKIPPED_LIVE_INPUTS_MISSING",
+      "trigger_generation": 180,
+      "ptb_enqueue_count": 14,
+      "ptb_trigger_tools": [
+        "Revela",
+        "Skry"
+      ]
+    },
+    "reader_trace_e1_journal_dec28": "21:33:04Z CallGraphReachability (atlas_eff_prior=0.0006, sbf_e1_prior=0.1288), HydrationReceipt scallop 39/39, LiveRecombiner (T3_CROSS_PROTOCOL_FLASH_PTB, oracle-Pfade), DomainKnowledge (sources 03_awesome_move_security_audits.json, calibrated_ground_truth_matrix.json), GraphActionLoop (sbf_prior->graph_action_boost=0.0011), FrameworkValidation (BYTECODE_GROUNDED_SMT2, 'single observations stay E1 until independent evidence')"
+  },
+  "vm2_e1": {
+    "role": "azure_heavy_verifier; Korrekturvertrag 2026-12-29: ZERO ALL Movy (fuzz UND non-fuzz)",
+    "units_running": [
+      "neo4j.service (pid 3824)",
+      "shadow-formal-worker.service (pid 3841)",
+      "shadow-leontief-ucb-loop.service (pid 3835)",
+      "shadow-movy-orchestrator.service (pid 3839)",
+      "shadow-prometheus-exporter.service (pid 3831)",
+      "shadow-static-decompile-loop.service (pid 3842)",
+      "sui-fork-9002.service (pid 3825)",
+      "sui-fork-9006.service (pid 3829)",
+      "vsts.agent.basarers.Default.shadow-vm2-new-ci (pid 918887)",
+      "vsts.agent.basarersin3.Default.shadowvm2-ci (pid 224810)"
+    ],
+    "role_violation_e1": {
+      "observed_windows": "04:11:15Z ps/pgrep; 04:18:49Z Nachprobe; 04:19:27Z-04:20:42Z Live-Fenster; Journalhistorie 03:55-04:17Z",
+      "original_probe_definition": "pgrep -c -f movy / pgrep -af movy = Substring-Match auf argv bzw. comm 'movy' (keine Movy-Binaer-Identifikation); z.B. matcht auch python3 -c '...ingest_movy_repo_graph...' (PID 3968744) und den Orchestrator-Python (PID 3839, exe /usr/bin/python3.12)",
+      "withdrawn_claim": "movy_total=4 und Formulierung 'non-fuzz Movy-Fleet (sui-prover, skry)' zurueckgezogen: 4 war ein grep-Zaehler (1 Python-Orchestrator + 3 [movy]-Zombies); sui-prover-bin und Skry sind KEINE Movy-Binaries",
+      "movy_binary_processes_e1": [
+        "LIVE 04:19:27Z: PID 3968675, exe=/usr/local/bin/movy, argv '/usr/local/bin/movy sui static-analysis -r http://127.0.0.1:9002 -c 341905794 --onchains 0x1eabed72...,0x75b2e9ec...,0x260693ec...,0xdee9... -o /srv/shadow/prod/data/movy_runs/movy_static_analysis/output_latest', state R, cgroup 0::/system.slice/shadow-movy-orchestrator.service -> non-fuzz Movy laeuft produktiv (schreibt nach /srv/shadow/prod/data/movy_runs/)",
+        "Journalhistorie: 'Started Movy instance for sui_fuzz_one' PID 3872126 (04:02:43Z) und PID 3914614 (04:10:16Z); Skriptzeilen 4021-4026 definieren '/usr/local/bin/movy sui fuzz-one -r {eff_rpc} --checkpoint ... --seed ... --trace'; TARGET_OUTCOME exit_code=101 {total 311, ok 0, execution_failure 14, sequence_build_failure 297}, retry 300s",
+        "Journal 04:12:07Z: WORKER_EXIT pid=3914565 exit_code=0, pid=3914586 exit_code=0 (2 weitere Movy-One-Shot-Worker; Workernamen in diesen Zeilen nicht geloggt)",
+        "Skriptzeilen 1253-1308: 8x '/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc38...::string_tools' (fuzz-Fleet-Definitionen im produktiven Orchestrator-Skript)"
+      ],
+      "movy_binary_identity": "/usr/local/bin/movy sha256 2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3, 137439024 B, mtime 2026-12-26T11:42:22Z (identisch mit dem im coordination integration_readback verzeichneten Movy-Binary-Hash 2591bf1d...)",
+      "ps_snapshots_separated": {
+        "2026-12-29T04:11:15Z": "1 Python-Orchestrator (3839) + 3 Zombies comm=movy (3914565/3914586/3914614), alle cgroup shadow-movy-orchestrator.service (grep-count=4)",
+        "2026-12-29T04:18:49Z": "1 Python-Orchestrator (3839) + 3 neue Zombies comm=movy (3952574/3952583/3952594) -> ~300s-One-Shot-Zyklus; parallel Skry-Children (wormhole_bridge, x_oracle) und sui-prover-bin (volo) als NICHT-Movy-Framework-Children",
+        "2026-12-29T04:20:42Z(ca)": "1 Python-Orchestrator + 1 LIVE movy (3968675, 'movy sui static-analysis') + 2 Zombies (3968666/3968686) + 1 python3-c-Helper (3968744, grep-Fehltreffer via 'movy' im Inline-Code)"
+      },
+      "verdict_corrected": "Rollenabweichung gegen ZERO ALL Movy (fuzz UND non-fuzz) BELEGT durch live ausgefuehrtes '/usr/local/bin/movy sui static-analysis' (non-fuzz) sowie Movy-fuzz-one/fuzz-One-Shots ('sui_fuzz_one' exit 101) - alles unter dem produktiven Orchestrator (PID 3839, Python) in cgroup shadow-movy-orchestrator.service; KEINE Aussage ueber eine Anzahl von 4 Movy-Prozessen (grep-Artefakt)",
+      "contract": "azure-targets.json desired_role_note: ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29)"
+    },
+    "cargo_staging_pkg162_unified": {
+      "owner": "d19164b4 (shadow-framework-engineer)",
+      "observed": "kein cargo/rustc-Prozess um 04:12Z; Staging /srv/shadow/staging/pkg162-unified-20261229 (Baum + Logs pkg162_runner_v2.log, pkg162_test_full.log, run_pkg162_vm2_tests_v2.sh, pkg162_full_worktree_20261229.tgz) mit ~6 laufenden real_dual_solver_smt_racer.py-Prozessen (PIDs 3729878/3500520/3500122/3408528/3408672/3408221) aus .../pkg162-unified-20261229/repo/scripts; zusaetzlich Baum pkg162-fweng-rusttests-20261229",
+      "action": "unangetastet, NICHT gekillt (Auftragsregel); kein Produktiv-Movy, isoliertes Staging"
+    },
+    "ports": {
+      "9002": "LISTEN 127.0.0.1 sui-fork-real(3825)",
+      "9005": "NOT listening",
+      "9006": "LISTEN 127.0.0.1 sui-fork-real(3829)",
+      "9101": "LISTEN 0.0.0.0 python3(3831)"
+    },
+    "release_identity": {
+      "opt_current": "/srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "head": "7d2d77b1d9b48b65b4928436d512ad72d6b907bd",
+      "dirty_files": 8,
+      "binaries_sha256": "identisch zu VM1: sui-fork-real 8cd44c19..., python3-venv 665275d9..., orchestrator_script ff2d57e7..., rust-controller 41c6e437..., neo4j ef0877a3..."
+    },
+    "rss_note": "Messwerte: movy-orchestrator ~911 MB, static-decompile ~1.45 GB, neo4j ~6.2 GB, azp-agent 224810 ~4.0 GB, leontief ~737 MB, tree-sitter-ingest ~1.78 GB; keine Quota-Aussage",
+    "feedback_live": {
+      "ts": "2026-12-29T04:09:52Z (Journal cycle) / 04:12:46Z (Status-JSON)",
+      "cycle": 1243,
+      "node_role": "azure_heavy_verifier",
+      "bus": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+      "sqlite": "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY",
+      "arrow_blend": "GENERATION_MISMATCH_SKIPPED (blended_rows 0)",
+      "leontief_ucb1_writer": "SKIPPED_LIVE_INPUTS_MISSING",
+      "leontief_ucb1_generation": "pkg148-cp0-ws00006106",
+      "validation_queue_trigger_generation": 189,
+      "ptb_verifier_status": "INVALID_REPORT (exit_code 0)",
+      "leontief_ucb1_receipts_verified": false,
+      "kuzu_l2_rows": 75498,
+      "kuzu_l2_appended": 0,
+      "skry_edges_count": 97,
+      "static_facts_count": 146,
+      "note": "VM2 skippt Blend+UCB1-Writer EBENSO wie VM1 (Korrektur K3; vollstaendige Zykluszeile bereits in Original-Readback pkg162_vm2_out.txt)"
+    },
+    "reader_trace_e1_journal_dec28": "21:32:15-21:33:33Z CallGraphReachability (atlas_eff_prior=0.0005, sbf_e1_prior=0.0953), GraphActionLoop, FrameworkValidation NATIVE_EXECUTION, IpcValidationQueue 'Claimed pending job=T1-229-scallop_protocol-protocol_whitelist::receipt_pool_id', DualGraphFeedback (feedback_priorities), ClosedLoopReceipt run_id=RUN-000230-pyth_oracle-PROP_DYN_PYTH_PRICE_INFO_218 leontief_prior=0.1057 ucb_arm=Revela_Decompiler verdict=UNPROVEN next_decision=ADVANCE_GROUNDED_MISSION",
+    "leontief_loop_live_excerpt": "-- shadow-leontief-ucb-loop --Dec 29 04:10:12 shadowvm2 python3[3835]: {\"event\": \"multi_graph_feedback_cycle\", \"cycle\": 1243, \"ts_utc\": \"2026-12-29T04:09:52.109573+00:00\", \"elapsed_secs\": 19.923, \"helixdb_nodes\": 551, \"duckpgq_status\": \"SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY\", \"graphnosis_nodes\": 450, \"puma_rules\": 64, \"arrow_blend\": \"GENERATION_MISMATCH_SKIPPED\", \"blended_rows\": 0, \"leontief_ucb1_writer\": \"SKIPPED_LIVE_INPUTS_MISSING\", \"leontief_ucb1_generation\": \"pkg148-cp0-ws00006106\", \"validation_queue_trigger_generation\": 189, \"validation_queue_new_job_ids\": [], \"ptb_verifier_status\": \"INVALID_REPORT\", \"ptb_verifier_exit_code\": 0, \"leontief_ucb1_receipts_verified\": false, \"kuzu_l2_rows\": 75498, \"kuzu_l2_appended\": 0, \"skry_edges_count\": 97, \"static_facts_count\": 146, \"spectral_radius_hat\": 0.17545286525856343}Dec 29 04:10:35 shadowvm2 python3[3835]: {\"event\": \"ptb_verifier_feedback\", \"status\": \"INVALID_REPORT\", \"exit_code\": 0, \"job_ids\": [\"T1-2-pyth_oracle-oracle::crash_because\", \"T1-3-scallop_protocol-app::add_limiter\", \"T1-3-scallop_protocol-app::set_base_asset_active_state\", \"T1-3-scallop_protocol-app::set_collateral_active_state\", \"T1-3-scallop_protocol-app::add_risk_model\", \"T1-3-scallop_protocol-app::set_incentive_reward_factor\", \"T1-9-pyth_oracle-channel_v2::parse_accumulator_merkle_root_from_vaa_payload\", \"JOB-EXEC-48157-9-1798469331839\", \"T1-8-pyth_oracle-oracle::crash_because\", \"T1-9-pyth_oracle-oracle::crash_because\", \"T1-11-pyth_oracle-price_info::parse_accumulator_merkle_root_from_vaa_payload\", \"T1-11-pyth_oracle-cursor::new\", \"T1-11-pyth_oracle-deserial"
+  },
+  "jetson_e1": {
+    "host": "or@192.168.178.36 (arch64, ora)",
+    "timer": {
+      "unit": "shadow-jetson-leontief.timer (systemd --user)",
+      "last_trigger": "2026-12-29T04:10:45Z (05:10:45 CET)",
+      "next": "05:15:45 CET",
+      "active": true
+    },
+    "service_last_exit": {
+      "result": "success",
+      "exec_main_status": 0,
+      "start": "05:10:45 CET",
+      "exit": "05:10:51 CET",
+      "journal": "Finished 05:11:06 CET, ~13s CPU; regelmaessige erfolgreiche Laeufe alle ~5 min (04:59/05:05/05:10)"
+    },
+    "service_exec": "run_jetson_cuda_leontief_worker.py --domain-graph --max-domain-nodes 529 --output-dir /home/or/shadow1/data/memory/shadow_ipc; ExecStartPost run_jetson_29k_cpg_warp_leontief.py --checkpoint-seq 341905794; drop-in 50-pkg157-canonical.conf: SHADOW_LEONTIEF_CANONICAL_EXPORT=/home/or/pkg157_6098b2ff/Shadow1/data/memory/canonical_vm_leontief_atlas_priors.arrow",
+    "arrow_priors": {
+      "live_dir": "/home/or/shadow1/data/memory/shadow_ipc (json 265475B, sbf 29525B, arrow 105306B; alle 04:10:49Z)",
+      "generation_id": "gen-341905794-4ad89b169657e710",
+      "checkpoint_seq": 341905794,
+      "sha256_json": "9e994d4e974af92e7d13e47218c7007cfe86b945533812818de351a36b1e37d8",
+      "sha256_sbf": "bc44570db9084d6d3c69d661828a1616cc0055552313c2aa1c364067efd252ef",
+      "canonical_export_sha256": "f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1 (mtime 2026-12-26 20:22 CET)",
+      "pkg157_copy_json_sha256": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48 (2026-12-26)"
+    },
+    "vm_readback_both_targets": "VM1+VM2 /srv/shadow/prod/ipc/jetson/leontief_atlas_priors.json: SHA 9e994d4e... (identisch zur Jetson-Quelle), 265475B, mtime 2026-12-29T04:10:49.818526309Z -> Jetson->beide-VM-Ziele byte-identisch verifiziert",
+    "performance_note": "kein Performance-GO aus PID/Timer abgeleitet"
+  },
+  "lan_e1": {
+    "host": "ff@192.168.178.61 (Linux, ff-System-Product-Name; Docker ohne sudo nutzbar)",
+    "compose_project": "global-openclaw-memory",
+    "containers": [
+      "global-openclaw-memory-project-graph-1 | Up 2h (healthy) | 7473-7474/tcp, 127.0.0.1:17687->7687/tcp",
+      "global-openclaw-memory-local-api-1 | Up 2h | 80/tcp, 127.0.0.1:18011->18011/tcp",
+      "global-openclaw-memory-cognee-1 | Up 2h (healthy) | inspect state=running health=healthy",
+      "global-openclaw-memory-cognee-graph-1 | Up 2h (healthy) | 7473-7474, 7687"
+    ],
+    "http_health_readonly": {
+      "original_command_and_result": "curl -s -o /dev/null -w %{http_code} --max-time 5 http://localhost:17687/ -> 200; http://localhost:18011/ -> 200 (Original-Output pkg162_lan_bash_out.txt)",
+      "correction_k2": "17687->7687 ist der Neo4j-BOLT-Port (Container neo4j:5.26-community); der dort reproduzierbare HTTP/1.1 200 OK (content-type application/json, content-length 0; mit UND ohne --noproxy; http_proxy/https_proxy/all_proxy/no_proxy alle UNSET) ist Bolt-Port-Antwortverhalten und KEIN belastbarer HTTP-Health-Nachweis",
+      "authoritative_health_e1": {
+        "neo4j_bolt": "docker healthcheck [CMD-SHELL cypher-shell -u neo4j (Auth via NEO4J_AUTH env) 'RETURN 1'] -> healthy, Health-Log-Exitcodes 0:0:0:0:0:; Bolt-TCP 127.0.0.1:17687 offen (bash /dev/tcp-Probe)",
+        "http_7474": "NICHT auf Host publiziert (docker port: nur 7687/tcp -> 127.0.0.1:17687); curl 127.0.0.1:7474 -> code 000, rc=7 (refused)",
+        "cognee_api_18011": "spezifische Health-URL /health -> 200; / -> 200; /docs -> 200; /healthz -> 404; /api/v1/health -> 404; /api/health -> 404 (local-api-Container ohne eigenen Docker-Healthcheck)",
+        "cognee_container": "cognee/cognee:1.6.13, healthcheck [CMD-SHELL curl -f http://localhost:8000/health || exit 1] -> healthy (Port 8000 container-intern, nicht host-publiziert)",
+        "cognee_graph": "neo4j:5.26-community, healthcheck [CMD-SHELL cypher-shell ... 'RETURN apoc.version()'] -> healthy"
+      },
+      "proxy_check": "http_proxy_set= https_proxy_set= all_proxy_set= no_proxy_set= (alle ungesetzt) -> Original-200 waren direkte Verbindungen, kein Proxy-Artefakt"
+    },
+    "laptop_docker": "Gateway-Host (Laptop) Docker ausgelassen; keine MCP-/Config-Aenderung (grafana-cloud/klaviyo/sonarqube/neo4j-openclaw-ro MCP-Status unangetastet)"
+  },
+  "priors_crosscheck": {
+    "jetson_generation": "gen-341905794-4ad89b169657e710",
+    "vm1_local_generation": "gen-341905794-fae5bf26b5b4f10e (leontief_atlas_priors.json 8dd5224e..., mtime 2026-12-28T17:28:58Z, 2363462B; writer seit Orchestrator-Stop/ucb1_writer-Skip nicht aktualisiert)",
+    "vm2_local_generation": "gen-341905794-dd1b8bf5e753daf0 (ddbd4523..., mtime 2026-12-29T04:11:11Z, 2400670B; wird ~120s-takt aktualisiert)",
+    "jetson_copy_on_vms": "SHA 9e994d4e... auf VM1+VM2 identisch (04:10:49.818526309Z)",
+    "peer_vm2_copy": "SHA 93dd1663... auf beiden VMs, mtime 2026-12-26T14:58:03Z -> STALE (VM1->VM2 Peer-Priors-Bein veraltet)",
+    "interpretation": "Blend-Mismatch VM1 (GENERATION_MISMATCH_SKIPPED) erklaert durch lokale Gen fae5bf26 vs Jetson-Gen 4ad89b16; alle Priors am selben checkpoint_seq 341905794"
+  },
+  "reader_writer_decision": {
+    "exists_e1": [
+      "Journal 2026-12-28 21:32-21:33Z (vor Quarantaene): rust-controller auf BEIDEN VMs las Priors (atlas_eff_prior/sbf_e1_prior/leontief_prior) und entschied (GraphActionLoop graph_action_boost; ClosedLoopReceipt next_decision=ADVANCE_GROUNDED_MISSION; IpcValidationQueue 'Claimed pending job=T1-229')",
+      "Live 04:10-04:13Z: Feedback-Daemon schreibt SQLite-Feedback (VM1 Zyklus 3579 SQLITE_FEEDBACK_WRITTEN; VM2 04:12:46Z); ptb-verifier-Timer liest shadow_ipc_bus.sqlite3 und schreibt Receipts (wal_trigger_000180_...json); Cross-Node-Bridge synct Priors Jetson->beide VMs (SHA-verifiziert)"
+    ],
+    "missing_named": [
+      "Decision-Bein live: beide shadow-rust-Controller seit 2026-12-28 21:34:01Z gestoppt (Quarantaene, clean) -> aktuelles Feedback hat keinen laufenden Leser/Entscheider",
+      "VM1 UND VM2: arrow_blend GENERATION_MISMATCH_SKIPPED + leontief_ucb1_writer SKIPPED_LIVE_INPUTS_MISSING (VM1 Zyklus 3579 @04:11:16Z, lokale Gen fae5bf26 vs Jetson 4ad89b16; VM2 Zyklus 1243 @04:09:52Z, ucb1-Gen pkg148-cp0-ws00006106, ptb_verifier INVALID_REPORT; VM1 lokale Priors seit 17:28:58Z nicht mehr geschrieben)",
+      "VM2: Orchestrator-Writeback-Hook ohne aktiven Single-Writer ('record_cpg_verification_links requires the active single writer', rezurrent 03:58-04:12Z)",
+      "peer_vm2-Priors-Kopie stale (2026-12-26T14:58Z) -> VM1->VM2 Peer-Bein veraltet waehrend Jetson-Bein frisch"
+    ]
+  },
+  "snapshots_backups_rollback": {
+    "azure_snapshots_ssot_record": "Koordinations-/Progress-Aufzeichnung: 9 succeeded, u.a. snap-shadow-vm1-os-20261229pre160, snap-shadow-vm1-data-v2-20261229pre160, snap-pkg161-shadow-vm1-os/data-20261228T233841Z, snap-shadow-vm2-os-...; KEINE neuen Snapshots in diesem Auftrag",
+    "azure_existence_check_this_session": {
+      "ok": true,
+      "snapshot_names": [
+        "snap-shadow-vm1-os-20261229pre160",
+        "snap-shadow-vm1-data-v2-20261229pre160",
+        "snap-shadow-vm2-os-20261229pre160",
+        "snap-shadow-vm2-data-v2-20261229pre160",
+        "snap-shadow-vm2-data-v2-full-20261229",
+        "snap-pkg161-shadow-vm1-os-20261228T233841Z",
+        "snap-pkg161-shadow-vm2-os-20261228T233841Z",
+        "snap-pkg161-shadow-vm1-data-20261228T233841Z",
+        "snap-pkg162-shadow-vm2-data-20261229"
+      ],
+      "raw_head": "{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"status\\\":200,\\\"message\\\":\\\"Success\\\",\\\"results\\\":{\\\"resources\\\":[{\\\"name\\\":\\\"cosmosshadowhkobqlgs7bi4sf2\\\",\\\"id\\\":\\\"/subscriptions/198c9da7-113e-4f0e-a1b1-174e2e3184e2/resourceGroups/rg-shadow-prod/providers/Microsoft.DocumentDB/databaseAccounts/cosmosshadowhkob"
+    },
+    "on_vm_rollback_readable_both": [
+      "/usr/local/bin/shadow-rust-controller (sha16 41c6e437, readable)",
+      "/usr/local/bin/sui-fork-real (sha 8cd44c19..., readable)",
+      "/opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py (sha16 ff2d57e7, readable)"
+    ],
+    "on_vm_backup_dirs": [
+      "/srv/shadow/backups/from_nvme_20261228",
+      "/srv/shadow/prod/backups/pkg161-quarantine-suppress-20261228T2134xxZ",
+      "/srv/shadow/prod/backups/pkg150_d1_20261225T191015Z",
+      "/srv/shadow/staging/backups/pkg157_a1_preblend (Priors-Backups 2026-12-26T204529Z)"
+    ]
+  },
+  "rollout_checklist_vm2_to_vm1": {
+    "source_commit_binding": "MISSING - exakter Source-Commit fehlt aktuell (commit_pending=true; Worktree-HEAD 56d5a0b3 ist Pre-PKG162-Backup, kein Release-Commit); Bindung erst mit Code GO: Commit X + Binaer-SHA256(X) auf beiden VMs identisch nachweisen",
+    "steps": [
+      "G0 Code GO: R1-R4-Fixes abgeschlossen und verifiziert; Commit X erstellt (Richtung feat/movy-01-06-integration); Main integriert sobald Code GO; Binaer-SHA256(X) dokumentiert",
+      "VM2 zuerst (Secondary): (a) Framework-Owner d19164b4 bestaetigt pkg162-unified Build/Test gruen + natives Cargo abgeschlossen (Staging heute: Runner aktiv, kein cargo-Prozess 04:12Z); (b) Rollenfix im Release aktiv: Role-Guard verhindert Movy-Spawns (fuzz+non-fuzz) auf VM2 -> behebt live beobachteten Verstoss (Orchestrator-Fleet + sui_fuzz_one); (c) frische Sicherung: VM-Snapshot os+data + Binaer-Backup + SHA-256 (Rollback-Pfade heute lesbar verifiziert); (d) Deploy Binaer(X) auf VM2, Restart NUR betroffener shadow-*-Units; (e) Readback: :9101/metrics, Ports 9002/9006/9101 (9005 bleibt zu), PIDs/argv ohne Secrets, Journal, movy_total=0 (fuzz+non-fuzz), Single-Writer-Warning verschwunden, Feedback ohne GENERATION_MISMATCH; kein GO aus blossem PID",
+      "VM1 danach (Primary): (a) frische Sicherung wie VM2; (b) identische Binaer(X)-SHA deployen; Restart nur betroffener Units inkl. Movy-Orchestrator-Rueckkehr und Controller-Dequarantaene gemaess R-Fix-Freigabe; (c) Readback inkl. Movy-Worker, Priors-Blend (Gen-Match VM1<->Jetson), Jetson-Timer weiterhin exit 0, Reader->Decision-Bein wieder live",
+      "Gemeinsame Gates je Cutover (jeder separat autorisiert): F27 (28 Crates + pub mod monitor), F28 (0 Resets, 0 Kills), 0 Mainnet-TX, E1/E2/E3 ehrlich (E2=0/E3=0 bis autoritativ belegt), 1 Writer pro Ressource, keine DB/Corpus/Evidenz-Resets",
+      "Rollback je Schritt: Snapshot/Binaer-Backup zurueck + betroffene Units neu starten + Readback; Abbruchkriterium: jeder Readback-Fehler"
+    ]
+  },
+  "ssh_rc_log": {
+    "vm1": "RC=0 (04:12:57Z, 04:13:30Z)",
+    "vm2": "RC=0 (04:12:57Z, 04:13:30Z)",
+    "jetson": "RC=0 (04:12:56Z, 04:13:29Z)",
+    "lan": "RC=0 (04:12:56Z)",
+    "note": "Erste Laeufe (04:11:15Z) zeigten RC=127 ausschliesslich durch CRLF-Endezeichen im Windows-stdin-Transport (bash: line N: \\r command not found); alle Sektionen vollstaendig ausgefuehrt; Transport via TrimEnd behoben, danach sauber RC=0",
+    "revision2_probes": {
+      "vm2_movy_def_probe": "SSH_RC=0 @ 2026-12-29T04:18:49Z",
+      "vm2_movy_live_probe": "SSH_RC=0 @ 2026-12-29T04:19:27Z (inkl. 75s-Live-Fenster bis ~04:20:42Z)",
+      "lan_protocol_probe": "SSH_RC=0 @ 2026-12-29T04:18:48Z",
+      "note": "Nachproben ausschliesslich lesend (ps/pgrep//proc/journalctl/grep/curl --noproxy/docker port+inspect); keine Remote-Mutationen"
+    }
+  },
+  "guards": {
+    "F27": "respected (keine Code-/Crate-Aenderung)",
+    "F28": "respected (0 Resets, 0 Kills, 0 Swarm-Aktionen)",
+    "old_ips": "keine kontaktiert",
+    "laptop_docker": "ausgelassen",
+    "mcp_config": "unveraendert",
+    "mainnet": "0 TX (PARALLAX lokale Forks 127.0.0.1:9002/9006)"
+  },
+  "revision": 2,
+  "revised_at_utc": "2026-12-29T04:20:40Z",
+  "revision_note": "Rev.2: additive Korrekturen K1 (Movy-Zaehlung/Definition), K2 (LAN HTTP/Bolt), K3 (VM2 Leontief-Skip) nach Coordinator-Review; Nachproben ausschliesslich lesend, keine Remote-Mutationen",
+  "corrections_post_review_2026_12_29": {
+    "requested_by": "shadow-coordinator (Inter-Session-Review von MD+JSON+History)",
+    "scope": "gezielte Nachpruefung desselben task_id; additive Korrekturen K1-K3; keine Breitwiederholung (Identitaeten/Backups/Snapshots/Release-SHAs bleiben unveraendert aus Rev.1 belegt)",
+    "K1_movy_counting": {
+      "issue": "movy_total=4 als Movy-Prozess-Claim und 'non-fuzz Movy-Fleet (sui-prover, skry)' waren ungenau",
+      "original_wording_preserved": {
+        "observed_at": "2026-12-29T04:11:15Z..04:12:57Z",
+        "finding": "shadow-movy-orchestrator.service AKTIV (pid 3839, aktiv seit 2026-12-28 14:22:02Z, NRestarts=5) mit non-fuzz Movy-Fleet: sui-prover-bin deepbook (pid 3919923, ppid 3839), skry-Children aftermath/bluefin/bucket (ppid 3839); One-Shot-Worker 'sui_fuzz_one' (PID 3914614) exit_code=101, target_outcome {total:311, ok:0, execution_failure:14, sequence_build_failure:297}, retry 300s; movy_total=4 um 04:11Z (Orchestrator + 3 transient One-Shots), alle cgroup system.slice/shadow-movy-orchestrator.service",
+        "contract": "azure-targets.json desired_role_note: ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29)",
+        "verdict": "Verstoss persists live; Behebung gehoert zum R4-Role-Guard-Release (Owner-Execution), hier KEIN Eingriff"
+      },
+      "probe_definition_disclosed": "pgrep -c/-af -f movy (argv/comm-Substring; matcht Python-Orchestrator, Inline-Python mit 'movy' im Code und [movy]-Zombies)",
+      "corrected_evidence": "live exe /usr/local/bin/movy + argv 'movy sui static-analysis' (PID 3968675, cgroup shadow-movy-orchestrator.service) + Journal 'movy sui fuzz-one' (sui_fuzz_one, exit 101, 311 Targets) + Skriptdefinitionen Z.4021-4026 (fuzz-one) und Z.1253-1308 (8x sui fuzz)",
+      "withdrawn": "Anzahl-Claim '4 Movy-Prozesse' und Zuordnung sui-prover/Skry zu Movy",
+      "probe_rc": "SSH_RC=0 (04:18:49Z, 04:19:27Z)"
+    },
+    "K2_lan_http": {
+      "issue": "neo4j17687=200 war als HTTP-Health missdeutig (17687->7687 = Bolt)",
+      "original_value_preserved": {
+        "neo4j_17687": 200,
+        "cognee_18011": 200
+      },
+      "correction": "authoritativ: docker healthcheck cypher-shell 'RETURN 1' -> healthy + Bolt-TCP offen; HTTP 7474 nicht host-publiziert (rc=7); HTTP-200 auf Bolt-Port dokumentiert als Antwortverhalten ohne Health-Bedeutung; Cognee-Health-URL = /health (200)",
+      "probe_rc": "SSH_RC=0 (04:18:48Z)"
+    },
+    "K3_vm2_leontief": {
+      "issue": "Blend/UCB1-Writer-Skip war in der Kurzform nur fuer VM1 genannt",
+      "original_value_preserved": {
+        "ts": "2026-12-29T04:12:46Z",
+        "node_role": "azure_heavy_verifier",
+        "bus": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+        "ptb_candidates": "T1-2/T1-3 scallop + pyth_oracle-Familie"
+      },
+      "correction": "VM2 cycle 1243 (04:09:52Z) ebenfalls GENERATION_MISMATCH_SKIPPED + SKIPPED_LIVE_INPUTS_MISSING (ucb1-Gen pkg148-cp0-ws00006106, trigger_generation 189, ptb_verifier INVALID_REPORT, receipts_verified false)",
+      "probe_rc": "kein neuer SSH noetig (vollstaendige Zykluszeile bereits in gespeicherter Original-Ausgabe)"
+    }
+  }
+}

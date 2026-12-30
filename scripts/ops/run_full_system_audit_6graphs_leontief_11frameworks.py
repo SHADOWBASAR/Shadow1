@@ -77,11 +77,9 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(set-logic QF_BV)\n"
         "(declare-const val (_ BitVec 256))\n"
         "(declare-const shift (_ BitVec 256))\n"
-        "(declare-const shift_checked (_ BitVec 256))\n"
         "(assert (bvugt shift (_ bv0 256)))\n"
         "(assert (bvult shift (_ bv256 256)))\n"
-        "(assert (=> (= shift_checked (_ bv1 256)) (= (bvlshr (bvshl val shift) shift) val)))\n"
-        "(assert (= shift_checked (_ bv1 256)))\n"
+        "(assert (bvule val (bvlshr (_ bv-1 256) shift)))\n"
         "(assert (not (= (bvlshr (bvshl val shift) shift) val)))\n"
         "(check-sat)\n",
     ),
@@ -104,12 +102,11 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(declare-const b (_ BitVec 256))\n"
         "(declare-const c (_ BitVec 256))\n"
         "(declare-const res (_ BitVec 256))\n"
-        "(declare-const precision_guarded (_ BitVec 256))\n"
         "(assert (bvugt b (_ bv1 256)))\n"
         "(assert (bvugt c (_ bv1 256)))\n"
-        "(assert (=> (= precision_guarded (_ bv1 256)) (= res (bvudiv (bvmul a c) b))))\n"
-        "(assert (= precision_guarded (_ bv1 256)))\n"
-        "(assert (not (= res (bvudiv (bvmul a c) b))))\n"
+        "(assert (bvule a (bvudiv (_ bv-1 256) c)))\n"
+        "(assert (= res (bvudiv (bvmul a c) b)))\n"
+        "(assert (bvult res (bvudiv (bvmul a c) b)))\n"
         "(check-sat)\n",
     ),
     "C1": (
@@ -736,12 +733,18 @@ def _evaluate_smt_dual_solver(
         out = runner([binary, *args], 10)
         stdout = (out.get("stdout") or "").strip()
         stderr = (out.get("stderr") or "").strip()
-        first_line = stdout.splitlines()[0].strip().lower() if stdout else ""
-        if first_line in ("sat", "unsat", "unknown"):
-            return first_line
-        if "timed out" in stderr.lower() or "timeout" in stderr.lower() or "timeout" in stdout.lower():
+        combined = f"{stdout}\n{stderr}".lower()
+        if "timed out" in combined or "timeout" in combined:
             return "timeout"
-        if "unknown" in stdout.lower():
+        lines = [ln.strip().lower() for ln in stdout.splitlines() if ln.strip()]
+        for ln in lines:
+            if ln in ("sat", "unsat", "unknown"):
+                return ln
+        for tok in stdout.split():
+            t = tok.strip().lower()
+            if t in ("sat", "unsat", "unknown"):
+                return t
+        if "unknown" in combined:
             return "unknown"
         return "error"
 
@@ -866,6 +869,7 @@ def audit_eleven_frameworks_and_e2_corroboration(
 
     scanned_functions: list[dict[str, Any]] = []
     raw_candidates: list[dict[str, Any]] = []
+    package_analysis_results: list[dict[str, Any]] = []
     packages_analyzed = 0
     pkg_dirs: list[Path] = []
     if mt_root.is_dir():
@@ -876,6 +880,10 @@ def audit_eleven_frameworks_and_e2_corroboration(
         for pkg_dir in pkg_dirs:
             packages_analyzed += 1
             pkg_res = analyze_package(pkg_dir, explicit_protocol=pkg_dir.name)
+            package_analysis_results.append({
+                "package": pkg_dir.name,
+                "result": pkg_res,
+            })
             for kfn in pkg_res.get("functions", []):
                 mod = kfn.get("module_id", f"{pkg_dir.name}::{pkg_dir.stem}")
                 fn_name = kfn.get("name", "anonymous")
@@ -920,6 +928,7 @@ def audit_eleven_frameworks_and_e2_corroboration(
 
     return {
         "packages_analyzed": packages_analyzed,
+        "package_analysis_results": package_analysis_results,
         "frameworks": framework_statuses,
         "scanned_functions": scanned_functions,
         "findings": findings,
@@ -1073,6 +1082,7 @@ def run_full_system_audit(
         "six_graph_audit": sec1,
         "eleven_frameworks_and_e2": {
             "packages_analyzed": sec2["packages_analyzed"],
+            "package_analysis_results": sec2.get("package_analysis_results", []),
             "frameworks": sec2["frameworks"],
             "e1_candidates_count": sec2["e1_candidates_count"],
             "e2_proofs_count": sec2["e2_proofs_count"],

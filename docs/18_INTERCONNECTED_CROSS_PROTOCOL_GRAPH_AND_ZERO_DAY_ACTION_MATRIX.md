@@ -20,15 +20,16 @@ Das kumulierte potenzielle Schadensvolumen (TVL-Risk / Extraction-Risk) beläuft
 $$\sum_{i=1}^{16} \Delta_{\text{accum\_usd}}^{(i)} = \mathbf{\$6.678.000{,}50\,\text{USD}}$$
 
 ```mermaid
-pie title Kumuliertes TVL-Risiko nach Befundgruppen (Gesamt: $6.678.000)
-    "LST Clamping Slashing-Freeze ($3.2M)" : 3200000
-    "APM Collateral Lockout DoS ($1.25M)" : 1250000
-    "Pyth Confidence-Interval Skew ($850k)" : 850000
-    "Multi-Protocol Mega-Triplet ($500k)" : 500000
-    "Ghost Debt Solvency Drift ($450k)" : 450000
-    "Cetus Shift x Hot-Potato ($250k)" : 250000
-    "Dust Repay State Pollution ($85k)" : 85000
-    "Cascade Findings 001-007 ($43k)" : 43000
+flowchart LR
+    TOTAL["Kumuliertes TVL-Risiko (Gesamt: $6.678.000)"]
+    TOTAL --> G1["LST Clamping Slashing-Freeze ($3.2M)"]
+    TOTAL --> G2["APM Collateral Lockout DoS ($1.25M)"]
+    TOTAL --> G3["Pyth Confidence-Interval Skew ($850k)"]
+    TOTAL --> G4["Multi-Protocol Mega-Triplet ($500k)"]
+    TOTAL --> G5["Ghost Debt Solvency Drift ($450k)"]
+    TOTAL --> G6["Cetus Shift x Hot-Potato ($250k)"]
+    TOTAL --> G7["Dust Repay State Pollution ($85k)"]
+    TOTAL --> G8["Cascade Findings 001-007 ($43k)"]
 ```
 
 ---

@@ -127,7 +127,9 @@ fn test_bit_vector_projection_edges_and_reachability() {
 fn test_skry_severity_tag_exit1_classified_as_completed_rule_hit() {
     use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
     let sample_out = "\n[LOW][orphan-event][/srv/shadow/ref/move_targets/cetus_clmm/sources/partner.move:53:5] in function 'cetusclmm::partner::CreatePartnerEvent'\n";
-    assert!(VmExecutionBridge::skry_output_has_rule_violations(sample_out, ""));
+    assert!(VmExecutionBridge::skry_output_has_rule_violations(
+        sample_out, ""
+    ));
     let tmp = std::env::temp_dir();
     assert_eq!(
         VmExecutionBridge::classify_skry_exit_with_stdout(1, &tmp, sample_out, ""),
@@ -143,8 +145,14 @@ fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
 
     assert_eq!(LIVE_FORK_FALLBACK_CHECKPOINT, 341_905_794);
     assert_eq!(VmExecutionBridge::effective_live_checkpoint(0), 341_905_794);
-    assert_eq!(VmExecutionBridge::effective_live_checkpoint(341_905_794), 341_905_794);
-    assert_eq!(VmExecutionBridge::effective_live_checkpoint(337_017_592), 337_017_592);
+    assert_eq!(
+        VmExecutionBridge::effective_live_checkpoint(341_905_794),
+        341_905_794
+    );
+    assert_eq!(
+        VmExecutionBridge::effective_live_checkpoint(337_017_592),
+        337_017_592
+    );
 
     // Named selectors must be filtered out when running onchain-scoped targets (prevents exit 101)
     let filtered = VmExecutionBridge::filter_named_package_selectors_for_onchain(vec![
@@ -167,22 +175,35 @@ fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
         env_bin_path: None,
         fuzz_meta_path: None,
         seed_path: None,
-        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        parallax_rpc: "http://127.0.0.1:9002".to_string(),
         checkpoint: 0,
     };
     let args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 30, None)
         .expect("build_movy_fuzzer_args_for_context should succeed");
 
     assert!(args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
-    assert!(args.iter().any(|a| a == "--graphql"));
-    assert!(args.iter().any(|a| a == "--graphql-deployment"));
+    // On local fork (:9002/:9005/:9006), --graphql and --graphql-deployment are omitted to prevent exit 101
+    assert!(!args.iter().any(|a| a == "--graphql"));
+    assert!(!args.iter().any(|a| a == "--graphql-deployment"));
+
+    // On remote RPC, --graphql-deployment is passed cleanly
+    let mut remote_ctx = ctx.clone();
+    remote_ctx.parallax_rpc = "https://fullnode.mainnet.sui.io:443".to_string();
+    let remote_args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&remote_ctx, 30, None)
+        .expect("build_movy_fuzzer_args_for_context remote should succeed");
+    assert!(remote_args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(!remote_args.iter().any(|a| a == "--graphql"));
     assert!(args.windows(2).any(|w| {
         w[0] == "--onchains"
             && w[1].contains("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb")
             && !w[1].split(',').any(|p| matches!(p, "0x1" | "0x2" | "0x3"))
     }));
-    assert!(args.windows(2).any(|w| w == ["--exclude-packages", "0x1,0x2,0x3"]));
-    assert!(args.windows(2).any(|w| w == ["--exclude-modules", "0x2::object_bag,0x2::kiosk"]));
+    assert!(args
+        .windows(2)
+        .any(|w| w == ["--exclude-packages", "0x1,0x2,0x3"]));
+    assert!(args
+        .windows(2)
+        .any(|w| w == ["--exclude-modules", "0x2::object_bag,0x2::kiosk"]));
     // Without Move.toml in package_path and with onchains populated, omit broken `-l`
     assert!(!args.iter().any(|a| a == "-l"));
 
@@ -198,7 +219,10 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
     let base = std::env::temp_dir().join(format!("shadow_pkg78b_concolic_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let crashes = base.join("snap").join("crashes");
-    let nested_pkg = base.join("repo").join("packages").join("isolated_unit_test_clmm");
+    let nested_pkg = base
+        .join("repo")
+        .join("packages")
+        .join("isolated_unit_test_clmm");
     std::fs::create_dir_all(&crashes).unwrap();
     std::fs::create_dir_all(&nested_pkg).unwrap();
     std::fs::write(
@@ -229,18 +253,33 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         "Invalid non-MoveFuzzInput files must be rejected"
     );
 
-    // Valid MoveFuzzInput JSON must be accepted
+    // JSON seeds must also be skipped for movy sui replay-seed (requires binary LibAFL seeds)
     std::fs::write(
-        crashes.join("valid_seed.json"),
+        crashes.join("json_sat_seed.json"),
         r#"{"sequence":{"inputs":[],"commands":[]},"display":"pool::swap"}"#,
+    )
+    .unwrap();
+    assert!(
+        VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
+            .is_none(),
+        "JSON seeds must be rejected for binary movy sui replay-seed"
+    );
+
+    // Valid binary LibAFL seed matching target module & function must be accepted
+    std::fs::write(
+        crashes.join("valid_seed.bin"),
+        b"LIBAFL\x00\x01module=pool;fn=swap;tag=prod;pad=1234567890",
     )
     .unwrap();
     let matched =
         VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
-            .expect("Valid MoveFuzzInput JSON must match");
-    assert_eq!(matched.file_name().and_then(|s| s.to_str()), Some("valid_seed.json"));
+            .expect("Valid binary LibAFL seed must match");
+    assert_eq!(
+        matched.file_name().and_then(|s| s.to_str()),
+        Some("valid_seed.bin")
+    );
 
-    // fuzz-one fallback must resolve nested Move.toml root & attach --graphql-deployment
+    // fuzz-one fallback must resolve nested Move.toml root & omit --graphql-deployment on local fork
     let ctx = ResolvedTargetContext {
         target_name: "isolated_unit_test_clmm".to_string(),
         package_path: base.join("repo"),
@@ -248,17 +287,28 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         env_bin_path: None,
         fuzz_meta_path: None,
         seed_path: None,
-        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        parallax_rpc: "http://127.0.0.1:9002".to_string(),
         checkpoint: 0,
     };
     let (fuzz_one_args, _) =
         VmExecutionBridge::resolve_concolic_invocation_for_target(&ctx, "pool", "swap");
     assert_eq!(fuzz_one_args.get(1).map(|s| s.as_str()), Some("fuzz-one"));
-    assert!(fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
-    assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
+    assert!(!fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(fuzz_one_args
+        .windows(2)
+        .any(|w| w == ["--checkpoint", "341905794"]));
     assert!(fuzz_one_args
         .windows(2)
         .any(|w| w[0] == "-l" && w[1].ends_with("isolated_unit_test_clmm")));
+
+    // fuzz-one on remote RPC attaches --graphql-deployment
+    let mut remote_ctx = ctx.clone();
+    remote_ctx.parallax_rpc = "https://fullnode.mainnet.sui.io:443".to_string();
+    let (fuzz_one_remote_args, _) =
+        VmExecutionBridge::resolve_concolic_invocation_for_target(&remote_ctx, "pool", "swap");
+    assert!(fuzz_one_remote_args
+        .iter()
+        .any(|a| a == "--graphql-deployment"));
 
     // fuzz-one exit 101 on ExecutionFailure / OracleCrash normalizes to E1 trace diagnostic
     let exec_fail = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
@@ -268,7 +318,9 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         duration_ms: 42,
     });
     assert_eq!(exec_fail.exit_code, 0);
-    assert!(exec_fail.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=ExecutionFailure"));
+    assert!(exec_fail
+        .stdout
+        .contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=ExecutionFailure"));
     assert!(exec_fail.stdout.contains("promote_e2_e3=false"));
 
     let oracle_crash = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
@@ -278,7 +330,9 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         duration_ms: 55,
     });
     assert_eq!(oracle_crash.exit_code, 0);
-    assert!(oracle_crash.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=OracleCrash"));
+    assert!(oracle_crash
+        .stdout
+        .contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=OracleCrash"));
 
     // Setup/build panics MUST stay exit 101 (0 positive UCB reward)
     let build_panic = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
@@ -415,10 +469,15 @@ fn test_pkg80_parallax_movy_object_array_tuple_vector_pure_and_sanitized_classif
     );
 
     let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
-        .expect("Movy array-tuple Object + Vector + Call seed must encode to TransactionData::V1 BCS");
+        .expect(
+            "Movy array-tuple Object + Vector + Call seed must encode to TransactionData::V1 BCS",
+        );
     assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs));
     // Verify ProgrammableTransaction.inputs count == 5 (byte index 2 right after [0x00, 0x00])
-    assert_eq!(bcs[2], 5, "all 5 sequence.inputs must be encoded without shifting indices");
+    assert_eq!(
+        bcs[2], 5,
+        "all 5 sequence.inputs must be encoded without shifting indices"
+    );
     // Verify swap_token_x encoded with all 5 explicit Input arguments
     let fn_needle = b"swap_token_x";
     let fn_pos = bcs
@@ -610,12 +669,17 @@ fn test_pkg82_parallax_strips_deadbeef_create_context_and_omits_tx_context_resul
         }
     });
 
-    let cmds = real_movy_crash_seed["sequence"]["commands"].as_array().unwrap();
+    let cmds = real_movy_crash_seed["sequence"]["commands"]
+        .as_array()
+        .unwrap();
     let stripped = ParallaxForkRunner::strip_hooks_only_checked(cmds)
         .expect("0xdeadbeef::context::create_context must be stripped cleanly without rejecting real MoveCalls");
     assert_eq!(stripped.len(), 2, "only the 2 real DeFi MoveCalls survive");
     // Command 1 (now index 0) must drop `{Result: 0}` (auto-injected TxContext)
-    assert_eq!(stripped[0]["Call"]["arguments"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        stripped[0]["Call"]["arguments"].as_array().unwrap().len(),
+        2
+    );
     // Command 2 (now index 1) must remap `{Result: 1}` -> `{Result: 0}` and drop old TxContext `{Result: 0}`
     let repay_args = stripped[1]["Call"]["arguments"].as_array().unwrap();
     assert_eq!(repay_args.len(), 2);

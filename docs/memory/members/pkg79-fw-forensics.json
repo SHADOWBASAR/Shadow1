@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg79-fw-forensics",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 168.2,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg79-fw-forensics.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 159,
+      "time": "2026-12-06 19:19:44",
+      "report": "@coordinator [done] Read-only forensic audit (`0` edits) across all non-Movy frameworks (`external_frameworks/*`, Azure `/srv/shadow/ref/`, `/usr/local/bin/`):\n\n### 1. Complete Per-Framework Audit Table (Repo vs Upstream vs Azure Binary/Wrapper vs Missing/Stripped)\n\n| Framework | Local Repo (`external_frameworks/`) | Upstream Origin (`/srv/shadow/ref/upstream_frameworks/`) | Azure `/usr/local/bin/` Type | Missing / Stripped / Critical Gaps |\n|---|---|---|---|---|\n| **`sui-prover`** | **FULL** (`1,284` files, all 5 crates: `sui-prover` v1.5.3, `move-model`, `move-stackless-bytecode`, `move-prover-boogie-backend`, `lambda-boogie-handler`, `packages/`, `prover-core-libs/`) | `asymptotic-code/sui-prover` @ `949d144` (`crates/` diff vs repo = **0 diffs**) | **Genuine ELF** (`36.7 MB`, `sui-prover 1.5.3`) + genuine ELF `boogie`, `z3` (`34.2 MB`), `cvc5` (`32.2 MB`) | **None stripped.** Complete upstream prover + SMT stack. |\n| **`revela`** | Absent in local repo | **FULL** `verichains/sui-revela` @ `a4b8b21` (`move-decompiler` clean git tree) | **Genuine ELF** (`8.35 MB`, `move-decompiler 1.0.1-alpha`) | **None stripped.** Complete upstream bytecode decompiler. |\n| **`skry`** | Absent in local repo | **FULL** `nowarp/skry` @ `382f9cf` (`45` Hy rules in `rules/{access_control,centralization,code_quality,structural}.hy`, 1 small `hy_loader.py` compat patch) | **Bash wrapper (`2,023 B`)** -> real upstream `skry/.venv/bin/python src/main.py` | **8/45 rules suppressed by default** when `SKRY_NO_LLM=1` (`admin-drain-risk`, `cross-user-asset-theft`, `missing-authorization`, `missing-transfer`, `sensitive-internal-public-exposure`, `test-only-missing`, `unauth-sensitive-setter`, `user-asset-write-without-ownership`). `37/45` deterministic rules active. |\n| **`knowdit`** | **MISNAMED / NOT upstream multi-crate `knowdit`** (`295` files, `24` `.rs`). Actually `Idealist17/Sui_Move_to_Knowledge_Graph` (`e106a3a`) — a fork of `uestc-sec/MoveScanner v1.1.3` (`Cargo.toml` `name=\"MoveScanner\"`, `pyproject.toml` `mv2Neo4j`) | `Idealist17/Sui_Move_to_Knowledge_Graph` @ `e106a3a` (repo adds only `ethnum 1.5.3` + Move-2024 `;` regex tweak) | **`knowdit-parser`**: **Genuine ELF (`5.52 MB`)** built from `Sui_Move_to_Knowledge_Graph` (`GraphGenerator`, `// No detectors to run`). **`knowdit`**: **Bash wrapper (`143 B`)** -> `/mnt/shadow-stage/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py` | **No `knowdit-sui`/`knowdit-query`/Datalog crates exist.** Upstream `Sui_Move_to_Knowledge_"
+    }
+  ]
+}

@@ -1,8 +1,17 @@
-# STAGE-20: GCP-Vollausbau, BigQuery AI, 17 Protokolle, Movy/Revela & Zero-JSON (`PKG-96..102`)
+# STAGE-20: GCP-Vollausbau, BigQuery AI, 17 Protokolle, Movy/Revela & Zero-JSON (`PKG-96..104`, `v21.0`)
 
-> **Stufen-Verantwortlicher:** `@coordinator` / `OpenClaw`
-> **Kanonisches Master-Kapitel:** [`CAP41`](../sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md)
-> **Zuständige Pakete:** `PKG-96` bis `PKG-102`
+> **Stufen-Verantwortlicher:** `@coordinator` / `OpenClaw`  
+> **Kanonisches Master-Kapitel:** [`CAP41`](../sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md)  
+> **Zuständige Pakete:** `PKG-96` bis `PKG-104` (historischer Dateiname `STAGE-20-PKG-96-102...md` spiegelt den Initial-Scope; autoritative Gesamtzuteilung umfasst `PKG-96..104` gemäß `config/environments.json` und `CAP41`)  
+> **Stand:** 2026-12-08, `v21.0` / `PKG-96..104`  
+
+---
+
+## 1. Kanonische Stufen- & Versions-Zuordnung (`v21.0`)
+
+| Produktversion | Stage | CAP | Kapitel | Paket | Commit | Beleg |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `v21.0` | **Stufe 20** ([`STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md`](STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md)) | [`CAP41`](../sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md) | Kapitel 41 (und Kapitel 41 & 42) | `PKG-96..104` | `13d6ef3c` / `66e06e9a` | [`Prüfbericht 2026-12-08`](../../reports/2026-12-08-graph-and-framework-integration.md) & [`sui_mainnet_offline_bq_vector_seed_manifest.json`](../../../data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json) |
 
 ---
 
@@ -15,8 +24,9 @@ Die historische 4-Knoten-Topologie ist kein Standalone-Nachweis. GCP und Azure s
 3. **`PKG-98` (Movy/Revela Integration):** Rust Controller ruft Movy Hydratisierung und Revela Decompilation für PTB-Generierung auf.
 4. **`PKG-99` (Zero-JSON Hot Loop):** HDC `512 B` POPCNT via Arrow IPC und SQLite STRICT WAL löst JSON ab.
 5. **`PKG-100..102` (BigQuery AI & 17 Protokolle):** Alle 17 Protokolle (inkl. DeepBook v3, Pyth) sind integriert; Google Cyber Sources sind in BigQuery hochgeladen; die Abnahme des optionalen Cloud-Abgleichs ist von der lokalen Funktionsprüfung getrennt.
-6. **Schutzgesetze (`F-27`, `F-28`):** Keine Kùzu/Neo4j Datenbank wurde resettet (`0` Resets). 28 Crates erhalten.
-7. **CI/CD:** SonarQube PR `#3` ist durchgängig, GitHub Actions / GitLab MR sind grün.
+6. **`PKG-103..104` (Gate-C Entkopplung & DuckPGQ/Neo4j BQ-Ablösung):** `E2_tech`-Qualifikation ohne willkürliche Finanzschranken; lokale Offline-Graph-Engines (DuckPGQ + Neo4j 5.26 Dual-Graph) ersetzen fragile BQ-Live-Streams.
+7. **Schutzgesetze (`F-27`, `F-28`):** Keine Kùzu/Neo4j Datenbank wurde resettet (`0` Resets). 28 Crates erhalten.
+8. **CI/CD:** SonarQube PR `#3` ist durchgängig, GitHub Actions / GitLab MR sind grün.
 
 ## 3. Disjunkte Datei-Claims (Single-Writer-Prinzip)
 - `@coordinator` (bzw. via OpenClaw): `scripts/cloud_migration/migrate_to_ersin_gcp.py`, `docs/plans/stages/STAGE-20...md`

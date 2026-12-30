@@ -288,6 +288,7 @@ def test_orchestrator_uses_sys_executable_and_schema_valid_kuzu_sync(
     monkeypatch.setattr(orch, "SHADOW_UNIFIED_SQLITE", str(sqlite_path))
     monkeypatch.setattr(orch, "KUZU_DIR", str(kuzu_dir))
     monkeypatch.setattr(orch, "NEO4J_URI", "bolt://127.0.0.1:1")  # offline immediately
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
 
     res = orch.sync_movy_graphs_to_neo4j_and_kuzu()
     assert res["kuzu_synced"] is True
@@ -328,7 +329,7 @@ def test_framework_matrix_flags_and_adk_live_vs_isolated(
         build_nonlinear_verification_plan,
     )
 
-    assert FRAMEWORK_EXECUTION_MATRIX["revela_decompiler"].default_cli_flags == ["-b"]
+    assert FRAMEWORK_EXECUTION_MATRIX["revela_decompiler"].default_cli_flags == ["--bytecode"]
     movy_flags = FRAMEWORK_EXECUTION_MATRIX["movy_sovereign_core"].default_cli_flags
     assert "--max-depth" not in movy_flags
     assert "--package-id" not in movy_flags
@@ -336,7 +337,7 @@ def test_framework_matrix_flags_and_adk_live_vs_isolated(
     plan = build_nonlinear_verification_plan("NAVI_Prime")
     revela_cmd = plan["nonlinear_stages"][0]["command"]
     movy_cmd = plan["nonlinear_stages"][2]["command"]
-    assert revela_cmd.startswith("revela -b ")
+    assert revela_cmd.startswith("revela --bytecode ")
     assert "--disassemble" not in revela_cmd and "--package " not in revela_cmd
     assert movy_cmd.startswith("movy sui fuzz ")
     assert "--onchains " in movy_cmd and "--objects " in movy_cmd
@@ -384,8 +385,9 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
     import scripts.analyze_bigquery_funnel as funnel
     import sui_audit_workflow.mcp_server as mcp_mod
 
-    assert mcp_mod.resolve_project_id_from_gcp_targets() == "shadow-511912"
-    assert funnel.resolve_project_id_from_gcp_targets() == "shadow-511912"
+    # These resolvers bind the active runtime project, not historical storage buckets/datasets.
+    assert mcp_mod.resolve_project_id_from_gcp_targets() == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert funnel.resolve_project_id_from_gcp_targets() == "cs-poc-ztew0bop6s0tpsplajemt7d"
 
     # Importing mcp_server from another CWD (even with unreadable/missing .env) must not crash
     proc = subprocess.run(
@@ -406,7 +408,7 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
         timeout=15,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "shadow-511912" in proc.stdout
+    assert "cs-poc-ztew0bop6s0tpsplajemt7d" in proc.stdout
 
     # Wrong ADC project must return structured diagnostic error without bare Client() crash
     import google.auth
@@ -422,13 +424,13 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
 
     mcp_res = mcp_mod.query_bigquery_nonlinear_graph_and_ai(query_type="iso_gql_attack_chain", limit=1)
     assert mcp_res["status"] == "query_failed"
-    assert mcp_res["expected_project"] == "shadow-511912"
+    assert mcp_res["expected_project"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
     assert mcp_res["detected_project"] == "wrong-project-999"
 
     client, diag = funnel.create_bigquery_client()
     assert client is None
     assert diag["status"] == "credential_project_mismatch"
-    assert diag["expected_project"] == "shadow-511912"
+    assert diag["expected_project"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
     assert diag["detected_project"] == "wrong-project-999"
 
 
@@ -449,8 +451,8 @@ def test_starters_quarantine_and_ks1_to_ks5_pending_gate(tmp_path: Path) -> None
     assert lake.PROJECT_ID == "shadow-511912"
 
     bridge_default = ThreeLayerMemoryAndSearchBridge()
-    assert bridge_default.gcp_project_primary == "shadow-511912"
-    assert bridge_default.code_assist_config.enabled_projects == ("shadow-511912",)
+    assert bridge_default.gcp_project_primary == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert bridge_default.code_assist_config.enabled_projects == ("cs-poc-ztew0bop6s0tpsplajemt7d",)
 
     bridge_explicit = ThreeLayerMemoryAndSearchBridge(
         gcp_project_primary="shadow-9cd16",

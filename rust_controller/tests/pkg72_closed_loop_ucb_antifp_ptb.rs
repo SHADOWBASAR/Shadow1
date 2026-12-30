@@ -28,7 +28,11 @@ fn test_pkg72_leontief_subcap_prior_and_arm_steering_primal_vs_adjoint() {
     let p_mid = damped_subcap_leontief_prior(0.1789, 0.08);
     let p_high = damped_subcap_leontief_prior(0.1950, 0.08);
     assert!(p_low < p_mid && p_mid < p_high);
-    assert!(p_high < 0.2000, "must never flatten to 0.2000, got {}", p_high);
+    assert!(
+        p_high < 0.2000,
+        "must never flatten to 0.2000, got {}",
+        p_high
+    );
     assert!(p_low > 0.1031);
 
     // 2. High adjoint_y steers toward formal/concolic verification
@@ -43,9 +47,8 @@ fn test_pkg72_leontief_subcap_prior_and_arm_steering_primal_vs_adjoint() {
         .expect("high adjoint with grounded SMT");
     assert_eq!(arm_smt, ToolArm::Z3Cvc5Smt);
 
-    let (arm_concolic, _) =
-        leontief_arm_prior(0.40, 0.85, &pareto_high, false, false, true, false)
-            .expect("high adjoint fallback to MovyConcolic");
+    let (arm_concolic, _) = leontief_arm_prior(0.40, 0.85, &pareto_high, false, false, true, false)
+        .expect("high adjoint fallback to MovyConcolic");
     assert_eq!(arm_concolic, ToolArm::MovyConcolic);
 
     // 3. High stage_effort_x (primal_x) steers toward MovyFuzzer / ParallaxForkReplay
@@ -101,7 +104,10 @@ fn leontief_json_requires_both_effort_and_adjoint() {
         let mut row = complete.clone();
         row.as_object_mut().unwrap().remove(missing);
         let prior: LeontiefAtlasPrior = serde_json::from_value(row).unwrap();
-        assert!(!to_leontief_prior_snapshot(&prior).passes_five_guards(), "{missing}");
+        assert!(
+            !to_leontief_prior_snapshot(&prior).passes_five_guards(),
+            "{missing}"
+        );
     }
 }
 
@@ -150,7 +156,10 @@ fn test_pkg72_canonical_17_protocol_grounding_and_knowdit_enrichment() {
     // Empty / short / unknown aliases must return None (fail-closed)
     assert!(resolve_canonical_17_protocol_grounding("", &ipc_dir, &data_dir).is_none());
     assert!(resolve_canonical_17_protocol_grounding("ab", &ipc_dir, &data_dir).is_none());
-    assert!(resolve_canonical_17_protocol_grounding("unregistered_proto", &ipc_dir, &data_dir).is_none());
+    assert!(
+        resolve_canonical_17_protocol_grounding("unregistered_proto", &ipc_dir, &data_dir)
+            .is_none()
+    );
 
     // `facts` array format in knowdit_facts.json must also enrich concrete module::function
     std::fs::write(
@@ -201,17 +210,26 @@ fn test_pkg72_full_8_rule_phi_filter_gates_a_to_d_and_string_tools_fp_rejection(
         uses_dummy_vaa: false,
         net_extraction_usd: 450.0,
         verifier_signoff: true,
+        is_technical_defect_witness: false,
+        is_misbound_admin_cap_acl_defect: false,
     };
 
     // 1. All 8 rules pass + >$100 + @verifier signoff -> VERIFIED_E3
     let v_e3 = gate.evaluate_full_8_rule_phi_filter(&base);
-    assert!(v_e3.all_8_rules_passed, "expected pass, got {:?}", v_e3.failed_rules);
+    assert!(
+        v_e3.all_8_rules_passed,
+        "expected pass, got {:?}",
+        v_e3.failed_rules
+    );
     assert_eq!(v_e3.disposition, "VERIFIED_E3");
 
     // 2. Without @verifier signoff (or <= $100) -> VERIFIED_E2 (strict E2 != E3)
     let mut e2_in = base.clone();
     e2_in.verifier_signoff = false;
-    assert_eq!(gate.evaluate_full_8_rule_phi_filter(&e2_in).disposition, "VERIFIED_E2");
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&e2_in).disposition,
+        "VERIFIED_E2"
+    );
 
     // 3. Benign string_tools PrecisionLoss (#69 Azure 413/424 crash class) -> REJECTED_FP
     let mut str_fp = base.clone();
@@ -226,17 +244,25 @@ fn test_pkg72_full_8_rule_phi_filter_gates_a_to_d_and_string_tools_fp_rejection(
     // 4. Bad Move magic -> REJECTED_FP
     let mut bad_m = base.clone();
     bad_m.bytecode_bytes = Some(&bad_magic);
-    assert_eq!(gate.evaluate_full_8_rule_phi_filter(&bad_m).disposition, "REJECTED_FP");
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&bad_m).disposition,
+        "REJECTED_FP"
+    );
 
     // 5. Coupled Patched-Negative-Control reproduced profit > $0 OR NaN/Inf -> REJECTED_FP
     let mut patched_fp = base.clone();
     patched_fp.patched_control_profit_usd = 25.0;
-    assert_eq!(gate.evaluate_full_8_rule_phi_filter(&patched_fp).disposition, "REJECTED_FP");
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&patched_fp)
+            .disposition,
+        "REJECTED_FP"
+    );
 
     let mut patched_nan = base.clone();
     patched_nan.patched_control_profit_usd = f64::NAN;
     assert_eq!(
-        gate.evaluate_full_8_rule_phi_filter(&patched_nan).disposition,
+        gate.evaluate_full_8_rule_phi_filter(&patched_nan)
+            .disposition,
         "REJECTED_FP",
         "NaN patched_control_profit_usd must fail closed as REJECTED_FP"
     );
@@ -244,11 +270,18 @@ fn test_pkg72_full_8_rule_phi_filter_gates_a_to_d_and_string_tools_fp_rejection(
     // 6. Dummy Pyth VAA -> REJECTED_FP; wrong Pyth BCS len (not 149B) -> UNPROVEN_E1
     let mut dummy_vaa = base.clone();
     dummy_vaa.uses_dummy_vaa = true;
-    assert_eq!(gate.evaluate_full_8_rule_phi_filter(&dummy_vaa).disposition, "REJECTED_FP");
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&dummy_vaa).disposition,
+        "REJECTED_FP"
+    );
 
     let mut short_pyth = base.clone();
     short_pyth.pyth_price_info_bcs_len = Some(64);
-    assert_eq!(gate.evaluate_full_8_rule_phi_filter(&short_pyth).disposition, "UNPROVEN_E1");
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&short_pyth)
+            .disposition,
+        "UNPROVEN_E1"
+    );
 }
 
 #[test]
@@ -257,7 +290,8 @@ fn test_pkg72_offline_poc_bundle_deterministic_sha256_binding_and_tamper_detecti
     res.job_id = "JOB-PKG72-001".to_string();
     res.property_id = "PROP_KRIYA_001".to_string();
     res.target_module = "spot_dex".to_string();
-    res.package_digest = "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66".to_string();
+    res.package_digest =
+        "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66".to_string();
     res.execution_status = ExecutionStatus::Completed;
     res.property_status = PropertyStatus::ViolationCandidate;
     res.dual_tool_confirmation = true;
@@ -304,18 +338,24 @@ fn test_pkg72_hdc4096_popcnt_dedup_before_ipc_cross_protocol_ptb_seeds() {
     let s2 = SynthesizedCrossProtocolPtbSeed {
         seed_id: "seed_2".to_string(),
         file_path: "/tmp/s2.json".to_string(),
-        protocols: vec!["kriya_dex".to_string(), "flowx_clmm".to_string(), "bluefin_spot".to_string()],
+        protocols: vec![
+            "kriya_dex".to_string(),
+            "flowx_clmm".to_string(),
+            "bluefin_spot".to_string(),
+        ],
         checkpoint: 341_905_794,
         command_count: 3,
         shared_object_ids: vec!["0xdef".to_string()],
         bcs_ready: true,
     };
 
-    let deduped = MultiProtocolAggregator::deduplicate_ptb_seeds_with_hdc4096(
-        vec![s1, s1_dup, s2],
-        640,
+    let deduped =
+        MultiProtocolAggregator::deduplicate_ptb_seeds_with_hdc4096(vec![s1, s1_dup, s2], 640);
+    assert_eq!(
+        deduped.len(),
+        2,
+        "exact duplicate must be dropped by HdcSignature4096 POPCNT"
     );
-    assert_eq!(deduped.len(), 2, "exact duplicate must be dropped by HdcSignature4096 POPCNT");
     assert_eq!(deduped[0].seed_id, "seed_1");
     assert_eq!(deduped[1].seed_id, "seed_2");
 }
@@ -338,7 +378,10 @@ fn test_pkg72_movy_azure_snapshot_paths_prioritized_in_fuzz_and_prepare() {
     let gcp_idx_fuzz = fuzz_rs
         .find("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin")
         .expect("GCP legacy fallback present in fuzz.rs");
-    assert!(azure_idx_fuzz < gcp_idx_fuzz, "Azure path must precede legacy GCP path in fuzz.rs");
+    assert!(
+        azure_idx_fuzz < gcp_idx_fuzz,
+        "Azure path must precede legacy GCP path in fuzz.rs"
+    );
     assert!(
         fuzz_rs.contains("has_shm_master"),
         "short-slice master snapshot pre-seeding must be enabled when shm master exists"
@@ -350,5 +393,8 @@ fn test_pkg72_movy_azure_snapshot_paths_prioritized_in_fuzz_and_prepare() {
     let gcp_idx_prep = prepare_rs
         .find("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin")
         .expect("GCP legacy fallback present in prepare.rs");
-    assert!(azure_idx_prep < gcp_idx_prep, "Azure path must precede legacy GCP path in prepare.rs");
+    assert!(
+        azure_idx_prep < gcp_idx_prep,
+        "Azure path must precede legacy GCP path in prepare.rs"
+    );
 }

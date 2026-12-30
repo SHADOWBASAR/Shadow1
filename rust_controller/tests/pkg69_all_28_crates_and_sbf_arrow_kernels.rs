@@ -209,6 +209,10 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 0.62,
             kappa_cond: 35.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "suilend-core".to_string(),
@@ -220,6 +224,10 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 0.58,
             kappa_cond: 24.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         // Guard violation (spectral_radius_hat >= 1.0): must be filtered fail-closed by loader
         LeontiefAtlasPrior {
@@ -232,6 +240,10 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 1.05,
             kappa_cond: 10.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
     ];
     let sha = [0xab_u8; 32];
@@ -489,7 +501,8 @@ fn test_pkg69_06_hdc_4096_deduplicator_and_map_elites_4d_pareto_10d() {
     assert_eq!(HdcSignature4096::TOTAL_BITS, 4096);
     assert_eq!(HdcSignature4096::WORDS, 64);
 
-    let sig_a = HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
+    let sig_a =
+        HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
     let sig_a_copy =
         HdcSignature4096::from_bytes(b"ptb:scallop::flash_loan->cetus::swap->navi::liquidate");
     let sig_b = HdcSignature4096::from_bytes(b"ptb:typus::vault::deposit->aftermath::pool::swap");
@@ -620,13 +633,8 @@ module cetus_math_pkg::math_u256 {
     assert!(!mut_smt.contains("MODEL_TEMPLATE_UNGROUNDED"));
 
     // Missing source/function must fail closed (NotApplicable)
-    let missing_plan = synthesize_grounded_smt2_from_source(
-        &pkg_dir,
-        "nonexistent_mod",
-        "missing_fn",
-        &[],
-        &[],
-    );
+    let missing_plan =
+        synthesize_grounded_smt2_from_source(&pkg_dir, "nonexistent_mod", "missing_fn", &[], &[]);
     assert!(!missing_plan.is_grounded());
 
     let _ = std::fs::remove_dir_all(&pkg_dir);
@@ -670,6 +678,10 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             spectral_radius_hat: 0.45,
             kappa_cond: 5.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            ..Default::default()
         });
     }
 
@@ -707,6 +719,10 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             spectral_radius_hat: 0.62,
             kappa_cond: 18.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            ..Default::default()
         });
     }
     assert_eq!(missions.len(), 30);

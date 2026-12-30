@@ -7,7 +7,7 @@
   "updated_at_utc": "2026-11-28T15:32:30Z",
   "status": "DONE",
   "azure_vm": {
-    "host": "azureuser@40.90.237.97",
+    "host": "azureuser@48.217.232.252 (superseded; historical 40.90.237.97 deallocated)",
     "release_dir": "/opt/shadow/releases/fe5078c6",
     "rollback_target": "/opt/shadow/releases/6f45d4a2",
     "current_symlink": "/opt/shadow/releases/fe5078c6",
@@ -42,7 +42,8 @@
       "shadow_oracle_mutation_generation_max 23",
       "shadow_ram_used_bytes 3658280960",
       "shadow_movy_process_probe_up 1"
-    ]
+    ],
+    "historical_deallocated_host": "azureuser@40.90.237.97 (DEALLOCATED_HISTORICAL)"
   },
   "jetson_orin": {
     "host": "or@192.168.178.36",
@@ -72,5 +73,19 @@
       "linger": "yes",
       "schedule": "OnBootSec=1min, OnUnitActiveSec=5min"
     }
+  },
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
   }
 }

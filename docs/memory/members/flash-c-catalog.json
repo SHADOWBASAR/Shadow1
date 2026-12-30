@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-c-catalog",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 264.1,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-c-catalog.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 205,
+      "time": "2026-12-11 19:19:49",
+      "report": "@coordinator [done] Claim: Flash C Mermaid, Rust, Python, Schnittstellenkatalog & Defensiver Referenz-Datenpfad | Commit: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0 | geänderte Pfade: scripts/indexing/build_plan_sections.py, scripts/indexing/build_system_index.py, out/plan_sections.json, artifacts/system-index/interface_catalog.json, tests/test_reference_weighted_graph_arrow_contract.py | Test und Ergebnis: 8/8 pytest PASS in tests/test_reference_weighted_graph_arrow_contract.py (100% PASS inkl. 6 Negativ-/Korruptionstests); Katalogabfrage reference_arrow_path liefert Writer, Schema, Reader, Test und dynamische Verbindungen als open_unverified | Artefakt oder Job-ID: out/plan_sections.json (81 Dateien, 89 Mermaid-Diagramme mit Pfad, Überschrift, Zeilen, Quellenhash, Git-Revision), artifacts/system-index/interface_catalog.json (28 bound Crates, pub mod monitor, 38 Python-Module, 11 Framework-Adapter, 6 Graphen, 7 Handoffs mit getaggter Provenienz) | offene Lücke: Headless Mermaid CLI Rendering via npx unter Node v26.13.0 blockiert (CJS yauzl Inkompatibilität, ehrlich ausgewiesen; 89/89 Diagramme durch internen AST/Syntax-Validator syntaktisch verifiziert)"
+    }
+  ]
+}

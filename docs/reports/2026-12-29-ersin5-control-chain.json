@@ -1,0 +1,143 @@
+{
+  "task_id": "PKG162-ERSIN5-CONTROL-CHAIN-KIMI",
+  "status": "blocked",
+  "implementation_status": "completed_local_only",
+  "date": "2026-12-29",
+  "revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + dirty PKG162/PKG163 candidate",
+  "summary": "Persistente verifizierte Rewards erzeugen jetzt generationengebundene ipc_movy_control-Assignments ueber die vorhandene Single-Writer-Bridge; lokale Kette und PKG163-Gate-Fixes sind getestet, produktive/native Live-Wirkung bleibt durch externe Blocker offen.",
+  "artifacts": [
+    "src/sui_audit_workflow/scheduler.py",
+    "tests/test_pkg162_ersin5_control_chain.py",
+    "docs/reports/2026-12-29-ersin5-control-chain.json"
+  ],
+  "artifact_sha256": {
+    "src/sui_audit_workflow/scheduler.py": "6c201efcf545dcaccf09e4f99508ee24f184f7a71abb690a27b5616dca50b85b",
+    "tests/test_pkg162_ersin5_control_chain.py": "dae4d0e56624f31e901b772c41cc114427386a618da97da9c1a20016502ab966"
+  },
+  "implementation": {
+    "builder": "src/sui_audit_workflow/scheduler.py:2395 build_persistent_reward_control_assignment",
+    "publisher": "src/sui_audit_workflow/scheduler.py:2584 publish_persistent_reward_control_assignment",
+    "chain": [
+      "RewardCommitted / persistenter pkg161_v1 State",
+      "nur committed + outcome_verified=true + positive Rewards aus der aktuellen Arm-Digest-Generation",
+      "deterministischer UCB-Score ohne E1-Prior und ohne retention-alte Generationen",
+      "canonical Arrow + delivered Jetson Arrow + v2 Receipt mit identischer Generation und realen SHA-256-Readbacks",
+      "target/checkpoint/package/selector-Bindung und strict_checkpoint=true",
+      "atomares movy_control_<target>.json",
+      "scripts.ops.shadow_control_channel_bridge.run_once als einziger ipc_movy_control-SQLite-Writer",
+      "SQLite-Readback und Movy cycle-1/50 apply_cognition_control_json-Vertrag ohne Respawn"
+    ],
+    "live_inputs_required": [
+      "arm_id",
+      "target_name",
+      "checkpoint",
+      "package_digest",
+      "privilege_functions",
+      "include_functions",
+      "updated_at_ms",
+      "canonical_export",
+      "jetson_arrow",
+      "delivery_receipt"
+    ],
+    "optional_seed_rule": "magic_numbers werden nie erzeugt; nur dezimale/0x-Skalare mit realer seed_source_path-Datei und exakt passendem seed_source_sha256",
+    "dedup": "gleicher State + gleiche Live-Inputs erzeugen dieselbe assignment_id, kein Dokument-Rewrite, keine erneute Reward-/Pull-Anwendung",
+    "fencing": [
+      "alte Arm-Digest-Generationen werden aus dem Policy-Score ausgeschlossen",
+      "Jetson/Canonical/Receipt-Generation und Bytes muessen uebereinstimmen",
+      "Dokument- und SQLite-updated_at_ms sind zwei unabhaengige Stale-/Divergenz-Fences",
+      "fehlende/ungrounded Rewards, fehlende Live-Inputs und fremde Paket-/Selector-Scopes schlagen vor Writes fehl"
+    ],
+    "measurable_local_effect": "Ein zweiter verifizierter Fixture-Reward erhoeht den Assignment-UCB-Score und updated_at_ms/Readback von 1000 auf 2000; persistente pulls/rewards bleiben nach Restart und Dedup korrekt (2 pulls, total_reward 1.0).",
+    "native_in_memory_effect_measured": false,
+    "timer_kill_required": false,
+    "productive_activation": false
+  },
+  "pkg163_coordinator_gate": {
+    "26": "src/sui_audit_workflow/scheduler.py:1577 save_state legt das State-Elternverzeichnis vor dem O_CREAT|O_EXCL-Sperrversuch an; Negativtest bei tests/test_pkg162_ersin5_control_chain.py:400.",
+    "28": "src/sui_audit_workflow/scheduler.py:1440 prior_package_digest wird vor der neuen Bindung erfasst und beim Durable-Write-Rollback wiederhergestellt; Negativtest bei tests/test_pkg162_ersin5_control_chain.py:413.",
+    "35": "src/sui_audit_workflow/scheduler.py:1948 validate_gate_b_receipt_observation_scope verhindert, dass ein valider Gate-B-Beleg fuer Paket B die Observation von Paket A aktiviert; Negativtest bei tests/test_pkg162_ersin5_control_chain.py:516.",
+    "38": "src/sui_audit_workflow/scheduler.py:1265 serialisiert Load-Commit-Save unter derselben OS-Sperre, laedt nach Sperrung den neuesten State, vergibt monotone eindeutige Tokens und load_linucb_state lehnt doppelte Tokens/veraltete commit_sequence ab; Zwei-Writer-/Korruptionstest bei tests/test_pkg162_ersin5_control_chain.py:440."
+  },
+  "tests": [
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_ersin5_control_chain.py tests/test_pkg162_linucb_economic_oracle.py tests/test_pkg161_persistent_ucb.py tests/test_pkg157_control_channel.py tests/test_pkg162_ranker_integration_prep.py tests/test_pkg157_jetson_generation.py tests/test_pkg161_warm_ram_roles.py --deselect tests/test_pkg161_persistent_ucb.py::test_supra_spectral_bound_check_above_64_nodes -q",
+      "exit_code": 0,
+      "result": "141 passed, 1 skipped, 1 deselected in 20.20s",
+      "scope": "eigene Control-Chain + vier PKG163-Fixes + Persistent-UCB + Bridge + Ranker + Jetson + Warm-RAM/kein Timer-Kill"
+    },
+    {
+      "command": "dieselbe Suite ohne Deselect",
+      "exit_code": 1,
+      "result": "141 passed, 1 skipped, 1 failed: externer Bestandstest test_supra_spectral_bound_check_above_64_nodes",
+      "note": "Der Fehler reproduziert isoliert mit missing_measured_input:hodge und liegt in unified_math_prob_core.py ausserhalb des erlaubten Schreibscopes."
+    },
+    {
+      "command": "cargo test --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz apply_cognition_control -- --nocapture",
+      "exit_code": 101,
+      "result": "Buildabbruch vor Testausfuehrung in blst v0.3.16: gcc.exe nicht gefunden",
+      "note": "Kein nativer In-Memory-/Seed-Effekt wird behauptet; kein Toolchain-Bypass oder VM-Zugriff."
+    },
+    {
+      "command": "git diff --check -- src/sui_audit_workflow/scheduler.py tests/test_pkg162_ersin5_control_chain.py",
+      "exit_code": 0,
+      "result": "keine Whitespace-Fehler"
+    }
+  ],
+  "skipped_prerequisite": {
+    "test": "tests/test_pkg162_ranker_integration_prep.py",
+    "reason": "LadybugDB C-API shared library fehlt; bundled _lbug meldet ausserdem generic_type Database already registered. Kein stiller Green-Claim."
+  },
+  "external_blockers": [
+    {
+      "id": "NATIVE_MOVY_TOOLCHAIN",
+      "exact": "cc-rs/blst benoetigt gcc.exe auf x86_64-pc-windows-gnu; Executable ist nicht installiert/auffindbar (RC101).",
+      "required_fix": "Auf einem autorisierten nativen Runner gcc bereitstellen und denselben cargo-Test erneut ausfuehren; danach separaten 50-Zyklus-Live-Effect-Readback."
+    },
+    {
+      "id": "PRODUCTIVE_CALLER_AND_LIVE_INPUTS",
+      "exact": "edge_memory/sync_unified_multi_graph.py:7787-7819 ruft Replay/Ranker, aber nicht den neuen Publisher; ein produktiver Caller mit echtem Target-Mapping und canonical/delivered/receipt-Pfaden ist ausserhalb des erlaubten Schreibscopes. state/*.json enthalten keine solchen Live-Belege.",
+      "required_fix": "Coordinator/Owner des Observation-Finalizers muss den Aufruf mit echten Live-Inputs verdrahten; keine Aktivierung durch diesen Task."
+    },
+    {
+      "id": "EXTERNAL_HODGE_BASELINE",
+      "exact": "tests/test_pkg161_persistent_ucb.py::test_supra_spectral_bound_check_above_64_nodes ruft run_unified_math_prob_cycle ohne hodge-Mapping; src/sui_audit_workflow/unified_math_prob_core.py:1061 wirft missing_measured_input:hodge (isolierter RC1).",
+      "required_fix": "Owner von unified_math_prob_core.py bzw. dem Bestandstest muss Fixture oder Legacy-Vertrag klaeren; Datei wurde von diesem Task nicht veraendert."
+    }
+  ],
+  "interrupted_run": {
+    "run_id": "d8e374fc-f822-4670-9759-4e5adb94eba2",
+    "effect": "unknown",
+    "processes_after_gateway_restart": 0,
+    "action": "nicht erneut ausgefuehrt; kein neuer RC fuer den unterbrochenen Lauf behauptet"
+  },
+  "protections": {
+    "files_written_by_task": [
+      "src/sui_audit_workflow/scheduler.py",
+      "tests/test_pkg162_ersin5_control_chain.py",
+      "docs/reports/2026-12-29-ersin5-control-chain.json"
+    ],
+    "other_production_files_modified_by_task": false,
+    "vm_writes": 0,
+    "database_or_graph_resets": 0,
+    "mainnet_transactions": 0,
+    "synthetic_rewards_or_priors_in_production": 0,
+    "test_rewards_are_explicit_tmp_fixtures": true,
+    "verifier_weakened": false,
+    "timer_or_swarm_kills": 0
+  },
+  "evidence": {
+    "E1": [
+      "src/sui_audit_workflow/scheduler.py:2395",
+      "src/sui_audit_workflow/scheduler.py:2584",
+      "tests/test_pkg162_ersin5_control_chain.py:171",
+      "tests/test_pkg162_ersin5_control_chain.py:400",
+      "tests/test_pkg162_ersin5_control_chain.py:413",
+      "tests/test_pkg162_ersin5_control_chain.py:440",
+      "tests/test_pkg162_ersin5_control_chain.py:516",
+      "lokaler pytest-Beleg: 141 passed, 1 skipped, 1 deselected, RC0"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false
+}

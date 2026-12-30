@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-arch-auditor",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 361.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-arch-auditor.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 29,
+      "time": "2026-12-09 19:30:19",
+      "report": "@coordinator [done] Architecture, Blueprint, Gate & Feedback-Loop Audit (STRICT READ-ONLY, 0 files modified, 0 kills per F-28):\n\n## 1. Stale VM IPs, GCP Project IDs, Hostnames, Accounts & Port Roles\n**Canonical Live Baseline (verified against `config/environments.json` & #27):**\n- **GCP Spot:** `shadow-spot-control`, project `project-6edb9a2f-24f9-4dec-a8c` (`303598591671`), `europe-west3-a`, live ext IP `34.179.193.198` (IAP), account `Ersin.basar@web.de` (live IAP probe #27: `sketchupersin85@gmail.com`).\n- **Azure:** `azure-shadow-control`, `40.90.237.97` (`Standard_E8ds_v4`, `eastus`, RG `SHADOW-CONTROL_GROUP`).\n- **LAN:** Jetson `or@192.168.178.36` (USB `10.42.0.61`), PC `ff@192.168.178.41`, Laptop bridge `192.168.178.69` (WAN `195.14.216.165` closed).\n- **Target Port Split (`CAP41:10`, `implementation_plan.md:4717`):** `:9002` = PARALLAX only; Movy uses its own GraphQL/public Sui gRPC; `:9005` is NOT a blanket replacement and must be verified/freed per host.\n\n**Every Stale / Conflicting Reference Found:**\n1. **Stale GCP Project IDs:**\n   - `shadow-511912` (suspended): `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md:14` (active target!), `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json:53,89` (active `gcp_control_vm.project` & `gcp_vertex_and_bq`!), `CAP37:104,121,134` (note), `CAP39:12` (note), `config/environments.json:83` (retired note), `implementation_plan.md:24,74,85,88,290,294,314-316,354,394,397` (+30 historical refs).\n   - `shadow-9cd16` / `shadow-9cd16-513712` (`439916750811`): `config/gcp-targets.json:14-15,44,46,48,51` (still claims `migration_status: \"in progress\"` & `source_shutdown_performed: false`), `CAP37:121,133`, `implementation_plan.md:88,1209,1250,1260,1286,1292,1379,3152`, `rust_controller/src/multi_protocol_aggregator.rs:12`.\n   - `famous-analyzer-512614-f4` (`464881812046`, closed billing): `config/gcp-targets.json:54-55`, `implementation_plan.md:1246`.\n2. **Stale Hostnames (`shadow-control` vs `shadow-spot-control`):**\n   - `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md:14` (names BOTH Azure & GCP `shadow-control`).\n   - `config/gcp-targets.json:16-17,22,27,77-81` (`vm_name: \"shadow-control\"`, `source_vm_name: \"instance-20261104-130247\"`, stale `verified_on: 2026-11-19`, stale paths `/mnt/disks/shadow-data/Shadow1_release` instead of `/opt/shadow/current` & `/srv/shadow`).\n   - `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json:52` (`gcp_control_vm.name: \"shadow-control\"`; also L85-86 `pkg_floor: PKG-70/69` stale vs L121 `PKG"
+    }
+  ]
+}

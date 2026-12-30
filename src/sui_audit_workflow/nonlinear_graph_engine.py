@@ -734,7 +734,11 @@ class NonlinearGraphEngine:
 
     def find_all_cycles(self, max_hops: int = 5) -> List[List[CausalEdge]]:
         """Identify all directed closed cycles up to max_hops length."""
-        adj: Dict[str, List[CausalEdge]] = {p: [] for p in self.protocols}
+        all_protos = set(self.protocols)
+        for e in self.edges:
+            all_protos.add(e.source_protocol)
+            all_protos.add(e.target_protocol)
+        adj: Dict[str, List[CausalEdge]] = {p: [] for p in all_protos}
         for e in self.edges:
             adj[e.source_protocol].append(e)
 
@@ -752,7 +756,7 @@ class NonlinearGraphEngine:
                     dfs(start, next_proto, path + [edge], visited)
                     visited.remove(next_proto)
 
-        for p in self.protocols:
+        for p in all_protos:
             dfs(p, p, [], {p})
 
         return cycles
@@ -760,9 +764,13 @@ class NonlinearGraphEngine:
     def compute_loop_amplification_centrality(self) -> Dict[str, Dict[str, float]]:
         """Compute C_loop(v) = Sum_{c in Cycles(v)} Product_{e in c} (w_e * alpha_e)."""
         cycles = self.find_all_cycles(max_hops=5)
+        all_protos = set(self.protocols)
+        for e in self.edges:
+            all_protos.add(e.source_protocol)
+            all_protos.add(e.target_protocol)
         centrality: Dict[str, Dict[str, float]] = {
             p: {"cycle_count": 0, "amplification_product_sum": 0.0, "max_amplification": 0.0}
-            for p in self.protocols
+            for p in all_protos
         }
 
         for c in cycles:
@@ -787,6 +795,8 @@ class NonlinearGraphEngine:
         solvency_reserves: Optional[Dict[str, float]] = None,
         *,
         max_steps: int = 20,
+        min_propagation_usd: float = 0.0,
+        allow_structural_cascade: bool = True,
     ) -> InsolvencyCascadeReport:
         """Simulate non-linear insolvency propagation with incremental delta-D and truncation flag."""
         if solvency_reserves is None:
@@ -830,7 +840,8 @@ class NonlinearGraphEngine:
                 for edge in self.edges:
                     if edge.source_protocol == curr_proto:
                         propagated_loss = delta_deficit * edge.propagation_weight * edge.amplification_factor
-                        if propagated_loss > 50_000:
+                        prune_threshold = min_propagation_usd if min_propagation_usd > 0.0 else (0.0 if allow_structural_cascade else 50_000.0)
+                        if propagated_loss > prune_threshold:
                             queue.append((edge.target_protocol, propagated_loss, f"{path} -> {edge.target_protocol}"))
 
         truncated = bool(queue)
@@ -1287,8 +1298,14 @@ def apply_red_herring_sink_distance_barrier(
     sink_distances: np.ndarray,
     *,
     beta_sink: float = 0.35,
+    structural_targets_mask: Optional[np.ndarray] = None,
+    structural_retention_factor: float = 1.0,
 ) -> np.ndarray:
-    """Dampen priors by distance to economic sinks S_econ: p_eff = p * exp(-beta * d_PGQ(i, S_econ))."""
+    """Dampen priors by distance to economic sinks S_econ: p_eff = p * exp(-beta * d_PGQ(i, S_econ)).
+
+    Preserves verified structural targets (AdminCap, SharedObject, Clock, HotPotato) even when
+    distance to economic sinks is infinite (d_PGQ = inf).
+    """
     p = np.maximum(0.0, np.asarray(priors, dtype=np.float64).ravel())
     d = np.asarray(sink_distances, dtype=np.float64).ravel()
     if p.size != d.size:
@@ -1296,14 +1313,707 @@ def apply_red_herring_sink_distance_barrier(
     out = np.zeros_like(p)
     finite_mask = np.isfinite(d) & (d >= 0.0)
     out[finite_mask] = p[finite_mask] * np.exp(-float(beta_sink) * d[finite_mask])
+    if structural_targets_mask is not None:
+        struct_mask = np.asarray(structural_targets_mask, dtype=bool).ravel()
+        if struct_mask.size != p.size:
+            raise ValueError("structural_targets_mask must have equal length to priors")
+        non_finite_or_damped = ~finite_mask
+        out[non_finite_or_damped & struct_mask] = p[non_finite_or_damped & struct_mask] * float(structural_retention_factor)
+        out[finite_mask & struct_mask] = np.maximum(
+            out[finite_mask & struct_mask],
+            p[finite_mask & struct_mask] * float(structural_retention_factor),
+        )
     return out
 
+
+def _normalize_square_csr(a_matrix: Any, *, allow_negative: bool = False) -> "SparseCsrMatrix":
+    """Normalize a dense ndarray or SparseCsrMatrix into a non-empty square CSR (A[target, source])."""
+    import numpy as np
+
+    if isinstance(a_matrix, SparseCsrMatrix):
+        csr = a_matrix
+        if csr.shape[0] != csr.shape[1] or csr.shape[0] == 0:
+            raise ValueError("operator requires a non-empty square CSR matrix")
+        if not np.all(np.isfinite(csr.data)):
+            raise ValueError("operator requires finite CSR coefficients")
+        if not allow_negative and csr.data.size and float(np.min(csr.data)) < 0.0:
+            raise ValueError("operator requires non-negative CSR coefficients (Guard 3)")
+        return csr
+    dense = np.asarray(a_matrix, dtype=np.float64)
+    if dense.ndim != 2 or dense.shape[0] != dense.shape[1] or dense.shape[0] == 0:
+        raise ValueError("operator requires a non-empty square matrix")
+    if not np.all(np.isfinite(dense)):
+        raise ValueError("operator requires finite coefficients")
+    if not allow_negative and np.any(dense < 0.0):
+        raise ValueError("operator requires non-negative coefficients (Guard 3)")
+    rows_m, cols_m = np.nonzero(dense)
+    return SparseCsrMatrix.from_coo(
+        dense.shape,
+        rows_m.tolist(),
+        cols_m.tolist(),
+        dense[rows_m, cols_m].tolist(),
+        allow_negative=allow_negative,
+    )
+
+
+def structural_path_analysis(
+    a_matrix: Any,
+    *,
+    alpha: float = 0.85,
+    max_hops: int = 8,
+    max_paths: int = 200_000,
+    top_k_paths: int = 32,
+    exact_pair_check_max_n: int = 256,
+) -> Dict[str, Any]:
+    """Structural Path Analysis (SPA) of the Leontief multiplier under Guards 1..5.
+
+    Decomposes (I - alpha*A)^-1 = sum_k (alpha*A)^k into explicit source -> target
+    paths over the strict A[target, source] orientation (edge (t, s): one unit of
+    source effort drives A[t, s] units at target t). Reports per-hop path mass,
+    per-(target, source) total path influence, and the top critical paths. Bounded
+    DFS enumeration with an honest truncated flag at max_paths. Guard 4 cross-checks
+    the enumerated mass against the exact Neumann total (and, for small graphs,
+    per-pair against the dense inverse), with the provable truncation tail as the
+    consistency tolerance.
+    """
+    import numpy as np
+
+    alpha_f = float(alpha)
+    if not (math.isfinite(alpha_f) and 0.0 < alpha_f <= 1.0):
+        raise ValueError(f"alpha must be finite in (0, 1], got {alpha!r}")
+    hops = int(max_hops)
+    if not (1 <= hops <= 64):
+        raise ValueError(f"max_hops must be in [1, 64], got {max_hops!r}")
+    if int(max_paths) < 1:
+        raise ValueError("max_paths must be >= 1")
+
+    csr = _normalize_square_csr(a_matrix)
+    n = csr.shape[0]
+
+    # Guard 1: Gershgorin row-sum bound of alpha * A must stay < 1 - 1e-10.
+    radius_bound = float(np.max(csr.row_sums()))
+    rho_hat = alpha_f * radius_bound
+    if not math.isfinite(rho_hat) or rho_hat >= 1.0 - 1e-10:
+        raise ValueError(f"Guard 1 failed: rho(alpha*A) row-sum bound {rho_hat} >= 1 - 1e-10")
+    # Guard 2: M-matrix condition bound (abort > 1e12, warn > 1e6).
+    cond_bound = 1.0 / max(1.0 - rho_hat, 1e-15)
+    if not math.isfinite(cond_bound) or cond_bound > 1e12:
+        raise ValueError(f"Guard 2 failed: cond_bound {cond_bound:.3e} > 1e12")
+
+    # Forward adjacency for path enumeration: A[target, source] edge (t, s) flows s -> t.
+    out_neighbors: List[List[Tuple[int, float]]] = [[] for _ in range(n)]
+    for row_idx in range(n):
+        for ptr in range(int(csr.indptr[row_idx]), int(csr.indptr[row_idx + 1])):
+            out_neighbors[int(csr.indices[ptr])].append((row_idx, float(csr.data[ptr])))
+
+    per_pair: Dict[Tuple[int, int], float] = {}
+    hop_mass = [0.0] * (hops + 1)
+    hop_mass[0] = float(n)  # 0-hop identity mass
+    collected: List[Tuple[float, Tuple[int, ...]]] = []
+    explored = 0
+    truncated = False
+
+    for source in range(n):
+        stack: List[Tuple[int, float, Tuple[int, ...]]] = [(source, 1.0, (source,))]
+        while stack and not truncated:
+            node, weight, path = stack.pop()
+            if len(path) > hops:
+                continue
+            for target, coeff in out_neighbors[node]:
+                explored += 1
+                if explored > max_paths:
+                    truncated = True
+                    break
+                step_weight = weight * (alpha_f * coeff)
+                if step_weight < 1e-15:
+                    continue
+                new_path = path + (target,)
+                hop_mass[len(new_path) - 1] += step_weight
+                pair = (target, source)
+                per_pair[pair] = per_pair.get(pair, 0.0) + step_weight
+                collected.append((step_weight, new_path))
+                stack.append((target, step_weight, new_path))
+        if truncated:
+            break
+
+    # Guard 4 (global): enumerated mass must match the exact Neumann total
+    # (I - alpha*A)^-T 1 summed over sources, up to the provable truncation tail.
+    ones = np.ones(n, dtype=np.float64)
+    total_multipliers, _, _, _, _, _ = _solve_neumann_operator(
+        csr.rmatvec, ones, alpha=alpha_f, max_iters=400, tol=1e-11
+    )
+    exact_total = float(np.sum(total_multipliers))
+    partial_total = float(sum(hop_mass))
+    tail_bound = (
+        float(n * (rho_hat ** (hops + 1)) / max(1.0 - rho_hat, 1e-15))
+        if rho_hat < 1.0
+        else float("inf")
+    )
+    mass_gap = abs(exact_total - partial_total)
+    mass_tolerance = tail_bound + 1e-9 * max(1.0, abs(exact_total))
+    if not truncated and mass_gap > mass_tolerance:
+        raise ValueError(
+            f"Guard 4 failed: SPA mass residual {mass_gap:.3e} exceeds tail-consistent "
+            f"tolerance {mass_tolerance:.3e} (exact {exact_total:.6f}, partial {partial_total:.6f})"
+        )
+
+    # Guard 4 (per-pair, small graphs): compare against the dense inverse.
+    pair_residual: Optional[float] = None
+    pair_tail = (
+        float(rho_hat ** (hops + 1) / max(1.0 - rho_hat, 1e-15))
+        if rho_hat < 1.0
+        else float("inf")
+    )
+    if (not truncated) and n <= int(exact_pair_check_max_n):
+        dense = np.zeros((n, n), dtype=np.float64)
+        for row_idx in range(n):
+            for ptr in range(int(csr.indptr[row_idx]), int(csr.indptr[row_idx + 1])):
+                dense[row_idx, int(csr.indices[ptr])] = float(csr.data[ptr])
+        eye = np.eye(n, dtype=np.float64)
+        inv = np.linalg.solve(eye - alpha_f * dense, eye)
+        exact_pair = inv - eye
+        scale = max(1.0, float(np.max(np.abs(exact_pair))) if n else 1.0)
+        pair_residual = 0.0
+        for (t, s), w in per_pair.items():
+            pair_residual = max(pair_residual, abs(w - float(exact_pair[t, s])))
+        for t in range(n):
+            for s in range(n):
+                if exact_pair[t, s] > 0.0 and (t, s) not in per_pair:
+                    pair_residual = max(pair_residual, float(exact_pair[t, s]))
+        if pair_residual > pair_tail + 1e-9 * scale:
+            raise ValueError(
+                f"Guard 4 failed: SPA per-pair residual {pair_residual:.3e} exceeds "
+                f"tail-consistent tolerance {pair_tail + 1e-9 * scale:.3e}"
+            )
+
+    top_sorted = sorted(collected, key=lambda item: (-item[0], item[1]))[: max(1, int(top_k_paths))]
+
+    return {
+        "orientation": "A[target, source]",
+        "alpha": alpha_f,
+        "max_hops": hops,
+        "hop_mass": hop_mass,
+        "per_pair_influence": [
+            {"target": int(t), "source": int(s), "influence": float(w)}
+            for (t, s), w in sorted(per_pair.items())
+        ],
+        "top_paths": [
+            {
+                "rank": rank,
+                "path": [int(v) for v in p],
+                "hops": len(p) - 1,
+                "weight": float(w),
+            }
+            for rank, (w, p) in enumerate(top_sorted, start=1)
+        ],
+        "paths_explored": int(explored),
+        "truncated": bool(truncated),
+        "tail_bound": tail_bound,
+        "exact_total_mass": exact_total,
+        "partial_total_mass": partial_total,
+        "mass_residual": mass_gap,
+        "guards": {
+            "guard1_rho_hat": rho_hat,
+            "guard2_kappa_bound": cond_bound,
+            "guard2_cond_warn_e1": bool(cond_bound > 1e6),
+            "guard3_nonnegative_finite": True,
+            "guard4_mass_residual": mass_gap,
+            "guard4_pair_residual": pair_residual,
+            "guard4_tail_bound": tail_bound,
+            "guard5_orientation": "A[target, source]",
+            "all_guards_passed": bool(not truncated),
+        },
+    }
+
+
+def bilevel_stress_test_lp(
+    a_matrix: Any,
+    cost_vector: Any = None,
+    *,
+    alpha: float = 0.85,
+    shock_budget: float = 1.0,
+    per_node_shock_cap: Any = None,
+    response_capacity: Any = None,
+    exact_capacity_max_n: int = 64,
+    tol: float = 1e-9,
+) -> Dict[str, Any]:
+    """Bilevel stress-test LP with a Leontief follower response under Guards 1..5.
+
+    Leader (adversary): maximize damage c^T x over shock vectors d with
+    ||d||_1 <= shock_budget and 0 <= d <= per_node_shock_cap.
+    Follower (system): x = (I - alpha*A)^-1 d, optionally bounded by
+    x <= response_capacity (exact small-n LP via scipy HiGHS, fail-closed when
+    scipy is unavailable). Without capacity constraints the adjoint-greedy
+    allocation is exact and carries an explicit LP-duality certificate; the
+    adjoint identity c^T x == y^T d is enforced as a consistency certificate.
+    """
+    import numpy as np
+
+    alpha_f = float(alpha)
+    if not (math.isfinite(alpha_f) and 0.0 < alpha_f <= 1.0):
+        raise ValueError(f"alpha must be finite in (0, 1], got {alpha!r}")
+    csr = _normalize_square_csr(a_matrix)
+    n = csr.shape[0]
+
+    # Guards 1..2 on the follower system.
+    radius_bound = float(np.max(csr.row_sums()))
+    rho_hat = alpha_f * radius_bound
+    if not math.isfinite(rho_hat) or rho_hat >= 1.0 - 1e-10:
+        raise ValueError(f"Guard 1 failed: rho(alpha*A) bound {rho_hat} >= 1 - 1e-10")
+    cond_bound = 1.0 / max(1.0 - rho_hat, 1e-15)
+    if not math.isfinite(cond_bound) or cond_bound > 1e12:
+        raise ValueError(f"Guard 2 failed: cond_bound {cond_bound:.3e} > 1e12")
+
+    c_vec = np.ones(n, dtype=np.float64) if cost_vector is None else np.asarray(cost_vector, dtype=np.float64).ravel()
+    if c_vec.shape != (n,) or not np.all(np.isfinite(c_vec)) or np.any(c_vec < 0.0):
+        raise ValueError("cost_vector must be finite, non-negative, and match the matrix dimension")
+
+    # Adjoint leverage y = (I - alpha*A)^-T c (Guard 4 norm-consistent, fail-closed).
+    y_adj, adj_iters, adj_rel_l1, adj_rel_linf, _, _ = _solve_neumann_operator(
+        csr.rmatvec, c_vec, alpha=alpha_f, max_iters=400, tol=1e-11
+    )
+    if not np.all(np.isfinite(y_adj)) or float(np.min(y_adj)) < -1e-9:
+        raise ValueError("Guard 3 failed: negative or non-finite adjoint leverage")
+
+    budget = float(shock_budget)
+    if not math.isfinite(budget) or budget < 0.0:
+        raise ValueError(f"shock_budget must be finite and >= 0, got {shock_budget!r}")
+    if per_node_shock_cap is None:
+        caps = np.full(n, budget, dtype=np.float64)
+    else:
+        cap_arr = np.asarray(per_node_shock_cap, dtype=np.float64)
+        caps = np.full(n, float(cap_arr)) if cap_arr.ndim == 0 else cap_arr.ravel()
+    if caps.shape != (n,) or not np.all(np.isfinite(caps)) or np.any(caps < 0.0):
+        raise ValueError("per_node_shock_cap must be finite, non-negative, and match n")
+
+    cap_resp_vec: Optional[Any] = None
+    solver_name = "adjoint_greedy_exact"
+    certified_optimal = True
+    if response_capacity is None:
+        # Exact greedy by adjoint leverage (fractional-knapsack LP structure).
+        order = sorted(range(n), key=lambda j: (-float(y_adj[j]), j))
+        d_shock = np.zeros(n, dtype=np.float64)
+        remaining = budget
+        for j in order:
+            if remaining <= 1e-15:
+                break
+            take = min(remaining, float(caps[j]))
+            d_shock[j] = take
+            remaining -= take
+        # LP-duality certificate: dual min B*lambda + sum_j u_j*max(0, y_j - lambda).
+        partial = [float(y_adj[j]) for j in range(n) if 1e-15 < d_shock[j] < float(caps[j]) - 1e-15]
+        filled = [float(y_adj[j]) for j in range(n) if d_shock[j] > 1e-15]
+        lambda_star = min(partial) if partial else (min(filled) if filled else 0.0)
+        dual_obj = budget * lambda_star + float(np.sum(caps * np.maximum(0.0, y_adj - lambda_star)))
+        primal_obj = float(y_adj @ d_shock)
+        if abs(dual_obj - primal_obj) > tol * max(1.0, abs(primal_obj)):
+            raise ValueError(
+                f"Bilevel LP duality certificate failed: primal {primal_obj:.9f} != dual {dual_obj:.9f}"
+            )
+    else:
+        if n > int(exact_capacity_max_n):
+            raise ValueError(
+                f"response_capacity bilevel is restricted to n <= {int(exact_capacity_max_n)} (got n={n})"
+            )
+        cap_resp_vec = np.asarray(response_capacity, dtype=np.float64).ravel()
+        if cap_resp_vec.shape != (n,) or not np.all(np.isfinite(cap_resp_vec)) or np.any(cap_resp_vec < 0.0):
+            raise ValueError("response_capacity must be finite, non-negative, and match n")
+        try:
+            from scipy.optimize import linprog
+        except ImportError as exc:
+            raise ValueError(
+                "response_capacity bilevel requires scipy.optimize.linprog (unavailable); "
+                "rerun without response_capacity for the certified adjoint-greedy path"
+            ) from exc
+        dense = np.zeros((n, n), dtype=np.float64)
+        for row_idx in range(n):
+            for ptr in range(int(csr.indptr[row_idx]), int(csr.indptr[row_idx + 1])):
+                dense[row_idx, int(csr.indices[ptr])] = float(csr.data[ptr])
+        eye = np.eye(n, dtype=np.float64)
+        inv = np.linalg.solve(eye - alpha_f * dense, eye)
+        a_ub = np.vstack([inv, np.ones((1, n), dtype=np.float64)])
+        b_ub = np.concatenate([cap_resp_vec, np.array([budget], dtype=np.float64)])
+        res_lp = linprog(
+            c=-y_adj,
+            A_ub=a_ub,
+            b_ub=b_ub,
+            bounds=[(0.0, float(caps[j])) for j in range(n)],
+            method="highs",
+        )
+        if res_lp.status != 0 or res_lp.x is None:
+            raise ValueError(f"Bilevel capacity LP failed (status={res_lp.status}): {res_lp.message}")
+        d_shock = np.asarray(res_lp.x, dtype=np.float64)
+        solver_name = "scipy_highs_capacity_lp"
+
+    # Follower response with Guard 4 (norm-consistent residual, fail-closed).
+    x_resp, resp_iters, resp_rel_l1, resp_rel_linf, _, _ = _solve_neumann_operator(
+        csr.matvec, d_shock, alpha=alpha_f, max_iters=400, tol=1e-11
+    )
+    if not np.all(np.isfinite(x_resp)) or float(np.min(x_resp)) < -1e-9:
+        raise ValueError("Guard 3 failed: negative or non-finite stress response")
+    if cap_resp_vec is not None and bool(np.any(x_resp > cap_resp_vec + 1e-7)):
+        raise ValueError("Guard 3 failed: stress response exceeds response_capacity")
+
+    damage = float(c_vec @ x_resp)
+    adjoint_damage = float(y_adj @ d_shock)
+    adjoint_identity_gap = abs(damage - adjoint_damage)
+    if adjoint_identity_gap > tol * max(1.0, abs(damage)):
+        raise ValueError(
+            f"Adjoint identity certificate failed: c^T x {damage:.9f} != y^T d {adjoint_damage:.9f}"
+        )
+
+    return {
+        "orientation": "A[target, source]",
+        "alpha": alpha_f,
+        "solver": solver_name,
+        "certified_optimal": bool(certified_optimal),
+        "shock_allocation": d_shock,
+        "response": x_resp,
+        "adjoint_leverage": y_adj,
+        "damage": damage,
+        "shock_budget": budget,
+        "adjoint_identity_gap": adjoint_identity_gap,
+        "guards": {
+            "guard1_rho_hat": rho_hat,
+            "guard2_kappa_bound": cond_bound,
+            "guard2_cond_warn_e1": bool(cond_bound > 1e6),
+            "guard3_nonnegative_finite": True,
+            "guard4_primal_rel_l1": resp_rel_l1,
+            "guard4_primal_rel_linf": resp_rel_linf,
+            "guard4_adjoint_rel_l1": adj_rel_l1,
+            "guard4_adjoint_rel_linf": adj_rel_linf,
+            "guard5_orientation": "A[target, source]",
+            "all_guards_passed": True,
+        },
+    }
+
+QFHRR_DEFAULT_DIM = 2048
+QFHRR_PHASE_LEVELS = 256
+QFHRR_MAX_DIM = 65536
+
+
+def _qfhrr_validate_phase_vector(vec: Any, *, name: str) -> Any:
+    """Validate a single 8-bit phase hypervector (uint8, 1-D, non-empty)."""
+    import numpy as np
+
+    arr = np.asarray(vec)
+    if arr.ndim != 1 or arr.size == 0:
+        raise ValueError(f"{name} must be a non-empty 1-D phase hypervector")
+    if arr.dtype != np.uint8:
+        raise ValueError(f"{name} must be uint8 phase-quantized (got {arr.dtype})")
+    return arr
+
+
+def _qfhrr_phase_radians(vec: Any) -> Any:
+    """Map uint8 phase levels to radians on [0, 2*pi)."""
+    import numpy as np
+
+    return (2.0 * np.pi / QFHRR_PHASE_LEVELS) * np.asarray(vec, dtype=np.float64)
+
+
+def encode_qfHRR_phase(
+    features: Any,
+    dim: int = QFHRR_DEFAULT_DIM,
+    *,
+    seed: int = 0,
+) -> Any:
+    """Deterministically encode a feature vector into an 8-bit phase-quantized qFHRR hypervector.
+
+    Random-projection encoding: per-dimension base phases come from a deterministic
+    generator keyed by (seed, n_features, dim); the projected value wraps circularly
+    onto [0, 2*pi) and is quantized to 256 uint8 phase levels. Identical inputs always
+    yield the identical hypervector; similar features yield similar phases (high cosine
+    similarity) while independent features stay near-orthogonal. Memory footprint is
+    exactly one byte per dimension (2048 bytes at the default D=2048).
+    """
+    import numpy as np
+
+    f = np.asarray(features, dtype=np.float64).ravel()
+    if f.size == 0 or not np.all(np.isfinite(f)):
+        raise ValueError("features must be a non-empty finite numeric vector")
+    dim_i = int(dim)
+    if not (64 <= dim_i <= QFHRR_MAX_DIM):
+        raise ValueError(f"dim must be in [64, {QFHRR_MAX_DIM}] (got {dim!r})")
+    rng = np.random.default_rng(np.random.SeedSequence([int(seed), int(f.size), dim_i]))
+    projection = rng.uniform(0.0, 2.0 * np.pi, size=(dim_i, f.size))
+    phase = np.mod(projection @ f, 2.0 * np.pi)
+    levels = np.mod(
+        np.rint(phase * (QFHRR_PHASE_LEVELS / (2.0 * np.pi))).astype(np.int64),
+        QFHRR_PHASE_LEVELS,
+    )
+    return levels.astype(np.uint8)
+
+
+def bind_qfHRR(a: Any, b: Any) -> Any:
+    """Bind two phase hypervectors by elementwise modulo-256 phase addition (circular product)."""
+    import numpy as np
+
+    va = _qfhrr_validate_phase_vector(a, name="a")
+    vb = _qfhrr_validate_phase_vector(b, name="b")
+    if va.shape != vb.shape:
+        raise ValueError(f"bind_qfHRR requires equal dimensions (got {va.size} vs {vb.size})")
+    return np.mod(va.astype(np.int64) + vb.astype(np.int64), QFHRR_PHASE_LEVELS).astype(np.uint8)
+
+
+def unbind_qfHRR(a: Any, b: Any) -> Any:
+    """Unbind by elementwise modulo-256 phase subtraction (inverse circular product).
+
+    Exact for directly bound pairs (pure integer phase arithmetic); approximate when
+    unbinding from a bundle because bundling re-quantizes the circular mean.
+    """
+    import numpy as np
+
+    va = _qfhrr_validate_phase_vector(a, name="a")
+    vb = _qfhrr_validate_phase_vector(b, name="b")
+    if va.shape != vb.shape:
+        raise ValueError(f"unbind_qfHRR requires equal dimensions (got {va.size} vs {vb.size})")
+    return np.mod(va.astype(np.int64) - vb.astype(np.int64), QFHRR_PHASE_LEVELS).astype(np.uint8)
+
+
+def bundle_qfHRR(vectors: Any) -> Any:
+    """Bundle phase hypervectors via the circular vector mean with re-quantization.
+
+    The per-dimension complex phasor sum determines the mean direction, which is
+    re-quantized to 256 uint8 phase levels. Deterministic; a single-member bundle is
+    the identity mapping. A perfectly opposing phasor sum (zero accumulator) falls
+    back to phase level 0 deterministically.
+    """
+    import numpy as np
+
+    if vectors is None:
+        raise ValueError("bundle_qfHRR requires at least one phase hypervector")
+    rows = vectors if (isinstance(vectors, np.ndarray) and vectors.ndim == 2) else np.asarray(list(vectors))
+    if rows.ndim != 2 or rows.shape[0] == 0 or rows.shape[1] == 0:
+        raise ValueError("bundle_qfHRR requires a non-empty 2-D collection of phase hypervectors")
+    if rows.dtype != np.uint8:
+        raise ValueError(f"bundle_qfHRR requires uint8 phase hypervectors (got {rows.dtype})")
+    acc = np.exp(1j * _qfhrr_phase_radians(rows)).sum(axis=0)
+    mean_phase = np.mod(np.angle(acc), 2.0 * np.pi)
+    levels = np.mod(
+        np.rint(mean_phase * (QFHRR_PHASE_LEVELS / (2.0 * np.pi))).astype(np.int64),
+        QFHRR_PHASE_LEVELS,
+    )
+    return levels.astype(np.uint8)
+
+
+def qfHRR_cosine_similarity(a: Any, b: Any) -> float:
+    """FHRR cosine similarity: mean circular alignment Re(exp(i*(phi_a - phi_b))) in [-1, 1]."""
+    import numpy as np
+
+    va = _qfhrr_validate_phase_vector(a, name="a")
+    vb = _qfhrr_validate_phase_vector(b, name="b")
+    if va.shape != vb.shape:
+        raise ValueError(f"qfHRR_cosine_similarity requires equal dimensions (got {va.size} vs {vb.size})")
+    diff = va.astype(np.int64) - vb.astype(np.int64)
+    sim = float(np.mean(np.cos((2.0 * np.pi / QFHRR_PHASE_LEVELS) * diff)))
+    if not math.isfinite(sim):
+        raise ValueError("qfHRR_cosine_similarity produced a non-finite value")
+    return sim
+
+
+def sic_decompose_qfHRR(
+    superposition: Any,
+    prototypes: Any,
+    top_k: int,
+    *,
+    min_coefficient: float = 0.5,
+) -> Dict[str, Any]:
+    """Query-aware Successive Interference Cancellation (SIC) over an FHRR superposition.
+
+    Iteratively identifies the prototype with the largest real per-dimension
+    projection onto the complex residual, records it, and subtracts its projected
+    contribution from the residual. Strict termination: the loop stops as soon as
+    the best remaining projection is <= min_coefficient, the residual collapses, or
+    top_k components are recovered. Tie-breaking is deterministic by prototype index.
+
+    superposition may be a complex accumulation (1-D complex ndarray, the true phasor
+    sum of the members) or a 2-D uint8 collection of phase hypervectors whose phasor
+    sum is built internally.
+    """
+    import numpy as np
+
+    proto_rows = prototypes if (isinstance(prototypes, np.ndarray) and prototypes.ndim == 2) else np.asarray(list(prototypes))
+    if proto_rows.ndim != 2 or proto_rows.shape[0] == 0 or proto_rows.shape[1] == 0:
+        raise ValueError("sic_decompose_qfHRR requires a non-empty 2-D prototype collection")
+    if proto_rows.dtype != np.uint8:
+        raise ValueError(f"sic_decompose_qfHRR requires uint8 prototypes (got {proto_rows.dtype})")
+    n_proto, dim = proto_rows.shape
+
+    if isinstance(superposition, np.ndarray) and np.iscomplexobj(superposition):
+        residual = np.asarray(superposition, dtype=np.complex128)
+        if residual.shape != (dim,):
+            raise ValueError(f"complex superposition must have shape ({dim},)")
+    else:
+        sup_rows = superposition if (isinstance(superposition, np.ndarray) and superposition.ndim == 2) else np.asarray(list(superposition))
+        if sup_rows.ndim != 2 or sup_rows.shape[0] == 0 or sup_rows.shape[1] != dim:
+            raise ValueError("superposition must be a complex accumulation or a 2-D uint8 phase collection")
+        if sup_rows.dtype != np.uint8:
+            raise ValueError(f"superposition phase collection must be uint8 (got {sup_rows.dtype})")
+        residual = np.exp(1j * _qfhrr_phase_radians(sup_rows)).sum(axis=0)
+    if not (np.all(np.isfinite(residual.real)) and np.all(np.isfinite(residual.imag))):
+        raise ValueError("sic_decompose_qfHRR requires a finite superposition")
+
+    k = int(top_k)
+    if not (1 <= k <= n_proto):
+        raise ValueError(f"top_k must be in [1, {n_proto}] (got {top_k!r})")
+    min_c = float(min_coefficient)
+    if not (math.isfinite(min_c) and 0.0 <= min_c <= 1.0):
+        raise ValueError(f"min_coefficient must be finite in [0, 1] (got {min_coefficient!r})")
+
+    proto_phasors = np.exp(1j * _qfhrr_phase_radians(proto_rows))
+    used: set = set()
+    components: List[Dict[str, Any]] = []
+    terminated_early = False
+    for _ in range(k):
+        best_idx = -1
+        best_c = -float("inf")
+        for j in range(n_proto):
+            if j in used:
+                continue
+            c = float(np.mean((residual * np.conj(proto_phasors[j])).real))
+            if c > best_c:
+                best_c = c
+                best_idx = j
+        if best_idx < 0 or best_c <= min_c:
+            terminated_early = True
+            break
+        components.append({
+            "index": int(best_idx),
+            "coefficient": best_c,
+            "cosine_similarity": float(
+                np.mean((residual * np.conj(proto_phasors[best_idx])).real)
+                / max(float(np.mean(np.abs(residual))), 1e-12)
+            ),
+        })
+        residual = residual - best_c * proto_phasors[best_idx]
+        used.add(best_idx)
+        if float(np.linalg.norm(residual)) <= 1e-9 * math.sqrt(dim):
+            terminated_early = len(components) < k
+            break
+    return {
+        "components": components,
+        "residual_l2": float(np.linalg.norm(residual)),
+        "residual": residual,
+        "terminated_early": bool(terminated_early),
+        "top_k": k,
+        "min_coefficient": min_c,
+    }
+
+
+def calibrate_conformal_threshold(
+    calibration_scores: Any,
+    alpha: float = 0.05,
+) -> float:
+    """Split-conformal lower threshold with finite-sample coverage P(score >= t) >= 1 - alpha.
+
+    Returns the floor(alpha * (n + 1))-th smallest calibration score. When that rank
+    is 0 (calibration set too small for the requested alpha), the function returns
+    -inf: the conservative and still valid threshold that never abstains. Fail-closed
+    on empty, non-finite, or out-of-range inputs.
+    """
+    import numpy as np
+
+    scores = np.asarray(calibration_scores, dtype=np.float64).ravel()
+    if scores.size == 0:
+        raise ValueError("calibration_scores must be non-empty")
+    if not np.all(np.isfinite(scores)):
+        raise ValueError("calibration_scores must all be finite")
+    a = float(alpha)
+    if not (math.isfinite(a) and 0.0 < a < 1.0):
+        raise ValueError(f"alpha must be in (0, 1) (got {alpha!r})")
+    rank = int(math.floor(a * (int(scores.size) + 1)))
+    if rank < 1:
+        return float("-inf")
+    return float(np.sort(scores)[rank - 1])
+
+
+def classify_with_conformal_abstention(
+    query: Any,
+    prototypes: Any,
+    labels: Any,
+    threshold: float,
+    *,
+    similarity=None,
+) -> Dict[str, Any]:
+    """Three-valued fail-closed HDC classification: IN_DOMAIN or ABSTAIN_OOD, never a silent guess.
+
+    Scores the query against every class prototype with the FHRR cosine similarity
+    (or a custom similarity callable). A best score >= threshold yields IN_DOMAIN with
+    the deterministic arg-max label; anything below yields ABSTAIN_OOD with label None.
+    Missing thresholds, empty prototype sets, or NaN thresholds fail closed instead of
+    guessing. thresholds of -inf (never abstain) and +inf (always abstain) are the
+    documented conformal edge cases and remain valid inputs.
+    """
+    import numpy as np
+
+    if threshold is None or isinstance(threshold, bool):
+        raise ValueError("threshold must be a float from calibrate_conformal_threshold")
+    t = float(threshold)
+    if math.isnan(t):
+        raise ValueError("threshold must not be NaN")
+    proto_rows = prototypes if (isinstance(prototypes, np.ndarray) and prototypes.ndim == 2) else np.asarray(list(prototypes))
+    if proto_rows.ndim != 2 or proto_rows.shape[0] == 0:
+        raise ValueError("classify_with_conformal_abstention requires a non-empty 2-D prototype collection")
+    if proto_rows.dtype != np.uint8:
+        raise ValueError(f"classify_with_conformal_abstention requires uint8 prototypes (got {proto_rows.dtype})")
+    label_list = [str(x) for x in labels] if labels is not None else None
+    if label_list is None or len(label_list) != proto_rows.shape[0]:
+        raise ValueError("labels must match the prototype count")
+    vq = _qfhrr_validate_phase_vector(query, name="query")
+    if vq.size != proto_rows.shape[1]:
+        raise ValueError(f"query dimension {vq.size} != prototype dimension {proto_rows.shape[1]}")
+
+    sim_fn = qfHRR_cosine_similarity if similarity is None else similarity
+    class_scores: List[float] = []
+    for j in range(proto_rows.shape[0]):
+        s = float(sim_fn(vq, proto_rows[j]))
+        if not math.isfinite(s):
+            raise ValueError(f"similarity for prototype {j} is non-finite")
+        class_scores.append(s)
+    best_j = 0
+    for j in range(1, len(class_scores)):
+        if class_scores[j] > class_scores[best_j]:
+            best_j = j
+    best_score = class_scores[best_j]
+    if best_score >= t:
+        decision, label = "IN_DOMAIN", label_list[best_j]
+    else:
+        decision, label = "ABSTAIN_OOD", None
+    return {
+        "decision": decision,
+        "label": label,
+        "score": best_score,
+        "best_index": int(best_j),
+        "threshold": t,
+        "class_scores": dict(zip(label_list, class_scores)),
+    }
 
 def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[str, Any]:
     """Delegate to the single canonical SBF/Arrow encoder in research.quality_atlas.release_learning."""
     from research.quality_atlas.release_learning import write_canonical_leontief_sbf_and_arrow as _encoder
 
     return _encoder(*args, **kwargs)
+
+
+def project_quality_atlas_and_evidence_cube(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+    """Delegate to the single canonical Quality Atlas & Evidence Cube projector."""
+    from research.quality_atlas.release_learning import project_quality_atlas_and_evidence_cube as _proj
+
+    return _proj(*args, **kwargs)
+
+
+def load_canonical_defect_taxonomy_and_cyber_sources(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+    """Delegate to the single canonical defect taxonomy and cyber sources loader."""
+    from research.quality_atlas.release_learning import load_canonical_defect_taxonomy_and_cyber_sources as _loader
+
+    return _loader(*args, **kwargs)
+
+
+def synthesize_30_class_leontief_ucb1_priors(*args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
+    """Delegate to the single canonical 30-class Leontief UCB1 priors synthesizer."""
+    from research.quality_atlas.release_learning import synthesize_30_class_leontief_ucb1_priors as _synth
+
+    return _synth(*args, **kwargs)
 
 
 def read_pkg99_knowledge_vector_decision(

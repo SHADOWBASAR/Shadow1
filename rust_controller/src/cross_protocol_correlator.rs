@@ -139,7 +139,8 @@ impl RollingCrossProtocolWindow {
                     .shared_objects
                     .iter()
                     .any(|o| anchor_objs.contains(&o.trim().to_ascii_lowercase()));
-            let linked_topology = SearchPlanner::is_cross_protocol_link(anchor_protocol, &slice.protocol);
+            let linked_topology =
+                SearchPlanner::is_cross_protocol_link(anchor_protocol, &slice.protocol);
             if (shares_state_object || linked_topology)
                 && !partners
                     .iter()
@@ -160,14 +161,16 @@ impl RollingCrossProtocolWindow {
         anchor_protocol: &str,
         anchor_shared_objects: &[String],
     ) -> CrossProtocolCorrelationSummary {
-        let partner_protocols = self.resolve_partner_protocols(anchor_protocol, anchor_shared_objects);
+        let partner_protocols =
+            self.resolve_partner_protocols(anchor_protocol, anchor_shared_objects);
         let mut relevant_slices: Vec<&CorrelationSlice> = Vec::new();
         for slice in &self.slices {
             let same_anchor = slice.protocol.eq_ignore_ascii_case(anchor_protocol);
             let is_partner = partner_protocols
                 .iter()
                 .any(|p| p.eq_ignore_ascii_case(&slice.protocol));
-            let checkpoint_compatible = slice.checkpoint == checkpoint || checkpoint == 0 || slice.checkpoint == 0;
+            let checkpoint_compatible =
+                slice.checkpoint == checkpoint || checkpoint == 0 || slice.checkpoint == 0;
             if (same_anchor || is_partner) && checkpoint_compatible {
                 relevant_slices.push(slice);
             }
@@ -183,12 +186,20 @@ impl RollingCrossProtocolWindow {
                     }
                     Some(acc) => {
                         for p in &rep.protocols_evaluated {
-                            if !acc.protocols_evaluated.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                            if !acc
+                                .protocols_evaluated
+                                .iter()
+                                .any(|x| x.eq_ignore_ascii_case(p))
+                            {
                                 acc.protocols_evaluated.push(p.clone());
                             }
                         }
                         for o in &rep.oracles_evaluated {
-                            if !acc.oracles_evaluated.iter().any(|x| x.eq_ignore_ascii_case(o)) {
+                            if !acc
+                                .oracles_evaluated
+                                .iter()
+                                .any(|x| x.eq_ignore_ascii_case(o))
+                            {
                                 acc.oracles_evaluated.push(o.clone());
                             }
                         }

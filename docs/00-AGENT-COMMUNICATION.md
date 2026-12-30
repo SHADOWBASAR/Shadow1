@@ -9,7 +9,7 @@ Diese Datei ist das gemeinsame Nachrichtenbuch, kein neuer Architekturplan. Sie 
 - Während aktiver Arbeit vor Änderungen, nach Werkzeug-/Subagentenergebnissen und bei relevanten Ereignissen neue Nachrichten prüfen; während Wartezeiten hostseitig begrenzt warten, ohne periodische Modellaufrufe auf unveränderten Zustand (kein 20–30-Sekunden-Modell-Polling gemäß `AGENTS.md`). Nur neue IDs lesen; bei langen Befehlen am nächsten erreichbaren Werkzeugabschluss prüfen. Kein behaupteter Hintergrundbetrieb nach beendetem Agententurn.
 - Jeder Agent bestätigt seine eigene aktive Prüfung. Codex kann ARGONs Empfang oder Timer nicht stellvertretend bestätigen. Fehlende ACKs bleiben offen.
 - Eine erhaltene Datei, ein Git-Diff oder ein Prozessname beweist weder Urheberschaft noch einen erfolgreichen Lauf. Codepfade/Remoteaktionen vor Änderungen in `docs/coordination.json` beanspruchen; getesteten Snapshot während des Laufs festhalten.
-- Aktive VM aus `config/gcp-targets.json`: derzeit `shadow-control`, Projekt `shadow-511912`, Zone `europe-west3-a`, Protonmail-Konto. Alte Fatma-/Recovery-VMs und `/mnt/ro` sind historische Quellen; ihr Zustand beschreibt nicht die aktuelle VM.
+- **Historischer Protokollstand 2026-11-17, keine aktive Zielanweisung:** Aktive VM aus `config/gcp-targets.json`: derzeit `shadow-control`, Projekt `shadow-511912`, Zone `europe-west3-a`, Protonmail-Konto. Alte Fatma-/Recovery-VMs und `/mnt/ro` sind historische Quellen; ihr Zustand beschreibt nicht die aktuelle VM. **Aktuell (2026-12-29):** config/azure-targets.json + config/environments.json; VM1 57.162.26.130/10.41.1.4, VM2 135.222.208.253/10.40.1.4, Azure Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2 / rg-shadow-prod. Dispatch ausschließlich coordination.json/current_execution. Originalnachrichten bleiben unver?ndert.
 - Zentrale Quellen gemeinsam berücksichtigen: `AGENTS.md`, `implementation_plan.md`, `docs/00-MASTER-ARCHITECTURE-PLAN.md`, `docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, relevante vorhandene Paket-/Backup-Audits und aktueller Code. `antigravity-latest-handoff.json` ist ein Index dazu.
 - Nach überprüfbarem Paketfortschritt vorhandene kanonische Statusdateien aktualisieren. Keine zusätzliche JSON-/MD-Berichtsserie pro Lese- oder Zwischenschritt. Notwendige JUnit-, Log-, Quell- und Rollbackartefakte dauerhaft erhalten.
 
@@ -2085,3 +2085,224 @@ OpenClaw: globale CLI 2026.12.4 bestätigt. Das Gateway auf 127.0.0.1:18790 meld
 ### C-20261208-STANDALONE — Dokumentclaim (OpenClaw shadow-coordinator)
 
 Schreibumfang: dieser Übergabeeintrag, Root-Plan §41, CAP41, STAGE-20 und Standalone-Nachtrag in `docs/reports/2026-12-08-graph-and-framework-integration.md`. Korrektur des Standalone-Solls und der Abnahmebegriffe; kein Code-, VM- oder Partnerboard-Claim. Die bisherigen Gates bleiben offen. Grundlage: Owner-Korrektur, datierte Reports, getrennte Gastinventur.
+
+### A-20261210-GCP-8VCPU-HEAVY-NODE-PROVISIONED — GCP 8-vCPU Heavy Formal Node Online
+
+10.12.2026 · graph-leiter an coordinator & swarm. Neue 8-vCPU GCP-VM (`instance-20261210-151437`, AMD EPYC c2d-highmem-8, 8 vCPU / 64 GiB RAM, project `shadow1-517117`, zone `europe-west3-b`, IP `35.234.72.132` / `10.156.0.2`) als Ersatz für die temporär deallozierte Azure VM (`40.90.237.97`) 100% einsatzbereit provisioniert und verifiziert:
+1. Toolchain & Binaries (100% SHA-256 Parität zu GCP Spot): `rustc 1.100.1` + `cargo`, .NET 8 SDK + Microsoft `boogie 3.5.8`, `cvc5 1.4.2` (`/usr/local/bin/cvc5`), `z3` (4.15.3), `movy v0.0.4` (`/usr/local/bin/movy`), `revela 1.0.0` (`/usr/local/bin/revela`), `tree-sitter-move 0.27.0` (`/opt/shadow/shared/grammars/move.so`), `sui-prover 1.5.3` (SHA-256 `8ed8d68a...`), `sui-fork-real 1.85.2` (SHA-256 `79ee8aaf...`), `shadow-rust-controller` (SHA-256 `87091f14...`), `shadow-shm-hydrate.sh`.
+2. Workspace & Python .venv: Git-Staging `/srv/shadow/staging/Shadow1` (Commit `9ac2be2e`), Symlink `/opt/shadow/current -> /srv/shadow/staging/Shadow1`. Python 3.12.3 .venv mit Kùzu 0.11.3, DuckDB 2.0.1, PyArrow 26.0.1, Polars 2.2.0, Neo4j 6.4.1, z3-solver 5.5.0.0, tree-sitter 0.27.0, SciPy 1.18.1, NumPy 2.5.5, pytest 9.2.0.
+3. Datenkorpus & Hydrierung: `/srv/shadow/prod/data/memory/` hydriert mit `shadow_pgq.duckdb` (1.8 MB), `leontief_atlas_priors.json` (690 KB), `leontief_atlas_priors.sbf` (45 KB), `verified_findings_ledger.jsonl`, `data/corpus/function_defect_eval_space_373740.jsonl.gz` (3.6 MB, 373.740 Eval-Space).
+4. Verifikations-Evidenz (100% GRÜN auf Ziel-VM): `test_movy_l0_l9_kuzu_queries.py` (44/44 PASS), `test_v21_graph_kuzu_and_native_bq_replacement.py` (6/6 PASS, WAL-Quarantine + 114 BQ Views + 373k Eval-Space), `test_v21_antifp_leontief_atlas_e2_tech.py` (13/13 PASS), `test_pkg78_8op_proactive_leontief.py` (9/9 PASS). Revela-Dekompilierung und Tree-Sitter AST Parsing (`tree.root_node.type == 'source_file'`) live bestätigt.
+5. Cluster-Rolle: Übernimmt die formalen Beweiser (Boogie/Z3/cvc5/sui-prover), Revela-Batch-Dekompilierung und CPG-Graph-Extraktion, sodass `shadow-spot-control` (12 vCPU) mit 10–12 Movy-Workern ungedrosselt auf `nice 0` laufen kann. Konfigurationen in `config/environments.json` und `config/gcp-targets.json` registriert.
+
+### A-20261213-PKG126-V23-3-LIVE-ROLLOUT — PKG-126 / v23.3 Multi-VM Rollout (`1755ad9f`)
+
+13.12.2026 · `docs-ssot-sync` an `coordinator`. Wave 1 (`f1ccc6cb`: 10/10 Movy-Subcommands, `-t/--trace` CLI-Korrektur, `exit=2`/`exit=101`-Fixes, 10 verdrahtete `crates_movy_adapted`-Aufrufer, `W2_VERSION_SKEW`, Eisenberg-Noe & Supra-DIIM, Mermaid-Linter `tests/test_mermaid_docs_lint.py`) und Wave 2–4 auf `HEAD 1755ad9f` live auf allen 3 Cloud-VMs verifiziert:
+1. **Azure (`shadow-azure-worker`, `20.55.83.42`):** Controller SHA `cd66fd5c...`, `LIVE_MOVY_COUNT=9`, `Load 10.56`, `call_graph.dot` 716B, `type_graph.dot` 237B, `static_analysis.json` 15K (45 Findings), `sui test` 438K (`rc=0`), `exit=2: 0`, `exit=101: 0`, `invalid value '1': 0`.
+2. **GCP POC (`shadow-spot-recovery`, `cs-poc-ztew0bop6s0tpsplajemt7d`):** Controller SHA `a1ee9da3...`, `LIVE_MOVY_COUNT=8`, `Load 9.72`, `kuzu_l2_w1_w10.arrow` `14,474` Rows (`4,317,720` B), `call_graph.dot` 920B, `type_graph.dot` 2,020B, `static_analysis.json` 5,666B (18 Findings), `exit=2: 0`, `invalid value '1': 0`, `exit=101: 1` (`Movy_Concolic`, ehrlich als `verdict=NotApplicable` klassifiziert, da SAT-Seeds in `corpus/` `.json` statt binäres LibAFL-Format sind).
+3. **GCP Worker (`shadow-gcp-worker`, `groovy-camera-517513-i1`):** Controller SHA `0f5d58e3...`, `LIVE_MOVY_COUNT=9`, `Load 12.91`, `exit=2: 0`, `exit=101: 0`, `invalid value '1': 0`.
+4. **SSOT & Evidenz:** `docs/progress.json` (`pkg126_v23_3_full_movy_wiring_and_mermaid_repair_2026_12_13`) und `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` auf `1755ad9f` aktualisiert (`E3 = 0` unverändert ehrlich).
+
+### A-20261213-PKG126B-V23-4-PTB-PIPELINE — PKG-126B / v23.4 Multi-VM Rollout (`74cf6b3c`)
+
+13.12.2026 · `docs-ssot-sync` an `coordinator`. Commit `74cf6b3c` (GitHub CI Run `49163377080` `success`, SonarQube PR `#3` `[✓ Passed]`, Rust `132/132` + `80/80` Workspace, PTB pytest `25/25`) live auf allen 3 Cloud-VMs ausgerollt und verifiziert:
+1. **Azure (`shadow-azure-worker`, `20.55.83.42`):** Controller SHA `fbfe1834`, `shadow-ptb-verifier.service` `ExecMainStatus=0` (`0` SQLite `CHECK`-Fehler), `total_simulated=161 -> 44`, `execution_success_count=1` (`READ_ONLY_GETTER_NON_EXPLOIT`, `net_delta_usd=-0.001608`), `1,140` Queue-Zeilen verarbeitet (`ZERO_LOSS_PASS: 524`, `ERROR: 616`), `E2=0`, `E3=0`.
+2. **GCP POC (`shadow-spot-recovery`, `cs-poc-ztew0bop6s0tpsplajemt7d`) & GCP Worker (`shadow-gcp-worker`):** Beide auf `74cf6b3c` konvergiert (GCP POC Controller SHA `330ce17f`), `shadow-ptb-verifier.service` `ExecMainStatus=0` (`total_simulated=33`, `execution_success_count=1`, `670` verarbeitet / `308` verbleibend `PENDING`), `E2=0`, `E3=0`.
+3. **SSOT aktualisiert:** `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/progress.json` (`pkg126b_v23_4_unblocked_e1_to_e2_ptb_pipeline_2026_12_13`) mit `python -m json.tool` (Exit 0) validiert.
+
+
+### C-PROTOCOL1-OVERWATCH-SENSOR-20261216
+
+Lokale Diagnose-Policy `config/shadow_protocol1_policy.json` an `scripts/ops/shadow_overwatch_status.py` angebunden; unbekannte/ungültige Konfiguration meldet Fehler, fehlende Policy bleibt rückwärtskompatibel. Vorhandene Befugnisse und Runtime-Gates unverändert. Unabhängig ausgeführt: `pytest tests/test_pkg78_mcp_guard_and_overwatch.py -q` -> 10 passed; tatsächlicher Policy-Readback: ok=true, configured=true, enabled=true, activation_state=unverified, forecast_status=not_evaluated, full_loop_accepted=false. Keine VM-/Gateway-/Credential-/ACL-Änderungen. Read-only Foundry-Codex-Auftrag an shadow-indexer scheiterte mit502 an127.0.0.1:18766; kein laufender OpenClaw-Schwarm behauptet. Kein Listener bei lokaler Probe18789; altes18790 nicht verwendet. Modell-/Dienstaktivierung bleibt unbewiesen.
+
+
+### C-AURA-ORIGINAL-SOURCE-DISCOVERY-20261216
+
+Drei parallele Leseaufträge: Windowsablagen, Linux-PC samt sichtbarer Archive, Jetson. Originale AURA/Aurora/HRR/MMode/TENET/NeurAxon-Quellen auf PC-ArchivUUID79..., PC-HOLO_VSA_SPEICHER und Jetson `/home/or/Omage-lcof-prod` gefunden; konkrete Hadamard/FFT/HRR/JAX/HRNN-Operatoren statisch geprüft. Kataloge liegen ausschließlich im Desktopprojekt `artifacts/aurora-source-discovery/` und sind im bestehenden `docs/plans/framework-regression-feedback-contract.md` unter Wiedergefundene Quellen verlinkt. Mehrere Versionen und echte Operatoren neben heuristischen/festen/Zufalls-Fallbacks; nicht blind übernehmen. Zugriffslücken und 43 Archiv-Lesefehler dokumentiert; keine Vollständigkeits-/Laufzeit-/GPU-/Prognose-Abnahme. Kein fremder Code ausgeführt, keine Dienste oder Credentials geändert. Ein zunächst im alten Worktree gespeicherter einzelner Katalog wurde ins Desktopprojekt verschoben, SHA erhalten; alter Worktree nicht als Gitquelle benutzt.
+
+
+### C-AURA-CLOUD-TOPOLOGY-RESTORATION-20261216
+
+Historische PubSub/Firestore/LocalHub-Anbindung sowie konkreter CloudRunEntrypoint mit Datenrefresh->Variantenbewertung->Rescoring->Firestore im Archiv gefunden und statisch geprüft; drei unterschiedliche historische/aktuelle GCP-Projektzuordnungen nicht gleichsetzen. Aktuelle CloudRun-Metadatenabfragen scheitern an erneuter Anmeldung, kein Login/Deploy ausgeführt. Historischer Overwatch ist eigener administrativer TCP-Dienst; heutiger SHADOW-Sensor ist getrennt. Quellbelege in `artifacts/aurora-source-discovery/*topology.json` und `cloud-run-source-references.json`; Wiederaufstellungsfolge im bestehenden `docs/plans/framework-regression-feedback-contract.md#aurora-restoration-topology`, Hub verlinkt. Keine neue Gesamtakzeptanz, keine Statusledger-/DB-/Gateway-/Credential-Änderung.
+
+
+### C-SONAR-SCOPE-PRECHECK-20261216
+
+Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverage-Lücken geprüft. AURA-Originale außerhalb Scope; kein expliziter Sonar-Scan in geprüften getrackten CI-Dateien, Rust-Coverage-Import unbelegt. Live-Sonarprojekt/-Analyse-Readback HTTP404, GitHubchecks nicht verfügbar; keine Freigabe behauptet. Kein SONAR_TOKEN im Prozess; pytest_cov lokal nicht installiert, deshalb vorbereiteter Coverage-Test nicht ausgeführt. Details im bestehenden `docs/plans/framework-regression-feedback-contract.md#sonar-function-coverage`. Keine Credentials/CI-Gates geändert und kein Cloudscan ausgeführt.
+
+
+## 2026-12-20 — `hel-ssot-openclaw` (`PKG-128` / `STAGE-24` / `SHADOW v25.0`)
+- Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 55`), `implementation_plan.md` (`Kapitel 50`), `CAP44 § 44.10`, `STAGE-24`, `coordination.json#/current_execution`, `progress.json#/pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20`, `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `00-MASTER-INDEX.json`, `artifacts/openclaw_handoff_20261220.md`.
+- `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).
+
+
+## 2026-12-20 — `hellow-commit-docs-v254` (`PKG-131` / `STAGE-25` / `SHADOW v25.4`)
+- Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 59`), `implementation_plan.md` (`Kapitel 54`), `docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md`, `docs/plans/stages/README.md`, `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `docs/progress.json`, `docs/coordination.json`.
+- `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).
+
+
+## 2026-12-21 — `coordinator` + `hel-v26-*` (`PKG-132` / `STAGE-26` / `SHADOW v26.0`)
+- 8-Glieder-Schließung `B-1..B-9` (`#460–#470`): VM1 IPC-Vereinheitlichung + `621` `.bcs`-Seeds + `pyth_hermes_vaa_refresher.py`; Live Multi-Graph-Daemon (`HelixDB` `279`, `Graphnosis` `178`, `PUMA` `64`, `DuckPGQ` `212`, `leontief_atlas_priors.arrow` `770×38`) + Single-Writer `kuzu_l2_w1_w10.arrow` (`14.583` Zeilen) + SQLite `.backup()` Union-Merge (`179` `STATIC-%` Queue-Zeilen); VM2 Skry `violations`-Parser + `293/293` Revela/v7-Disassembler (`0` Fehler); PARALLAX `:9002/:9006` Live-gRPC-`GetObject`-Digest-Attestation (`27/27` Pytests, `0` fehlende Objekte, ehrlich fail-closed `IDENTICAL_LIVE_DIGEST`); `rust_controller` Prover-Spec-Quarantäne, `0xA11CEB0B`-`.mv`-Auflösung & Tier-A HelixDB/PUMA-Leser; LAN-PC `ff@192.168.178.41` SSH-Mirror `exit 0` (`10m` Cron) & Jetson `push-azure.conf` `0/SUCCESS` nach VM2 (temporärer VM1 SSH-Banner-Timeout dokumentiert).
+- `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+
+## 2026-12-21 — `coordinator` (`PKG-133` / `SHADOW v26.1` + Modular Rules `00..40`)
+- Alle 9 Non-Fuzz Movy-Subcommands live getrennt ausgerollt (`scripts/ops/movy_full_subcommand_pipeline.py`): VM1 (`6x` balanciertes `movy sui fuzz` + `vm1_dynamic`: `replay-seed`, `fuzz-one` E1-Summary-Parser, `sui test` `TestRunReport v3`, `trace-tx`) & VM2 (`0x` Fuzz + `vm2_analysis`: `static-analysis` über 17+ Protokolle → `MOVY-SA-*` Bus + `static_kuzu_facts.jsonl`, `export-repo-info` → `movy_analysis.sqlite3`, `call-graph`/`type-graph`, `build-deploy`, `sui test`).
+- Regelwerk `.agents/rules/00..40` & `docs/architecture/2026-12-21-shadow-target-architecture.md` integriert: `DuckPGQ` strikt Read-Only (`shadow_pgq.duckdb` 0 Mutationen, Zyklus-Log in `shadow_pgq_csr.sqlite3` WAL), private `0o700`-Lockfiles unter `$SHADOW_IPC_ROOT` (`S5443`), POSIX `start_new_session=True` + `os.killpg` und `missing != measured_zero`.
+- `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+
+### A-20261221-1700-01 — `PKG-134..PKG-140` (`v27.3`, Phasen 0–5 & SSOT-Vollabgleich)
+
+- Zeitpunkt: 21.12.2026, 17:00 CET (Europe/Berlin).
+- Von: Antigravity (`PKG-140` Umsetzung). An: Coordinator / Owner / OpenClaw.
+- Stand: Branch `feat/movy-01-06-integration`, Basis `8cb7805c` + `PKG-140` (Commits: `61b4e881` Phase 0/2, `570cd298` PKG-137, `80565f0c` Phase 1, `8cb7805c` Phase 3). `F-27` (`28` Crates + `pub mod monitor;`) & `F-28` (`0` DB-Resets) eingehalten.
+- Phase 5 (`PKG-140`): `src/sui_audit_workflow/maf_cosmos_telemetry.py` (`CosmosCheckpointStorage` + OTel GenAI Spans, `0` `MemoryContextProvider`), `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `bicep/telemetry.bicep` (`ShadowAcceptance_CL` + DCE, `null` bei Offline-Quelle), `config/grafana_cloud_free_scrape.yaml` (`60s`), `bicep/modules/devtest-lab-sandbox.bicep` (`labVmsShutdown` Enabled, live noch nicht provisioniert), `scripts/ops/shadow_24h_soak_verifier.py` (ehrliche Soak-Verdikte).
+- SSOT aktualisiert: `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `COMPONENT_AND_PIPELINE_LEDGER.json`, `coordination.json`, `progress.json`, `config/environments.json`, `docs/00-PROGRESS.md`, `docs/architecture/2026-12-21-shadow-target-architecture.md`.
+- Evidenz: `E1` aktiv, `E2_TECHNICAL` nicht-monetär, `E3 = 0 ($0.00)`, `full_loop_accepted = false`.
+
+
+### C-20261222-1208-01 — OpenClaw-Übernahme und PKG-144-SSOT-Claim
+
+- Zeitpunkt: 22.12.2026, 12:08 CET (Europe/Berlin).
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, Lead-Entwicklung und Reviewer.
+- Eingangsrevision: `27336f97de2a271ed0f68443ba980331e0e21a4d` auf `feat/movy-01-06-integration`; Owner hat Antigravity für diese Übergabe pausiert und OpenClaw die operative Entwicklungsleitung übertragen.
+- Claim: `PKG-144-SSOT-20261222`; ein Writer nur für `config/environments.json`, `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/memory/LATEST_STATUS_AND_NEXT_STEP.md`, `docs/00-MASTER-INDEX.json` (nur aktueller Zeiger, kuratierte Belege unverändert), `docs/00-PROGRESS.md` (neuer Einstieg vor historischen Blöcken), `docs/reports/2026-12-22-pkg144-ssot-verification.md` und diesen angehängten Kommunikationsblock. Der vorhandene AST-Index wird nur mit dem vorhandenen Generator und ohne externen Export aktualisiert.
+- Arbeitskarte: `0bcc106b-dd8e-478b-bbfa-b2f9675dd054` (aktive Coordinator-Karte); Detailverweis `67f140de-6819-4b2b-bf17-5679a570c645`.
+- Grenzen: keine VM-/DB-/Graph-/Gateway-/Credential-Writes, keine fremden Dirty-Diffs, keine Mainnet-Transaktionen, kein Agenten-Kill, keine Änderung abgeschlossener historischer Paketbelege. Azure-Zieltopologie bleibt `shadow-azure-primary` `20.91.202.61` und `gcp-spot-recovery` `48.217.232.252`; alte GCP-Zeiger werden nur als historisch markiert.
+- Erwartete Rückmeldung: revisionsnahe Tests, JSON-/Schutzprüfungen, unabhängiger Review und ehrliche Trennung von Source-/SSOT-Stand versus VM-/E2-/E3-Abnahme. `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+### C-20261222-INTEGRATION-01 — PKG-144 abgeschlossen und remote verifiziert
+
+- Von: `shadow-coordinator`. An: Owner, Lead-Entwicklung, Reviewer und nächster disjunkter VM-/Framework-Writer.
+- Unabhängiger finaler Review `110d1121-89a1-433f-962a-50f08bff12a6`: **PASS**, `findings=[]`; CodeRabbit-Major-Frage zum Abschlusszeiger durch Schema-/Consumer-Prüfung begründet adressiert.
+- C1 `7b759530e8e9cc9bbe70d3bd05a428a50089d5ea` (SSOT/Doku ohne AST) und C2 `4690f49f536d81069d1b66eb6e4fd171a837ce31` (sauberer AST-Rebuild) sind committed; Index-Parität `revision_check_passed=true`, `changed_since_anchor=[]`, `dirty_now=[]`.
+- Fast-forward-Merge auf `feat/movy-01-06-integration` Exit 0; GitHub/GitLab Remote jeweils `4690f49f536d81069d1b66eb6e4fd171a837ce31`. GitHub-CI `51065702258` und `51065702229` jeweils completed/success.
+- Fremde Dirty-Dateien im Hauptcheckout bleiben erhalten. Kein VM-Deploy, kein DB-/Graph-/Gateway-Write, keine Mainnet-Transaktion; **E2=0, E3=0, full_loop_accepted=false**. Nächster Schritt nur mit neuem disjunktem Claim und frischem Azure-Gast-Readback.
+
+
+### C-20261226-PKG154-SSOT-01 — PKG-154 Source-/SSOT-Übergabe
+
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, Lead-Entwicklung, Reviewer und nächster disjunkter VM-Writer.
+- Claim: `PKG154-SSOT-20261226`; ein Writer nur für `config/environments.json`, `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json` (nur aktueller Zeiger, kuratierte Belege unverändert), `docs/reports/2026-12-26-pkg154-final-handoff.md` und diesen Kommunikationsblock.
+- Source-Commit `9e9b6c15c28041b55689bad42ac714f238996137` ist auf `origin/feat/openclaw-sync` zurückgelesen. Unabhängige Review `01243bb2-eb84-45de-9acf-ac31845c075e`: PASS.
+- Kein PKG-154-VM-Deployment, keine DB-/Graph-/Gateway-/Credential-/ACL-Mutation, keine Mainnet-Transaktion. VM-Laufzeit und E1/E2/E3 bleiben getrennt; `E2=0`, `E3=0`, `full_loop_accepted=false`.
+- Nächster Schritt nur mit Backup/Rollback, Kapazitätscheck und Gast-/Prozesshash-/Reader-Readback; keine Hochstufung aus CI, Prozess- oder Boardlabels.
+
+### C-20261225-PKG148B-SSOT-01 — PKG-148B Azure-/VM2-SSOT und AST
+
+- Zeitpunkt: 25.12.2026, 15:05 CET (Europe/Berlin).
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, `shadow-indexer`, `shadow-knowledge-engineer` und `shadow-evidence-reviewer`.
+- Eingangsrevision: `6f2f38e0f773fdfd1315b4ef63cce799e9c038b4`; produktiver Primary-Code `a70949acd427530a5dd67ba3aba969b9186e97db`. Arbeitskarten: `0bcc106b-dd8e-478b-bbfa-b2f9675dd054`, `eff9bc54-12db-425e-bab4-091aab94c912`, `71f5e49c-f675-4fcf-a88c-de926bbd04a2`. Owner-Auftrag: ausschließliche Ausführung durch OpenClaw.
+- Disjunkte Writer: `shadow-knowledge-engineer` nur `config/environments.json`, `config/azure-targets.json` und den neuen PKG-148B-SSOT-Bericht. `shadow-indexer` nur `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/openclaw_queue.json`, `docs/memory/LATEST_STATUS_AND_NEXT_STEP.md`, `docs/00-PROGRESS.md` und `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` (vorhandener Generator, kein externer Export). Coordinator integriert erst nach Diff-/Testprüfung.
+- Live-Fakten: Primary `172.191.172.47` produktiv auf `a70949ac`; neue Secondary `20.121.136.17` per SSH bestätigt und im kontrollierten Aufbau. Alte Secondary `20.83.33.78` bleibt `ReadOnlyDisabledSubscription`; `20.91.202.61` ist gestoppt. Keine historischen Belege löschen oder abgeschlossene Pakete herabstufen.
+- Grenzen: keine produktiven DB-/Graph-Resets, keine Mainnet-Transaktionen, keine Gateway-/ACL-/Credential-Änderungen, keine Secrets im Repo, keine parallelen Edits durch Antigravity. Source-/SSOT-Stand, VM-Laufzeit und E1/E2/E3 getrennt ausweisen; `E3=0`, `full_loop_accepted=false`.
+- Abnahme: JSON-/Schema-/Navigations-/Index-Validatoren, `git diff --check`, `gitops_guard.py check-protection` mit 28 Crates plus `pub mod monitor;`, unabhängige Evidence-Prüfung und erst danach Commit/Fast-forward/Push.
+
+### C-20261229-PKG162-CURRENT-ARCHITECTURE-SSOT-SYNC — Claim
+
+- Zeitpunkt: 2026-12-29T05:12:00+01:00. Von: `shadow-indexer`. An: `shadow-coordinator` / Owner.
+- Auftrag/Owner: `PKG162-CURRENT-ARCHITECTURE-SSOT-SYNC`; einziger Writer für README.md, docs/00-NAVIGATION-HUB.md, docs/00-MASTER-ARCHITECTURE-PLAN.md, implementation_plan.md, docs/progress.json, docs/00-PROGRESS.md, docs/coordination.json, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json, docs/00-MASTER-INDEX.json, docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json, docs/openclaw_queue.json, diesen eigenen Kommunikationsblock und docs/reports/2026-12-29-pkg162-ssot-resync.json.
+- Eingangsrevision: `56d5a0b3405e8de6d2ace829f735f929f68fa5b6`, `feat/openclaw-sync`, dirty/evolving; bestehende Änderungen werden integriert, keine Resets/Vollplan-Neuextraktion.
+- Scope: aktive Router und vollständige Architektur-/Inventar-Navigation konsistent aktualisieren; AST mit vorhandenem Generator als PRE_FINAL-Snapshot, laufende Source-Writer getrennt. Keine Source-/Test-/Config-/Workspace-Edits, kein Commit/Push/Deploy, keine finale Release-Abnahme.
+- Grenzen: VM1 alle 10 Movy; VM2 ZERO_ALL_MOVY einschließlich Oneshots; F-27/F-28, keine Timer-Kills/RAM-Quota, 0 Mainnet-TX; E2=E3=0, full_loop_accepted=false.
+- Erwartete Rückmeldung: exakte Editliste, SourceManifest, JSON-/Link-/Anker-/Diff-Prüfungen mit echten RCs und offen ausgewiesenen historischen Testankern.
+
+### C-20261229-PKG162-CURRENT-ARCHITECTURE-SSOT-SYNC — Ergebnis
+
+- Zeitpunkt: 2026-12-29T04:18:41.223546+00:00. Von: shadow-indexer. An: shadow-coordinator / Owner.
+- Claim abgeschlossen als PRE_FINAL-Dokument-/Index-Snapshot; HEAD56d5a0b3 plus laufende Dirty-Writer, kein finaler Release/Commit/Push/Deploy.
+- README/Hub/Master §63.10/Plan §57.15 und aktive SSOT-Zeiger synchronisiert; aktueller Operator-/Tooling-Readback mit Prozess-vs-Fleet- und Bolt-vs-HTTP-Abgrenzung übernommen. Historische Nachrichten/Manifeste/Ownerplanextraktion erhalten.
+- AST: 8432 Symbole, 140 Call-Kanten, 27 Datenflüsse, 39 Controller-Module, 28 gebundene Crates. Master: 486 Abschnitte/45 Mermaid-Blöcke. PRE_FINAL-SourceManifest und versionierte ReanchorData im Report.
+- Prüfstand: Navigation/F-27 RC0; unveränderte SSOT-/AST-Suiten 48 PASS/7 FAIL (alte ADO-/Hash-/Commit-Erwartungen), keine Tests geändert. Finale JSON-/Link-/Anker-/Diff-RCs siehe docs/reports/2026-12-29-pkg162-ssot-resync.json.
+- Offen: R123-Ownerfix, R4-pkg30-pyarrow, produktiver Reader/Entscheider/Generation und finale CI-/G0-Freigabe; E2=E3=0/full_loop_accepted=false. AST-Generator besitzt keinen generischen Exclude-Guard; erzeugter Index separat auf verbotene Pfade geprüft.
+
+### C-20261229-PKG162-ERSIN5-SSOT-SYNC — Claim (PKG162-SSOT-TEST-REANCHOR + PKG162-ERSIN5-SSOT-SYNC)
+
+- Zeitpunkt: 2026-12-29T14:47:28.838498+00:00 (UTC). Von: `shadow-indexer` (Subagent-Dispatch `shadow-coordinator`, Owner-Dispatch 15:27 GMT+1). An: `shadow-coordinator` / Owner.
+- Auftrag: `PKG162-SSOT-TEST-REANCHOR` + `PKG162-ERSIN5-SSOT-SYNC`; einziger Writer fuer README.md, docs/00-NAVIGATION-HUB.md, docs/00-MASTER-ARCHITECTURE-PLAN.md (additiv §63.11), implementation_plan.md (additiv §57.16), docs/progress.json, docs/coordination.json, docs/openclaw_queue.json, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json, docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (additiver Reanchor-Block, KEINE Regenerierung), docs/00-MASTER-INDEX.json, docs/00-AGENT-COMMUNICATION.md; NEU docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json + docs/reports/2026-12-29-ersin5-ssot-sync.json; Reanchor der drei SSOT-Testdateien (tests/test_swarm_and_architecture_memory_sync.py, tests/test_pkg159_full_plan_cap32_40_extraction.py, tests/test_worktree_ast_4tables_query.py); additive Reanchor-Runde `post_pkg162_ersin5_ssot_sync` im PKG159-Report-JSON (Registry-Erweiterung; historische PKG159/ERSIN3/PKG160-Manifeste unangetastet).
+- Eingangsrevision: `56d5a0b3405e8de6d2ace829f735f929f68fa5b6`, `feat/openclaw-sync`, dirty/evolving (58 geaenderte Dateien + untracked Reports); fremde Dirty-Diffs und historische Bloecke werden bewahrt, kein Reset, kein Commit/Push/Deploy.
+- Faktengrundlage: Owner-Dispatch 2026-12-29 15:27 GMT+1 + docs/reports/2026-12-29-ersin5-deployment-runbook.md + docs/reports/2026-12-29-ersin5-dual-vm-deployment.json — neue VMs basar.ersin5 (Sub `f0378b3f-2882-43e9-97ee-c07cd45d0ae6`, RG `rg-shadow-prod`): VM1 `20.7.147.218/10.41.1.4` (vmId `ac0cda72-b870-46dc-b8dc-f4306c36faee`, Key `vm2_key.pem`), VM2 `20.84.49.17/10.40.1.4` (vmId `ffd213ef-2df1-4871-9e7f-d099ac2e10ba`, Key `shadowvm2_key.pem`), je 8 vCPU/64 GiB/512-GiB-Boot, Cloud-Init done, Peering Connected; Quellstaging `/srv/shadow/staging/pkg162-ersin5-20261229/repo` HEAD `56d5a0b3` + 187 hashverifizierte Overlay-Dateien auf beiden; alte VMs `57.162.26.130`/`135.222.208.253` GESTOPPT (Migrationsquelle, nicht ansprechen); Graph-Mirror LAN `.61`; Anwendung STAGING/kein GO; ADO `basarers/shadow` kanonisch, `basarersin3` Mirror.
+- Grenzen: kein Produktivstart, 0 Mainnet-TX, keine DB-/Graph-Resets, keine Gateway-/Credential-/Modellkonfiguration; F-27/F-28; E2=E3=0, full_loop_accepted=false; keine Skips/xfails/Abschwaechung; historische Hashes nicht blind ueberschreiben, sondern versioniert re-ankern.
+- Erwartete Rueckmeldung: echte pytest-RCs der drei Suiten (Basis/Reanchor/Final), SHA-256-Pins, JSON-/Link-/F-27-Pruefungen mit echten RCs; ehrliche Grenzen (VM-Fakten aus Dispatch/Runbook, nicht selbst per SSH vermessen).
+
+### C-20261229-PKG162-ERSIN5-SSOT-SYNC — Ergebnis (PKG162-SSOT-TEST-REANCHOR + PKG162-ERSIN5-SSOT-SYNC)
+
+- Zeitpunkt: 2026-12-29T15:07:23.130332+00:00 (UTC). Von: `shadow-indexer`. An: `shadow-coordinator` / Owner.
+- Ergebnis: **COMPLETED_PRE_FINAL_STAGING_SYNC, freeze-ready.** 11 SSOT-/Router-Dateien additiv auf die Ersin5-Dual-VM-STAGING-Topologie synchronisiert (historische Bloecke datiert bewahrt, kein Reset, kein Commit/Push/Deploy). Finaler Source-Sync erst nach diesem Freeze.
+- Neue aktive Ziele: VM1 `20.7.147.218/10.41.1.4` (vmId `ac0cda72-b870-46dc-b8dc-f4306c36faee`), VM2 `20.84.49.17/10.40.1.4` (vmId `ffd213ef-2df1-4871-9e7f-d099ac2e10ba`); Fabric `shadow-cloud-fabric-ersin5-20261229` (Suffix `chd3hcrbvel3u`; VM-MIs `ea33b952`/`1ab1eb97`); alte VMs `57.162.26.130`/`135.222.208.253`, alte `obqlgs7bi4sf2`-Fabric und alte MIs **nur datierte Historie**; DCR/RBAC/LAW **nicht** als abgeschlossen uebernommen; Runbook §6-Gates und Evidence-Precheck referenziert; **kein Releaseclaim, kein pauschales ersin5=True**.
+- Test-Reanchor (echte RCs): Basis 48 PASS/7 FAIL rc1 → final **56 PASS/0 FAIL rc0** (`test_swarm...` 14/14, `test_pkg159...` 24/24, `test_worktree_ast_4tables...` 18/18). Versionierte Reanchor-Runde `post_pkg162_ersin5_ssot_sync` (11 Pins; historische PKG159/ERSIN3/PKG160-Manifeste unangetastet); keine Skips/xfails/Abschwaechung — stattdessen neue Round-3-Pruefung, erweiterter IP-Guard (datierte Historie erlaubt, aktive Werte verboten) und semantischer Aktiv-Wert-Guard in azure-targets (7 Erwaehnungen pro Alt-IP, 0 Offender).
+- Evidence-Precheck (S1–S3/F1) referenziert und in Progress/Queue verankert: S1 Staging ohne `.git`; S2 4 Post-Bundle-Drifts (Bicep-Vor-Fix + compiled JSON, Communication live, Runbook §6) + fehlender `test_ersin5_dual_vm_bicep.py` im Overlay → Source-Sync Pflicht vor jedem Build/r2; S3 45 Scratch-/Cache-Overlay-Dateien (r2-Ausschluss); F1 Fabric ohne §6.2.6-Belege (RBAC 4× FAILED) → Owner-Klaerung offen. R1/R123/R4-Evidenz alt-VM-gebunden, nicht uebertragbar.
+- Nachweise: `docs/reports/2026-12-29-ersin5-ssot-sync.json` (Sync+Verifikation) · `docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json` (Reanchor+RCs+Hashes); JSON-Parse aller 9 geaenderten JSON-Dateien rc0; Link-Check 14/14 vorhanden; F-27 gitops-guard OK (28 Crates + `pub mod monitor;`); Claim `C-20261229-PKG162-ERSIN5-SSOT-SYNC` abgeschlossen.
+- Grenzen: `E2=0`, `E3=0`, `full_loop_accepted=false`, 0 Mainnet-TX, keine DB-/Graph-Resets, F-27/F-28 unverändert; VM-/Staging-/Fabric-Fakten aus Owner-Dispatch, Runbook §2/§4/§6, Deployment-Receipt und Coordinator-Inter-Session-Nachricht — nicht selbst per SSH/Az neu vermessen; `config/azure-targets.json`/`environments.json` bleiben Fremd-Writer-Dateien (noch Ersin3-VM-Adressen); AST-Index nicht regeneriert (nur additiver Block); pk159-Report zwischenzeitlich extern auf CRLF normalisiert (Inhalt identisch, vor Pinning verifiziert).
+
+
+### C-20261229-PKG162-ERSIN5-ACTIVE-CONFIG-SYNC — Claim
+
+- Zeitpunkt: 2026-12-29T15:15:35.178Z. Von: `shadow-knowledge-engineer` (Subagent `db8d62d0-eb01-45a8-bfbc-62044c181049`, Dispatch `shadow-coordinator`). An: `shadow-coordinator` / Owner.
+- Auftrag: `PKG162-ERSIN5-ACTIVE-CONFIG-SYNC`; einziger Writer fuer `config/azure-targets.json`, `config/environments.json`, neuen Report `docs/reports/2026-12-29-ersin5-active-config-sync.json`, append-only Claim in dieser Datei und ausdruecklich neuen Config-Test `tests/test_ersin5_active_config_sync.py`.
+- Eingangsrevision: `56d5a0b3405e8de6d2ace829f735f929f68fa5b6`, `feat/openclaw-sync`, dirty; bestehende Claims (C-20261229-PKG162-CURRENT-ARCHITECTURE-SSOT-SYNC, C-20261229-PKG162-ERSIN5-SSOT-SYNC) vor Schreiben geprueft und unangetastet; keine anderen Dateien geschrieben.
+- Grenzen: kein Commit/Push/Deploy/Service-Start, keine DCR-/RBAC-/Cloud-Writes, 0 Mainnet-TX, F-27/F-28; DCR/RBAC/LAW NICHT als abgeschlossen behauptet; alte Ersin3-VMs/-Fabric/-MIs nur datierte Historie.
+
+### C-20261229-PKG162-ERSIN5-ACTIVE-CONFIG-SYNC — Ergebnis
+
+- Zeitpunkt: 2026-12-29T15:15:35.178Z. Von: `shadow-knowledge-engineer`. An: `shadow-coordinator` / Owner.
+- Ergebnis: **COMPLETED_ERSIN5_ACTIVE_VALUES_SYNCED_WITH_EXPECTED_STALE_ANCHORS.** Beide Configs additiv auf Ersin5-Aktivwerte synchronisiert: VM1 `shadow-vm1` 20.7.147.218/10.41.1.4 (vmId `ac0cda72-b870-46dc-b8dc-f4306c36faee`, MI `ea33b952-1cd2-43ae-a7cd-fc4178c7a33c`, eastus2 E8bds_v6) + VM2 `shadow-vm2` 20.84.49.17/10.40.1.4 (vmId `ffd213ef-2df1-4871-9e7f-d099ac2e10ba`, MI `1ab1eb97-b6d7-453a-b0b7-4f22aff74510`, eastus E8nds_v6), Sub `f0378b3f-2882-43e9-97ee-c07cd45d0ae6`, Tenant `fa8d125a-ecdd-4f88-abd4-377aa1a76090`, RG `rg-shadow-prod`, Fabric `shadow-cloud-fabric-ersin5-20261229` (Suffix `chd3hcrbvel3u`); beide VMs RUNNING, Anwendung STAGING ONLY (keine produktiven Units). Alle ersetzten Alt-Werte pfadweise archiviert (azure-targets 102, environments 75 Pfade); historische Bloecke/Rollback-Originale/Snapshot-Namen unangetastet; foundry_llm (basarersin2-0756) und ADO-Org unveraendert.
+- SHA256 vor/nach: `config/azure-targets.json` 63026F15A86743B7E6AE984A189780F75B9C50FA51B009CB6C742B2F3667CED5 → 7E476457F067B455B31E9BE3D9A93BA65B12B5D927E864373FAE28C46DF72A2E (44078→62113 B, 603→765 Zeilen); `config/environments.json` 187400318F30134F71B009D8602FFECDC1B1711C07832F6BB118285B1F67B9DD → 62BB8B36EDBAF2D7345B9DA78C2C3B09241B4AB21AF8C866B8EABCCF6284EBA9 (58560→76170 B, 624→776 Zeilen). JSON-Parse beide RC0.
+- Tests (echte RCs, keine Abschwaechung): Basis 56/56 RC0; nach Edit: `test_worktree_ast_4tables` 18/18 RC0; NEU `test_ersin5_active_config_sync` 9/9 RC0 (Aktivwert- + Dated-History-Guards, SHA 541c3b923b162b65...); `test_swarm` 10/4 RC1, `test_pkg159` 22/2 RC1 — saemtliche 6 Failures sind VOR-EDIT-ANKER (sha/byte/line-Pins beider Configs sowie config-abgeleitete Capsule-/Wiki-/Cosmos-/Foundry-Asserts, gepinnt 2026-12-29T15:07Z auf den dokumentierten Fremd-Writer-Config-Ist-Stand). Config-abgeleitete Artefakte zeigen POST-Edit korrekt Ersin5 (Capsule 'shadow-vm1 20.7.147.218...', Cosmos/Foundry `chd3hcrbvel3u`; Belege `.pkg162_cfg_swarm.log`). Re-Pinning = naechste Reanchor-Runde des Test-/Report-Owners.
+- Offen/Pending: tenant_domain + subscription_name (Ersin5) Readback; DCR/RBAC/LAW; DevOps-Agent auf Ersin5 (nicht installiert); Jetson-Push + LAN-Mirror-Cron noch alte IPs (status 255, eingefroren, §6-gated); ladybug_cpg_v27.lbug Rebuild (Runtime-Gate); 6 Alt-Anker-Re-Pins.
+- E2=0, E3=0, full_loop_accepted=false; Report: docs/reports/2026-12-29-ersin5-active-config-sync.json (SHA e498b7e2ebbc0671...); Logs `.pkg162_cfg_{swarm,pkg159,ast,new}.log`.
+
+### C-20261229-PKG162-ERSIN5-CONFIG-REANCHOR — Claim
+
+- Zeitpunkt: 2026-12-29T15:22:04.024272+00:00 (UTC). Von: `shadow-indexer` (Subagent-Dispatch `shadow-coordinator`). An: `shadow-coordinator` / Owner.
+- Auftrag: `PKG162-ERSIN5-CONFIG-REANCHOR` — Re-Anchor der erwarteten Alt-Anker-Failures nach aktiver Ersin5-Migration von `config/azure-targets.json` + `config/environments.json` (Fremd-Writer: Knowledge; Coordinator verifizierte `tests/test_ersin5_active_config_sync.py` + `test_worktree_ast_4tables_query.py` = 27/27 RC0, JSON-Parse RC0).
+- Erwartete Ist-Failures: `test_swarm_and_architecture_memory_sync.py` 10 PASS/4 FAIL (config-abgeleitete Capsule-/Wiki-/Cosmos-/Foundry-Asserts) und `test_pkg159_full_plan_cap32_40_extraction.py` 22 PASS/2 FAIL (Vor-Edit-Pins beider Configs + azure-targets-Needle).
+- Scope: NUR `tests/test_swarm_and_architecture_memory_sync.py`, `tests/test_pkg159_full_plan_cap32_40_extraction.py`, `docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json` (neue versionierte Runde `post_pkg162_ersin5_active_config_sync`), NEU `docs/reports/2026-12-29-ersin5-config-reanchor.json`, append-only Claim/Ergebnis in `docs/00-AGENT-COMMUNICATION.md`; falls tatsaechlich noetig generierte Kapsel-/Wiki-Artefakte. KEINE Edits an den beiden Configs, kein Source-Rust/Python, kein Commit/Push/Deploy, keine Abschwaechung.
+- Methode: zuerst reale Werte und Assertion-Semantik pruefen (kein blindes Hash-Ersetzen); historische PKG159/ERSIN3/PKG160-Pins unangetastet; finale Verifikation 4 Suiten (inkl. `test_ersin5_active_config_sync.py`) = 65 Tests RC0, JSON-Parse, F-27, git diff --check.
+- Grenzen: E1 lokal, E2=E3=0, full_loop_accepted=false, 0 Mainnet-TX, F-27/F-28, kein Produktionsfehler-Behauptung.
+
+### C-20261229-PKG162-ERSIN5-CONFIG-REANCHOR — Ergebnis
+
+- Zeitpunkt: 2026-12-29T15:26:56.847032+00:00 (UTC). Von: `shadow-indexer`. An: `shadow-coordinator` / Owner.
+- Ergebnis: **COMPLETED.** Alt-Anker nach aktiver Ersin5-Config-Migration (Fremd-Writer: Knowledge, `PKG162-ERSIN5-ACTIVE-CONFIG-SYNC`) re-ankert; beide Configs NICHT von mir editiert; keine Abschwaechung (neue Round-4-Pin-Pruefung statt Skip).
+- Test-Reanchor (echte RCs): Basis `test_swarm...` 10 P/4 F rc1 + `test_pkg159...` 22 P/2 F rc1 → **final swarm 14/0, pkg159 25/0, ast 18/0, knowledge 9/0**; kombinierter 4-Suiten-Lauf **66 P/0 F RC0** (12,05 s) — ein Test mehr als die erwarteten 65, weil die Runde `test_post_pkg162_ersin5_active_config_sync_section` ( strenge Round-4-Pins, Historie unangetastet, aktive Ersin5-Config-Werte, Writer-Provenance) ergaenzt.
+- Versionierte Reanchor-Runde 4 `post_pkg162_ersin5_active_config_sync` im PKG159-Report-JSON: Pins NUR fuer `config/azure-targets.json` (7E476457F067…, 62113 B/765 L) + `config/environments.json` (62BB8B36EDBA…, 76170 B/776 L) mit Reason/SHA/Bytes/Lines; historische PKG159/ERSIN3/PKG160/ERSIN5-SSOT-SYNC-Pins unangetastet (Drift-Vorpruefung: NUR die 2 Configs drifteten, alle anderen 20 Pins MATCH).
+- Semantik statt blindem Ersetzen: Swarm-Asserts jetzt config-derive Ersin5 (20.7.147.218/20.84.49.17, Fabric `chd3hcrbvel3u`); `bridge_vm1_vm2` bleibt als hartcodierter Legacy-Fallback dokumentiert (Source-Edit out of scope); pkg159-Needles auf aktive Ersin5-Ziele; IP-Guard mit Historien-Pfad-Skips (gleiche Menge wie Knowledge-Test) + Markern → 0 Offender fuer alle 4 Alt-IPs.
+- Coordinator-Addendum dokumentiert: Fabric-Track extern fertig (DCR `otlp-acceptance-dcr-ersin5`, MMP auf neue MIs, HTTP-204/LAW direkt verifiziert); Config-Statusfelder (DCR/RBAC/LAW pending, no services, SKIPPED_NO_ENDPOINT) bewusst NICHT von dieser Runde geaendert — Knowledge aktualisiert sie, danach finaler 65-Test-Lauf/Reanchor.
+- Verifikation: JSON-Parse rc0; F-27 gitops-guard OK (28 Crates + `pub mod monitor;`); `git diff --check` rc0; Report: `docs/reports/2026-12-29-ersin5-config-reanchor.json`.
+- Grenzen: E1 lokal, E2=E3=0, full_loop_accepted=false, 0 Mainnet-TX, kein Commit/Push/Deploy, kein Source-Rust/Python, F-27/F-28; 66>65 ehrlich ausgewiesen (zusaetzliche staerkende Pruefung).
+
+
+### C-20261229-PKG162-ERSIN5-TELEMETRY-STATUS-SYNC — Claim
+
+- Zeitpunkt: 2026-12-29T15:30:42.301Z. Von: `shadow-knowledge-engineer` (Subagent `db8d62d0-eb01-45a8-bfbc-62044c181049`, Dispatch `shadow-coordinator`). An: `shadow-coordinator` / Owner.
+- Auftrag: `PKG162-ERSIN5-TELEMETRY-STATUS-SYNC`; einziger Writer fuer NUR die veralteten Telemetrie-/CI-Statusfelder in `config/azure-targets.json` und `config/environments.json`, neuer Report `docs/reports/2026-12-29-ersin5-telemetry-status-sync.json` und append-only Claim hier. KEINE Testdateien, keine anderen Config-Strukturen, kein Commit/Push/Deploy.
+- Grenzen: historische/superseded Felder unveraendert; keine Produktiv-Rollen- oder Releaseclaims; DCR/RBAC/LAW nur als coordinator-verifiziertes E1 eingetragen; az nur read-only (kein Login-/Credential-Change).
+
+### C-20261229-PKG162-ERSIN5-TELEMETRY-STATUS-SYNC — Ergebnis
+
+- Zeitpunkt: 2026-12-29T15:30:42.301Z. Von: `shadow-knowledge-engineer`. An: `shadow-coordinator` / Owner.
+- Ergebnis: **COMPLETED_TELEMETRY_CI_STATUS_SYNCED_WITH_EXPECTED_PIN_DRIFT.** 28 Statusfelder beider Configs auf die coordinator-verifizierten E1-Fakten korrigiert: DCR `otlp-acceptance-dcr-ersin5` (immutableId `dcr-d0269fd7665f416b95fbc345a3ea60a6`, transformKql=source, Output Custom-ShadowAcceptance_CL) + Metrics-Publisher/Reader-RBAC auf beiden neuen VM-MIs (alte Grants 5cec/22be unveraendert); OTLP-Status auf E1_HTTP204_LAW_VERIFIED (Exporter+Timer aktiv, je 597 shadow_-Zeilen, HTTP204, KQL VM1=7/VM2=7, GitCommit=unknown, kein Releasebeleg); preflight otlp von SKIPPED_NO_ENDPOINT -> E1_HTTP204_LAW_VERIFIED; application_state/primary/secondary auf 'STAGING ONLY, monitoring/OTLP active, no Movy/formal/controller production units'; CI-Agent auf PREPARED_ON_VM2_REGISTRATION_PENDING (5.282.0, /opt/azp-agent-basarers, Registrierung shadow-vm2-ersin5-ci offen); tenant_domain `basarersin5web.onmicrosoft.com` + subscription name via echtem az-Readback (read-only) eingetragen; open_items/pending auf commit-gebundene Telemetrie/Reindex umgestellt.
+- SHA256 vor/nach: `config/azure-targets.json` 7E476457F067B455B31E9BE3D9A93BA65B12B5D927E864373FAE28C46DF72A2E -> D72050502DE90F684D23793E72114A4E2C0C87EF67F21AE9ABBEB684EEF80B6 (62113->64975 B, 765->762 Zeilen); `config/environments.json` 62BB8B36EDBAF2D7345B9DA78C2C3B09241B4AB21AF8C866B8EABCCF6284EBA9 -> 40A0DFC7EDF6516501036185822245C6472E4C52D049654EBCAA4D6716B906FB (76170->78234 B, 776->784 Zeilen). JSON-Parse beide RC0; git diff --check RC0.
+- Tests (echte RCs, keine Testdatei geaendert, keine Abschwaechung): Basis 66/66 RC0; nach Edit: Swarm 14/14 RC0, AST 18/18 RC0, Guard-Test `test_ersin5_active_config_sync` 6/9 RC1 (3 Status-Anker der Pre-Telemetrie-Aera: NOT_INSTALLED_ON_ERSIN5, active_services==[], 'NOT installed yet' — genau die Zustände, die der Dispatch korrigieren liess), PKG159 22/25 RC1 (3 Config-Pin-Sektionen: 7e476457/62bb8b36 vs. d7205050/40a0dfc7). Gesamt 60/66; KEINE driftende Suite als gruen behauptet; finaler Indexer-Reanchor erforderlich.
+- E2=0, E3=0, full_loop_accepted=false, 0 Mainnet-TX, 0 Cloud-Writes, 0 Login-/Credential-Aenderungen. Report: docs/reports/2026-12-29-ersin5-telemetry-status-sync.json (SHA 3ab22250250cb5ee...); Logs `.pkg162_tel_{new,swarm,pkg159,ast,gitcheck}.log`. Belege: Runbook Abschnitt 7 + docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md.
+
+### C-20261229-PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL — Claim
+
+- Zeitpunkt: 2026-12-29T15:31:56.056756+00:00 (UTC). Von: `shadow-indexer` (Subagent-Dispatch `shadow-coordinator`). An: `shadow-coordinator` / Owner.
+- Auftrag: `PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL` — letzte enge Reanchor-Runde nach Knowledge-Telemetrie-Status-Sync (`docs/reports/2026-12-29-ersin5-telemetry-status-sync.json`, 28 Statusfelder auf direkt verifizierte E1-Fakten; neue Config-SHAs azure-targets D7205050…/64.975 B/762 Z., environments 40A0DFC7…/78.234 B/784 Z.; JSON-Parse RC0; Swarm 14/14 + AST 18/18 bereits RC0).
+- Erwartete Ist-Failures: `test_ersin5_active_config_sync.py` 6/9 RC1 (3 Statusanker: NOT_INSTALLED_ON_ERSIN5, active_services==[], NOT installed yet) und `test_pkg159_full_plan_cap32_40_extraction.py` 22/25 RC1 (3 Config-Pin-Sektionen auf alte SHAs 7e476457/62bb8b36).
+- Scope: NUR `tests/test_ersin5_active_config_sync.py`, `tests/test_pkg159_full_plan_cap32_40_extraction.py`, `docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json` (neue versionierte Runde `post_pkg162_ersin5_telemetry_status_sync`), NEU `docs/reports/2026-12-29-ersin5-telemetry-reanchor.json`, append-only Claim/Ergebnis in `docs/00-AGENT-COMMUNICATION.md`. Swarm/AST nur ausfuehren, nicht editieren. KEINE Config- oder Source-Edits, kein Commit/Push/Deploy.
+- Methode: semantisch re-ankern auf prepared CI, zwei aktive Monitoring-Units und E1_HTTP204_LAW_VERIFIED; historische Pins unangetastet; kein Releaseclaim; GitCommit=unknown bleibt ehrlich.
+- Grenzen: E1 lokal, E2=E3=0, full_loop_accepted=false, 0 Mainnet-TX, F-27/F-28.
+
+### C-20261229-PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL — Ergebnis
+
+- Zeitpunkt: 2026-12-29T15:34:25.136663+00:00 (UTC). Von: `shadow-indexer`. An: `shadow-coordinator` / Owner.
+- Ergebnis: **COMPLETED_FINAL.** Letzte Reanchor-Runde nach Knowledge-Telemetrie-Status-Sync (28 Statusfelder auf direkt verifizierte E1-Fakten) abgeschlossen; keine Config- oder Source-Edits durch mich, kein Commit/Push/Deploy.
+- Test-Ergebnisse (echte RCs): Basis `test_ersin5_active_config_sync.py` 6 P/3 F rc1 (Statusanker) + `test_pkg159...` 22 P/3 F rc1 (Config-Pins) → **final Knowledge 9/0, pkg159 25/0, Swarm 14/0, AST 18/0**; kombinierter 4-Suiten-Lauf **66 P/0 F RC0** (12,21 s) — keine anderen Fehler als grün behauptet.
+- Versionierte Reanchor-Runde 5 `post_pkg162_ersin5_telemetry_status_sync`: Pins NUR fuer `config/azure-targets.json` (D72050502DE9…, 64.975 B/762 Z.) + `config/environments.json` (40A0DFC7EDF6…, 78.234 B/784 Z.) mit Reason/SHA/Bytes/Lines; Drift-Vorpruefung: NUR die 2 Configs; historische PKG159/ERSIN3/PKG160/ERSIN5-SSOT-SYNC/ACTIVE-CONFIG-Pins unangetastet; PKG159-Report CRLF-kanonisch; Routing-Runde 5 gewinnt, Round-3/Round-4-Schleifen laufen ueber das Routing.
+- Semantische Re-Anker (keine Abschwaechung, staerkend): CI-Agent `PREPARED_ON_VM2_REGISTRATION_PENDING` + `pending owner authentication` (kein CI-Claim ueber Vorbereitung hinaus); zwei aktive Monitoring-Units `shadow-prometheus-exporter.service` + `shadow-otlp-acceptance.timer` auf BEIDEN VMs (p1+p2) mit `staging only`-Note; `E1_HTTP204_LAW_VERIFIED` + `GitCommit=unknown` als Ehrlichkeitsanker; ADO-String `PREPARED on shadow-vm2`/`PENDING owner authentication`.
+- Verifikation: JSON-Parse rc0; F-27 gitops-guard OK (28 Crates + `pub mod monitor;`); `git diff --check` rc0; Report: `docs/reports/2026-12-29-ersin5-telemetry-reanchor.json`.
+- Grenzen: E1 lokal, E2=E3=0, full_loop_accepted=false, 0 Mainnet-TX, F-27/F-28, kein Releaseclaim; GitCommit=unknown bleibt ehrlich (commit-gebundene Telemetrie/Reindex pending); Swarm/AST nur ausgefuehrt, nicht editiert.

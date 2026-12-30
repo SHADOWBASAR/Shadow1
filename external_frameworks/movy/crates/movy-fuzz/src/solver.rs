@@ -24,12 +24,43 @@ use z3::{
 
 const BASE_SOLVER_TIMEOUT_MS: u64 = 1000;
 const ADAPTIVE_COMPLEX_TIMEOUT_MS: u64 = 3500;
-const Z3_MAX_MEMORY_MB: &str = "1536";
-const Z3_HIGH_WATERMARK_MB: &str = "1024";
-const Z3_MAX_MEMORY_PARAMS_MB: u32 = 1536;
 const Z3_DETERMINISTIC_RLIMIT: u32 = 12_000_000;
-const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 4;
 const WORKER_ACQUIRE_WAIT_MS: u64 = 750;
+
+fn base_solver_timeout_ms() -> u64 {
+    std::env::var("SHADOW_MOVY_SOLVER_TIMEOUT_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(BASE_SOLVER_TIMEOUT_MS)
+}
+
+fn adaptive_complex_timeout_ms() -> u64 {
+    std::env::var("SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(ADAPTIVE_COMPLEX_TIMEOUT_MS)
+}
+
+fn z3_deterministic_rlimit() -> u32 {
+    std::env::var("SHADOW_MOVY_Z3_RLIMIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(Z3_DETERMINISTIC_RLIMIT)
+}
+
+fn z3_max_memory_mb() -> u32 {
+    std::env::var("SHADOW_MOVY_Z3_MAX_MEMORY_MB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(8192)
+}
+
+fn max_concurrent_z3_workers() -> usize {
+    std::env::var("SHADOW_MOVY_MAX_Z3_WORKERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(12)
+}
 
 static INIT_Z3_MEMORY_GLOBALS: Once = Once::new();
 
@@ -38,8 +69,12 @@ fn ensure_z3_global_memory_limits() {
     // (`Z3_global_param_set`), whereas passing them to `Config::set_param_value` emits
     // `WARNING: unknown parameter` on every solver call.
     INIT_Z3_MEMORY_GLOBALS.call_once(|| {
-        z3::set_global_param("memory_max_size", Z3_MAX_MEMORY_MB);
-        z3::set_global_param("memory_high_watermark", Z3_HIGH_WATERMARK_MB);
+        let max_mb = z3_max_memory_mb();
+        let hw_mb = (max_mb * 3) / 4;
+        let max_str = max_mb.to_string();
+        let hw_str = hw_mb.to_string();
+        z3::set_global_param("memory_max_size", &max_str);
+        z3::set_global_param("memory_high_watermark", &hw_str);
     });
 }
 
@@ -49,10 +84,11 @@ struct ActiveWorkerGuard;
 
 impl ActiveWorkerGuard {
     fn try_acquire() -> Option<Self> {
+        let max_workers = max_concurrent_z3_workers();
         let deadline = std::time::Instant::now() + Duration::from_millis(WORKER_ACQUIRE_WAIT_MS);
         loop {
             let mut cur = ACTIVE_Z3_WORKERS.load(Ordering::Acquire);
-            while cur < MAX_CONCURRENT_IN_PROCESS_Z3 {
+            while cur < max_workers {
                 match ACTIVE_Z3_WORKERS.compare_exchange_weak(
                     cur,
                     cur + 1,
@@ -133,8 +169,8 @@ fn run_solver_worker(
         let solver = Solver::new();
         let mut params = Params::new();
         params.set_u32("timeout", timeout_ms as u32);
-        params.set_u32("rlimit", Z3_DETERMINISTIC_RLIMIT);
-        params.set_u32("max_memory", Z3_MAX_MEMORY_PARAMS_MB);
+        params.set_u32("rlimit", z3_deterministic_rlimit());
+        params.set_u32("max_memory", z3_max_memory_mb());
         solver.set_params(&params);
         solver.from_string(solver_script.as_str());
 
@@ -230,9 +266,9 @@ pub fn solve(
         .any(|p| matches!(p, MoveAbiSignatureToken::U256 | MoveAbiSignatureToken::U128))
         || constraints.len() > 10;
     let adaptive_timeout_ms = if has_complex_arithmetic {
-        ADAPTIVE_COMPLEX_TIMEOUT_MS
+        adaptive_complex_timeout_ms()
     } else {
-        BASE_SOLVER_TIMEOUT_MS
+        base_solver_timeout_ms()
     };
 
     let Some(worker_guard) = ActiveWorkerGuard::try_acquire() else {
@@ -554,5 +590,14 @@ mod tests {
         let solved = solve(func, &args, &constraints).expect("should solve 1-bit BV bool branch");
         assert_eq!(solved.get(&0), Some(&InputArgument::Bool(true)));
         assert_eq!(solved.get(&1), Some(&InputArgument::Bool(false)));
+    }
+
+    #[test]
+    fn test_z3_memory_and_worker_env_defaults() {
+        assert_eq!(z3_max_memory_mb(), 8192);
+        assert_eq!(max_concurrent_z3_workers(), 12);
+        assert_eq!(base_solver_timeout_ms(), 1000);
+        assert_eq!(adaptive_complex_timeout_ms(), 3500);
+        assert_eq!(z3_deterministic_rlimit(), 12_000_000);
     }
 }

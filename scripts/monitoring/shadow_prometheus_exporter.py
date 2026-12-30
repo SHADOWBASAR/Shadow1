@@ -29,11 +29,33 @@ import urllib.request
 from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
+try:
+    import orjson as _orjson
+except ImportError:  # Optional high-performance path; stdlib remains fully supported.
+    _orjson = None
+
+
+def _json_loads(raw):
+    if _orjson is not None:
+        return _orjson.loads(raw)
+    return json.loads(raw)
+
+
+def _json_dumps_bytes(payload) -> bytes:
+    if _orjson is not None:
+        return _orjson.dumps(payload)
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.monitoring.shadow_dataflow_analytics import LEGACY_ESTIMATED_STREAM, build_live_dataflow_snapshot
+from src.sui_audit_workflow.azure_paths import (
+    resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
+)
+from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
 _ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
 IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
 if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
@@ -73,14 +95,8 @@ def _resolve_vm_shadow_dir(base_dir: str) -> str:
 VM_SHADOW_DIR = _resolve_vm_shadow_dir(BASE_DIR)
 
 def _resolve_runs_dir() -> str:
-    """Resolve the Movy runs root without conflating SHADOW_DATA_ROOT with the base dir."""
-    env_dir = os.environ.get("SHADOW_MOVY_RUNS_DIR")
-    if env_dir:
-        return env_dir
-    for cand in ("/srv/shadow/prod/movy_runs", "/srv/shadow/movy_runs"):
-        if os.path.isdir(cand):
-            return cand
-    return os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs")
+    """Use the canonical SHADOW_MOVY_RUNS_DIR -> production/local resolution."""
+    return _resolve_shared_movy_runs_dir(REPO_ROOT)
 
 
 RUNS_DIR = _resolve_runs_dir()
@@ -115,6 +131,11 @@ SOPHIA_DB = os.path.join(VM_SHADOW_DIR, "data", "memory", "asi_arch_memory.db")
 KUZU_DIR = os.path.join(VM_SHADOW_DIR, "data", "memory", "kuzu_db")
 GRAPHNOSIS_GAI = os.path.join(VM_SHADOW_DIR, "data", "memory", "graphnosis.gai")
 EXECUTION_EVENTS_JSONL = os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "execution_events.jsonl")
+EXECUTION_EVENTS_JSONL_PATHS = [
+    EXECUTION_EVENTS_JSONL,
+    os.path.join(VM_SHADOW_DIR, "data", "memory", "execution_events.jsonl"),
+    "/var/log/shadow/execution_events.jsonl",
+]
 UCB1_TELEMETRY_JSONL_PATHS = [
     os.path.join(VM_SHADOW_DIR, "artifacts", "telemetry", "ucb1_bi_telemetry.jsonl"),
     os.path.join(VM_SHADOW_DIR, "data", "memory", "ucb1_bi_telemetry.jsonl"),
@@ -349,11 +370,15 @@ def probe_neo4j_metrics():
         from neo4j import GraphDatabase
     except Exception:
         return None, None, None
-    pw = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+    # F-28 / Track 05: credentials only from environment (systemd EnvironmentFile); no hardcoded fallback.
+    pw = os.environ.get("NEO4J_PASSWORD", "")
     user = os.environ.get("NEO4J_USER", "neo4j")
     driver = None
     try:
-        driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=(user, pw))
+        neo4j_uri = "bolt://127.0.0.1:7687"
+        driver = GraphDatabase.driver(
+            neo4j_uri, auth=neo4j_driver_auth(neo4j_uri, (user, pw))
+        )
         try:
             server_info = driver.get_server_info()
             agent = str(getattr(server_info, "agent", "") or "")
@@ -389,6 +414,209 @@ def probe_neo4j_counts():
     return nodes, rels
 
 
+def probe_lbug_metrics(ipc_dir=None):
+    """Lock-free LadybugDB (lbug_*) metrics from static artifacts only (PKG-148 Track 05).
+
+    Priority: ``lbug_store_summary.json`` (single-writer sync artifact published by
+    edge_memory/sync_unified_multi_graph.py), then the live ``kuzu_l2_summary.json``
+    dual-graph table counts, then lock-free Arrow row counts (``lbug_l2_w1_w10.arrow``,
+    ``lbug_cpg_projection.arrow``, ``dual_graph_projection_stream.arrow``). Missing
+    sources stay NaN (missing != measured_zero); nothing is fabricated.
+    """
+    eff_ipc = IPC_DIR if ipc_dir is None else str(ipc_dir)
+    cand_dirs = [eff_ipc]
+    for extra_dir in (
+        str(LOCAL_MEMORY_DIR),
+        os.path.join(VM_SHADOW_DIR, "data", "memory"),
+        os.path.join(os.environ.get("SHADOW_DATA_ROOT", ""), "data", "memory"),
+        "/srv/shadow/prod/data/memory",
+    ):
+        if extra_dir and extra_dir not in cand_dirs:
+            cand_dirs.append(extra_dir)
+
+    def _first_file(name):
+        for base_dir in cand_dirs:
+            candidate = os.path.join(base_dir, name)
+            if os.path.isfile(candidate):
+                return candidate
+        return None
+
+    metrics = {
+        "nodes": math.nan,
+        "edges": math.nan,
+        "cpg_ast_facts": math.nan,
+        "dual_graph_edges": math.nan,
+        "dual_graph_nodes": math.nan,
+        "stale_count": math.nan,
+        "l2_arrow_rows": math.nan,
+        "cpg_projection_rows": math.nan,
+        "dual_graph_stream_rows": math.nan,
+        "sources": [],
+    }
+
+    summary_path = _first_file("lbug_store_summary.json")
+    if summary_path is not None:
+        metrics["sources"].append("lbug_store_summary.json")
+        try:
+            with open(summary_path, "r", encoding="utf-8") as summary_fh:
+                summary = json.load(summary_fh)
+            counts = summary.get("counts") if isinstance(summary, dict) else None
+            if isinstance(counts, dict):
+                for metric_key, count_key in (
+                    ("nodes", "ladybug_nodes_total"),
+                    ("edges", "ladybug_edges_total"),
+                    ("cpg_ast_facts", "ladybug_cpg_ast_facts"),
+                    ("dual_graph_edges", "ladybug_dual_graph_edges"),
+                    ("dual_graph_nodes", "ladybug_dual_graph_nodes"),
+                    ("stale_count", "stale_count"),
+                ):
+                    raw_value = counts.get(count_key)
+                    if raw_value is not None:
+                        metrics[metric_key] = float(raw_value)
+        except (OSError, ValueError, TypeError):
+            pass
+
+    # Live fallback: the L2 summary published by the running pipeline carries the
+    # real DualGraphNode/DualGraphEdge table counts (post-Kuzu these are the
+    # LadybugDB-fed dual-graph numbers; lock-free JSON read, no DB is opened).
+    l2_summary_path = _first_file("kuzu_l2_summary.json")
+    if l2_summary_path is not None:
+        metrics["sources"].append("kuzu_l2_summary.json")
+        try:
+            with open(l2_summary_path, "r", encoding="utf-8") as l2_fh:
+                l2_summary = json.load(l2_fh)
+            by_table = ((l2_summary or {}).get("counts") or {}).get("by_table", {})
+            if math.isnan(metrics["dual_graph_nodes"]) and by_table.get("DualGraphNode") is not None:
+                metrics["dual_graph_nodes"] = float(by_table["DualGraphNode"])
+            if math.isnan(metrics["dual_graph_edges"]) and by_table.get("DualGraphEdge") is not None:
+                metrics["dual_graph_edges"] = float(by_table["DualGraphEdge"])
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def _arrow_rows(path):
+        try:
+            import pyarrow as pa
+
+            with open(path, "rb") as arrow_fh:
+                magic = arrow_fh.read(4)
+            with pa.memory_map(path, "r") as arrow_src:
+                if magic == b"ARROW1":
+                    table = pa.ipc.open_file(arrow_src).read_all()
+                else:
+                    table = pa.ipc.open_stream(arrow_src).read_all()
+                return table
+        except Exception:
+            return None
+
+    dual_stream_path = _first_file("dual_graph_projection_stream.arrow")
+    if dual_stream_path is not None:
+        metrics["sources"].append("dual_graph_projection_stream.arrow")
+        dual_table = _arrow_rows(dual_stream_path)
+        if dual_table is not None:
+            metrics["dual_graph_stream_rows"] = float(dual_table.num_rows)
+            try:
+                if "kind" in dual_table.schema.names:
+                    kind_counts = {}
+                    for kind_value in dual_table.column("kind").to_pylist():
+                        kind_counts[kind_value] = kind_counts.get(kind_value, 0) + 1
+                    if math.isnan(metrics["dual_graph_edges"]):
+                        metrics["dual_graph_edges"] = float(kind_counts.get("edge", 0))
+                    if math.isnan(metrics["dual_graph_nodes"]):
+                        metrics["dual_graph_nodes"] = float(kind_counts.get("node", 0))
+            except Exception:
+                pass
+
+    l2_arrow_path = _first_file("lbug_l2_w1_w10.arrow")
+    if l2_arrow_path is not None:
+        metrics["sources"].append("lbug_l2_w1_w10.arrow")
+        l2_table = _arrow_rows(l2_arrow_path)
+        if l2_table is not None:
+            metrics["l2_arrow_rows"] = float(l2_table.num_rows)
+
+    cpg_projection_path = _first_file("lbug_cpg_projection.arrow")
+    if cpg_projection_path is not None:
+        metrics["sources"].append("lbug_cpg_projection.arrow")
+        cpg_table = _arrow_rows(cpg_projection_path)
+        if cpg_table is not None:
+            metrics["cpg_projection_rows"] = float(cpg_table.num_rows)
+            if math.isnan(metrics["cpg_ast_facts"]):
+                metrics["cpg_ast_facts"] = float(cpg_table.num_rows)
+
+    if math.isnan(metrics["stale_count"]):
+        gai_path = _first_file("graphnosis.gai")
+        if gai_path is not None:
+            metrics["sources"].append("graphnosis.gai")
+            try:
+                with open(gai_path, "r", encoding="utf-8") as gai_fh:
+                    gai_data = json.load(gai_fh)
+                assertions = gai_data.get("assertions") if isinstance(gai_data, dict) else None
+                if isinstance(assertions, (dict, list)):
+                    entries = assertions.values() if isinstance(assertions, dict) else assertions
+                    metrics["stale_count"] = float(sum(
+                        1 for entry in entries
+                        if isinstance(entry, dict) and str(entry.get("status", "")).upper() == "STALE"
+                    ))
+            except (OSError, ValueError, TypeError):
+                pass
+
+    return metrics
+
+
+def probe_falkordb_status(expected_version="6.2.1"):
+    """Honest FalkorDB provisioning status (mirror of the sync-side hook; no fake OK).
+
+    NOT_PROVISIONED when neither the server binary nor a reachable endpoint exists.
+    Versions are only reported when actually observed via the optional python client.
+    """
+    raw_uri = str(os.environ.get("SHADOW_FALKORDB_URI", "")).strip()
+    host, port = "127.0.0.1", 6379
+    if raw_uri:
+        cleaned = raw_uri.split("://", 1)[-1].split("/", 1)[0]
+        if ":" in cleaned:
+            host_part, _, port_part = cleaned.partition(":")
+            try:
+                host, port = host_part or host, int(port_part)
+            except ValueError:
+                pass
+        elif cleaned:
+            host = cleaned
+    binary = shutil.which("falkordb-server")
+    endpoint_reachable = check_socket(str(host), int(port)) == 1
+    status = None
+    version = None
+    version_source = None
+    if binary is None and not endpoint_reachable:
+        status = "NOT_PROVISIONED"
+    else:
+        try:
+            from falkordb import FalkorDB  # type: ignore
+            client = FalkorDB(host=host, port=int(port))
+            conn = getattr(client, "connection", None)
+            if conn is None and hasattr(client, "connect"):
+                conn = client.connect()
+            info = conn.info("server") if hasattr(conn, "info") else None
+            if isinstance(info, dict):
+                version = str(info.get("redis_version") or info.get("falkordb_version") or "").strip() or None
+                version_source = "python_client_server_info"
+        except Exception as exc:
+            version_source = f"client_unavailable:{type(exc).__name__}"
+        if version is None:
+            status = "INSTALLED_NOT_RUNNING" if not endpoint_reachable else "REACHABLE_VERSION_UNVERIFIED"
+        elif str(version).strip() != str(expected_version).strip():
+            status = "VERSION_MISMATCH"
+        else:
+            status = "PROVISIONED_VERSION_OK"
+    return {
+        "status": status,
+        "expected_version": str(expected_version),
+        "server_binary": binary,
+        "endpoint": f"{host}:{port}",
+        "endpoint_reachable": endpoint_reachable,
+        "version": version,
+        "version_source": version_source,
+    }
+
+
 def count_movy_oracle_modules():
     if not os.path.isdir(MOVY_ORACLES_SUI_DIR):
         return 0
@@ -409,7 +637,7 @@ def count_sui_prover_verified_specs():
                     if not line:
                         continue
                     try:
-                        ev = json.loads(line)
+                        ev = _json_loads(line)
                     except Exception:
                         continue
                     if ev.get("arm") == "Sui_Move_Prover" and ev.get("formal_verdict") in ("Verified", "CounterexampleFound"):
@@ -584,7 +812,7 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
                     if not line:
                         continue
                     try:
-                        jdata = json.loads(line)
+                        jdata = _json_loads(line)
                     except Exception:
                         continue
                     if not isinstance(jdata, dict):
@@ -642,8 +870,8 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
     return stats
 
 
-def get_movy_stats():
-    return _collect_movy_target_stats(MOVY_TARGETS)
+def get_movy_stats(live_output_dirs=None):
+    return _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
 
 
 def _prom_escape_label(val):
@@ -656,6 +884,89 @@ def _safe_finite_float(val, default=0.0):
         return num if math.isfinite(num) else default
     except (TypeError, ValueError):
         return default
+
+
+def get_arm_execution_metrics(jsonl_paths=None):
+    """Count deduplicated execution attempts, technical errors, and timeouts per arm.
+
+    The controller mirrors execution events to multiple JSONL paths.  Event identity
+    (arm/job/timestamp, with a canonical-JSON fallback) prevents double counting.
+    Timeouts are reported separately from other technical errors; neither category
+    is inferred from discounted UCB1 pulls.
+    """
+    candidates = EXECUTION_EVENTS_JSONL_PATHS if jsonl_paths is None else jsonl_paths
+    events = {}
+    for jpath in candidates:
+        if not jpath or not os.path.isfile(jpath):
+            continue
+        try:
+            with open(jpath, "r", encoding="utf-8", errors="ignore") as event_fh:
+                for line in event_fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = _json_loads(line)
+                    except Exception:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    arm = str(event.get("arm") or event.get("arm_name") or "").strip()
+                    if not arm:
+                        continue
+                    job_id = str(event.get("job_id") or event.get("run_id") or "").strip()
+                    timestamp = str(event.get("timestamp") or event.get("timestamp_utc") or "")
+                    if job_id:
+                        identity = (arm, job_id, timestamp)
+                    else:
+                        identity = (arm, json.dumps(event, sort_keys=True, separators=(",", ":")))
+                    events[identity] = event
+        except (OSError, ValueError, TypeError):
+            continue
+
+    arms = {}
+    for event in events.values():
+        arm = str(event.get("arm") or event.get("arm_name") or "").strip()
+        metrics = arms.setdefault(arm, {"runs": 0, "errors": 0, "timeouts": 0})
+        metrics["runs"] += 1
+        status = str(event.get("execution_status") or "").strip().lower()
+        verdict = str(event.get("formal_verdict") or "").strip().lower()
+        raw_code = event.get("exit_code")
+        if raw_code is None:
+            raw_code = event.get("process_exit_code")
+        try:
+            exit_code = int(raw_code)
+        except (TypeError, ValueError, OverflowError):
+            exit_code = -1
+
+        is_timeout = status == "timeout" or exit_code == 124
+        if is_timeout:
+            metrics["timeouts"] += 1
+            continue
+
+        counterexample_exit = exit_code == 1 and verdict == "counterexamplefound"
+        structural_hint_exit = exit_code == 1 and verdict == "structuralhintonly"
+        movy_finding_exit = (
+            exit_code == 1
+            and arm.lower().startswith("movy")
+            and bool(event.get("witness_present") or event.get("is_e2_technical_witness"))
+        )
+        failed_status = status in {
+            "failed", "error", "toolunavailable", "unsupported",
+            "targetunavailable", "roleblocked", "crashpanic", "crashed",
+        }
+        if (
+            failed_status
+            or verdict == "toolerror"
+            or (
+                exit_code != 0
+                and not counterexample_exit
+                and not structural_hint_exit
+                and not movy_finding_exit
+            )
+        ):
+            metrics["errors"] += 1
+    return arms
 
 
 def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
@@ -673,7 +984,7 @@ def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
                     if not line:
                         continue
                     try:
-                        row = json.loads(line)
+                        row = _json_loads(line)
                     except Exception:
                         continue
                     if not isinstance(row, dict):
@@ -972,13 +1283,22 @@ def _verify_grpc_hydration_receipt_file(receipt_path: str) -> str:
         checkpoint = int(data.get("checkpoint") or 0)
         rpc_url = str(data.get("rpc_url") or "")
         hydrated_count = int(data.get("hydrated_count") or 0)
+        requested_count = int(data.get("requested_count") or 0)
         hydrated_objects = data.get("hydrated_objects")
         if not isinstance(hydrated_objects, list):
+            return "drift"
+        if str(data.get("source_mode") or "") != "LOCAL_GRPC_HYDRATED":
             return "drift"
         claimed = str(data.get("hydration_digest_sha256") or "").strip().lower()
         if len(claimed) != 64 or not all(c in "0123456789abcdef" for c in claimed) or all(c == "0" for c in claimed):
             return "drift"
-        if hydrated_count <= 0 or len(hydrated_objects) != hydrated_count:
+        # Movy's count covers primary objects; hydrated_objects also includes
+        # linkage dependencies and may therefore be longer.
+        if (
+            hydrated_count <= 0
+            or len(hydrated_objects) < hydrated_count
+            or requested_count < hydrated_count
+        ):
             return "drift"
         recomputed = compute_grpc_hydration_digest_sha256(checkpoint, rpc_url, hydrated_objects)
         return "valid" if claimed == recomputed else "drift"
@@ -1140,9 +1460,224 @@ def get_consumer_pipeline_metrics(
 
 
 def fmt_val(v):
-    if v is None or (isinstance(v, float) and math.isnan(v)):
-        return "NaN"
+    """Format only finite Prometheus values; missing/invalid values are omitted."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "1" if v else "0"
+    try:
+        numeric = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return ""
+    if not math.isfinite(numeric):
+        return ""
     return str(v)
+
+
+def read_multi_graph_feedback_status(status_path=None):
+    """Read the lock-free PKG-150 JSON mirror without opening any project store."""
+    path = Path(status_path) if status_path is not None else Path(IPC_DIR) / "multi_graph_feedback_status.json"
+    try:
+        with path.open("r", encoding="utf-8") as status_fh:
+            payload = json.load(status_fh)
+    except FileNotFoundError:
+        return {"path": str(path), "status": "missing", "payload": None, "error": None}
+    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+        return {"path": str(path), "status": "invalid", "payload": None, "error": str(exc)}
+    if not isinstance(payload, dict):
+        return {
+            "path": str(path),
+            "status": "invalid",
+            "payload": None,
+            "error": "status JSON root must be an object",
+        }
+    return {"path": str(path), "status": "ok", "payload": payload, "error": None}
+
+
+def _nested_status_value(payload, path):
+    current = payload
+    for key in path:
+        if not isinstance(current, dict) or key not in current:
+            return False, None
+        current = current[key]
+    return True, current
+
+
+def _recursive_status_key(payload, candidate_keys):
+    if not isinstance(payload, dict):
+        return False, None
+    for key in candidate_keys:
+        if key in payload:
+            return True, payload[key]
+    for value in payload.values():
+        if isinstance(value, dict):
+            found, nested = _recursive_status_key(value, candidate_keys)
+            if found:
+                return True, nested
+    return False, None
+
+
+def _coerce_status_metric(metric_name, raw_value):
+    if raw_value is None:
+        return None, 0
+    value = raw_value
+    if metric_name == "shadow_lbug_extensions_loaded":
+        if isinstance(value, dict):
+            value = sum(
+                1 for state in value.values()
+                if state is True or str(state).strip().lower() == "loaded"
+            )
+        elif isinstance(value, (list, tuple, set)):
+            value = len(value)
+    if isinstance(value, bool):
+        if metric_name != "shadow_lbug_extensions_loaded":
+            return None, 2
+        value = int(value)
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None, 2
+    if not math.isfinite(numeric):
+        return None, 2
+    return numeric, 1
+
+
+def probe_multi_graph_feedback_metrics(status_path=None):
+    """Expose finite math/Ladybug values plus explicit missing/invalid states."""
+    status = read_multi_graph_feedback_status(status_path)
+    payload = status["payload"] if status["status"] == "ok" else {}
+    unified = payload.get("unified_math_prob") if isinstance(payload, dict) else {}
+    if not isinstance(unified, dict):
+        unified = {}
+    exact_paths = {
+        "shadow_math_hodge_cycle_energy": ("hodge", "cycle_energy"),
+        "shadow_math_supra_diim_rho": ("supra_diim", "rho_supra"),
+        "shadow_math_copula_gate_b_posterior": ("copula", "gate_b_posterior"),
+        "shadow_math_eckhardt_lee_recall": ("eckhardt_lee", "ensemble_recall"),
+        "shadow_math_poisson_discovery_prob": ("poisson", "discovery_probability"),
+        "shadow_math_markov_absorption_p_s8": ("markov", "absorption_p_s8"),
+    }
+    metrics = {}
+    for metric_name, path in exact_paths.items():
+        found, raw_value = _nested_status_value(unified, path)
+        value, value_status = _coerce_status_metric(
+            metric_name, raw_value if found else None
+        )
+        metrics[metric_name] = {
+            "value": value,
+            "present": int(value_status == 1),
+            "status": value_status,
+        }
+    recursive_keys = {
+        "shadow_lbug_ast_nodes_total": ("ast_nodes_total", "ladybug_ast_nodes_total"),
+        "shadow_lbug_cpg_edges_total": ("cpg_edges_total", "ladybug_cpg_edges_total"),
+        "shadow_lbug_extensions_loaded": (
+            "extensions_loaded", "ladybug_extensions_loaded", "extensions", "extension_status"
+        ),
+    }
+    for metric_name, candidate_keys in recursive_keys.items():
+        found, raw_value = _recursive_status_key(payload, candidate_keys)
+        value, value_status = _coerce_status_metric(
+            metric_name, raw_value if found else None
+        )
+        metrics[metric_name] = {
+            "value": value,
+            "present": int(value_status == 1),
+            "status": value_status,
+        }
+    return {
+        "path": status["path"],
+        "status": status["status"],
+        "source_status": payload.get("status") if isinstance(payload, dict) else None,
+        "error": status["error"],
+        "metrics": metrics,
+    }
+
+
+def _append_observable_metric(output, metric_name, value, help_text, *, status=None):
+    """Emit a value only when measured, plus low-cardinality presence/status gauges."""
+    formatted = fmt_val(value)
+    if status is None:
+        if value is None:
+            status = 0
+        elif formatted:
+            status = 1
+        else:
+            status = 2
+    present = int(status == 1 and bool(formatted))
+    output.append(f"# HELP {metric_name} {help_text} (sample omitted when missing)")
+    output.append(f"# TYPE {metric_name} gauge")
+    if present:
+        output.append(f"{metric_name} {formatted}")
+    present_name = f"{metric_name}_present"
+    output.append(f"# HELP {present_name} Whether {metric_name} has a finite measured value")
+    output.append(f"# TYPE {present_name} gauge")
+    output.append(f"{present_name} {present}")
+    status_name = f"{metric_name}_status"
+    output.append(f"# HELP {status_name} Value state: 0=missing, 1=present, 2=invalid")
+    output.append(f"# TYPE {status_name} gauge")
+    output.append(f"{status_name} {int(status)}")
+
+
+def _append_lbug_metrics(output, lbug):
+    metric_specs = (
+        ("shadow_lbug_nodes", "nodes", "LadybugDB primary store total node count"),
+        ("shadow_lbug_edges", "edges", "LadybugDB primary store total edge count"),
+        ("shadow_lbug_cpg_ast_facts", "cpg_ast_facts", "LadybugDB CPG AstNode facts"),
+        ("shadow_lbug_dual_graph_edges", "dual_graph_edges", "LadybugDB Dual-Graph edge count"),
+        ("shadow_lbug_dual_graph_nodes", "dual_graph_nodes", "LadybugDB Dual-Graph node count"),
+        ("shadow_lbug_stale_count", "stale_count", "STALE assertion count"),
+        ("shadow_lbug_l2_arrow_rows", "l2_arrow_rows", "Rows in lbug_l2_w1_w10.arrow"),
+        ("shadow_lbug_cpg_projection_rows", "cpg_projection_rows", "Rows in lbug_cpg_projection.arrow"),
+        ("shadow_lbug_dual_graph_stream_rows", "dual_graph_stream_rows", "Rows in dual_graph_projection_stream.arrow"),
+    )
+    for metric_name, key, help_text in metric_specs:
+        raw_value = lbug.get(key)
+        # probe_lbug_metrics uses NaN as its internal missing sentinel.
+        value_status = 0 if isinstance(raw_value, float) and math.isnan(raw_value) else None
+        _append_observable_metric(
+            output, metric_name, raw_value, help_text, status=value_status
+        )
+
+
+def _append_multi_graph_feedback_metrics(output, status_path=None):
+    snapshot = probe_multi_graph_feedback_metrics(status_path)
+    help_text = {
+        "shadow_math_hodge_cycle_energy": "PKG-150 Hodge cycle energy",
+        "shadow_math_supra_diim_rho": "PKG-150 effective Supra-DIIM spectral radius",
+        "shadow_math_copula_gate_b_posterior": "PKG-150 copula two-witness Gate-B posterior",
+        "shadow_math_eckhardt_lee_recall": "PKG-150 Eckhardt-Lee ensemble recall",
+        "shadow_math_poisson_discovery_prob": "PKG-150 inhomogeneous Poisson discovery probability",
+        "shadow_math_markov_absorption_p_s8": "PKG-150 Markov absorption probability for S8",
+        "shadow_lbug_ast_nodes_total": "LadybugDB AstNode total from feedback status",
+        "shadow_lbug_cpg_edges_total": "LadybugDB CPG edge total from feedback status",
+        "shadow_lbug_extensions_loaded": "LadybugDB loaded extension count from feedback status",
+    }
+    for metric_name, entry in snapshot["metrics"].items():
+        _append_observable_metric(
+            output,
+            metric_name,
+            entry["value"],
+            help_text[metric_name],
+            status=entry["status"],
+        )
+    output.append("# HELP shadow_multi_graph_feedback_status_present Whether the status JSON was readable")
+    output.append("# TYPE shadow_multi_graph_feedback_status_present gauge")
+    output.append(f"shadow_multi_graph_feedback_status_present {int(snapshot['status'] == 'ok')}")
+    output.append("# HELP shadow_multi_graph_feedback_status_status Status JSON state: 0=missing, 1=ok, 2=invalid")
+    output.append("# TYPE shadow_multi_graph_feedback_status_status gauge")
+    status_value = {"missing": 0, "ok": 1, "invalid": 2}.get(snapshot["status"], 2)
+    output.append(f"shadow_multi_graph_feedback_status_status {status_value}")
+
+
+def _join_prometheus_lines(output):
+    """Drop omitted samples, including any imported .prom NaN/Inf samples."""
+    lines = "\n".join(output).splitlines()
+    invalid_sample = re.compile(r"\s(?:NaN|[+-]?(?:Inf|Infinity))$")
+    return "\n".join(
+        line for line in lines
+        if not line.endswith(" ") and not invalid_sample.search(line)
+    )
 
 
 def get_movy_process_snapshot(proc_root="/proc"):
@@ -1204,6 +1739,632 @@ def get_movy_target_liveness(snapshot, runs_dir, targets):
             for target in targets}
 
 
+# ---------------------------------------------------------------------------
+# PKG161 Stage D - Fuenf-Sichten-Monitoring-Cockpit (frische Implementierung).
+#
+# Vertrag (Masterplan 2026-12-28 22:18 CET, Abschnitt 3):
+#   * Sicht 1: Protokoll-/Paket-/Upgrade-Abdeckungsmatrix (dynamisch aus der
+#     Mainnet-Registry, KEINE starre Zielliste).
+#   * Sicht 2: 10 Movy-Subcommands (VM1) + 7 orthogonale Frameworks (VM2).
+#   * Sicht 3: Invarianten-Loop, 8-Stufen-Seed-Trichter, Bus & Math-Brain,
+#     8 Graphen-Stores + 5 Knowledge-Stores unter dem kanonischen
+#     Prod-Memory-Verzeichnis /srv/shadow/prod/data/memory.
+#   * Sicht 4: ACTIVE_IN_LOOP vs ZERO_EFFECT/UNREFERENCED Verdrahtung aus
+#     AST-Index + echten Runtime-Heartbeats (Dateipraesenz allein ist keine
+#     Aktivitaet!).
+#   * Sicht 5: E1 -> E2 -> E3 4-Zeugen-Evidenz-Trichter.
+#
+# Null-Semantik: Fehlende/offline Quellen werden NIE als gemessene Null
+# exportiert. Fehlende Werte werden komplett weggelassen (omit) und ueber
+# eigene *_missing / *_offline Indikatoren ausgewiesen. Eine 0 ist nur
+# erlaubt, wenn eine echte Quelle sie gemessen hat.
+# ---------------------------------------------------------------------------
+
+COCKPIT_PROD_MEMORY_DIR = os.environ.get("SHADOW_PROD_MEMORY_DIR", "/srv/shadow/prod/data/memory")
+COCKPIT_LADYBUG_STORE_NAME = "ladybug_cpg_v27.lbug"
+COCKPIT_REGISTRY_RELPATH = ("data", "knowledge", "sui_mainnet_live_registry.json")
+COCKPIT_AST_INDEX_RELPATH = ("docs", "memory", "WORKTREE_AST_AND_WIRING_INDEX.json")
+
+# Sicht 2: Die im Masterplan festgelegten 10 Movy-Subcommands und 7
+# orthogonalen Frameworks (dies ist die Sichten-Definition, KEINE Zielliste).
+COCKPIT_MOVY_SUBCOMMANDS = (
+    "movy_fuzz",
+    "movy_replay_seed_trace",
+    "movy_fuzz_one_trace",
+    "movy_static_analysis",
+    "movy_test",
+    "movy_trace_tx",
+    "movy_build_deploy",
+    "movy_call_graph",
+    "movy_type_graph",
+    "movy_export_repo_info",
+)
+COCKPIT_ORTHOGONAL_FRAMEWORKS = (
+    "skry_datalog",
+    "movescanner_6ir",
+    "revela_decompiler",
+    "knowdit_graph",
+    "treesitter_move",
+    "sui_prover_boogie",
+    "triple_smt_z3_cvc5_bitwuzla",
+)
+
+# Sicht 3: 8 Graphen-Stores (kanonisch unter COCKPIT_PROD_MEMORY_DIR) und
+# 5 Knowledge-Stores.
+COCKPIT_GRAPH_STORES = (
+    "ladybugdb",
+    "sophia_iii",
+    "cognee_ecl",
+    "helixdb",
+    "puma",
+    "graphnosis",
+    "neo4j_7687",
+    "duckpgq_csr",
+)
+COCKPIT_KNOWLEDGE_STORES = (
+    "dokuwissen",
+    "codewissen",
+    "laufzeitwissen",
+    "verifikationswissen",
+    "graphwissen",
+)
+
+# Sicht 3: 8-Stufen-Seed-Admission-Trichter (feste Stufenlogik).
+COCKPIT_SEED_FUNNEL_STAGES = (
+    "candidates_generated",
+    "deserialized_ok",
+    "type_and_object_valid",
+    "imported_by_executor",
+    "executed_with_min_one_cmd",
+    "target_function_reached",
+    "new_coverage_produced",
+    "property_actually_evaluated",
+)
+
+# Sicht 5: 4-Zeugen-/Gate-Trichterfelder (feste Feldlogik, Werte nur aus
+# echter Evidenzquelle).
+COCKPIT_EVIDENCE_FUNNEL_FIELDS = (
+    "e1_candidates_total",
+    "gate_a_real_bytecode_passed",
+    "gate_b_two_orthogonal_witnesses_copula_pct",
+    "witness3_move_test_harness_passed",
+    "gate_c_parallax_9002_profit_usd",
+    "gate_c_parallax_9006_patched_zero_passed",
+    "rejected_rule8_rule9_fps",
+    "verified_e2_total",
+    "verified_e3_bounty_ready_total",
+)
+
+# Heartbeat-/Status-Dateien (read-only Producer-Vertrag; alle optional).
+COCKPIT_HEARTBEATS_FILE = "framework_heartbeats.json"
+COCKPIT_PROTOCOL_SCAN_FILE = "protocol_scan_status.json"
+COCKPIT_SEED_FUNNEL_FILE = "seed_admission_funnel.json"
+COCKPIT_INVARIANTS_FILE = "invariant_pipeline_status.json"
+COCKPIT_LOOP_BUS_FILE = "loop_bus_status.json"
+COCKPIT_GRAPH_DEPTH_FILE = "graph_store_depth.json"
+COCKPIT_EVIDENCE_FUNNEL_FILE = "evidence_funnel.json"
+COCKPIT_MODULE_HEARTBEATS_FILE = "module_runtime_heartbeats.json"
+
+_COCKPIT_HEARTBEAT_STALENESS_SECS = float(os.environ.get("SHADOW_COCKPIT_HEARTBEAT_STALENESS_SECS", "300"))
+
+
+def _cockpit_json(path):
+    """Load a JSON status file read-only; return None when missing/unreadable."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            payload = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _cockpit_ipc_file(name, ipc_dir=None):
+    base = IPC_DIR if ipc_dir is None else str(ipc_dir)
+    return os.path.join(base, name)
+
+
+def _cockpit_is_stale(updated_at, now=None):
+    # Nicht-endliche/ungueltige Zeitstempel gelten als veraltet (fail-closed).
+    if not isinstance(updated_at, (int, float)) or isinstance(updated_at, bool):
+        return True
+    if not math.isfinite(float(updated_at)):
+        return True
+    if now is None:
+        now = time.time()
+    return (now - float(updated_at)) > _COCKPIT_HEARTBEAT_STALENESS_SECS
+
+
+def _cockpit_num(value):
+    """Return a finite float only for real numeric measurements, else None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else None
+    return None
+
+
+def _cockpit_out(lines, metric, value, labels, help_text, mtype):
+    if value is None:
+        return
+    label_str = ""
+    if labels:
+        label_str = "{" + ",".join(k + '="' + _prom_escape_label(str(v)) + '"' for k, v in labels.items()) + "}"
+    lines.append("# HELP " + metric + " " + help_text)
+    lines.append("# TYPE " + metric + " " + mtype)
+    lines.append(metric + label_str + " " + str(value))
+
+
+def _cockpit_flag(lines, metric, labels, help_text):
+    _cockpit_out(lines, metric, 1.0, labels, help_text, "gauge")
+
+
+def _cockpit_repo_file(relpath):
+    return os.path.join(str(REPO_ROOT), *relpath)
+
+
+# --- Sicht 1: Protokoll-, Paket- & Upgrade-Abdeckungsmatrix ----------------
+
+def get_cockpit_registry_protocols(registry_path=None):
+    """Dynamische Protokollliste aus der Mainnet-Registry (keine Hardcodierung)."""
+    path = registry_path or _cockpit_repo_file(COCKPIT_REGISTRY_RELPATH)
+    data = _cockpit_json(path)
+    if not data:
+        return None
+    packages = data.get("packages")
+    if not isinstance(packages, list):
+        return None
+    return data, [p for p in packages if isinstance(p, dict) and p.get("protocol")]
+
+
+def get_cockpit_view1_lines(registry_path=None, ipc_dir=None):
+    lines = []
+    loaded = get_cockpit_registry_protocols(registry_path)
+    if loaded is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "1"},
+                       "Cockpit view 1 source (mainnet registry) missing")
+        return lines
+    registry, protocols = loaded
+    _cockpit_out(lines, "shadow_cockpit_registry_packages_total", float(len(protocols)), None,
+                 "Dynamic protocol/package count from mainnet registry", "gauge")
+    _cockpit_out(lines, "shadow_cockpit_registry_shared_objects_total",
+                 _cockpit_num(registry.get("total_shared_objects")), None,
+                 "Shared objects in mainnet registry", "gauge")
+    scan = _cockpit_json(_cockpit_ipc_file(COCKPIT_PROTOCOL_SCAN_FILE, ipc_dir)) or {}
+    scan_data = scan.get("protocols") if isinstance(scan.get("protocols"), dict) else {}
+    for proto_info in protocols:
+        proto = str(proto_info.get("protocol"))
+        labels = {"protocol": proto}
+        _cockpit_out(lines, "shadow_cockpit_protocol_modules_discovered",
+                     _cockpit_num(proto_info.get("modules_count")), labels,
+                     "Modules discovered per protocol (registry)", "gauge")
+        entry = scan_data.get(proto)
+        if not isinstance(entry, dict):
+            _cockpit_flag(lines, "shadow_cockpit_protocol_scan_missing", labels,
+                           "No scan evidence for protocol (missing, not zero)")
+            continue
+        for field, metric in (
+            ("revela_decompiled_v6", "shadow_cockpit_protocol_revela_decompiled_v6"),
+            ("disassembled_v7", "shadow_cockpit_protocol_disassembled_v7"),
+            ("upgrade_edges_v1_v2", "shadow_cockpit_protocol_upgrade_edges_v1_v2"),
+            ("shared_objects_hydrated", "shadow_cockpit_protocol_shared_objects_hydrated"),
+            ("active_frameworks_scanning", "shadow_cockpit_protocol_active_frameworks_scanning"),
+            ("coverage_high_water_bps", "shadow_cockpit_protocol_coverage_high_water_bps"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(entry.get(field)), labels,
+                         "Cockpit view 1 field " + field + " (only measured values)", "gauge")
+        scanned_at = _cockpit_num(entry.get("scanned_at"))
+        if scanned_at is not None:
+            _cockpit_out(lines, "shadow_cockpit_protocol_last_scan_age_secs",
+                         max(0.0, time.time() - scanned_at), labels,
+                         "Age of last real scan (omitted when never scanned)", "gauge")
+    return lines
+
+
+# --- Sicht 2: Framework- & Subcommand-Gesundheit ---------------------------
+
+def _cockpit_framework_names():
+    return list(COCKPIT_MOVY_SUBCOMMANDS) + list(COCKPIT_ORTHOGONAL_FRAMEWORKS)
+
+
+# Token-/positionsgenaue Subcommand-Zuordnung fuer Movy-Prozesse:
+# exakte argv-Elemente statt Teilstring-Suche, damit z.B.
+# "movy sui fuzz-one --trace" NICHT zusaetzlich als movy_fuzz zaehlt.
+_COCKPIT_MOVY_TOKEN_MAP = {
+    "replay-seed": "movy_replay_seed_trace",
+    "static-analysis": "movy_static_analysis",
+    "trace-tx": "movy_trace_tx",
+    "build-deploy": "movy_build_deploy",
+    "call-graph": "movy_call_graph",
+    "type-graph": "movy_type_graph",
+    "export-repo-info": "movy_export_repo_info",
+}
+_COCKPIT_EXE_MAP = {
+    "skry": "skry_datalog",
+    "movescanner": "movescanner_6ir",
+    "revela": "revela_decompiler",
+    "knowdit": "knowdit_graph",
+    "tree-sitter-move": "treesitter_move",
+    "sui-prover-bin": "sui_prover_boogie",
+    "sui-prover": "sui_prover_boogie",
+    "z3": "triple_smt_z3_cvc5_bitwuzla",
+}
+
+
+def _cockpit_classify_proc(argv):
+    """Token-/positionsgenaue Framework-Klassifikation eines Prozesses.
+
+    Anti-FP-Vertrag: "movy sui fuzz-one" zaehlt NUR als movy_fuzz_one_trace
+    (exakte Adjazenz "sui"+"fuzz"), niemals zusaetzlich als movy_fuzz;
+    Teilstring-Treffer ("fuzz" in "fuzz-one") sind unzulaessig.
+    """
+    if not argv:
+        return []
+    exe = os.path.basename(str(argv[0]))
+    rest = [str(a) for a in argv[1:]]
+    found = []
+    if exe == "movy":
+        for i in range(len(rest) - 1):
+            if rest[i] == "sui" and rest[i + 1] == "fuzz":
+                found.append("movy_fuzz")
+            elif rest[i] == "sui" and rest[i + 1] == "fuzz-one":
+                found.append("movy_fuzz_one_trace")
+            elif rest[i] == "sui" and rest[i + 1] == "test":
+                found.append("movy_test")
+        for token, framework in _COCKPIT_MOVY_TOKEN_MAP.items():
+            if token in rest:
+                found.append(framework)
+    else:
+        framework = _COCKPIT_EXE_MAP.get(exe)
+        if framework:
+            found.append(framework)
+    return found
+
+
+def _cockpit_live_proc_evidence():
+    """Count live framework processes from /proc; None when /proc unavailable.
+
+    /proc-Evidenz ist per Definition frisch (Live-Snapshot) und darf
+    unabhaengig von einer moeglicherweise stale Heartbeat-Datei gelten.
+    """
+    proc_root = "/proc"
+    if not os.path.isdir(proc_root):
+        return None
+    evidence = {}
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return None
+    for name in entries:
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc_root, name, "cmdline"), "rb") as fh:
+                argv = [a.decode("utf-8", errors="replace")
+                        for a in fh.read().rstrip(b"\0").split(b"\0")]
+        except OSError:
+            continue
+        for framework in _cockpit_classify_proc(argv):
+            slot = evidence.setdefault(framework, {"active_pids": 0, "rss_bytes": 0})
+            slot["active_pids"] += 1
+            try:
+                with open(os.path.join(proc_root, name, "statm"), encoding="utf-8") as fh:
+                    slot["rss_bytes"] += int(fh.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+            except (OSError, ValueError, IndexError):
+                pass
+    return evidence
+
+
+def get_cockpit_view2_lines(ipc_dir=None):
+    lines = []
+    heartbeats = _cockpit_json(_cockpit_ipc_file(COCKPIT_HEARTBEATS_FILE, ipc_dir))
+    proc_evidence = _cockpit_live_proc_evidence()
+    for framework in _cockpit_framework_names():
+        labels = {"framework": framework}
+        hb = heartbeats.get(framework) if isinstance(heartbeats, dict) else None
+        proc = (proc_evidence or {}).get(framework)
+        if not isinstance(hb, dict) and not proc:
+            _cockpit_flag(lines, "shadow_cockpit_framework_source_missing", labels,
+                           "No heartbeat/process evidence for framework (missing, not zero)")
+            continue
+        active_pids = None
+        rss_bytes = None
+        if isinstance(proc, dict):
+            active_pids = _cockpit_num(proc.get("active_pids"))
+            rss_bytes = _cockpit_num(proc.get("rss_bytes"))
+        if isinstance(hb, dict):
+            hb_fresh = not _cockpit_is_stale(hb.get("updated_at"))
+            hb_pids = _cockpit_num(hb.get("active_pids"))
+            hb_rss = _cockpit_num(hb.get("rss_bytes"))
+            # Anti-FP-Vertrag: Ein STALES Heartbeat darf niemals aktive
+            # PIDs/RSS (oder andere Live-Werte) als aktuell exportieren -
+            # egal ob das Heartbeat selbst active_pids>0 meldet. Live-Werte
+            # kommen nur aus einem FRISCHEN Heartbeat oder aus unabhaengiger,
+            # per Definition frischer /proc-Evidenz.
+            if hb_fresh:
+                if active_pids is None:
+                    active_pids = hb_pids
+                if rss_bytes is None:
+                    rss_bytes = hb_rss
+            elif active_pids is None:
+                _cockpit_flag(lines, "shadow_cockpit_framework_offline", labels,
+                               "Framework heartbeat stale and no fresh /proc evidence (offline, not zero)")
+            for field, metric, mtype in (
+                ("cpu_pct", "shadow_cockpit_framework_cpu_pct", "gauge"),
+                ("exec_per_sec", "shadow_cockpit_framework_exec_per_sec", "gauge"),
+                ("last_exit_code", "shadow_cockpit_framework_last_exit_code", "gauge"),
+            ):
+                if field in ("cpu_pct", "exec_per_sec") and not hb_fresh:
+                    # Instantane Live-Werte aus stale Heartbeat unterdruecken.
+                    continue
+                _cockpit_out(lines, metric, _cockpit_num(hb.get(field)), labels,
+                             "Cockpit view 2 field " + field + " (only measured values)", mtype)
+            for field, metric in (
+                ("runs_total", "shadow_cockpit_framework_runs_total"),
+                ("errors_total", "shadow_cockpit_framework_errors_total"),
+                ("timeouts_total", "shadow_cockpit_framework_timeouts_total"),
+            ):
+                _cockpit_out(lines, metric, _cockpit_num(hb.get(field)), labels,
+                             "Cockpit view 2 cumulative " + field, "counter")
+            err_class = hb.get("last_error_class")
+            if isinstance(err_class, str) and err_class:
+                _cockpit_flag(lines, "shadow_cockpit_framework_last_error_class",
+                              dict(labels, **{"class": err_class}),
+                              "Last error class observed for framework")
+        _cockpit_out(lines, "shadow_cockpit_framework_active_pids", active_pids, labels,
+                     "Live framework processes (proc/heartbeat evidence only)", "gauge")
+        _cockpit_out(lines, "shadow_cockpit_framework_rss_bytes", rss_bytes, labels,
+                     "Framework RSS bytes (proc/heartbeat evidence only)", "gauge")
+    return lines
+
+
+# --- Sicht 3: Regelkreis, Seed-Trichter, Bus & Math, Graphen & Stores -------
+
+def get_cockpit_view3_lines(ipc_dir=None, memory_dir=None):
+    lines = []
+    eff_memory_dir = str(memory_dir) if memory_dir is not None else COCKPIT_PROD_MEMORY_DIR
+    inv = _cockpit_json(_cockpit_ipc_file(COCKPIT_INVARIANTS_FILE, ipc_dir))
+    if inv is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-invariants"},
+                       "Cockpit view 3 invariant pipeline status source missing")
+    else:
+        for field, metric in (
+            ("invariants_synthesized_total", "shadow_cockpit_invariants_synthesized_total"),
+            ("invariants_compiled_ok", "shadow_cockpit_invariants_compiled_ok"),
+            ("invariants_refuted_by_smt_or_prover", "shadow_cockpit_invariants_refuted_by_smt_or_prover"),
+            ("guard_inversions_injected_to_movy", "shadow_cockpit_guard_inversions_injected_to_movy"),
+            ("quarantine_specs_skipped", "shadow_cockpit_quarantine_specs_skipped"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(inv.get(field)), None,
+                         "Cockpit view 3 invariant loop field " + field, "counter")
+    funnel = _cockpit_json(_cockpit_ipc_file(COCKPIT_SEED_FUNNEL_FILE, ipc_dir))
+    if funnel is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-seed-funnel"},
+                       "Cockpit view 3 seed admission funnel source missing")
+    else:
+        for stage in COCKPIT_SEED_FUNNEL_STAGES:
+            value = funnel.get(stage)
+            if value is None and isinstance(funnel.get("stages"), dict):
+                value = funnel["stages"].get(stage)
+            _cockpit_out(lines, "shadow_cockpit_seed_funnel_stage_total", _cockpit_num(value),
+                         {"stage": stage}, "8-stage seed admission funnel counter", "counter")
+    bus = _cockpit_json(_cockpit_ipc_file(COCKPIT_LOOP_BUS_FILE, ipc_dir))
+    if bus is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-bus-math"},
+                       "Cockpit view 3 loop/bus/math status source missing")
+    else:
+        for field, metric, mtype in (
+            ("ipc_framework_observations_total", "shadow_cockpit_ipc_framework_observations_total", "counter"),
+            ("ipc_movy_control_generations_consumed", "shadow_cockpit_ipc_movy_control_generations_consumed", "counter"),
+            ("leontief_ucb1_generation_seq", "shadow_cockpit_leontief_ucb1_generation_seq", "gauge"),
+            ("bandit_persistent_pulls_total", "shadow_cockpit_bandit_persistent_pulls_total", "counter"),
+            ("thompson_active_workers", "shadow_cockpit_thompson_active_workers", "gauge"),
+            ("exploration_reserve_ratio_actual", "shadow_cockpit_exploration_reserve_ratio_actual", "gauge"),
+            ("jetson_prior_blend_mismatch_total", "shadow_cockpit_jetson_prior_blend_mismatch_total", "counter"),
+        ):
+            _cockpit_out(lines, metric, _cockpit_num(bus.get(field)), None,
+                         "Cockpit view 3 bus/math field " + field, mtype)
+    depth = _cockpit_json(os.path.join(eff_memory_dir, COCKPIT_GRAPH_DEPTH_FILE))
+    if depth is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "3-graph-stores"},
+                       "Cockpit view 3 graph store depth source missing (canonical prod memory dir)")
+    else:
+        for store in COCKPIT_GRAPH_STORES:
+            labels = {"store": store}
+            rows = _cockpit_num(depth.get(store))
+            if rows is None:
+                _cockpit_flag(lines, "shadow_cockpit_graph_store_missing", labels,
+                               "Graph store depth not measured (missing, not zero)")
+            else:
+                _cockpit_out(lines, "shadow_cockpit_graph_store_rows", rows, labels,
+                             "Live row/depth count per graph store", "gauge")
+    ladybug_path = os.path.join(eff_memory_dir, COCKPIT_LADYBUG_STORE_NAME)
+    if os.path.isfile(ladybug_path):
+        _cockpit_flag(lines, "shadow_cockpit_ladybug_store_file_present", None,
+                       "LadybugDB store file present in canonical prod memory dir (presence only, not activity)")
+    for store in COCKPIT_KNOWLEDGE_STORES:
+        labels = {"store": store}
+        store_dir = os.path.normpath(os.path.join(eff_memory_dir, os.pardir, "knowledge_stores", store))
+        if os.path.isdir(store_dir):
+            _cockpit_flag(lines, "shadow_cockpit_knowledge_store_dir_present", labels,
+                           "Knowledge store directory present (presence only, not activity)")
+        else:
+            _cockpit_flag(lines, "shadow_cockpit_knowledge_store_missing", labels,
+                           "Knowledge store directory missing (missing, not zero)")
+    return lines
+
+
+# --- Sicht 4: Modul-Verdrahtung ACTIVE_IN_LOOP vs ZERO_EFFECT --------------
+
+def _cockpit_ast_layer_modules(ast):
+    layers = {}
+    modules = ast.get("rust_controller_modules")
+    if isinstance(modules, list):
+        layers["rust_controller"] = [str(m.get("path")) for m in modules
+                                     if isinstance(m, dict) and m.get("path")]
+    crates = ast.get("bound_local_crates")
+    if isinstance(crates, list):
+        layers["bound_crates"] = [str(c.get("crate_name")) for c in crates
+                                  if isinstance(c, dict) and c.get("crate_name")
+                                  and c.get("bound_in_rust_controller")]
+    movy = ast.get("movy_crates")
+    if isinstance(movy, list):
+        layers["movy_crates"] = [str(c.get("crate_name")) for c in movy
+                                 if isinstance(c, dict) and c.get("crate_name")]
+    py = []
+    for key in ("python_core_workflow", "python_edge_memory", "python_quality_atlas"):
+        entries = ast.get(key)
+        if isinstance(entries, list):
+            py.extend(str(m.get("path")) for m in entries if isinstance(m, dict) and m.get("path"))
+    layers["python"] = py
+    return layers
+
+
+def _cockpit_runtime_active_set(ipc_dir=None):
+    """Runtime heartbeat evidence: module names/paths with real invocations.
+
+    Dateipraesenz allein ist KEINE Aktivitaet: nur Heartbeat-Eintraege mit
+    echten Aufruf-/Ausgabefeldern zaehlen.
+    """
+    hb = _cockpit_json(_cockpit_ipc_file(COCKPIT_MODULE_HEARTBEATS_FILE, ipc_dir))
+    if not isinstance(hb, dict):
+        return None
+    active = set()
+    for key, entry in hb.items():
+        if not isinstance(entry, dict):
+            continue
+        invocations = _cockpit_num(entry.get("invocations"))
+        outputs = _cockpit_num(entry.get("outputs"))
+        if (invocations is not None and invocations > 0) or (outputs is not None and outputs > 0):
+            # Nur vollstaendige, normalisierte Modulpfade speichern; mehr-
+            # deutige Kurzformen (z.B. Stamm "mod") werden NICHT global in
+            # das aktive Set aufgenommen (Anti-FP: kein Aktivitaetsnachweis
+            # fuer Module ohne eigenen Heartbeat).
+            active.add(os.path.normpath(str(key)))
+    return active
+
+
+def get_cockpit_view4_lines(ast_index_path=None, ipc_dir=None):
+    lines = []
+    path = ast_index_path or _cockpit_repo_file(COCKPIT_AST_INDEX_RELPATH)
+    ast = _cockpit_json(path)
+    if ast is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "4"},
+                       "Cockpit view 4 AST wiring index source missing")
+        return lines
+    active_set = _cockpit_runtime_active_set(ipc_dir)
+    layers = _cockpit_ast_layer_modules(ast)
+    call_edge_text = json.dumps(ast.get("call_edges") or [])
+    # Kurzformen (Dateistaemme) nur bei nachweislich EINDEUTiger Zuordnung
+    # akzeptieren: Ein Stamm wie "mod" darf nie mehrere Module gleichzeitig
+    # als active_in_loop markieren (Anti-FP).
+    stem_counts = {}
+    active_stems = set()
+    if active_set is not None:
+        for layer_names in layers.values():
+            for n in layer_names:
+                st = os.path.basename(n)
+                if "." in st:
+                    st = st[: st.rfind(".")]
+                stem_counts[st] = stem_counts.get(st, 0) + 1
+        for key in active_set:
+            st = os.path.basename(key)
+            if "." in st:
+                st = st[: st.rfind(".")]
+            active_stems.add(st)
+    for layer, names in layers.items():
+        counts = {"active_in_loop": 0, "zero_effect": 0, "unreferenced": 0}
+        for name in names:
+            stem = os.path.basename(name)
+            if "." in stem:
+                stem = stem[: stem.rfind(".")]
+            is_active = False
+            if active_set is not None:
+                if os.path.normpath(name) in active_set:
+                    is_active = True
+                elif stem in active_stems and stem_counts.get(stem, 0) == 1:
+                    is_active = True
+            if is_active:
+                status = "active_in_loop"
+            elif name in call_edge_text or stem in call_edge_text:
+                status = "zero_effect"
+            else:
+                status = "unreferenced"
+            counts[status] += 1
+            _cockpit_flag(lines, "shadow_cockpit_module_wiring_status",
+                          {"layer": layer, "module": name, "status": status},
+                          "Module wiring status (runtime heartbeat evidence required for active)")
+        _cockpit_out(lines, "shadow_cockpit_modules_total", float(len(names)), {"layer": layer},
+                     "Declared modules in AST index for layer " + layer, "gauge")
+        for status, metric in (
+            ("active_in_loop", "shadow_cockpit_modules_active_in_loop"),
+            ("zero_effect", "shadow_cockpit_modules_zero_effect"),
+            ("unreferenced", "shadow_cockpit_modules_unreferenced"),
+        ):
+            _cockpit_out(lines, metric, float(counts[status]), {"layer": layer},
+                         "Modules with status " + status + " for layer " + layer, "gauge")
+    if active_set is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "4-heartbeats"},
+                       "Cockpit view 4 runtime heartbeats source missing (no active_in_loop claim)")
+    return lines
+
+
+# --- Sicht 5: E1/E2/E3 4-Zeugen-Evidenz-Trichter ----------------------------
+
+def get_cockpit_view5_lines(ipc_dir=None):
+    lines = []
+    funnel = _cockpit_json(_cockpit_ipc_file(COCKPIT_EVIDENCE_FUNNEL_FILE, ipc_dir))
+    if funnel is None:
+        _cockpit_flag(lines, "shadow_cockpit_view_missing", {"view": "5"},
+                       "Cockpit view 5 evidence funnel source missing (no E1/E2/E3 claim)")
+        return lines
+    totals = funnel.get("totals") if isinstance(funnel.get("totals"), dict) else funnel
+    clusters = funnel.get("clusters") if isinstance(funnel.get("clusters"), dict) else {}
+    scopes = [(None, totals)] + sorted(clusters.items())
+    for cluster, fields in scopes:
+        if not isinstance(fields, dict):
+            continue
+        labels = {"cluster": cluster} if cluster else None
+        for field in COCKPIT_EVIDENCE_FUNNEL_FIELDS:
+            metric = "shadow_cockpit_" + field
+            mtype = "counter" if (field.endswith("_total") or field.endswith("_passed")) else "gauge"
+            _cockpit_out(lines, metric, _cockpit_num(fields.get(field)), labels,
+                         "Cockpit view 5 evidence funnel field " + field + " (only measured values)", mtype)
+    return lines
+
+
+def _cockpit_dedupe_help_type(lines):
+    """HELP/TYPE je Metrikfamilie nur einmal (Prometheus-Textformat-Vertrag).
+
+    HELP- und TYPE-Deklarationen werden getrennt dedupliziert (Schluessel
+    ist (Deklarationsart, Metrikname)), damit die zugehoerige TYPE-Zeile
+    nicht fälschlich entfernt wird und Familien typisiert bleiben.
+    """
+    seen = set()
+    out = []
+    for line in lines:
+        if line.startswith("# HELP ") or line.startswith("# TYPE "):
+            parts = line.split(" ", 3)
+            key = (parts[1], parts[2])
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(line)
+    return out
+
+
+def get_cockpit_metrics_lines(registry_path=None, ipc_dir=None, memory_dir=None,
+                              ast_index_path=None):
+    """Alle 5 Cockpit-Sichten als Prometheus-Zeilen (strikte Null-Semantik)."""
+    lines = []
+    lines.extend(get_cockpit_view1_lines(registry_path=registry_path, ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view2_lines(ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view3_lines(ipc_dir=ipc_dir, memory_dir=memory_dir))
+    lines.extend(get_cockpit_view4_lines(ast_index_path=ast_index_path, ipc_dir=ipc_dir))
+    lines.extend(get_cockpit_view5_lines(ipc_dir=ipc_dir))
+    return _cockpit_dedupe_help_type(lines)
+
+
 def get_metrics_text():
     output = []
 
@@ -1246,7 +2407,7 @@ def get_metrics_text():
             parent = os.path.basename(os.path.dirname(normalized))
             if parent in MOVY_TARGETS:
                 live_output_dirs[parent] = normalized
-    movy_stats = _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
+    movy_stats = get_movy_stats(live_output_dirs)
     liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
     if snapshot is not None:
         # Authoritative /proc-derived liveness: exact live worker output dirs (never log-inferred).
@@ -1489,11 +2650,11 @@ def get_metrics_text():
     output.append("# TYPE neo4j_dual_graph_nodes gauge")
     output.append("# HELP neo4j_relationships All directed Neo4j relationships; not restricted to verified or DualGraph entities; zero on unavailable or failed read")
     output.append("# TYPE neo4j_relationships gauge")
-    output.append("# HELP shadow_neo4j_nodes_total Total nodes across all labels in live Neo4j L3 Master (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_nodes_total Total nodes across all labels in live Neo4j L3 Master (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_nodes_total gauge")
-    output.append("# HELP shadow_neo4j_dual_graph_nodes Neo4j DualGraphNode label-subset count (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_dual_graph_nodes Neo4j DualGraphNode label-subset count (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_dual_graph_nodes gauge")
-    output.append("# HELP shadow_neo4j_relationships_total Total relationships in live Neo4j L3 Master (NaN if unreachable)")
+    output.append("# HELP shadow_neo4j_relationships_total Total relationships in live Neo4j L3 Master (omitted if unreachable)")
     output.append("# TYPE shadow_neo4j_relationships_total gauge")
 
     neo4j_up = check_socket("127.0.0.1", 7687)
@@ -1521,6 +2682,7 @@ def get_metrics_text():
                     pass
 
     contracts_cnt, funcs_cnt, calls_cnt, structs_cnt = 0, 0, 0, 0
+    unified_cfg_source_found = False
     if os.path.exists(SHADOW_UNIFIED_SQLITE):
         conn = None
         try:
@@ -1534,6 +2696,7 @@ def get_metrics_text():
             calls_cnt = int(c.fetchone()[0])
             c.execute("SELECT count(*) FROM move_struct")
             structs_cnt = int(c.fetchone()[0])
+            unified_cfg_source_found = True
         except Exception:
             pass
         finally:
@@ -1544,18 +2707,96 @@ def get_metrics_text():
                     pass
 
     unified_cfg_nodes = contracts_cnt + funcs_cnt + structs_cnt
+    if unified_cfg_nodes == 0:
+        cand_mem_dirs = [
+            "/srv/shadow/prod/data/memory",
+            os.path.join(os.environ.get("SHADOW_DATA_ROOT", ""), "data", "memory"),
+            os.path.join(VM_SHADOW_DIR, "data", "memory"),
+            str(LOCAL_MEMORY_DIR),
+        ]
+        for md in cand_mem_dirs:
+            if not md or not os.path.isdir(md):
+                continue
+            cpg_summary_path = os.path.join(md, "kuzu_l2_summary.json")
+            cpg_db_path = os.path.join(md, "kuzu_cpg.db")
+            if os.path.exists(cpg_summary_path):
+                try:
+                    with open(cpg_summary_path, "r", encoding="utf-8") as csf:
+                        cdata = json.load(csf)
+                    tbls = cdata.get("counts", {}).get("by_table", {})
+                    cfg_blocks = int(tbls.get("CfgBlock") or 0)
+                    funcs = int(tbls.get("FunctionNode") or tbls.get("CpgNode") or 0)
+                    structs = int(tbls.get("StructNode") or 0)
+                    calls_cnt = int(tbls.get("CALLS") or tbls.get("CFG_NEXT") or tbls.get("CALLS_CPG") or 0)
+                    if cfg_blocks > 0 or funcs > 0:
+                        unified_cfg_nodes = cfg_blocks + funcs + structs
+                        unified_cfg_source_found = True
+                        break
+                except Exception:
+                    pass
+            if os.path.exists(cpg_db_path):
+                try:
+                    import kuzu
+                    _kdb = kuzu.Database(cpg_db_path, read_only=True)
+                    _kconn = kuzu.Connection(_kdb)
+                    _res_n = _kconn.execute("MATCH (c:CpgNode) RETURN count(c) AS cnt;").get_as_df()
+                    funcs = int(_res_n["cnt"][0])
+                    try:
+                        _res_b = _kconn.execute("MATCH (b:CfgBlock) RETURN count(b) AS cnt;").get_as_df()
+                        cfg_blocks = int(_res_b["cnt"][0])
+                    except Exception:
+                        cfg_blocks = 0
+                    try:
+                        _res_e = _kconn.execute("MATCH ()-[r:CFG_NEXT]->() RETURN count(r) AS cnt;").get_as_df()
+                        calls_cnt = int(_res_e["cnt"][0])
+                    except Exception:
+                        pass
+                    if cfg_blocks > 0 or funcs > 0:
+                        unified_cfg_nodes = cfg_blocks + funcs
+                        unified_cfg_source_found = True
+                        del _kconn
+                        del _kdb
+                        break
+                    del _kconn
+                    del _kdb
+                except Exception:
+                    pass
     neo4j_nodes, neo4j_rels, neo4j_dual_nodes = probe_neo4j_metrics()
     output.append(f"sqlite_graph_nodes {sqlite_graph_nodes}")
     output.append(f"sqlite_graph_edges {sqlite_graph_edges}")
-    output.append(f"sqlite_unified_cfg_nodes {unified_cfg_nodes}")
-    output.append(f"sqlite_unified_cfg_edges {calls_cnt}")
-    output.append(f"shadow_kuzu_cfg_nodes {unified_cfg_nodes}")
-    output.append(f"shadow_kuzu_cfg_edges {calls_cnt}")
+    # PKG-148 Track 05: missing != measured_zero — without any readable source these
+    # mirror metrics stay NaN (missing), never a fabricated 0.
+    unified_cfg_nodes_val = fmt_val(unified_cfg_nodes if unified_cfg_source_found else math.nan)
+    unified_cfg_edges_val = fmt_val(calls_cnt if unified_cfg_source_found else math.nan)
+    output.append(f"sqlite_unified_cfg_nodes {unified_cfg_nodes_val}")
+    output.append(f"sqlite_unified_cfg_edges {unified_cfg_edges_val}")
+    output.append(f"shadow_kuzu_cfg_nodes {unified_cfg_nodes_val}")
+    output.append(f"shadow_kuzu_cfg_edges {unified_cfg_edges_val}")
     output.append(f"neo4j_dual_graph_nodes {0 if neo4j_dual_nodes is None else neo4j_dual_nodes}")
     output.append(f"neo4j_relationships {0 if neo4j_rels is None else neo4j_rels}")
     output.append(f"shadow_neo4j_nodes_total {fmt_val(neo4j_nodes)}")
     output.append(f"shadow_neo4j_dual_graph_nodes {fmt_val(neo4j_dual_nodes)}")
     output.append(f"shadow_neo4j_relationships_total {fmt_val(neo4j_rels)}")
+
+    # 8b. LadybugDB lock-free metrics: missing samples are omitted, never zero-filled.
+    lbug = probe_lbug_metrics()
+    _append_lbug_metrics(output, lbug)
+
+    # 8c. PKG-150 unified math + explicit Ladybug AST/CPG/extension telemetry.
+    _append_multi_graph_feedback_metrics(output)
+
+    # 8d. PKG-148 Track 05: FalkorDB honest provisioning status hook (expected 6.2.1).
+    falkor = probe_falkordb_status()
+    _falkor_status_code = {
+        "NOT_PROVISIONED": 0,
+        "INSTALLED_NOT_RUNNING": 1,
+        "REACHABLE_VERSION_UNVERIFIED": 2,
+        "VERSION_MISMATCH": 3,
+        "PROVISIONED_VERSION_OK": 4,
+    }
+    output.append("# HELP shadow_falkordb_status FalkorDB honest status: 0=NOT_PROVISIONED, 1=INSTALLED_NOT_RUNNING, 2=REACHABLE_VERSION_UNVERIFIED, 3=VERSION_MISMATCH, 4=PROVISIONED_VERSION_OK (expected 6.2.1; NOT_PROVISIONED is honest, not an error)")
+    output.append("# TYPE shadow_falkordb_status gauge")
+    output.append(f"shadow_falkordb_status {_falkor_status_code.get(falkor['status'], 2)}")
 
     # 9. FRAMEWORK 9: Graphnosis (.gai Engrams parsed dynamically)
     output.append("# HELP shadow_graphnosis_engrams_total Total Graphnosis nodes, edges, and assertions parsed from graphnosis.gai")
@@ -1712,13 +2953,26 @@ def get_metrics_text():
     output.append("# TYPE shadow_ucb1_arm_reward_ema gauge")
     output.append("# HELP shadow_ucb1_arm_penalty Cognee/UCB1 penalty offset per arm")
     output.append("# TYPE shadow_ucb1_arm_penalty gauge")
+    output.append("# HELP shadow_ucb1_arm_runs_total Deduplicated execution attempts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_runs_total counter")
+    output.append("# HELP shadow_ucb1_arm_errors_total Technical execution errors excluding timeouts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_errors_total counter")
+    output.append("# HELP shadow_ucb1_arm_timeouts_total Bounded execution timeouts per UCB1 arm")
+    output.append("# TYPE shadow_ucb1_arm_timeouts_total counter")
     ucb1_arms = get_ucb1_arm_metrics()
+    arm_executions = get_arm_execution_metrics()
     for arm in sorted(ucb1_arms):
         m = ucb1_arms[arm]
         arm_lbl = _prom_escape_label(arm)
         output.append(f'shadow_ucb1_arm_pulls{{arm="{arm_lbl}"}} {fmt_val(m["pulls"])}')
         output.append(f'shadow_ucb1_arm_reward_ema{{arm="{arm_lbl}"}} {fmt_val(m["reward_ema"])}')
         output.append(f'shadow_ucb1_arm_penalty{{arm="{arm_lbl}"}} {fmt_val(m["penalty"])}')
+    for arm in sorted(arm_executions):
+        arm_lbl = _prom_escape_label(arm)
+        counts = arm_executions[arm]
+        output.append(f'shadow_ucb1_arm_runs_total{{arm="{arm_lbl}"}} {counts["runs"]}')
+        output.append(f'shadow_ucb1_arm_errors_total{{arm="{arm_lbl}"}} {counts["errors"]}')
+        output.append(f'shadow_ucb1_arm_timeouts_total{{arm="{arm_lbl}"}} {counts["timeouts"]}')
 
     output.append("# HELP shadow_gate_rejections_total Gate and Anti-FP rejections by gate and reason")
     output.append("# TYPE shadow_gate_rejections_total counter")
@@ -1861,7 +3115,7 @@ def get_metrics_text():
                     if not raw_line.strip():
                         continue
                     try:
-                        rec = json.loads(raw_line)
+                        rec = _json_loads(raw_line)
                     except json.JSONDecodeError:
                         continue
                     if not isinstance(rec, dict):
@@ -1943,6 +3197,9 @@ def get_metrics_text():
     output.append("# TYPE shadow_domain_pack_loaded gauge")
     output.append(f"shadow_domain_pack_loaded {domain_loaded_val}")
 
+    # PKG161 Stage D: Fuenf-Sichten-Monitoring-Cockpit (missing/offline != measured_zero)
+    output.extend(get_cockpit_metrics_lines())
+
     output.append("")
 
     ipc_root_real = os.path.realpath(IPC_DIR)
@@ -1960,7 +3217,7 @@ def get_metrics_text():
             pass
         except Exception as exc:
             print(f"[!] Failed reading {prom_path}: {exc}", file=sys.stderr)
-    return "\n".join(output)
+    return _join_prometheus_lines(output)
 
 
 def get_dataflow_snapshot():
@@ -1998,13 +3255,12 @@ class MetricsHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif route in ("/dataflow", "/dataflow/"):
             payload = get_dataflow_snapshot()
-            raw_json = (
-                json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-                .replace("<", "\\u003c")
-                .replace(">", "\\u003e")
-                .replace("&", "\\u0026")
+            body = (
+                _json_dumps_bytes(payload)
+                .replace(b"<", b"\\u003c")
+                .replace(b">", b"\\u003e")
+                .replace(b"&", b"\\u0026")
             )
-            body = raw_json.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("X-Content-Type-Options", "nosniff")

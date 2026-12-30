@@ -13,7 +13,11 @@ fn missing_second_witness_remains_pending_not_falsified() {
     ] {
         assert!(is_corroboration_pending_reason(reason), "{reason}");
     }
-    for reason in ["REJECTED_GATE_A_UNVERIFIED_TARGET", "FALSIFIED_REPRODUCED_FP", "REJECTED_LINT_FP:Rule8"] {
+    for reason in [
+        "REJECTED_GATE_A_UNVERIFIED_TARGET",
+        "FALSIFIED_REPRODUCED_FP",
+        "REJECTED_LINT_FP:Rule8",
+    ] {
         assert!(!is_corroboration_pending_reason(reason), "{reason}");
     }
 }

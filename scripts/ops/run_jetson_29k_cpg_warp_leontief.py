@@ -863,15 +863,75 @@ def _compute_baseline_comparison(
     }
 
 
+DEFAULT_VM_CPG_ARROW = pathlib.Path("/srv/shadow/prod/data/memory/kuzu_cpg_projection.arrow")
+DEFAULT_JETSON_CPG_ARROW = pathlib.Path("/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow")
+DEFAULT_VM_MEMORY_DIR = pathlib.Path("/srv/shadow/prod/data/memory")
+DEFAULT_JETSON_OUTPUT = pathlib.Path("/home/or/shadow1/data/memory/shadow_ipc/domain_gap_hypotheses.json")
+
+
 def _allowed_path_roots() -> Tuple[pathlib.Path, ...]:
     """Explicit allowlisted root directories for CLI/IO path containment (`pythonsecurity:S8707`)."""
-    return (
+    roots: List[pathlib.Path] = [
         _REPO_ROOT.resolve(),
         pathlib.Path("/home/or/shadow1").resolve(),
         pathlib.Path("/srv/shadow").resolve(),
         pathlib.Path("/opt/shadow").resolve(),
         pathlib.Path(tempfile.gettempdir()).resolve(),
-    )
+    ]
+    raw_data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if raw_data_root and "\x00" not in raw_data_root:
+        env_root = pathlib.Path(raw_data_root)
+        if ".." not in env_root.parts:
+            roots.append(env_root.resolve())
+    return tuple(roots)
+
+
+def resolve_cpg_arrow_path(
+    cli_cpg_arrow: Optional[pathlib.Path] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    vm_default_path: pathlib.Path = DEFAULT_VM_CPG_ARROW,
+    jetson_default_path: pathlib.Path = DEFAULT_JETSON_CPG_ARROW,
+) -> pathlib.Path:
+    """Resolve `kuzu_cpg_projection.arrow` using CLI > SHADOW_DATA_ROOT > in-VM > Jetson fallback."""
+    if cli_cpg_arrow is not None:
+        return pathlib.Path(cli_cpg_arrow)
+    env_map = os.environ if env is None else env
+    raw_root = str(env_map.get("SHADOW_DATA_ROOT", "")).strip()
+    if raw_root:
+        root = pathlib.Path(raw_root)
+        mem_candidate = root / "memory" / "kuzu_cpg_projection.arrow"
+        if mem_candidate.exists():
+            return mem_candidate
+        direct_candidate = root / "kuzu_cpg_projection.arrow"
+        if direct_candidate.exists():
+            return direct_candidate
+        return mem_candidate
+    if vm_default_path.exists():
+        return vm_default_path
+    return jetson_default_path
+
+
+def resolve_output_path(
+    cli_output: Optional[pathlib.Path] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    vm_memory_dir: pathlib.Path = DEFAULT_VM_MEMORY_DIR,
+    jetson_default_path: pathlib.Path = DEFAULT_JETSON_OUTPUT,
+) -> pathlib.Path:
+    """Resolve `domain_gap_hypotheses.json` using CLI > SHADOW_DATA_ROOT > in-VM > Jetson fallback."""
+    if cli_output is not None:
+        return pathlib.Path(cli_output)
+    env_map = os.environ if env is None else env
+    raw_root = str(env_map.get("SHADOW_DATA_ROOT", "")).strip()
+    if raw_root:
+        root = pathlib.Path(raw_root)
+        if (root / "memory").is_dir():
+            return root / "memory" / "shadow_ipc" / "domain_gap_hypotheses.json"
+        return root / "shadow_ipc" / "domain_gap_hypotheses.json"
+    if vm_memory_dir.is_dir():
+        return vm_memory_dir / "shadow_ipc" / "domain_gap_hypotheses.json"
+    return jetson_default_path
 
 
 def _resolve_allowed_path(path: pathlib.Path) -> pathlib.Path:
@@ -900,6 +960,7 @@ def solve_cpg_gpu_leontief(
     evidence_status: str = "UNPROVEN",
     modulatory_signal_g: float = 0.0,
     woodbury_update_count: int = 1,
+    canonical_export: Optional[pathlib.Path] = None,
     delayed_labels: Optional[Sequence[Mapping[str, Any]]] = None,
     channel_briers: Optional[Mapping[str, Sequence[float]]] = None,
     relevant_targets: Optional[Sequence[str]] = None,
@@ -911,6 +972,14 @@ def solve_cpg_gpu_leontief(
 
     raw_arrow_bytes = cpg_arrow_path.read_bytes()
     snapshot_sha256 = hashlib.sha256(raw_arrow_bytes).hexdigest()
+    canonical_generation = None
+    if canonical_export is not None:
+        from scripts.ops.run_jetson_cuda_leontief_worker import (
+            read_canonical_leontief_generation,
+        )
+
+        canonical_generation = read_canonical_leontief_generation(canonical_export)
+        snapshot_sha256 = str(canonical_generation["snapshot_sha256"])
 
     try:
         with ipc.open_stream(str(cpg_arrow_path)) as reader:
@@ -1473,6 +1542,20 @@ def solve_cpg_gpu_leontief(
         "orientation": "A[target, source]",
         "snapshot_sha256": snapshot_sha256,
         "checkpoint_seq": eff_checkpoint_seq,
+        "generation_id": (
+            canonical_generation["generation_id"]
+            if canonical_generation is not None
+            else f"gen-{eff_checkpoint_seq}-{snapshot_sha256[:12]}"
+        ),
+        "canonical_generation_bound": canonical_generation is not None,
+        "canonical_export_sha256": (
+            canonical_generation.get("canonical_export_sha256")
+            if canonical_generation is not None
+            else None
+        ),
+        "generation_identity_source": (
+            "canonical_vm_export_arrow" if canonical_generation is not None else "jetson_local_legacy_unbound"
+        ),
         "imported_at": imported_at_iso,
         "imported_at_unix": imported_at_unix,
         "describes_code_at": describes_code_at,
@@ -1600,17 +1683,27 @@ def solve_cpg_gpu_leontief(
     return result
 
 
-def main() -> None:
+def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Full 29k-node 8-Operator Proactive Leontief + Sheaf + Synergy solver")
-    parser.add_argument("--cpg-arrow", type=pathlib.Path, default=pathlib.Path("/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow"))
-    parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("/home/or/shadow1/data/memory/shadow_ipc/domain_gap_hypotheses.json"))
+    parser.add_argument("--cpg-arrow", type=pathlib.Path, default=None)
+    parser.add_argument("--output", type=pathlib.Path, default=None)
     parser.add_argument("--alpha", type=float, default=0.85)
     parser.add_argument("--top-k", type=int, default=64)
     parser.add_argument("--checkpoint-seq", type=int, default=None)
     parser.add_argument("--max-plus-hops", type=int, default=4)
-    args = parser.parse_args()
-    safe_cpg_arrow = _resolve_allowed_path(args.cpg_arrow)
-    safe_output = _resolve_allowed_path(args.output)
+    parser.add_argument(
+        "--canonical-export",
+        default=os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip(),
+        help="Canonical VM leontief_atlas_priors.arrow supplying the generation identity",
+    )
+    args = parser.parse_args(argv)
+    if not args.canonical_export:
+        parser.error(
+            "--canonical-export (or SHADOW_LEONTIEF_CANONICAL_EXPORT) is required; "
+            "no Jetson-local generation fallback is permitted"
+        )
+    safe_cpg_arrow = _resolve_allowed_path(resolve_cpg_arrow_path(args.cpg_arrow))
+    safe_output = _resolve_allowed_path(resolve_output_path(args.output))
     res = solve_cpg_gpu_leontief(
         safe_cpg_arrow,
         safe_output,
@@ -1618,6 +1711,7 @@ def main() -> None:
         top_k=args.top_k,
         checkpoint_seq=args.checkpoint_seq,
         max_plus_hops=args.max_plus_hops,
+        canonical_export=pathlib.Path(args.canonical_export),
     )
     print(json.dumps({k: v for k, v in res.items() if k != "hypotheses"}, indent=2))
 

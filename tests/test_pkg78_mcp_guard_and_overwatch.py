@@ -12,6 +12,7 @@ import pytest
 
 from scripts.ops import shadow_ops_auto_error_watchdog as watchdog
 from scripts.ops import shadow_overwatch_status as overwatch
+from scripts.monitoring import shadow_overwatch_status as monitoring_overwatch
 from sui_audit_workflow import mcp_server
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -148,7 +149,7 @@ def test_watchdog_env_overrides_and_azure_default_resolution(
     monkeypatch.delenv("SHADOW_SOPHIA_DB_PATH", raising=False)
     monkeypatch.setattr(watchdog.os.path, "exists", lambda _p: False)
     assert watchdog.resolve_movy_runs_dir() == "/srv/shadow/prod/movy_runs"
-    assert watchdog.resolve_asi_memory_db_path() == "/opt/shadow/current/data/memory/asi_arch_memory.db"
+    assert watchdog.resolve_asi_memory_db_path() == "/srv/shadow/prod/data/memory/asi_arch_memory.db"
 
 
 def test_watchdog_sqlite_ro_check_and_atomic_iteration(
@@ -222,35 +223,170 @@ def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -
     assert by_id["cognee_ecl"]["changes_next_decision"] is True
     assert by_id["graphnosis"]["tier"] == "Tier-B"
     assert by_id["graphnosis"]["changes_next_decision"] is False
-    assert by_id["puma"]["tier"] == "Tier-B/C"
-    assert by_id["puma"]["changes_next_decision"] is False
-    assert "Heavy Prover/Witness Worker" in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
+    assert by_id["helixdb"]["tier"] == "Tier-A"
+    assert by_id["helixdb"]["changes_next_decision"] is True
+    assert by_id["puma"]["tier"] == "Tier-A"
+    assert by_id["puma"]["changes_next_decision"] is True
+    assert any(
+        label in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
+        for label in ("Heavy Prover/Witness Worker", "Dedicated Linux Network PC")
+    )
 
     md_text = md_out.read_text(encoding="utf-8")
     assert "SHADOW Overwatch Status" in md_text
-    assert "192.168.178.41" in md_text
+    assert "192.168.178.61" in md_text
+
+
+def test_overwatch_technical_e2_without_patched_control_never_accepts_full_loop(tmp_path: Path) -> None:
+    memory = tmp_path / "data" / "memory"
+    memory.mkdir(parents=True)
+    (memory / "verified_findings_ledger.jsonl").write_text(
+        json.dumps({"evidence_tier": "E2_TECHNICAL", "patched_control_verified": False}) + "\n",
+        encoding="utf-8",
+    )
+    (memory / "dual_graph_verification_report.json").write_text(
+        json.dumps({"status": "SUCCESS"}), encoding="utf-8"
+    )
+
+    result = overwatch._check_evidence_ledger_and_closed_loop(tmp_path)
+    assert result["core_loop_accepted"] is True
+    assert result["evidence_ledger"]["e2_full_patched_verified"] == 0
+    assert result["evidence_ledger"]["e3_bounty_eligible"] == 0
+    assert result["full_loop_accepted"] is False
+
+
+@pytest.mark.parametrize(
+    "e3_claim",
+    [
+        {"net_extraction_usd": 1000},
+        {"requires_100_usd_gate": True},
+        {"evidence_tier": "E3", "net_extraction_usd": 1000},
+    ],
+)
+def test_overwatch_claimed_e3_without_independent_receipt_is_not_full_loop(
+    tmp_path: Path, e3_claim: dict[str, Any]
+) -> None:
+    memory = tmp_path / "data" / "memory"
+    memory.mkdir(parents=True)
+    record = {"evidence_tier": "E2_TECHNICAL", "patched_control_verified": True, **e3_claim}
+    (memory / "verified_findings_ledger.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    (memory / "dual_graph_verification_report.json").write_text(
+        json.dumps({"status": "SUCCESS"}), encoding="utf-8"
+    )
+
+    result = overwatch._check_evidence_ledger_and_closed_loop(tmp_path)
+    assert result["core_loop_accepted"] is (record["evidence_tier"] == "E2_TECHNICAL")
+    assert result["evidence_ledger"]["e2_full_patched_verified"] == (1 if result["core_loop_accepted"] else 0)
+    assert result["full_loop_accepted"] is False
+
+
+def test_overwatch_capsule_disagreement_fails_offline_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = overwatch._check_evidence_ledger_and_closed_loop
+
+    def _contradictory_report(root: Path) -> dict[str, Any]:
+        result = original(root)
+        result["full_loop_accepted"] = True
+        return result
+
+    monkeypatch.setattr(overwatch, "_check_evidence_ledger_and_closed_loop", _contradictory_report)
+    report = overwatch.collect_offline_ci_report(REPO_ROOT)
+    assert report["checks"]["swarm_memory_capsule_json"]["full_loop_accepted"] is False
+    assert report["checks"]["closed_loop_and_evidence_ledger"]["ok"] is False
+    assert report["overall_ok"] is False
 
 
 def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
+        # config/azure-targets.json (SSOT) keeps Ersin5 shadow-vm1
+        # 20.7.147.218 and shadow-vm2 20.84.49.17 as the only active Azure
+        # VMs; the LAN-PC is 192.168.178.61 (legacy .41 retired). Ersin3 and
+        # all pre-migration addresses remain historical and unreachable here.
+        is_azure = host in ("20.7.147.218", "20.84.49.17")
         return {
             "host": host,
             "port": port,
-            "reachable": host == "40.90.237.97",
+            "reachable": is_azure,
             "latency_ms": 12.5,
-            "error": None if host == "40.90.237.97" else "TimeoutError",
+            "error": None if is_azure else "TimeoutError",
         }
 
     monkeypatch.setattr(overwatch, "_probe_tcp", _fake_probe)
+    monkeypatch.setattr(
+        overwatch,
+        "_probe_gcp_live_telemetry",
+        lambda *, instance, zone, project, timeout_s: {
+            "instance": instance,
+            "ok": False,
+            "status": "UNREACHABLE_OR_COMMAND_FAILED",
+        },
+    )
     json_out = tmp_path / "live_overwatch.json"
-    rc = overwatch.main(["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)])
+    rc = monitoring_overwatch.main(
+        ["--live", "--no-skip-gcp-telemetry", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)]
+    )
     assert rc == 0
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["mode"] == "live"
+    assert report["live_probes"]["tcp"]["azure_ssh_22"]["host"] == "20.7.147.218"
     assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
     assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
+    assert report["live_probes"]["gcp_telemetry"]["node2_heavy"]["ok"] is False
 
     with pytest.raises(ValueError):
-        overwatch._validate_output_path("../escape.json")
+        monitoring_overwatch._validate_output_path("../escape.json")
+
+
+def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str, str]] = []
+
+    def _fake_gcp_probe(*, instance: str, zone: str, project: str, timeout_s: float) -> dict[str, Any]:
+        calls.append((instance, project, zone))
+        if instance == "shadow-spot-recovery":
+            return {"instance": instance, "ok": True, "status": "ONLINE", "metrics_sample_count": 1}
+        return {"instance": instance, "ok": False, "status": "UNREACHABLE_OR_COMMAND_FAILED"}
+
+    monkeypatch.setattr(monitoring_overwatch, "_probe_tcp", lambda host, port, timeout_s: {"reachable": False})
+    monkeypatch.setattr(monitoring_overwatch, "_probe_gcp_live_telemetry", _fake_gcp_probe)
+    probes = monitoring_overwatch.collect_live_probes(skip_gcp_telemetry=False)
+
+    assert calls == [
+        ("shadow-spot-recovery", "cs-poc-ztew0bop6s0tpsplajemt7d", "europe-west3-a"),
+        ("shadow-gcp-worker", "groovy-camera-517513-i1", "europe-west3-b"),
+    ]
+    spot = probes["gcp_telemetry"]["node1_spot"]
+    heavy = probes["gcp_telemetry"]["node2_heavy"]
+    assert spot["ok"] is True and spot["status"] == "ONLINE"
+    assert spot["project"] == "cs-poc-ztew0bop6s0tpsplajemt7d" and spot["zone"] == "europe-west3-a"
+    assert heavy["instance"] == "shadow-gcp-worker"
+    assert heavy["project"] == "groovy-camera-517513-i1" and heavy["zone"] == "europe-west3-b"
+    assert heavy["ok"] is False and heavy["status"] == "UNREACHABLE_OR_COMMAND_FAILED"
+
+
+def test_protocol1_policy_validation_and_missing_config(tmp_path: Path) -> None:
+    import shutil
+    config = tmp_path / "config"
+    config.mkdir()
+    assert overwatch._check_protocol1_policy(tmp_path)["status"] == "not_configured"
+    source = REPO_ROOT / "config" / "shadow_protocol1_policy.json"
+    target = config / source.name
+    shutil.copyfile(source, target)
+    valid = overwatch._check_protocol1_policy(tmp_path)
+    assert valid["ok"] and valid["enabled"] is True
+    assert valid["activation_state"] == "unverified"
+    assert valid["forecast_status"] == "not_evaluated" and valid["full_loop_accepted"] is False
+    data = json.loads(target.read_text(encoding="utf-8"))
+    data["permissions"]["gateway_acl_changes"] = True
+    target.write_text(json.dumps(data), encoding="utf-8")
+    invalid = overwatch._check_protocol1_policy(tmp_path)
+    assert invalid["ok"] is False and invalid["enabled"] is False
+
+
+def test_protocol1_policy_rejects_executable_payload(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    data = json.loads((REPO_ROOT / "config" / "shadow_protocol1_policy.json").read_text(encoding="utf-8"))
+    data["shell"] = "echo unsafe"
+    (config / "shadow_protocol1_policy.json").write_text(json.dumps(data), encoding="utf-8")
+    assert overwatch._check_protocol1_policy(tmp_path)["status"] == "invalid"

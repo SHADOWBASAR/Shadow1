@@ -783,7 +783,7 @@ class ExecutorAgent:
         if not execute_live_commands:
             return {
                 "executed": False,
-                "status": "SkippedOffline",
+                "status": "SkippedOfflineOrIsolated",
                 "binary": None,
                 "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
             }
@@ -1194,6 +1194,7 @@ class AdkCanonicalAuditPipeline:
         memory_store_path: Optional[Path | str] = None,
         execute_live_commands: bool = False,
         isolated_data_dir: Optional[Path | str] = None,
+        execute_rust_controller: Optional[bool] = None,
     ):
         self.ops = ops_params or OpsParameters()
         self.graph = graph_params or GraphParameters()
@@ -1201,6 +1202,7 @@ class AdkCanonicalAuditPipeline:
         self.dataset_id = dataset_id
         self.execute_live_commands = execute_live_commands
         self.isolated_data_dir = isolated_data_dir
+        self.execute_rust_controller = execute_rust_controller
         self.runner = RealFrameworkRunner()
         self.km = KnowledgeIsolationManager()
         self.mem_service = VertexAiMemoryBankService(project_id, dataset_id, storage_path=memory_store_path)
@@ -1247,7 +1249,8 @@ class AdkCanonicalAuditPipeline:
         t_start = time.time()
         effective_live = self.execute_live_commands if execute_live_commands is None else execute_live_commands
         effective_iso = self.isolated_data_dir if isolated_data_dir is None else isolated_data_dir
-        effective_rust_ctrl = effective_live if execute_rust_controller is None else execute_rust_controller
+        base_rust_ctrl = self.execute_rust_controller if self.execute_rust_controller is not None else effective_live
+        effective_rust_ctrl = base_rust_ctrl if execute_rust_controller is None else execute_rust_controller
 
         # Phase 1: Planning & Isolated Retrieval (Dokuwissen + Codewissen)
         logger.info(f"--- {PipelinePhase.PHASE_1_RETRIEVAL_AND_CODE.value} ---")
@@ -1340,6 +1343,9 @@ class AdkCanonicalAuditPipeline:
 
         logger.info(f"=== Canonical Audit Pipeline Complete for {target_protocol} in {total_duration_ms}ms ===")
         return final_summary
+
+
+CanonicalAdkPipeline = AdkCanonicalAuditPipeline
 
 
 if __name__ == "__main__":

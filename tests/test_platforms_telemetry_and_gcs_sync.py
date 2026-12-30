@@ -224,32 +224,40 @@ def test_sync_to_gcs_resolves_canonical_bucket_and_dry_run_manifest(tmp_path: Pa
     sync_mod = _load_module("sync_to_gcs_pkg23", "cloud_platform/sync_to_gcs.py")
 
     cfg = sync_mod.resolve_gcs_sync_config()
-    assert cfg["project_id"] == "shadow-511912"
-    assert cfg["bucket_name"] == "shadow-511912-import-513712-asi-arch-artifacts"
+    assert cfg["project_id"] == "project-6edb9a2f-24f9-4dec-a8c"
+    assert cfg["bucket_name"] == "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts"
 
     summary = sync_mod.sync_artifacts(dry_run=True, strict=True)
     assert summary["dry_run"] is True
-    assert summary["bucket_name"] == "shadow-511912-import-513712-asi-arch-artifacts"
+    assert summary["bucket_name"] == "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts"
     assert summary["missing_files"] == []
     assert summary["uploaded_count"] == len(sync_mod.SYNC_SPECS)
-    assert all(item["gcs_uri"].startswith("gs://shadow-511912-import-513712-asi-arch-artifacts/") for item in summary["uploaded"])
+    assert all(item["gcs_uri"].startswith("gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts/") for item in summary["uploaded"])
 
     with pytest.raises(FileNotFoundError, match="Missing sync artifacts"):
         sync_mod.sync_artifacts(repo_root=tmp_path, dry_run=True, strict=True)
 
 
-def test_shadow_memory_mcp_defaults_ers_12333_and_search_bounds(monkeypatch) -> None:
+def test_shadow_memory_mcp_no_legacy_cosmos_fallback_and_search_bounds(monkeypatch) -> None:
     mem_mcp = _load_module("shadow_memory_mcp_pkg23", "scripts/shadow_memory_mcp.py")
 
-    for k in ("SHADOW_COSMOS_ENDPOINT", "SHADOW_SEARCH_ENDPOINT", "SHADOW_SEARCH_INDEX", "SHADOW_APPROVED_FOR_CLOUD_ONLY"):
+    for k in ("COSMOS_ENDPOINT", "COSMOS_DATABASE", "COSMOS_CONTAINER", "SHADOW_SEARCH_ENDPOINT", "SHADOW_SEARCH_INDEX"):
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("SHADOW_COSMOS_ENDPOINT", "https://old.invalid")
+    monkeypatch.setenv("SHADOW_APPROVED_FOR_CLOUD_ONLY", "false")
 
     health = mem_mcp.memory_health()
     assert health["read_only"] is True
-    assert health["cosmos_endpoint"] == "https://ers.documents.azure.com:443/"
-    assert health["search_endpoint"] == "https://12333.search.windows.net"
-    assert health["search_index"] == "sui-defensive-index"
-    assert health["approved_for_cloud_only"] is True
+    assert health["cosmos_settings_present"] is False
+    assert health["search_settings_present"] is False
+    assert "endpoint" not in " ".join(health)
+    for method in (mem_mcp.list_decisions, mem_mcp.list_progress):
+        with pytest.raises(RuntimeError, match="Legacy Cosmos reads disabled"):
+            method()
+    with pytest.raises(ValueError, match="approved Azure Search target"):
+        mem_mcp._search_plan("offline")
+    monkeypatch.setenv("SHADOW_SEARCH_ENDPOINT", "https://example-fixture.search.windows.net")
+    monkeypatch.setenv("SHADOW_SEARCH_INDEX", "test-index")
 
     captured = {}
 
@@ -263,7 +271,7 @@ def test_shadow_memory_mcp_defaults_ers_12333_and_search_bounds(monkeypatch) -> 
 
     fake_cred = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok-dummy"))
     results = mem_mcp._search_plan("cetus shift", top=999, credential=fake_cred, http_post=fake_post)
-    assert captured["url"] == "https://12333.search.windows.net/indexes/sui-defensive-index/docs/search?api-version=2024-07-01"
+    assert captured["url"] == "https://example-fixture.search.windows.net/indexes/test-index/docs/search?api-version=2024-07-01"
     assert captured["json"]["top"] == mem_mcp.MAX_TOP
     assert captured["json"]["filter"] == "approved_for_cloud eq true"
     assert len(results) == 1

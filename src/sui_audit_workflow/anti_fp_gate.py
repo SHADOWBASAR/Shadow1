@@ -40,6 +40,11 @@ from .defensive_math_and_antifp_guard import (
 )
 from .scheduler import CANONICAL_GATE_B_THRESHOLD, compute_two_witness_posterior
 
+try:
+    from research.quality_atlas.release_learning import CANONICAL_FRAMEWORK_PAIRINGS
+except ImportError:
+    CANONICAL_FRAMEWORK_PAIRINGS = {}
+
 logger = logging.getLogger("anti_fp_gate")
 
 
@@ -54,6 +59,8 @@ class AntiFpEvaluationResult:
     dedup_hash: str
     details: Dict[str, Any] = field(default_factory=dict)
     canonical_finding_key: str = ""
+    reward: float = 0.0
+    should_record_pull: bool = False
 
 
 class AntiFpGate:
@@ -116,15 +123,46 @@ class AntiFpGate:
         root_cause = str(candidate.get("root_cause_ast_sink", ""))
         oracle_triggered = str(candidate.get("oracle_triggered", ""))
         pc = int(candidate.get("pc", -1))
-        delta_net = float(candidate.get("delta_accum_net", 0.0))
+        try:
+            delta_net = float(candidate.get("delta_accum_net", 0.0))
+            if not math.isfinite(delta_net):
+                delta_net = float("-inf")
+        except (TypeError, ValueError):
+            delta_net = float("-inf")
         abort_rate = float(candidate.get("entry_abort_rate", 0.0))
         vacuous_requires = bool(candidate.get("vacuous_requires", False))
         has_admin_cap = bool(candidate.get("has_admin_cap_guard", False))
-        primary_solver = str(candidate.get("primary_solver_family", ""))
-        secondary_solver = str(candidate.get("secondary_solver_family", ""))
+        primary_solver = str(candidate.get("primary_solver_family") or "")
+        secondary_solver = str(candidate.get("secondary_solver_family") or "")
 
         rejection_reasons: List[str] = []
         gate_stage_failed: Optional[str] = None
+
+        if not math.isfinite(delta_net):
+            gate_stage_failed = gate_stage_failed or "Gate_C"
+            rejection_reasons.append("Non-finite economic delta (NaN or Inf): fails closed (Rule 8/C)")
+
+        # Fail-closed solver timeout check (0.0 reward, no pull recorded, no negative cache poisoning)
+        is_timeout = bool(
+            candidate.get("is_timeout")
+            or candidate.get("solver_timeout")
+            or str(candidate.get("status", "")).upper() == "TIMEOUT"
+            or str(candidate.get("primary_solver_status", "")).upper() == "TIMEOUT"
+            or str(candidate.get("secondary_solver_status", "")).upper() == "TIMEOUT"
+        )
+        if is_timeout:
+            gate_stage_failed = gate_stage_failed or "Gate_B"
+            rejection_reasons.append("Solver timeout: fail-closed with 0.0 reward, no pull recorded, no negative cache poisoning")
+
+        # Fail-closed execution error or ungrounded mock run check
+        is_error = bool(
+            candidate.get("is_error")
+            or candidate.get("ungrounded")
+            or str(candidate.get("status", "")).upper() in {"ERROR", "UNAVAILABLE", "NOT_APPLICABLE", "MOCK"}
+        )
+        if is_error:
+            gate_stage_failed = gate_stage_failed or "Gate_B"
+            rejection_reasons.append("Execution error or ungrounded mock: fail-closed with 0.0 reward and no pull recorded")
 
         # ----------------------------------------------------------------------
         # GATE A: Syntactic & Compiler Validity
@@ -249,8 +287,13 @@ class AntiFpGate:
                 f"requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (Rule 3/C)"
             )
 
-        # Rule 4: Entry abort rate too high (unreachable state)
-        if abort_rate >= 0.50:
+        # Rule 4: Entry abort rate too high (unreachable state), unless it's a targeted defect abort
+        is_targeted_defect_abort = bool(
+            candidate.get("targeted_defect_abort")
+            or candidate.get("is_targeted_defect_abort")
+            or candidate.get("defect_abort_confirmed")
+        )
+        if abort_rate >= 0.50 and not is_targeted_defect_abort:
             gate_stage_failed = gate_stage_failed or "Gate_C"
             rejection_reasons.append(f"Unreachable on-chain state: entry abort rate {abort_rate:.1%} >= 50% (Rule 6/C)")
 
@@ -309,43 +352,106 @@ class AntiFpGate:
 
         # Separate Technical Verification (E2) from Economic Bounty Threshold (E3: > $100)
         # Per AGENTS.md §4.5: valid <= $100 technical findings are NEVER suppressed as False Positives.
-        e2_technical_verified = len(rejection_reasons) == 0
-        e3_bounty_eligible = False
-        if not e2_technical_verified:
-            economic_tier = "REJECTED_TECHNICAL_OR_FP"
-        elif delta_net > 100.0:
-            economic_tier = "E3_BOUNTY_ELIGIBLE"
-            e3_bounty_eligible = True
-            self.base_gate.seen_dedup_hashes.add(dedup_hash)
-        elif delta_net >= 0.0:
-            economic_tier = "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
-            rejection_reasons.append(
-                f"Sub-threshold E3 economic delta (valid E2 technical witness, not FP): delta_accum_net {delta_net} <= 100.0"
-            )
-        else:
-            economic_tier = "NEGATIVE_NET_PROFIT"
+        is_non_monetary_tech = bool(
+            candidate.get("is_non_monetary")
+            or candidate.get("non_monetary")
+            or candidate.get("non_monetary_move_abort")
+            or candidate.get("is_technical_defect")
+            or candidate.get("technical_defect")
+            or candidate.get("is_e2_technical_witness")
+            or candidate.get("e2_technical_verified")
+            or candidate.get("e2_technical")
+            or candidate.get("has_invariant_violation")
+            or candidate.get("invariant_violation")
+            or is_targeted_defect_abort
+            or any(pat in str(candidate.get("defect_class", "")).lower() for pat in (
+                "abort", "dos", "freeze", "invariant", "liveness", "assertion", "panic", "halt", "lockup"
+            ))
+            or any(pat in str(candidate.get("oracle_triggered", "")).lower() for pat in (
+                "abort", "dos", "freeze", "invariant", "liveness", "assertion", "panic", "halt"
+            ))
+        )
+
+        if not math.isfinite(delta_net):
             gate_stage_failed = gate_stage_failed or "Gate_C"
-            rejection_reasons.append(
-                f"Negative net economic profit (valid E2 witness, gas exceeds profit): delta_accum_net {delta_net} < 0.0 (Rule 8/C)"
-            )
+            rejection_reasons.append("Non-finite economic delta (NaN/Inf): fails closed (Rule 8/C)")
+            e2_technical_verified = False
+            economic_tier = "REJECTED_TECHNICAL_OR_FP"
+            e3_bounty_eligible = False
+        else:
+            e2_technical_verified = (len(rejection_reasons) == 0) and (gate_stage_failed is None)
+            e3_bounty_eligible = False
+            if not e2_technical_verified:
+                economic_tier = "REJECTED_TECHNICAL_OR_FP"
+            elif delta_net > 100.0:
+                economic_tier = "E3_BOUNTY_ELIGIBLE"
+                e3_bounty_eligible = True
+                self.base_gate.seen_dedup_hashes.add(dedup_hash)
+            elif delta_net >= 0.0:
+                economic_tier = "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
+                self.base_gate.seen_dedup_hashes.add(dedup_hash)
+                rejection_reasons.append(
+                    f"Sub-threshold E3 economic delta (valid E2 technical witness, not FP): delta_accum_net {delta_net} <= 100.0"
+                )
+            elif is_non_monetary_tech:
+                economic_tier = "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
+                self.base_gate.seen_dedup_hashes.add(dedup_hash)
+                rejection_reasons.append(
+                    f"Sub-threshold E3 economic delta (valid E2 technical witness, non-monetary pure gas cost {delta_net} < 0.0, not FP)"
+                )
+            else:
+                economic_tier = "NEGATIVE_NET_PROFIT"
+                gate_stage_failed = gate_stage_failed or "Gate_C"
+                rejection_reasons.append(
+                    f"Negative net economic profit (valid E2 witness, gas exceeds profit): delta_accum_net {delta_net} < 0.0 (Rule 8/C)"
+                )
+                e2_technical_verified = False
 
         # Compute bounty_score dynamically from real candidate evidence (zero hardcoded 0.95/0.40/0.10)
         repro = max(0.0, min(1.0, float(candidate.get("fork_reproducibility", 0.0) or 0.0)))
         has_witness = bool(candidate.get("concrete_witness") or candidate.get("has_prover_counterexample"))
-        if is_loop_artifact or is_lint_fp or vacuous_requires or has_admin_cap or not e2_technical_verified:
+        if is_loop_artifact or is_lint_fp or vacuous_requires or has_admin_cap or not e2_technical_verified or is_timeout or is_error or not math.isfinite(delta_net):
             bounty_score = 0.0
         else:
+            tech_defect_verified = has_witness or is_targeted_defect_abort or is_non_monetary_tech or bool(candidate.get("has_prover_counterexample"))
+            econ_component = 0.20 * (min(1.0, math.log10(max(1.0, delta_net)) / 6.0) if delta_net > 0.0 else 0.0)
+            impact_component = max(econ_component, 0.15 if tech_defect_verified else 0.0)
+            # For confirmed targeted defect aborts, do not penalize the abort rate that proves the defect
+            eff_abort = 0.0 if (is_targeted_defect_abort or is_non_monetary_tech) else abort_rate
             score_components = (
                 (0.25 if has_2_witnesses else 0.0)
                 + (0.25 * repro)
-                + (0.20 * max(0.0, min(1.0, 1.0 - abort_rate)))
-                + (0.20 * (min(1.0, math.log10(max(1.0, delta_net)) / 6.0) if delta_net > 0.0 else 0.0))
+                + (0.20 * max(0.0, min(1.0, 1.0 - eff_abort)))
+                + impact_component
                 + (0.10 if has_witness else 0.0)
             )
             bounty_score = round(max(0.0, min(1.0, score_components)), 4)
 
-        passed = e2_technical_verified and e3_bounty_eligible
+        # Decouple passed = e2_technical_verified (technical zero-days pass verification regardless of cash bounty)
+        passed = e2_technical_verified
         is_true_positive = e2_technical_verified
+
+        # Compute fail-closed bandit reward: Error / Ungrounded / Timeout check ordering FIRST!
+        if is_timeout:
+            reward = 0.0
+            should_record_pull = False
+        elif is_error:
+            reward = 0.0
+            should_record_pull = False
+        elif not e2_technical_verified or not math.isfinite(delta_net):
+            reward = 0.0
+            should_record_pull = True
+        else:
+            should_record_pull = True
+            # Full positive UCB1 reward (0.85+) for all verified E2 technical defects.
+            # No $100 gate blocks verification or reward; net_extraction_usd is purely informational economic impact.
+            reward = max(0.85, bounty_score)
+
+        # Extract canonical defect class & framework pair
+        defect_class = candidate.get("defect_class") or candidate.get("taxonomy_class") or candidate.get("shadow_defect_class")
+        framework_pair = candidate.get("framework_pair") or candidate.get("primary_framework_pair")
+        if not framework_pair and defect_class:
+            framework_pair = CANONICAL_FRAMEWORK_PAIRINGS.get(str(defect_class))
 
         return AntiFpEvaluationResult(
             finding_id=finding_id,
@@ -361,19 +467,31 @@ class AntiFpGate:
                 "bayes_threshold": CANONICAL_GATE_B_THRESHOLD,
                 "e2_technical_verified": e2_technical_verified,
                 "e3_bounty_eligible": e3_bounty_eligible,
+                "defect_class": defect_class,
+                "framework_pair": framework_pair,
                 "economic_tier": economic_tier,
                 "fork_reproducibility": repro,
                 "delta_net": delta_net,
+                "net_extraction_usd": delta_net,
                 "abort_rate": abort_rate,
                 "is_loop_artifact": is_loop_artifact,
                 "is_lint_fp": is_lint_fp,
+                "is_non_monetary": is_non_monetary_tech,
                 "non_vacuity_status": nv_status.value,
                 "patched_control_verified": patched_ctrl_verified,
                 "patched_control_failed": patched_ctrl_failed,
                 "formula_sha256_check": sha_reason,
                 "canonical_finding_key": canonical_finding_key,
+                "reward": reward,
+                "should_record_pull": should_record_pull,
+                "is_timeout": is_timeout,
+                "is_error": is_error,
+                "is_finite_delta": math.isfinite(delta_net),
+                "poison_negative_cache": False if (is_timeout or is_error) else (not e2_technical_verified),
             },
             canonical_finding_key=canonical_finding_key,
+            reward=reward,
+            should_record_pull=should_record_pull,
         )
 
     def evaluate_batch(self, candidates: List[Dict[str, Any]]) -> List[AntiFpEvaluationResult]:
@@ -385,7 +503,7 @@ class AntiFpGate:
         """Separate E2 technical witnesses from E3 bounty eligibility."""
         return {"total": len(results),
                 "e2_technical_verified": sum(r.is_true_positive for r in results),
-                "e3_bounty_eligible": sum(r.passed for r in results),
+                "e3_bounty_eligible": sum(bool(r.details.get("e3_bounty_eligible")) for r in results),
                 "rejected": sum(not r.is_true_positive for r in results),
                 "gate_failures": {gate: sum(r.gate_stage_failed == gate for r in results)
                                   for gate in ("Gate_A", "Gate_B", "Gate_C", "Gate_D")}}

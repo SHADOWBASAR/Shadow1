@@ -164,6 +164,33 @@ def test_quarantine_torn_kuzu_wal_env_guard_and_healthy_wal_noop(
     assert wal_path.exists()
 
 
+def test_quarantine_torn_kuzu_wal_windows_status_access_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Windows STATUS_ACCESS_VIOLATION (0xC0000005 = 3221225477) triggers quarantine."""
+    monkeypatch.delenv("SHADOW_KUZU_WAL_PROBED", raising=False)
+    monkeypatch.setattr(os, "name", "nt")
+    db_path = tmp_path / "kuzu_db_win"
+    db_path.write_bytes(b"WIN_DB_INTACT")
+    wal_path = Path(f"{db_path}.wal")
+    wal_path.write_bytes(b"TORN_WIN_WAL")
+
+    def fake_subprocess_run(cmd, *args, **kwargs):
+        if wal_path.exists():
+            return SimpleNamespace(returncode=3221225477, stdout="", stderr="STATUS_ACCESS_VIOLATION")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+    report = quarantine_torn_kuzu_wal_if_sigsegv(db_path)
+    assert report["wal_present"] is True
+    assert report["probed"] is True
+    assert report["probe_returncode"] == 3221225477
+    assert report["quarantined"] is True
+    assert report["reverified"] is True
+    assert not wal_path.exists()
+    assert Path(report["quarantined_wal_path"]).read_bytes() == b"TORN_WIN_WAL"
+
+
 def test_all_8_movy_static_detectors_in_framework_adapters() -> None:
     """Verify all 8 native Movy static bytecode detectors (G02) are registered in framework_adapters.rs."""
     src = FRAMEWORK_ADAPTERS_RS.read_text(encoding="utf-8")

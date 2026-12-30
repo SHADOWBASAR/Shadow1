@@ -68,6 +68,7 @@ def test_locked_probe_uses_fresh_snapshot_and_rejects_stale(graph):
 
 
 def test_five_manifest_priors_are_selection_hints(tmp_path):
+    MovyOfflineEngine._KNOWLEDGE_MAP_CACHE.clear()
     movy = MovyOfflineEngine(workdir=str(tmp_path / "work"), shm_dir=str(tmp_path / "ipc"),
                              search_paths=[], run_movy_campaigns=False)
     data = movy.load_five_knowledge_stores_and_domain_patterns(cycle=25)

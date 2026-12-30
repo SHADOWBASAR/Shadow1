@@ -30,7 +30,7 @@ impl MinimalAiContextPacket {
         if let Some(spec) = &self.candidate_property_spec {
             chars += spec.to_string().len();
         }
-        (chars + 3) / 4
+        chars.div_ceil(4)
     }
 
     /// Enforces the hard `< 1,500` token PUMA context hygiene budget.

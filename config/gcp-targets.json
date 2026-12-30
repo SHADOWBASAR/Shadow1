@@ -1,33 +1,39 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-11-19",
-  "project_id": "project-6edb9a2f-24f9-4dec-a8c",
-  "project_number": "303598591671",
+  "verified_on": "2026-12-16",
+  "project_id": "cs-poc-ztew0bop6s0tpsplajemt7d",
+  "project_number": "892681927714",
   "region": "europe-west3",
   "zone": "europe-west3-a",
+  "external_ip": null,
   "accounts": {
-    "storage": "silaeren2018@protonmail.com",
-    "project_current_owner": "silaeren2018@protonmail.com",
+    "storage": "Ersin.basar@web.de",
+    "project_current_owner": "Ersin.basar@web.de",
     "vm_administration": "ersin@antifalsebounty.de",
-    "migration_source_access": "fatmabasar001@gmail.com"
+    "live_iap_account": "ersin@antifalsebounty.de",
+    "legacy_migration_source_access": "fatmabasar001@gmail.com"
   },
-  "source_project_id": "shadow-9cd16-513712",
+  "source_project_id": "shadow-9cd16-513712 (RETIRED_HISTORICAL)",
   "source_project_number": "439916750811",
-  "vm_name": "shadow-control",
+  "vm_name": "shadow-spot-recovery",
   "source_vm_name": "instance-20261104-130247",
   "runtime": {
-    "project_id": "project-6edb9a2f-24f9-4dec-a8c",
-    "project_number": "303598591671",
-    "account": "silaeren2018@protonmail.com",
-    "vm_name": "shadow-control",
+    "project_id": "cs-poc-ztew0bop6s0tpsplajemt7d",
+    "project_number": "892681927714",
+    "account": "ersin@antifalsebounty.de",
+    "vm_name": "shadow-spot-recovery",
+    "external_ip": null,
     "zone": "europe-west3-a",
     "access_verified": true,
     "ssh_transport": "IAP",
     "billing_enabled": true,
-    "verified_revision": "d34bcd9",
-    "core_loop_accepted": true,
     "full_loop_accepted": false,
-    "status": "V13 live cutover verified on revision d34bcd9 (2026-11-19): 8/8 systemd services active (NRestarts=0), 12/12 canonical Movy workers alive, core_loop_accepted=true, full_loop_accepted=false"
+    "status": "VM API RUNNING and guest snapshot completed on 2026-12-16 for shadow-spot-recovery; installed/running controller SHA256 matches, 2 movy worker processes observed; health_status is DEGRADED and full_loop_accepted=false. See docs/reports/2026-12-16-board40-continuation.md for earlier scoped revision.",
+    "guest_revision_status": "not_read_in_2026-12-16_target_and_snapshot_probes; historical 74cf6b3c checkout belongs to earlier dated report, not this live process receipt",
+    "running_controller_sha256": "330ce17f0ba04007dbf03fcb9ca9612c319fb71a3216fb46eba367986ac50d3e",
+    "installed_movy_sha256": "79052ce3b0ea61f349185aff72f96cc32945894379d8315896e4265aa0b7860c",
+    "last_guest_readback_utc": "2026-12-16T13:27:26.234957+00:00",
+    "health_status": "DEGRADED: legacy snapshot health probe reports inactive shadow-movy-engine/ops-agent units and :9090 URLError; 2 real movy processes and active orchestrator/controller/exporter observed; do not infer full VM or E2 acceptance"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",
@@ -41,17 +47,23 @@
     "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
     "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
   },
-  "migration_status": "in progress: complete migration from Fatma, verify before source cost shutdown",
-  "identity_note": "Project identities are explicit. Earlier source/destination assignment is superseded; no defaults changed by migration scripts.",
-  "previous_destination_project_id": "shadow-9cd16",
+  "migration_status": "COMPLETED: migrated to Dual-Azure v25.0 (Node 1 shadow-azure-primary 20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285 / Node 2 gcp-spot-recovery 48.217.232.252, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9); cs-poc-ztew0bop6s0tpsplajemt7d retained as BILLING_PROTECTED_DO_NOT_DETACH snapshot reference",
+  "identity_note": "Active runtime targets moved to Dual-Azure v25.0 (20.91.202.61 / 48.217.232.252). GCP cs-poc-ztew0bop6s0tpsplajemt7d is Snapshot-Referenz (BILLING_PROTECTED_DO_NOT_DETACH). Historical migration buckets/datasets must not be rewritten without separate storage/BQ migration evidence.",
+  "previous_destination_project_id": "shadow-9cd16 (RETIRED_HISTORICAL)",
   "cost_cutover": {
-    "source_project": "shadow-9cd16-513712",
+    "source_project": "shadow-9cd16-513712 (RETIRED_HISTORICAL)",
     "destination_project": "project-6edb9a2f-24f9-4dec-a8c",
     "source_shutdown_authorized_after_verified_migration": true,
-    "source_shutdown_performed": false
+    "source_shutdown_performed": true
   },
+  "retired_historical_projects": [
+    "shadow-511912",
+    "shadow-9cd16",
+    "shadow-9cd16-513712",
+    "famous-analyzer-512614-f4"
+  ],
   "planned_ersin_runtime": {
-    "project_id": "famous-analyzer-512614-f4",
+    "project_id": "famous-analyzer-512614-f4 (RETIRED_HISTORICAL)",
     "project_number": "464881812046",
     "account": "ersin@antifalsebounty.de",
     "access_verified": true,
@@ -64,7 +76,7 @@
     "other_account_open": false,
     "created_resources": 0,
     "verification_date": "2026-11-13",
-    "status": "authentication verified; provisioning blocked by closed billing accounts"
+    "status": "RETIRED_HISTORICAL: closed billing accounts; superseded by project-6edb9a2f-24f9-4dec-a8c"
   },
   "datasets": {
     "knowledge": "shadow_asi_arch_from_513712_20261113",
@@ -74,19 +86,81 @@
     "binding_verified_on": "2026-11-13"
   },
   "isolation_layers": {
-    "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
+    "active_release_path": "/opt/shadow/current",
     "legacy_checkout_path": "/mnt/disks/shadow-data/Shadow1",
-    "data_root": "/mnt/disks/shadow-data/Shadow1_release/data",
+    "data_root": "/srv/shadow/prod/data",
     "ipc_root_shm": "/dev/shm/shadow_ipc",
-    "checkpoint_root": "/mnt/disks/shadow-data/checkpoint_full",
-    "max_movy_workers": 8
+    "checkpoint_root": "/srv/shadow/prod/checkpoints",
+    "max_movy_workers": 10
   },
   "systemd_units": [
     "shadow-rust-controller.service",
     "shadow-movy-orchestrator.service",
-    "shadow-movy-engine.service",
     "shadow-prometheus-exporter.service",
-    "sui-fork-339738000.service",
-    "sui-fork-341905794.service"
-  ]
+    "shadow-shm-hydrate.service",
+    "shadow-parallax-fork-9002.service",
+    "shadow-parallax-fork-9005.service",
+    "shadow-sui-fork-9006.service",
+    "shadow-cross-node-bridge.timer",
+    "shadow-ptb-verifier.timer",
+    "shadow-persistent-backup.timer",
+    "shadow-ops-watchdog.service"
+  ],
+  "active_timers": [
+    "shadow-cross-node-bridge.timer",
+    "shadow-ptb-verifier.timer",
+    "shadow-persistent-backup.timer"
+  ],
+  "persistent_backup_mirrors": {
+    "node1_live_state_mirror": "/srv/shadow/prod/backups/live_state_mirror/",
+    "node2_spot_mirror": "/srv/shadow/backups/node1_spot_mirror/",
+    "interval_minutes": 15,
+    "strategy": "sqlite3_wal_safe_backup",
+    "file_count": 6365,
+    "total_size_mb": 78.07,
+    "status": "VERIFIED_ACTIVE"
+  },
+  "historical_suspended_nodes": [
+    "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)"
+  ],
+  "historical_secondary_formal_verifier_vm": {
+    "project_id": "shadow1-517117",
+    "vm_name": "instance-20261210-151437",
+    "zone": "europe-west3-b",
+    "machine_type": "c2d-highmem-8",
+    "external_ip": "35.234.72.132",
+    "internal_ip": "10.156.0.2",
+    "role": "HEAVY_VERIFICATION_AND_FORMAL_PROVER",
+    "status": "SUSPENDED_HISTORICAL (previous 2026-12-11 readback; not current live target)",
+    "pipeline_status": "6/6 engines SUCCESS in 2.51s (HEALTHY)",
+    "active_timers": [
+      "shadow-node2-verifier-pipeline.timer",
+      "shadow-movy-l0-l9-engine.timer"
+    ],
+    "installed_toolchain": [
+      "rustc 1.100.1",
+      "dotnet 8.0 + boogie 3.5.8",
+      "cvc5 1.4.2",
+      "z3",
+      "movy v0.0.4",
+      "revela 1.0.0",
+      "tree-sitter-move 0.27.0 move.so",
+      "sui-fork-real 1.85.2",
+      "sui-prover 1.5.3",
+      "kuzu 0.11.3",
+      "duckdb 2.0.1",
+      "pyarrow 26.0.1"
+    ]
+  },
+  "secondary_formal_verifier_vm": {
+    "project_id": "groovy-camera-517513-i1",
+    "project_number": "470510084115",
+    "vm_name": "shadow-gcp-worker",
+    "zone": "europe-west3-b",
+    "machine_type": "n2-highmem-8",
+    "role": "SUSPENDED_HISTORICAL_SECONDARY_GCP_WORKER",
+    "status": "SUPERSEDED_BY_AZURE_HEAVY_48_217_232_252 (v25.0 Dual-Azure cutover; historical Compute API readback 2026-12-16)",
+    "guest_revision_status": "not_read_in_2026-12-16_target_probe",
+    "verified_on": "2026-12-16"
+  }
 }

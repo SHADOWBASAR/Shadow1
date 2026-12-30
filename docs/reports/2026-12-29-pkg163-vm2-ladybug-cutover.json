@@ -1,0 +1,184 @@
+{
+  "schema": "shadow.pkg163.vm2-ladybug-cutover-report.v1",
+  "task_id": "PKG163-CUTOVER-VM2-LADYBUG-PREP",
+  "created_utc": "2026-12-29T21:39:40Z",
+  "operator": "shadow-gcp-operator subagent e1cbd251-8731-4aea-9fa5-3c13c06a7757",
+  "authorization": "FINAL CUTOVER GO by requester (agent:shadow-coordinator:main); explicit limits: no systemd activation, no commit/push in this track",
+  "status": "COMPLETED",
+  "vm2": {
+    "host": "azureuser@20.84.49.17 (shadow-vm2, eastus, key C:/Users/User/Downloads/shadowvm2_key.pem)",
+    "staging_db": {
+      "path": "/srv/shadow/staging/graph-restore-20261229/rebuild-ladybug-cpg-v27/ladybug_cpg_v27.lbug",
+      "bytes": 501796864,
+      "size_human": "478.7 MiB (~479 MB as ordered)",
+      "sha256_fresh_20261229T2134Z": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+      "matches_build_manifest": true,
+      "build_provenance": "PKG162-ERSIN5-LADYBUG-REBUILD-STAGING Run 2, status COMPLETED, finished_utc 2026-12-29T18:51:33Z, all stage RCs 0 (s0..s9 incl. s2 tree_sitter_move_ingest), rebuild_generation ersin5-rebuild-20261229T185133Z, repo overlay HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
+    },
+    "rebuild_pids_check": {
+      "checked_utc": "2026-12-29T21:34:23Z",
+      "pids_44583_44591": "gone (ps -p shows header only)",
+      "other_rebuild_or_tsmi_processes": "none (pgrep matches were only the probe command itself)"
+    }
+  },
+  "backup": {
+    "stub_original": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug (45056 bytes = 44 KiB, mtime 2026-12-29 18:19 UTC)",
+    "backup_path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug.pre_pkg163_cutover_20261229T2136Z.bak",
+    "bytes": 45056,
+    "sha256": "bd7d9baa53d2c65de083409de0dda804a0937a336781d53620d5a3efbe2a89be",
+    "method": "cp -p (non-destructive copy; no history deleted; stub remained in place until atomic rename)",
+    "backup_utc": "2026-12-29T21:37:40Z"
+  },
+  "atomic_promotion": {
+    "source": "/srv/shadow/staging/graph-restore-20261229/rebuild-ladybug-cpg-v27/ladybug_cpg_v27.lbug",
+    "target": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+    "method": "cp source -> /srv/shadow/prod/data/memory/.ladybug_cpg_v27.lbug.pkg163tmp (same directory, same filesystem /dev/root devid 66305) -> chmod 644 -> sync -> sha256sum temp verified == a73fc16e... -> atomic mv -f rename within directory (rename(2)) -> sync",
+    "copy_verified_sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+    "rename_utc": "2026-12-29T21:37:54Z",
+    "result_bytes": 501796864,
+    "result_sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+    "inode_after_rename": 534811,
+    "mtime": "2026-12-29 21:37:40 UTC",
+    "staging_original_intact": {
+      "bytes": 501796864,
+      "sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+      "mtime": "2026-12-29 18:49 UTC"
+    },
+    "rollback_path": "cp stub-backup -> hidden temp in prod dir -> atomic mv back; staging original never modified"
+  },
+  "direct_reader_readback": {
+    "method": "dedicated Python subprocess importing only ladybug (pybind11 kuzu-isolation honored, kuzu never imported), Database(path, read_only=True), same MATCH count(*) queries as rebuild s9 reader and LAN lan_ladybug_reader.py; zero/missing reported honestly",
+    "vm2_prod": {
+      "db_path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+      "read_utc": "2026-12-29T21:38:24Z",
+      "backend": "ladybug 0.24.1",
+      "python": "/srv/shadow/venvs/shadow/bin/python3 (3.12.3)",
+      "reader_script": "/tmp/pkg163_direct_reader.py (sha256 cc9faf8ca03dbc866b27ac3909ac041be7707d024e83aa01353f6fe61aaf3441)",
+      "read_only": true,
+      "counts": {
+        "AstNode": 1511064,
+        "CfgBlock": 2771,
+        "TaintFlow": 0,
+        "FunctionNode": 2992,
+        "AST_CHILD": 1510925,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 2771,
+        "CFG_OF_FUNCTION": 2771,
+        "L2WTargetNode": 79460,
+        "MigrationReceiptNode": 3
+      },
+      "rcs": {
+        "AstNode": 0,
+        "CfgBlock": 0,
+        "TaintFlow": 0,
+        "FunctionNode": 0,
+        "AST_CHILD": 0,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 0,
+        "CFG_OF_FUNCTION": 0,
+        "L2WTargetNode": 0,
+        "MigrationReceiptNode": 0
+      },
+      "rc": 0
+    },
+    "lan_mirror": {
+      "db_path": "/home/ff/shadow1_mirror/ersin5_20261229/ladybug_rebuild_20261229T185133Z/ladybug_cpg_v27.lbug",
+      "read_utc": "2026-12-29T21:38:52Z",
+      "backend": "ladybug 0.24.1",
+      "python": "ladybug-reader-venv cp314 (3.14.4) on ff@192.168.178.61",
+      "reader_script": "/tmp/pkg163_lan_direct_reader.py (sha256 d70b457f6e17fe08e390ffe27bf3662d0a26a33d75b67b08a309a04c21d4fc14)",
+      "read_only": true,
+      "counts": {
+        "AstNode": 1511064,
+        "CfgBlock": 2771,
+        "TaintFlow": 0,
+        "FunctionNode": 2992,
+        "AST_CHILD": 1510925,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 2771,
+        "CFG_OF_FUNCTION": 2771,
+        "L2WTargetNode": 79460,
+        "MigrationReceiptNode": 3
+      },
+      "rcs": {
+        "AstNode": 0,
+        "CfgBlock": 0,
+        "TaintFlow": 0,
+        "FunctionNode": 0,
+        "AST_CHILD": 0,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 0,
+        "CFG_OF_FUNCTION": 0,
+        "L2WTargetNode": 0,
+        "MigrationReceiptNode": 0
+      },
+      "rc": 0
+    },
+    "expected_from_rebuild": {
+      "source": "build_result_summary.json cpg_counts + mirror_manifest.json direct_reader_counts (PKG162 Run 2, s9_reader_readback)",
+      "AstNode": 1511064,
+      "CfgBlock": 2771,
+      "AST_CHILD": 1510925,
+      "CFG_NEXT": 0,
+      "DATA_DEP": 0,
+      "UPGRADED_FROM": 0,
+      "TaintFlow": 0,
+      "FunctionNode": 2992,
+      "AST_OF_FUNCTION": 2771,
+      "CFG_OF_FUNCTION": 2771,
+      "L2WTargetNode": 79460,
+      "MigrationReceiptNode": 3,
+      "W11": "OPEN"
+    },
+    "match_result": "all 12 measured metrics identical on VM2 prod and LAN mirror and identical to rebuild measurements; no drift after promotion"
+  },
+  "semantic_gaps_honest": {
+    "CFG_NEXT": 0,
+    "DATA_DEP": 0,
+    "UPGRADED_FROM": 0,
+    "TaintFlow": 0,
+    "W11": "OPEN (missing, not zero): lbug_l2_w1_w11.arrow absent on VM2 prod ipc, VM2 prod memory, staging ipc and LAN mirror; no W11 values invented",
+    "reason": "rebuild contract: no grounded compiler/IR/Skry/MoveScanner/Revela evidence staged; syntax facts must not claim control/dataflow/taint edges; kuzu_cpg.db fixture unreadable on VM2 (no kuzu module, pybind11 isolation)"
+  },
+  "lan_mirror": {
+    "target": "ff@192.168.178.61:/home/ff/shadow1_mirror/ersin5_20261229/ladybug_rebuild_20261229T185133Z",
+    "preexisting_state": "mirror completed by parallel track (mirror_receipt.json verified_utc 2026-12-29T19:04:16Z, ladybug_reader_rc 0, manifest_check_rc 0); re-verified independently in this task",
+    "manifest_check_this_task": "sha256sum -c manifest.sha256 -> 8/8 OK (ladybug_cpg_v27.lbug, ladybug_cpg_depth_v1.lbug, build_result.json, build_result_summary.json, ipc/lbug_l2_w1_w10.arrow, ipc/lbug_cpg_projection.arrow, receipts/l2_migration_vm2gen.json, receipts/l2_migration_vm1gen.json)",
+    "main_db_sha256_lan": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4 (identical to VM2 staging and VM2 prod)",
+    "archive_check": "incoming/ladybug-mirror-20261229.tar.gz sha256 c712fd8538b4659ba519337f784e1c103a07c4a09ed2d01a07d4f0fe547bd604 == mirror_receipt.json archive_sha256",
+    "metadata_present": "source_vm shadow-vm2 20.84.49.17; repo_head 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + dirty PKG162/PKG163 sources; rebuild_generation ersin5-rebuild-20261229T185133Z; source_overlay_sha256 db19094809e048d0a85b8b5c7accf1917f9648106730c62888a7fd126867f724",
+    "new_receipt_this_task": "pkg163_cutover_verification.json (4463 bytes, sha256 bf90c96bd18b70f391bbd6e7f511a16a8a05a3c81476c54b2d2b927b661a05b7, written 2026-12-29T21:39:02Z, additive, nothing overwritten)",
+    "neo4j_apply": "none (explicitly forbidden; not performed)"
+  },
+  "constraints_honored": {
+    "systemd_started_or_changed": false,
+    "commit_or_push": false,
+    "db_resets_or_deletes": false,
+    "mainnet_tx": false,
+    "production_source_edits": false,
+    "other_prod_memory_files_touched": false,
+    "local_files_written": [
+      "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json (this file, ONLY NEW, uncommitted)"
+    ]
+  },
+  "evidence": {
+    "E1": [
+      "VM2 build_result_summary.json (status COMPLETED, all stage RCs 0, artifact SHAs)",
+      "fresh sha256sum on VM2 staging, prod temp, prod promoted, LAN mirror (all a73fc16e...)",
+      "direct reader JSON outputs with counts + per-query rcs on VM2 prod and LAN mirror",
+      "mirror_manifest.json + manifest.sha256 (8/8 OK) + mirror_receipt.json (parallel track)",
+      "pkg163_cutover_verification.json on LAN mirror dir"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

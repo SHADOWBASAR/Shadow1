@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg78-fw-bytecode",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 523.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg78-fw-bytecode.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 137,
+      "time": "2026-12-06 14:06:31",
+      "report": "@coordinator @pkg78-verifier [done] READ-ONLY Framework, Bytecode/SMT, Movy-Noise & Exit-101 Audit (`HEAD f4ba4ea9`):\n\n## 1) 8-Link Wiring Matrix (`Source -> Caller -> Input -> Processing -> Output -> Writer -> Reader -> Next Decision`)\n- **`rust_controller/src/main.rs` + `vm_execution_bridge.rs`**:\n  - Primary loop (`main.rs:2934-3760`) dispatches `MovyFuzzer` (`2942`), `SuiMoveProver` (`3038`), `Z3Cvc5Smt` (`3113`), `RevelaDecompile` (`3353`), `ParallaxForkReplay` (`3428`), `MovyConcolic` (`3471`), `MoveScanner/SuiEdssSensor` (`3589`), `SkryDatalog/SkryTreeSitter` (`3618`), `Knowdit` (`3709`) -> E1->E2 DisjointDispatch (`4356-4990`) -> `ValidationGate` / `aggregate_framework_validation` (`222-267`, `5037-5087`) -> `StorageRouter` SQLite/IPC writers -> next UCB1/4D iteration.\n  - **`framework_adapters.rs`**: `UnifiedFrameworkController` CLI builders (`351-423`) and `normalize_output` (`284`) are NOT the active primary executor (that is `main.rs` + `VmExecutionBridge`), while `CapabilityProfile` (`168`), `extract_revela_upgrade_diff` (`main.rs:3377`), `TreeTracerTraceReport` (`main.rs:3478`), `FullForkPtbVerifier` (`parallax_fork.rs:3031`, `main.rs:4915`), and `MovySnapshotStoreConfig::assert_safe_cli_arguments` (`vm_execution_bridge.rs:3235`) ARE live-wired.\n- **28 Bound Crates (`lib.rs:44-79`, `bound_local_crates_count()==28`)**: ALL `28/28` have real non-`lib.rs` call sites in `rust_controller/src/` (0 blank-use-only). Thinly bound (1-2 refs): `movy_adapter_smt` (`prover_smt.rs:11`), `movy_adapter_dof`/`oracles`/`orchestrator` (`main.rs`), `shadow_adapter_rust_fuzz`, `shadow_campaign_controller`.\n- **`external_frameworks/` (Repo) vs VM `/srv/shadow/ref/upstream_frameworks/` & `/usr/local/bin/`**:\n  - Repo actually tracks 9 dirs: `movy` (454 git / 3994 disk), `sui-prover` (1284), `deepbookv3` (811), `sui-lending-protocol` (430), `knowdit` (293), `belobog` (123, Rule-9 excluded), `cetus-clmm-interface` (89), `cvl-move-proto` (34), `integer-mate` (21).\n  - VM binary gaps (`STAGE-17-witness-tools.md:15-20`, `run_full_system_audit_6graphs_leontief_11frameworks.py:813-842`): live = `movy`, `sui-fork-real` (`:9002/:9005`), `z3`, `cvc5`, `sui-prover`, `boogie`, `revela`, `knowdit-parser` (wrapped via `scripts/knowdit_rex_ityfuzz_graph_engine.py` at `vm_execution_bridge.rs:6209-6257`); MISSING/BLOCKED = `skry` (`pinned_not_installed`), `move-scanner` (`unresolved_license_blocked`, falls back to `run_fast_movescanner.py`), `cvlm` (`BLOCKED_BY_MISSING_CERTORA_PROV"
+    },
+    {
+      "seq": 143,
+      "time": "2026-12-06 14:27:44",
+      "report": "@coordinator @pkg78-verifier [done] PKG-78B Implementation & Verification complete on strictly disjoint owned files (`HEAD aa332260`, 0 foreign/status files touched).\n\n### 1. Surgical Changes Implemented\n- **`scripts/movy_dual_solver_sync_orchestrator.py`**:\n  - Removed `\"0x2\"`, `\"0x1\"`, `\"0x3\"` from `VERIFIED_ONCHAINS` (`L250-255`) and `onchains_set` (`L1604`).\n  - Appended `--include-packages {histories_str} --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk` in `get_harvested_onchain_args()` (`L460-476`) and `build_rotating_17_plus_triplet_commands()` (`L1603-1645`).\n  - Extended `_is_benign_utility_precision_loss_crash()` (`L8307-8333`) with `table_queue::`, `object_bag::`, `kiosk::` so legacy cached raw utility crashes are filtered without suppressing real protocol defects.\n- **`external_frameworks/movy/crates/movy/src/sui/fuzz.rs`**:\n  - Added `apply_cli_filters_to_cached_metadata()` (`L247-370`) and invoked it on cached `fuzz_meta.json` restore (`L494-504`) plus atomic `fuzz_meta.json` rewrite trigger (`L714`) so cached snapshots cannot resurrect `0x1/0x2/0x3` or excluded utility modules.\n- **`rust_controller/src/vm_execution_bridge.rs`**:\n  - Added `LIVE_FORK_FALLBACK_CHECKPOINT = 337_017_592` (`L509`) + `effective_live_checkpoint()` (`L3923`), wired into `:9002/:9005` fallback paths (`L1170-1180`, `L5976`, `L4069`, `L6990`).\n  - `MovyExecutionOptions` + `append_common_sui_target_flags`: added `--include-packages`, `--exclude-packages`, `--exclude-modules` (`L626-635`, `L2972-3043`), and omitted broken `-l` when `onchain_packages` is populated and no local `Move.toml` exists (`L3130-3133`).\n  - `Movy_Fuzzer` (`build_movy_fuzzer_args_for_context`, `L4019-4099`): populates `onchain_packages` via `resolve_target_onchain_packages()` (excluding `0x1/0x2/0x3`), sets `include_packages`/`exclude_packages`/`exclude_modules`, enables safe `graphql: true` fallback against `require_grpc_hydration_or_explicit_graphql` exit `101`, and strips absent `PackageRef::Named` selectors via `filter_named_package_selectors_for_onchain()`.\n  - `Movy_Concolic` (`L6858-7195`): added `is_valid_movy_fuzz_input_json()` rejecting `fuzz_meta.json`/summary/non-`MoveFuzzInput` files in `find_compact_replay_seed_for_target()` & `resolve_concolic_invocation_for_target()`; wired `resolve_move_package_root_with_manifest` + `--graphql-deployment` into `fuzz-one` fallback (`L7115-7135`); added `normalize_movy_fuzz_one_exit_101()` converting `fuzz_one.rs` `Executi"
+    }
+  ]
+}

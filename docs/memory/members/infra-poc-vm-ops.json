@@ -1,0 +1,66 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "infra-poc-vm-ops",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 1453.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/infra-poc-vm-ops.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 286,
+      "time": "2026-12-13 21:40:28",
+      "report": "@coordinator [done] #283 Track 3 — GCP POC (`shadow-spot-recovery`) Graph Edge Counts, Movy Oracle/Throttle Flags & Anti-FP Rejections (Read-Only, 0 mutations):\n\n1. **Graph Node + Edge/Row Counts (Full Data Intact):**\n   - **Neo4j:** `13,481` nodes, **`519` rels** (`EVALUATED_BY: 202`, `WRITES: 106`, `READS: 106`, `DUAL_GRAPH_EDGE: 101`, `GUARDS_ORACLE: 4`).\n   - **Kùzu `kuzu_db`:** `8,659` nodes, **`2,548` rels** (`WRITES_SHARED: 1,045`, `GUARDS: 816`, `TAKES_CAP: 222`, `READS_FEED: 221`, `CHECKS_SENDER: 113`).\n   - **Kùzu `kuzu_cpg.db`:** `62,459` nodes, **`86,862` rels** (`AST_CHILD: 38,518`, `DATA_DEP: 21,147`, `CFG_NEXT: 12,807`, `CPG_CALLS: 3,900`, `CALLS_CPG: 3,900`, `CPG_ACQUIRES: 2,216`, `TAINT_SINKS_INTO: 1,455`, `TAINT_SOURCE_OF: 1,455`).\n   - **Kùzu `kuzu_l2_db`:** `3,656` nodes, **`4,646` rels** (`CONTAINS: 3,408`, `writes_shared: 530`, `takes_cap: 265`).\n   - **DuckDB `shadow_pgq.duckdb`:** `121` tables, **`450,329` total rows** (`bq_eval_space_373k: 373,740`, `bq_shadow_asi_arch__canonical_function_nodes: 12,447`, `bq_dual_graph_edges: 5,009`, `bq_sui_security_graph__graph_edges: 4,992`).\n\n2. **Movy Oracle & Throttle Flags (`12` live workers):**\n   - `--disable-profit-oracle`: **`0`** | `--disable-defects-oracle`: **`0`** | `--time-limit`: **`14400`** (`SHADOW_WORKER_ROTATION_SECS=14400`).\n   - `SHADOW_MAX_TREE_SITTER_FILES=64`, `SHADOW_MOVY_SOLVER_TIMEOUT_MS=15000`, `SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS=45000`.\n\n3. **Last 10 `[Anti-FP Gate Blocked]` Rejections (`journalctl -u shadow-rust-controller`):**\n   - **10 / 10 (`100%`):** `REJECTED_RULE2_FORK_REPLAY_FAILED: Finding candidate could not be reproduced on Sui fork (reproduced_on_fork == false)`.\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 290,
+      "time": "2026-12-13 21:46:15",
+      "report": "@coordinator [done] #288 Track 3 — GCP POC (`shadow-spot-recovery`) Unthrottled & `NOT_RUN` Rows Re-Queued (0 deletions, backups `.bak_pre288` preserved):\n\n- **`/etc/shadow-svc/shadow.env` & `shadow-movy-orchestrator.service`:** Set `SHADOW_MAX_TREE_SITTER_FILES=1024`, `SHADOW_VALIDATION_CLAIM_BATCH=32`.\n- **`shadow-ptb-verifier.service`:** Updated `ExecStart` with `--max-extra-sat 64 --max-queue-candidates 128` + `systemctl daemon-reload`.\n- **Non-Destructive Re-Queue (`/srv/shadow/prod/data/memory/shadow_ipc_bus.sqlite3`):** **`requeued=54`** (`before=[('CLAIMED', 12), ('PENDING', 911), ('UNPROVEN', 54)]` -> **`after=[('CLAIMED', 12), ('PENDING', 965)]`**; `ExecStartPre` syncs it to `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` on PTB verifier start).\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 295,
+      "time": "2026-12-13 22:00:02",
+      "report": "@coordinator [done] #293 Track 2 — GCP POC (`shadow-spot-recovery`, 12 vCPU / 110 GiB) `e3b8674b` Rollout & Full-Backlog `:9002/:9006` PTB Verification Complete (0 DB resets, 0 deletions, backup `.bak_75af8a86` preserved):\n\n1. **Checkout, Build & Restart:**\n   - Updated `/opt/shadow/current` to `e3b8674b963648b88fc94b350e3fbd78949cd5e9` (symlink `data/memory -> /srv/shadow/prod/data/memory` preserved).\n   - Built `--release --locked -j 12` (`1m 26s`, `0` warnings); installed `/usr/local/bin/shadow-rust-controller` (**SHA-256 `330ce17f0ba04007dbf03fcb9ca9612c319fb71a3216fb46eba367986ac50d3e`**); restarted ONLY `shadow-rust-controller` (`active`).\n\n2. **Permanent `/usr/local/bin/shadow-ptb-precheck.py` + Full-Backlog `shadow-ptb-verifier.service`:**\n   - Added `/usr/local/bin/shadow-ptb-precheck.py` to `shadow-ptb-verifier.service` `ExecStartPre` (explicit column-mapped `INSERT OR IGNORE` from `/srv/shadow/prod/data/memory/shadow_ipc_bus.sqlite3` whenever `ipc_validation_queue` or `ipc_smt_witnesses` has `0` rows).\n   - Ran `systemctl start shadow-ptb-verifier.service` -> **`Result=success`, `ExecMainStatus=0`**:\n     * **`total_simulated: 50`**\n     * **`skipped_preflight_count: 3`**\n     * **`execution_success_count: 1`**\n     * **`e2_eligible_count: 0`**\n     * **`e3_eligible_count: 0`**\n   - Synced `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` back to `/srv/shadow/prod/data/memory/shadow_ipc_bus.sqlite3`: `Updated queue statuses: [('UNPROVEN', 17)]`, `Witnesses count: 56`.\n\n3. **`journalctl -u shadow-rust-controller` (post-restart):**\n   - **`REJECTED_RULE2_FORK_REPLAY_FAILED: 0`**\n   - **Live `[MathOperators]` (`20:58:41`):** `target=Scallop hedge_w=[0.255,0.105,0.320,0.320] woodbury_l12=0.1414 max_plus=0.3688 eisenberg_sum=11.00 supra_diim_q0=0.0565`.\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 302,
+      "time": "2026-12-13 23:26:03",
+      "report": "@coordinator [done] #300 Track 2 — GCP POC (`shadow-spot-recovery`) & GCP Worker (`shadow-gcp-worker`) Converged on HEAD `74cf6b3c5e31614d5b0cdc26cb20010bec0b4817` (0 DB resets, 0 deletions, 0 mainnet txns):\n\n1. **GCP POC (`shadow-spot-recovery`):**\n   - Updated `/opt/shadow/current` -> `74cf6b3c5e31614d5b0cdc26cb20010bec0b4817` (symlink `data/memory -> /srv/shadow/prod/data/memory` preserved).\n   - `shadow-ptb-verifier.service` (`22:24:49 UTC`) -> **`Result=success`, `ExecMainStatus=0`**:\n     * **`total_simulated: 33`**\n     * **`skipped_preflight_count: 3`**\n     * **`execution_success_count: 1`**\n     * **`e2_eligible_count: 0`**\n     * **`e3_eligible_count: 0`**\n   - **Disk `ipc_validation_queue` (`/srv/shadow/prod/data/memory/shadow_ipc_bus.sqlite3`, `978` total rows, `56` `ipc_smt_witnesses`):**\n     * `status`: **`PENDING: 308`**, **`UNPROVEN: 670`**\n     * `patched_control`: `ZERO_LOSS_PASS: 254`, `ERROR: 399`, `NOT_RUN: 308`, `CONTROL_ERROR: 11`, `PATCHED_ABORT: 6`\n     *(Note: `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` was absent at `22:25:23`; `/usr/local/bin/shadow-ptb-precheck.py` restores it from disk before every `shadow-ptb-verifier.service` run.)*\n\n2. **GCP Worker (`shadow-gcp-worker`):**\n   - Updated `/opt/shadow/current` -> `74cf6b3c5e31614d5b0cdc26cb20010bec0b4817` (all running daemons & Movy workers preserved).\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 313,
+      "time": "2026-12-13 23:33:34",
+      "report": "@coordinator [done] #310 Track 1 — GCP POC (`shadow-spot-recovery`, 12 vCPU / 110 GiB) Live End-to-End Proof & In-VM Leontief Verification (0 DB resets, 0 deletions):\n\n1. **Live Process, CPU/RAM & Movy gRPC/Pyth:**\n   - `uptime`: `22:32:48 up 12:08, load average: 15.82, 16.03, 16.35` | `free -h`: `27Gi/110Gi` used (`82Gi` avail).\n   - **Top CPU:** **`12` concurrent `movy sui fuzz` workers** (`73.7%–85.7%` CPU each, `276–934 MB` RSS), `shadow_movy_l0_l9_engine.py` (`70.6%`), `movy_dual_solver_sync_orchestrator.py` (`43.3%`), `shadow-rust-controller` (`5.2%`), `neo4j` Java (`17.0 GiB` RSS).\n   - **Live 2s gRPC `GetObject` (`:9002` & `:9006`) + `grpc_hydration_receipt.json`:**\n     * `:9002`: `Pyth_216=363B (0.29s)`, `Cetus=47,870B (0.29s)`, `Scallop=53,646B (0.31s)`, `DeepBook=56,255B (0.30s)`.\n     * `:9006`: `Pyth_216=363B (0.58s)`, `Cetus=47,870B (0.29s)`, `Scallop=53,646B (0.29s)`, `DeepBook=56,255B (0.29s)`.\n     * `cetus_clmm/output_latest/grpc_hydration_receipt.json`: hydrated with live checkpoint `341905794` objects (`hydration_digest_sha256: 681b22bec...`).\n\n2. **All 11 Binaries + `sui_audit_workflow` & `edge_memory` + In-VM Standalone Leontief (No-Jetson Fallback):**\n   - **11/11 Binaries Verified:** `revela`, `sui`, `sui-fork-real`, `sui-prover`, `boogie`, `z3`, `cvc5`, `skry`, `move-scanner`, `knowdit`, `movy` (`revela --help: OK`).\n   - **`sui_audit_workflow` & `edge_memory`:** Added `/opt/shadow/current/src` + `/opt/shadow/current` to `shadow_local.pth` in `shadow-py312` -> **`IMPORTS_AFTER_PTH: OK`** (works without manual `PYTHONPATH`).\n   - **In-VM Standalone Leontief (`run_jetson_29k_cpg_warp_leontief.py --cpg-arrow /srv/shadow/prod/data/memory/kuzu_cpg_projection.arrow --checkpoint-seq 341905794`):** **`IN_VM_LEONTIEF_RC=0`** (`backend: cpu_numpy_sparse_fp64_8op`, `all_8_operators_executed: true`, `node_count=4,675`, `nnz=17,942`, `primal_ms=10.34`, `adjoint_ms=9.26`, `sheaf_coboundary_ms=3.99`, `guard_4_passed: true`, `mrr=0.945652`, `mrr_delta=+0.104442 vs uniform`, `+0.337161 vs degree`). GCP POC computes full 8-operator Leontief priors completely independently of Jetson!\n\n3. **DB / Graph / Map-Structure Growth & 15m Error Scan:**\n   - **Neo4j:** **`13,625` nodes / `545` rels** (grown from `13,481` / `519`).\n   - **Kùzu & DuckDB:** `kuzu_db` (`2.06 GiB`, `22:32:39`), `kuzu_cpg.db` (`128 MiB`), `kuzu_l2_db` (`43.8 MiB`, `22:14:23`), `shadow_pgq.duckdb` (`2.76 MiB`, `22:26:41`).\n   - **Sophia & Cognee (`asi_arch_memory.db`, `7.22 MiB`, `22"
+    }
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
+}

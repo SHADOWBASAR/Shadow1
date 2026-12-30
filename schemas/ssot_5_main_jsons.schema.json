@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.local/schemas/ssot_5_main_jsons.schema.json",
+  "title": "SHADOW Canonical SSOT Main JSON Envelope (Draft 2020-12)",
+  "description": "Validates the shared JSON object envelope and key provenance types across the 5 canonical SHADOW control JSONs without breaking legacy historical keys.",
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "schema_version": {
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "active_pkg": {
+      "type": "string",
+      "pattern": "^PKG-[0-9]+[A-Z]*$"
+    },
+    "completed_through_pkg": {
+      "type": "string",
+      "pattern": "^PKG-[0-9]+[A-Z]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pkg162_docs_ssot_2026_12_29": {
+      "$ref": "#/$defs/Pkg162Status"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "Pkg162Status": {
+      "type": "object",
+      "description": "Optional PKG162 documentation/design status; never runtime, E2 or E3 acceptance.",
+      "required": [
+        "status",
+        "E2",
+        "E3",
+        "full_loop_accepted",
+        "mainnet_transactions"
+      ],
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "backup_commits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8,40}$"
+          },
+          "minItems": 2
+        },
+        "unified_merge_vm2": {
+          "const": "RUNNING"
+        },
+        "petri_v3_design": {
+          "type": "object",
+          "properties": {
+            "isolated_tests": {
+              "const": "20/20"
+            },
+            "production_proof": {
+              "const": false
+            }
+          }
+        },
+        "final_review": {
+          "const": "OPEN"
+        },
+        "math_fixes": {
+          "const": "RUNNING_NOT_COMPLETE"
+        },
+        "cloud_fabric": {
+          "type": "object",
+          "properties": {
+            "foundry_live_documents": {
+              "const": 1008
+            },
+            "cosmos_live_code_symbols": {
+              "const": 282
+            },
+            "receipt": {
+              "const": "docs/reports/2026-12-29-cloud-fabric-ersin3-unified-receipt.json"
+            }
+          }
+        },
+        "E2": {
+          "const": 0
+        },
+        "E3": {
+          "const": 0
+        },
+        "full_loop_accepted": {
+          "const": false
+        },
+        "mainnet_transactions": {
+          "const": 0
+        },
+        "backups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8,40}$"
+          },
+          "minItems": 2
+        },
+        "unified_merge": {
+          "type": "string"
+        },
+        "reported_local_tests": {
+          "type": "object"
+        },
+        "tracks": {
+          "type": "object"
+        },
+        "inventory": {
+          "type": "object"
+        },
+        "backup_snapshots": {
+          "type": "object"
+        },
+        "gate_ids": {
+          "type": "object"
+        },
+        "graph_context": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

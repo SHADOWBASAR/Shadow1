@@ -700,7 +700,7 @@ class RealFrameworkRunner:
             probe_env = dict(os.environ)
             if name == "skry":
                 probe_env["SKRY_NO_LLM"] = "1"
-                probe_env["SKRY_LLM_MODE"] = "skip"
+                probe_env.pop("SKRY_LLM_MODE", None)
             try:
                 proc = subprocess.run(
                     cmd,

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg78-8op-leontief",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 170.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg78-8op-leontief.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 138,
+      "time": "2026-12-06 14:09:55",
+      "report": "@coordinator @pkg78-verifier [done] PKG-78 8-Operator Proactive Leontief/Sheaf/Synergy Audit, 29k-Node Upgrade & Tests complete.\n\n### 1. Honest 8-Operator Audit Table (HEAD `f4ba4ea9` + PKG-78 Jetson Upgrade)\n| Op | Exact `file:line` | Same Dated Snapshot (`sync_unified_multi_graph.py` vs Jetson Worker) | Remaining `antigravity-20261124/` Optimizations |\n|---|---|---|---|\n| **1. Sparse-Leontief Primal+Adjoint** | `nonlinear_graph_engine.py:276-363`, `effort_leontief.py:142-223`, `sync_unified_multi_graph.py:6021-6028,5654-5663`, `run_jetson_29k_cpg_warp_leontief.py:424-478` | `sync`: YES (proto N=17 & fn M<=2048). **Jetson**: Upgraded from Primal/Adjoint-only (missing G1/G2/L1-G4/3-ts) to full Guards 1..5 (`rho_hat`, `kappa_cond`, `cond_warn_e1>1e6`, L1+Linf<=1e-9, `A[target,source]`) + 3-timestamp snapshot contract (`snapshot_sha256`, `checkpoint_seq`). | Stage-3 delayed-feedback companion stability `rho(C)<1` (`audit:44-46`), Tier-B BiCGSTAB/GMRES for `rho in (0.85,0.999)` (`triad4:87`). |\n| **2. 3-Layer Supra-DIIM** | `nonlinear_graph_engine.py:850-918` (dense `np.block`), `sync_unified_multi_graph.py:6031-6033` (N=17; fn `5665` broadcast-only), `run_jetson_29k_cpg_warp_leontief.py:194-275,480-487` | `sync`: N=17 dense only. **Jetson**: WAS MISSING -> NOW O(N+nnz) sparse 3-layer `(L_liq x L_orc x L_obj)` on same snapshot (`gamma_crit=0.5114`, power-iter `rho_supra`, zero 61 GB dense OOM). | Dynamic lag companion stability check (`audit:46`) & 30-run OOS gate vs 1-hop (`triad4:115`). |\n| **3. Eisenberg-Noe Clearing** | `nonlinear_graph_engine.py:921-959` (dense), `818-845` (`Delta D`/`truncated`), `sync_unified_multi_graph.py:6036-6049` (N=17 only), `run_jetson_29k_cpg_warp_leontief.py:278-334,489-502` | `sync`: N=17 dense only. **Jetson**: WAS MISSING -> NOW O(N+nnz) monotone Tarski clearing with incremental `Delta D` (no double-counting) + explicit `truncated: bool`. | Propagate `truncated` & `Delta D` into downstream Arrow/SBF row contract (`triad4:22,82`). |\n| **4. Periodic Woodbury (SMW)** | `nonlinear_graph_engine.py:962-1063` (note: checks `rel_linf` only), `sync_unified_multi_graph.py:6052-6072` (N=17 only), `run_jetson_29k_cpg_warp_leontief.py:337-420,504-525` | `sync`: N=17 only. **Jetson**: WAS MISSING -> NOW O(N+nnz) rank-1 SMW (`|denom|>=1e-6`, norm-consistent L1+Linf Guard 4, `M=16` re-anchor fallback). | Multi-rank-k warm CAS reuse via `atlas_batch_pilot/batch.py` (`triad4:60`) & add L1 check in `nonlinear_graph_engine.py:1029`. |\n| **5. S"
+    }
+  ]
+}

@@ -14,16 +14,21 @@
 //! - 4 Prohibitions (No LLM-only verdicts, No false 'secure' claims, No unverified properties, No duplicate backend confirmation)
 //! - ZERO-BELOBOG DOCTRINE: Only Movy v0.0.4 Sovereign Core + 8 Orthogonal Frameworks.
 
+use movy_adapter_sequence::{
+    build_pyth_pull_oracle_ptb_prefix, validate_multi_hop_suffix_chain, PtbCommandStep,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use movy_adapter_sequence::{build_pyth_pull_oracle_ptb_prefix, validate_multi_hop_suffix_chain, PtbCommandStep};
 
 /// Verified Mainnet Wormhole Package ID.
-pub const SUI_MAINNET_WORMHOLE_PACKAGE_ID: &str = "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a";
+pub const SUI_MAINNET_WORMHOLE_PACKAGE_ID: &str =
+    "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a";
 /// Verified Current Mainnet Pyth Package ID.
-pub const SUI_MAINNET_PYTH_PACKAGE_ID: &str = "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10";
+pub const SUI_MAINNET_PYTH_PACKAGE_ID: &str =
+    "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10";
 /// Supported Original/Legacy Mainnet Pyth Package ID.
-pub const SUI_ORIGINAL_PYTH_PACKAGE_ID: &str = "0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580";
+pub const SUI_ORIGINAL_PYTH_PACKAGE_ID: &str =
+    "0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TransitionScope {
@@ -109,7 +114,8 @@ impl PropertySpec {
 
     /// Compiles a canonical 4-step Pyth pull-oracle PTB prefix whenever Oracle/Lag/Pyth reference is detected.
     pub fn compile_pyth_pull_ptb_prefix(&self) -> Option<Vec<PtbCommandStep>> {
-        let text = format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
+        let text =
+            format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
         let is_oracle_related = text.contains("oracle")
             || text.contains("pyth")
             || text.contains("lag")
@@ -124,7 +130,8 @@ impl PropertySpec {
         let pyth_pkg = if text.contains(SUI_ORIGINAL_PYTH_PACKAGE_ID)
             || text.contains("pyth_original")
             || text.contains("legacy_pyth")
-            || text.contains("original_pyth") {
+            || text.contains("original_pyth")
+        {
             SUI_ORIGINAL_PYTH_PACKAGE_ID
         } else {
             SUI_MAINNET_PYTH_PACKAGE_ID
@@ -146,8 +153,13 @@ impl PropertySpec {
     }
 
     /// Compiles a canonical 4-step Pyth pull-oracle PTB prefix with explicit package IDs.
-    pub fn compile_pyth_pull_ptb_prefix_custom(&self, wormhole_pkg: &str, pyth_pkg: &str) -> Option<Vec<PtbCommandStep>> {
-        let text = format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
+    pub fn compile_pyth_pull_ptb_prefix_custom(
+        &self,
+        wormhole_pkg: &str,
+        pyth_pkg: &str,
+    ) -> Option<Vec<PtbCommandStep>> {
+        let text =
+            format!("{} {} {}", self.property_id, self.intent, self.observation).to_lowercase();
         let is_oracle_related = text.contains("oracle")
             || text.contains("pyth")
             || text.contains("lag")
@@ -185,10 +197,15 @@ impl PropertySpec {
     pub fn validate_qualified_target(qualified_target: &str) -> Result<String, String> {
         let trimmed = qualified_target.trim();
         if trimmed.is_empty() {
-            return Err("target_function must be a non-empty qualified Move function (pkg::mod::fn)".into());
+            return Err(
+                "target_function must be a non-empty qualified Move function (pkg::mod::fn)".into(),
+            );
         }
         if trimmed == Self::PLACEHOLDER_TARGET_FUNCTION {
-            return Err("target_function is the non-executable placeholder; bind a real pkg::mod::fn".into());
+            return Err(
+                "target_function is the non-executable placeholder; bind a real pkg::mod::fn"
+                    .into(),
+            );
         }
         let parts: Vec<&str> = trimmed.split("::").collect();
         if parts.len() != 3
@@ -206,7 +223,10 @@ impl PropertySpec {
                 || low.contains("placeholder")
                 || low == "unqualified"
         }) {
-            return Err("target_function references a mock/placeholder target; bind a real pkg::mod::fn".into());
+            return Err(
+                "target_function references a mock/placeholder target; bind a real pkg::mod::fn"
+                    .into(),
+            );
         }
         Ok(trimmed.to_string())
     }
@@ -220,7 +240,10 @@ impl PropertySpec {
     }
 
     /// Strict check used as the executable-evidence path: rejects empty/unqualified targets.
-    pub fn compile_all_for_target_checked(&self, qualified_target: &str) -> Result<CompiledArtifacts, String> {
+    pub fn compile_all_for_target_checked(
+        &self,
+        qualified_target: &str,
+    ) -> Result<CompiledArtifacts, String> {
         let target = Self::validate_qualified_target(qualified_target)?;
         Ok(self.compile_all_for_target(&target))
     }
@@ -230,11 +253,12 @@ impl PropertySpec {
     /// substituted; the placeholder string is accepted only as a labeled SPEC template.
     pub fn compile_all_for_target(&self, qualified_target: &str) -> CompiledArtifacts {
         let id_clean = self.property_id.to_lowercase().replace('-', "_");
-        let safe_id = if id_clean.is_empty() || !id_clean.chars().next().unwrap().is_ascii_alphabetic() {
-            format!("prop_{}", id_clean)
-        } else {
-            id_clean
-        };
+        let safe_id =
+            if id_clean.is_empty() || !id_clean.chars().next().unwrap().is_ascii_alphabetic() {
+                format!("prop_{}", id_clean)
+            } else {
+                id_clean
+            };
         let concrete_target = Self::validate_ok_target(qualified_target);
         let target_fn = concrete_target
             .clone()
@@ -245,8 +269,12 @@ impl PropertySpec {
         // Wire shadow_property_backends::PropertySpecCompiler + TypedPredicateAst + VmExecutionCascadePipeline
         let backend_scope = match self.transition_scope {
             TransitionScope::SingleCall => shadow_property_model::TransitionScope::SingleCall,
-            TransitionScope::TransactionBlock => shadow_property_model::TransitionScope::TransactionBlock,
-            TransitionScope::StateTransitionSequence => shadow_property_model::TransitionScope::StateTransitionSequence,
+            TransitionScope::TransactionBlock => {
+                shadow_property_model::TransitionScope::TransactionBlock
+            }
+            TransitionScope::StateTransitionSequence => {
+                shadow_property_model::TransitionScope::StateTransitionSequence
+            }
         };
         let mut backend_bindings = std::collections::BTreeMap::new();
         for (k, v) in &self.state_bindings {
@@ -285,7 +313,8 @@ impl PropertySpec {
             backend_support: backend_support_map,
         };
         let predicate_input = format!("{} {} {}", self.property_id, self.intent, self.observation);
-        let backend_pred = shadow_property_backends::TypedPredicateAst::parse_from_text(&predicate_input);
+        let backend_pred =
+            shadow_property_backends::TypedPredicateAst::parse_from_text(&predicate_input);
         let backend_bundle = shadow_property_backends::PropertySpecCompiler::compile_with_predicate(
             &backend_model,
             &backend_pred,
@@ -323,7 +352,8 @@ impl PropertySpec {
                 "--graphql".to_string(),
             ];
             let lower_text = predicate_input.to_lowercase();
-            if pyth_prefix.is_some() || lower_text.contains("flash") || lower_text.contains("swap") {
+            if pyth_prefix.is_some() || lower_text.contains("flash") || lower_text.contains("swap")
+            {
                 primary_args.push("--flash-wrapper".to_string());
                 primary_args.push(if lower_text.contains("nemo") {
                     "nemo".to_string()
@@ -338,8 +368,16 @@ impl PropertySpec {
                 });
             }
             if pyth_prefix.is_some() {
-                primary_args.push("--pyth-vaa-prefix".to_string());
-                primary_args.push("hermes_latest".to_string());
+                if let Ok(env_vaa) = std::env::var("SHADOW_PYTH_VAA_HEX") {
+                    let clean = env_vaa.trim().trim_start_matches("0x").to_string();
+                    if clean.len() >= 128
+                        && clean.len() % 2 == 0
+                        && clean.chars().all(|c| c.is_ascii_hexdigit())
+                    {
+                        primary_args.push("--pyth-vaa-prefix".to_string());
+                        primary_args.push(clean);
+                    }
+                }
             }
             movy_cartesian_cli_matrix.push(primary_args);
             movy_cartesian_cli_matrix.push(vec![
@@ -391,10 +429,7 @@ impl PropertySpec {
              // Observation: {}\n\
              // TypedPredicateAst: {:?}\n\
              {bound_backend_msl}",
-            self.property_id,
-            self.intent,
-            self.observation,
-            backend_pred,
+            self.property_id, self.intent, self.observation, backend_pred,
         );
 
         let certora_cvlm = format!(
@@ -408,17 +443,12 @@ impl PropertySpec {
                      cvlm_assert!({});\n\
                  }}\n\
              }}",
-            self.property_id,
-            self.property_id,
-            self.intent,
-            self.observation
+            self.property_id, self.property_id, self.intent, self.observation
         );
 
         let regression_test = format!(
             "// AUTO-GENERATED MOVE REGRESSION TEST: {} (target={})\n{}",
-            self.property_id,
-            target_fn,
-            backend_bundle.move_regression_test.code_or_payload
+            self.property_id, target_fn, backend_bundle.move_regression_test.code_or_payload
         );
 
         let parallax_replay = serde_json::json!({
@@ -451,10 +481,12 @@ impl PropertySpec {
                 .backend_support
                 .values()
                 .all(|s| *s == CompilerStatus::Unexpressible);
-            let has_unexpressible_or_partial = self
-                .backend_support
-                .values()
-                .any(|s| matches!(s, CompilerStatus::Unexpressible | CompilerStatus::PartiallySupported));
+            let has_unexpressible_or_partial = self.backend_support.values().any(|s| {
+                matches!(
+                    s,
+                    CompilerStatus::Unexpressible | CompilerStatus::PartiallySupported
+                )
+            });
             let has_requires_assumptions = self
                 .backend_support
                 .values()
@@ -523,14 +555,32 @@ impl PropertySpec {
 pub enum TypedPredicateAst {
     PostAtLeastPre,
     PostAtMostPre,
-    M1OracleLagWindow { max_staleness_secs: u64, max_conf_bps: u64 },
-    M2RoundingAsymmetryDrain { scale_bits: u32 },
-    M3ShareInflationFirstDepositor { min_virtual_shares: u64 },
-    M4PackageUpgradeVersionDesync { expected_version: u64 },
-    M5CrossModuleInvariantConjunction { lhs_expr: String, rhs_expr: String },
-    M6HotPotatoPoolBijection { fee_bps: u64 },
-    M7LiquidationWaterfallDust { min_repay_mist: u64 },
-    M8BitShift256Overflow { shift_bits: u32 },
+    M1OracleLagWindow {
+        max_staleness_secs: u64,
+        max_conf_bps: u64,
+    },
+    M2RoundingAsymmetryDrain {
+        scale_bits: u32,
+    },
+    M3ShareInflationFirstDepositor {
+        min_virtual_shares: u64,
+    },
+    M4PackageUpgradeVersionDesync {
+        expected_version: u64,
+    },
+    M5CrossModuleInvariantConjunction {
+        lhs_expr: String,
+        rhs_expr: String,
+    },
+    M6HotPotatoPoolBijection {
+        fee_bps: u64,
+    },
+    M7LiquidationWaterfallDust {
+        min_repay_mist: u64,
+    },
+    M8BitShift256Overflow {
+        shift_bits: u32,
+    },
 }
 
 /// All deployment-specific inputs are explicit; the compiler never dispatches tools.
@@ -549,21 +599,29 @@ impl PropertySpec {
     /// Build seven draft artifacts from a typed predicate. They require target binding,
     /// toolchain compilation and execution before being usable as verification evidence.
     pub fn compile_typed(
-        &self, predicate: TypedPredicateAst, context: &ArtifactContext,
+        &self,
+        predicate: TypedPredicateAst,
+        context: &ArtifactContext,
     ) -> Result<CompiledArtifacts, String> {
         if !self.preconditions.is_empty() || !self.assumptions.is_empty() {
             return Err("free-text preconditions/assumptions require a typed translation".into());
         }
         if self.property_id.is_empty()
-            || !self.property_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-            || self.property_id.chars().next().unwrap().is_ascii_digit() {
+            || !self
+                .property_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            || self.property_id.chars().next().unwrap().is_ascii_digit()
+        {
             return Err("property_id must be a Move identifier".into());
         }
         // Single choke point: reject empty/unqualified/placeholder targets. Never fall back
         // to a mock spec package (e.g. navi_prime_mock_specs).
         let _bound_target = Self::validate_qualified_target(&context.target_function)?;
-        if context.local_package.trim().is_empty() || context.output_directory.trim().is_empty()
-            || context.rpc_endpoint.trim().is_empty() {
+        if context.local_package.trim().is_empty()
+            || context.output_directory.trim().is_empty()
+            || context.rpc_endpoint.trim().is_empty()
+        {
             return Err("package, output directory and endpoint must be explicit".into());
         }
 
@@ -657,7 +715,10 @@ impl PropertySpec {
                 );
                 (oracle_code, smt_code, prover_code, certora_code, reg_code)
             }
-            TypedPredicateAst::M1OracleLagWindow { max_staleness_secs, max_conf_bps } => {
+            TypedPredicateAst::M1OracleLagWindow {
+                max_staleness_secs,
+                max_conf_bps,
+            } => {
                 let oracle_code = format!(
                     "#[test_only]\n\
                      module shadow_oracles::{id}_oracle {{\n\
@@ -851,7 +912,10 @@ impl PropertySpec {
                 );
                 (oracle_code, smt_code, prover_code, certora_code, reg_code)
             }
-            TypedPredicateAst::M5CrossModuleInvariantConjunction { lhs_expr: _, rhs_expr: _ } => {
+            TypedPredicateAst::M5CrossModuleInvariantConjunction {
+                lhs_expr: _,
+                rhs_expr: _,
+            } => {
                 let oracle_code = format!(
                     "#[test_only]\n\
                      module shadow_oracles::{id}_oracle {{\n\
@@ -1103,10 +1167,7 @@ impl PropertySpec {
         };
         let replay_seed = {
             let mut args = base("replay-seed");
-            args.extend([
-                "--trace".into(),
-                "--objects".into(),
-            ]);
+            args.extend(["--trace".into(), "--objects".into()]);
             args
         };
 
@@ -1114,7 +1175,8 @@ impl PropertySpec {
         let movy_code = if let Some(ref steps) = pyth_prefix {
             format!(
                 "// INJECTED PYTH 4-STEP PULL ORACLE PREFIX ({} steps)\n{}\n",
-                steps.len(), oracle
+                steps.len(),
+                oracle
             )
         } else {
             oracle.clone()
@@ -1137,7 +1199,8 @@ impl PropertySpec {
                 "state_bindings": self.state_bindings,
                 "pyth_pull_oracle_prefix": pyth_prefix,
                 "status": "REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"
-            }).to_string(),
+            })
+            .to_string(),
             compiler_status: CompilerStatus::RequiresAssumptions,
         })
     }
@@ -1167,7 +1230,10 @@ mod tests {
         assert!(PropertySpec::validate_qualified_target("pkg::mod::").is_err());
         assert!(PropertySpec::validate_qualified_target("::mod::fn").is_err());
         // Placeholder must never be accepted as an executed target.
-        assert!(PropertySpec::validate_qualified_target(PropertySpec::PLACEHOLDER_TARGET_FUNCTION).is_err());
+        assert!(
+            PropertySpec::validate_qualified_target(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
+                .is_err()
+        );
         // A real qualified target is accepted.
         assert_eq!(
             PropertySpec::validate_qualified_target("0x1::pool::swap").unwrap(),
@@ -1190,7 +1256,9 @@ mod tests {
         let ok = spec
             .compile_all_for_target_checked("navi::pool::repay")
             .expect("qualified target must succeed");
-        assert!(ok.sui_prover_msl_spec.contains("target = navi::pool::repay"));
+        assert!(ok
+            .sui_prover_msl_spec
+            .contains("target = navi::pool::repay"));
         // No artifact may reference a mock/fallback spec package.
         assert!(!ok.sui_prover_msl_spec.contains("navi_prime_mock"));
         assert!(!ok.certora_cvlm_rule.contains("navi_prime_mock"));
@@ -1200,7 +1268,9 @@ mod tests {
     fn f1_compile_all_uses_labeled_placeholder_only() {
         let spec = PropertySpec::new("p2", "intent", "obs");
         let a = spec.compile_all();
-        assert!(a.sui_prover_msl_spec.contains(PropertySpec::PLACEHOLDER_TARGET_FUNCTION));
+        assert!(a
+            .sui_prover_msl_spec
+            .contains(PropertySpec::PLACEHOLDER_TARGET_FUNCTION));
         // compile_all() is a SPEC template path; the strict path must reject the same string.
         assert!(spec
             .compile_all_for_target_checked(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
@@ -1212,14 +1282,21 @@ mod tests {
         let spec = PropertySpec::new("m8_prop", "intent", "observation");
         let pred = || TypedPredicateAst::M8BitShift256Overflow { shift_bits: 8 };
         assert!(spec.compile_typed(pred(), &artifact_context("")).is_err());
-        assert!(spec.compile_typed(pred(), &artifact_context("onlymod::fn")).is_err());
         assert!(spec
-            .compile_typed(pred(), &artifact_context(PropertySpec::PLACEHOLDER_TARGET_FUNCTION))
+            .compile_typed(pred(), &artifact_context("onlymod::fn"))
+            .is_err());
+        assert!(spec
+            .compile_typed(
+                pred(),
+                &artifact_context(PropertySpec::PLACEHOLDER_TARGET_FUNCTION)
+            )
             .is_err());
         let ok = spec
             .compile_typed(pred(), &artifact_context("cetus::clmm::checked_shlw"))
             .expect("qualified target must compile");
-        assert!(ok.sui_prover_msl_spec.contains("target = cetus::clmm::checked_shlw"));
+        assert!(ok
+            .sui_prover_msl_spec
+            .contains("target = cetus::clmm::checked_shlw"));
         assert!(!ok.sui_prover_msl_spec.contains("navi_prime_mock"));
     }
 
@@ -1229,14 +1306,20 @@ mod tests {
         // verification verdict for a placeholder target: status stays non-verified.
         let spec = PropertySpec::new("p3", "intent", "obs");
         let draft = spec
-            .compile_typed(TypedPredicateAst::PostAtLeastPre, &artifact_context("cetus::clmm::swap"))
+            .compile_typed(
+                TypedPredicateAst::PostAtLeastPre,
+                &artifact_context("cetus::clmm::swap"),
+            )
             .expect("qualified target must compile");
         assert_eq!(draft.compiler_status, CompilerStatus::RequiresAssumptions);
         assert!(draft
             .parallax_replay_payload
             .contains("REQUIRES_EXECUTABLE_PTB_AND_PRE_POST_BINDINGS"));
         // Placeholder path is explicitly PartiallySupported SPEC template, not evidence.
-        assert_eq!(spec.compile_all().compiler_status, CompilerStatus::PartiallySupported);
+        assert_eq!(
+            spec.compile_all().compiler_status,
+            CompilerStatus::PartiallySupported
+        );
     }
 
     #[test]
@@ -1246,14 +1329,19 @@ mod tests {
             "verify Pyth price update before liquidation",
             "clock timestamp must not exceed pyth price timestamp by more than 15s",
         );
-        let prefix = spec.compile_pyth_pull_ptb_prefix().expect("expected pyth prefix");
+        let prefix = spec
+            .compile_pyth_pull_ptb_prefix()
+            .expect("expected pyth prefix");
         assert_eq!(prefix.len(), 4);
         assert_eq!(prefix[0].package_id, SUI_MAINNET_WORMHOLE_PACKAGE_ID);
         assert_eq!(prefix[1].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
         assert_eq!(prefix[2].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
         assert_eq!(prefix[3].package_id, SUI_MAINNET_PYTH_PACKAGE_ID);
         assert_eq!(prefix[2].arguments.len(), 5);
-        assert_eq!(prefix[2].arguments[3], movy_adapter_sequence::PtbArgumentRef::GasCoinSplitFee(1));
+        assert_eq!(
+            prefix[2].arguments[3],
+            movy_adapter_sequence::PtbArgumentRef::GasCoinSplitFee(1)
+        );
     }
 
     #[test]
@@ -1263,7 +1351,9 @@ mod tests {
             "verify original pyth oracle integration with 0x7b502c8a7bcb3915892347f11086745570e759fe9708d03c03accf4c90bbf580",
             "clock lag bound",
         );
-        let prefix = spec.compile_pyth_pull_ptb_prefix().expect("expected pyth prefix");
+        let prefix = spec
+            .compile_pyth_pull_ptb_prefix()
+            .expect("expected pyth prefix");
         assert_eq!(prefix.len(), 4);
         assert_eq!(prefix[0].package_id, SUI_MAINNET_WORMHOLE_PACKAGE_ID);
         assert_eq!(prefix[1].package_id, SUI_ORIGINAL_PYTH_PACKAGE_ID);
@@ -1282,11 +1372,22 @@ mod tests {
         let req_assump = spec
             .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
             .unwrap();
-        assert_eq!(req_assump.compiler_status, CompilerStatus::RequiresAssumptions);
-        assert!(!req_assump.sui_prover_msl_spec.contains("requires(pre_val > 0)"));
-        assert!(!req_assump.sui_prover_msl_spec.contains("ensures(post_val >= pre_val)"));
-        assert!(req_assump.sui_prover_msl_spec.contains("target = cetus::clmm_math::checked_shlw"));
-        assert!(req_assump.sui_prover_msl_spec.contains("ensures((x >> 192) == 0)"));
+        assert_eq!(
+            req_assump.compiler_status,
+            CompilerStatus::RequiresAssumptions
+        );
+        assert!(!req_assump
+            .sui_prover_msl_spec
+            .contains("requires(pre_val > 0)"));
+        assert!(!req_assump
+            .sui_prover_msl_spec
+            .contains("ensures(post_val >= pre_val)"));
+        assert!(req_assump
+            .sui_prover_msl_spec
+            .contains("target = cetus::clmm_math::checked_shlw"));
+        assert!(req_assump
+            .sui_prover_msl_spec
+            .contains("ensures((x >> 192) == 0)"));
 
         // With state bindings and all Supported backend_support -> Supported
         spec.state_bindings.insert(
@@ -1305,10 +1406,73 @@ mod tests {
         assert_eq!(full.compiler_status, CompilerStatus::Supported);
 
         // Explicit Unexpressible across backends -> Unexpressible
-        spec.backend_support.insert("Sui_Move_Prover".to_string(), CompilerStatus::Unexpressible);
+        spec.backend_support
+            .insert("Sui_Move_Prover".to_string(), CompilerStatus::Unexpressible);
         let unexp = spec
             .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
             .unwrap();
         assert_eq!(unexp.compiler_status, CompilerStatus::Unexpressible);
+    }
+
+    #[test]
+    fn test_compile_pyth_vaa_prefix_rejects_dummy_and_uses_env_hex() {
+        let spec = PropertySpec::new(
+            "pyth_oracle_staleness",
+            "verify pyth oracle feed staleness",
+            "pyth vaa clock lag invariant",
+        );
+
+        // Without SHADOW_PYTH_VAA_HEX, no dummy "hermes_latest" is injected into cartesian matrix
+        std::env::remove_var("SHADOW_PYTH_VAA_HEX");
+        let compiled = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled.movy_cartesian_cli_matrix {
+            assert!(
+                !cmd.contains(&"hermes_latest".to_string()),
+                "must not contain dummy hermes_latest"
+            );
+            assert!(
+                !cmd.contains(&"--pyth-vaa-prefix".to_string()),
+                "must not push --pyth-vaa-prefix without valid hex"
+            );
+        }
+
+        // Short dummy hex (< 128 hex chars / < 64 bytes) is rejected as invalid short dummy
+        let short_dummy_hex = "504e415501000000";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", short_dummy_hex);
+        let compiled_short = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled_short.movy_cartesian_cli_matrix {
+            assert!(
+                !cmd.contains(&"--pyth-vaa-prefix".to_string()),
+                "must reject short dummy < 128 chars"
+            );
+        }
+
+        // Odd length hex (e.g. 129 hex chars) is rejected as invalid non-byte hex
+        let odd_hex = "504e415501000000000000000000000000000000000000000000000000000000504e4155010000000000000000000000000000000000000000000000000000001";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", odd_hex);
+        let compiled_odd = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled_odd.movy_cartesian_cli_matrix {
+            assert!(
+                !cmd.contains(&"--pyth-vaa-prefix".to_string()),
+                "must reject odd-length hex"
+            );
+        }
+
+        // With SHADOW_PYTH_VAA_HEX set to valid hex (>= 128 hex chars / >= 64 bytes), it is injected into primary args
+        let valid_128_hex = "504e415501000000000000000000000000000000000000000000000000000000504e415501000000000000000000000000000000000000000000000000000000";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", valid_128_hex);
+        let compiled_with_env = spec.compile_all_for_target("pyth::oracle::get_price");
+        let has_prefix = compiled_with_env
+            .movy_cartesian_cli_matrix
+            .iter()
+            .any(|cmd| {
+                cmd.windows(2)
+                    .any(|w| w[0] == "--pyth-vaa-prefix" && w[1] == valid_128_hex)
+            });
+        std::env::remove_var("SHADOW_PYTH_VAA_HEX");
+        assert!(
+            has_prefix,
+            "must contain --pyth-vaa-prefix with full 128 hex chars"
+        );
     }
 }

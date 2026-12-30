@@ -1,0 +1,256 @@
+{
+  "schema_version": "pkg148-runtime-and-todo-v1",
+  "task_id": "PKG-148",
+  "generated_at_utc": "2026-12-24T02:17:00Z",
+  "live_observed_at_utc": "2026-12-24T02:04:00Z",
+  "status": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "final_commit_pending": false,
+    "commit_push_ci": "IN_PROGRESS",
+    "note": "base_head is the observed documentation baseline; source_revision is the reviewed final PKG-148 source commit"
+  },
+  "coordination": {
+    "coordinator_card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
+    "pkg148_card_id": "eff9bc54"
+  },
+  "artifacts": {
+    "architecture_gap_matrix": {
+      "json": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
+      "markdown": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.md",
+      "capability_count": 144
+    },
+    "framework_function_map": {
+      "json": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
+      "markdown": "docs/reports/2026-12-24-pkg148-framework-function-map.md",
+      "rust_modules": 25,
+      "python_modules": 14,
+      "call_edges": 105,
+      "dataflows": 21
+    }
+  },
+  "source_verification": {
+    "python": "285 passed, 4 skipped",
+    "rust": "59/59 passed",
+    "cargo_check": "exit 0",
+    "protection_guard": "exit 0; 28 bound local crates and pub mod monitor preserved",
+    "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
+    "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
+    "scope": "PKG-148 implementation handoff facts; this SSOT documentation task does not relabel them as runtime acceptance"
+  },
+  "ssot_validation": {
+    "json_parse": "PASS: 8/8 PKG-148 SSOT/report/artifact JSON files",
+    "custom_pointer_fact_checks": "PASS: active PKG-148 pointers, pending source revision, evidence gates, live values, 144/25/14/105/21 artifact counts and 10 TODOs/9 VM2 commands",
+    "artifact_pytest": "35 passed, 3 skipped: test_architecture_gap_matrix.py, test_framework_function_map.py, test_move_tree_sitter_probe.py",
+    "navigation_pytest": "7 passed: test_navigation_and_index_ci.py",
+    "canonical_parity_pytest": "11 passed, 2 failed: unchanged stale Azure topology assertion and missing sync_delta_log quarantine fixture; no test modified",
+    "protection_guard": "PASS: errors=[], expected_bound_local_crates=28, ok=true",
+    "git_diff_check": "PASS for the six tracked files in the permitted write scope; new files separately whitespace-checked",
+    "pytest_environment": "Worktree .venv used because canonical Shadow1/.venv reported No module named pytest",
+    "tests_modified": false
+  },
+  "evidence": {
+    "E1": "candidate/source and live observations only unless separately promoted",
+    "E2": 0,
+    "E2_independent_signoff": "OPEN",
+    "E2_requirement": "2-Witness Technical Proof + Patched Control, Bayes >= 0.9346",
+    "E3": 0,
+    "E3_independent_signoff": "OPEN",
+    "E3_requirement": "Mainnet PARALLAX Replay > $100 + Zero-Loss Control",
+    "full_loop_accepted": false,
+    "writer_reader_effect_accepted": false,
+    "runtime_acceptance_from_process_names": false,
+    "mainnet_transactions": 0
+  },
+  "live_runtime": {
+    "observed_at_utc": "2026-12-24T02:04:00Z",
+    "common": {
+      "grpc_endpoints": [
+        9002,
+        9006
+      ],
+      "cpg_ast_facts": 0,
+      "kuzu_dg_edges": 0,
+      "knowdit": "SKIPPED_NO_NEO4J_PASSWORD",
+      "full_writer_reader_effect_chain": "OPEN",
+      "note": "Listeners, process names and reader counts are observations, not a full runtime or E2/E3 acceptance"
+    },
+    "primary": {
+      "azure_resource": "vm2",
+      "guest_hostname": "shadow-azure-primary",
+      "public_ip": "172.191.172.47",
+      "observed_head": "22f4fa7d",
+      "processes": {
+        "movy_sui_fuzz": 11,
+        "defunct": 1
+      },
+      "load": {
+        "value": 7.83,
+        "logical_cpus": 8
+      },
+      "memory_gb": {
+        "used": 13.5,
+        "available": 50.8
+      },
+      "pyth_workers": {
+        "active": 8,
+        "expected": 11
+      },
+      "neo4j": {
+        "nodes": 763,
+        "relationships": 426
+      },
+      "hydration": 6
+    },
+    "heavy_verifier": {
+      "name": "shadow-vm2-replacement",
+      "public_ip": "20.83.33.78",
+      "observed_head": "46516c41",
+      "processes": {
+        "movy_sui_fuzz_one": 1,
+        "defunct": 0
+      },
+      "load": {
+        "value": 1.73,
+        "logical_cpus": 8
+      },
+      "memory_gb": {
+        "used": 4.8,
+        "available": 59.5
+      },
+      "pyth_workers": {
+        "active": 0,
+        "expected": 1
+      },
+      "neo4j": {
+        "nodes": 3060,
+        "relationships": 635
+      },
+      "hydration": 0,
+      "non_fuzz_acceptance": "OPEN; only one observed fuzz-one process does not accept all permitted non-fuzz subcommands"
+    },
+    "historical_targets": "Previous Primary 20.91.202.61, GCP nodes and other archived addresses are not active deployment targets"
+  },
+  "historical_inventory": {
+    "evidence_scope": "User-supplied historical inventories; read-only comparison only, no cloud import and no current finding promotion",
+    "current_dataset": {
+      "name": "shadow_asi_arch",
+      "tables_in_supplied_inventory": 72
+    },
+    "full_historical_dataset": {
+      "name": "shadow_asi_arch_from_513712_20261114",
+      "tables_in_supplied_inventory": 103
+    },
+    "missing_from_current_dataset": [
+      "function_defect_eval_space",
+      "verified_bounties"
+    ],
+    "only_historical_or_unwired_tables": [
+      "autonomous_threat_hypotheses_live",
+      "shadow_docs_chunks_embedded",
+      "shadow_docs_edges",
+      "shadow_docs_entities",
+      "shadow_docs_entity_edges",
+      "verified_defensive_findings_stage"
+    ],
+    "exact_artifact_filename_gaps": [
+      "20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+      "02_ANTI_FP_AND_VERIFICATION_RULES.md",
+      "33_EXHAUSTIVE_286_AUTONOMOUS_FINDINGS_CATALOG.md"
+    ],
+    "existing_json_equivalent": "data/findings/ALL_16_VERIFIED_FINDINGS.json",
+    "live_import_accepted": false,
+    "old_findings_are_current": false
+  },
+  "memory_and_integrations": {
+    "active_coordination_memory": "native OpenClaw Memory and native Workboard",
+    "cognee": "Migrated Cognee plugin and Neo4j on Ubuntu are healthy; no unreviewed backend switch and no Cognee acceptance inferred",
+    "neo4j_reader_counts": "Runtime reader observations only; not a Cognee acceptance",
+    "elastic": "Separate publication and consumer-readback acceptance open",
+    "sonarqube": "Separate scan and quality-gate acceptance open"
+  },
+  "protections": {
+    "vm_db_graph_gateway_credential_acl_mutations": false,
+    "cloud_import": false,
+    "database_or_graph_resets": false,
+    "historical_masterplans_shortened": false,
+    "foreign_dirty_diffs_preserved": true,
+    "commits_or_pushes_by_this_task": false
+  },
+  "todo": [
+    {
+      "id": "PKG148-T01",
+      "status": "OPEN",
+      "task": "Ladybug suite and independent final review are PASS; create the final commit, push the reviewed revision and read all configured CI runs to terminal status.",
+      "acceptance": "Suite/review results bound to the final SHA; commit/push readback and CI run IDs/conclusions recorded without hiding failures."
+    },
+    {
+      "id": "PKG148-T02",
+      "status": "OPEN",
+      "task": "Deploy the accepted revision to both Azure VMs with preimage/backup, tested rollback and complete Rust/Python binaries and services.",
+      "acceptance": "Guest HEAD, binary hashes, units, listeners and service effects match the final revision; Primary defunct/Pyth gaps and VM2 Pyth gap are addressed without credential or ACL bypass."
+    },
+    {
+      "id": "PKG148-T03",
+      "status": "OPEN",
+      "task": "Capture graph before/after state and reader effects for Ladybug, Neo4j, CPG/L2 and the remaining wired graph/domain readers.",
+      "acceptance": "Same-generation Writer -> Reader -> Effect receipts; explain and close cpg_ast_facts=0, kuzu_dg_edges=0 and hydration asymmetry; no process-name-only acceptance."
+    },
+    {
+      "id": "PKG148-T04",
+      "status": "OPEN",
+      "task": "Run and accept every permitted VM2 non-fuzz Movy subcommand while preserving zero sui fuzz workers.",
+      "commands": [
+        "sui trace-tx",
+        "sui fuzz-one",
+        "sui test",
+        "sui build-deploy",
+        "sui replay-seed",
+        "sui static-analysis",
+        "analysis type-graph",
+        "analysis call-graph",
+        "analysis export-repo-info"
+      ],
+      "acceptance": "Per-command exit/output plus persisted reader and next-decision effect; build-deploy remains local/offline with zero mainnet transactions."
+    },
+    {
+      "id": "PKG148-T05",
+      "status": "OPEN",
+      "task": "Complete real protocol replay with full dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006.",
+      "acceptance": "Reproducible digest/checkpoint, non-vacuous execution, patched-negative control and persisted replay receipts; earlier MISSING_DEPENDENCY remains open until disproved by new evidence."
+    },
+    {
+      "id": "PKG148-T06",
+      "status": "OPEN",
+      "task": "Obtain independent E2 and E3 signoffs separately.",
+      "acceptance": "E2 requires the contracted two-witness technical proof, patched control and Bayes >= 0.9346; E3 requires the contracted mainnet PARALLAX replay > $100 and zero-loss control. Until then E2=0 accepted, E3=0 and full_loop_accepted=false."
+    },
+    {
+      "id": "PKG148-T07",
+      "status": "OPEN",
+      "task": "Plan and execute owner-approved historical read-only exports and any subsequent migration as a separate package.",
+      "acceptance": "Inventory/table/artifact parity, provenance and readback; no cloud import in PKG-148 and no historical finding treated as current."
+    },
+    {
+      "id": "PKG148-T08",
+      "status": "OPEN",
+      "task": "Review and accept the migrated Cognee plugin/Neo4j backend separately from native OpenClaw Memory.",
+      "acceptance": "Backend-specific roundtrip, provenance, consumer and rollback evidence; healthy Ubuntu services or Neo4j reader counts alone are insufficient; no unreviewed backend switch."
+    },
+    {
+      "id": "PKG148-T09",
+      "status": "OPEN",
+      "task": "Run Elastic publication and consumer readback as a separate integration gate.",
+      "acceptance": "Exact source revision, document hashes/counts and independent search readback; no automatic corpus import."
+    },
+    {
+      "id": "PKG148-T10",
+      "status": "OPEN",
+      "task": "Run SonarQube on the final revision as a separate quality gate.",
+      "acceptance": "Project/revision binding, terminal analysis and quality-gate result recorded; SonarQube is not runtime, E2 or E3 acceptance."
+    }
+  ]
+}

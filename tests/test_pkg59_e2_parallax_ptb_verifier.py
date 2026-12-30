@@ -49,6 +49,22 @@ def test_encode_type_tag_primitives_vector_and_generic_struct() -> None:
     assert b"coin" in coin_sui and b"Coin" in coin_sui and b"SUI" in coin_sui
 
 
+def test_encode_type_tag_substitutes_uninstantiated_generic_params() -> None:
+    expected_sui = verifier.encode_type_tag(verifier.SUI_COIN_TYPE_TAG)
+    assert verifier.encode_type_tag("T0") == expected_sui
+    assert verifier.encode_type_tag("T1") == expected_sui
+    assert verifier.encode_type_tag("CoinType") == expected_sui
+    assert verifier.encode_type_tag("vector<T0>") == b"\x06" + expected_sui
+    assert verifier.encode_type_tag("0x2::coin::Coin<T0>") == verifier.encode_type_tag(
+        "0x2::coin::Coin<0x2::sui::SUI>"
+    )
+
+    with pytest.raises(ValueError):
+        verifier.encode_type_tag("0x2::coin")
+    with pytest.raises(ValueError):
+        verifier.encode_type_tag("bad-tag")
+
+
 def test_build_unsigned_transaction_data_v1_structure_and_determinism() -> None:
     inputs = [
         verifier.CallArgSharedObject(verifier.SUI_CLOCK_OBJECT_ID, 1, mutable=False),
@@ -478,8 +494,8 @@ def _create_fixture_db(db_path: Path) -> None:
 
 
 class _FakeParallaxClient(verifier.LocalParallaxGrpcClient):
-    def __init__(self, *, simulate_profit_first: bool = False) -> None:
-        super().__init__("localhost:9005")
+    def __init__(self, *, simulate_profit_first: bool = False, endpoint: str = "localhost:9005") -> None:
+        super().__init__(endpoint)
         self.simulate_profit_first = simulate_profit_first
         self.sim_calls = 0
 
@@ -544,9 +560,17 @@ def test_verify_candidates_dedup_honest_e3_gating_and_debug_mode(tmp_path: Path)
     db = tmp_path / "shadow_ipc_bus.sqlite3"
     _create_fixture_db(db)
 
+    with pytest.raises(ValueError, match="distinct fork endpoint"):
+        verifier.verify_candidates_on_parallax(
+            db_path=db,
+            client=_FakeParallaxClient(simulate_profit_first=False),
+            debug=True,
+        )
+
     res_abort = verifier.verify_candidates_on_parallax(
         db_path=db,
-        client=_FakeParallaxClient(simulate_profit_first=False),
+        client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
         debug=True,
     )
     assert res_abort["debug_enabled"] is True
@@ -577,13 +601,19 @@ def test_verify_candidates_dedup_honest_e3_gating_and_debug_mode(tmp_path: Path)
     sb_rec = res_abort["receipts"][1]
     assert sb_rec["ptb_build"]["commands"][-1]["function"] == "set_price"
 
-    # Candidate 1 succeeds with 100 SUI ($215 > $100) and patched control aborts ($0) -> E3 eligible
+    # Candidate 1 succeeds with 100 SUI ($215 > $100), but FakeClient call order
+    # is not an authenticated runtime receipt for distinct patched fork state.
+    # Until a real consumer verifies that state, every synthetic E3 path is fail-closed.
     res_profit = verifier.verify_candidates_on_parallax(
         db_path=db,
-        client=_FakeParallaxClient(simulate_profit_first=True),
+        client=_FakeParallaxClient(simulate_profit_first=True, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
     )
-    assert res_profit["summary"]["e3_eligible_count"] == 1
-    assert res_profit["receipts"][0]["e3_eligible"] is True
+    assert res_profit["summary"]["e3_eligible_count"] == 0
+    assert res_profit["receipts"][0]["e3_eligible"] is False
+    assert res_profit["receipts"][0]["e2_eligible"] is False
+    assert res_profit["receipts"][0]["e2_classification"] == "UNPROVEN_NO_DISTINCT_STATE"
+    assert res_profit["receipts"][0]["patched_control"]["distinct_patched_state"] is False
     assert res_profit["receipts"][0]["net_delta_usd"] == pytest.approx(215.0)
     assert res_profit["receipts"][1]["e3_eligible"] is False
 
@@ -1182,3 +1212,509 @@ def test_pkg64_pnpm_lock_removed_fs_security_advisory() -> None:
     text = lock_path.read_text(encoding="utf-8", errors="replace")
     assert "0.0.1-security" not in text
     assert "/fs@0.0.1-security" not in text
+
+
+def test_pkg126_preflight_filters_missing_admin_cap_and_stale_objects(tmp_path: Path) -> None:
+    """Candidates requiring unresolvable object params (e.g. &AdminCap) or missing bytecode skip cleanly."""
+    move_dir = tmp_path / "scallop_protocol" / "sources"
+    move_dir.mkdir(parents=True)
+    (tmp_path / "scallop_protocol" / "Move.toml").write_text(
+        '[package]\nname = "scallop_protocol"\n[addresses]\nscallop_protocol = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"\n',
+        encoding="utf-8",
+    )
+    (move_dir / "app.move").write_text(
+        "module scallop_protocol::app {\n"
+        "    struct AdminCap has key, store { id: u64 }\n"
+        "    struct Market has key { id: u64 }\n"
+        "    public entry fun set_base_asset_active_state<T0>(_cap: &AdminCap, _market: &mut Market, _active: bool) {}\n"
+        "    public entry fun public_swap(market: &mut Market, amount: u64) {}\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    abi_index = verifier.scan_move_targets_abi([tmp_path])
+    admin_fn = abi_index.find_function("scallop_protocol", "app", "set_base_asset_active_state")
+    assert admin_fn is not None
+
+    # AdminCap cannot be synthesized as Pure; preflight must flag it and skip simulation
+    cand_admin = verifier.E2Candidate(
+        queue_ids=[1],
+        job_id="JOB-ADMIN",
+        property_id="PROP-ADMIN",
+        target_protocol="scallop_protocol",
+        target_module="app",
+        target_function="set_base_asset_active_state",
+        package_digest=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    res_admin = verifier.validate_candidate_ptb_preflight(
+        cand_admin,
+        abi_fn=admin_fn,
+        resolved_pkg_id=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        pkg_source="registry_upgraded_verified_bytecode_verified",
+        build_meta={"missing_onchain_object_for_param": [{"param_name": "_cap", "struct_name": "AdminCap"}]},
+    )
+    assert res_admin["ok"] is False
+    assert res_admin["skip_reason"] == "MISSING_ONCHAIN_OBJECT_FOR_PARAM"
+
+    # Bytecode mismatch (FunctionNotFound on resolved package) must also skip cleanly
+    res_fn_missing = verifier.validate_candidate_ptb_preflight(
+        cand_admin,
+        abi_fn=admin_fn,
+        resolved_pkg_id=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        pkg_source="registry_upgraded_verified_bytecode_mismatch",
+        build_meta={"missing_onchain_object_for_param": []},
+    )
+    assert res_fn_missing["ok"] is False
+    assert res_fn_missing["skip_reason"] == "FUNCTION_NOT_FOUND_IN_PACKAGE_BYTECODE"
+
+    # Stale SCALLOP_SUPRA_RULE_PACKAGE_ID / SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID must not be in default probe_ids
+    default_probes = verifier.default_onchain_probe_ids()
+    assert "0x22ebd90555c6334525a1929f950f852777030037067169e5082a9b9566e2230f" not in default_probes.values()
+    assert "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6" not in default_probes.values()
+
+
+def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path: Path) -> None:
+    """Bug #4: load PENDING/CLAIMED/UNPROVEN+NOT_RUN, deprioritize string_tools, and enforce real SQLite CHECKs."""
+    db = tmp_path / "shadow_ipc_bus.sqlite3"
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        """
+        CREATE TABLE ipc_validation_queue (
+            queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL UNIQUE,
+            property_id TEXT NOT NULL,
+            target_protocol TEXT NOT NULL,
+            target_module TEXT NOT NULL,
+            target_function TEXT NOT NULL,
+            package_digest TEXT NOT NULL,
+            checkpoint INTEGER NOT NULL,
+            primary_tool TEXT NOT NULL,
+            primary_family TEXT NOT NULL,
+            secondary_tool TEXT,
+            secondary_family TEXT,
+            witness_families_mask INTEGER NOT NULL DEFAULT 0,
+            non_vacuous_verified INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
+            status TEXT NOT NULL CHECK (status IN ('PENDING','CLAIMED','VERIFIED_E2','VERIFIED_E3','UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE')),
+            patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
+            patched_control TEXT NOT NULL DEFAULT 'NOT_RUN' CHECK (patched_control IN ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')),
+            evidence_tier TEXT NOT NULL DEFAULT 'E1' CHECK (evidence_tier IN ('E1','E2','E3','NONE')),
+            net_delta_usd REAL NOT NULL DEFAULT 0.0,
+            bayes_confidence REAL NOT NULL DEFAULT 0.0,
+            verifier_signoff INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
+            CHECK (status NOT IN ('UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE') OR evidence_tier = 'NONE'),
+            CHECK (status != 'VERIFIED_E2' OR evidence_tier = 'E2'),
+            CHECK (evidence_tier != 'E2' OR (
+                status = 'VERIFIED_E2'
+                AND secondary_tool IS NOT NULL
+                AND secondary_family IS NOT NULL
+                AND primary_family != secondary_family
+                AND witness_families_mask > 0
+                AND (witness_families_mask & (witness_families_mask - 1)) != 0
+                AND non_vacuous_verified = 1
+                AND patched_control_executed = 1
+                AND patched_control = 'ZERO_LOSS_PASS'
+                AND bayes_confidence >= 0.9346
+            ))
+        );
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE ipc_smt_witnesses (
+            witness_id TEXT PRIMARY KEY,
+            property_id TEXT NOT NULL,
+            target_module TEXT NOT NULL,
+            target_function TEXT NOT NULL,
+            package_digest TEXT NOT NULL,
+            solver_family TEXT NOT NULL,
+            witness_bcs BLOB,
+            sat_status TEXT,
+            bytecode_grounded INTEGER,
+            non_vacuous_state TEXT,
+            created_at_ms INTEGER
+        );
+        """
+    )
+    rows = [
+        (842, "JOB-1", "PROP_DYN_SUPRA_RULE_458", "Supra", "rule", "set_price", "0x506a6f1400000000000000000000000000000000000000000000000000a5f321", 341905794, "Movy", "fuzzer", "z3", "smt", 66, 1, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.934615, 0),
+        (884, "JOB-3", "PROP_DYN_SWITCHBOARD_RULE_636", "Switchboard", "rule", "assert_price_not_stale", "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6", 341905794, "Movy", "fuzzer", "z3", "smt", 66, 1, "UNPROVEN", 0, "NOT_RUN", "NONE", 0.0, 0.55, 0),
+        (888, "JOB-4", "PROP_DYN_PYTH_PRICE_INFO_760", "Pyth", "price_info", "new_price_info_object", "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91", 341905794, "MoveScanner", "scanner", "cvc5", "smt", 34, 1, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.934615, 0),
+        (901, "JOB-NOISE", "PROP_NOISE", "turbos", "string_tools", "bytes_to_u64", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 341905794, "Skry", "datalog", None, None, 1, 0, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.55, 0),
+    ]
+    conn.executemany(
+        "INSERT INTO ipc_validation_queue VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        rows,
+    )
+    conn.commit()
+    conn.close()
+
+    cands, stats = verifier.load_e2_candidates_readonly(
+        db,
+        include_pending_e1=True,
+        max_queue_candidates=3,
+        max_extra_sat_witnesses=0,
+    )
+    assert len(cands) == 3
+    assert all(c.target_module != "string_tools" for c in cands)
+    assert stats["raw_e2_rows"] >= 3
+
+    res = verifier.verify_candidates_on_parallax(
+        db_path=db,
+        client=_FakeParallaxClient(simulate_profit_first=True, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
+        include_pending_e1=True,
+        max_queue_candidates=3,
+        max_extra_sat=0,
+        readonly=False,
+    )
+    assert res["summary"]["total_simulated"] == 3
+
+    conn = sqlite3.connect(str(db))
+    out_rows = {
+        r[0]: (r[1], r[2], r[3], r[4])
+        for r in conn.execute(
+            "SELECT queue_id, status, patched_control, patched_control_executed, evidence_tier "
+            "FROM ipc_validation_queue"
+        ).fetchall()
+    }
+    conn.close()
+    # Different FakeClient ports do not prove the running control fork loaded a
+    # patched package. Do not persist a patched run or erase a pending E1 candidate.
+    assert out_rows[842] == ("PENDING", "NOT_RUN", 0, "E1")
+    assert out_rows[884] == ("UNPROVEN", "NOT_RUN", 0, "NONE")
+    assert out_rows[888] == ("PENDING", "NOT_RUN", 0, "E1")
+    assert out_rows[901] == ("PENDING", "NOT_RUN", 0, "E1")
+    assert verifier._map_patched_control_check_value("MISSING_ONCHAIN_OBJECT_FOR_PARAM") == "ERROR"
+    assert verifier._map_patched_control_check_value("PATCHED_ABORT", patched_zero_loss=True) == "ZERO_LOSS_PASS"
+    assert verifier._map_patched_control_check_value("FAIL_CLOSED_IDENTICAL_FAILURE") == "REPRODUCED_FP"
+
+
+def test_v24_1_object_arg_splitcoins_and_pure_arg_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify Pool/Clock/Coin<SUI> resolve to SharedObject + SplitCoins (never CallArg::Pure),
+    missing protocol SharedObjects trigger preflight skip instead of InvalidUsageOfPureArg,
+    fuzzy function lookup resolves minor name drift, and SHADOW_IPC_DIR is preferred."""
+    proto_dir = tmp_path / "cetus_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    pkg = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "cetus_clmm"\npublished-at = "{pkg}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "pool.move").write_text(
+        """
+        module cetus_clmm::pool {
+            struct Pool<phantom A, phantom B> has key, store { id: UID }
+            public fun swap_with_coin(
+                pool: &mut Pool<0x2::sui::SUI, 0x2::sui::SUI>,
+                coin_in: Coin<0x2::sui::SUI>,
+                clock: &Clock,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+
+    cand = verifier.E2Candidate(
+        queue_ids=[9001],
+        job_id="JOB-V241-PURE",
+        property_id="PROP-V241",
+        target_protocol="cetus_clmm",
+        target_module="pool",
+        target_function="swap_with",
+        package_digest=pkg,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    matched_fn = abi_index.find_function("cetus_clmm", "pool", "swap_with")
+    assert matched_fn is not None and matched_fn.function_name == "swap_with_coin"
+
+    _, _, meta_missing = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        hydrated_shared_objects=(),
+    )
+    # Fallback when no hydrated shared object exists:
+    # 1. If a real Sui live-registry entry exists for `Pool<...>`, `reg_match` above returned it.
+    # 2. Here, `find_live_registry_object` matched `sui_mainnet_live_registry.json` if `cetus_clmm::pool::Pool`
+    #    is in the live registry; otherwise `missing_onchain_object_for_param` records it.
+    assert (
+        len(meta_missing["missing_onchain_object_for_param"]) > 0
+        or any("SharedObject(" in arg["formatted"] for arg in meta_missing["call_args"])
+    )
+
+    pool_id = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    hydrated = [
+        {
+            "object_id": pool_id,
+            "initial_shared_version": 4242,
+            "type_tag": f"{pkg}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+            "struct_base": "Pool",
+            "module_name": "pool",
+            "package_id": pkg,
+            "object_type": f"{pkg}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+        }
+    ]
+    cand_bcs, _, meta_ok = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        hydrated_shared_objects=hydrated,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    assert not meta_ok["missing_onchain_object_for_param"]
+    assert meta_ok["commands"][0]["function"] == "SplitCoins"
+    assert meta_ok["commands"][1]["function"] == "swap_with_coin"
+    assert any(
+        arg.get("kind") == "SharedObject" and str(pool_id) in str(arg.get("formatted"))
+        for arg in meta_ok["call_args"]
+    ) or any("SharedObject(" in str(arg.get("formatted")) for arg in meta_ok["call_args"])
+
+    ssd_ipc = tmp_path / "ssd_ipc"
+    ssd_ipc.mkdir()
+    monkeypatch.setenv("SHADOW_IPC_DIR", str(ssd_ipc))
+    dirs = verifier.discover_ipc_dirs()
+    assert ssd_ipc.resolve() in dirs
+
+
+def test_wp3_shared_objects_catalog_and_preflight_blocks_unresolved_refs(tmp_path: Path) -> None:
+    pool_id = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    market_id = "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    pkg_id = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+
+    # 1. `shared_objects_catalog.json` with `shared_objects` list + canonical Clock 0x6
+    catalog_path = tmp_path / "shared_objects_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "shared_objects": [
+                    {
+                        "object_id": pool_id,
+                        "object_type": f"{pkg_id}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+                        "initial_shared_version": 777,
+                    },
+                    {
+                        "object_id": market_id,
+                        "type": f"{pkg_id}::market::Market",
+                        "shared_version": 888,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded = verifier.load_hydrated_shared_objects([tmp_path])
+    by_id = {obj["object_id"]: obj for obj in loaded}
+    assert pool_id in by_id
+    assert by_id[pool_id]["initial_shared_version"] == 777
+    assert market_id in by_id
+    assert by_id[market_id]["initial_shared_version"] == 888
+
+    # 2. `validate_candidate_ptb_preflight` fails closed for unresolved &mut Market / Pool refs
+    cand = verifier.E2Candidate(
+        queue_ids=[999],
+        job_id="JOB-WP3-PREFLIGHT",
+        property_id="PROP-WP3",
+        target_protocol="Cetus",
+        target_module="market",
+        target_function="borrow",
+        package_digest=pkg_id,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    res_blocked = verifier.validate_candidate_ptb_preflight(
+        cand,
+        abi_fn=None,
+        resolved_pkg_id=pkg_id,
+        pkg_source="canonical_registry",
+        build_meta={
+            "missing_onchain_object_for_param": [
+                {
+                    "reason": "missing_onchain_object_for_param",
+                    "param_type": "&mut market::Market",
+                    "is_mut_ref": True,
+                    "struct_name": "Market",
+                }
+            ]
+        },
+    )
+    assert res_blocked["ok"] is False
+    assert res_blocked["skip_reason"] == "MISSING_ONCHAIN_OBJECT_FOR_PARAM"
+
+
+# ---------------------------------------------------------------------------
+# WP-4 (PKG-132): Live gRPC GetObject bytecode-digest attestation & hydration
+# ---------------------------------------------------------------------------
+
+
+def _sha256_pkg_modules(mods: dict[str, bytes]) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    for name in sorted(mods.keys()):
+        b = mods[name]
+        name_b = name.encode("utf-8")
+        h.update(len(name_b).to_bytes(4, "little"))
+        h.update(name_b)
+        h.update(len(b).to_bytes(4, "little"))
+        h.update(b)
+    return h.hexdigest()
+
+
+class _FakeAttestClient:
+    def __init__(self, endpoint: str, objects: dict[str, dict[str, Any]]) -> None:
+        self.endpoint = endpoint
+        self._objects = objects
+
+    def get_object(self, object_id: str) -> dict[str, Any]:
+        return self._objects.get(object_id, {"found": False, "object_id": object_id})
+
+    def get_service_info(self) -> dict[str, Any]:
+        return {"checkpoint_height": 341905794, "epoch": 1302}
+
+
+def test_wp4_identical_digests_fail_closed_unproven() -> None:
+    pkg_id = "0x" + "ab" * 32
+    mod_bytes = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig_bytecode"
+    obj = {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": mod_bytes}}
+    c2 = _FakeAttestClient("127.0.0.1:9002", {pkg_id: obj})
+    c6 = _FakeAttestClient("127.0.0.1:9006", {pkg_id: obj})
+
+    res = verifier.verify_live_patched_control_digest(c2, c6, pkg_id)
+    assert res["distinct_patched_state"] is False
+    assert res["magic_0xa11ceb0b_ok"] is True
+    assert res["digest_9002"] == res["digest_9006"]
+    assert res["reason"] == "IDENTICAL_LIVE_DIGEST"
+
+    # Missing object on :9002 (transient timeout/not-found) must also fail closed
+    c2_missing = _FakeAttestClient("127.0.0.1:9002", {})
+    miss = verifier.verify_live_patched_control_digest(c2_missing, c6, pkg_id)
+    assert miss["distinct_patched_state"] is False
+    assert miss["digest_9002"] is None
+    assert miss["reason"] == "UNPATCHED_OBJECT_NOT_FOUND"
+
+
+def test_wp4_divergent_live_bytecode_digest_with_magic_proves_distinct() -> None:
+    pkg_id = "0x" + "cd" * 32
+    orig_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig_bytecode"
+    patch_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00patched_checked_shlw"
+    expected_digest = _sha256_pkg_modules({"math_u256": patch_mod})
+
+    c2 = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": orig_mod}}},
+    )
+    c6 = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": patch_mod}}},
+    )
+
+    ok = verifier.verify_live_patched_control_digest(
+        c2, c6, pkg_id, expected_patch_digest=expected_digest
+    )
+    assert ok["distinct_patched_state"] is True
+    assert ok["magic_0xa11ceb0b_ok"] is True
+    assert ok["digest_9002"] != ok["digest_9006"]
+    assert ok["digest_9006"] == expected_digest
+    assert ok["reason"] == "LIVE_GRPC_DIGEST_DIVERGENT"
+
+    # Mismatched expected digest must fail closed
+    mismatch = verifier.verify_live_patched_control_digest(
+        c2, c6, pkg_id, expected_patch_digest="00" * 32
+    )
+    assert mismatch["distinct_patched_state"] is False
+    assert mismatch["reason"] == "PATCH_DIGEST_MISMATCH"
+
+    # Invalid Move bytecode magic on :9006 must fail closed
+    c6_bad = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": b"NOT_MOVE_BYTECODE"}}},
+    )
+    bad = verifier.verify_live_patched_control_digest(c2, c6_bad, pkg_id)
+    assert bad["distinct_patched_state"] is False
+    assert bad["magic_0xa11ceb0b_ok"] is False
+    assert bad["reason"] == "INVALID_MOVE_MAGIC_0xA11CEB0B"
+
+
+def test_wp4_live_initial_shared_version_refresh_overrides_stale_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    stale_oid = "0x" + "11" * 32
+    pkg_id = "0x" + "22" * 32
+    monkeypatch.setattr(
+        verifier,
+        "find_live_registry_object",
+        lambda *args, **kwargs: {
+            "object_id": stale_oid,
+            "is_consensus_shared": True,
+            "initial_shared_version": 99,  # stale!
+            "version": 99,
+            "digest": "stale",
+        },
+    )
+    fake_client = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {
+            stale_oid: {
+                "found": True,
+                "object_id": stale_oid,
+                "initial_shared_version": 77777,  # live!
+                "version": 88888,
+                "digest": "live_digest",
+                "object_type": f"{pkg_id}::pool::Pool",
+            }
+        },
+    )
+    builder = verifier._PtbInputBuilder()
+    param = verifier.MoveParam(name="pool", type_str=f"&mut {pkg_id}::pool::Pool", is_ref=True, is_mut_ref=True, is_tx_context=False)
+    arg = verifier._synthesize_arg_for_param(
+        param,
+        builder=builder,
+        resolved_objects={},
+        witness_bytes=b"\x01" * 32,
+        patched_control=False,
+        grpc_client=fake_client,  # type: ignore[arg-type]
+        object_cache={},
+    )
+    assert arg.kind == "input"
+    assert len(builder.inputs) == 1
+    shared_input = builder.inputs[0]
+    assert isinstance(shared_input, verifier.CallArgSharedObject)
+    assert shared_input.initial_shared_version == 77777
+
+
+def test_wp4_seed_and_attest_script_report() -> None:
+    from scripts.ops import seed_and_attest_parallax_control_9006 as attest
+
+    pkg_id = "0x" + "ee" * 32
+    orig_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig"
+    c2 = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"m": orig_mod}}},
+    )
+    c6 = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"m": orig_mod}}},
+    )
+    rep = attest.attest_parallax_control_pair(
+        c2, c6, target_pkg_id=pkg_id, object_ids=[pkg_id]
+    )
+    assert rep["distinct_patched_state"] is False
+    assert rep["status"] == "UNPROVEN_NO_DISTINCT_STATE"
+    assert rep["magic_0xa11ceb0b_ok"] is True
+    assert rep["seeding_coverage"]["present_9002"] == 1
+    assert rep["seeding_coverage"]["present_9006"] == 1
+
+
+

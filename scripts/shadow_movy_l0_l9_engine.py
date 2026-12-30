@@ -42,6 +42,11 @@ from sui_audit_workflow.azure_paths import (  # noqa: E402
     resolve_move_targets_dir,
     resolve_movy_runs_dir,
 )
+from sui_audit_workflow.memory_graph import (  # noqa: E402
+    graph_sources_to_json,
+    mirror_validated_arrow_to_ladybug,
+    resolve_ladybug_first_sources,
+)
 
 _DEFAULT_DATA_ROOT = resolve_data_root(_REPO_ROOT_ENGINE)
 ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", os.path.join(_DEFAULT_DATA_ROOT, "movy_engine"))
@@ -70,6 +75,50 @@ KUZU_INDEX_MAX_TARGETS = 32000
 KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
+KUZU_CPG_MIN_FREE_BYTES = int(os.environ.get("SHADOW_KUZU_CPG_MIN_FREE_BYTES", str(20 * 1024 * 1024 * 1024)))
+
+
+def _resolve_existing_filesystem_anchor(path: pathlib.Path) -> pathlib.Path:
+    """Return the nearest existing filesystem path without creating the target DB directory."""
+    probe = path if path.exists() and path.is_dir() else path.parent
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return probe if probe.exists() else pathlib.Path(os.path.abspath(os.path.sep))
+
+
+def _preflight_kuzu_cpg_disk_capacity(db_path: str, min_free_bytes: Optional[int] = None) -> Dict[str, Any]:
+    """Fail-closed physical-filesystem free-space guard before opening writable Kùzu CPG stores."""
+    required = int(KUZU_CPG_MIN_FREE_BYTES if min_free_bytes is None else min_free_bytes)
+    resolved_db = pathlib.Path(db_path).expanduser().resolve()
+    anchor = _resolve_existing_filesystem_anchor(resolved_db)
+    info: Dict[str, Any] = {
+        "ok": False,
+        "db_path": str(resolved_db),
+        "filesystem_anchor": str(anchor.resolve()),
+        "min_free_bytes": required,
+    }
+    try:
+        usage = shutil.disk_usage(str(anchor))
+    except Exception as exc:
+        info.update({
+            "status": "DISK_CAPACITY_PROBE_FAILED",
+            "error": f"{exc.__class__.__name__}: {exc}",
+        })
+        return info
+    free_bytes = int(usage.free)
+    info.update({
+        "free_bytes": free_bytes,
+        "total_bytes": int(usage.total),
+        "used_bytes": int(usage.used),
+    })
+    if free_bytes < required:
+        info.update({
+            "status": "LOW_DISK_SPACE_FAIL_CLOSED",
+            "error": f"Kùzu CPG writable open blocked: {free_bytes} free bytes < {required} required on {anchor}",
+        })
+        return info
+    info.update({"ok": True, "status": "OK"})
+    return info
 
 # Canonical production package search roots (Azure-first & local checkout)
 _OPT_CURRENT = "/opt/shadow/current"
@@ -765,6 +814,7 @@ class KuzuL2Graph:
         self.schema_errors: List[str] = []
         self.last_populate_errors: List[str] = []
         self.last_query_errors: Dict[str, str] = {}
+        self.last_close_error: Optional[str] = None
         self.graphnosis_engine: Optional[Any] = graphnosis_engine
         self.last_upgrade_cascades: List[Dict[str, Any]] = []
         if kuzu is not None and open_on_init:
@@ -778,10 +828,28 @@ class KuzuL2Graph:
         self._init_db(read_only=read_only)
         return self.is_ready
 
+    def checkpoint(self) -> None:
+        """Flush a writable graph before its native handles are released."""
+        if self.conn is None or self.read_only:
+            return
+        result = self.conn.execute("CHECKPOINT;")
+        if result is not None and hasattr(result, "close"):
+            result.close()
+
     def close(self) -> None:
         conn = getattr(self, "conn", None)
         db = getattr(self, "db", None)
         lock_cm = getattr(self, "_writer_lock_cm", None)
+        read_only = bool(getattr(self, "read_only", False))
+        self.last_close_error = None
+        if conn is not None and not read_only:
+            try:
+                self.checkpoint()
+            except Exception as exc:
+                # Closing must still release the native handles and writer
+                # lock.  Staging publication checks this error and refuses
+                # to replace the last known-good database.
+                self.last_close_error = str(exc)
         self.conn = None
         self.db = None
         self._writer_lock_cm = None
@@ -2144,7 +2212,7 @@ class RamGuard:
     """Prüft /proc/meminfo MemAvailable vor Worker-Spawn. Linux-only (kein Windows /proc)."""
 
     DEFAULT_MIN_AVAIL_MB = 8192
-    DEFAULT_MAX_WORKERS = 6
+    DEFAULT_MAX_WORKERS = 12 if ((os.cpu_count() or 8) >= 12 and (os.path.isdir("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1")) else 6
 
     def available_ram_mb(self, meminfo_path: str = "/proc/meminfo") -> int:
         """Liest /proc/meminfo MemAvailable (stdlib only, kein subprocess)."""
@@ -2187,11 +2255,13 @@ class MovyOfflineEngine:
         include_defensive_audit: bool = False,
         run_movy_campaigns: bool = True,
         harvest_artifact_paths: Optional[List[str]] = None,
-        max_campaign_targets: int = 8,
+        max_campaign_targets: int = int(os.environ.get("SHADOW_MAX_CAMPAIGN_TARGETS", "17")),
         knowledge_stores_dir: Optional[str] = None,
         sophia_db_path: Optional[str] = None,
         cognee_feedback_path: Optional[str] = None,
         movy_runs_dir: Optional[str] = None,
+        memory_dir: Optional[str] = None,
+        ladybug_db_path: Optional[str] = None,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
@@ -2216,6 +2286,16 @@ class MovyOfflineEngine:
         self.include_defensive_audit = bool(include_defensive_audit)
         self.run_movy_campaigns = bool(run_movy_campaigns)
         self.harvest_artifact_paths = list(harvest_artifact_paths) if harvest_artifact_paths is not None else []
+        configured_memory_dir = str(memory_dir or os.environ.get("SHADOW_MEMORY_DIR") or "").strip()
+        configured_analysis_dir = str(os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip()
+        self.memory_dir = os.path.abspath(configured_memory_dir) if configured_memory_dir else None
+        self.movy_analysis_dir = os.path.abspath(configured_analysis_dir) if configured_analysis_dir else None
+        graph_memory_dir = self.memory_dir or os.path.join(_DEFAULT_DATA_ROOT, "memory")
+        self.graph_sources = resolve_ladybug_first_sources(graph_memory_dir, self.shm_dir)
+        self.ladybug_db_path = ladybug_db_path or str(self.graph_sources["ladybug_db_path"])
+        self.source_backend = self.graph_sources["source_backend"]
+        self.ladybug_cpg_projection_arrow = os.path.join(self.shm_dir, "lbug_cpg_projection.arrow")
+        self.ladybug_l2_arrow = os.path.join(self.shm_dir, "lbug_l2_w1_w10.arrow")
         self.max_campaign_targets = max(1, int(max_campaign_targets))
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.repo_root = repo_root
@@ -2526,6 +2606,10 @@ class MovyOfflineEngine:
         """Invoke `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources`, persist `CpgVectorNode` 64-dim
         embeddings, and query `query_similar_cpg_functions` for live defect-pattern boosts (`PKG-20B`)."""
         cpg_info: Dict[str, Any] = {
+            "source_backend": self.source_backend,
+            "cpg_write_backend": "kuzu_legacy_fallback",
+            "ladybug_db_path": self.ladybug_db_path,
+            "graph_sources": graph_sources_to_json(self.graph_sources),
             "method_available": False,
             "populated": False,
             "taint_flows": [],
@@ -2553,6 +2637,11 @@ class MovyOfflineEngine:
                     cpg_info["kuzu_l2_close_warning"] = str(close_exc)
             cpg_engine = None
             try:
+                capacity = _preflight_kuzu_cpg_disk_capacity(self.kuzu_cpg_db_path)
+                cpg_info["capacity_preflight"] = capacity
+                if not capacity.get("ok"):
+                    cpg_info["error"] = str(capacity.get("error") or capacity.get("status") or "capacity_preflight_failed")
+                    return cpg_info
                 cpg_engine = KuzuCpgEngine(
                     db_path=self.kuzu_cpg_db_path,
                     reset_existing=False,
@@ -2567,11 +2656,13 @@ class MovyOfflineEngine:
                         movy_analysis_json=None,
                         treetrace_json=treetrace_paths,
                     )
-                    cpg_info["populated"] = True
                     if isinstance(res, dict):
                         cpg_info["stats"] = dict(res)
+                        if res.get("error"):
+                            raise RuntimeError(f"populate_ast_cfg_cpg_from_sources failed: {res.get('error')}")
                         if isinstance(res.get("taint_flows"), list):
                             cpg_info["taint_flows"].extend(res["taint_flows"])
+                    cpg_info["populated"] = True
                 if (
                     hasattr(cpg_engine, "sync_cpg_vectors_from_graph")
                     and int((cpg_info.get("stats") or {}).get("cpg_vectors") or 0) == 0
@@ -2829,6 +2920,13 @@ class MovyOfflineEngine:
                             vector_boost_by_target=cpg_info["vector_boosts_by_target"],
                             bus_db_path=self.ipc_bus_db_path,
                         )
+                        legacy_projection = os.path.join(self.shm_dir, "kuzu_cpg_projection.arrow")
+                        if os.path.isfile(legacy_projection):
+                            cpg_info["ladybug_cpg_projection_arrow"] = mirror_validated_arrow_to_ladybug(
+                                legacy_projection,
+                                self.ladybug_cpg_projection_arrow,
+                                origin_backend="kuzu_legacy_fallback",
+                            )
                     except Exception as arrow_exc:
                         cpg_info["cpg_projection_arrow_error"] = str(arrow_exc)
 
@@ -2874,6 +2972,13 @@ class MovyOfflineEngine:
                                 "source": f"OracleRead({fn.reads_feed[0].get('feed_id', 'feed')})",
                                 "sink": f"FunctionBody({fn.name})",
                             })
+        self.graph_sources = resolve_ladybug_first_sources(
+            self.memory_dir or os.path.join(_DEFAULT_DATA_ROOT, "memory"),
+            self.shm_dir,
+        )
+        self.source_backend = self.graph_sources["source_backend"]
+        cpg_info["source_backend"] = self.source_backend
+        cpg_info["graph_sources"] = graph_sources_to_json(self.graph_sources)
         return cpg_info
 
     def validate_invariants_with_puma(self, synthesis_result: Dict[str, Any]) -> Dict[str, Any]:
@@ -4319,21 +4424,43 @@ class MovyOfflineEngine:
 
     def discover_harvest_artifacts(self) -> List[str]:
         """Discover present native Movy bytecode graph & static-analysis artifacts."""
-        found: Set[str] = set()
+        found: Dict[str, str] = {}
+
+        def _add_artifact(candidate: str) -> None:
+            if not candidate or not os.path.isfile(candidate) or os.path.islink(candidate):
+                return
+            resolved = os.path.realpath(os.path.abspath(candidate))
+            found.setdefault(os.path.normcase(resolved), resolved)
+
         for explicit in self.harvest_artifact_paths:
-            if explicit and os.path.isfile(explicit):
-                found.add(os.path.abspath(explicit))
+            _add_artifact(explicit)
 
         workdir_parent = os.path.dirname(os.path.abspath(self.workdir))
-        candidate_files = [
-            os.path.join(self.workdir, "data", "movy_analysis.sqlite3"),
-            os.path.join(workdir_parent, "data", "movy_analysis.sqlite3"),
-            os.path.join(workdir_parent, "Shadow1", "data", "movy_analysis.sqlite3"),
-            os.path.join(self.workdir, "static_analysis.json"),
+        candidate_data_dirs = [
+            os.path.join(self.workdir, "data"),
+            os.path.join(workdir_parent, "data"),
+            os.path.join(workdir_parent, "Shadow1", "data"),
         ]
+        candidate_files = [
+            os.path.join(data_dir, "movy_analysis.sqlite3") for data_dir in candidate_data_dirs
+        ] + [os.path.join(self.workdir, "static_analysis.json")]
+        candidate_export_dirs = [
+            os.path.join(data_dir, "memory", "movy_analysis") for data_dir in candidate_data_dirs
+        ]
+        if self.memory_dir:
+            candidate_files.append(os.path.join(self.memory_dir, "movy_analysis.sqlite3"))
+            candidate_export_dirs.append(os.path.join(self.memory_dir, "movy_analysis"))
+        if self.movy_analysis_dir:
+            candidate_export_dirs.append(self.movy_analysis_dir)
         for cf in candidate_files:
-            if os.path.isfile(cf):
-                found.add(os.path.abspath(cf))
+            _add_artifact(cf)
+
+        # PKG-145 exports one DB per package below each data/memory directory.
+        # Explicit service/env overrides add their real locations; dedupe by resolved path.
+        for export_dir in candidate_export_dirs:
+            pattern = os.path.join(export_dir, "*.sqlite3")
+            for matched in sorted(glob.glob(pattern)):
+                _add_artifact(matched)
 
         glob_patterns = [
             os.path.join(self.workdir, "movy_runs", "*", "output_latest", "movy_internal_graph.json"),
@@ -4344,21 +4471,106 @@ class MovyOfflineEngine:
         ]
         for pat in glob_patterns:
             for matched in glob.glob(pat):
-                if os.path.isfile(matched):
-                    found.add(os.path.abspath(matched))
+                _add_artifact(matched)
 
-        return sorted(found)
+        return sorted(found.values())
+
+    @staticmethod
+    def _package_identity_context(package_paths: Optional[List[str]]) -> Dict[str, Dict[str, str]]:
+        """Map producer artifact provenance to stable AST/SQLite package identities.
+
+        Unique basenames retain the historic ``pkg::module::function`` IDs. If two
+        source roots share a basename, a unique published contract ID disambiguates
+        them; otherwise the producer-compatible digest of the resolved source path
+        does. Artifact filenames are only lookup provenance, never an ID prefix.
+        """
+        records: List[Dict[str, str]] = []
+        seen_paths: Set[str] = set()
+        for package_path in package_paths or []:
+            resolved = os.path.realpath(os.path.abspath(package_path))
+            path_key = os.path.normcase(resolved)
+            if path_key in seen_paths:
+                continue
+            seen_paths.add(path_key)
+            base_name = os.path.basename(os.path.normpath(resolved))
+            metadata = extract_package_upgrade_metadata(resolved)
+            contract_id = str(
+                metadata.get("published_at") or metadata.get("original_published_id") or ""
+            ).strip().lower()
+            path_digest = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:12]
+            slug = re.sub(r"[^A-Za-z0-9._-]+", "_", base_name).strip("._-") or "package"
+            records.append(
+                {
+                    "path": resolved,
+                    "path_key": path_key,
+                    "base": base_name,
+                    "contract": contract_id,
+                    "digest": path_digest,
+                    "artifact_stem": f"{slug[:80]}-{path_digest}",
+                }
+            )
+
+        context: Dict[str, Dict[str, str]] = {
+            "identity_by_path": {},
+            "identity_by_artifact": {},
+            "root_by_artifact": {},
+            "base_by_artifact": {},
+        }
+        for record in records:
+            same_base = [candidate for candidate in records if candidate["base"] == record["base"]]
+            identity = record["base"]
+            if len(same_base) > 1:
+                contract_ids = [candidate["contract"] for candidate in same_base if candidate["contract"]]
+                discriminator = record["digest"]
+                if record["contract"] and contract_ids.count(record["contract"]) == 1:
+                    discriminator = record["contract"]
+                identity = f"{record['base']}@{discriminator}"
+            record["identity"] = identity
+
+        # A contract-qualified identity can collide with an unrelated literal
+        # basename (for example protocol@0x1). Disambiguate every collision
+        # globally with the real resolved-source-path digest, then fail closed
+        # if even that cannot produce a unique identity.
+        for identity in sorted({record["identity"] for record in records}):
+            colliding = [record for record in records if record["identity"] == identity]
+            if len(colliding) > 1:
+                for record in colliding:
+                    record["identity"] = f"{identity}@{record['digest']}"
+
+        final_identities: Dict[str, str] = {}
+        for record in records:
+            identity = record["identity"]
+            if identity in final_identities:
+                raise ValueError(
+                    f"Package identity collision after source-path disambiguation: {identity!r} "
+                    f"between {final_identities[identity]!r} and {record['path']!r}"
+                )
+            final_identities[identity] = record["path"]
+            context["identity_by_path"][record["path_key"]] = identity
+            context["identity_by_artifact"][record["artifact_stem"]] = identity
+            context["root_by_artifact"][record["artifact_stem"]] = record["path"]
+            context["base_by_artifact"][record["artifact_stem"]] = record["base"]
+        return context
 
     def compute_corpus_sha256(
         self,
         pkg_paths: List[str],
         artifact_paths: Optional[List[str]] = None,
     ) -> Tuple[str, Dict[str, List[str]], List[str]]:
-        """Compute deterministic SHA-256 over sorted (path, size, mtime_ns) of all .move files + harvested artifacts."""
+        """Hash source/artifact files plus stable package contract identity metadata."""
         move_files_by_pkg: Dict[str, List[str]] = {}
         all_entries: List[Tuple[str, int, int]] = []
+        metadata_entries: List[Tuple[str, str, str]] = []
 
         for pp in sorted(pkg_paths):
+            metadata = extract_package_upgrade_metadata(pp)
+            metadata_entries.append(
+                (
+                    os.path.realpath(os.path.abspath(pp)),
+                    str(metadata.get("published_at") or ""),
+                    str(metadata.get("original_published_id") or ""),
+                )
+            )
             src_dir = os.path.join(pp, "sources")
             if not os.path.exists(src_dir):
                 src_dir = pp
@@ -4391,18 +4603,27 @@ class MovyOfflineEngine:
         hasher = hashlib.sha256()
         for path_str, size_b, mtime_ns in all_entries:
             hasher.update(f"{path_str}|{size_b}|{mtime_ns}\n".encode("utf-8"))
+        for path_str, published_at, original_published_id in sorted(metadata_entries):
+            hasher.update(
+                (
+                    f"package-metadata|{path_str}|published_at={published_at}|"
+                    f"original_published_id={original_published_id}\n"
+                ).encode("utf-8")
+            )
         return hasher.hexdigest(), move_files_by_pkg, artifacts
 
     def harvest_movy_bytecode_graphs(
         self,
         artifact_paths: Optional[List[str]] = None,
+        package_paths: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
-        """Harvest native Movy bytecode outputs (movy_analysis.sqlite3, movy_internal_graph.json, static_analysis.json).
+        """Harvest canonical/per-package Movy SQLite, internal graph JSON and static analysis.
 
         Returns a structured enrichment map `{packages_by_name, static_detectors, stats}` so Kùzu L2
         can enrich Package/Function/SharedObject/CapObject nodes before running MoveAstParser heuristics.
         """
         artifacts = artifact_paths if artifact_paths is not None else self.discover_harvest_artifacts()
+        package_context = self._package_identity_context(package_paths)
         packages_by_name: Dict[str, MovePackageInfo] = {}
         static_detectors: List[Dict[str, Any]] = []
         stats = {
@@ -4412,6 +4633,7 @@ class MovyOfflineEngine:
             "internal_graph_functions": 0,
             "internal_graph_structs": 0,
             "static_analysis_findings": 0,
+            "sqlite_errors": [],
         }
 
         def _ensure_pkg(name: str, root: str) -> Optional[MovePackageInfo]:
@@ -4440,26 +4662,142 @@ class MovyOfflineEngine:
             if base.endswith(".sqlite3") or base.endswith(".db"):
                 conn = None
                 try:
-                    conn = sqlite3.connect(ap)
+                    artifact_stem = os.path.splitext(os.path.basename(ap))[0]
+                    artifact_match = re.match(r"^.+-([0-9a-fA-F]{12})$", artifact_stem)
+                    artifact_digest = artifact_match.group(1).lower() if artifact_match else ""
+                    artifact_identity = package_context["identity_by_artifact"].get(artifact_stem, "")
+                    artifact_root = package_context["root_by_artifact"].get(
+                        artifact_stem, os.path.dirname(ap)
+                    )
+                    artifact_base = package_context["base_by_artifact"].get(artifact_stem, "")
+                    artifact_metadata = (
+                        extract_package_upgrade_metadata(artifact_root)
+                        if artifact_identity and artifact_root and os.path.isdir(artifact_root)
+                        else {}
+                    )
+                    artifact_addresses = {
+                        str(artifact_metadata.get(key) or "").strip().lower()
+                        for key in ("published_at", "original_published_id")
+                        if str(artifact_metadata.get(key) or "").strip()
+                    }
+                    artifact_contract_addresses: Set[str] = set()
+
+                    def _canonical_package(
+                        name: str, relative_path: str = "", contract_name: str = ""
+                    ) -> Tuple[str, str]:
+                        raw_name = (name or "harvested_pkg").strip()
+                        # Reject mock targets before adding any provenance suffix;
+                        # demo_mock@digest would otherwise evade the target guard.
+                        if raw_name.lower().endswith("_mock"):
+                            return raw_name, os.path.dirname(ap)
+                        fallback_names = {"", "sources", "tests", "external", "mod", "module", "movy_sqlite"}
+                        source_name = (contract_name or raw_name).strip()
+                        source_parts = [part for part in source_name.split("::") if part]
+                        source_address = (
+                            source_parts[0].lower()
+                            if source_parts and re.fullmatch(r"0x[0-9a-fA-F]+", source_parts[0])
+                            else ""
+                        )
+                        normalized_path = (relative_path or "").replace("\\", "/")
+                        path_parts = [part for part in normalized_path.split("/") if part]
+                        dependency_path = any(
+                            part.lower() in {"dependency", "dependencies"} for part in path_parts
+                        )
+                        address_qualified = bool(source_address)
+                        artifact_qualified = bool(
+                            artifact_base and raw_name.startswith(f"{artifact_base}::")
+                        )
+                        if artifact_identity and not dependency_path:
+                            # A single legacy address-qualified contract is
+                            # historically owned by the exporting package.  With
+                            # multiple addresses, however, only the package's
+                            # published/original ID may claim that contract;
+                            # otherwise a dependency would be folded into the
+                            # local AST package.
+                            address_belongs = (
+                                not source_address
+                                or not artifact_addresses
+                                or source_address in artifact_addresses
+                                or len(artifact_contract_addresses) <= 1
+                            )
+                            if address_belongs and (
+                                raw_name == artifact_base
+                                or raw_name in fallback_names
+                                or address_qualified
+                                or artifact_qualified
+                            ):
+                                return artifact_identity, artifact_root
+                        if dependency_path:
+                            dependency_name = ""
+                            for index, part in enumerate(path_parts[:-1]):
+                                if part.lower() in {"dependency", "dependencies"} and index + 1 < len(path_parts):
+                                    dependency_name = path_parts[index + 1]
+                                    break
+                            if source_address:
+                                return (
+                                    f"{dependency_name}@{source_address}" if dependency_name else source_address,
+                                    os.path.dirname(ap),
+                                )
+                            if dependency_name:
+                                return dependency_name, os.path.dirname(ap)
+                        if artifact_identity and source_address and len(artifact_contract_addresses) > 1:
+                            # Preserve the on-chain address as the dependency
+                            # identity instead of inventing a local package
+                            # prefix for an unrelated contract.  Keep the
+                            # module/name component before the address: the
+                            # F-48 target guard intentionally rejects bare
+                            # 0x-prefixed pseudo package names.
+                            external_name = (
+                                source_parts[1]
+                                if len(source_parts) > 1 and source_parts[1]
+                                else "external"
+                            )
+                            return f"{external_name}@{source_address}", os.path.dirname(ap)
+                        if artifact_identity:
+                            return raw_name, os.path.dirname(ap)
+                        if artifact_digest:
+                            return f"{raw_name}@{artifact_digest}", os.path.dirname(ap)
+                        return raw_name, os.path.dirname(ap)
+
+                    conn = sqlite3.connect(f"file:{ap}?mode=ro", uri=True)
                     cur = conn.cursor()
                     tables = {
                         str(r[0]).lower()
                         for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
                     }
                     contract_map: Dict[str, str] = {}
+                    contract_names: Dict[str, str] = {}
+                    contract_by_artifact: Dict[str, Tuple[str, str]] = {}
+                    contract_rows: List[Tuple[Any, ...]] = []
                     if "contract" in tables:
-                        for row in cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall():
+                        contract_rows = cur.execute("SELECT id, name, relative_file_path FROM contract").fetchall()
+                        for row in contract_rows:
+                            cname = str(row[1] or "")
+                            first = cname.split("::", 1)[0].strip().lower()
+                            if re.fullmatch(r"0x[0-9a-fA-F]+", first):
+                                artifact_contract_addresses.add(first)
+                        for row in contract_rows:
                             cid, cname, cpath = str(row[0]), str(row[1] or "mod"), str(row[2] or "")
-                            contract_map[cid] = cname
                             pkg_name = cpath.split("/")[0] if "/" in cpath else cname
-                            _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            contract_map[cid] = pkg_name
+                            contract_names[cid] = cname
+                            canonical_name, canonical_root = _canonical_package(pkg_name, cpath, cname)
+                            contract_by_artifact[cid] = (canonical_name, canonical_root)
+                            _ensure_pkg(canonical_name, canonical_root)
+                    function_contracts: Dict[str, List[str]] = {}
+                    if "contract_functions" in tables:
+                        for row in cur.execute("SELECT contract_id, function_id FROM contract_functions").fetchall():
+                            function_contracts.setdefault(str(row[1]), []).append(str(row[0]))
                     if "move_struct" in tables:
                         for row in cur.execute("SELECT contract_id, name, fields FROM move_struct").fetchall():
                             cid, sname, sfields = str(row[0]), str(row[1] or ""), str(row[2] or "")
                             if not sname:
                                 continue
                             pkg_name = contract_map.get(cid, "movy_sqlite")
-                            pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            canonical_name, canonical_root = contract_by_artifact.get(
+                                cid, _canonical_package(pkg_name, "", contract_names.get(cid, ""))
+                            )
+                            pinfo = _ensure_pkg(canonical_name, canonical_root)
                             if pinfo is None:
                                 continue
                             is_shared = any(kw in sname for kw in ("Pool", "Vault", "Market", "Storage"))
@@ -4476,23 +4814,47 @@ class MovyOfflineEngine:
                             )
                             stats["sqlite_structs"] += 1
                     if "function" in tables:
-                        for row in cur.execute("SELECT name, args, relative_file_path FROM function").fetchall():
-                            raw_fn, raw_args, fpath = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
+                        function_columns = {
+                            str(row[1]).lower() for row in cur.execute("PRAGMA table_info(function)").fetchall()
+                        }
+                        has_function_id = "id" in function_columns
+                        function_projection = "id, name, args, relative_file_path" if has_function_id else "name, args, relative_file_path"
+                        for row in cur.execute(f"SELECT {function_projection} FROM function").fetchall():
+                            if has_function_id:
+                                function_id, raw_fn, raw_args, fpath = (
+                                    str(row[0]), str(row[1] or ""), str(row[2] or ""), str(row[3] or "")
+                                )
+                            else:
+                                function_id = ""
+                                raw_fn, raw_args, fpath = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
                             if not raw_fn:
                                 continue
                             parts = [p for p in raw_fn.split("::") if p]
                             fn_name = parts[-1]
                             mod_name = parts[-2] if len(parts) >= 2 else "module"
                             pkg_name = parts[0] if len(parts) >= 3 else (fpath.split("/")[0] if "/" in fpath else mod_name)
-                            pinfo = _ensure_pkg(pkg_name, os.path.dirname(ap))
+                            linked_contracts = sorted(set(function_contracts.get(function_id, [])))
+                            if len(linked_contracts) > 1:
+                                raise ValueError(f"ambiguous_function_contract:{function_id}")
+                            if linked_contracts and linked_contracts[0] in contract_by_artifact:
+                                contract_id = linked_contracts[0]
+                                canonical_name, canonical_root = contract_by_artifact[contract_id]
+                                contract_parts = [p for p in contract_names.get(contract_id, "").split("::") if p]
+                                if len(contract_parts) >= 2:
+                                    mod_name = contract_parts[-1]
+                            else:
+                                canonical_name, canonical_root = _canonical_package(
+                                    pkg_name, fpath, raw_fn
+                                )
+                            pinfo = _ensure_pkg(canonical_name, canonical_root)
                             if pinfo is None:
                                 continue
-                            fid = f"{pkg_name}::{mod_name}::{fn_name}"
+                            fid = f"{canonical_name}::{mod_name}::{fn_name}"
                             existing = {f.id for f in pinfo.modules.get(mod_name, [])}
                             if fid not in existing:
                                 fdef = FuncDef(
                                     id=fid,
-                                    pkg=pkg_name,
+                                    pkg=canonical_name,
                                     module=mod_name,
                                     name=fn_name,
                                     visibility="public",
@@ -4505,6 +4867,7 @@ class MovyOfflineEngine:
                                 pinfo.modules.setdefault(mod_name, []).append(fdef)
                                 stats["sqlite_functions"] += 1
                 except Exception as exc:
+                    stats["sqlite_errors"].append(f"{ap}: {exc}")
                     print(f"[Movy Harvest Warning] sqlite {ap}: {exc}", file=sys.stderr)
                 finally:
                     if conn is not None:
@@ -4723,9 +5086,9 @@ class MovyOfflineEngine:
 
         staging_graph = KuzuL2Graph(db_path=staging_path, graphnosis_engine=graphnosis_engine)
         try:
-            if staging_graph.ensure_open(read_only=False):
-                if not getattr(staging_graph, "read_only", False):
-                    staging_graph.populate(packages)
+            staging_open = staging_graph.ensure_open(read_only=False)
+            if staging_open and not getattr(staging_graph, "read_only", False):
+                staging_graph.populate(packages)
                 staging_graph.validate_schema()
                 k_nodes, k_edges = staging_graph.get_counts()
                 k_edge_breakdown = staging_graph.get_edge_breakdown()
@@ -4733,8 +5096,55 @@ class MovyOfflineEngine:
                 k_schema_errors = list(staging_graph.schema_errors)
                 k_populate_errors = list(staging_graph.last_populate_errors)
                 w_queries_results = staging_graph.run_queries_w1_w10()
+                if k_schema_valid:
+                    try:
+                        # Kuzu normally checkpoints on close, but the staging
+                        # contract must not depend on that implementation
+                        # detail before removing the WAL and swapping files.
+                        staging_graph.checkpoint()
+                    except Exception as exc:
+                        k_schema_valid = False
+                        k_schema_errors.append(f"Staging checkpoint failed: {exc}")
+            else:
+                fallback_ro = bool(getattr(staging_graph, "read_only", False))
+                k_schema_errors = list(staging_graph.schema_errors) or [
+                    (
+                        "Staging writer unavailable: read-only fallback is not publishable"
+                        if fallback_ro
+                        else "Staging graph unavailable during writable open"
+                    )
+                ]
+                w_queries_results = {
+                    "query_errors": {
+                        "_database": (
+                            "staging writer read-only fallback"
+                            if fallback_ro
+                            else "staging graph unavailable"
+                        )
+                    }
+                }
         finally:
             staging_graph.close()
+
+        close_error = getattr(staging_graph, "last_close_error", None)
+        if close_error and k_schema_valid:
+            k_schema_valid = False
+            k_schema_errors.append(f"Staging close/checkpoint failed: {close_error}")
+
+        if not k_schema_valid:
+            if not w_queries_results.get("query_errors"):
+                w_queries_results["query_errors"] = {
+                    "_database": "staging schema/checkpoint unavailable"
+                }
+            return (
+                k_nodes,
+                k_edges,
+                k_edge_breakdown,
+                False,
+                k_schema_errors,
+                k_populate_errors,
+                w_queries_results,
+            )
 
         # Remove any stale staging/target .wal cleanly ONLY while closed, then atomically swap
         if k_schema_valid and os.path.exists(staging_path):
@@ -5156,7 +5566,8 @@ class MovyOfflineEngine:
             return report_data
 
         # DELTA/BUILD PATH: Harvest native Movy bytecode graphs first (Zero-Redundancy G01/G02)
-        harvested = self.harvest_movy_bytecode_graphs(artifact_paths)
+        package_context = self._package_identity_context(pkg_paths)
+        harvested = self.harvest_movy_bytecode_graphs(artifact_paths, pkg_paths)
         harvested_pkgs: Dict[str, MovePackageInfo] = harvested["packages_by_name"]
 
         # L1: Parse ASTs on discovered Move files for source-body heuristics (rounding_dir, scale_factor, assert_version, P1-P8)
@@ -5167,7 +5578,8 @@ class MovyOfflineEngine:
         merged_pkg_names: Set[str] = set()
 
         for pp in pkg_paths:
-            pname = os.path.basename(pp)
+            path_key = os.path.normcase(os.path.realpath(os.path.abspath(pp)))
+            pname = package_context["identity_by_path"].get(path_key, os.path.basename(pp))
             merged_pkg_names.add(pname)
             pkg_meta = extract_package_upgrade_metadata(pp)
             pinfo = MovePackageInfo(
@@ -5224,6 +5636,11 @@ class MovyOfflineEngine:
         self.kuzu_graph.close()
 
         query_errors = dict(w_queries_results.get("query_errors", {}))
+        if not k_schema_valid or query_errors:
+            details = list(k_schema_errors) + list(k_populate_errors)
+            details.extend(f"{key}: {value}" for key, value in query_errors.items())
+            reason = "; ".join(str(item) for item in details if str(item)) or "unknown staging failure"
+            raise ValueError(f"Kuzu staging publication unavailable: {reason}")
         w_query_items = {
             k: v
             for k, v in w_queries_results.items()
@@ -5244,8 +5661,15 @@ class MovyOfflineEngine:
 
         # Gate B: Cross-reference filter (explicitly flagged same_source_echo=True, independent_witnesses=False)
         with KuzuL2Graph(db_path=self.kuzu_db_path) as gate_graph:
-            if not gate_graph.ensure_open(read_only=True):
-                raise ValueError("Gate B graph unavailable after staging swap")
+            if not gate_graph.ensure_open(read_only=True) or not gate_graph.schema_valid:
+                detail = "; ".join(gate_graph.schema_errors) or "read-only open/schema validation failed"
+                raise ValueError(f"Gate B graph unavailable after staging swap: {detail}")
+            published_counts = gate_graph.get_counts()
+            if published_counts != (k_nodes, k_edges):
+                raise ValueError(
+                    "Gate B graph changed during staging swap: "
+                    f"staged={(k_nodes, k_edges)} published={published_counts}"
+                )
             gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
                 w_queries_results,
                 all_arithmetic_findings,
@@ -5517,13 +5941,21 @@ def main():
     parser.add_argument("--daemon", action="store_true", help="Run continuously as systemd daemon")
     parser.add_argument("--interval", type=int, default=60, help="Daemon cycle sleep interval in seconds")
     parser.add_argument(
+        "--memory-dir",
+        default=os.environ.get("SHADOW_MEMORY_DIR"),
+        help="Producer memory directory containing movy_analysis/*.sqlite3 (or set SHADOW_MEMORY_DIR)",
+    )
+    parser.add_argument(
         "--include-defensive-audit",
         action="store_true",
         help="Include synthetic *_defensive_audit packages (test/calibration only)",
     )
     args = parser.parse_args()
 
-    engine = MovyOfflineEngine(include_defensive_audit=args.include_defensive_audit)
+    engine = MovyOfflineEngine(
+        include_defensive_audit=args.include_defensive_audit,
+        memory_dir=args.memory_dir,
+    )
 
     if args.once or not args.daemon:
         engine.execute_full_cycle()

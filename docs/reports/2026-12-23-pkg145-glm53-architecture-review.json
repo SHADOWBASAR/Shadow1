@@ -1,0 +1,488 @@
+{
+  "schema_version": "pkg145-glm53-architecture-review-v1",
+  "task_id": "PKG-145-GLM53-ARCHITECTURE-SYNC",
+  "generated_at_utc": "2026-12-23T02:03:03.547Z",
+  "reviewer_model": "azure-kihaupt/FW-GLM-5.3",
+  "reviewer_session": "agent:shadow-knowledge-engineer:subagent:72807bbc-e0dd-431a-9f35-d107fe522067",
+  "review_mode": "read-only: lokale Dateien, Git-Readback (log/status/rev-parse/diff/show/worktree list), SHA256, Python-Parse; keine VM-/Cloud-/DB-/Gateway-Mutation, kein Mainnet, keine E2/E3-Hochstufung; Testsuiten wurden im Rahmen dieses Reviews NICHT neu ausgefuehrt (Receipts sind Manifest-/Queue-Angaben)",
+  "einzige_schreibdatei": "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json",
+  "movy06_befund": {
+    "suchergebnis": {
+      "desktop_scan": "os.walk ueber C:/Users/User/Desktop (Tiefe 4, .venv/node_modules/.git/target/u.a. gepruned): 199 Movy-Verzeichnisse, KEIN Verzeichnis namens Movy06/movy06",
+      "separate_movy06_repo_gefunden": false,
+      "github_live_check": "blockiert: GitHub-Credential dieser Session nicht verfuegbar (github_read/github_search -> credential unavailable); kein Upstream-Stand behauptet oder erfunden"
+    },
+    "eigenstaendige_movy_repos_auf_desktop": [
+      {
+        "pfad": "C:/Users/User/Desktop/_SHADOW_VAULT_ARCHIVE_20261107/Shadow1_FULL_CURRENT_BACKUP_20261107/external_frameworks/movy",
+        "branch": "master",
+        "head": "5f95c158aae470b9ffd90187a1d8ae4ad9040ae6",
+        "head_subject": "5f95c15 bump",
+        "describe": "v0.0.4",
+        "remote_origin": "https://github.com/BitsLabSec/movy.git",
+        "dirty_hinweis": "movy-fuzz-Dateien modifiziert (crates/movy-fuzz/src/flash.rs, input.rs, mutators/arg.rs, mutators/sequence.rs, oracles/sui/precision_loss.rs)",
+        "einordnung": "archiviertes Backup vom 2026-11-07; historisch, nicht maßgeblich"
+      }
+    ],
+    "movy06_ist": {
+      "definitions_quelle": "docs/reports/2026-12-16-board40-continuation.md (~Z.70): Owner nennt MOVY06; lokale MOVY06-Integrationsdateien und Manifestversion 0.0.4 bleiben getrennt",
+      "code_anker": [
+        "tests/test_movy06_graph_leontief_reader_contract.py (MOVY06 local graph/Leontief reader contract; offline-only, tmp_path-Fixture, keine Produkt-DBs; EXPECTED_READER_REVISION 3bd984db; graph_generation cpg-readback-2026-12-14-3bd984db; checkpoint_seq 341905794)",
+        "tests/test_movy06_grounded_solver_witness.py (MOVY06 grounded solver witness injection regressions)",
+        "tests/test_movy06_target_consumer_contract.py (MOVY06 target-scoped worker-seed consumer contract regression)",
+        "scripts/movy_dual_solver_sync_orchestrator.py (Orchestrierungs-Reader; LADYBUG_DB_PATH -> <memory_dir>/ladybug_cpg_v27.lbug; _legacy_kuzu_writes_enabled-Gate)"
+      ],
+      "git_log_hinweis": "kein Commit-Message im Worktree erwaehnt movy06; die movy06-Tests sind getrackt (Provenanz siehe verification.movy06_test_provenanz)"
+    },
+    "massgebliches_movy_git": {
+      "pfad": "C:/Users/User/Desktop/Shadow1-openclaw-wt/external_frameworks/movy",
+      "charakter": "vendort im Shadow1-Git (kein eigenes .git; Git-Kommandos loesen zum Shadow1-Worktree auf); identisch auch im Haupt-Checkout C:/Users/User/Desktop/Shadow1",
+      "revision": "dbb8057c297ed122871e8c335c55127e01d8411e (Shadow1; Haupt-Checkout feat/movy-01-06-integration und Worktree feat/openclaw-sync stehen beide auf dbb8057c)",
+      "cargo_version": "0.0.4",
+      "workspace_crates": 10,
+      "crates": [
+        "movy",
+        "movy-analysis",
+        "movy-aptos",
+        "movy-fork-tests",
+        "movy-fuzz",
+        "movy-replay",
+        "movy-static-analysis",
+        "movy-sui",
+        "movy-sui-stds",
+        "movy-types"
+      ],
+      "upstream_remote_evidenz": "https://github.com/BitsLabSec/movy.git (belegt ueber Remote des Vault-Backups; Live-Stand in dieser Session nicht pruefbar)",
+      "zielbranch": "feat/movy-01-06-integration; origin/feat/movy-01-06-integration == dbb8057c (rev-list 0/0) -> sauberer Fast-Forward nach PKG-145-Commit moeglich"
+    },
+    "schlussfolgerung": "Movy06 ist der Owner-Begriff fuer die Movy-Integrationslinie (Reader-/Witness-/Consumer-Vertraege in tests/test_movy06_*), KEIN separates Git-Repository. Das massgebliche Movy-Git ist aktuell das vendorte external_frameworks/movy im Shadow1-Git @ dbb8057c (Cargo 0.0.4, 10 Workspace-Crates); einziges eigenstaendiges Movy-Repo auf dem Desktop ist das archivierte Vault-Backup (master @ 5f95c158, v0.0.4, Remote BitsLabSec/movy). Pointer/Queue/Manifest sollten diese Identitaet explizit festhalten (siehe empfohlene_korrekturen)."
+  },
+  "shadow1_revision": {
+    "worktree": {
+      "pfad": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "branch": "feat/openclaw-sync",
+      "head": "dbb8057c297ed122871e8c335c55127e01d8411e",
+      "dirty": true,
+      "basis_fuer_pkg145": "dbb8057c + uncommittete PKG-145-Aenderungen (25 modifizierte Dateien, 14 fachlich relevante untracked Dateien, 20 Scratch-Eintraege)"
+    },
+    "main_checkout": {
+      "pfad": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "head": "dbb8057c297ed122871e8c335c55127e01d8411e"
+    },
+    "pkg143": {
+      "commit": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+      "subject": "fix(pkg-143): fix live dual_graph_merge args in multi-graph daemon & add Grafana Cloud dashboard JSON",
+      "lage": "5 Commits vor dbb8057c; laut Manifest Stand des Heavy-Guests (dirty, 9 modified / 11 untracked) - Quelle auf der VM haengt hinterher, Pointer markiert korrekt REACHABLE_SOURCE_STALE"
+    },
+    "origin_zielbranch": "origin/feat/movy-01-06-integration == dbb8057c (rev-list --left-right --count 0/0)",
+    "worktree_topologie": "13 Git-Worktrees laut git worktree list (Haupt-Checkout, Shadow1-openclaw-wt, Shadow1-main @ main 0ab16baa, Readback-/Integrations-Worktrees, Codex-/OpenClaw-Worktrees); Details in verification.git_snapshots"
+  },
+  "abgleich_framework_funktion_graph_cognee_ecl": {
+    "gepruefte_quellen": [
+      "docs/reports/2026-12-22-pkg145-framework-function-map.json (420378 Bytes, Python-json.load OK, Schema pkg145-framework-function-map-v1, generiert 2026-12-22T15:20:07Z)",
+      "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json (14018 Bytes, generiert 2026-12-23T01:53:39Z)",
+      "docs/memory/ARCHITECTURE_SYNC_POINTER.json (1657 Bytes)",
+      "docs/openclaw_queue.json (3456 Bytes)",
+      "config/azure-targets.json (3945 Bytes, PKG-145-Diff: +7 Zeilen artifact_sync)",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (1585514 Bytes, Kopf gelesen, SHA verifiziert)"
+    ],
+    "verifiziert_konsistent": [
+      {
+        "thema": "SHA256-Integritaet",
+        "befund": "function-map 4ee8055f14e822523b335cd1d29268a730f70a8af144da89b547c1a2beba2dc9, ast-index 7ee7858245439a0de9b3acab18ceb65ba09afa920d833bcc9eae978618359804, allowlist fb323f3fcbce2a0889da96bf021976dc51872a5115b9e9346b33dfab7fe46aba - alle drei stimmen mit Manifest/Pointer ueberein (Get-FileHash)",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+          "config/index_allowlist.json"
+        ]
+      },
+      {
+        "thema": "Movy-Subcommands",
+        "befund": "Map movy.subcommand_count=10 mit identischer Subcommand-Liste (sui fuzz, sui static-analysis, sui replay-seed, sui fuzz-one, sui trace-tx, sui test, sui build-deploy, analysis export-repo-info, analysis call-graph, analysis type-graph) == Manifest movy_subcommands=10; cli_root external_frameworks/movy/crates/movy/src/main.rs (MovySubcommand enum Z.11); runtime_execution NOT_EXECUTED, Quelle Movy clap enums + symbols_catalog, keine erfundenen Aliase",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "external_frameworks/movy/crates/movy/src/main.rs",
+          "external_frameworks/movy/crates/movy/src/sui/mod.rs"
+        ]
+      },
+      {
+        "thema": "Bus-/IPC-Schnittstellen",
+        "befund": "Map bus_interfaces list_len=7 (shadow_ipc_bus.sqlite3, ipc_validation_queue, arrow_ipc_streams, shm_vs_persistent_ipc, parallax_grpc 9002/9006, prometheus_exporter 9101, closed_loop_receipts) == Manifest bus_interfaces=7; Schutzwerte (kein Staging von .sqlite3/.arrow) konsistent",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "rust_controller/src/storage_router.rs"
+        ]
+      },
+      {
+        "thema": "Graph-Stores",
+        "befund": "Map graph_stores list_len=11 mit identischen Namen wie Manifest graphs.stores (ladybug_cpg_v27.lbug, kuzu_cpg.db, kuzu_l2_w1_w10.arrow, lbug_l2_w1_w10.arrow, graphnosis.gai, neo4j, helix_graph_vector.sqlite3, shadow_pgq.duckdb, dual_graph_projection_stream.arrow, leontief_atlas_priors.arrow, ucb_combination_feedback.arrow); graph_store_details 8 Backends (LadybugDB, Kuzu L1/L2/CPG, Neo4j, Graphnosis, HelixDB, DuckPGQ)",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+        ]
+      },
+      {
+        "thema": "Tree-sitter",
+        "befund": "STRUCTURAL_ONLY_NOT_TREE_SITTER ueberall identisch: tree_sitter importierbar, move_grammar nicht ladbar (ModuleNotFoundError tree_sitter_move), Fallback structural Python ast + Rust regex; Manifest tree_sitter_move_available=false und Pointer consumer_rule deckungsgleich",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "edge_memory/kuzu_cpg_engine.py:_try_init_tree_sitter_move (Z.5634)"
+        ]
+      },
+      {
+        "thema": "Ladybug als primaerer CPG/L2-Graph, Kuzu historisch/read-only",
+        "befund": "edge_memory/ladybug_graph_engine.py vorhanden (Header: LadybugDB 0.24.0 (lbug, MIT) L2 Embedded Multi-Graph & NaviX Vector Engine; Import bevorzugt ladybug 0.24.0 vor legacy real_ladybug); pyproject-Anforderung ladybug>=0.24.0,<1; Manifest ladybug_integration (official_tag v0.24.0, IMPLEMENTED_TESTED_CUTOVER_REVIEW_PENDING, production_mutation=false) konsistent; Legacy-Kuzu-Gate _legacy_kuzu_writes_enabled() in scripts/movy_dual_solver_sync_orchestrator.py (Z.130-137, SHADOW_ENABLE_LEGACY_KUZU_WRITES in 1/true/yes/on) und in 6 Tests verankert (test_kuzu_orchestrator_and_adk_wiring.py:291, test_ladybug_orchestrator_sync.py:68, test_movy_process_supervision.py:242, test_movy_repo_info_reader_wiring.py:112, test_pkg72_closed_loop_17proto_pyth_antifp.py:207, test_v24_engine_capacity_lifecycle.py:159); Pointer graph_primary=ladybug + legacy_kuzu_writes=OPT_IN_ONLY konsistent",
+        "belege": [
+          "edge_memory/ladybug_graph_engine.py",
+          "pyproject.toml",
+          "scripts/movy_dual_solver_sync_orchestrator.py",
+          "docs/memory/ARCHITECTURE_SYNC_POINTER.json"
+        ]
+      },
+      {
+        "thema": "Cognee ECL",
+        "befund": "edge_memory/cognee_ecl_feedback.py implementiert ECL (Extract/Cognify/Load): Penalty-Clamp [-0.40,-0.15] strikt nur bei is_contradicted==True, 3x CONTRADICTED x2.5 begrenzt, gamma=0.95 Decay, idempotent nach run_id/job_id, Export begrenzt [-0.40,0.0] ohne test_/mock_/dummy_-Arme; weitere Anker edge_memory/cognee_ecl_pipeline.py:232, src/sui_audit_workflow/mcp_server.py:1438+1444, src/sui_audit_workflow/memory_graph.py:1614+1617 (DEMOTED_IN_BANDIT); Persistenz data/memory/cognee_feedback.json (12931 Bytes vorhanden, SHADOW_COGNEE_FEEDBACK_PATH ueberschreibbar); Vertrag config/system-contracts.json id cognee-ecl (use: experience feedback and semantic recall; status: customJSON/SQLite implemented; upstream service not established; Updates erfordern echte Ausfuehrungsevidenz); Pointer cognee_ecl_review=PENDING wird hiermit fachlich beantwortet",
+        "belege": [
+          "edge_memory/cognee_ecl_feedback.py",
+          "edge_memory/cognee_ecl_pipeline.py",
+          "src/sui_audit_workflow/mcp_server.py",
+          "src/sui_audit_workflow/memory_graph.py",
+          "config/system-contracts.json",
+          "data/memory/cognee_feedback.json"
+        ]
+      },
+      {
+        "thema": "Leontief/UCB",
+        "befund": "rust_controller/src/bandit_policy.rs (leontief_arm_prior u.a.) und rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs im PKG-145-Diff; src/sui_audit_workflow/nonlinear_graph_engine.py (solve_sparse_leontief_and_adjoint); Transport leontief_atlas_priors + ucb_combination_feedback (Manifest leontief_ucb) konsistent; data/memory/leontief_atlas_priors.json (255271 Bytes) und .sbf lokal vorhanden; runtime NOT_PROVEN beibehalten",
+        "belege": [
+          "rust_controller/src/bandit_policy.rs",
+          "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs",
+          "src/sui_audit_workflow/nonlinear_graph_engine.py",
+          "data/memory/leontief_atlas_priors.json"
+        ]
+      },
+      {
+        "thema": "Graphnosis",
+        "befund": "edge_memory/graphnosis_engine.py (GraphnosisEngine, save_engram) und lokale Datei data/memory/graphnosis.gai (146938 Bytes) vorhanden; Manifest graphnosis_sidecar nodes 450 / edges 3011 als Sidecar-Beleg (kein DB-Count) korrekt getrennt",
+        "belege": [
+          "edge_memory/graphnosis_engine.py",
+          "data/memory/graphnosis.gai"
+        ]
+      },
+      {
+        "thema": "Per-Package-Reader/Export",
+        "befund": "Exporter external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs (PackageWalk Z.43, from_package_root Z.63); Reader scripts/ops/movy_repo_info_graph_adapter.py::read_repo_info_graph_facts (Z.106) liest Snapshot-SQLite mit URI mode=ro + query_only (kein Live-Graph-Oeffnen); Caller scripts/movy_dual_solver_sync_orchestrator.py::sync_movy_graphs_to_neo4j_and_kuzu (Z.3436); konsistent mit Manifest integrated_scopes und package_scope_fix",
+        "belege": [
+          "external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs",
+          "scripts/ops/movy_repo_info_graph_adapter.py",
+          "scripts/movy_dual_solver_sync_orchestrator.py"
+        ]
+      },
+      {
+        "thema": "E-Grenzen (E1/E2/E3)",
+        "befund": "E2=0, E3=0, full_loop_accepted=false, NOT_PERFORMED in Funktionsmappe (runtime_acceptance + live_evidence), Manifest, Pointer und Queue durchgaengig identisch; keine Hochstufung, keine aus Sidecars/CI/Prozessnamen abgeleitete Abnahme",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+          "docs/openclaw_queue.json"
+        ]
+      },
+      {
+        "thema": "Rust-Crate-Schutz (F-27)",
+        "befund": "Map index_counts bound_in_rust_controller_crates=28 == Manifest rust.bound_local_crates=28 == gitops_guard check-protection ok=true (28 crates); gesamt gebundene lokale Crates 35 (Map) - Feldnamen-Mapping siehe Nuancen",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+        ]
+      },
+      {
+        "thema": "Elastic-Pilot",
+        "befund": "Manifest elastic live_pilot_documents=1 / code_query_hits=0 konsistent mit docs/reports/2026-12-16-board40-continuation.md (Elastic erreichbar, konkrete Funktionssuche 0 Treffer)",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "docs/reports/2026-12-16-board40-continuation.md"
+        ]
+      },
+      {
+        "thema": "AST-Index-Konsistenz",
+        "befund": "WORKTREE_AST_AND_WIRING_INDEX.json (1585514 Bytes, Schema 2026-11-24-4tables, intern source_revision add4e53b) enthaelt dieselben Counts wie Map/Manifest (28 Module, 35/28 Crates, 10 Movy-Crates, 491 movy pub fns, 5 sui_prover-Crates, 1495 sui_prover pub fns, 7032 Symbole, 105 Call-Edges, 21 Dataflows)",
+        "belege": [
+          "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json"
+        ]
+      }
+    ],
+    "abweichungen_und_nuancen": [
+      {
+        "id": "NUANCE-INDEX-BASIS",
+        "befund": "Funktionsmappe und AST-Index tragen source_revision add4e53b58c1f59724b484800b8501d6c738af0e, Basis-Commit des Worktrees ist aber dbb8057c; Map dokumentiert ehrlich index_differs_from_checkout_head=true und rebuilt_for_this_manifest=false",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+        ]
+      },
+      {
+        "id": "NUANCE-STORE-SCOPE",
+        "befund": "Graph-Store-Pfade sind nicht nach local vs. VM gegliedert: ladybug_cpg_v27.lbug, kuzu_cpg.db (movy_engine/), helix_graph_vector.sqlite3, shadow_pgq.duckdb existieren NICHT lokal (movy_engine/ leer; Produktion/VM-Seite); lokal unter data/memory vorhanden: graphnosis.gai, asi_arch_memory.db, sophia_anti_loop.db, leontief_atlas_priors.json/.sbf, cognee_feedback.json u.a.",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "data/memory/ (Verzeichnisliste)"
+        ]
+      },
+      {
+        "id": "NUANCE-NEO4J-ENDPUNKTE",
+        "befund": "Map-Store neo4j = bolt://192.168.178.41:7687 (LAN-PC, read-only) vs. Manifest heavy_neo4j 127.0.0.1:7474/:7687 (Heavy-VM, 5.26.35) vs. local_neo4j_mcp (Loopback, 0 Nodes) - drei sauber getrennte, aber unverbundene dokumentierte Endpunkte",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "config/azure-targets.json (edge_and_lan_nodes)"
+        ]
+      },
+      {
+        "id": "NUANCE-CRATE-FELDNAMEN",
+        "befund": "Manifest rust.bound_local_crates=28 entspricht Map bound_in_rust_controller_crates=28; Map bound_local_crates (gesamt)=35 - Feldname im Manifest missverstaendlich, Werte sind aber korrelt",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json"
+        ]
+      },
+      {
+        "id": "NUANCE-MOVY-NAMING",
+        "befund": "Drei Namensebenen unverbunden: Map-Kategorie movy_v0_0_4, Owner-Begriff MOVY06 (nur Tests + alter Board-Report), Branch feat/movy-01-06-integration; keine Definition in Manifest/Pointer/Queue",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+          "tests/test_movy06_graph_leontief_reader_contract.py",
+          "docs/reports/2026-12-16-board40-continuation.md"
+        ]
+      },
+      {
+        "id": "NUANCE-LADYBUG-COMMIT",
+        "befund": "Manifest ladybug official_commit 896d8198840b27d2d36fb98c6413a9eeff0c6c58 ist lokal nicht verifizierbar (kein Upstream-Checkout vorhanden); lokale Evidenz traegt Version 0.24.0 (Engine-Header + pyproject >=0.24.0,<1)",
+        "belege": [
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+          "edge_memory/ladybug_graph_engine.py",
+          "pyproject.toml"
+        ]
+      },
+      {
+        "id": "NUANCE-KUZU-DB-NAME",
+        "befund": "coordination.json nennt auf der Heavy-VM kuzu_cpg_v25.db, Manifest/Map nennen kuzu_cpg.db - Namensvariation ohne stoerende Wirkung, aber dokumentationswuerdig",
+        "belege": [
+          "docs/coordination.json",
+          "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+        ]
+      }
+    ]
+  },
+  "veraltete_oder_fehlende_projektdaten": [
+    {
+      "id": "STALE-COORDINATION",
+      "titel": "coordination.json haengt auf PKG-144",
+      "befund": "current_execution.id=PKG-144, desktop_head=4690f49f536d81069d1b66eb6e4fd171a837ce31 (Ist-Stand: dbb8057c), updated_at=2026-12-22T13:12:43Z; PKG-145 (Queue/Pointer/Manifest) ist darin nicht abgebildet; betrifft Haupt-Checkout und Worktree-Kopie",
+      "belege": [
+        "C:/Users/User/Desktop/Shadow1/docs/coordination.json",
+        "C:/Users/User/Desktop/Shadow1-openclaw-wt/docs/coordination.json"
+      ]
+    },
+    {
+      "id": "STALE-AZURE-STATUS",
+      "titel": "azure-targets.json Status veraltet/zu optimistisch",
+      "befund": "status=ACTIVE_RUNNING_V25_AZURE_ONLY und verified_on=2026-12-20 sowie Dual-Azure 4-node v25.0-Formulierung, waehrend das neuere Manifest (2026-12-23) primary=BLOCKED_VM_AGENT_AND_SSH (VM Agent unresponsive, SSH-Banner-Timeout, Boot-Diagnostics disabled) dokumentiert; PKG-145-Diff ergaenzt nur artifact_sync (+7 Zeilen); zusaetzlich Versionsdiskrepanz v25.0 (azure-targets) vs v25.2 (coordination vm_checkout)",
+      "belege": [
+        "config/azure-targets.json",
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json (vm_status.primary)",
+        "docs/coordination.json"
+      ]
+    },
+    {
+      "id": "MISSING-MOVY06-IDENTITY",
+      "titel": "movy06-Begriff in Projektdaten undefiniert",
+      "befund": "Pointer movy06_glm53_review=PENDING und Queue integrated_scopes/next_actions nennen Move/Movy06, ohne Identitaet (kein separates Repo; Owner-Begriff mit lokalen Vertraegen tests/test_movy06_* bei vendorter Movy v0.0.4); Dashboard-Verbraucher koennen daraus keine Quelle ableiten",
+      "belege": [
+        "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+        "docs/openclaw_queue.json",
+        "docs/reports/2026-12-16-board40-continuation.md"
+      ]
+    },
+    {
+      "id": "MISSING-MOVY-SOURCE-BLOCK",
+      "titel": "Manifest ohne Movy-Quellblock",
+      "befund": "Manifest frameworks.movy enthaelt Subcommands/Heavy-Claims, aber keinen source-Block (Pfad external_frameworks/movy, Shadow1-Revision dbb8057c, Cargo 0.0.4, Upstream-Remote BitsLabSec/movy, vendort-Charakter); Movy-Stand nur indirekt ueber function_map.source_index_commit=add4e53b erschliessbar",
+      "belege": [
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+      ]
+    },
+    {
+      "id": "STALE-INDEX-NACH-BASIS",
+      "titel": "Funktionsmappe/AST-Index eine Commit-Ebene hinter der Basis",
+      "befund": "source_revision add4e53b vs. source_base_commit dbb8057c; rebuilt_for_this_manifest=false; nach finalalem PKG-145-Commit ist eine Regeneration (oder eine explizite Differenznotiz) erforderlich, damit Map/Index dem abgegebenen Stand entsprechen",
+      "belege": [
+        "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+      ]
+    },
+    {
+      "id": "MISSING-SCRATCH-HYGIENE",
+      "titel": "20 untracked Scratch-Eintraege im Worktree",
+      "befund": "_tmp_dump.py bis _tmp_scan10.py (18 Dateien), _scan.json, _dump/ liegen untracked neben den PKG-145-Artefakten; git diff --check (Receipt clean) sagt ueber Untracked nichts aus; vor Commit bereinigen oder ignorieren",
+      "belege": [
+        "git status --short (Worktree)",
+        "verification.git_snapshots"
+      ]
+    },
+    {
+      "id": "MISSING-UPSTREAM-VERIFIKATION",
+      "titel": "Upstream Movy (BitsLabSec/movy) nicht live verifizierbar",
+      "befund": "GitHub-Identity dieser Session nicht verbunden (github_read/github_search fehlgeschlagen); Manifest/Pointer sollten festhalten, dass der Upstream-Stand (z.B. neuere Versionen) zuletzt am 2026-11-07 (Vault-Backup, v0.0.4) belegt wurde",
+      "belege": [
+        "Vault-Remote-Readback in movy06_befund",
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json"
+      ]
+    }
+  ],
+  "empfohlene_korrekturen": [
+    {
+      "ziel": "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+      "schreiber": "PKG-145-Owner nach Annahme dieses Reviews",
+      "aenderungen": [
+        {
+          "feld": "movy06_glm53_review",
+          "aktuell": "PENDING",
+          "empfehlung": "DONE mit Verweis auf docs/reports/2026-12-23-pkg145-glm53-architecture-review.json und Datum"
+        },
+        {
+          "feld": "cognee_ecl_review",
+          "aktuell": "PENDING",
+          "empfehlung": "DONE mit Verweis auf denselben Bericht; ECL verifiziert in edge_memory/cognee_ecl_feedback.py + cognee_ecl_pipeline.py + src/sui_audit_workflow/mcp_server.py + memory_graph.py (Clamp [-0.40,-0.15] nur CONTRADICTED, gamma=0.95, idempotent); Vertrag config/system-contracts.json#cognee-ecl"
+        },
+        {
+          "neues_feld": "movy06_identity",
+          "empfehlung": "Owner-Begriff fuer Movy-Integrationslinie; kein separates Repo; massgebliche Movy-Quelle = external_frameworks/movy vendort im Shadow1-Git (dbb8057c, Cargo 0.0.4, Upstream https://github.com/BitsLabSec/movy.git); Vertraege tests/test_movy06_graph_leontief_reader_contract.py, test_movy06_grounded_solver_witness.py, test_movy06_target_consumer_contract.py"
+        }
+      ],
+      "belege": [
+        "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+        "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json"
+      ]
+    },
+    {
+      "ziel": "docs/openclaw_queue.json",
+      "schreiber": "PKG-145-Owner",
+      "aenderungen": [
+        {
+          "feld": "integrated_scopes[8] (Cognee ECL, Move/Movy06 ...)",
+          "aktuell": "GLM-5.3 review requested",
+          "empfehlung": "Scope mit Review-Verweis als abgeschlossen kennzeichnen (report path + Datum)"
+        },
+        {
+          "feld": "next_actions[0]",
+          "aktuell": "Complete GLM-5.3 Movy06/Cognee-ECL architecture sync and final independent/CodeRabbit reviews",
+          "empfehlung": "GLM-5.3-Anteil als erledigt markieren; offen bleiben ladybug_cutover_re_review (run d4c4c56e PENDING) und CodeRabbit (PENDING)"
+        },
+        {
+          "feld": "current_task.state",
+          "aktuell": "LADYBUG_CUTOVER_TESTED_REVIEW_PENDING",
+          "empfehlung": "erst nach den beiden ausstehenden Reviews weiterziehen; dieser Bericht deckt nur den GLM-5.3-Architekturanteil ab"
+        }
+      ],
+      "belege": [
+        "docs/openclaw_queue.json",
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json (independent_reviews)"
+      ]
+    },
+    {
+      "ziel": "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+      "schreiber": "PKG-145-Owner",
+      "aenderungen": [
+        {
+          "neues_feld": "frameworks.movy.source",
+          "empfehlung": "{path: external_frameworks/movy, vendored_in: Shadow1-Git, revision: dbb8057c (Basis), cargo_version: 0.0.4, workspace_crates: 10, upstream_remote: https://github.com/BitsLabSec/movy.git (zuletzt belegt via Vault-Backup 2026-11-07), movy06_note: Owner-Begriff, Vertraege tests/test_movy06_*}"
+        },
+        {
+          "feld": "ast_index / function_map",
+          "empfehlung": "nach finalalem PKG-145-Commit Regeneration auf den Abgabestand und SHA256/Revision aktualisieren; bis dahin Differenznotiz (Quelle add4e53b, Basis dbb8057c, index_differs_from_checkout_head=true) explizit tragen"
+        },
+        {
+          "optionales_feld": "graphs.stores_scope",
+          "empfehlung": "pro Store local/VM kennzeichnen (ladybug_cpg_v27.lbug, kuzu_cpg.db, helix_graph_vector.sqlite3, shadow_pgq.duckdb = VM/Produktion; data/memory lokal: graphnosis.gai, leontief_atlas_priors.json, cognee_feedback.json, asi_arch_memory.db)"
+        },
+        {
+          "optionales_feld": "frameworks.rust.bound_local_crates",
+          "empfehlung": "Feldname praezisieren (bound_in_rust_controller_crates=28; gesamt 35) oder Zusatzfeld ergaenzen"
+        }
+      ],
+      "belege": [
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+        "docs/reports/2026-12-22-pkg145-framework-function-map.json"
+      ]
+    },
+    {
+      "ziel": "docs/coordination.json (Haupt-Checkout und Worktree-Kopie)",
+      "schreiber": "shadow-coordinator (einziger Writer)",
+      "aenderungen": [
+        {
+          "feld": "current_execution.id / desktop_head / updated_at / entry",
+          "aktuell": "PKG-144 / 4690f49f / 2026-12-22T13:12Z / pkg144-ssot-verification.md",
+          "empfehlung": "nach PKG-145-Commit auf PKG-145, neuen HEAD (Fast-Forward auf feat/movy-01-06-integration), Aktualisierungszeitpunkt und Einstieg ueber docs/openclaw_queue.json + Pointer setzen; v25.2- vs v25.0-Angabe mit config/azure-targets.json angleichen"
+        }
+      ],
+      "belege": [
+        "C:/Users/User/Desktop/Shadow1/docs/coordination.json",
+        "C:/Users/User/Desktop/Shadow1-openclaw-wt/docs/coordination.json",
+        "config/azure-targets.json"
+      ]
+    },
+    {
+      "ziel": "config/azure-targets.json",
+      "schreiber": "PKG-145-Owner (Feld bereits im PKG-145-Diff)",
+      "aenderungen": [
+        {
+          "feld": "status / verified_on",
+          "aktuell": "ACTIVE_RUNNING_V25_AZURE_ONLY / 2026-12-20",
+          "empfehlung": "Primary-Blockade (VM Agent unresponsive, SSH-Banner-Timeout) in status oder neuem health-Feld abbilden bzw. verified_on nach erneuter Owner-freigegebener Inventur aktualisieren; PKG-146-Verweis aufnehmen"
+        }
+      ],
+      "belege": [
+        "config/azure-targets.json",
+        "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json (vm_status.primary, blockers[1])"
+      ]
+    },
+    {
+      "ziel": "Worktree-Hygiene vor PKG-145-Commit",
+      "schreiber": "PKG-145-Owner",
+      "aenderungen": [
+        {
+          "empfehlung": "18 _tmp_*.py-Dateien, _scan.json und _dump/ aus dem Worktree entfernen oder via Ignore-Regel ausblenden (untracked Scratch, nicht Teil der Abnahme-Evidenz); fachlich relevante untracked PKG-145-Dateien (14: 4 docs, 8 tests, scripts/indexing/build_framework_function_map.py, cloud_platform/sync_to_azure.py, rust_controller/tests/pkg145_ladybug_cpg_roundtrip.rs) committen"
+        }
+      ],
+      "belege": [
+        "git status --short (Worktree)",
+        "verification.git_snapshots"
+      ]
+    }
+  ],
+  "verification": {
+    "methode": "Python json.load (venv C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe) des geschriebenen Reports; git status/log der gefundenen Repos eingebettet",
+    "reload_check": "OK: python json.load exit=0, Schema pkg145-glm53-architecture-review-v1 (1. Lauf 2026-12-23T02:03:23.526Z, venv C:/Users/User/Desktop/Shadow1/.venv); nach Finalisierung dieses Feldes erneut geparst und bestaetigt",
+    "reload_befehl": "& 'C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe' -c \"import json; d=json.load(open('<report>', encoding='utf-8')); ...\"",
+    "movy06_test_provenanz": "=== MOVY06-TEST-PROVENANZ (letzte beruehrende Commits) ===\r\n93d49602 fix(movy): fail closed stale graph leontief priors\n3bd984db fix(movy): bind grounded solver witnesses to target and checkpoint\n93d49602 fix(movy): fail closed stale graph leontief priors",
+    "coordination_wt_auszug": "=== WT COORDINATION.JSON: ID/DESKTOP_HEAD ===\r\n\"id\": \"PKG-144\",\r\n\"id\": \"PKG-01\",\r\n\"desktop_head\": \"4690f49f536d81069d1b66eb6e4fd171a837ce31\",",
+    "git_snapshots": "=== SHADOW1-OPENCLAW-WT: BRANCH/HEAD ===\r\nfeat/openclaw-sync\ndbb8057c297ed122871e8c335c55127e01d8411e\n=== SHADOW1-OPENCLAW-WT: LOG 5 ===\r\ndbb8057c chore(pkg-144): refresh AST index after integration readback\nadd4e53b docs(pkg-144): record verified integration readback\n4690f49f chore(pkg-144): rebuild worktree AST wiring index\n7b759530 docs(pkg-144): reconcile OpenClaw takeover and Azure SSOT\n27336f97 fix(pkg-143): fix live dual_graph_merge args in multi-graph daemon & add Grafana Cloud dashboard JSON\n=== SHADOW1-OPENCLAW-WT: STATUS ===\r\n M cloud_platform/sync_to_gcs.py\n M config/azure-targets.json\n M edge_memory/kuzu_cpg_engine.py\n M edge_memory/ladybug_graph_engine.py\n M edge_memory/sync_unified_multi_graph.py\n M rust_controller/src/bandit_policy.rs\n M rust_controller/src/main.rs\n M rust_controller/src/storage_router.rs\n M rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs\n M scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py\n M scripts/movy_dual_solver_sync_orchestrator.py\n M scripts/ops/cross_framework_orchestration_bridge.py\n M scripts/ops/movy_full_subcommand_pipeline.py\n M scripts/shadow_movy_l0_l9_engine.py\n M tests/test_kuzu_orchestrator_and_adk_wiring.py\n M tests/test_movy_l0_l9_kuzu_queries.py\n M tests/test_movy_process_supervision.py\n M tests/test_movy_repo_info_reader_wiring.py\n M tests/test_pkg133_movy_full_subcommand_pipeline.py\n M tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py\n M tests/test_pkg139_phase3_rust_uv_and_ladybug_cutover.py\n M tests/test_pkg17_live_dataflow_and_nonzero_smt.py\n M tests/test_pkg72_closed_loop_17proto_pyth_antifp.py\n M tests/test_telemetry_engine_9090.py\n M tests/test_v24_engine_capacity_lifecycle.py\n?? _dump/\n?? _scan.json\n?? _tmp_dump.py\n?? _tmp_dump2.py\n?? _tmp_dump3.py\n?? _tmp_dump4.py\n?? _tmp_dump5.py\n?? _tmp_dump6.py\n?? _tmp_extract.py\n?? _tmp_report.py\n?? _tmp_scan.py\n?? _tmp_scan10.py\n?? _tmp_scan2.py\n?? _tmp_scan3.py\n?? _tmp_scan4.py\n?? _tmp_scan5.py\n?? _tmp_scan6.py\n?? _tmp_scan7.py\n?? _tmp_scan8.py\n?? _tmp_scan9.py\n?? cloud_platform/sync_to_azure.py\n?? docs/memory/ARCHITECTURE_SYNC_POINTER.json\n?? docs/openclaw_queue.json\n?? docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json\n?? docs/reports/2026-12-22-pkg145-framework-function-map.json\n?? docs/reports/2026-12-22-pkg145-framework-function-map.md\n?? rust_controller/tests/pkg145_ladybug_cpg_roundtrip.rs\n?? scripts/indexing/build_framework_function_map.py\n?? tests/test_azure_artifact_sync.py\n?? tests/test_framework_function_map.py\n?? tests/test_ladybug_ast_cfg_cpg_ingest.py\n?? tests/test_ladybug_movy_repo_ingest.py\n?? tests/test_ladybug_orchestrator_sync.py\n?? tests/test_ladybug_store_schema_isolation.py\n=== SHADOW1 (MAIN-CHECKOUT): BRANCH/HEAD/LOG/STATUS ===\r\nfeat/movy-01-06-integration\ndbb8057c297ed122871e8c335c55127e01d8411e\ndbb8057c chore(pkg-144): refresh AST index after integration readback\nadd4e53b docs(pkg-144): record verified integration readback\n4690f49f chore(pkg-144): rebuild worktree AST wiring index\n M artifacts/memory_staging/architecture_and_swarm_chunks.jsonl\r\n M artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json\r\n M data/memory/domain_gap_hypotheses.json\r\n M data/memory/leontief_atlas_priors.json\r\n M data/memory/leontief_atlas_priors.sbf\r\n M src/sui_shadow_audit_workflow.egg-info/PKG-INFO\r\n M src/sui_shadow_audit_workflow.egg-info/SOURCES.txt\r\n M src/sui_shadow_audit_workflow.egg-info/requires.txt\r\n?? artifacts/context_refresh_20261217/\r\n?? artifacts/framework_architecture_20261217_1446/\r\n?? artifacts/openclaw_context_pack_20261216.md\r\n?? artifacts/openclaw_full_20261216.md\r\n=== VAULT-MOVY-BACKUP-REPO: BRANCH/HEAD/LOG/STATUS ===\r\nmaster\n5f95c158aae470b9ffd90187a1d8ae4ad9040ae6\n5f95c15 bump\nM  crates/movy-fuzz/src/flash.rs\nM  crates/movy-fuzz/src/input.rs\nM  crates/movy-fuzz/src/mutators/arg.rs\nM  crates/movy-fuzz/src/mutators/sequence.rs\nM  crates/movy-fuzz/src/oracles/sui/precision_loss.rs\nM  crates/movy-replay/src/env.rs\nM  crates/movy-replay/src/tracer/concolic.rs\nM  crates/movy-replay/src/tracer/state.rs\nM  crates/movy-sui/src/rpc/grpc.rs\nM  crates/movy/src/sui/env.rs\n=== MOVY06-TEST-PROVENANZ (letzte beruehrende Commits) ===\r\n93d49602 fix(movy): fail closed stale graph leontief priors\n3bd984db fix(movy): bind grounded solver witnesses to target and checkpoint\n93d49602 fix(movy): fail closed stale graph leontief priors\n=== WT COORDINATION.JSON: ID/DESKTOP_HEAD ===\r\n\"id\": \"PKG-144\",\r\n\"id\": \"PKG-01\",\r\n\"desktop_head\": \"4690f49f536d81069d1b66eb6e4fd171a837ce31\",\r\n"
+  },
+  "grenzen": [
+    "Keine VM-, Cloud-, DB-, Gateway- oder Graph-Mutation; alle Git-Aufrufe read-only",
+    "Kein Mainnet-Kontakt; keine E2/E3-Hochstufung (E2=0, E3=0, full_loop_accepted=false, NOT_PERFORMED)",
+    "Testsuiten nicht neu ausgefuehrt; Test-Receipts sind Manifest-/Queue-Angaben",
+    "Heavy-/Primary-VM-Zustaende aus Manifest uebernommen (kein SSH in diesem Review)",
+    "GitHub-Live-Check des Upstream Movy durch fehlende Session-Credentials blockiert",
+    "Einzige schreibende Aktion dieses Reviews: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json"
+  ],
+  "runtime_acceptance": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "status": "NOT_PERFORMED"
+  }
+}

@@ -1788,8 +1788,8 @@ def get_live_vm_and_belobog_telemetry(
         storage_mesh_status["neo4j_topology"] = {
             "vm_neo4j_bolt": "bolt://127.0.0.1:7687",
             "vm_neo4j_http": "http://127.0.0.1:7474",
-            "pc_neo4j_bolt": "bolt://192.168.178.41:7687",
-            "pc_neo4j_http": "http://192.168.178.41:7474",
+            "pc_neo4j_bolt": "bolt://192.168.178.61:17687",
+            "pc_neo4j_http": "http://192.168.178.61:7474",
         }
         storage_mesh_status["cloud_spanner_and_bigquery"] = {
             "gcp_project_id": project_id,
@@ -1806,6 +1806,335 @@ def get_live_vm_and_belobog_telemetry(
         "canonical_oracles_4": list(CANONICAL_ORACLES_4.keys()),
         "master_vm_primary": {"vm_name": vm_name, "zone": vm_zone, "project_id": project_id},
         "storage_and_graph_mesh": storage_mesh_status,
+    }
+
+
+def _sha256_file_if_exists(path: Path) -> str | None:
+    import hashlib
+
+    if not path.is_file():
+        return None
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+@mcp.tool()
+def query_worktree_ast_and_crate_index(
+    query: str,
+    table: str = "all",
+    kind: str = "",
+    module_or_crate: str = "",
+    limit: int = 15,
+) -> dict[str, Any]:
+    """O(1) read-only query over docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json with live sha256 freshness check."""
+    t0 = time.perf_counter()
+    index_path = ROOT_DIR / "docs" / "memory" / "WORKTREE_AST_AND_WIRING_INDEX.json"
+    if not index_path.is_file():
+        return {
+            "status": "error",
+            "error": "index_not_found",
+            "index_path": str(index_path),
+            "matches": [],
+        }
+
+    try:
+        data = json.loads(index_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return {
+            "status": "error",
+            "error": f"index_parse_error: {exc}",
+            "index_path": str(index_path),
+            "matches": [],
+        }
+
+    q_low = (query or "").strip().lower()
+    kind_low = (kind or "").strip().lower()
+    mod_low = (module_or_crate or "").strip().lower()
+    max_items = max(1, min(int(limit), 100))
+
+    candidate_tables = (
+        ["symbols", "crates", "files", "call_edges", "schemas"]
+        if table == "all"
+        else [table]
+    )
+
+    matches: list[dict[str, Any]] = []
+    sha_cache: dict[str, str | None] = {}
+
+    def _entry_matches(entry: Any, tbl_name: str) -> bool:
+        if isinstance(entry, dict):
+            if kind_low:
+                e_kind = str(entry.get("kind") or entry.get("symbol_kind") or entry.get("type") or "").lower()
+                if kind_low not in e_kind:
+                    return False
+            if mod_low:
+                e_mod = " ".join(
+                    str(entry.get(k) or "")
+                    for k in ("module", "crate", "path", "file", "package", "name")
+                ).lower()
+                if mod_low not in e_mod:
+                    return False
+            if not q_low:
+                return True
+            haystack = json.dumps(entry, ensure_ascii=False).lower()
+            return q_low in haystack
+        if not q_low:
+            return True
+        return q_low in str(entry).lower()
+
+    for tbl_name in candidate_tables:
+        raw_tbl = data.get(tbl_name)
+        items: list[Any] = []
+        if isinstance(raw_tbl, list):
+            items = raw_tbl
+        elif isinstance(raw_tbl, dict):
+            for k, v in raw_tbl.items():
+                if isinstance(v, dict):
+                    merged = {"_key": k, **v}
+                    items.append(merged)
+                else:
+                    items.append({"_key": k, "value": v})
+
+        for item in items:
+            if _entry_matches(item, tbl_name):
+                rec: dict[str, Any] = {"table": tbl_name, "entry": item}
+                if isinstance(item, dict):
+                    rel_path = item.get("path") or item.get("file")
+                    if isinstance(rel_path, str) and rel_path:
+                        norm_rel = rel_path.replace("\\", "/")
+                        if norm_rel not in sha_cache:
+                            sha_cache[norm_rel] = _sha256_file_if_exists(ROOT_DIR / norm_rel)
+                        live_sha = sha_cache[norm_rel]
+                        indexed_sha = item.get("sha256")
+                        rec["live_sha256"] = live_sha
+                        if indexed_sha and live_sha:
+                            rec["fresh"] = indexed_sha == live_sha
+                        elif live_sha is not None:
+                            rec["fresh"] = True
+                        else:
+                            rec["fresh"] = False
+                matches.append(rec)
+                if len(matches) >= max_items:
+                    break
+        if len(matches) >= max_items:
+            break
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {
+        "status": "ok",
+        "query": query,
+        "table": table,
+        "commit": data.get("commit") or data.get("git_head") or data.get("head"),
+        "elapsed_ms": elapsed_ms,
+        "total_returned": len(matches),
+        "matches": matches,
+    }
+
+
+@mcp.tool()
+def query_framework_capabilities_and_schemas(
+    framework: str = "",
+    schema_name: str = "",
+) -> dict[str, Any]:
+    """Read-only lookup of schemas/framework_capabilities_catalog.json and schemas/README.md."""
+    catalog_path = ROOT_DIR / "schemas" / "framework_capabilities_catalog.json"
+    readme_path = ROOT_DIR / "schemas" / "README.md"
+    schemas_dir = ROOT_DIR / "schemas"
+
+    catalog_data: dict[str, Any] | None = None
+    catalog_error: str | None = None
+    if catalog_path.is_file():
+        try:
+            catalog_data = json.loads(catalog_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            catalog_error = str(exc)
+    else:
+        catalog_error = "catalog_not_found"
+
+    fw_low = (framework or "").strip().lower()
+    schema_low = (schema_name or "").strip().lower()
+
+    matched_frameworks: dict[str, Any] = {}
+    if isinstance(catalog_data, dict):
+        fws = catalog_data.get("frameworks")
+        if isinstance(fws, dict):
+            for k, v in fws.items():
+                if not fw_low or fw_low in k.lower() or fw_low in json.dumps(v).lower():
+                    matched_frameworks[k] = v
+        elif isinstance(fws, list):
+            for item in fws:
+                name = str(item.get("name") or item.get("id") or "")
+                if not fw_low or fw_low in name.lower() or fw_low in json.dumps(item).lower():
+                    matched_frameworks[name or f"fw_{len(matched_frameworks)}"] = item
+
+    available_schemas: list[str] = []
+    matched_schemas: list[dict[str, Any]] = []
+    if schemas_dir.is_dir():
+        for sp in sorted(schemas_dir.glob("*.json")):
+            available_schemas.append(sp.name)
+            if not schema_low or schema_low in sp.name.lower():
+                entry: dict[str, Any] = {"file": f"schemas/{sp.name}"}
+                try:
+                    s_obj = json.loads(sp.read_text(encoding="utf-8"))
+                    entry["title"] = s_obj.get("title", "")
+                    entry["schema_version"] = s_obj.get("schema_version", "")
+                except Exception as exc:
+                    entry["error"] = str(exc)
+                matched_schemas.append(entry)
+
+    readme_excerpt = ""
+    if readme_path.is_file():
+        readme_lines = readme_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if schema_low:
+            hits = [ln for ln in readme_lines if schema_low in ln.lower()]
+            readme_excerpt = "\n".join(hits[:20])
+        else:
+            readme_excerpt = "\n".join(readme_lines[:30])
+
+    return {
+        "status": "ok" if catalog_error is None else "partial",
+        "catalog_path": "schemas/framework_capabilities_catalog.json",
+        "catalog_error": catalog_error,
+        "framework_filter": framework,
+        "schema_filter": schema_name,
+        "frameworks": matched_frameworks,
+        "available_schema_count": len(available_schemas),
+        "matched_schemas": matched_schemas[:25],
+        "schemas_readme_excerpt": readme_excerpt,
+    }
+
+
+def _run_readonly_cli_probe(cmd: list[str], timeout: int = 12) -> dict[str, Any]:
+    import shutil
+    import subprocess
+
+    exe = shutil.which(cmd[0])
+    if not exe:
+        return {"ok": False, "error": f"cli_not_found:{cmd[0]}", "command": cmd}
+    try:
+        proc = subprocess.run(
+            [exe, *cmd[1:]],
+            cwd=str(ROOT_DIR),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": (proc.stdout or "").strip()[:2000],
+            "stderr": (proc.stderr or "").strip()[:800],
+            "command": cmd,
+        }
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout", "command": cmd}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "command": cmd}
+
+
+@mcp.tool()
+def get_full_devops_and_quality_status(
+    branch: str = "feat/movy-01-06-integration",
+    pull_request: int = 3,
+) -> dict[str, Any]:
+    """Branch- and PR-aware read-only DevOps/CI/Quality status across GitHub, GitLab, SonarQube, CodeRabbit & Azure DevOps."""
+    gh_branch = _run_readonly_cli_probe(
+        ["gh", "run", "list", "--branch", branch, "--limit", "3", "--json", "databaseId,status,conclusion,headSha,name,workflowName"]
+    )
+    gh_main = _run_readonly_cli_probe(
+        ["gh", "run", "list", "--branch", "main", "--limit", "2", "--json", "databaseId,status,conclusion,headSha,name"]
+    )
+    gh_pr_reviews = _run_readonly_cli_probe(
+        ["gh", "pr", "view", str(pull_request), "--json", "number,state,headRefName,reviews,statusCheckRollup"]
+    )
+    glab_pipelines = _run_readonly_cli_probe(
+        ["glab", "api", "projects/89017262/pipelines?per_page=3"]
+    )
+    sonar_pr = _run_readonly_cli_probe(
+        ["sonar", "quality-gate", "status", "-p", "SHADOWBASAR_Shadow1", "--pull-request", str(pull_request)]
+    )
+    sonar_main = _run_readonly_cli_probe(
+        ["sonar", "quality-gate", "status", "-p", "SHADOWBASAR_Shadow1", "--branch", "main"]
+    )
+    az_shadowbug = _run_readonly_cli_probe(
+        ["az", "pipelines", "runs", "list", "--org", "https://dev.azure.com/shadowbug", "--project", "shadow", "--top", "2", "-o", "json"]
+    )
+    az_shadowfuck = _run_readonly_cli_probe(
+        ["az", "pipelines", "runs", "list", "--org", "https://dev.azure.com/shadowfuck", "--project", "shadow", "--top", "2", "-o", "json"]
+    )
+
+    probes = {
+        "github_actions_branch": gh_branch,
+        "github_actions_main": gh_main,
+        "github_pr_and_coderabbit": gh_pr_reviews,
+        "gitlab_project_89017262": glab_pipelines,
+        "sonarqube_pr": sonar_pr,
+        "sonarqube_main": sonar_main,
+        "azure_devops_shadowbug": az_shadowbug,
+        "azure_devops_shadowfuck": az_shadowfuck,
+    }
+    ok_count = sum(1 for v in probes.values() if v.get("ok"))
+    return {
+        "status": "ok" if ok_count == len(probes) else ("partial" if ok_count > 0 else "offline"),
+        "branch": branch,
+        "pull_request": pull_request,
+        "probes_ok": ok_count,
+        "probes_total": len(probes),
+        "probes": probes,
+    }
+
+
+@mcp.tool()
+def query_federated_shadow_search(
+    query: str,
+    limit: int = 8,
+) -> dict[str, Any]:
+    """Federated read-only search combining WORKTREE_AST_AND_WIRING_INDEX.json, out/plan_sections.json, and optional Elastic/Foundry status."""
+    max_items = max(1, min(int(limit), 50))
+    q_low = (query or "").strip().lower()
+
+    ast_res = query_worktree_ast_and_crate_index(query=query, table="all", limit=max_items)
+    plan_hits: list[dict[str, Any]] = []
+    plan_sections_path = ROOT_DIR / "out" / "plan_sections.json"
+    if plan_sections_path.is_file():
+        try:
+            ps_data = json.loads(plan_sections_path.read_text(encoding="utf-8"))
+            sections = ps_data.get("sections") if isinstance(ps_data, dict) else ps_data
+            if isinstance(sections, list):
+                for sec in sections:
+                    if not isinstance(sec, dict):
+                        continue
+                    hay = json.dumps(sec, ensure_ascii=False).lower()
+                    if not q_low or q_low in hay:
+                        plan_hits.append(
+                            {
+                                "path": sec.get("path"),
+                                "heading": sec.get("heading") or sec.get("title"),
+                                "start_line": sec.get("start_line"),
+                                "end_line": sec.get("end_line"),
+                            }
+                        )
+                        if len(plan_hits) >= max_items:
+                            break
+        except Exception as exc:
+            plan_hits.append({"error": str(exc)})
+
+    elastic_configured = bool(os.environ.get("ELASTIC_ENDPOINT") and os.environ.get("ELASTIC_API_KEY"))
+    foundry_configured = bool(os.environ.get("AZURE_SEARCH_ENDPOINT") and os.environ.get("AZURE_SEARCH_API_KEY"))
+
+    return {
+        "status": "ok",
+        "query": query,
+        "local_ast_matches": ast_res.get("matches", []),
+        "plan_section_matches": plan_hits,
+        "cloud_backends": {
+            "elastic_configured": elastic_configured,
+            "foundry_iq_configured": foundry_configured,
+        },
     }
 
 

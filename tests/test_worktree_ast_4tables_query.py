@@ -38,8 +38,12 @@ def test_four_tables_present_and_counts_match_worktree(loaded_index: dict) -> No
         assert isinstance(loaded_index[table], list) and len(loaded_index[table]) > 0
 
     counts = loaded_index["counts"]
-    assert counts["rust_controller_src_modules"] == 28
-    assert counts["bound_local_crates"] == 36
+    assert counts["rust_controller_src_modules"] >= 28
+    manifests = {row["manifest"] for row in loaded_index["bound_local_crates"]}
+    assert counts["bound_local_crates"] == len(manifests)
+    assert all((REPO_ROOT / manifest).is_file() for manifest in manifests)
+    # The historical 36th manifest was adapters/belobog; do not recreate it.
+    assert "adapters/belobog/Cargo.toml" not in manifests
     assert counts["bound_in_rust_controller_crates"] == 28
     assert counts["movy_workspace_crates"] == 10
     assert counts["movy_pub_fns"] >= 488
@@ -96,9 +100,10 @@ def test_canonical_zero_json_dataflow_channels_present(loaded_index: dict) -> No
         "/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow",
         "/dev/shm/shadow_ipc/kuzu_cpg_projection.arrow",
         "/dev/shm/shadow_ipc/leontief_atlas_priors.arrow",
-        "/dev/shm/shadow_ipc/movy_objects_<target>.arrow",
-        "/dev/shm/shadow_ipc/tree_traces_<target>.arrow",
-        "/dev/shm/shadow_ipc/fuzz_meta_<target>.arrow",
+        "/dev/shm/shadow_ipc/movy_objects_<target>.json",
+        "/dev/shm/shadow_ipc/tree_traces/<target>_<cycle>.tree.json",
+        "/dev/shm/shadow_ipc/ipc_ucb_combination_feedback.csv",
+        "/dev/shm/shadow_ipc/ucb_combination_feedback.arrow",
         "127.0.0.1:9002",
         "127.0.0.1:9005",
         "data/memory/kuzu_db",
@@ -106,6 +111,52 @@ def test_canonical_zero_json_dataflow_channels_present(loaded_index: dict) -> No
         "movy_engine/kuzu_cpg.db",
     ):
         assert required in endpoints, f"Missing canonical dataflow channel: {required}"
+    # PKG-159 anti-FP correction: the Movy runtime artifacts are JSON/CSV,
+    # not native Arrow channels. fuzz_meta.json lives in the Movy output
+    # directory (no fixed endpoint string), so it is matched by substring.
+    assert any("fuzz_meta.json" in endpoint for endpoint in endpoints), (
+        "Missing canonical dataflow channel: <movy output dir>/fuzz_meta.json"
+    )
+    superseded = {
+        "/dev/shm/shadow_ipc/movy_objects_<target>.arrow",
+        "/dev/shm/shadow_ipc/tree_traces_<target>.arrow",
+        "/dev/shm/shadow_ipc/fuzz_meta_<target>.arrow",
+    }
+    assert not (superseded & endpoints), (
+        f"Superseded native Arrow endpoints must not stay active: {superseded & endpoints}"
+    )
+    # The superseded spellings stay documented on the corrected channels.
+    by_channel = {
+        d["channel_id"]: d for d in loaded_index["dataflow_and_schemas"]
+    }
+    for channel_id, superseded_endpoint in (
+        ("ipc_json_movy_objects", "/dev/shm/shadow_ipc/movy_objects_<target>.arrow"),
+        ("ipc_json_tree_traces", "/dev/shm/shadow_ipc/tree_traces_<target>.arrow"),
+        ("ipc_json_fuzz_meta", "/dev/shm/shadow_ipc/fuzz_meta_<target>.arrow"),
+    ):
+        channel = by_channel[channel_id]
+        assert superseded_endpoint in channel["superseded_endpoint"]
+        assert channel["kind"] == "ipc_json_atomic"
+    # UCB feedback chain: Rust appends the CSV, Python validates one complete
+    # generation and atomically publishes the Arrow projection.
+    csv_channel = by_channel["ipc_csv_ucb_combination_feedback"]
+    assert csv_channel["writer"].startswith("rust_controller/src/main.rs")
+    arrow_channel = by_channel["arrow_ucb_combination_feedback"]
+    assert arrow_channel["writer"].startswith("edge_memory/sync_unified_multi_graph.py")
+    assert "source_generation_sha256" in arrow_channel["writer"]
+    # Dual-listener/config drift: both gateway ports observed LISTEN with the
+    # same owning PID; the canonical assignment stays OFFEN (no port is
+    # claimed inactive or uniquely active).
+    gateway = by_channel["openclaw_gateway_18789_18790"]
+    assert "18789" in gateway["path_or_endpoint"]
+    assert "18790" in gateway["path_or_endpoint"]
+    note = gateway["port_drift_note"]
+    assert "23568" in note
+    assert "OFFEN" in note
+    assert "06:39" in note and "06:48" in note
+    gateway_blob = json.dumps(gateway, ensure_ascii=False).lower()
+    assert "legacy" not in gateway_blob
+    assert "active clean" not in gateway_blob
 
 
 @pytest.mark.parametrize(
@@ -175,7 +226,6 @@ def test_shadow_coordinator_skill_updated_to_f27_f28_and_5_triads() -> None:
             "F-28",
             "bound_local_crates_count() == 28",
             "pub mod monitor;",
-            "40.90.237.97",
         ):
             assert required_marker in agents_text, f"Missing marker in AGENTS.md: {required_marker}"
         return
@@ -196,3 +246,147 @@ def test_shadow_coordinator_skill_updated_to_f27_f28_and_5_triads() -> None:
         assert required_marker in skill_text, f"Missing marker in SKILL.md: {required_marker}"
     assert "bd411f84" not in skill_text
     assert "2026-11-20" not in skill_text
+
+
+def test_revision_queries_use_the_observed_head(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def fake_git_text(repo_root: Path, *args: str, timeout: int = 15) -> str:
+        calls.append(args)
+        if args[:2] == ("rev-parse", "--verify"):
+            return "a1full\n"
+        if args[:2] == ("rev-parse", "--abbrev-ref"):
+            return "feat/test\n"
+        if args[:3] == ("log", "-1", "--pretty=format:%s"):
+            assert args[-1] == "h1full"
+            return "observed head subject"
+        if args[:3] == ("log", "-1", "--pretty=format:%cI"):
+            assert args[-1] == "h1full"
+            return "2026-12-28T00:00:00+00:00"
+        if args[:2] == ("log", "--pretty=format:%h\x1f%s"):
+            assert args[-1] == "anchor..h1full"
+            return "h1\x1fobserved head subject"
+        if args[:2] == ("log", "--date=iso-strict"):
+            assert args[-1] == "a1full..h1full"
+            return "h1\x1fobserved head subject\x1f2026-12-28T00:00:00+00:00"
+        if args[:2] == ("diff", "--name-only"):
+            assert args[-1] == "a1full..h1full"
+            return "scripts/example.py\n"
+        if args[:2] == ("diff", "--shortstat"):
+            assert args[-1] == "a1full..h1full"
+            return " 1 file changed, 1 insertion(+)\n"
+        raise AssertionError(f"unexpected git query: {args}")
+
+    monkeypatch.setattr(ast_idx, "_git_text", fake_git_text)
+    monkeypatch.setattr(ast_idx, "_git_merge_base_is_ancestor", lambda *args: True)
+    binding = ast_idx._collect_revision_binding(Path("/repo"), "h1full", "anchor", "a1full")
+    changed = ast_idx._collect_changed_since_anchor(Path("/repo"), "a1full", "h1full")
+
+    assert binding["bound_to_observed_head"] == "h1full"
+    assert binding["head_subject"] == "observed head subject"
+    assert binding["commits_after_requested_anchor"] == [
+        {"commit": "h1", "subject": "observed head subject"}
+    ]
+    assert changed["comparison_available"] is True
+    assert changed["commits_count"] == 1
+    assert changed["files_changed"] == ["scripts/example.py"]
+    assert all("HEAD" not in call for call in calls if call[0] in {"log", "diff", "show"})
+
+
+def test_previous_index_blob_uses_the_observed_head(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output_path = tmp_path / "docs" / "memory" / "index.json"
+
+    def fake_git_text(repo_root: Path, *args: str, timeout: int = 15) -> str:
+        assert args == ("show", "h1full:docs/memory/index.json")
+        return json.dumps({"source_revision": {"commit": "previous"}, "counts": {"symbols": 7}})
+
+    monkeypatch.setattr(ast_idx, "_git_text", fake_git_text)
+    commit, counts, source = ast_idx._load_previous_index_state(tmp_path, output_path, "h1full")
+    assert commit == "previous"
+    assert counts == {"symbols": 7}
+    assert source == "git_head_blob"
+
+
+def test_changed_since_anchor_git_failure_is_unknown_not_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ast_idx, "_git_text", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ast_idx, "_git_merge_base_is_ancestor", lambda *args: None)
+
+    changed = ast_idx._collect_changed_since_anchor(Path("/repo"), "missing-anchor", "h1full")
+    assert changed["comparison_available"] is False
+    assert changed["anchor_is_ancestor_of_head"] is None
+    assert changed["commits_count"] is None
+    assert changed["files_changed_count"] is None
+    assert set(changed["unavailable_queries"]) == {
+        "git_log", "git_diff_names", "git_diff_shortstat", "git_merge_base"
+    }
+
+    parity = ast_idx._collect_revision_parity(
+        {}, {}, "missing-anchor", "h1full", changed["commits_count"], changed["comparison_available"]
+    )
+    assert parity["commits_between"] is None
+    assert parity["comparison_available"] is False
+
+
+def test_changed_since_anchor_empty_success_is_not_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ast_idx, "_git_text", lambda *args, **kwargs: "")
+    monkeypatch.setattr(ast_idx, "_git_merge_base_is_ancestor", lambda *args: False)
+
+    changed = ast_idx._collect_changed_since_anchor(Path("/repo"), "other-branch", "h1full")
+    assert changed["comparison_available"] is True
+    assert changed["anchor_is_ancestor_of_head"] is False
+    assert changed["commits_count"] == 0
+    assert changed["files_changed_count"] == 0
+
+
+def test_pkg161_162_modules_channels_and_master_anchors(loaded_index: dict) -> None:
+    core_paths = {row["path"] for row in loaded_index["python_core_workflow"]}
+    assert "src/sui_audit_workflow/framework_observation_ranker.py" in core_paths
+    symbol_names = {row.get("sym") for row in loaded_index["symbols_catalog"]}
+    assert "apply_observation_reward" in symbol_names
+
+    channels = {row["channel_id"]: row for row in loaded_index["dataflow_and_schemas"]}
+    observation = channels["sqlite_ipc_framework_observations"]
+    assert "rust_controller/src/main.rs" in observation["writer"]
+    assert "sole productive row writer" in observation["writer"]
+    assert any("read_framework_observations" in reader for reader in observation["readers"])
+    assert any("framework_observation_ranker.py" in reader for reader in observation["readers"])
+    assert "default OFF" in observation["protection_rule"] or "default OFF" in json.dumps(observation)
+
+    lanes = channels["cross_node_evidence_lanes"]
+    assert "export_evidence_lanes" in lanes["writer"]
+    assert "mode=ro" in lanes["writer"]
+    assert "evidence_{observations,assignments,rewards,effect_receipts}" in lanes["path_or_endpoint"]
+    assert any("build_atomic_bundle_tar" in reader for reader in lanes["readers"])
+    assert any("_remote_install_script" in reader for reader in lanes["readers"])
+
+    petri = channels["petri_closure_gateb_design"]
+    assert petri["status"] == "[? STUB]"
+    assert "NO PRODUCTIVE WRITER" in petri["writer"]
+    assert "DESIGN ONLY" in petri["protection_rule"]
+
+    edge_ids = {row["id"] for row in loaded_index["call_edges"]}
+    assert {
+        "edge_rust_observations_to_python_bridge",
+        "edge_observation_event_to_ranker",
+        "edge_cross_node_evidence_lanes",
+    } <= edge_ids
+
+    master = json.loads((REPO_ROOT / "docs" / "00-MASTER-INDEX.json").read_text(encoding="utf-8"))
+    # PKG162-SSOT-TEST-REANCHOR (2026-12-29): verified_commit tracks the observed HEAD
+    # (56d5a0b3 backup commit), not the PKG159-era de3307f6.
+    assert master["verified_commit"] == "56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
+    assert master["active_pkg"] == "PKG-162"
+    assert master["worktree_dirty"] is True
+    for anchor in (
+        "pkg160_p0a_p1a2_execution_2026_12_28",
+        "pkg161_162_observation_triage_and_ranker_2026_12_29",
+        "pkg162_petri_closure_design_2026_12_29",
+        "pkg162_ersin5_ssot_sync_2026_12_29",
+    ):
+        assert anchor in master

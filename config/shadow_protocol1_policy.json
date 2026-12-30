@@ -1,0 +1,24 @@
+{
+  "id": "shadow-protocol-1",
+  "scope": "defensive_diagnostic",
+  "enforcement_scope": "overwatch_sensor_only",
+  "enabled": true,
+  "autonomy": "bounded_read_only",
+  "activation_state": "unverified",
+  "forecast": {
+    "status": "not_evaluated",
+    "method": "evidence_based_scenario_estimates",
+    "horizon": null,
+    "uncertainty_required": true,
+    "freshness_required": true,
+    "calibration_required": true
+  },
+  "permissions": {
+    "new_permissions_granted": false,
+    "gateway_acl_changes": false,
+    "mainnet_transactions": false,
+    "offensive_campaigns": false,
+    "shell_or_executable_actions": false,
+    "e2_e3_changes": false
+  }
+}

@@ -9,7 +9,10 @@ import argparse
 import json
 from pathlib import Path
 
-from atlas import AtlasError, select
+try:
+    from atlas import AtlasError, select
+except ImportError:
+    from research.quality_atlas.atlas import AtlasError, select
 
 
 RELATION_DIMENSIONS = {

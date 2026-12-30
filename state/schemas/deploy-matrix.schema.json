@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "deploy-matrix",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "git_snapshot": {
+      "type": "object",
+      "properties": {
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tracked_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rust_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "python_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "move_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cargo_manifests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "move_manifests": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "commit_sha",
+        "tracked_paths",
+        "rust_source_files",
+        "python_source_files",
+        "move_source_files",
+        "cargo_manifests",
+        "move_manifests"
+      ],
+      "additionalProperties": false
+    },
+    "environments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "enum": [
+              "dev",
+              "staging",
+              "prod"
+            ]
+          },
+          "desired_commit_sha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deployed_commit_sha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version_drift": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "expected_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "observed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "status": {
+                  "enum": [
+                    "match",
+                    "drift",
+                    "unknown"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "component",
+                "expected_version",
+                "observed_version",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "canary_checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "skipped",
+                    "unknown"
+                  ]
+                },
+                "source": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "name",
+                "status",
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "desired_commit_sha",
+          "deployed_commit_sha",
+          "version_drift",
+          "canary_checks"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "git_snapshot",
+    "environments"
+  ],
+  "additionalProperties": false
+}

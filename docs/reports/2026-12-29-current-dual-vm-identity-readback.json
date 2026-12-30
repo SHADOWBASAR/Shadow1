@@ -1,0 +1,60 @@
+{
+  "observed_at_utc": "2026-12-29T02:45:26.503Z",
+  "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+  "resource_group": "rg-shadow-prod",
+  "evidence": [
+    "az vm list -d control-plane readback",
+    "SSH IdentitiesOnly=yes BatchMode=yes + Azure IMDS instance metadata"
+  ],
+  "vm1": {
+    "name": "shadow-vm1",
+    "vm_id": "ce9f9036-9c58-4349-886b-e10112d607f3",
+    "public_ip": "57.162.26.130",
+    "private_ip": "10.41.1.4",
+    "ssh_key_file_name": "vm2_key.pem",
+    "key_authenticated": true,
+    "desired_role": "movy_only_primary",
+    "controller": "disabled/inactive",
+    "movy_orchestrator": "enabled/inactive",
+    "formal": "disabled/inactive",
+    "static": "disabled/inactive",
+    "leontief": "enabled/active",
+    "prometheus": "enabled/active",
+    "tcp_ports": {
+      "9002": true,
+      "9005": false,
+      "9006": true,
+      "9101": true
+    }
+  },
+  "vm2": {
+    "name": "shadow-vm2",
+    "vm_id": "0d5d1922-1b97-4143-ab1c-80a5f1b4bd1f",
+    "public_ip": "135.222.208.253",
+    "private_ip": "10.40.1.4",
+    "ssh_key_file_name": "shadowvm2_key.pem",
+    "key_authenticated": true,
+    "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
+    "controller": "disabled/inactive",
+    "movy_orchestrator": "enabled/active",
+    "formal": "enabled/active",
+    "static": "enabled/active",
+    "leontief": "enabled/active",
+    "prometheus": "enabled/active",
+    "tcp_ports": {
+      "9002": true,
+      "9005": false,
+      "9006": true,
+      "9101": true
+    }
+  },
+  "notes": [
+    "Service names and open ports do not prove framework executions or graph effects.",
+    "VM2 Cargo build/test is isolated staging, not production Movy acceptance.",
+    "No old/rollback VM contacted. Key names are not VM names.",
+    "No services or credentials changed by this readback."
+  ],
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

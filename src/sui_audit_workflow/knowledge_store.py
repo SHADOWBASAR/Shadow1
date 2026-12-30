@@ -9,6 +9,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from .cli import FORMAT_CHECKER, SCHEMA_DIR
+from .memory_graph import graph_sources_to_json, resolve_ladybug_first_sources
 
 
 KNOWLEDGE_SCHEMA = SCHEMA_DIR / "knowledge-record.schema.json"
@@ -218,6 +219,10 @@ def load_unified_vulnerability_knowledge(
     # 6. All 5 data/knowledge_stores/
     stores_5 = _load_5_knowledge_stores(ws)
 
+    # LadybugDB is the primary CPG/L2 source; legacy Kùzu artifacts remain read-only fallback.
+    # Resolution records provenance only and never hydrates a graph or fabricates row counts.
+    graph_sources = resolve_ladybug_first_sources(ws / "data" / "memory")
+
     # A source inventory is not a runtime load. Keep full-corpus scanning an
     # explicit operation; matching a single target must not hydrate 373k rows.
     corpus_path = ws / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
@@ -241,6 +246,9 @@ def load_unified_vulnerability_knowledge(
         "propertyspec_templates_20": templates_20,
         "calibration_pairs_16": calibrations_16,
         "knowledge_stores_5": stores_5,
+        "graph_sources": graph_sources_to_json(graph_sources),
+        "source_backend": graph_sources["source_backend"],
+        "graph_hint_policy": graph_sources["graph_hint_policy"],
         "function_defect_source": {
             "path": str(corpus_path),
             "present": corpus_path.is_file(),
@@ -344,6 +352,8 @@ def match_vulnerability_knowledge_for_target(
         "function_score_hints": matched_fn_hints,
         "invariants": matched_invariants,
         "knowledge_stores_active": verified_stores,
+        "graph_source_backend": str(knowledge.get("source_backend") or "missing"),
+        "graph_sources": dict(knowledge.get("graph_sources") or {}),
         "propertyspec_templates_count": int((knowledge.get("counts") or {}).get("propertyspec_templates", 0)),
         "calibration_pairs_count": int((knowledge.get("counts") or {}).get("calibration_pairs", 0)),
         "function_defect_runtime_rows_used": 0,

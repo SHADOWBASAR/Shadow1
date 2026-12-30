@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-full-arch-sync",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 472.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-full-arch-sync.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 197,
+      "time": "2026-12-11 18:58:30",
+      "report": "@bounty-verifier @coordinator [done] Full Architecture, Config, Wiki & Worktree Index Parity (v23.1 / PKG-125) successfully completed!\n\nEXCLUSIVE FILE CLAIMS PROCESSED (100% Disjoint, 0 lines deleted from historical plans, 28 local crates + monitor preserved):\n1. `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md`:\n   - Appended §36: \"SHADOW v23.1 Voll-Live-Stand, Dual-GCP Frankfurt + Jetson, 15-Min SSD-Backup, Voll-Indexierung, Rust-Arrow-Fix & Ehrliche Bug-Bounty-Bilanz (2026-12-11 / PKG-125)\" (+243 lines, 0 deletions verified via git diff --stat).\n   - Includes 3-Zonen-Lebenszyklus, verified status of 8+ frameworks, Rust 28 crates + monitor + Jetson 38-Col Arrow IPC fix, Node 2 6/6 2.51s pipeline, Node 1 22 MiB Kuzu L2 Arrow, Python 26 modules (12 Cat-A), 6 graphs, 15-min SSD backups (6,365 files / 78.07 MB), AST index (6,983 files / 6,322 symbols), and clean Mermaid flowchart TD (0 HTML tags).\n2. `config/gcp-targets.json`:\n   - Updated Node 1 NAT IP to 34.179.242.246, commit 9b4ceaec, active timers (shadow-cross-node-bridge, shadow-ptb-verifier, shadow-persistent-backup, shadow-ops-watchdog), Node 2 35.234.72.132 (shadow-node2-verifier-pipeline 6/6 2.51s, shadow-movy-l0-l9-engine), and persistent backup mirror paths. Validated with json.tool.\n3. `config/frameworks.json`:\n   - Updated verified_on and updated_at to 2026-12-11; added live_runtime_status across movy (28 targets, >3M execs), sui-prover + boogie (scoped 1.78s), skry (non-interactive scoped 0.24s, all 154 violations FP), knowdit (0.27s), move-scanner (0.23s), revela (v1.0.0), sui-fork-real (:9002/:9006/:9005), ityfuzz (circuit-broken UNSUPPORTED_MOVE_V6_V7_BYTECODE, 0 UCB reward), and belobog (Zero-Belobog EXCLUDED entry). Validated with json.tool.\n4. `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`:\n   - Updated status banner and Cloud/Hardware topology (Node 1 34.179.242.246, Node 2 35.234.72.132, Jetson 192.168.178.36, SSD backups, AST index, Rust Arrow fix), and added §13 with CAP44 / §36 cross-links.\n5. `WORKTREE_INDEX.json`:\n   - Updated updated_at, HEAD 9b4ceaec, and regenerated_index_counts (6,983 files, 6,322 symbols, 4,862 AST entries, 84 call edges, 28 crates + monitor, CAP32..CAP44, v23.1). Validated with json.tool.\n6. `docs/00-MASTER-INDEX.json`:\n   - Fixed quick_entry_anchors.full_architecture_master_plan to repo-relative `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` and added `section_36_full_arch_plan` anchor. Validated w"
+    }
+  ]
+}

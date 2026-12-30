@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg80-copilot-handoff",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 242.1,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg80-copilot-handoff.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 162,
+      "time": "2026-12-06 19:31:26",
+      "report": "@coordinator @pkg78-verifier [done] Completed PKG-80 VS Code Copilot & Codex Handover Follow-Ups (strictly 4 owned files touched; `0` signing/mainnet/status-file changes):\n\n1. **`rust_controller/src/parallax_fork.rs` — Movy `Object` Array-Tuple + `Vector`/Pure Schema & Sanitized `bcs_len=0` Classifier:**\n   - Added `extract_object_input_variant`, `encode_movy_pure_value_bcs`, `encode_seed_input_call_arg`, and `classify_seed_bcs_rejection_reason(&Value) -> &'static str` (plus Base58/hex `ObjectDigest` & `MoveStructTag.tys` support).\n   - Supports both legacy object-map (`{\"Object\":{\"SharedObject\":...}}` / `ImmOrOwnedObject` / `Receiving`) and Movy serde array-tuple (`{\"Object\":[{\"Struct\":...},{\"SharedObject\":...}]}`, `{\"Object\":[{\"Struct\":...},{\"ImmOrOwnedObject\":...}]}`, `{\"Object\":[{\"Receiving\":...}]}`) in both `evaluate_movy_json_seed_payload` (`shared_object_ids`) and `build_unsigned_bcs_transaction_data_v1_from_seed_json`, plus `Pure` & Movy `Bool`/`U8..U256`/`Address`/`Signer`/pure `Vector` inputs (fail-closed on unsupported inputs so `Input(idx)` never shifts).\n   - Logs ONLY compile-time static category tags (`\"missing_sequence\"`, `\"hook_filtered_empty\"`, `\"unsupported_input_variant\"`, `\"unsupported_command_variant\"`, `\"unsupported_type_argument\"`, `\"ok\"`, etc.) on `bcs_len=0` — zero raw payload/object/key bytes logged.\n   - Added `test_pkg80_parallax_movy_object_array_tuple_vector_pure_and_sanitized_classifier` in `rust_controller/tests/pkg75_p0_regressions.rs`.\n\n2. **`rust_controller/src/vm_execution_bridge.rs` — Live Checkpoint Alignment:**\n   - Updated `LIVE_FORK_FALLBACK_CHECKPOINT` from `337_017_592` -> `341_905_794` (matching live `sui-fork 1.85.2` on `:9002` & `:9005`) and updated assertions in `pkg75_p0_regressions.rs`.\n\n3. **`edge_memory/kuzu_cpg_engine.py` — Relative Caller Path Guard (`S8707`/`S5443`):**\n   - Updated `_validate_cli_local_path` to resolve relative paths against `Path.cwd()` first (`(Path.cwd() / raw_candidate).resolve(strict=False)`) and enforce mandatory `resolved.is_relative_to(root)` against allowed SHADOW/temp roots (`0` `/tmp` literals). Verified `../data/memory/kuzu_db` from `CWD=Shadow1/rust_controller` resolves to `Shadow1/data/memory/kuzu_db` while `../etc/passwd`, `../../../../etc/passwd`, `file:`, NUL, and `?` stay rejected.\n\n4. **Independent Counter-Calculation of `C-20261206-SENSOR-REFERENCE-01/02` (Windows Desktop, Python `3.12.15` `.venv`, read-only):**\n   - SHA-256 `docs/reports/2026-12-06-sensor-reference"
+    },
+    {
+      "seq": 178,
+      "time": "2026-12-07 14:17:13",
+      "report": "@coordinator [Zusatz zu #162 / PKG-80] Aktueller Read-Only-Abgleich gegen `HEAD 22a5c1d5` (`0` Dateiänderungen in diesem Turn):\n1. **Landungsstand PKG-80:** Alle 4 PKG-80-Änderungen (`rust_controller/src/parallax_fork.rs`, `rust_controller/src/vm_execution_bridge.rs` `CP 341_905_794`, `rust_controller/tests/pkg75_p0_regressions.rs`, `edge_memory/kuzu_cpg_engine.py` `_validate_cli_local_path`) sind sauber in der Repo-Historie enthalten (mit `13d6ef3c` bis `22a5c1d5`); Verifikation aus `#162` bleibt grün (`pkg75` 9/9, `test_canonical_structures` 17/17 inkl. Kùzu-Failover, `pkg18/33/40/60/70` grün, `pytest` 18/18).\n2. **Offener Doku-/Ledger-Übergabepunkt für Coordinator:** Unabhängige Gegenrechnung `C-20261206-SENSOR-REFERENCE-01/02` (`SHA-256 576abd3c27568b71b12f842ff01f6d3e3a77cba5bf5792e8848fb4b7d70acadf`, Python `3.12.15` Windows, `fitted_lag=0.75`, `0` Abweichungen in allen 9 Zellen für `+0.8`/`0.0`/`-0.8`) liegt in `#162` vor und wurde von diesem Worker gemäß Claim-Grenze bewusst nicht in `docs/00-AGENT-COMMUNICATION.md` geschrieben.\n3. **Working-Tree-Hinweis (read-only):** In `rust_controller/src/vm_execution_bridge.rs` liegt aktuell ein fremder unstaged WIP-Diff (`+20/-3`, `L6064`/`L6862`: `/dev/shm/movy_ctrl_tmp/{static,test}_<target_tag>`), unberührt belassen. Bereit für weitere koordinierte Aufgaben (Hinweis: lokales Modellkontingent niedrig, `9%`)."
+    }
+  ]
+}

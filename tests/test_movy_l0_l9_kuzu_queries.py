@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,11 @@ from scripts.shadow_movy_l0_l9_engine import (
     PACKAGE_SEARCH_PATHS,
     PINNED_CHECKPOINT,
     normalize_cap_type,
+)
+from tests.test_movy_repo_info_graph_adapter import fixture_db
+from scripts.ops.movy_full_subcommand_pipeline import (
+    export_repo_info_db_path,
+    parse_args as parse_movy_pipeline_args,
 )
 
 ALL_W_KEYS = (
@@ -402,8 +408,11 @@ def test_populate_cap_pk_dedup_oracles_and_w1_w10_vulnerable_hits(tmp_path: Path
         assert len(gate_b) > 0
 
 
-def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(tmp_path: Path) -> None:
+def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The full target-specific L2 result, not an arbitrary first-page sample, feeds SHM/Gate B."""
+    monkeypatch.setattr("scripts.shadow_movy_l0_l9_engine.KUZU_QUERY_PAGE_ROWS", 50)
     old = _build_package_from_source(
         tmp_path,
         "many_old",
@@ -467,6 +476,7 @@ def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(tmp_path: Pat
 
 def test_large_query_stream_bounded_report_full_late_target_and_overflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Hundreds of real Kuzu rows: pages stay small; full index or explicit overflow."""
+    monkeypatch.setattr("scripts.shadow_movy_l0_l9_engine.KUZU_QUERY_PAGE_ROWS", 50)
     count = 401
     old = _build_package_from_source(
         tmp_path, "stress_old", "module defi::stress {\n" + "\n".join(
@@ -1116,4 +1126,444 @@ def test_pkg06_move_lock_and_module_stem_overlap_populate_upgraded_from_w2_and_g
             for c in g.last_upgrade_cascades
         )
         assert gai_engine.assertions["ASSERT-V1-POOL"].status == AssertionStatus.STALE
+
+
+def test_harvest_discovers_per_package_sqlite_read_only_and_deduplicates(tmp_path: Path, capsys) -> None:
+    workdir = tmp_path / "work"
+    data_dir = workdir / "data"
+    export_dir = data_dir / "memory" / "movy_analysis"
+    export_dir.mkdir(parents=True)
+    canonical = data_dir / "movy_analysis.sqlite3"
+    alpha = export_dir / "alpha-0123456789ab.sqlite3"
+    beta = export_dir / "beta-fedcba987654.sqlite3"
+
+    def create_repo_info_db(path: Path, package: str) -> None:
+        with sqlite3.connect(path) as con:
+            con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+            con.execute(
+                "INSERT INTO function VALUES (?, ?, ?)",
+                (f"{package}::core::fn_{package}", "", f"{package}/sources/core.move"),
+            )
+
+    create_repo_info_db(canonical, "canonical")
+    for writer_path in (alpha, beta):
+        fixture_db(export_dir).rename(writer_path)
+    before = {path: path.read_bytes() for path in (canonical, alpha, beta)}
+    orphan_wal = Path(f"{export_dir / 'orphan.sqlite3'}-wal")
+    orphan_shm = Path(f"{export_dir / 'orphan.sqlite3'}-shm")
+    orphan_wal.write_bytes(b"orphan wal")
+    orphan_shm.write_bytes(b"orphan shm")
+    directory_db = export_dir / "directory.sqlite3"
+    directory_db.mkdir()
+    symlink = export_dir / "link.sqlite3"
+    try:
+        symlink.symlink_to(alpha)
+    except OSError:
+        symlink = None
+
+    engine = MovyOfflineEngine(
+        workdir=str(workdir),
+        shm_dir=str(tmp_path / "ipc"),
+        search_paths=[],
+        run_movy_campaigns=False,
+        harvest_artifact_paths=[str(alpha)],
+    )
+    artifacts = engine.discover_harvest_artifacts()
+    expected = sorted(os.path.abspath(str(path)) for path in (canonical, alpha, beta))
+    assert artifacts == expected
+    assert len(artifacts) == len(set(artifacts)) == 3
+    assert orphan_wal.as_posix() not in {Path(path).as_posix() for path in artifacts}
+    assert orphan_shm.as_posix() not in {Path(path).as_posix() for path in artifacts}
+    assert str(directory_db) not in artifacts
+    if symlink is not None:
+        assert str(symlink) not in artifacts
+
+    harvested = engine.harvest_movy_bytecode_graphs()
+    assert harvested["stats"]["artifacts_scanned"] == 3
+    assert harvested["stats"]["sqlite_functions"] == 5
+    assert harvested["stats"]["sqlite_structs"] == 2
+    assert harvested["stats"]["sqlite_errors"] == []
+    assert capsys.readouterr().err == ""
+    alpha_digest = alpha.stem.rsplit("-", 1)[1]
+    beta_digest = beta.stem.rsplit("-", 1)[1]
+    alpha_ids = [
+        fn.id
+        for package in harvested["packages_by_name"].values()
+        for functions in package.modules.values()
+        for fn in functions
+        if f"@{alpha_digest}::" in fn.id
+    ]
+    beta_ids = [
+        fn.id
+        for package in harvested["packages_by_name"].values()
+        for functions in package.modules.values()
+        for fn in functions
+        if f"@{beta_digest}::" in fn.id
+    ]
+    assert len(alpha_ids) == len(set(alpha_ids)) == 2
+    assert len(beta_ids) == len(set(beta_ids)) == 2
+    assert all(not fn_id.startswith(f"{alpha.stem}__") for fn_id in alpha_ids)
+    assert all(not fn_id.startswith(f"{beta.stem}__") for fn_id in beta_ids)
+    assert {path: path.read_bytes() for path in before} == before
+
+
+def test_harvest_discovery_uses_producer_memory_dir_and_analysis_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SHADOW_MOVY_ANALYSIS_DIR", raising=False)
+    monkeypatch.delenv("SHADOW_MEMORY_DIR", raising=False)
+    memory_dir = tmp_path / "service-memory"
+    package_dir = tmp_path / "source" / "math"
+    package_dir.mkdir(parents=True)
+    args = parse_movy_pipeline_args(["--role", "vm2_analysis", "--memory-dir", str(memory_dir)])
+    produced_db = export_repo_info_db_path(Path(args.memory_dir), package_dir)
+    produced_db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(produced_db) as con:
+        con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "isolated" / "engine"),
+        shm_dir=str(tmp_path / "ipc"),
+        search_paths=[],
+        run_movy_campaigns=False,
+        memory_dir=args.memory_dir,
+        harvest_artifact_paths=[str(produced_db)],
+    )
+    assert engine.discover_harvest_artifacts() == [str(produced_db.resolve())]
+
+    override_dir = tmp_path / "explicit-analysis-override"
+    override_dir.mkdir()
+    override_db = override_dir / "override-abcdef123456.sqlite3"
+    with sqlite3.connect(override_db) as con:
+        con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+    symlink = override_dir / "link.sqlite3"
+    try:
+        symlink.symlink_to(override_db)
+    except OSError:
+        symlink = None
+    monkeypatch.setenv("SHADOW_MOVY_ANALYSIS_DIR", str(override_dir))
+    override_engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "other" / "engine"),
+        shm_dir=str(tmp_path / "other-ipc"),
+        search_paths=[],
+        run_movy_campaigns=False,
+    )
+    assert override_engine.discover_harvest_artifacts() == [str(override_db.resolve())]
+    if symlink is not None:
+        assert str(symlink) not in override_engine.discover_harvest_artifacts()
+
+
+def test_sqlite_ast_merge_merges_stubs_and_separates_same_basename_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SHADOW_MOVY_ANALYSIS_DIR", raising=False)
+    monkeypatch.delenv("SHADOW_MEMORY_DIR", raising=False)
+    memory_dir = tmp_path / "producer-memory"
+    package_specs = (
+        (tmp_path / "source-a" / "math", "0xaaa"),
+        (tmp_path / "source-b" / "math", "0xbbb"),
+    )
+    artifact_stems = []
+    for package_dir, address in package_specs:
+        sources = package_dir / "sources"
+        sources.mkdir(parents=True)
+        (package_dir / "Move.toml").write_text(
+            f'[package]\nname = "math"\nversion = "1.0.0"\npublished-at = "{address}"\n',
+            encoding="utf-8",
+        )
+        (sources / "fixed.move").write_text(
+            "module math::fixed { public fun mul(amount: u64): u64 { amount } }\n",
+            encoding="utf-8",
+        )
+        db_path = export_repo_info_db_path(memory_dir, package_dir)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        artifact_stems.append(db_path.stem)
+        with sqlite3.connect(db_path) as con:
+            con.execute("CREATE TABLE contract (id INTEGER, name TEXT, relative_file_path TEXT)")
+            con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+            con.execute(
+                "INSERT INTO contract VALUES (?, ?, ?)",
+                (1, f"{address}::fixed", "math/sources/fixed.move"),
+            )
+            con.execute(
+                "INSERT INTO function VALUES (?, ?, ?)",
+                ("math::fixed::mul", "amount: u64", "math/sources/fixed.move"),
+            )
+
+    args = parse_movy_pipeline_args(["--role", "vm2_analysis", "--memory-dir", str(memory_dir)])
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "engine"),
+        shm_dir=str(tmp_path / "merge-ipc"),
+        search_paths=[str(package_dir.parent) for package_dir, _ in package_specs],
+        run_movy_campaigns=False,
+        memory_dir=args.memory_dir,
+    )
+    report = engine.execute_full_cycle()
+
+    assert report["kuzu_schema_valid"] is True
+    assert report["query_errors"] == {}
+    assert report["packages_scanned"] == 2
+    assert report["harvest_stats"]["artifacts_scanned"] == 2
+    assert report["harvest_stats"]["sqlite_functions"] == 2
+    expected = {f"math@{address}" for _, address in package_specs}
+    assert {package.name for package in engine.packages} == expected
+    all_ids = []
+    for package in engine.packages:
+        functions = package.modules["fixed"]
+        assert len(functions) == 1, "SQLite stub must be replaced, not duplicated"
+        function = functions[0]
+        assert function.id == f"{package.name}::fixed::mul"
+        assert function.pkg == package.name
+        assert function.raw_body == "{ amount }"
+        assert function.line_no == 1
+        assert function.params == [("amount", "u64")]
+        assert function.return_type == "u64"
+        assert all(stem not in function.id for stem in artifact_stems)
+        assert "__math" not in function.id
+        all_ids.append(function.id)
+    assert len(all_ids) == len(set(all_ids)) == 2
+
+
+def test_global_identity_collision_and_address_qualified_sqlite_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SHADOW_MOVY_ANALYSIS_DIR", raising=False)
+    monkeypatch.delenv("SHADOW_MEMORY_DIR", raising=False)
+    memory_dir = tmp_path / "collision-memory"
+    package_specs = (
+        (tmp_path / "a" / "protocol", "0x1", "0x123"),
+        (tmp_path / "b" / "protocol", "0x2", "protocol"),
+        (tmp_path / "c" / "protocol@0x1", "0x3", "protocol@0x1"),
+    )
+    package_paths = []
+    for package_dir, published_at, raw_package in package_specs:
+        package_paths.append(str(package_dir))
+        sources = package_dir / "sources"
+        sources.mkdir(parents=True)
+        (package_dir / "Move.toml").write_text(
+            f'[package]\nname = "protocol"\npublished-at = "{published_at}"\n',
+            encoding="utf-8",
+        )
+        (sources / "pool.move").write_text(
+            "module pool::pool { public fun swap(amount: u64): u64 { amount } }\n",
+            encoding="utf-8",
+        )
+        db_path = export_repo_info_db_path(memory_dir, package_dir)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(db_path) as con:
+            con.execute("CREATE TABLE contract (id INTEGER, name TEXT, relative_file_path TEXT)")
+            con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+            con.execute(
+                "INSERT INTO contract VALUES (?, ?, ?)",
+                (1, "0x123::pool", ""),
+            )
+            con.execute(
+                "INSERT INTO function VALUES (?, ?, ?)",
+                (f"{raw_package}::pool::swap", "amount: u64", f"{package_dir.name}/sources/pool.move"),
+            )
+
+    context = MovyOfflineEngine._package_identity_context(package_paths)
+    identities = list(context["identity_by_path"].values())
+    assert len(identities) == len(set(identities)) == 3
+    path_a = os.path.normcase(os.path.realpath(os.path.abspath(package_specs[0][0])))
+    path_b = os.path.normcase(os.path.realpath(os.path.abspath(package_specs[1][0])))
+    path_c = os.path.normcase(os.path.realpath(os.path.abspath(package_specs[2][0])))
+    identity_a = context["identity_by_path"][path_a]
+    identity_c = context["identity_by_path"][path_c]
+    assert identity_a.startswith("protocol@0x1@")
+    assert identity_c.startswith("protocol@0x1@")
+    assert identity_a != identity_c
+    assert context["identity_by_path"][path_b] == "protocol@0x2"
+    assert identity_a.rsplit("@", 1)[1] == export_repo_info_db_path(
+        memory_dir, package_specs[0][0]
+    ).stem.rsplit("-", 1)[1]
+    assert identity_c.rsplit("@", 1)[1] == export_repo_info_db_path(
+        memory_dir, package_specs[2][0]
+    ).stem.rsplit("-", 1)[1]
+
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "collision-engine"),
+        shm_dir=str(tmp_path / "collision-ipc"),
+        search_paths=[str(package_dir.parent) for package_dir, _, _ in package_specs],
+        run_movy_campaigns=False,
+        memory_dir=str(memory_dir),
+    )
+    report = engine.execute_full_cycle()
+    assert report["kuzu_schema_valid"] is True
+    assert report["query_errors"] == {}
+    assert report["harvest_stats"]["sqlite_functions"] == 3
+    assert {package.name for package in engine.packages} == set(identities)
+    assert "0x123" not in {package.name for package in engine.packages}
+    function_ids = []
+    for package in engine.packages:
+        functions = package.modules["pool"]
+        assert len(functions) == 1
+        function = functions[0]
+        assert function.id == f"{package.name}::pool::swap"
+        assert function.raw_body == "{ amount }"
+        assert function.line_no == 1
+        function_ids.append(function.id)
+    assert len(function_ids) == len(set(function_ids)) == 3
+
+
+def test_package_identity_collision_after_path_digest_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import scripts.shadow_movy_l0_l9_engine as producer
+
+    package_paths = []
+    for parent in ("a", "b"):
+        package_dir = tmp_path / parent / "protocol"
+        package_dir.mkdir(parents=True)
+        (package_dir / "Move.toml").write_text(
+            '[package]\nname = "protocol"\npublished-at = "0x1"\n', encoding="utf-8"
+        )
+        package_paths.append(str(package_dir))
+
+    class ConstantDigest:
+        def __init__(self, _payload):
+            pass
+
+        def hexdigest(self):
+            return "ab" * 32
+
+    monkeypatch.setattr(producer.hashlib, "sha256", ConstantDigest)
+    with pytest.raises(ValueError, match="Package identity collision"):
+        producer.MovyOfflineEngine._package_identity_context(package_paths)
+
+
+def test_mock_sqlite_package_is_rejected_before_artifact_digest_suffix(tmp_path: Path) -> None:
+    export_dir = tmp_path / "movy_analysis"
+    export_dir.mkdir()
+    db_path = export_dir / "demo_mock-abcdef123456.sqlite3"
+    with sqlite3.connect(db_path) as con:
+        con.execute("CREATE TABLE contract (id INTEGER, name TEXT, relative_file_path TEXT)")
+        con.execute("CREATE TABLE function (name TEXT, args TEXT, relative_file_path TEXT)")
+        con.execute("CREATE TABLE move_struct (contract_id INTEGER, name TEXT, fields TEXT)")
+        con.execute(
+            "INSERT INTO contract VALUES (?, ?, ?)",
+            (1, "demo_mock::pool", "demo_mock/sources/pool.move"),
+        )
+        con.execute(
+            "INSERT INTO function VALUES (?, ?, ?)",
+            ("demo_mock::pool::swap", "", "demo_mock/sources/pool.move"),
+        )
+        con.execute("INSERT INTO move_struct VALUES (?, ?, ?)", (1, "Pool", "[]"))
+
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "mock-engine"),
+        shm_dir=str(tmp_path / "mock-ipc"),
+        search_paths=[],
+        run_movy_campaigns=False,
+    )
+    harvested = engine.harvest_movy_bytecode_graphs([str(db_path)], [])
+    assert harvested["packages_by_name"] == {}
+    assert harvested["stats"]["sqlite_functions"] == 0
+    assert harvested["stats"]["sqlite_structs"] == 0
+    assert harvested["stats"]["sqlite_errors"] == []
+
+
+def test_corpus_hash_tracks_only_stable_package_identity_metadata_changes(tmp_path: Path) -> None:
+    package_dir = tmp_path / "metadata-package"
+    sources = package_dir / "sources"
+    sources.mkdir(parents=True)
+    move_toml = package_dir / "Move.toml"
+    move_toml.write_text(
+        '[package]\nname = "pool"\npublished-at = "0x1"\noriginal-published-id = "0x0"\n',
+        encoding="utf-8",
+    )
+    (sources / "pool.move").write_text(
+        "module pool::pool { public fun swap(amount: u64): u64 { amount } }\n",
+        encoding="utf-8",
+    )
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "metadata-engine"),
+        shm_dir=str(tmp_path / "metadata-ipc"),
+        search_paths=[],
+        run_movy_campaigns=False,
+    )
+
+    first, _, _ = engine.compute_corpus_sha256([str(package_dir)], artifact_paths=[])
+    unchanged, _, _ = engine.compute_corpus_sha256([str(package_dir)], artifact_paths=[])
+    assert unchanged == first
+
+    original_stat = move_toml.stat()
+    move_toml.write_text(
+        move_toml.read_text(encoding="utf-8").replace('published-at = "0x1"', 'published-at = "0x2"'),
+        encoding="utf-8",
+    )
+    os.utime(move_toml, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+    published_changed, _, _ = engine.compute_corpus_sha256([str(package_dir)], artifact_paths=[])
+    assert published_changed != first
+
+    changed_stat = move_toml.stat()
+    move_toml.write_text(
+        move_toml.read_text(encoding="utf-8").replace(
+            'original-published-id = "0x0"', 'original-published-id = "0x9"'
+        ),
+        encoding="utf-8",
+    )
+    os.utime(move_toml, ns=(changed_stat.st_atime_ns, changed_stat.st_mtime_ns))
+    original_changed, _, _ = engine.compute_corpus_sha256([str(package_dir)], artifact_paths=[])
+    assert original_changed != published_changed
+    repeated, _, _ = engine.compute_corpus_sha256([str(package_dir)], artifact_paths=[])
+    assert repeated == original_changed
+
+
+def test_harvest_binds_functions_to_contract_address_and_dependency_provenance(tmp_path: Path) -> None:
+    """Own, external-address and dependency rows must not share the local package ID."""
+    package_dir = tmp_path / "source" / "math"
+    (package_dir / "sources").mkdir(parents=True)
+    (package_dir / "Move.toml").write_text(
+        '[package]\nname = "math"\npublished-at = "0xaaa"\n', encoding="utf-8"
+    )
+    db_path = export_repo_info_db_path(tmp_path / "producer-memory", package_dir)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db_path) as con:
+        con.execute("CREATE TABLE contract (id INTEGER, name TEXT, relative_file_path TEXT)")
+        con.execute("CREATE TABLE function (id INTEGER, name TEXT, args TEXT, relative_file_path TEXT)")
+        con.execute("CREATE TABLE move_struct (contract_id INTEGER, name TEXT, fields TEXT)")
+        con.execute("CREATE TABLE contract_functions (contract_id INTEGER, function_id INTEGER)")
+        con.executemany(
+            "INSERT INTO contract VALUES (?, ?, ?)",
+            [
+                (1, "0xaaa::fixed", "math/sources/fixed.move"),
+                (2, "0xbbb::external", "math/sources/external.move"),
+                (3, "0xccc::dep", "math/dependencies/dep/sources/dep.move"),
+            ],
+        )
+        con.executemany(
+            "INSERT INTO function VALUES (?, ?, ?, ?)",
+            [
+                (10, "mul", "amount: u64", "math/sources/fixed.move"),
+                (11, "helper", "", "math/sources/external.move"),
+                (12, "dep_helper", "", "math/dependencies/dep/sources/dep.move"),
+            ],
+        )
+        con.executemany(
+            "INSERT INTO contract_functions VALUES (?, ?)", [(1, 10), (2, 11), (3, 12)]
+        )
+        con.executemany(
+            "INSERT INTO move_struct VALUES (?, ?, ?)",
+            [(1, "LocalPool", "[]"), (2, "ExternalPool", "[]"), (3, "DepPool", "[]")],
+        )
+    before = db_path.read_bytes()
+    engine = MovyOfflineEngine(
+        workdir=str(tmp_path / "engine"), shm_dir=str(tmp_path / "ipc"),
+        search_paths=[], run_movy_campaigns=False,
+    )
+    harvested = engine.harvest_movy_bytecode_graphs([str(db_path)], [str(package_dir)])
+    packages = harvested["packages_by_name"]
+    assert harvested["stats"]["sqlite_errors"] == []
+    assert harvested["stats"]["sqlite_functions"] == 3
+    assert harvested["stats"]["sqlite_structs"] == 3
+    assert set(packages) == {"math", "external@0xbbb", "dep@0xccc"}
+    assert all(not name.startswith("0x") for name in packages)
+    assert packages["math"].modules["fixed"][0].id == "math::fixed::mul"
+    assert packages["external@0xbbb"].modules["external"][0].id == "external@0xbbb::external::helper"
+    assert packages["dep@0xccc"].modules["dep"][0].id == "dep@0xccc::dep::dep_helper"
+    assert set(packages["math"].structs) == {"LocalPool"}
+    assert set(packages["external@0xbbb"].structs) == {"ExternalPool"}
+    assert set(packages["dep@0xccc"].structs) == {"DepPool"}
+    assert db_path.read_bytes() == before
 

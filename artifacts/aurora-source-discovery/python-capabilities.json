@@ -1,0 +1,1635 @@
+{
+  "source": "pc-archive-source-catalog.json",
+  "catalogued_file_entries": 183,
+  "unique_content_versions": 35,
+  "scope": "Existing selected Python archive inventory; symbol metadata is not exhaustive nested-method analysis or runtime acceptance.",
+  "versions": [
+    {
+      "sha256": "1cdb71f2b87301a74c59b74b02cb4b743d62f3f458cf9b95f898d9159ded75ff",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "_try_import",
+          "line": 32
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_log_module_summary",
+          "line": 149
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 453
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 473
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 497
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 569
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 580
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 591
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 606
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 899
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "get_cached_model",
+          "line": 915
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 936
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 1018
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 1029
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "fa14770b52d5aff6c7a5a22bb44d822e3eba784f83f0f22f24f3b3f5a4ae321b",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 195
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 215
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 239
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 311
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 322
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 333
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 348
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 574
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 588
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 621
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 632
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "b349d676561258bfad5d6796183f4b6e0093050d091ba0891e6e7a439501c4f3",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/asi_hub_backup/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/full_update_lean/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/aura_original_26052026/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-jetson-native-20260524T102604Z/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/tenet_causal_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "CausalLink",
+          "line": 22
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TENETCausalEngine",
+          "line": 32
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "41de593bdfb01ee4da5a04e54d572cfb067a3f85248594bda41639547cef8034",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/asi_hub_backup/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/full_update_lean/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/kern_restore/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/aura_original_26052026/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_V8_LEAN/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-jetson-native-20260524T102604Z/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/kern_backup_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/kern_restore/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/kern_backup_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/neuraxon_minimal.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonMinimal",
+          "line": 22
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "9b0483fed263f9f18e3e8bb7b4ee36d234ec89c75500db6dd9a29bc74f1814d4",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/core_golden/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/core_golden/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/core_golden/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 130
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 140
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 156
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 227
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 232
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 242
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 395
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 403
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 436
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 447
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "5d58e533f18e30777b0736a59c67059c463342fbafbf9ce8223084b547380901",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/bridge/neuraxon2tenet_original.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/bridge/neuraxon2tenet_original.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/bridge/neuraxon2tenet_original.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "NeuraxonTenetBridge",
+          "line": 25
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "374c5e83f07ecf8156ac426839e02bbe59115971427809223487f551da5bc251",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/apps_rootcon/backend/py_scripts/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_V8_LEAN/apps_rootcon/backend/py_scripts/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 130
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 140
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 156
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 227
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 232
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 242
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 361
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "2fe99a43095bac63388794b66819190eee2d770e2a08cfe806dd9100e7f145a6",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/apps_rootcon/backend/py_scripts/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/full_update_lean/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omega/singularity-hub/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omega/singularity-hub/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/reasoning/tenet_causal_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "CausalLink",
+          "line": 22
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TENETCausalEngine",
+          "line": 32
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "7fc634e9949da663bef71af2c376ea866746c5a1c6a100935094ad966289208e",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-files/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 173
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 193
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 217
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 288
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 293
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 303
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 479
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 493
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 526
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 538
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "e8047dbdb8a73c383b958ff572a610b25eedf3bc23b3a57f677179639388fc87",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 206
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 226
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 250
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 322
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 333
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 344
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 359
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 584
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "get_cached_model",
+          "line": 600
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 619
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 698
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 709
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "d6c1d69ffc5475885c00bbbff5777adbc8c9041e1f4f1f99f5854fdd77030a1f",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/apps_rootcon/backend/py_scripts/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/apps_rootcon/backend/py_scripts/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 174
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "rotation_bind_e8_2048",
+          "line": 183
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 192
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 208
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 279
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 284
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 294
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 428
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "30b6aa1f0f96322bc20b772deb7f7dc059c515c80ef1bae22dfa32e8da6d16a1",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 173
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 193
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 217
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 288
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 293
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 303
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 479
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 493
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 526
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 538
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "6b222ac9d041159a8ec7ef5c376ddf0914684ba22a7f045d9a44192c09935132",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_V8_LEAN/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/tenet_causal_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "CausalLink",
+          "line": 22
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TENETCausalEngine",
+          "line": 32
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "3de8ac05502fb9109a7d8d52a464f0027991adaad5966686ec0acc38a5bb910b",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 199
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 219
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 252
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 331
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 342
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 353
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 368
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 643
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 657
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 690
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 701
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "e8329b3475db8874100c3bdab4e03403042b93b4c79c6498d21a8ff4185a9696",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/apps_rootcon/backend/py_scripts/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 250
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 270
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 294
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 366
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 377
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 388
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 403
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 688
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "get_cached_model",
+          "line": 704
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 723
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 800
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 811
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "093d01335ae06fb7ecf588e7049286c2a422bc13410df35d2ec93afbfdf2df85",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrr/e8_hadamard_hrr.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "generate_e8_roots",
+          "line": 39
+        },
+        {
+          "kind": "ClassDef",
+          "name": "AlgebraType",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "RandomizationType",
+          "line": 78
+        },
+        {
+          "kind": "ClassDef",
+          "name": "CausalModulator",
+          "line": 84
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantConfig",
+          "line": 91
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVector",
+          "line": 125
+        },
+        {
+          "kind": "ClassDef",
+          "name": "BindingResult",
+          "line": 147
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SimilarityResult",
+          "line": 156
+        },
+        {
+          "kind": "ClassDef",
+          "name": "VariantMetrics",
+          "line": 165
+        },
+        {
+          "kind": "ClassDef",
+          "name": "E8HadamardHRR",
+          "line": 199
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantGenerator",
+          "line": 653
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SophiaHRRMemory",
+          "line": 732
+        },
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonHRRDecision",
+          "line": 802
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "be1ef9a6c0c85b36502e98359462255ef0006991eace2efe932d4e5707068680",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/mmode_solver_jax.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "ManifoldPoint",
+          "line": 49
+        },
+        {
+          "kind": "ClassDef",
+          "name": "Geodesic",
+          "line": 60
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MarketManifold",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MModeSolverJAX",
+          "line": 83
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "a5e07787fa3b221790e7edc662989d7df9ad1706751f6ab8db4fb6ee594e9d25",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/lcof_extracted/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/genesis_restore/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/ghad-lcof-repo/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/gcp_firebase/functions/hrnn/topo_hrnn.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "TopoRNNCell",
+          "line": 17
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TopoHRNN",
+          "line": 47
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "7fdae0525ef1a0df812f7075f37c4533bc3d8965e4d074e3edbddd16d954bbec",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/lcof_extracted/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/genesis_restore/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/ghad-lcof-repo/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/gcp_firebase/functions/hrnn/delta_rule_recurrent.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleCell",
+          "line": 14
+        },
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleRecurrent",
+          "line": 91
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "6f1656f1c752f7576a8bbdbd909d3de9a766666ac1050cc86b28237ae6a5a6d2",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_V8_LEAN/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 224
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 244
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 268
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 340
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 351
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 362
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 377
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 650
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "get_cached_model",
+          "line": 666
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 685
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 764
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 775
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "e73dea3026ddb6bed4c6caa4858fb8af2b4d5ed96d2045e426c5f54079a65cba",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 130
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 140
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 156
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 227
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 232
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 242
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 361
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "aeb8a741c50e7d68e76498b8277f5bef644c5ccbc9705b147ed2c8ca595f9277",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/kern_backup_20260526_234741/neuromorphic_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/kern_backup_20260526_234741/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 133
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 143
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 159
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 230
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 235
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 245
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 370
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "8167f8b0a719c46ba2a8c2f19383f1e63fe8c62e6342b76478d132cd404b87d8",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Documents/modules_backup/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/src/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/aurorakai_cuda/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6/modules_backup/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6/src/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6 (3)/modules_backup/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6 (3)/src/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6 (2)/modules_backup/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/source/1772567900.06663-e73a35d32eb84c31a2ed527108a12da6 (2)/src/evolution/self_evolution.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "AutonomousSelfEvolution",
+          "line": 16
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "cf8cbbe159b97b87d2faadbc0d2c1d57055f93fb9b8f31d220bd14387b4163cc",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/mmode_solver_jax.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "tsit5_step",
+          "line": 21
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "riemannian_geodesic_flow",
+          "line": 44
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_solve_paths_jit",
+          "line": 62
+        },
+        {
+          "kind": "ClassDef",
+          "name": "RiemannianMModeSolver",
+          "line": 71
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "f645b7aabaea4d815f996ff104298b06bb5af6be9b5769b826b210c51c8b41f5",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/ghad-lcof-repo/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/ghad-lcof-repo/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/ghad-lcof-repo/hrr/e8_hadamard_hrr.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "E8HadamardHRR",
+          "line": 6
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "42357987b17046302fedb81b8d21dfe6efb550d13ee2b7b3a118fb76494b40bd",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/scripts/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/omega_functional_2026_03_27/scripts/self_evolution.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "setup_logging",
+          "line": 23
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 30
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "6d199996aea003aa3c6ce86ad17e282f2502c0ec7dcbfb836ad7b377c4839af8",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/src/core/self_evolution.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "Sandbox",
+          "line": 13
+        },
+        {
+          "kind": "ClassDef",
+          "name": "EvolutionManager",
+          "line": 38
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "96ed18a2148a96a4b60ddd28f1c7bca7643396d024e5cb09bde5d6012c3daa3d",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/src/evolution/self_evolution.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/evolution/self_evolution.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "AutonomousSelfEvolution",
+          "line": 16
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_self_evolution_engine",
+          "line": 108
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "fdf350c55f1fae1cc342ac989bcfaa5280fbe8df64c49a924921cd9be56d3058",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 203
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 223
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 256
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 335
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 346
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 356
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 371
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 709
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 723
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 756
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 767
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "52e5dad568656a0c3a83d1803e735202e5ac82d3f949a03a304a8ecac00956ec",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/e8_hadamard_hrr.py"
+      ],
+      "symbols": [],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "3717918712f37a7fdf15cfb4de53800fdba6b08fe83192bdf547fc643a1e3fec",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/topo_hrnn.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "TopoHRNN",
+          "line": 14
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "test_topo_hrnn",
+          "line": 41
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "09e6f11241a2f1297cf994073b59acff89fde787a7eee5151c52ecc09c8d242b",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "_SimpleHoloFallback",
+          "line": 60
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 319
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 339
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 363
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 437
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 463
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_holo_memory",
+          "line": 474
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_holo_item_count",
+          "line": 480
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "push_to_rust_kernel",
+          "line": 484
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 511
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 814
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "get_cached_model",
+          "line": 830
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 851
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 934
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 945
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "4152dc0d34a56b5eabec4026d6ae44cb9d2918f09977dde54f595df36075c480",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/apps_rootcon/backend/py_scripts/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 174
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "rotation_bind_e8_2048",
+          "line": 183
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 192
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 208
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 279
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 284
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 294
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 428
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "f0b68075e168a4a9e0406a3420d8893df5be0e214c38a34ad241226f16151af5",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/ghad-lcof-repo/hrr/e8_hadamard_hrr.py"
+      ],
+      "symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "E8HadamardHRR",
+          "line": 6
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    },
+    {
+      "sha256": "fc51eb1ac4241152c0b40578b0214922382f48182c58501c128f89bf6738c614",
+      "paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuromorphic_engine.py"
+      ],
+      "symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "e8_hadamard_encode",
+          "line": 173
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_geodesic",
+          "line": 193
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "neuraxon_decide",
+          "line": 217
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "fs_write",
+          "line": 288
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "pubsub_pub",
+          "line": 293
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "neuromorphic_cycle",
+          "line": 303
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigterm_save",
+          "line": 479
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "uds_handler",
+          "line": 493
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "start_uds_server",
+          "line": 526
+        },
+        {
+          "kind": "AsyncFunctionDef",
+          "name": "main",
+          "line": 538
+        }
+      ],
+      "analysis_status": "static_catalogued",
+      "caller_status": "not_fully_traced",
+      "runtime_test_status": "not_run"
+    }
+  ]
+}

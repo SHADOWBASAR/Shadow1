@@ -1,0 +1,12 @@
+{
+  "source_host": "or@192.168.178.36",
+  "source_root": "/home/or/Omage-lcof-prod",
+  "inspection": "read-only source text and SHA-256 metadata; no imports or execution",
+  "files": [
+    {"path": "/home/or/Omage-lcof-prod/neuromorphic_engine.py", "sha256": "09e6f11241a2f1297cf994073b59acff89fde787a7eee5151c52ecc09c8d242b", "symbols": ["e8_hadamard_encode", "compute_geodesic", "neuraxon_decide", "neuromorphic_cycle"]},
+    {"path": "/home/or/Omage-lcof-prod/reasoning/tenet_causal_engine.py", "sha256": "2fe99a43095bac63388794b66819190eee2d770e2a08cfe806dd9100e7f145a6", "symbols": ["TENETCausalEngine", "discover_causal_graph", "_calculate_causal_stability"]},
+    {"path": "/home/or/Omage-lcof-prod/reasoning/neuraxon_minimal.py", "sha256": "41de593bdfb01ee4da5a04e54d572cfb067a3f85248594bda41639547cef8034", "symbols": ["NeurAxonMinimal", "integrated_decision", "quick_vote"]},
+    {"path": "/home/or/Omage-lcof-prod/reasoning/mmode_solver_jax.py", "sha256": "be1ef9a6c0c85b36502e98359462255ef0006991eace2efe932d4e5707068680", "symbols": ["MModeSolverJAX", "MarketManifold", "Geodesic"]},
+    {"path": "/home/or/Omage-lcof-prod/bridge/neuraxon2tenet.py", "sha256": "5d58e533f18e30777b0736a59c67059c463342fbafbf9ce8223084b547380901", "symbols": ["NeuraxonTenetBridge", "_config_to_signal", "cycle"]}
+  ]
+}

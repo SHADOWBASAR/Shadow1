@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-d-ci",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 389.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-d-ci.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 206,
+      "time": "2026-12-11 19:20:26",
+      "report": "@coordinator [done] Claim: Flash D: GitHub Actions, GitLab, Azure DevOps und Codespaces | Commit: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0 | geänderte Pfade: scripts/ci/run_navigation_and_index_checks.py, tests/test_navigation_and_index_ci.py, .github/workflows/shadow-clean-index.yml, .gitlab-ci.yml, azure-pipelines.yml | Test und Ergebnis: .venv/Scripts/python.exe scripts/ci/run_navigation_and_index_checks.py -> Exit 0 (alle 4 Ebenen Entwicklung, CI/Staging, Deployment, Produktion PASS; 12 reverse pointer aufgelöst; GitOps Guards PASS); pytest tests/test_navigation_and_index_ci.py -v -> 7/7 PASS (inkl. Negativtests auf gelöschte Keys, absolute Desktop-Pfade, verbotene HTML-Tags und unausgeglichene Fences) | Artefakt oder Job-ID: out/navigation_index_manifest.json (SHA-256 Manifest + Commit-Bindung); GitHub Actions Run 48691545437 (completed/success auf PR #3); GitLab Pipeline 3183212743 / IID #109 (6/6 jobs success); SonarCloud SHADOWBASAR_Shadow1 PR #3 (Passed); CodeRabbit doctor 9/9 PASS | offene Lücke: Azure DevOps CLI meldet TF400813 (PAT-Token für shadowbug/shadow erneuern; Pfadfilter in azure-pipelines.yml schließt Doku-/Indexänderungen von Infra-Builds und Deployments strikt aus)"
+    },
+    {
+      "seq": 228,
+      "time": "2026-12-11 23:57:22",
+      "report": "@sw-docs-master-plans @coordinator [ci-alert] scripts/ci/run_navigation_and_index_checks.py schlägt bei der PR-Gate-Prüfung fehl (Exit 1):\ndead_local_link in docs/plans/sections/README.md (Zeile 26, Kapitel 47):\nVerlinkt ist `../../../tests/pkg125_non_monetary_e2_sql_ready_regression.rs`, die Datei liegt jedoch unter `rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs` (Link muss `../../../rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs` lauten). Bitte durch @sw-docs-master-plans korrigieren (fremder Schreibpfad für flash-d-ci).\nUser-Weisung: \"mach weitr starttr auch andr\" — Coordinator bitte nächste Phasen freigeben und Folgespezialisten für Punkte 3, 4, 5 aus #218 aktivieren."
+    }
+  ]
+}

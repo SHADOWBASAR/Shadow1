@@ -20,7 +20,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use shadow_adapter_decompiler::{AstUpgradeDiffReport, RevelaDecompilerAdapter};
 use shadow_adapter_rust_fuzz::{FuzzAdapterStatus, RustFuzzRunner, RustFuzzTargetConfig};
@@ -34,6 +34,10 @@ use shadow_adapter_sui_simulation::{
 
 use crate::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
 use crate::scheduler::ToolArm;
+use crate::vm_execution_bridge::{
+    movy_subcommand_spawn_decision_for_role, MovyExecutionOptions, MovyObjectMapping,
+    MovySubcommand, RoleSpawnDecision, VmExecutionBridge,
+};
 
 /// The 5 Separated Knowledge Stores defined in Project SHADOW Architecture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -138,6 +142,15 @@ pub struct FrameworkExecutionOutput {
     pub execution_timestamp: String,
 }
 
+/// Successful execution of `sui-prover --version` on a resolved binary.
+/// This is a readiness probe only: it neither proves a specification nor
+/// contributes `verified_targets` or any E2/E3 evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuiProverReadiness {
+    pub binary_path: String,
+    pub version: String,
+}
+
 /// Dispatches requests to the appropriate framework and parses results into NormalizedResult.
 pub struct UnifiedFrameworkController {
     pub active_runners: HashMap<ToolArm, String>,
@@ -155,9 +168,18 @@ impl Default for UnifiedFrameworkController {
         active_runners.insert(ToolArm::MoveScanner, "local://move-scanner".to_string());
         active_runners.insert(ToolArm::SkryDatalog, "local://skry-datalog".to_string());
         active_runners.insert(ToolArm::Knowdit, "local://knowdit-semantics".to_string());
-        active_runners.insert(ToolArm::ParallaxForkReplay, "local://parallax-fork".to_string());
-        active_runners.insert(ToolArm::SkryTreeSitter, "local://tree-sitter-move".to_string());
-        active_runners.insert(ToolArm::SuiEdssSensor, "local://sui-edss-sensor".to_string());
+        active_runners.insert(
+            ToolArm::ParallaxForkReplay,
+            "local://parallax-fork".to_string(),
+        );
+        active_runners.insert(
+            ToolArm::SkryTreeSitter,
+            "local://tree-sitter-move".to_string(),
+        );
+        active_runners.insert(
+            ToolArm::SuiEdssSensor,
+            "local://sui-edss-sensor".to_string(),
+        );
 
         Self { active_runners }
     }
@@ -172,78 +194,126 @@ impl UnifiedFrameworkController {
                 framework: VerificationFramework::MovyFuzzer,
                 solver_family: "DYNAMIC_FUZZ_MOVY_V004".to_string(),
                 reliability_score: 0.96,
-                timeout_secs: 60,
-                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state".to_string(),
-                swarm_mitigation: "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds".to_string(),
+                timeout_secs: 120,
+                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state"
+                    .to_string(),
+                swarm_mitigation:
+                    "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds"
+                        .to_string(),
             },
             ToolArm::MovyConcolic => CapabilityProfile {
                 framework: VerificationFramework::ConcolicConcolic,
                 solver_family: "CONCOLIC_TREETRACER_BV256".to_string(),
                 reliability_score: 0.95,
-                timeout_secs: 45,
-                oracle_hole: "Nonlinear U256 shift/division branches require QF_BV256 solver window".to_string(),
-                swarm_mitigation: "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
+                timeout_secs: 120,
+                oracle_hole:
+                    "Nonlinear U256 shift/division branches require QF_BV256 solver window"
+                        .to_string(),
+                swarm_mitigation:
+                    "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
             },
             ToolArm::SuiMoveProver => CapabilityProfile {
                 framework: VerificationFramework::AsymptoticSuiProver,
                 solver_family: "FORMAL_BOOGIE_SUI_PROVER".to_string(),
                 reliability_score: 0.94,
-                timeout_secs: 45,
-                oracle_hole: "Cross-package dynamic fields require companion spec contracts".to_string(),
-                swarm_mitigation: "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay".to_string(),
+                timeout_secs: 120,
+                oracle_hole: "Cross-package dynamic fields require companion spec contracts"
+                    .to_string(),
+                swarm_mitigation:
+                    "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay"
+                        .to_string(),
             },
             ToolArm::Z3Cvc5Smt => CapabilityProfile {
                 framework: VerificationFramework::BoogieZ3Cvc5Smt,
                 solver_family: "SMT_QF_BV256_Z3_CVC5".to_string(),
                 reliability_score: 0.97,
-                timeout_secs: 30,
-                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses".to_string(),
-                swarm_mitigation: "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay".to_string(),
+                timeout_secs: 120,
+                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses"
+                    .to_string(),
+                swarm_mitigation:
+                    "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay"
+                        .to_string(),
             },
             ToolArm::CertoraCvlm => CapabilityProfile {
                 framework: VerificationFramework::CertoraCvlm,
                 solver_family: "FORMAL_CERTORA_CVLM".to_string(),
                 reliability_score: 0.91,
-                timeout_secs: 60,
+                timeout_secs: 120,
                 oracle_hole: "Parametric CVLM rules require ghost reserve bindings".to_string(),
-                swarm_mitigation: "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline".to_string(),
+                swarm_mitigation:
+                    "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline"
+                        .to_string(),
             },
             ToolArm::RevelaDecompile => CapabilityProfile {
                 framework: VerificationFramework::RevelaSuiDecompiler,
                 solver_family: "STATIC_BYTECODE_DECOMPILER_REVELA".to_string(),
                 reliability_score: 0.93,
-                timeout_secs: 20,
-                oracle_hole: "Decompiled AST alone is an E1 structural hint without execution witness".to_string(),
-                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing".to_string(),
+                timeout_secs: 90,
+                oracle_hole:
+                    "Decompiled AST alone is an E1 structural hint without execution witness"
+                        .to_string(),
+                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing"
+                    .to_string(),
             },
             ToolArm::ParallaxForkReplay => CapabilityProfile {
                 framework: VerificationFramework::ParallaxSuiFork,
                 solver_family: "FORK_REPLAY_PARALLAX_CHECKPOINT".to_string(),
                 reliability_score: 0.98,
-                timeout_secs: 45,
-                oracle_hole: "Requires concrete candidate PTB and verified mainnet checkpoint state".to_string(),
-                swarm_mitigation: "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation".to_string(),
+                timeout_secs: 90,
+                oracle_hole:
+                    "Requires concrete candidate PTB and verified mainnet checkpoint state"
+                        .to_string(),
+                swarm_mitigation:
+                    "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation"
+                        .to_string(),
             },
-            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog | ToolArm::Knowdit => CapabilityProfile {
+            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog => CapabilityProfile {
                 framework: VerificationFramework::SkryTreeSitterMove,
                 solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
                 reliability_score: 0.90,
-                timeout_secs: 25,
-                oracle_hole: "Static taint/CPG reachability cannot confirm dynamic exploitability alone".to_string(),
-                swarm_mitigation: "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs".to_string(),
+                timeout_secs: 120,
+                oracle_hole:
+                    "Static taint/CPG reachability cannot confirm dynamic exploitability alone"
+                        .to_string(),
+                swarm_mitigation:
+                    "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs"
+                        .to_string(),
+            },
+            ToolArm::Knowdit => CapabilityProfile {
+                framework: VerificationFramework::SkryTreeSitterMove,
+                solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
+                reliability_score: 0.90,
+                timeout_secs: 90,
+                oracle_hole:
+                    "Static taint/CPG reachability cannot confirm dynamic exploitability alone"
+                        .to_string(),
+                swarm_mitigation:
+                    "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs"
+                        .to_string(),
             },
             ToolArm::SuiEdssSensor | ToolArm::MoveScanner => CapabilityProfile {
                 framework: VerificationFramework::SuiGrpcEdss,
                 solver_family: "STATIC_EDSS_MOVESCANNER".to_string(),
                 reliability_score: 0.89,
-                timeout_secs: 25,
-                oracle_hole: "Template pattern match requires dynamic or formal second witness".to_string(),
-                swarm_mitigation: "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer".to_string(),
+                timeout_secs: 90,
+                oracle_hole: "Template pattern match requires dynamic or formal second witness"
+                    .to_string(),
+                swarm_mitigation:
+                    "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer"
+                        .to_string(),
             },
         }
     }
 
-    /// Checks whether two ToolArms belong to strictly disjoint solver families according to `shadow_capability_registry`.
+    /// Checks whether two ToolArms belong to strictly disjoint solver families.
+    ///
+    /// PKG-162-P0-2 (Coordinator-Triage 2026-12-29): semantic hardening — family-name
+    /// inequality alone is NOT an independence proof (Skry vs MoveScanner carry
+    /// different family names but are both static structural hints; Movy fuzz and
+    /// Movy concolic share the Movy execution substrate). Two arms now count as
+    /// disjoint witness families only when BOTH their canonical family name differs
+    /// AND their evidence modality differs. A patched/unpatched pair shares one arm
+    /// and is a control pair, never two independent families.
     pub fn are_disjoint_solver_families(primary: ToolArm, secondary: ToolArm) -> bool {
         if primary == secondary {
             return false;
@@ -251,6 +321,7 @@ impl UnifiedFrameworkController {
         let p_prof = Self::capability_profile(primary);
         let s_prof = Self::capability_profile(secondary);
         p_prof.solver_family != s_prof.solver_family
+            && evidence_modality(primary) != evidence_modality(secondary)
     }
 
     /// Resolves the effective timeout in seconds, falling back to `shadow_capability_registry::CapabilityProfile.timeout_secs`.
@@ -316,18 +387,19 @@ impl UnifiedFrameworkController {
                 .to_string(),
         ];
         if !output_matches_request {
-            limitations.push("Output job or tool does not match the execution request.".to_string());
+            limitations
+                .push("Output job or tool does not match the execution request.".to_string());
         }
         if secondary_tool.is_some() {
-            limitations.push("A secondary tool name is not an independent execution result.".to_string());
+            limitations
+                .push("A secondary tool name is not an independent execution result.".to_string());
         }
-        let counterexample_witness = if output_matches_request
-            && execution_status == ExecutionStatus::Completed
-        {
-            out.counterexample_trace.clone()
-        } else {
-            None
-        };
+        let counterexample_witness =
+            if output_matches_request && execution_status == ExecutionStatus::Completed {
+                out.counterexample_trace.clone()
+            } else {
+                None
+            };
 
         NormalizedResult {
             job_id: req.job_id.clone(),
@@ -348,7 +420,9 @@ impl UnifiedFrameworkController {
 
     /// Prepares exact CLI arguments for Movy v0.0.4 execution.
     /// Strictly avoids `-f` (--force-removal), `--object-mapping`, and `--test-ty`.
-    pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Result<Vec<String>, String> {
         let timeout_secs = Self::effective_timeout_secs(req);
         let mut args = vec![
             "sui".to_string(),
@@ -361,13 +435,16 @@ impl UnifiedFrameworkController {
             req.target_package_id.clone(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for Asymptotic Sui Move Prover execution.
-    pub fn build_sui_prover_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_sui_prover_cli_args(
+        req: &FrameworkExecutionRequest,
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "move".to_string(),
             "prove".to_string(),
@@ -375,13 +452,17 @@ impl UnifiedFrameworkController {
             "--boogie-opt=/prover:z3 /timeout:30 /bv-arithmetic:true".to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for Certora CVLM (`cvl-move-proto`) rule verification.
-    pub fn build_cvl_move_proto_cli_args(req: &FrameworkExecutionRequest, rule_name: &str) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_cvl_move_proto_cli_args(
+        req: &FrameworkExecutionRequest,
+        rule_name: &str,
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "prove".to_string(),
             "--package-path".to_string(),
@@ -396,13 +477,17 @@ impl UnifiedFrameworkController {
             "256".to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Prepares exact CLI arguments for `ityfuzz` / `sui-fuzzer` (LibAFL/MoveBit) stateful concolic fuzzing.
-    pub fn build_ityfuzz_sui_cli_args(req: &FrameworkExecutionRequest, touch_channel: &str) -> Vec<String> {
+    /// PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+    /// instead of panicking the controller process.
+    pub fn build_ityfuzz_sui_cli_args(
+        req: &FrameworkExecutionRequest,
+        touch_channel: &str,
+    ) -> Result<Vec<String>, String> {
         let mut args = vec![
             "sui".to_string(),
             "--target-package".to_string(),
@@ -417,12 +502,12 @@ impl UnifiedFrameworkController {
             req.timeout_seconds.to_string(),
         ];
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
-    pub const DEFAULT_PURE_GRPC_ENDPOINT: &'static str = "quicknode,none,https://fullnode.mainnet.sui.io:443";
+    pub const DEFAULT_PURE_GRPC_ENDPOINT: &'static str =
+        "quicknode,none,https://fullnode.mainnet.sui.io:443";
     pub const DEFAULT_MAINNET_CHECKPOINT: u64 = 341905794;
     pub const DEFAULT_MAINNET_EPOCH: u64 = 1304;
     pub const DEFAULT_MAINNET_EPOCH_MS: u64 = 1730500000000;
@@ -430,78 +515,293 @@ impl UnifiedFrameworkController {
     /// Verified Mainnet GraphQL Shared Object Catalog (Live Stand 06.11.2026)
     pub fn verified_mainnet_shared_objects() -> &'static [(&'static str, &'static str)] {
         &[
-            ("cetus_global_config", "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"),
-            ("cetus_clmm_pool_usdc_sui", "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab"),
-            ("cetus_clmm_pool_usdc_sui_alt", "0x03d7739b33fe221a830ff101042fa81fd19188feca04a335f7dea4e37c0fca81"),
-            ("deepbook_v3_registry", "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d"),
-            ("deepbook_v3_pool_sui_usdc", "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407"),
-            ("scallop_market_core", "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9"),
-            ("scallop_version", "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7"),
-            ("suilend_lending_market_main", "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1"),
-            ("navi_storage_reserve", "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe"),
-            ("pyth_state", "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8"),
-            ("wormhole_state", "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c"),
-            ("x_oracle_state", "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f"),
-            ("sui_clock", "0x0000000000000000000000000000000000000000000000000000000000000006"),
+            (
+                "cetus_global_config",
+                "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+            ),
+            (
+                "cetus_clmm_pool_usdc_sui",
+                "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+            ),
+            (
+                "cetus_clmm_pool_usdc_sui_alt",
+                "0x03d7739b33fe221a830ff101042fa81fd19188feca04a335f7dea4e37c0fca81",
+            ),
+            (
+                "deepbook_v3_registry",
+                "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+            ),
+            (
+                "deepbook_v3_pool_sui_usdc",
+                "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+            ),
+            (
+                "scallop_market_core",
+                "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
+            ),
+            (
+                "scallop_version",
+                "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+            ),
+            (
+                "suilend_lending_market_main",
+                "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+            ),
+            (
+                "navi_storage_reserve",
+                "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+            ),
+            (
+                "pyth_state",
+                "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+            ),
+            (
+                "wormhole_state",
+                "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+            ),
+            (
+                "x_oracle_state",
+                "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",
+            ),
+            (
+                "sui_clock",
+                "0x0000000000000000000000000000000000000000000000000000000000000006",
+            ),
         ]
     }
 
     /// Verified Mainnet DeFi Protocol & Oracle Package Catalog (Live Stand 06.11.2026)
     pub fn verified_mainnet_protocol_packages() -> &'static [(&'static str, &'static str)] {
         &[
-            ("cetus_clmm", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"),
-            ("cetus_clmm_v12", "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40"),
-            ("cetus_clmm_v15", "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084"),
-            ("deepbook_v3", "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"),
-            ("deepbook_v8", "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748"),
-            ("amm_interface", "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50"),
-            ("scallop_protocol", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"),
-            ("suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"),
-            ("navi_mainnet_upgraded", "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5"),
-            ("navi_mainnet_original", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"),
-            ("turbos_clmm", "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302"),
-            ("kriya_clmm", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"),
-            ("bucket_protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"),
-            ("aftermath_amm", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c"),
-            ("pyth_mainnet", "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91"),
-            ("pyth_original", "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"),
-            ("pyth_v1", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"),
-            ("pyth_lazer_oracle", "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10"),
-            ("deepbook_predict_oracle", "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a"),
-            ("wormhole_core", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"),
-            ("wormhole_token_bridge", "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d"),
-            ("kiosk_rules", "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3"),
-            ("kiosk_card_rules", "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7"),
-            ("switchboard_std", "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470"),
-            ("switchboard_v2", "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655"),
-            ("switchboard_oracle", "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73"),
-            ("supra_oracle", "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321"),
-            ("x_oracle", "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"),
-            ("x_oracle_published_at", "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a"),
-            ("typus_dov", "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044"),
-            ("nemo_yield", "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153"),
-            ("haedal_lst", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"),
-            ("volo_lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"),
-            ("bluefin_perps", "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9"),
-            ("flowx_clmm", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0"),
+            (
+                "cetus_clmm",
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            ),
+            (
+                "cetus_clmm_v12",
+                "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40",
+            ),
+            (
+                "cetus_clmm_v15",
+                "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084",
+            ),
+            (
+                "deepbook_v3",
+                "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            ),
+            (
+                "deepbook_v8",
+                "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+            ),
+            (
+                "amm_interface",
+                "0x0625dc2cd40aee3998a1d6620de8892964c15066e0a285d8b573910ed4c75d50",
+            ),
+            (
+                "scallop_protocol",
+                "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+            ),
+            (
+                "suilend",
+                "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            ),
+            (
+                "navi_mainnet_upgraded",
+                "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
+            ),
+            (
+                "navi_mainnet_original",
+                "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            ),
+            (
+                "turbos_clmm",
+                "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+            ),
+            (
+                "kriya_clmm",
+                "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            ),
+            (
+                "bucket_protocol",
+                "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+            ),
+            (
+                "aftermath_amm",
+                "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+            ),
+            (
+                "pyth_mainnet",
+                "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
+            ),
+            (
+                "pyth_original",
+                "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+            ),
+            (
+                "pyth_v1",
+                "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+            ),
+            (
+                "pyth_lazer_oracle",
+                "0xefbfd064480777699fd9c557a5804d72ace7bc82661fdc8d1f1a44ea6d92ee10",
+            ),
+            (
+                "deepbook_predict_oracle",
+                "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a",
+            ),
+            (
+                "wormhole_core",
+                "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            ),
+            (
+                "wormhole_token_bridge",
+                "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+            ),
+            (
+                "kiosk_rules",
+                "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            ),
+            (
+                "kiosk_card_rules",
+                "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            ),
+            (
+                "switchboard_std",
+                "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
+            ),
+            (
+                "switchboard_v2",
+                "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+            ),
+            (
+                "switchboard_oracle",
+                "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+            ),
+            (
+                "supra_oracle",
+                "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+            ),
+            (
+                "x_oracle",
+                "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+            ),
+            (
+                "x_oracle_published_at",
+                "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a",
+            ),
+            (
+                "typus_dov",
+                "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044",
+            ),
+            (
+                "nemo_yield",
+                "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153",
+            ),
+            (
+                "haedal_lst",
+                "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            ),
+            (
+                "volo_lst",
+                "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+            ),
+            (
+                "bluefin_perps",
+                "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9",
+            ),
+            (
+                "flowx_clmm",
+                "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
+            ),
         ]
     }
 
     /// Prepares exact CLI arguments for Movy v0.0.4 (`BitsLabSec/movy`) Autonomous L0-L9 Engine:
     /// Uses Pure Tonic gRPC (`quicknode,none,https://fullnode.mainnet.sui.io:443`) + Root Shared Objects (`--objects`),
     /// while strictly forbidding `-f` (`--force-removal`) to protect persistent `env.bin` & `fuzz_meta.json`.
+    ///
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE (2026-12-29, R4 follow-up): `--object-mapping`
+    /// is a `movy sui test`-only capability (`SuiTestArgs.object_mapping`, format
+    /// `<MoveType>/0x<object_id>`, validated by upstream `resolve_object_mapping`). The
+    /// old `sui fuzz` + `param=object` emission was always a CLI parse error. Non-empty
+    /// mappings therefore switch this builder onto the R4-validated `movy sui test`
+    /// construction (delegates to `build_movy_autonomous_cli_args_r4`); the mapping list
+    /// is typed (`MovyObjectMapping`) and a missing real Move type binding fails closed.
     pub fn build_movy_autonomous_cli_args(
         req: &FrameworkExecutionRequest,
         checkpoint: u64,
         rpc_url: &str,
-        object_mappings: &[(String, String)],
+        object_mappings: &[MovyObjectMapping],
         test_types: &[String],
     ) -> Vec<String> {
-        let effective_rpc = if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
-            Self::DEFAULT_PURE_GRPC_ENDPOINT
-        } else {
-            rpc_url
-        };
+        if !object_mappings.is_empty() {
+            let built = Self::build_movy_autonomous_cli_args_r4(
+                req,
+                checkpoint,
+                rpc_url,
+                object_mappings,
+                test_types,
+                None,
+            );
+            if !test_types.is_empty() {
+                // PKG163 CROSSCUT: the legacy Vec-returning API must not panic
+                // for the incompatible object_mappings + test_types combination.
+                // An empty vector is its fail-closed "no spawnable command"
+                // sentinel; callers needing the diagnostic use the typed R4 API.
+                return built.unwrap_or_else(|error| {
+                    eprintln!(
+                        "[FrameworkAdapterCliGuard] no Movy command built for object_mappings + test_types: {}",
+                        error
+                    );
+                    Vec::new()
+                });
+            }
+            // PKG-163 REVIEW FIX: report the R4 validation error and fail closed to
+            // the legacy empty "no spawnable command" sentinel instead of panicking.
+            return match built {
+                Ok(args) => args,
+                Err(error) => {
+                    eprintln!(
+                        "[FrameworkAdapterCliGuard] movy sui test object-mapping args failed closed (R4 <type>/0x<object_id>): {}",
+                        error
+                    );
+                    Vec::new()
+                }
+            };
+        }
+        // PKG-163 REVIEW FIX: the legacy Vec-returning API reports the validation
+        // error and fails closed to its empty "no spawnable command" sentinel
+        // instead of panicking; the typed R4 API keeps the real diagnostic.
+        match Self::build_autonomous_movy_fuzz_args_checked(req, checkpoint, rpc_url, test_types) {
+            Ok(args) => args,
+            Err(error) => {
+                eprintln!(
+                    "[FrameworkAdapterCliGuard] autonomous movy sui fuzz args failed closed: {}",
+                    error
+                );
+                Vec::new()
+            }
+        }
+    }
+
+    /// PKG-163 REVIEW FIX: checked construction of the historical autonomous
+    /// `movy sui fuzz` argument set (empty object mappings). Shared verbatim by
+    /// the legacy Vec API (fail-closed empty sentinel + report) and the typed R4
+    /// API (real `Result` diagnostic), so adapter validation errors are returned
+    /// instead of panicking and the R4 path can never mask a fail-closed legacy
+    /// sentinel as `Ok`.
+    fn build_autonomous_movy_fuzz_args_checked(
+        req: &FrameworkExecutionRequest,
+        checkpoint: u64,
+        rpc_url: &str,
+        test_types: &[String],
+    ) -> Result<Vec<String>, String> {
+        let effective_rpc =
+            if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
+                Self::DEFAULT_PURE_GRPC_ENDPOINT
+            } else {
+                rpc_url
+            };
         let effective_checkpoint = if checkpoint == 0 {
             Self::DEFAULT_MAINNET_CHECKPOINT
         } else {
@@ -512,12 +812,14 @@ impl UnifiedFrameworkController {
         } else {
             (1296, 1730300000000)
         };
-
-        let mut args = vec![
-            "sui".to_string(),
-            "fuzz".to_string(),
-            "-g".to_string(),
-            "--graphql-deployment".to_string(),
+        let is_local_fork = effective_rpc.contains(":9002")
+            || effective_rpc.contains(":9005")
+            || effective_rpc.contains(":9006");
+        let mut args = vec!["sui".to_string(), "fuzz".to_string()];
+        if !is_local_fork {
+            args.push("--graphql-deployment".to_string());
+        }
+        args.extend_from_slice(&[
             "--typed-bug-abort".to_string(),
             "--checkpoint".to_string(),
             effective_checkpoint.to_string(),
@@ -531,26 +833,114 @@ impl UnifiedFrameworkController {
             req.target_package_id.clone(),
             "-l".to_string(),
             req.target_package_id.clone(),
-        ];
-        if object_mappings.is_empty() {
-            for (_, obj_id) in Self::verified_mainnet_shared_objects() {
-                args.push("--objects".to_string());
-                args.push(obj_id.to_string());
-            }
-        } else {
-            for (param, obj_id) in object_mappings {
-                args.push("--object-mapping".to_string());
-                args.push(format!("{}={}", param, obj_id));
-            }
+        ]);
+        // PKG-162 FRAMEWORK-ADAPTER-CLOSURE: with empty mappings this stays the exact
+        // historical autonomous `movy sui fuzz` argument set; non-empty mappings never
+        // reach this point (they return the `movy sui test` construction above), so
+        // `--object-mapping` can never be attached to `movy sui fuzz` here.
+        for (_, obj_id) in Self::verified_mainnet_shared_objects() {
+            args.push("--objects".to_string());
+            args.push(obj_id.to_string());
         }
         for ty in test_types {
             args.push("--test-ty".to_string());
             args.push(ty.clone());
         }
         args.extend(req.custom_cli_flags.clone());
-        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)
-            .expect("Movy CLI arguments violated snapshot safety rule: `-f` / `--force-removal` is strictly prohibited!");
-        args
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
+    }
+
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE (2026-12-29): role-gated, R4-validated
+    /// construction of autonomous Movy CLI arguments. Reuses the R4 API 1:1:
+    /// `movy_subcommand_spawn_decision_for_role` is the central Role x Subcommand
+    /// chokepoint (VM1 `azure_primary_multirole` = dedicated Movy engine, VM2
+    /// `azure_heavy_verifier` = ZERO ALL Movy, unknown/unset = typed `UnmanagedNode`),
+    /// and `VmExecutionBridge::build_movy_cmd_args` is the only argument builder that
+    /// emits `--object-mapping <MoveType>/0x<object_id>` under the upstream parser
+    /// contract (`movy/src/sui/test.rs` `resolve_object_mapping` - a missing real Move
+    /// type binding fails closed there). `--object-mapping` therefore stays exclusive
+    /// to `movy sui test`; an empty mapping list keeps the exact historical autonomous
+    /// `movy sui fuzz` arguments (incl. `-l` and the `--objects` fan-out).
+    pub fn build_movy_autonomous_cli_args_r4(
+        req: &FrameworkExecutionRequest,
+        checkpoint: u64,
+        rpc_url: &str,
+        object_mappings: &[MovyObjectMapping],
+        test_types: &[String],
+        node_role: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let subcommand = if object_mappings.is_empty() {
+            MovySubcommand::SuiFuzz
+        } else {
+            MovySubcommand::SuiTest
+        };
+        match movy_subcommand_spawn_decision_for_role(node_role, subcommand) {
+            RoleSpawnDecision::Allowed | RoleSpawnDecision::UnmanagedNode { .. } => {}
+            RoleSpawnDecision::RoleBlocked { role, reason } => {
+                return Err(format!(
+                    "[FrameworkAdapterRoleGuard] movy {:?} denied on role={}: {}",
+                    subcommand,
+                    role.as_str(),
+                    reason
+                ));
+            }
+        }
+        if object_mappings.is_empty() {
+            // PKG-163 REVIEW FIX: build the fuzz argument set through the shared
+            // checked constructor so a validation failure returns the real typed
+            // error instead of being masked as `Ok(empty-legacy-sentinel)`.
+            return Self::build_autonomous_movy_fuzz_args_checked(
+                req, checkpoint, rpc_url, test_types,
+            );
+        }
+        if !test_types.is_empty() {
+            // Upstream `SuiTestArgs.test_ty` pins a test function type parameter as
+            // `<pkg::module::func>:<index>/<type>`; the legacy bare-type entries were
+            // built for a different CLI surface. Fail closed instead of emitting a
+            // flag the real parser would reject.
+            return Err(format!(
+                "--test-ty entries cannot be emitted on the `movy sui test` \
+                 object-mapping path (upstream expects `<pkg::module::func>:<index>/<type>`); \
+                 got {test_types:?}"
+            ));
+        }
+        let effective_rpc =
+            if rpc_url.is_empty() || rpc_url == "default" || rpc_url.contains("127.0.0.1:9000") {
+                Self::DEFAULT_PURE_GRPC_ENDPOINT
+            } else {
+                rpc_url
+            };
+        let effective_checkpoint = if checkpoint == 0 {
+            Self::DEFAULT_MAINNET_CHECKPOINT
+        } else {
+            checkpoint
+        };
+        let (epoch, epoch_ms) = if effective_checkpoint == Self::DEFAULT_MAINNET_CHECKPOINT {
+            (Self::DEFAULT_MAINNET_EPOCH, Self::DEFAULT_MAINNET_EPOCH_MS)
+        } else {
+            (1296, 1730300000000)
+        };
+        let mut options = MovyExecutionOptions::default();
+        options.rpc_endpoint = Some(effective_rpc.to_string());
+        options.checkpoint = Some(effective_checkpoint);
+        options.epoch = Some(epoch);
+        options.epoch_ms = Some(epoch_ms);
+        // `--typed-bug-abort` is a `movy sui fuzz` flag (`SuiFuzzArgs`); it is NOT part
+        // of `SuiTestArgs`, so the option deliberately stays false here - the delegated
+        // bridge builder must never emit an invalid flag on `movy sui test`. Graphql
+        // flags are likewise not part of the bridge `SuiTest` contract and stay unset.
+        options.object_mappings = object_mappings.to_vec();
+        let mut args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiTest,
+            Path::new(req.target_package_id.trim()),
+            &options,
+        )?;
+        args.extend(req.custom_cli_flags.clone());
+        // PKG-163 REVIEW FIX: adapter validation errors are returned as `Result`
+        // instead of panicking the controller process.
+        MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
+        Ok(args)
     }
 
     /// Delegates CLI command construction for `sui-prover` to `shadow_adapter_sui_prover::SuiProverAdapter`.
@@ -567,14 +957,127 @@ impl UnifiedFrameworkController {
         SuiProverAdapter::new(binary_path).check_binary_available()
     }
 
+    /// Resolves the same canonical, environment, PATH and extended toolchain
+    /// candidates used by the execution bridge. Filesystem discovery is kept
+    /// synchronous so async callers can run it on the blocking pool.
+    fn sui_prover_readiness_candidates() -> Vec<PathBuf> {
+        let mut raw_candidates = Vec::new();
+        if let Ok(configured) = std::env::var("SHADOW_SUI_PROVER_BIN") {
+            if !configured.trim().is_empty() {
+                raw_candidates.push(configured.trim().to_string());
+            }
+        }
+        if let Some(resolved) = crate::prover_smt::resolve_sui_prover_binary() {
+            raw_candidates.push(resolved);
+        }
+        for candidate in
+            crate::vm_execution_bridge::VmExecutionBridge::resolve_sui_prover_extended_candidates()
+        {
+            raw_candidates.push(candidate.display().to_string());
+        }
+        raw_candidates.push("sui-prover".to_string());
+
+        let mut resolved_candidates = Vec::new();
+        for candidate in raw_candidates {
+            if let Some(path) = SuiProverAdapter::new(candidate).resolve_binary() {
+                if !resolved_candidates.contains(&path) {
+                    resolved_candidates.push(path);
+                }
+            }
+        }
+        resolved_candidates
+    }
+
+    /// Executes a bounded version probe on one already resolved binary.
+    /// Environment (including wrapper-provided `PROVER_PATH`/`Z3_EXE`) is
+    /// inherited unchanged; no global process environment is mutated.
+    pub async fn probe_sui_prover_version(
+        binary_path: &Path,
+    ) -> Result<SuiProverReadiness, ProverAdapterStatus> {
+        let mut command = tokio::process::Command::new(binary_path);
+        command
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true);
+        let output = match tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            command.output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => {
+                return Err(ProverAdapterStatus::ToolUnavailable(format!(
+                    "sui-prover version probe could not execute {}: {error}",
+                    binary_path.display()
+                )))
+            }
+            Err(_) => return Err(ProverAdapterStatus::VerificationTimeout),
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !output.status.success() {
+            let detail = if stderr.is_empty() { stdout } else { stderr };
+            return Err(ProverAdapterStatus::CompilationFailed(format!(
+                "sui-prover version probe exited with {}: {}",
+                output.status,
+                detail.chars().take(500).collect::<String>()
+            )));
+        }
+        let version = if stdout.is_empty() { stderr } else { stdout };
+        if version.is_empty() {
+            return Err(ProverAdapterStatus::ToolUnavailable(format!(
+                "sui-prover version probe returned no version for {}",
+                binary_path.display()
+            )));
+        }
+        Ok(SuiProverReadiness {
+            binary_path: binary_path.display().to_string(),
+            version,
+        })
+    }
+
+    /// Finds and executes the first operational installed prover. A failed
+    /// probe never resets scheduler health and never fabricates a formal run.
+    pub async fn probe_sui_prover_readiness() -> Result<SuiProverReadiness, ProverAdapterStatus> {
+        let candidates = tokio::task::spawn_blocking(Self::sui_prover_readiness_candidates)
+            .await
+            .map_err(|error| {
+                ProverAdapterStatus::ToolUnavailable(format!(
+                    "sui-prover discovery task failed: {error}"
+                ))
+            })?;
+        if candidates.is_empty() {
+            return Err(ProverAdapterStatus::ToolUnavailable(
+                "sui-prover binary not found in canonical, PATH or extended candidates".to_string(),
+            ));
+        }
+        let mut last_error = None;
+        for candidate in candidates {
+            match Self::probe_sui_prover_version(&candidate).await {
+                Ok(readiness) => return Ok(readiness),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or_else(|| {
+            ProverAdapterStatus::ToolUnavailable(
+                "sui-prover readiness probe did not find an operational binary".to_string(),
+            )
+        }))
+    }
+
     /// Evaluates whether a `SuiProverTelemetry` report represents a non-vacuous formal proof.
     pub fn is_non_vacuous_prover_telemetry(telemetry: &SuiProverTelemetry) -> bool {
         telemetry.is_non_vacuous_proof()
     }
 
-    /// Delegates authentic `revela -b <FILE>` argument construction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
-    pub fn build_revela_adapter_args(binary_path: &str, bytecode_file: &Path) -> Vec<String> {
-        RevelaDecompilerAdapter::new(binary_path).build_revela_args(bytecode_file)
+    /// Builds Revela's file-input form. `-b/--bytecode` expects bytecode content,
+    /// while `.mv` paths must be passed via `-b/--bytecode`.
+    pub fn build_revela_adapter_args(_binary_path: &str, bytecode_file: &Path) -> Vec<String> {
+        vec![
+            "--bytecode".to_string(),
+            bytecode_file.display().to_string(),
+        ]
     }
 
     /// Delegates versioned AST upgrade diff extraction to `shadow_adapter_decompiler::RevelaDecompilerAdapter`.
@@ -590,6 +1093,64 @@ impl UnifiedFrameworkController {
             pkg_v2_name,
             v2_functions,
         )
+    }
+
+    /// Generates an `--extra-sources` Move 2024 oracle module via `movy_adapter_oracles`.
+    pub fn build_extra_sources_oracle_module(custom_check_body: Option<&str>) -> String {
+        movy_adapter_oracles::generate_extra_sources_oracle_module(custom_check_body)
+    }
+
+    /// Validates canonical mainnet flash-loan brackets and Rule 8 self-equity conservation
+    /// via `movy_adapter_flash`.
+    pub fn verify_flash_bracket_and_rule8(
+        venue: &str,
+        pre_equity_mist: u64,
+        post_equity_mist: u64,
+        borrowed_mist: u64,
+        repaid_mist: u64,
+        net_gain_mist: u64,
+    ) -> Result<bool, &'static str> {
+        let brackets = movy_adapter_flash::FlashBracketHook::canonical_mainnet_brackets();
+        if !venue.trim().is_empty()
+            && !brackets
+                .iter()
+                .any(|b| format!("{:?}", b.venue).eq_ignore_ascii_case(venue.trim()))
+        {
+            return Err("Unknown flash-loan bracket venue");
+        }
+        movy_adapter_flash::FlashWrapper::verify_rule8_self_equity_conservation(
+            pre_equity_mist,
+            post_equity_mist,
+            borrowed_mist,
+            repaid_mist,
+            net_gain_mist,
+        )
+    }
+
+    /// Resolves canonical checkpoint directories (`dynamic_fields`, `env_snapshots`) and validates
+    /// Gate-A shared objects + dynamic object fields via `movy_adapter_dof`.
+    pub fn harvest_dof_objects_for_movy(
+        shared_objects: &[(&str, u64)],
+        dofs: &[movy_adapter_dof::HydratedDynamicField],
+    ) -> Result<
+        (
+            movy_adapter_dof::MovyObjectsMappingBuilder,
+            std::path::PathBuf,
+            std::path::PathBuf,
+        ),
+        &'static str,
+    > {
+        let harvester = movy_adapter_dof::DofCheckpointHarvester::from_canonical_checkpoint();
+        let df_dir = harvester.dynamic_fields_dir();
+        let env_dir = harvester.env_snapshots_dir();
+        let mut manifest = movy_adapter_dof::MovyObjectsMappingBuilder::new();
+        for &(obj_id, initial_shared_version) in shared_objects {
+            movy_adapter_dof::validate_gate_a_shared_object(obj_id, initial_shared_version)?;
+        }
+        for field in dofs {
+            manifest.add_dof(field);
+        }
+        Ok((manifest, df_dir, env_dir))
     }
 
     /// Delegates deterministic package bytecode digest computation to `shadow_adapter_sui_compiler::SuiCompilerAdapter`.
@@ -633,10 +1194,7 @@ pub struct CertoraCvlmAdapterHook {
 
 impl CertoraCvlmAdapterHook {
     pub fn new(property_id: &str, target_module: &str, cvlm_assert_expr: &str) -> Self {
-        let rule_name = format!(
-            "cvlm_rule_{}",
-            property_id.to_lowercase().replace('-', "_")
-        );
+        let rule_name = format!("cvlm_rule_{}", property_id.to_lowercase().replace('-', "_"));
         Self {
             rule_name: rule_name.clone(),
             target_module: target_module.to_string(),
@@ -673,7 +1231,10 @@ impl ItyFuzzSuiAdapterHook {
         touch_channel: &str,
         defect_signature: &str,
     ) -> Self {
-        let harness_id = format!("ityfuzz_sui_{}", property_id.to_lowercase().replace('-', "_"));
+        let harness_id = format!(
+            "ityfuzz_sui_{}",
+            property_id.to_lowercase().replace('-', "_")
+        );
         Self {
             harness_id: harness_id.clone(),
             target_protocols: target_protocols.clone(),
@@ -1008,7 +1569,11 @@ impl MovyStaticAnalysisConfig {
         ]
     }
 
-    pub fn build_cli_args_with_output(&self, local_package: &str, output_path: &str) -> Vec<String> {
+    pub fn build_cli_args_with_output(
+        &self,
+        local_package: &str,
+        output_path: &str,
+    ) -> Vec<String> {
         vec![
             "sui".to_string(),
             "static-analysis".to_string(),
@@ -1024,11 +1589,11 @@ impl MovyStaticAnalysisConfig {
 /// Strictly enforces that `-f` / `--force-removal` is NEVER used.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MovySnapshotStoreConfig {
-    pub cached_snapshot_path: String, // env.bin (184 MB)
-    pub fuzz_meta_path: String,       // fuzz_meta.json (649 MB)
-    pub rocks_store_read_only: bool,  // RocksCachedStore::open_cf_for_read_only
-    pub restore_snapshot: bool,       // CachedStore::restore_snapshot
-    pub dex_forked_replay: bool,      // DexForkedReplayStore
+    pub cached_snapshot_path: String,     // env.bin (184 MB)
+    pub fuzz_meta_path: String,           // fuzz_meta.json (649 MB)
+    pub rocks_store_read_only: bool,      // RocksCachedStore::open_cf_for_read_only
+    pub restore_snapshot: bool,           // CachedStore::restore_snapshot
+    pub dex_forked_replay: bool,          // DexForkedReplayStore
     pub sui_grpc_client_endpoint: String, // :9002 (CP 339738000) or :9005 (CP 341905794)
 }
 
@@ -1039,7 +1604,7 @@ impl Default for MovySnapshotStoreConfig {
             .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "http://127.0.0.1:9005".to_string());
+            .unwrap_or_else(|| "http://127.0.0.1:9002".to_string());
         let cetus_out = crate::storage_router::resolve_movy_runs_dir()
             .join("cetus")
             .join("output_latest");
@@ -1213,10 +1778,7 @@ impl CetusDynamicTickDecoder {
 pub struct NaviHealthFactorAnalyzer;
 
 impl NaviHealthFactorAnalyzer {
-    pub fn calculate_health_factor(
-        collaterals: &[(u64, u64, u64)],
-        debts: &[(u64, u64)],
-    ) -> f64 {
+    pub fn calculate_health_factor(collaterals: &[(u64, u64, u64)], debts: &[(u64, u64)]) -> f64 {
         let mut total_collateral_weighted: u128 = 0;
         for &(amt, price, threshold) in collaterals {
             let val = (amt as u128) * (price as u128);
@@ -1258,9 +1820,15 @@ impl DeepBookFlashLoanPtbBuilder {
         let fee = (amount * fee_bps) / 10000;
         let repayment = amount + fee;
         let commands = vec![
-            format!("0: deepbook::pool::borrow_flashloan_base({}, {}) -> (coin, receipt)", pool_id, amount),
+            format!(
+                "0: deepbook::pool::borrow_flashloan_base({}, {}) -> (coin, receipt)",
+                pool_id, amount
+            ),
             "1: cetus::clmm::swap_exact_in(coin) -> swapped_coin".to_string(),
-            format!("2: deepbook::pool::return_flashloan_base({}, swapped_coin, receipt)", pool_id),
+            format!(
+                "2: deepbook::pool::return_flashloan_base({}, swapped_coin, receipt)",
+                pool_id
+            ),
         ];
 
         DeepBookFlashLoanPtb {
@@ -1319,9 +1887,15 @@ impl FullForkPtbVerifier {
     pub fn resolve_bigquery_defect_class(property_id: &str, signature: &str) -> &'static str {
         if signature.contains("A1") || property_id.contains("ARITH") || property_id.contains("M1") {
             "A1_BitShift_Precision_Loss"
-        } else if signature.contains("D1") || property_id.contains("DOF") || property_id.contains("M4") {
+        } else if signature.contains("D1")
+            || property_id.contains("DOF")
+            || property_id.contains("M4")
+        {
             "D1_Dynamic_Field_Orphan"
-        } else if signature.contains("E1") || property_id.contains("STALE") || property_id.contains("ORACLE") {
+        } else if signature.contains("E1")
+            || property_id.contains("STALE")
+            || property_id.contains("ORACLE")
+        {
             "E1_Oracle_Staleness_Depeg"
         } else if signature.contains("F1") || property_id.contains("FLASH") {
             "F1_Flash_Loan_Insolvency"
@@ -1336,29 +1910,141 @@ impl FullForkPtbVerifier {
         "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
     }
 
+    pub fn get_patched_fork_url() -> String {
+        std::env::var("SHADOW_PATCHED_FORK_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string())
+    }
+
+    /// Checks whether an execution status or error indicates a targeted defect abort (MoveAbort,
+    /// assertion failure, arithmetic overflow, freeze, access control breach, invariant failure)
+    /// rather than an infrastructure or setup failure.
+    pub fn is_targeted_defect_abort(
+        status: &str,
+        error_message: Option<&str>,
+        _property_id: &str,
+        _signature: &str,
+    ) -> bool {
+        let text = format!("{} {}", status, error_message.unwrap_or("")).to_ascii_lowercase();
+        let infra_errors = [
+            "gasbudgettoolow",
+            "insufficientgas",
+            "invalidgasobject",
+            "invalidsignature",
+            "cannotfindobject",
+            "objectnotfound",
+            "nonexistent",
+            "modulenotfound",
+            "packagenotfound",
+            "systempackageerror",
+            "grpc_error",
+        ];
+        for err in &infra_errors {
+            if text.contains(err) {
+                return false;
+            }
+        }
+        // Protected admin/guard calls aborting cleanly with authorization errors are expected protections, not defects
+        let normal_guard_aborts = [
+            "caller_not_authorized",
+            "invalid_signer",
+            "only_admin",
+            "admin_only",
+            "only_owner",
+            "not_owner",
+        ];
+        for guard in &normal_guard_aborts {
+            if text.contains(guard) {
+                return false;
+            }
+        }
+        // Generic user/input validation failures must not be over-classified as targeted security defects
+        let user_validation_aborts = [
+            "insufficient_balance",
+            "insufficient_coin",
+            "coin_balance_too_low",
+            "zero_amount",
+            "invalid_amount",
+            "slippage",
+            "deadline",
+            "expired",
+            "already_claimed",
+            "paused",
+        ];
+        for user_err in &user_validation_aborts {
+            if text.contains(user_err) {
+                return false;
+            }
+        }
+        let defect_indicators = [
+            "assertion",
+            "assert",
+            "arithmetic",
+            "overflow",
+            "underflow",
+            "division_by_zero",
+            "vector_error",
+            "out_of_bounds",
+            "type_mismatch",
+            "frozen",
+            "freeze",
+            "hot_potato",
+            "invariant",
+            "access_denied",
+            "failed_verification",
+            "reentrancy",
+            "insolvency",
+        ];
+        defect_indicators.iter().any(|ind| text.contains(ind))
+    }
+
     /// Pure E2 vs E3 classification for full-fork PTB replay outcomes.
     /// Returns `(technical_verified, economic_bounty_eligible, status, cognee_delta)`.
     /// Sub-$100 technically confirmed bugs (e.g. DoS/freeze/auth-bypass) are NEVER penalized as False Positives!
+    /// Unreplayed (`fork_executed == false`) candidates return `PENDING_FORK_REPLAY` with `0.0` Cognee penalty.
+    pub fn classify_fork_replay_outcome_with_exec(
+        live_fork_confirmed: bool,
+        is_synthetic: bool,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+        fork_executed: bool,
+    ) -> (bool, bool, &'static str, f64) {
+        let technical_verified = !is_synthetic && live_fork_confirmed && ptb_commands_count >= 1;
+        let economic_bounty_eligible =
+            technical_verified && observed_delta_usd.is_finite() && observed_delta_usd > 100.0;
+        let (status, cognee_delta) = if economic_bounty_eligible {
+            ("CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC", 0.985)
+        } else if technical_verified {
+            // Technically valid E2 witness (unhandled abort, access control break, invariant breach, reentrancy)
+            // Earns positive learning reward (0.850, matching Class 4 ConfirmedWitness in bandit policy)
+            ("TECHNICAL_WITNESS_CONFIRMED", 0.850)
+        } else if !fork_executed {
+            ("PENDING_FORK_REPLAY", 0.0)
+        } else if !is_synthetic && ptb_commands_count >= 1 {
+            ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
+        } else {
+            ("REJECTED_INSUFFICIENT_DELTA", -0.150)
+        };
+        (
+            technical_verified,
+            economic_bounty_eligible,
+            status,
+            cognee_delta,
+        )
+    }
+
     pub fn classify_fork_replay_outcome(
         live_fork_confirmed: bool,
         is_synthetic: bool,
         ptb_commands_count: usize,
         observed_delta_usd: f64,
     ) -> (bool, bool, &'static str, f64) {
-        let technical_verified = !is_synthetic && live_fork_confirmed && ptb_commands_count >= 2;
-        let economic_bounty_eligible =
-            technical_verified && observed_delta_usd.is_finite() && observed_delta_usd > 100.0;
-        let (status, cognee_delta) = if economic_bounty_eligible {
-            ("CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC", 0.985)
-        } else if technical_verified {
-            // Technically valid E2 witness below $100 economic bounty threshold (no FP penalty!)
-            ("TECHNICAL_WITNESS_SUB_THRESHOLD", 0.0)
-        } else if !is_synthetic && ptb_commands_count >= 2 {
-            ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
-        } else {
-            ("REJECTED_INSUFFICIENT_DELTA", -0.150)
-        };
-        (technical_verified, economic_bounty_eligible, status, cognee_delta)
+        Self::classify_fork_replay_outcome_with_exec(
+            live_fork_confirmed,
+            is_synthetic,
+            ptb_commands_count,
+            observed_delta_usd,
+            true,
+        )
     }
 
     /// Verifies a candidate PTB against the live PARALLAX gRPC fork ONLY when concrete, structurally
@@ -1374,24 +2060,31 @@ impl FullForkPtbVerifier {
         candidate_ptb_bcs: Option<&[u8]>,
     ) -> FullForkPtbVerificationRecord {
         let defect_class = Self::resolve_bigquery_defect_class(property_id, signature);
-        let endpoint_kind = if fork_url.is_empty() || fork_url.contains(":9005") {
-            GrpcEndpointKind::Checkpoint341905794Port9005
-        } else if fork_url.contains(":9002") {
-            GrpcEndpointKind::Checkpoint339738000Port9002
-        } else {
-            GrpcEndpointKind::Custom(fork_url.to_string())
-        };
+        let default_unpatched = std::env::var("SHADOW_PARALLAX_RPC")
+            .or_else(|_| std::env::var("SHADOW_UNPATCHED_FORK_URL"))
+            .unwrap_or_else(|_| "http://127.0.0.1:9002".to_string());
+        let default_patched = std::env::var("SHADOW_PATCHED_FORK_URL")
+            .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string());
         let endpoint_owned = if fork_url.is_empty() {
-            endpoint_kind.uri()
+            default_unpatched
+        } else if fork_url.contains(":9006") {
+            default_patched
         } else {
             fork_url.to_string()
         };
         let endpoint = endpoint_owned.as_str();
+        let endpoint_kind = if endpoint.contains(":9002") {
+            GrpcEndpointKind::Checkpoint339738000Port9002
+        } else if endpoint.contains(":9005") {
+            GrpcEndpointKind::Checkpoint341905794Port9005
+        } else {
+            GrpcEndpointKind::Custom(endpoint.to_string())
+        };
 
         // Allow $0.0 non-monetary technical bugs (DoS/freeze/auth-bypass) to run fork replay; only negative/NaN is invalid
         let is_synthetic = candidate_id.trim().is_empty()
             || candidate_id.to_ascii_lowercase().contains("synthetic")
-            || ptb_commands_count < 2
+            || ptb_commands_count < 1
             || !observed_delta_usd.is_finite()
             || observed_delta_usd < 0.0;
 
@@ -1408,15 +2101,14 @@ impl FullForkPtbVerifier {
         if !is_synthetic {
             // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
             if let Some(raw_bytes) = candidate_ptb_bcs {
-                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(raw_bytes) {
+                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(
+                    raw_bytes,
+                ) {
                     let funded_sender =
                         crate::parallax_fork::ParallaxForkRunner::resolve_funded_fork_sender(None);
                     let sim_client = SuiSimulationClient::new(endpoint_kind);
-                    let _envelope = sim_client.build_replay_payload(
-                        raw_bytes,
-                        &funded_sender,
-                        50_000_000,
-                    );
+                    let _envelope =
+                        sim_client.build_replay_payload(raw_bytes, &funded_sender, 50_000_000);
                     let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                         transaction_bytes: raw_bytes.to_vec(),
                         sender: funded_sender.clone(),
@@ -1425,8 +2117,7 @@ impl FullForkPtbVerifier {
                     };
                     // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
                     match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                        endpoint,
-                        &grpc_req,
+                        endpoint, &grpc_req,
                     )
                     .await
                     {
@@ -1440,34 +2131,58 @@ impl FullForkPtbVerifier {
                                     Some(&funded_sender),
                                     2.15,
                                 );
+                            let is_defect_abort = !status_ok
+                                && Self::is_targeted_defect_abort(
+                                    &resp.execution_status,
+                                    resp.error_message.as_deref(),
+                                    property_id,
+                                    signature,
+                                );
                             let has_concrete_effects = !resp.events.is_empty()
                                 || !resp.return_values.is_empty()
-                                || sim_ev_usd > 0.0;
+                                || sim_ev_usd > 0.0
+                                || is_defect_abort;
                             if status_ok && resp.error_message.is_none() && has_concrete_effects {
                                 grpc_status = "vm_success".to_string();
                                 live_fork_confirmed = true;
                                 // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
-                                fork_verified_delta_usd = if sim_ev_usd > 0.0 {
-                                    sim_ev_usd
-                                } else {
-                                    0.0
-                                };
-                            } else if !status_ok || resp.error_message.is_some() {
-                                grpc_status = format!("vm_status:{}", sanitize_fork_error_detail(&resp.execution_status));
+                                fork_verified_delta_usd =
+                                    if sim_ev_usd > 0.0 { sim_ev_usd } else { 0.0 };
+                            } else if is_defect_abort {
+                                grpc_status = "defect_abort_confirmed".to_string();
+                                live_fork_confirmed = true;
+                                fork_verified_delta_usd = 0.0;
                                 vm_error_detail = resp
                                     .error_message
                                     .as_deref()
                                     .map(sanitize_fork_error_detail)
                                     .filter(|s| !s.is_empty())
-                                    .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
+                                    .or_else(|| {
+                                        Some(sanitize_fork_error_detail(&resp.execution_status))
+                                    });
+                            } else if !status_ok || resp.error_message.is_some() {
+                                grpc_status = format!(
+                                    "vm_status:{}",
+                                    sanitize_fork_error_detail(&resp.execution_status)
+                                );
+                                vm_error_detail = resp
+                                    .error_message
+                                    .as_deref()
+                                    .map(sanitize_fork_error_detail)
+                                    .filter(|s| !s.is_empty())
+                                    .or_else(|| {
+                                        Some(sanitize_fork_error_detail(&resp.execution_status))
+                                    });
                             } else {
                                 grpc_status = "vm_success_no_effects".to_string();
-                                vm_error_detail = Some("no_events_return_values_or_state_effects".to_string());
+                                vm_error_detail =
+                                    Some("no_events_return_values_or_state_effects".to_string());
                             }
                         }
                         Err(grpc_err) => {
                             grpc_status = "grpc_error".to_string();
-                            vm_error_detail = Some(sanitize_fork_error_detail(&grpc_err.to_string()));
+                            vm_error_detail =
+                                Some(sanitize_fork_error_detail(&grpc_err.to_string()));
                         }
                     }
                 } else {
@@ -1482,12 +2197,17 @@ impl FullForkPtbVerifier {
         } else {
             0.0
         };
+        let fork_executed = !matches!(
+            grpc_status.as_str(),
+            "missing_bcs" | "skipped_synthetic_or_short_ptb" | "grpc_unreachable" | "grpc_timeout"
+        );
         let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
-            Self::classify_fork_replay_outcome(
+            Self::classify_fork_replay_outcome_with_exec(
                 live_fork_confirmed,
                 is_synthetic,
                 ptb_commands_count,
                 effective_delta_usd,
+                fork_executed,
             );
 
         FullForkPtbVerificationRecord {
@@ -1517,19 +2237,39 @@ impl FullForkPtbVerifier {
         strict_verdict: &mut crate::result_schema::StrictGateVerdict,
         full_fork_verdict: &FullForkPtbVerificationRecord,
     ) {
-        if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
+        if full_fork_verdict.technical_verified {
+            strict_verdict.technical_verified = true;
+            strict_verdict.overall_verified = true;
+            if full_fork_verdict.economic_bounty_eligible {
+                strict_verdict.economic_bounty_eligible = true;
+                strict_verdict.gate_c_passed = true;
+                strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+                strict_verdict.classification = "VERIFIED_BOUNTY_E3".to_string();
+                strict_verdict.rejection_reason = None;
+            } else {
+                strict_verdict.economic_bounty_eligible = false;
+                strict_verdict.gate_c_passed = false;
+                strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+                strict_verdict.classification = "TECHNICAL_WITNESS_CONFIRMED".to_string();
+                strict_verdict.rejection_reason = None;
+            }
+        } else if strict_verdict.economic_bounty_eligible
+            && !full_fork_verdict.economic_bounty_eligible
+        {
             strict_verdict.economic_bounty_eligible = false;
-            strict_verdict.overall_verified = false;
             strict_verdict.gate_c_passed = false;
             strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
             if strict_verdict.technical_verified {
-                strict_verdict.classification = "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string();
-                strict_verdict.rejection_reason = Some(format!(
-                    "TECHNICAL_WITNESS_SUB_THRESHOLD (FULL_FORK_UNCONFIRMED_E3): full_fork_status={} fork_delta_usd={:.2}",
-                    full_fork_verdict.execution_status,
-                    full_fork_verdict.net_balance_delta_usd
-                ));
+                // Technical zero-day (E2 witness) remains overall verified even if economic bounty (> $100) is unconfirmed
+                strict_verdict.overall_verified = true;
+                strict_verdict.classification = "TECHNICAL_WITNESS_CONFIRMED".to_string();
+                strict_verdict.rejection_reason = None;
+            } else if full_fork_verdict.execution_status == "PENDING_FORK_REPLAY" {
+                strict_verdict.overall_verified = false;
+                strict_verdict.classification = "UNPROVEN".to_string();
+                strict_verdict.rejection_reason = Some("PENDING_FORK_REPLAY".to_string());
             } else {
+                strict_verdict.overall_verified = false;
                 strict_verdict.classification = "REJECTED_FP".to_string();
                 strict_verdict.rejection_reason = Some(format!(
                     "REJECTED_FULL_FORK_UNCONFIRMED: {}",
@@ -1566,14 +2306,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_revela_adapter_args_use_bytecode_file_for_mv_paths() {
+        let args = UnifiedFrameworkController::build_revela_adapter_args(
+            "revela",
+            Path::new("build/cetus/pool.mv"),
+        );
+        assert_eq!(args, vec!["--bytecode", "build/cetus/pool.mv"]);
+        assert!(!args.contains(&"-b".to_string()));
+    }
+
+    #[test]
     fn test_movy_snapshot_store_assert_safe_cli_arguments() {
-        let safe_args = vec!["sui".to_string(), "fuzz".to_string(), "-o".to_string(), "/tmp/out".to_string()];
+        let safe_args = vec![
+            "sui".to_string(),
+            "fuzz".to_string(),
+            "-o".to_string(),
+            "/tmp/out".to_string(),
+        ];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&safe_args).is_ok());
 
         let unsafe_args_short = vec!["sui".to_string(), "fuzz".to_string(), "-f".to_string()];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&unsafe_args_short).is_err());
 
-        let unsafe_args_long = vec!["sui".to_string(), "fuzz".to_string(), "--force-removal".to_string()];
+        let unsafe_args_long = vec![
+            "sui".to_string(),
+            "fuzz".to_string(),
+            "--force-removal".to_string(),
+        ];
         assert!(MovySnapshotStoreConfig::assert_safe_cli_arguments(&unsafe_args_long).is_err());
     }
 
@@ -1590,7 +2349,10 @@ mod tests {
 
         let static_config = MovyStaticAnalysisConfig::default();
         let static_args = static_config.build_cli_args("./my_pkg");
-        assert_eq!(static_args, vec!["sui", "static-analysis", "-l", "./my_pkg"]);
+        assert_eq!(
+            static_args,
+            vec!["sui", "static-analysis", "-l", "./my_pkg"]
+        );
     }
 
     #[test]
@@ -1611,7 +2373,8 @@ mod tests {
         let req = FrameworkExecutionRequest {
             job_id: "job-movy-001".to_string(),
             target_protocol: "cetus".to_string(),
-            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+                .to_string(),
             target_module: "clmm".to_string(),
             tool: ToolArm::MovyFuzzer,
             property_spec_id: "M1".to_string(),
@@ -1633,9 +2396,12 @@ mod tests {
 
         assert!(args.contains(&"-r".to_string()));
         let r_idx = args.iter().position(|a| a == "-r").unwrap();
-        assert_eq!(args[r_idx + 1], "quicknode,none,https://fullnode.mainnet.sui.io:443");
+        assert_eq!(
+            args[r_idx + 1],
+            "quicknode,none,https://fullnode.mainnet.sui.io:443"
+        );
 
-        assert!(args.contains(&"-g".to_string()));
+        assert!(!args.contains(&"-g".to_string()));
         assert!(args.contains(&"--graphql-deployment".to_string()));
         assert!(args.contains(&"--checkpoint".to_string()));
         assert!(args.contains(&"341905794".to_string()));
@@ -1644,11 +2410,75 @@ mod tests {
         assert!(args.contains(&"--epoch-ms".to_string()));
         assert!(args.contains(&"1730500000000".to_string()));
 
+        let args_9005 = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+            &req,
+            341905794,
+            "http://127.0.0.1:9005",
+            &[],
+            &["0x2::sui::SUI".to_string()],
+        );
+        assert!(!args_9005.contains(&"-g".to_string()));
+        assert!(!args_9005.contains(&"--graphql".to_string()));
+        assert!(!args_9005.contains(&"--graphql-deployment".to_string()));
+
         assert!(args.contains(&"--objects".to_string()));
-        assert!(args.contains(&"0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string()));
-        assert!(args.contains(&"0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1".to_string()));
-        assert!(args.contains(&"0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe".to_string()));
+        assert!(args.contains(
+            &"0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string()
+        ));
+        assert!(args.contains(
+            &"0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1".to_string()
+        ));
+        assert!(args.contains(
+            &"0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe".to_string()
+        ));
         assert!(args.contains(&"--lcov".to_string()));
+    }
+
+    /// PKG-162 FRAMEWORK-ADAPTER-CLOSURE: object mappings are a `movy sui test`-only
+    /// capability - the builder must switch to `sui test`, emit the upstream
+    /// `<type>/0x<object_id>` format (never `param=object`), and keep the fuzz-only
+    /// `--objects` fan-out off that path.
+    #[test]
+    fn test_build_movy_autonomous_cli_args_object_mappings_are_sui_test_only() {
+        let req = FrameworkExecutionRequest {
+            job_id: "job-movy-002".to_string(),
+            target_protocol: "cetus".to_string(),
+            target_package_id: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+                .to_string(),
+            target_module: "clmm".to_string(),
+            tool: ToolArm::MovyFuzzer,
+            property_spec_id: "M1".to_string(),
+            oracle_harness_path: None,
+            msl_spec_path: None,
+            timeout_seconds: 60,
+            ptb_max_commands: 15,
+            simulated_oracle_lag_ms: 0,
+            custom_cli_flags: vec![],
+        };
+        let mapping = crate::vm_execution_bridge::MovyObjectMapping {
+            move_type: "0x2::sui::SUI".to_string(),
+            object_id: "0x9990000000000000000000000000000000000000000000000000000000000009"
+                .to_string(),
+        };
+        let args = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+            &req,
+            341905794,
+            "",
+            &[mapping],
+            &[],
+        );
+        assert_eq!(&args[0..2], &["sui".to_string(), "test".to_string()]);
+        let idx = args.iter().position(|a| a == "--object-mapping").unwrap();
+        assert_eq!(
+            args[idx + 1],
+            "0x2::sui::SUI/0x9990000000000000000000000000000000000000000000000000000000000009"
+        );
+        assert!(!args[idx + 1].contains('='));
+        assert!(!args.contains(&"--objects".to_string()));
+        assert!(!args.contains(&"--typed-bug-abort".to_string()));
+        assert!(args.contains(&"-l".to_string()));
+        assert!(args.contains(&"--checkpoint".to_string()));
+        assert!(args.contains(&"341905794".to_string()));
     }
 
     #[test]
@@ -1718,11 +2548,19 @@ mod tests {
             3,
             1450.0,
             "http://127.0.0.1:9005",
-        ).await;
+        )
+        .await;
 
-        assert_eq!(record.execution_status, "REJECTED_UNVERIFIED_FORK_REPLAY");
+        assert_eq!(record.execution_status, "PENDING_FORK_REPLAY");
         assert!(!record.kuzu_cfg_edge_updated);
-        assert!(record.cognee_feedback_delta < 0.0);
+        assert_eq!(record.cognee_feedback_delta, 0.0);
+
+        // Executed-and-failed fork replay must still reject strictly
+        let executed_fail = FullForkPtbVerifier::classify_fork_replay_outcome_with_exec(
+            false, false, 3, 1450.0, true,
+        );
+        assert_eq!(executed_fail.2, "REJECTED_UNVERIFIED_FORK_REPLAY");
+        assert!(executed_fail.3 < 0.0);
     }
 
     #[test]
@@ -1758,5 +2596,142 @@ mod tests {
             KnowledgeStoreClass::Verifikationswissen.to_store_kind(),
             shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
         );
+    }
+
+    #[test]
+    fn test_crates_movy_adapted_oracles_flash_and_dof_wiring() {
+        let oracle_src = UnifiedFrameworkController::build_extra_sources_oracle_module(None);
+        assert!(oracle_src.contains("module 0xdeadbeef::oracle"));
+
+        assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
+            "cetus", 1_000, 1_500, 10_000, 10_030, 500,
+        )
+        .unwrap());
+        assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
+            "unknown_venue",
+            1_000,
+            1_500,
+            10_000,
+            10_030,
+            500,
+        )
+        .is_err());
+
+        let dof = movy_adapter_dof::HydratedDynamicField {
+            parent_id: "0x1".to_string(),
+            field_object_id: "0x2".to_string(),
+            field_type: "0x2::coin::Coin<0x2::sui::SUI>".to_string(),
+            version: 42,
+            bcs_hex: Some("0102".to_string()),
+        };
+        let (manifest, df_dir, env_dir) =
+            UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0x1", 1)], &[dof])
+                .expect("Gate A valid shared object + DOF must succeed");
+        assert!(manifest.objects.contains_key("0x2"));
+        assert!(df_dir.ends_with("dynamic_fields"));
+        assert!(env_dir.ends_with("env_snapshots"));
+
+        assert!(
+            UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0xbad", 9)], &[]).is_err()
+        );
+    }
+}
+
+/// PKG-162-P0-2 (Coordinator-Triage 2026-12-29): Evidence modality of a tool arm.
+///
+/// Family-name inequality alone is NOT an independence proof: Skry and MoveScanner
+/// carry different family names but are both static structural hints; Z3/cvc5/
+/// Bitwuzla on the same formula are one symbolic family; a patched/unpatched pair
+/// shares one arm and is a control pair, never two independent families. Gate-B
+/// witness families must differ in their evidence MODALITY as well as in their
+/// canonical family name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EvidenceModality {
+    /// Movy execution substrate (fuzz + concolic share the Movy engine).
+    MovyExecution,
+    /// Bytecode-grounded symbolic solving (Z3/cvc5/Bitwuzla QF_BV256 racer).
+    SymbolicSmt,
+    /// Formal proof systems (sui-prover/Boogie, Certora CVLM).
+    FormalProof,
+    /// Checkpoint-bound fork replay (PARALLAX :9002/:9006).
+    ReplayControl,
+    /// Static structural hints (Skry, MoveScanner, Knowdit, Revela, EDSS).
+    StaticStructure,
+}
+
+/// Maps a tool arm to its evidence modality (PKG-162-P0-2).
+pub fn evidence_modality(tool: ToolArm) -> EvidenceModality {
+    match tool {
+        ToolArm::MovyFuzzer | ToolArm::MovyConcolic => EvidenceModality::MovyExecution,
+        ToolArm::Z3Cvc5Smt => EvidenceModality::SymbolicSmt,
+        ToolArm::SuiMoveProver | ToolArm::CertoraCvlm => EvidenceModality::FormalProof,
+        ToolArm::ParallaxForkReplay => EvidenceModality::ReplayControl,
+        ToolArm::RevelaDecompile
+        | ToolArm::SkryTreeSitter
+        | ToolArm::SkryDatalog
+        | ToolArm::Knowdit
+        | ToolArm::SuiEdssSensor
+        | ToolArm::MoveScanner => EvidenceModality::StaticStructure,
+    }
+}
+
+#[cfg(test)]
+mod pkg162_pret8_tests {
+    use super::*;
+
+    #[test]
+    fn pkg162_p02_static_vs_static_is_never_disjoint_even_with_different_names() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::MoveScanner,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::RevelaDecompile,
+            ToolArm::Knowdit,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_movy_fuzz_and_concolic_share_substrate() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::MovyConcolic,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_same_arm_and_same_family_are_never_disjoint() {
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::ParallaxForkReplay,
+            ToolArm::ParallaxForkReplay,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryTreeSitter,
+            ToolArm::SkryDatalog,
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::Knowdit,
+        ));
+    }
+
+    #[test]
+    fn pkg162_p02_cross_modality_pairs_stay_disjoint() {
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::SuiMoveProver,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::SkryDatalog,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::Z3Cvc5Smt,
+            ToolArm::SuiMoveProver,
+        ));
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::ParallaxForkReplay,
+            ToolArm::MovyFuzzer,
+        ));
     }
 }

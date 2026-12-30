@@ -1,30 +1,37 @@
 ---
 name: shadow-elastic-knowledge
-description: hYbride Suche (Vektor + Keyword, RRF) in der Shadow1 Knowledge Base. Query-first vor jedes Audit, jeder Analyse, jeder Antwort uber Sui-, Move- Or Rust-Code. Bindend fur alle Agenten.
+description: Query-first Elastic knowledge lookup and reviewed write-back workflow for SHADOW evidence, code symbols, research notes, and telemetry references.
+---
 
---
-## Plicht vor jedes Task
-Föhre ene eine hybride RRF-Suche auf Alias sshadow1-knowledge aus, bevor du antwortest oder Code schriebs.
+# SHADOW Elastic Knowledge
 
-0# Env (Pflicht)
-- `ES_ENDPOINT` - Elasticsearch Endpoint (Kibana ? — oben rechts Connection details)
-- `ES_API_KEY` - APIKey mit `read``au sshadow1-knowledge (niemals im Code, neu in env/Secrets)
+Use this skill when a task needs project knowledge, vulnerability background, symbol evidence, CI findings, telemetry history, or defensive audit context from Elastic.
 
-## Canonical Query (exakt kopieren)
-```bash
+## Guardrails
+- Query-first does **not** override `docs/coordination.json`, Workboard claims, Git history, tests, or E1/E2/E3 evidence rules.
+- Never print or commit `ES_API_KEY`, endpoint secrets, credentials, or raw private search hits.
+- Writes to Elastic are allowed only when the current task explicitly owns the reviewed artifact and the source revision/hash is recorded.
+- Search hits are E1 context, not findings and not reward.
 
-## Write-Back-Pflicht
-Jedes neue Audit-Finding, Research-Note oder Symbol-Doc werden indexiert:
-```bash
+## Required Inputs
+- `ELASTICSEARCH_URL` or `ES_ENDPOINT` from the approved runtime/config.
+- `ES_API_KEY` with least-privilege read or write permissions.
+- Target index/alias: prefer the configured project value; common names are `shadow-development-pilot` and `shadow1-knowledge`.
 
-## Filter-Felder ---
-- repo: Shadow1 | shadow
-- kind: audit_findings | code_symbol | research | agent_config | ci_config | doc
-- language: rust | move | python | markdown | yaml | toml
+## Read Workflow
+1. Resolve the current repo root and commit: `git -C C:/Users/User/Desktop/Shadow1 rev-parse HEAD`.
+2. Search with task terms and semantic meaning; record query, index, hit IDs, source path, commit, and hash.
+3. Open source files from the repo at the relevant revision when making claims.
+4. If Elastic is unavailable, fall back to local Git/search and report the gap.
 
-## Health-Check vor langen Runs
+## Write-Back Workflow
+Only write after review:
+- `kind`: `audit_finding | code_symbol | research | agent_config | ci_config | doc | telemetry`.
+- Required fields: `repo`, `path`, `commit`, `sha256`, `title`, `content`, `tags`, `source`, `observed_at`.
+- E1/E2/E3 must be explicit; default to E1 or `unverified_context`.
+- Bulk writes must be idempotent by stable SHA-256 ID.
 
-```bash
-
-## Bindung
-Dieser Skill ist Teil der Zwang-Regeln in Issue #3. Verstos = CI-Fail.
+## Acceptance
+- At least one source-backed citation or a named search blocker.
+- No secrets in logs or commits.
+- No Elastic hit is promoted without local source/test/evidence confirmation.

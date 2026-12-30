@@ -29,8 +29,10 @@ pub const CANONICAL_FRAMEWORKS_13: [&str; 13] = [
     "Sui_EDSS_Sensor",
     "Cargo_Fuzz_LibFuzzer",
 ];
-pub const CANONICAL_MULTI_DEFECT_COMBOS: usize = crate::search_planner::CANONICAL_MULTI_DEFECT_COMBOS_489;
-pub const CANONICAL_FOCUSED_MISSIONS_4D: usize = shadow_search_planner::FOCUSED_MISSION_SPACE as usize;
+pub const CANONICAL_MULTI_DEFECT_COMBOS: usize =
+    crate::search_planner::CANONICAL_MULTI_DEFECT_COMBOS_489;
+pub const CANONICAL_FOCUSED_MISSIONS_4D: usize =
+    shadow_search_planner::FOCUSED_MISSION_SPACE as usize;
 
 fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
     if let Ok(raw) = std::env::var("SHADOW_CLOUD_TARGET") {
@@ -39,9 +41,11 @@ fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
             return norm;
         }
     }
-    if env_host == Some("40.90.237.97")
-        || std::path::Path::new("/srv/shadow/prod").is_dir()
-        || std::path::Path::new("/opt/shadow/current").exists()
+    if matches!(
+        env_host,
+        Some("20.7.147.218") | Some("20.84.49.17")
+    ) || std::path::Path::new("/srv/shadow/prod").is_dir()
+        || std::path::Path::new("/srv/shadow/prod/repo").exists()
     {
         "azure".to_string()
     } else {
@@ -73,14 +77,15 @@ pub struct LiveTelemetryConfig {
 
 impl Default for LiveTelemetryConfig {
     fn default() -> Self {
-        let env_host = std::env::var("SHADOW_CONTROL_HOST")
+        let env_host = std::env::var("SHADOW_PRIMARY_VM_HOST")
+            .or_else(|_| std::env::var("SHADOW_CONTROL_HOST"))
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         let cloud_target = resolve_default_cloud_target(env_host.as_deref());
         let vm1_ip = env_host.unwrap_or_else(|| {
             if cloud_target == "azure" {
-                "40.90.237.97".to_string()
+                "20.91.202.61".to_string()
             } else {
                 "10.156.0.2".to_string()
             }
@@ -198,7 +203,8 @@ impl LiveMonitor {
 
     /// Exports the 9-link system reliability & Markov cascade baseline from `shadow_observability`.
     pub fn system_reliability_baseline(&self) -> serde_json::Value {
-        let (fw_13, combos_489, missions_796, matrix_cells) = self.full_coverage_matrix_dimensions();
+        let (fw_13, combos_489, missions_796, matrix_cells) =
+            self.full_coverage_matrix_dimensions();
         serde_json::json!({
             "system_total_availability": shadow_observability::SYSTEM_TOTAL_AVAILABILITY,
             "tool_cluster_failure_prob": shadow_observability::TOOL_CLUSTER_FAILURE_PROB,
@@ -251,7 +257,20 @@ impl LiveMonitor {
     /// `shadow-foundry/gpt-6.2-astra`).
     pub fn validate_master_topology(&self) -> Result<(), String> {
         let cloud = self.config.cloud_target.trim().to_ascii_lowercase();
-        let allowed_hosts = ["10.156.0.2", "127.0.0.1", "shadow-control", "34.159.186.173", "40.90.237.97"];
+        let allowed_hosts = [
+            "10.156.0.2",
+            "127.0.0.1",
+            "shadow-control",
+            "shadow-spot-control",
+            "instance-20261210-151437",
+            "34.159.186.173",
+            "35.234.72.132",
+            "34.179.193.198",
+            "20.91.202.61",
+            "48.217.232.252",
+            "40.90.237.97",
+            "20.83.33.78",
+        ];
         let azure_vnet_ip = std::env::var("SHADOW_AZURE_VNET_IP")
             .ok()
             .map(|s| s.trim().to_string())
@@ -261,22 +280,45 @@ impl LiveMonitor {
         if !host_ok {
             return Err(format!("Invalid master VM IP/host: {}", self.config.vm1_ip));
         }
-        if self.config.vm1_instance_name != "shadow-control" {
-            return Err(format!("Invalid master VM instance: {}", self.config.vm1_instance_name));
+        let allowed_instances = [
+            "shadow-control",
+            "shadow-spot-control",
+            "instance-20261210-151437",
+            "shadow-azure-primary",
+            "shadow-vm2-replacement",
+        ];
+        if !allowed_instances.contains(&self.config.vm1_instance_name.as_str()) {
+            return Err(format!(
+                "Invalid master VM instance: {}",
+                self.config.vm1_instance_name
+            ));
         }
         match cloud.as_str() {
             "gcp" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                    "shadow-511912"
+                        | "project-6edb9a2f-24f9-4dec-a8c"
+                        | "shadow1-517117"
+                        | "cs-poc-ztew0bop6s0tpsplajemt7d"
                 ) {
-                    return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
+                    return Err(format!(
+                        "Invalid GCP project: {}",
+                        self.config.gcp_project_vm1
+                    ));
                 }
             }
             "azure" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                    "SHADOW-CONTROL_GROUP"
+                        | "shadow2222"
+                        | "shads"
+                        | "AZURE-SIGNUP-RG"
+                        | "shadow-511912"
+                        | "project-6edb9a2f-24f9-4dec-a8c"
+                        | "shadow1-517117"
+                        | "cs-poc-ztew0bop6s0tpsplajemt7d"
                 ) {
                     return Err(format!(
                         "Invalid Azure resource group / project: {}",
@@ -289,27 +331,48 @@ impl LiveMonitor {
             }
         }
         if self.config.spanner_doc_table != "ShadowDocumentationIndex" {
-            return Err(format!("Invalid Spanner documentation index table: {}", self.config.spanner_doc_table));
+            return Err(format!(
+                "Invalid Spanner documentation index table: {}",
+                self.config.spanner_doc_table
+            ));
         }
         if !(10..=14).contains(&self.config.frameworks_count) {
-            return Err(format!("Expected 10..=14 frameworks, found {}", self.config.frameworks_count));
+            return Err(format!(
+                "Expected 10..=14 frameworks, found {}",
+                self.config.frameworks_count
+            ));
         }
-        let allowed_models = ["shadow-foundry/model-router", "shadow-foundry/gpt-6.2-astra"];
+        let allowed_models = [
+            "shadow-foundry/model-router",
+            "shadow-foundry/gpt-6.2-astra",
+        ];
         if !allowed_models.contains(&self.config.subagent_model.as_str()) {
-            return Err(format!("Invalid subagent model: {}", self.config.subagent_model));
+            return Err(format!(
+                "Invalid subagent model: {}",
+                self.config.subagent_model
+            ));
         }
         if self.config.verified_shared_objects.len() < 10 {
-            return Err(format!("Insufficient verified shared objects: {}", self.config.verified_shared_objects.len()));
+            return Err(format!(
+                "Insufficient verified shared objects: {}",
+                self.config.verified_shared_objects.len()
+            ));
         }
         Ok(())
     }
 
     /// Resolves platform-neutral `(ssh_key_path, ssh_target, remote_telemetry_cmd)` for SSH telemetry fallback.
-    pub fn build_ssh_telemetry_command_args(cfg: &LiveTelemetryConfig) -> (PathBuf, String, String) {
+    pub fn build_ssh_telemetry_command_args(
+        cfg: &LiveTelemetryConfig,
+    ) -> (PathBuf, String, String) {
         let home_dir = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_else(|_| ".".to_string());
-        let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure") || cfg.vm1_ip == "40.90.237.97";
+        let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure")
+            || matches!(
+                cfg.vm1_ip.as_str(),
+                "20.91.202.61" | "48.217.232.252" | "40.90.237.97" | "20.83.33.78"
+            );
 
         let ssh_key = std::env::var("SHADOW_SSH_KEY_PATH")
             .ok()
@@ -323,7 +386,9 @@ impl LiveMonitor {
                     if azure_key.exists() {
                         azure_key
                     } else {
-                        let dl_key = PathBuf::from(&home_dir).join("Downloads").join("shadow-control_key.pem");
+                        let dl_key = PathBuf::from(&home_dir)
+                            .join("Downloads")
+                            .join("shadow-control_key.pem");
                         if dl_key.exists() {
                             dl_key
                         } else {
@@ -364,7 +429,10 @@ impl LiveMonitor {
     /// with automatic platform-neutral SSH fallback (`build_ssh_telemetry_command_args`).
     pub async fn fetch_vm1_telemetry(&self) -> Result<serde_json::Value, String> {
         let poll_start = std::time::Instant::now();
-        let url = format!("http://{}:{}/state", self.config.vm1_ip, self.config.vm1_port);
+        let url = format!(
+            "http://{}:{}/state",
+            self.config.vm1_ip, self.config.vm1_port
+        );
         if let Ok(client) = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(4))
             .build()
@@ -379,9 +447,18 @@ impl LiveMonitor {
                         true,
                     );
                     if let Some(obj) = json_val.as_object_mut() {
-                        obj.insert("transport".to_string(), serde_json::json!("http_direct_9090"));
-                        obj.insert("telemetry_span".to_string(), serde_json::to_value(&span).unwrap_or_default());
-                        obj.insert("reliability_baseline".to_string(), self.system_reliability_baseline());
+                        obj.insert(
+                            "transport".to_string(),
+                            serde_json::json!("http_direct_9090"),
+                        );
+                        obj.insert(
+                            "telemetry_span".to_string(),
+                            serde_json::to_value(&span).unwrap_or_default(),
+                        );
+                        obj.insert(
+                            "reliability_baseline".to_string(),
+                            self.system_reliability_baseline(),
+                        );
                     }
                     return Ok(json_val);
                 }
@@ -389,7 +466,8 @@ impl LiveMonitor {
         }
 
         // Platform-neutral SSH fallback (honors SHADOW_SSH_KEY_PATH / SHADOW_SSH_USER / SHADOW_TELEMETRY_AGENT_PATH)
-        let (ssh_key, ssh_target, remote_cmd) = Self::build_ssh_telemetry_command_args(&self.config);
+        let (ssh_key, ssh_target, remote_cmd) =
+            Self::build_ssh_telemetry_command_args(&self.config);
         if !ssh_key.is_empty() {
             let _ = tokio::fs::try_exists(&ssh_key).await;
         }
@@ -422,9 +500,18 @@ impl LiveMonitor {
                 true,
             );
             if let Some(obj) = parsed.as_object_mut() {
-                obj.insert("transport".to_string(), serde_json::json!("ssh_direct_telemetry_agent"));
-                obj.insert("telemetry_span".to_string(), serde_json::to_value(&span).unwrap_or_default());
-                obj.insert("reliability_baseline".to_string(), self.system_reliability_baseline());
+                obj.insert(
+                    "transport".to_string(),
+                    serde_json::json!("ssh_direct_telemetry_agent"),
+                );
+                obj.insert(
+                    "telemetry_span".to_string(),
+                    serde_json::to_value(&span).unwrap_or_default(),
+                );
+                obj.insert(
+                    "reliability_baseline".to_string(),
+                    self.system_reliability_baseline(),
+                );
             }
             Ok(parsed)
         } else {
@@ -447,11 +534,22 @@ mod tests {
         assert!(monitor.validate_master_topology().is_ok());
         assert_eq!(monitor.config.frameworks_count, 13);
         assert_eq!(CANONICAL_FRAMEWORKS_13.len(), 13);
-        assert_eq!(monitor.full_coverage_matrix_dimensions(), (13, 489, 796, 389_244));
+        assert_eq!(
+            monitor.full_coverage_matrix_dimensions(),
+            (13, 489, 796, 389_244)
+        );
         assert_eq!(monitor.config.subagent_model, "shadow-foundry/model-router");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
         assert!(
-            matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control" | "40.90.237.97"),
+            matches!(
+                monitor.config.vm1_ip.as_str(),
+                "10.156.0.2"
+                    | "127.0.0.1"
+                    | "shadow-control"
+                    | "20.91.202.61"
+                    | "48.217.232.252"
+                    | "40.90.237.97"
+            ),
             "unexpected default vm1_ip: {}",
             monitor.config.vm1_ip
         );
@@ -464,12 +562,17 @@ mod tests {
         } else {
             assert!(matches!(
                 monitor.config.gcp_project_vm1.as_str(),
-                "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                "shadow-511912"
+                    | "project-6edb9a2f-24f9-4dec-a8c"
+                    | "cs-poc-ztew0bop6s0tpsplajemt7d"
             ));
         }
         assert!(monitor.config.verified_shared_objects.len() >= 10);
 
-        for active_model in ["shadow-foundry/model-router", "shadow-foundry/gpt-6.2-astra"] {
+        for active_model in [
+            "shadow-foundry/model-router",
+            "shadow-foundry/gpt-6.2-astra",
+        ] {
             let mut cfg = LiveTelemetryConfig::default();
             cfg.subagent_model = active_model.to_string();
             assert!(
@@ -479,7 +582,19 @@ mod tests {
             );
         }
 
-        for rejected_model in ["model-router", "gpt-6.2-astra", "gpt62astra/gpt-6.2-astra", "gpt-6-astra", "gpt-6.1-sol", "shadow-foundry", "shadow-foundry-astra", "shadow-foundry-sol", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash"] {
+        for rejected_model in [
+            "model-router",
+            "gpt-6.2-astra",
+            "gpt62astra/gpt-6.2-astra",
+            "gpt-6-astra",
+            "gpt-6.1-sol",
+            "shadow-foundry",
+            "shadow-foundry-astra",
+            "shadow-foundry-sol",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3.8-flash",
+        ] {
             let mut cfg = monitor.config.clone();
             cfg.subagent_model = rejected_model.to_string();
             assert_eq!(
@@ -495,9 +610,36 @@ mod tests {
         azure_cfg.gcp_project_vm1 = "SHADOW-CONTROL_GROUP".to_string();
         azure_cfg.gcp_zone_vm1 = "eastus-1".to_string();
         azure_cfg.subagent_model = "shadow-foundry/gpt-6.2-astra".to_string();
-        assert!(LiveMonitor::new(azure_cfg.clone()).validate_master_topology().is_ok());
+        assert!(LiveMonitor::new(azure_cfg.clone())
+            .validate_master_topology()
+            .is_ok());
 
-        let (ssh_key, ssh_target, ssh_cmd) = LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
+        // Secondary GCP 8-vCPU Heavy Formal Node topology validation
+        let mut gcp_heavy_cfg = LiveTelemetryConfig::default();
+        gcp_heavy_cfg.cloud_target = "gcp".to_string();
+        gcp_heavy_cfg.vm1_ip = "35.234.72.132".to_string();
+        gcp_heavy_cfg.vm1_instance_name = "instance-20261210-151437".to_string();
+        gcp_heavy_cfg.gcp_project_vm1 = "shadow1-517117".to_string();
+        gcp_heavy_cfg.gcp_zone_vm1 = "europe-west3-b".to_string();
+        gcp_heavy_cfg.subagent_model = "shadow-foundry/gpt-6.2-astra".to_string();
+        assert!(LiveMonitor::new(gcp_heavy_cfg.clone())
+            .validate_master_topology()
+            .is_ok());
+
+        // GCP Spot 12-vCPU Node topology validation
+        let mut gcp_spot_cfg = LiveTelemetryConfig::default();
+        gcp_spot_cfg.cloud_target = "gcp".to_string();
+        gcp_spot_cfg.vm1_ip = "34.179.193.198".to_string();
+        gcp_spot_cfg.vm1_instance_name = "shadow-spot-control".to_string();
+        gcp_spot_cfg.gcp_project_vm1 = "project-6edb9a2f-24f9-4dec-a8c".to_string();
+        gcp_spot_cfg.gcp_zone_vm1 = "europe-west3-a".to_string();
+        gcp_spot_cfg.subagent_model = "shadow-foundry/model-router".to_string();
+        assert!(LiveMonitor::new(gcp_spot_cfg.clone())
+            .validate_master_topology()
+            .is_ok());
+
+        let (ssh_key, ssh_target, ssh_cmd) =
+            LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
         assert_eq!(ssh_target, "azureuser@40.90.237.97");
         assert!(ssh_cmd.contains("telemetry_agent.py --once"));
         assert!(!ssh_key.to_string_lossy().is_empty());
@@ -507,8 +649,26 @@ mod tests {
         assert!(span.success);
         let baseline = monitor.system_reliability_baseline();
         assert!((baseline["system_total_availability"].as_f64().unwrap() - 0.9969).abs() < 1e-6);
-        assert!((baseline["cascade_bounty_given_defect_prob"].as_f64().unwrap() - 0.4120).abs() < 1e-6);
+        assert!(
+            (baseline["cascade_bounty_given_defect_prob"]
+                .as_f64()
+                .unwrap()
+                - 0.4120)
+                .abs()
+                < 1e-6
+        );
         assert!(baseline["filter_drops"]["mission_filter"]["total_drops"].is_u64());
         assert!(baseline["filter_drops"]["search_space_4d"]["total_drops"].is_u64());
+    }
+
+    #[test]
+    fn test_pkg146_replacement_topology_validation() {
+        let mut cfg = LiveTelemetryConfig::default();
+        cfg.cloud_target = "azure".to_string();
+        cfg.vm1_ip = "20.83.33.78".to_string();
+        cfg.vm1_instance_name = "shadow-vm2-replacement".to_string();
+        cfg.gcp_project_vm1 = "shads".to_string();
+        cfg.gcp_zone_vm1 = "centralus-1".to_string();
+        assert!(LiveMonitor::new(cfg).validate_master_topology().is_ok());
     }
 }

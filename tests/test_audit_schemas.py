@@ -338,6 +338,10 @@ class AuditArtifactSchemaTests(unittest.TestCase):
                         "cognee_feedback_update",
                         "get_verified_bounty_candidates",
                         "get_live_vm_and_belobog_telemetry",
+                        "query_worktree_ast_and_crate_index",
+                        "query_framework_capabilities_and_schemas",
+                        "get_full_devops_and_quality_status",
+                        "query_federated_shadow_search",
                     },
                 )
 

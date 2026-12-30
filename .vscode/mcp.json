@@ -9,16 +9,49 @@
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONIOENCODING": "utf-8",
         "PYTHONPATH": "${workspaceFolder}/src;${workspaceFolder}",
-        "GOOGLE_CLOUD_PROJECT": "shadow-511912",
-        "GCLOUD_PROJECT": "shadow-511912",
-        "SHADOW_GCP_PROJECT": "shadow-511912",
-        "GOOGLE_CLOUD_LOCATION": "europe-west3",
-        "SHADOW_MASTER_VM": "shadow-control",
-        "SHADOW_MASTER_VM_ZONE": "europe-west3-a",
+        "SHADOW_PRIMARY_VM": "shadow-azure-primary",
+        "SHADOW_PRIMARY_VM_HOST": "20.91.202.61",
+        "SHADOW_PRIMARY_RESOURCE_GROUP": "shadow2222",
+        "SHADOW_PRIMARY_SUBSCRIPTION_ID": "0783ba1b-973f-4a99-aede-3fb021c85285",
+        "SHADOW_PRIMARY_REGION": "swedencentral",
+        "SHADOW_AZURE_VM_HOST": "48.217.232.252",
+        "SHADOW_AZURE_VM_NAME": "gcp-spot-recovery",
+        "SHADOW_AZURE_RESOURCE_GROUP": "AZURE-SIGNUP-RG",
+        "SHADOW_AZURE_SUBSCRIPTION_ID": "2e679eef-e7ea-4de6-a5b5-bf30e06acca9",
+        "SHADOW_NODE_ROLE": "azure_primary_multirole",
+        "SHADOW_JETSON_HOST": "or@192.168.178.36",
+        "SHADOW_LAN_PC_HOST": "ff@192.168.178.41",
         "NEO4J_URI": "bolt://127.0.0.1:7687",
         "NEO4J_LAN_URI": "bolt://192.168.178.41:7687",
-        "AZURE_FOUNDRY_ENDPOINT": "https://ersin-basar-2009-resource.services.ai.azure.com/openai/v1/chat/completions"
+        "AZURE_FOUNDRY_ENDPOINT": "https://ersin-0014-resource.services.ai.azure.com/openai/v1/chat/completions",
+        "AZURE_COSMOS_ACCOUNT": "cosmosdbshadow22220783ba",
+        "AZURE_SEARCH_SERVICE": "aisearchshadow22220783ba"
       }
+    },
+    "sonarqube": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@sonarsource/sonarqube-mcp-server"],
+      "env": {
+        "SONARQUBE_TOKEN": "${env:SONARQUBE_TOKEN}",
+        "SONARQUBE_ORG": "shadowbasar"
+      }
+    },
+    "github-mcp-server": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${env:GITHUB_PERSONAL_ACCESS_TOKEN}"
+      }
+    },
+    "gdk": {
+      "type": "http",
+      "url": "https://developerknowledge.googleapis.com/mcp"
+    },
+    "datacloud_bigquery_remote": {
+      "type": "http",
+      "url": "https://bigquery.googleapis.com/mcp"
     },
     "azureMcpServer": {
       "type": "stdio",

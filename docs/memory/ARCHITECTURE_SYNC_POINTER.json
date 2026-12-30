@@ -1,0 +1,51 @@
+{
+  "schema_version": "shadow-architecture-sync-pointer-v1",
+  "generated_at_utc": "2026-12-23T01:53:39.0938394Z",
+  "manifest_path": "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+  "function_map_path": "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+  "ast_index_path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+  "source_base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
+  "graph_primary": "ladybug",
+  "legacy_kuzu_writes": "OPT_IN_ONLY_SHADOW_ENABLE_LEGACY_KUZU_WRITES",
+  "movy06_glm53_review": "DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json",
+  "cognee_ecl_review": "DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json",
+  "movy06_identity": {
+    "meaning": "Owner-Begriff fuer die Movy-Integrationslinie; kein separates Movy06-Repository",
+    "source": "external_frameworks/movy vendored in Shadow1-Git",
+    "base_revision": "dbb8057c297ed122871e8c335c55127e01d8411e",
+    "cargo_version": "0.0.4",
+    "contracts": [
+      "tests/test_movy06_graph_leontief_reader_contract.py",
+      "tests/test_movy06_grounded_solver_witness.py",
+      "tests/test_movy06_target_consumer_contract.py"
+    ]
+  },
+  "allowlist_sha256": "fb323f3fcbce2a0889da96bf021976dc51872a5115b9e9346b33dfab7fe46aba",
+  "active_azure_vms": [
+    {
+      "name": "shadow-azure-primary",
+      "ip": "20.91.202.61",
+      "status": "BLOCKED_VM_AGENT_AND_SSH"
+    },
+    {
+      "name": "gcp-spot-recovery",
+      "ip": "48.217.232.252",
+      "status": "REACHABLE_SOURCE_STALE"
+    }
+  ],
+  "runtime_acceptance": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "status": "NOT_PERFORMED"
+  },
+  "consumer_rules": [
+    "Read live Git HEAD and this pointer before framework/VM work",
+    "Source/AST/map/sidecar evidence is not runtime acceptance",
+    "Do not reset or directly open productive DB/graph stores",
+    "Do not infer E2/E3 from CI, process names, board labels or file sizes",
+    "Tree-sitter fallback is STRUCTURAL_ONLY_NOT_TREE_SITTER",
+    "Ladybug is the production graph writer; Kùzu is historical/read-only unless legacy writes are explicitly enabled",
+    "PKG-146 tracks replacement of the missing/blocked Azure VM after live inventory and what-if"
+  ]
+}

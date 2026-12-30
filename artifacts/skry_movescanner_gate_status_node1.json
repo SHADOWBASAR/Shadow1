@@ -1,0 +1,2266 @@
+{
+  "schema_version": "pkg66-skry-movescanner-gate-v1",
+  "generated_at": "2026-12-11T22:57:27.623274+00:00",
+  "status": "OK",
+  "move_targets_dir": "/srv/shadow/ref/move_targets",
+  "run_live_skry": true,
+  "max_skry_targets": 17,
+  "skry_targets_executed": 17,
+  "skry_violations_total": 168,
+  "movescanner_findings_total": 0,
+  "violations": [
+    {
+      "fact_id": "fact_skry_d3987a47648fd5c3",
+      "tool": "skry",
+      "rule_id": "single-step-ownership",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_209ae33c2af22eaf",
+      "tool": "skry",
+      "rule_id": "missing-admin-event",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_f7c6dc9e17c4d6fa",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_d3987a47648fd5c3",
+      "tool": "skry",
+      "rule_id": "single-step-ownership",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_209ae33c2af22eaf",
+      "tool": "skry",
+      "rule_id": "missing-admin-event",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_f7c6dc9e17c4d6fa",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_ca3c782b5fe3fbd8",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "aftermath",
+      "module_key": "aftermath::admin"
+    },
+    {
+      "fact_id": "fact_skry_b76820521eaf68e2",
+      "tool": "skry",
+      "rule_id": "tainted-amount-drain",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_554a06d672cda64f",
+      "tool": "skry",
+      "rule_id": "admin-bypasses-pause",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_bd7137c263c8281c",
+      "tool": "skry",
+      "rule_id": "single-step-ownership",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_e9adc3732b40221e",
+      "tool": "skry",
+      "rule_id": "missing-admin-event",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_f32931c931326bde",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_b76820521eaf68e2",
+      "tool": "skry",
+      "rule_id": "tainted-amount-drain",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_c95ce6a9e15fa625",
+      "tool": "skry",
+      "rule_id": "unbounded-loop",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_c95ce6a9e15fa625",
+      "tool": "skry",
+      "rule_id": "unbounded-loop",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_c95ce6a9e15fa625",
+      "tool": "skry",
+      "rule_id": "unbounded-loop",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_c95ce6a9e15fa625",
+      "tool": "skry",
+      "rule_id": "unbounded-loop",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_c95ce6a9e15fa625",
+      "tool": "skry",
+      "rule_id": "unbounded-loop",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_b76820521eaf68e2",
+      "tool": "skry",
+      "rule_id": "tainted-amount-drain",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_231ba2714a50655a",
+      "tool": "skry",
+      "rule_id": "pause-check-missing",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_554a06d672cda64f",
+      "tool": "skry",
+      "rule_id": "admin-bypasses-pause",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_bd7137c263c8281c",
+      "tool": "skry",
+      "rule_id": "single-step-ownership",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_e9adc3732b40221e",
+      "tool": "skry",
+      "rule_id": "missing-admin-event",
+      "category": "skry_violation",
+      "severity": "INFO",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_f32931c931326bde",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_b76820521eaf68e2",
+      "tool": "skry",
+      "rule_id": "tainted-amount-drain",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_10875abc98864138",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bluefin",
+      "module_key": "bluefin::admin"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_3632857901d5b794",
+      "tool": "skry",
+      "rule_id": "tainted-state-modification",
+      "category": "skry_violation",
+      "severity": "HIGH",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_cea6156f5fbbc56b",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_de74244f7e159bca",
+      "tool": "skry",
+      "rule_id": "generic-type-mismatch",
+      "category": "skry_violation",
+      "severity": "CRITICAL",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_cea6156f5fbbc56b",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "bucket",
+      "module_key": "bucket::bkt"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_e8e43f06da1176f0",
+      "tool": "skry",
+      "rule_id": "duplicated-branch-body",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_4a618c5a4948840d",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::lp_burn"
+    },
+    {
+      "fact_id": "fact_skry_4a618c5a4948840d",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::lp_burn"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_c41bbbf59f37045a",
+      "tool": "skry",
+      "rule_id": "unused-arg",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    },
+    {
+      "fact_id": "fact_skry_831be09b2fc98bde",
+      "tool": "skry",
+      "rule_id": "orphan-event",
+      "category": "skry_violation",
+      "severity": "LOW",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl"
+    }
+  ],
+  "move_scanner_findings": [],
+  "targets": {
+    "aftermath": {
+      "protocol": "aftermath",
+      "package_dir": "/srv/shadow/ref/move_targets/aftermath",
+      "module_key": "aftermath::admin",
+      "move_files_analyzed": 12,
+      "mv_files_found": 12,
+      "knowdit_facts_emitted": 29,
+      "skry_status": "OK",
+      "skry_violations": 26,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "bluefin": {
+      "protocol": "bluefin",
+      "package_dir": "/srv/shadow/ref/move_targets/bluefin",
+      "module_key": "bluefin::admin",
+      "move_files_analyzed": 13,
+      "mv_files_found": 13,
+      "knowdit_facts_emitted": 40,
+      "skry_status": "OK",
+      "skry_violations": 64,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "bucket": {
+      "protocol": "bucket",
+      "package_dir": "/srv/shadow/ref/move_targets/bucket",
+      "module_key": "bucket::bkt",
+      "move_files_analyzed": 11,
+      "mv_files_found": 22,
+      "knowdit_facts_emitted": 33,
+      "skry_status": "OK",
+      "skry_violations": 9,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "bucket_deps/bucket_framework": {
+      "protocol": "bucket_deps",
+      "package_dir": "/srv/shadow/ref/move_targets/bucket_deps/bucket_framework",
+      "module_key": "bucket_deps::linked_table",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "bucket_deps/bucket_oracle": {
+      "protocol": "bucket_deps",
+      "package_dir": "/srv/shadow/ref/move_targets/bucket_deps/bucket_oracle",
+      "module_key": "bucket_deps::bucket_oracle",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus_clmm": {
+      "protocol": "cetus_clmm",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus_clmm",
+      "module_key": "cetus_clmm::acl",
+      "move_files_analyzed": 16,
+      "mv_files_found": 27,
+      "knowdit_facts_emitted": 44,
+      "skry_status": "ERROR_TimeoutExpired",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/cetus_clmm": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/cetus_clmm",
+      "module_key": "cetus_clmm_interface::acl",
+      "move_files_analyzed": 13,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 25,
+      "skry_status": "OK",
+      "skry_violations": 21,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/clmm_vester": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/clmm_vester",
+      "module_key": "cetus_clmm_interface::clmm_vester",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/dca": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/dca",
+      "module_key": "cetus_clmm_interface::acl",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "OK",
+      "skry_violations": 18,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/limit-order": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/limit-order",
+      "module_key": "cetus_clmm_interface::acl",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/lp_burn": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/lp_burn",
+      "module_key": "cetus_clmm_interface::lp_burn",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 3,
+      "skry_status": "OK",
+      "skry_violations": 2,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/stable_farming": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/stable_farming",
+      "module_key": "cetus_clmm_interface::acl",
+      "move_files_analyzed": 5,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 5,
+      "skry_status": "OK",
+      "skry_violations": 23,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus-clmm-interface/sui/vaults": {
+      "protocol": "cetus_clmm_interface",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus-clmm-interface/sui/vaults",
+      "module_key": "cetus_clmm_interface::acl",
+      "move_files_analyzed": 5,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 3,
+      "skry_status": "OK",
+      "skry_violations": 5,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus_deps/integer_mate": {
+      "protocol": "cetus_deps",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus_deps/integer_mate",
+      "module_key": "cetus_deps::full_math_u128",
+      "move_files_analyzed": 8,
+      "mv_files_found": 8,
+      "knowdit_facts_emitted": 4,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cetus_deps/move_stl": {
+      "protocol": "cetus_deps",
+      "package_dir": "/srv/shadow/ref/move_targets/cetus_deps/move_stl",
+      "module_key": "cetus_deps::linked_table",
+      "move_files_analyzed": 6,
+      "mv_files_found": 6,
+      "knowdit_facts_emitted": 6,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cvl-move-proto/certora_sui_summaries": {
+      "protocol": "cvl_move_proto",
+      "package_dir": "/srv/shadow/ref/move_targets/cvl-move-proto/certora_sui_summaries",
+      "module_key": "cvl_move_proto::std_ascii_summaries",
+      "move_files_analyzed": 22,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "cvl-move-proto/cvlm": {
+      "protocol": "cvl_move_proto",
+      "package_dir": "/srv/shadow/ref/move_targets/cvl-move-proto/cvlm",
+      "module_key": "cvl_move_proto::asserts",
+      "move_files_analyzed": 8,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "OK",
+      "skry_violations": 0,
+      "move_scanner_status": "OK",
+      "move_scanner_findings": 0
+    },
+    "deepbook": {
+      "protocol": "deepbook",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbook",
+      "module_key": "deepbook::balance_manager",
+      "move_files_analyzed": 21,
+      "mv_files_found": 21,
+      "knowdit_facts_emitted": 27,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/account": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/account",
+      "module_key": "deepbookv3::account",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 6,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/dbtc": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/dbtc",
+      "module_key": "deepbookv3::dbtc",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/deepbook": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/deepbook",
+      "module_key": "deepbookv3::balance_manager",
+      "move_files_analyzed": 21,
+      "mv_files_found": 21,
+      "knowdit_facts_emitted": 26,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/deepbook_core_account": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/deepbook_core_account",
+      "module_key": "deepbookv3::account_data",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 4,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/deepbook_margin": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/deepbook_margin",
+      "module_key": "deepbookv3::margin_constants",
+      "move_files_analyzed": 14,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 26,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/fixed_math": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/fixed_math",
+      "module_key": "deepbookv3::i64",
+      "move_files_analyzed": 2,
+      "mv_files_found": 2,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/margin_liquidation": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/margin_liquidation",
+      "module_key": "deepbookv3::liquidation_vault",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/predict": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/predict",
+      "module_key": "deepbookv3::builder_code",
+      "move_files_analyzed": 29,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 36,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/predict_math": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/predict_math",
+      "module_key": "deepbookv3::lazer_price",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/predict_orders": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/predict_orders",
+      "module_key": "deepbookv3::delayed_execution_config",
+      "move_files_analyzed": 6,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 10,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/propbook": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/propbook",
+      "module_key": "deepbookv3::constants",
+      "move_files_analyzed": 6,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 6,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/sessions": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/sessions",
+      "module_key": "deepbookv3::session_config",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 5,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/token": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/token",
+      "module_key": "deepbookv3::deep",
+      "move_files_analyzed": 1,
+      "mv_files_found": 1,
+      "knowdit_facts_emitted": 4,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/packages/usdc": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/packages/usdc",
+      "module_key": "deepbookv3::usdc",
+      "move_files_analyzed": 1,
+      "mv_files_found": 1,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/vendor/deep": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/vendor/deep",
+      "module_key": "deepbookv3::deep",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/vendor/pyth_lazer": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/vendor/pyth_lazer",
+      "module_key": "deepbookv3::actions",
+      "move_files_analyzed": 12,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 8,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "deepbookv3/vendor/pyth_lazer_mainnet": {
+      "protocol": "deepbookv3",
+      "package_dir": "/srv/shadow/ref/move_targets/deepbookv3/vendor/pyth_lazer_mainnet",
+      "module_key": "deepbookv3::actions",
+      "move_files_analyzed": 14,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "flowx": {
+      "protocol": "flowx",
+      "package_dir": "/srv/shadow/ref/move_targets/flowx",
+      "module_key": "flowx::comparator",
+      "move_files_analyzed": 8,
+      "mv_files_found": 8,
+      "knowdit_facts_emitted": 11,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "haedal": {
+      "protocol": "haedal",
+      "package_dir": "/srv/shadow/ref/move_targets/haedal",
+      "module_key": "haedal::config",
+      "move_files_analyzed": 9,
+      "mv_files_found": 9,
+      "knowdit_facts_emitted": 19,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "integer-mate": {
+      "protocol": "integer_mate",
+      "package_dir": "/srv/shadow/ref/move_targets/integer-mate",
+      "module_key": "integer_mate::full_math_u128",
+      "move_files_analyzed": 8,
+      "mv_files_found": 8,
+      "knowdit_facts_emitted": 4,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "integer_mate": {
+      "protocol": "integer_mate",
+      "package_dir": "/srv/shadow/ref/move_targets/integer_mate",
+      "module_key": "integer_mate::full_math_u128",
+      "move_files_analyzed": 8,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "kriya": {
+      "protocol": "kriya",
+      "package_dir": "/srv/shadow/ref/move_targets/kriya",
+      "module_key": "kriya::safe_math",
+      "move_files_analyzed": 3,
+      "mv_files_found": 6,
+      "knowdit_facts_emitted": 4,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "libs/coin_decimals_registry": {
+      "protocol": "libs",
+      "package_dir": "/srv/shadow/ref/move_targets/libs/coin_decimals_registry",
+      "module_key": "libs::coin_decimals_registry",
+      "move_files_analyzed": 1,
+      "mv_files_found": 1,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "libs/decimal": {
+      "protocol": "libs",
+      "package_dir": "/srv/shadow/ref/move_targets/libs/decimal",
+      "module_key": "libs::decimal",
+      "move_files_analyzed": 1,
+      "mv_files_found": 1,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "libs/math": {
+      "protocol": "libs",
+      "package_dir": "/srv/shadow/ref/move_targets/libs/math",
+      "module_key": "libs::fixed_point32_empower",
+      "move_files_analyzed": 4,
+      "mv_files_found": 4,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "libs/whitelist": {
+      "protocol": "libs",
+      "package_dir": "/srv/shadow/ref/move_targets/libs/whitelist",
+      "module_key": "libs::whitelist",
+      "move_files_analyzed": 1,
+      "mv_files_found": 1,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "libs/x": {
+      "protocol": "libs",
+      "package_dir": "/srv/shadow/ref/move_targets/libs/x",
+      "module_key": "libs::ac_table",
+      "move_files_analyzed": 7,
+      "mv_files_found": 7,
+      "knowdit_facts_emitted": 7,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "navi_prime": {
+      "protocol": "navi_prime",
+      "package_dir": "/srv/shadow/ref/move_targets/navi_prime",
+      "module_key": "navi_prime::core",
+      "move_files_analyzed": 33,
+      "mv_files_found": 12,
+      "knowdit_facts_emitted": 8,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "navi_prime/lending_core": {
+      "protocol": "navi_prime",
+      "package_dir": "/srv/shadow/ref/move_targets/navi_prime/lending_core",
+      "module_key": "navi_prime::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "navi_prime/math": {
+      "protocol": "navi_prime",
+      "package_dir": "/srv/shadow/ref/move_targets/navi_prime/math",
+      "module_key": "navi_prime::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "navi_prime/oracle": {
+      "protocol": "navi_prime",
+      "package_dir": "/srv/shadow/ref/move_targets/navi_prime/oracle",
+      "module_key": "navi_prime::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "navi_prime/utils": {
+      "protocol": "navi_prime",
+      "package_dir": "/srv/shadow/ref/move_targets/navi_prime/utils",
+      "module_key": "navi_prime::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "nemo": {
+      "protocol": "nemo",
+      "package_dir": "/srv/shadow/ref/move_targets/nemo",
+      "module_key": "nemo::current_version",
+      "move_files_analyzed": 5,
+      "mv_files_found": 5,
+      "knowdit_facts_emitted": 8,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "pyth_oracle": {
+      "protocol": "pyth_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/pyth_oracle",
+      "module_key": "pyth_oracle::batch_price_attestation",
+      "move_files_analyzed": 28,
+      "mv_files_found": 56,
+      "knowdit_facts_emitted": 49,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "scallop_protocol": {
+      "protocol": "scallop_protocol",
+      "package_dir": "/srv/shadow/ref/move_targets/scallop_protocol",
+      "module_key": "scallop_protocol::app",
+      "move_files_analyzed": 56,
+      "mv_files_found": 71,
+      "knowdit_facts_emitted": 121,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "sui-lending-protocol/contracts/protocol": {
+      "protocol": "sui_lending_protocol",
+      "package_dir": "/srv/shadow/ref/move_targets/sui-lending-protocol/contracts/protocol",
+      "module_key": "sui_lending_protocol::app",
+      "move_files_analyzed": 56,
+      "mv_files_found": 38,
+      "knowdit_facts_emitted": 122,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "sui-lending-protocol/contracts/protocol_whitelist": {
+      "protocol": "sui_lending_protocol",
+      "package_dir": "/srv/shadow/ref/move_targets/sui-lending-protocol/contracts/protocol_whitelist",
+      "module_key": "sui_lending_protocol::protocol_whitelist",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 1,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "sui-lending-protocol/contracts/query": {
+      "protocol": "sui_lending_protocol",
+      "package_dir": "/srv/shadow/ref/move_targets/sui-lending-protocol/contracts/query",
+      "module_key": "sui_lending_protocol::market_query",
+      "move_files_analyzed": 2,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "sui-lending-protocol/contracts/test_coin": {
+      "protocol": "sui_lending_protocol",
+      "package_dir": "/srv/shadow/ref/move_targets/sui-lending-protocol/contracts/test_coin",
+      "module_key": "sui_lending_protocol::btc",
+      "move_files_analyzed": 5,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 8,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "sui_x_oracle": {
+      "protocol": "sui_x_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/sui_x_oracle",
+      "module_key": "sui_x_oracle::price_feed",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 10,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "suilend": {
+      "protocol": "suilend",
+      "package_dir": "/srv/shadow/ref/move_targets/suilend",
+      "module_key": "suilend::core",
+      "move_files_analyzed": 18,
+      "mv_files_found": 11,
+      "knowdit_facts_emitted": 8,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "suilend/oracles": {
+      "protocol": "suilend",
+      "package_dir": "/srv/shadow/ref/move_targets/suilend/oracles",
+      "module_key": "suilend::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "suilend/sprungsui": {
+      "protocol": "suilend",
+      "package_dir": "/srv/shadow/ref/move_targets/suilend/sprungsui",
+      "module_key": "suilend::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "suilend/strategy_wrapper": {
+      "protocol": "suilend",
+      "package_dir": "/srv/shadow/ref/move_targets/suilend/strategy_wrapper",
+      "module_key": "suilend::core",
+      "move_files_analyzed": 0,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 0,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "supra_oracle": {
+      "protocol": "supra_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/supra_oracle",
+      "module_key": "supra_oracle::rule",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 6,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "supra_oracle/vendors/supra_oracle": {
+      "protocol": "supra_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/supra_oracle/vendors/supra_oracle",
+      "module_key": "supra_oracle::suprasvaluefeed",
+      "move_files_analyzed": 1,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 2,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "switchboard_oracle": {
+      "protocol": "switchboard_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/switchboard_oracle",
+      "module_key": "switchboard_oracle::rule",
+      "move_files_analyzed": 3,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 5,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "switchboard_oracle/vendors/switchboard_std": {
+      "protocol": "switchboard_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/switchboard_oracle/vendors/switchboard_std",
+      "module_key": "switchboard_oracle::aggregator",
+      "move_files_analyzed": 6,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 10,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "switchboard_oracle/vendors/switchboard_std_test": {
+      "protocol": "switchboard_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/switchboard_oracle/vendors/switchboard_std_test",
+      "module_key": "switchboard_oracle::admin",
+      "move_files_analyzed": 7,
+      "mv_files_found": 0,
+      "knowdit_facts_emitted": 3,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "turbos": {
+      "protocol": "turbos",
+      "package_dir": "/srv/shadow/ref/move_targets/turbos",
+      "module_key": "turbos::fee",
+      "move_files_analyzed": 20,
+      "mv_files_found": 27,
+      "knowdit_facts_emitted": 21,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "typus": {
+      "protocol": "typus",
+      "package_dir": "/srv/shadow/ref/move_targets/typus",
+      "module_key": "typus::tails_staking",
+      "move_files_analyzed": 7,
+      "mv_files_found": 7,
+      "knowdit_facts_emitted": 24,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "volo": {
+      "protocol": "volo",
+      "package_dir": "/srv/shadow/ref/move_targets/volo",
+      "module_key": "volo::cert",
+      "move_files_analyzed": 6,
+      "mv_files_found": 6,
+      "knowdit_facts_emitted": 16,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "wormhole_bridge": {
+      "protocol": "wormhole_bridge",
+      "package_dir": "/srv/shadow/ref/move_targets/wormhole_bridge",
+      "module_key": "wormhole_bridge::bytes20",
+      "move_files_analyzed": 25,
+      "mv_files_found": 46,
+      "knowdit_facts_emitted": 35,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    },
+    "x_oracle": {
+      "protocol": "x_oracle",
+      "package_dir": "/srv/shadow/ref/move_targets/x_oracle",
+      "module_key": "x_oracle::price_feed",
+      "move_files_analyzed": 9,
+      "mv_files_found": 31,
+      "knowdit_facts_emitted": 22,
+      "skry_status": "SKIPPED_LIMIT",
+      "skry_violations": 0,
+      "move_scanner_status": "SKIPPED_LIMIT",
+      "move_scanner_findings": 0
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "docs-ssot-sync",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-medium",
+  "killed": false,
+  "transcript_kb": 422.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/docs-ssot-sync.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 206,
+      "time": "2026-12-13 16:58:29",
+      "report": "@coordinator @graph-leiter [done] #204 Track 1 Final SSOT & Handoff Sync (`1755ad9f`) completed (`0` deletions on `progress.json` & `00-AGENT-COMMUNICATION.md`):\n- `docs/progress.json`: added `pkg126_v23_3_full_movy_wiring_and_mermaid_repair_2026_12_13` (`+45 / -0`, all historical entries preserved, `python -m json.tool` exit 0), recording Azure (`cd66fd5c...`, 9 Movy, Load 10.56, 438K `sui test`), GCP POC (`a1ee9da3...`, 8 Movy, Load 9.72, `14,474`-row Arrow, `Movy_Concolic exit=101` `NotApplicable`), GCP Worker (`0f5d58e3...`, 9 Movy, Load 12.91), and `E3=0`.\n- `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`: updated `head`/`verified_commit` to `1755ad9f` with live VM parity metrics (`python -m json.tool` exit 0).\n- `docs/00-AGENT-COMMUNICATION.md`: appended `A-20261213-PKG126-V23-3-LIVE-ROLLOUT` (`+8 / -0`). Parking in `waiting`."
+    },
+    {
+      "seq": 304,
+      "time": "2026-12-13 23:27:18",
+      "report": "@coordinator [done] #303 Final SSOT Commit for Verified `74cf6b3c` Multi-VM Rollout completed:\n- `config/environments.json`: updated `verified_commit` to `74cf6b3c` across Azure (`fbfe1834`), GCP POC (`330ce17f`), and GCP Secondary Worker (`shadow-gcp-worker`), plus `shadow-ptb-verifier.service` `ExecMainStatus=0` readbacks (`python -m json.tool` exit 0).\n- `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`: updated `head`/`verified_commit` to `74cf6b3c` with Azure (`fbfe1834`), GCP POC (`330ce17f`), GCP Worker (`shadow-gcp-worker`), and `SUSPENDED_HISTORICAL` legacy nodes (`python -m json.tool` exit 0).\n- `docs/progress.json`: appended `pkg126b_v23_4_unblocked_e1_to_e2_ptb_pipeline_2026_12_13` (`+53 / -0`, `0` deletions; `python -m json.tool` exit 0), recording CI Run `49163377080` `success`, SonarQube PR `#3` `PASSED`, Rust `132/132` + `80/80`, PTB pytest `25/25`, Azure (`1,140` processed: `ZERO_LOSS_PASS: 524`, `ERROR: 616`, `total_simulated=161 -> 44`, `execution_success_count=1` `READ_ONLY_GETTER_NON_EXPLOIT`, `E2=0`, `E3=0`), and GCP POC (`total_simulated=33`, `execution_success_count=1`, `670` processed / `308` `PENDING`, `E2=0`, `E3=0`).\n- `docs/00-AGENT-COMMUNICATION.md`: appended `A-20261213-PKG126B-V23-4-PTB-PIPELINE` (`+7 / -0`, `0` deletions). Parking in `waiting`."
+    },
+    {
+      "seq": 315,
+      "time": "2026-12-13 23:37:44",
+      "report": "@coordinator [done] #314 Track 1 Read-Only Canonical Plan Audit (`v19_final`, `v20`, `v23`, `shadow1_full_architecture_master_plan.md`; 0 edits, 0 VM changes):\n\n**1. Canonical Node-Role Split (`v19 §6.4`, `v20 §2`, `v23 §3.1`, `master_plan §3–§4`):**\n- **GCP POC Primary (`12 vCPU / 112 GiB`, `shadow-spot-recovery`):** Zero-latency local hot-loop ONLY — `1x` Dedicated Online Hydrator (`env.bin` + `objects_snapshot.json`) + **Multi-Role Offline Movy Fleet** (`0` network wait) + `shadow-rust-controller` (0x `>$100` gate, UCB1, 4D MAP-Elites, 8-rule `ValidationGate`) + Local Graphs (`<20ms`: `kuzu_db`, `kuzu_cpg`, `kuzu_l2`, `DuckPGQ`, `DualGraph`, `Leontief`, `Sophia`, `Cognee`, `PUMA`, `Graphnosis`, `QualityAtlas`) + PARALLAX Unpatched `:9002` (`:9005` free).\n- **Azure Heavy Node (`8 vCPU / 64 GiB`, `shadow-azure-worker` `20.55.83.42` — canonical Azure/Node-2 Heavy role, NOT `8–10x movy sui fuzz`):** Dedicated to **Heavy Verification, Decompilation, Formal/Static & Master Graphs**: `Revela` continuous decompiler + V1->V2 Upgrade-Skew Differ, `Skry` (37 rules) + `Knowdit` + `MoveScanner` (all 33 `move_targets/` + Revela), `sui-prover` + `Boogie 3.5.8` + `Z3`/`cvc5` (fed from Primary's `grounded_smt_queue` & `parallel_validation_queue`), Full 17-Protocol `Kùzu CPG` Builder + `Neo4j 5.26` Master (`:7474/:7687`), and PARALLAX Patched-Control `:9006` + `sui` CLI.\n- **GCP Secondary Worker (`8 vCPU / 64 GiB`, `shadow-gcp-worker`):** Offload/overflow worker for formal/static/decompilation or secondary Movy roles.\n- **Edge Jetson Orin (`192.168.178.36`, CUDA 13.2 `sm_87`):** 8-Op Sparse-Leontief / Sheaf FP64 cuSPARSE rescoring (`MRR=0.9870`, 5m timer, SHA-256 receipts).\n\n**2. Exact Multi-Role Movy Worker Allocation (`v23 §3.1`, `v23 §4 Note 2`, `v23 §5 T2`):**\n- `1x` **Online Hydrator** (updates `/dev/shm/shadow/hydrated_master_snapshot/env.bin` + `objects_snapshot.json` from Mainnet RPC/GraphQL + 149B Pyth)\n- `6x` **`movy sui fuzz`** (100% offline `env.bin`, 7 Oracles, `--flash-wrapper`, Leontief `--include-functions`, Revela `--extra-sources`)\n- `2x` **`movy sui replay-seed --trace` / `fuzz-one --trace`** (`TreeTracer` + Concolic BV-256 PTB)\n- `1x` **`movy sui static-analysis` + `movy analysis call-graph / type-graph / export-repo-info`** (digest-addressed `repo_<pkg_digest>.sqlite3`)\n- `1x` **`movy sui trace-tx` / `sui test --machine-output-full-trace`** (real Mainnet tx patterns & upgrade PTBs)\n\n**3. Capabilities in `v19/v20/v23/master_plan` Diverging from Curren"
+    },
+    {
+      "seq": 323,
+      "time": "2026-12-14 00:26:10",
+      "report": "@coordinator [done] #319 Track 1 — Read-Only Mermaid Inventory & Comparative Quality Matrix across all 6 `v19–v22.1` Canonical Plans + 1:1 Existing Repo Reuse Map (`0` edits, `0` VM changes):\n\n### 1. Exact File Metrics & Mermaid Block Inventory (`15` Mermaid blocks across 6 files)\n1. **`docs/plans/canonical_brain_plans/shadow_execution_plan_v19_final.md`** (`805L`, `60,619 B`) — **`6` Mermaid blocks**:\n   - `L284–318` (`flowchart TD`, 20 nodes / 20 arrows): *§6.1 9-Layer Original Architecture & 4-Phase Closed Loop* (`BC -> Revela/tree-sitter/export-repo-info -> Kùzu CPG/L2 + 5 Stores -> QualityAtlas/EvidenceCube -> 3-Tier Sparse-Leontief + Woodbury + Max-Plus -> Sophia/Graphnosis/PUMA/Cognee -> PrequentialHedge -> /dev/shm/shadow_ipc -> UCB1 + 4D MAP-Elites -> #[ext(spec)]/CVL/QF_BV256 -> Parallel Branch A Orthogonal + Branch B Movy v0.0.4 -> Gate A–D -> t+1 Memory`).\n   - `L324–355` (`flowchart LR`, 18 nodes / 5 chains): *§6.2 8-Operator Leontief Core (Op1..Op8) & 5 Knowledge Stores*.\n   - `L361–393` (`flowchart TD`, 17 nodes / 5 arrows): *§6.3 Zero-JSON SHM Bus (`/dev/shm/shadow_ipc`: 4 Arrow v2 streams + 4 SQLite STRICT WAL tables)*.\n   - `L399–436` (`flowchart TB`, 17 nodes / 4 arrows): *§6.4 4-Node Hardware Cluster & SHA-256 Receipt Chain* (**GCP 12 vCPU/112 GiB = Movy Fuzz/SA**, **Azure 64 GiB = Sui Fork :9002/:9005 + Revela Diff**, **Jetson = 8-Op GPU Leontief**, **Heavy Solver Node = sui-prover/Boogie + Z3/cvc5**).\n   - `L442–479` (`flowchart TD`, 21 nodes / 6 chains): *§6.5 Movy v0.0.4 vs PARALLAX Hydration & 8 Integrated Graph Structures*.\n   - `L485–526` (`flowchart TD`, 25 nodes / 5 chains): *§6.6 End-to-End Test Pyramid & PR #3 -> `main` Merge Roadmap*.\n2. **`docs/plans/canonical_brain_plans/shadow_canonical_unification_and_completion_plan.md` (`v21`)** (`750L`, `54,230 B`) — **`6` Mermaid blocks**:\n   - Identical 6-diagram suite (`L284–318`, `L324–355`, `L361–393`, `L399–436`, `L442–479`, `L485–526`) mirroring `v19_final`.\n3. **`docs/plans/canonical_brain_plans/shadow_v22_final_completion_plan.md`** (`259L`, `28,129 B`) — **`3` Mermaid blocks** (`0` `<br>` HTML tags!):\n   - `L47–95` (`flowchart TD`, 22 nodes / 16 arrows): *§3.1 Dual-Node Cluster Topology + Edge* (Node 1 12 vCPU/110 GiB = Movy + Controller + `:9002` + `:9005` free + compact `kuzu_db`; Node 2 8 vCPU/62 GiB = Neo4j 5.26 + `kuzu_cpg` 78.5k + `kuzu_l2` + `sui-prover`/Boogie/Z3/cvc5 + Revela/Skry/Knowdit/MoveScanner + `:9006` Patched Control).\n   - `L98–109` (`flowchart LR`, 7 node"
+    },
+    {
+      "seq": 332,
+      "time": "2026-12-14 05:01:39",
+      "report": "@coordinator [done] #331 Wave 1B Component 7 (DevOps & O(1)-Index MCP Tools, `.agents/mcp_config.json`, `.vscode/mcp.json`, Rules, Skills & Registry) completed (`0` plaintext secrets, F-27/F-28 intact):\n- **Claim:** `src/sui_audit_workflow/mcp_server.py`, `.agents/mcp_config.json`, `.vscode/mcp.json`, `.agents/rules/shadow1-index-mcp-and-skills-first.md`, `.agents/rules/shadow1-development-context.md`, `.agents/skills.json`, `.agents/skills/shadow-devops-mcp-and-ci/SKILL.md`, `.agents/skills/shadow-deep-framework-research/SKILL.md`, `config/shadow1_capabilities_mcp_skills_registry.json`, `config/shadow1-development-context.json`, `tests/test_mcp_o1_index_and_devops_tools.py`, `docs/memory/members/docs-ssot-sync.json`.\n- **Changed Paths:** All 12 claimed paths created/updated (`+4` read-only MCP tools in `mcp_server.py`: `query_worktree_ast_and_crate_index`, `query_framework_capabilities_and_schemas`, `get_full_devops_and_quality_status`, `query_federated_shadow_search`; `.agents/skills.json` using exact `entries` schema registering `.agents/skills` + `external_frameworks/sui-prover/skills` `include_only: [\"sui-prover\"]`; GCP POC `cs-poc-ztew0bop6s0tpsplajemt7d`/`shadow-spot-recovery` + Azure `20.55.83.42` + `sonarqube`/`github-mcp-server`/`azureMcpServer`/`gdk`/`datacloud_bigquery_remote` in both MCP configs).\n- **Exact Test Command & Result:**\n  * `python -m json.tool` on all 5 JSON configs -> `exit=0` (5/5 VALID).\n  * `.\\.venv\\Scripts\\python.exe -m pytest tests/test_mcp_o1_index_and_devops_tools.py tests/test_mcp_cognee_feedback.py tests/test_pkg78_mcp_guard_and_overwatch.py -v` -> **`15 passed in 19.13s`** (`0` regressions).\n- **Open Gaps:** None within Component 7; live `schemas/framework_capabilities_catalog.json` population is owned by `@graph-elastic-idx` (Component 6). Parking in `waiting`."
+    }
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
+}

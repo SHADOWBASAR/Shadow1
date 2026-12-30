@@ -1,0 +1,155 @@
+{
+  "schema": "shadow.pkg163.platform-readback.v1",
+  "task_id": "PKG163-PLATFORM-READBACK",
+  "status": "REVIEW_COMPLETE_FIXES_IN_PROGRESS_SONAR_AUTH_BLOCKED",
+  "recorded_at_utc": "2026-12-29T20:26:12.616Z",
+  "active_topology": {
+    "vm1": "20.7.147.218",
+    "vm2": "20.84.49.17",
+    "jetson": "192.168.178.36",
+    "lan": "192.168.178.61",
+    "historical_ips_used": false
+  },
+  "gitlab": {
+    "project_id": 90887827,
+    "path": "shadow7780953/Shadow1",
+    "default_branch": "main",
+    "visibility": "private",
+    "authenticated_user": "SHADOWBASAR",
+    "webhook": {"count": 0, "sonar_or_coderabbit_webhook_visible": false},
+    "sonar_integrations_visible": 0,
+    "ci_variable_names_visible": 0,
+    "latest_pipeline": {
+      "id": 3261692105,
+      "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "status": "running",
+      "failure_reason": null,
+      "jobs": 6,
+      "successful_jobs": ["index-and-guards", "multi-graph-and-leontief-parity", "shadow-clean-index"],
+      "failed_jobs": [{"name":"telemetry-ipc-and-atlas-contracts","reason":"script_failure","error":"5 release_learning CLI tests: ModuleNotFoundError edge_memory"}],
+      "running_jobs": ["rust-controller-and-crates-verify"],
+      "source_failure_evidence": true
+    },
+    "history": {
+      "legacy_antifalse_group": {"last_success_iid":149,"last_success_sha":"9548a945","consecutive_quota_failures":56,"job_samples_verified":[152,162,168,182,190,200,210,216,223,224]},
+      "current_project_main_pipeline": {"id":3261692069,"status":"skipped","sha":"33ef0ff5263297a537c347fb787b3cb9e5068f83"}
+    },
+    "conclusion": "The replacement GitLab project executes jobs without the old quota block. The telemetry failure was reproduced locally and fixed in research/quality_atlas/release_learning.py; no pipeline was triggered and no project setting was changed."
+  },
+  "azure_devops": {
+    "organization": "https://dev.azure.com/basarersin5",
+    "project": "shadow",
+    "pipeline_id": 1,
+    "pipeline_name": "SHADOWBASAR.Shadow1",
+    "repo": "shadow",
+    "cli_readback_rc": 0,
+    "recent_runs": [
+      {
+        "id": 5,
+        "result": "failed",
+        "source_version": "abaed15d4620fa095aede4ca034e8726b61e8c2f"
+      },
+      {
+        "id": 4,
+        "result": "failed",
+        "source_version": "abaed15d4620fa095aede4ca034e8726b61e8c2f"
+      },
+      {
+        "id": 1,
+        "result": "failed",
+        "source_version": "abaed15d4620fa095aede4ca034e8726b61e8c2f"
+      }
+    ],
+    "current_commit_run": false,
+    "run_created": false,
+    "conclusion": "ADO CLI readback works with the existing Azure identity; visible failures are old revisions, not the dirty PKG163 source."
+  },
+  "sonar": {
+    "configured_host": "https://sonarqube.us",
+    "configured_organization": "shadowbasar",
+    "configured_project": "SHADOWBASAR_Shadow1",
+    "supplied_token_usage": "process-local SONAR_TOKEN for secret scans only; never printed or written to project config",
+    "secret_scan_track5_rc": 0,
+    "secret_scan_all_code": {
+      "files": 116,
+      "batches": 8,
+      "all_rc": 0,
+      "timeout_retry": "initial 116-file invocation timed out at 60s; split batches all passed"
+    },
+    "sonarcloud_io_readback": {
+      "authorized_organization": "shadowbasar-1",
+      "visible_projects": 0,
+      "configured_project_access": "not established"
+    },
+    "configured_host_readback": {
+      "http_status": 401,
+      "project_issue_status": "unverified"
+    },
+    "onboarding": {
+      "bind_dry_run_rc": 0,
+      "bind_apply_rc": 1,
+      "link_dry_run_rc": 2,
+      "project_created": false,
+      "reason": "Repository SHADOWBASAR/Shadow1 is not visible to organization shadowbasar-1; existing project key is absent there. GitHub App authorization was not confirmed.",
+      "mcp_projects_visible": 0
+    },
+    "conclusion": "No live closure of the existing Sonar project is claimed. The skill-based bind/link path was attempted without a project mutation; GitHub App authorization remains unresolved."
+  },
+  "coderabbit": {
+    "existing_findings": 38,
+    "existing_findings_log": "_pkg163_coderabbit_existing_findings.txt",
+    "existing_findings_sha256": "DDAA69CC1E413F616148D53291FCD8AD9172E40D96DABB4EBBECE6BF42AE940F",
+    "usage_rc": 0,
+    "included_reviews_remaining": "10 of 10",
+    "fresh_tracked_review": "completed_rc0",
+    "fresh_findings": 25,
+    "fresh_severity_counts": {"major": 9, "minor": 13, "trivial": 3},
+    "fresh_log": "_pkg163_coderabbit_us_fresh.json",
+    "fresh_log_bytes": 165440,
+    "credential_usage": "successful fresh review used the existing US CLI credential store; no token in command output or report"
+  },
+  "independent_reviews": {
+    "astra": {
+      "status": "failed_before_reply",
+      "reason": "provider authentication",
+      "file_effects": false
+    },
+    "kimi": {
+      "status": "done",
+      "verdict": "no concrete outbox/ranker correctness regression in bounded read-only scope",
+      "release_go": false,
+      "e2": 0,
+      "e3": 0
+    }
+  },
+  "runtime": {
+    "movy_ring_test": "initial_log_4_of_4_passed_but_rc_file_empty; evidence rerun stopped_by_request",
+    "rc": null,
+    "neo4j_l3": {
+      "lan_rows": 0,
+      "apply": false,
+      "coordinator_go": false
+    }
+  },
+  "github_actions": {
+    "sonar_host_variable": "https://sonarqube.us",
+    "repository_secret_names_visible": [],
+    "organization_secret_readback": "404/not authorized",
+    "recent_clean_index_startup_failures": "old revisions, no job logs",
+    "current_commit_run": false
+  },
+  "code_fixes": {
+    "release_learning_cli_import": {"file":"research/quality_atlas/release_learning.py","reason":"direct CLI execution missed repository root on sys.path","local_before":"5 failed, 5 passed, 8 subtests","local_after":"10 passed, 8 subtests, RC 0","test_file":"research/quality_atlas/test_release_learning.py"}
+  },
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "swarm_kills": 0,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  }
+}

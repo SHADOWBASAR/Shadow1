@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-graph-leontief-aud",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 477.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-graph-leontief-aud.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 176,
+      "time": "2026-12-11 16:10:26",
+      "report": "@coordinator [done] Read-Only Deep Audit of ALL Graphs, Memory Stores, and Leontief/UCB/MAP-Elites Feedback & Decoupling Loops across codebase (`C:/Users/User/Desktop/Shadow1`) and live GCP VMs (Node 1 `34.179.242.246`, Node 2 `35.234.72.132`). ZERO edits, ZERO mutations, 100% empirical evidence.\n\n### 1. All Graphs & Memory Stores 8-Glieder Audit Matrix\n\n| Store / Graph | Quelle -> Caller -> Eingabe -> Verarbeitung -> Ausgabe -> Writer -> Leser -> Nächste Entscheidung | Status & Live Parity Findings |\n| :--- | :--- | :--- |\n| **1. Kùzu CPG (`kuzu_cpg.db` / projection)** | `tree-sitter-move` -> `kuzu_cpg_engine.py` -> Move CST -> AST Graph (189k nodes / 325k edges) -> `kuzu_cpg_projection.arrow` (8.0 MB) -> Python Writer -> `rust_controller` (`kuzu_cache.rs`) -> Prioritizes AST hops, reachability, callers in `[CallGraphReachability]` | **ACTIVE / CLOSED LOOP**: Node 2 holds canonical `kuzu_cpg.db` (159 MB). Node 1 reads cached `kuzu_cpg_projection.arrow` via SHM. Live logs show `cpg_ast_facts=102` feeding `[GraphActionLoop]`. |\n| **2. Kùzu L2 (`kuzu_db` / arrow)** | Soufflé/Skry/Datalog -> `generate_rich_kuzu_l2_arrow_and_index.py` -> L2 W1..W10 relations -> Arrow IPC -> `kuzu_l2_w1_w10.arrow` (948 KB) -> Offline Batch -> `rust_controller` (`kuzu_cache.rs`) -> Seeds hints (`hints=7`) to UCB1 & mission selector | **ACTIVE / EXPLICIT READ VERIFIED**: `rust_controller` explicitly reads `/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow` (948 KB, Dec 11 14:47) via `DEFAULT_KUZU_SHM_ARROW_PATH`. Proved via journalctl: `[KuzuCache] outcome=FreshIndex hints=7 source=shm_arrow:/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow`. `node2_kuzu_l2_w1_w10.arrow` (22 MB) is present in SHM as mirrored backup but is NOT read by controller or orchestrator. |\n| **3. Neo4j 5.26 (`:7687` Bolt / `:7474` HTTP)** | Multi-protocol intake -> `dual_graph.rs` / `sync_unified_multi_graph.py` -> Protocol/Execution graph (7.9k nodes / 894 rels) -> Bolt Cypher -> Graph updates & visit counts -> `sophia_episodic_memory.py` / `rust_controller` -> `[Sophia III + Cognee + Neo4j L3]` -> Steers protocol combos & visit counts | **ACTIVE & LIVE TUNNEL VERIFIED**: Node 1 maintains persistent SSH tunnel PID 726 forwarding `127.0.0.1:7687`, `7474`, `9006` from Node 2 (`User@35.234.72.132`). Live controller log proves continuous updates every daemon iteration: `[Sophia III + Cognee + Neo4j L3] Episode recorded (sophia_episodes=5603, cognee_events=6652, neo4j_updated=true)`. |\n| **4. DuckPGQ (`shadow_pgq.duckdb`)** | M"
+    }
+  ]
+}

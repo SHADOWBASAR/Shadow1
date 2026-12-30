@@ -1,0 +1,131 @@
+{
+ "schema": "shadow.ersin5.telemetry-status-sync-report.v1",
+ "task_id": "PKG162-ERSIN5-TELEMETRY-STATUS-SYNC",
+ "created_utc": "2026-12-29T15:30:42.301Z",
+ "agent": "agent:shadow-knowledge-engineer:subagent:db8d62d0-eb01-45a8-bfbc-62044c181049",
+ "requester": "agent:shadow-coordinator:main",
+ "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync, dirty PKG162)",
+ "status": "COMPLETED_TELEMETRY_CI_STATUS_SYNCED_WITH_EXPECTED_PIN_DRIFT",
+ "scope_written": [
+  "config/azure-targets.json (nur Telemetrie-/CI-Statusfelder)",
+  "config/environments.json (nur Telemetrie-/CI-Statusfelder)",
+  "docs/reports/2026-12-29-ersin5-telemetry-status-sync.json (dieser Report)",
+  "docs/00-AGENT-COMMUNICATION.md (append-only Claim C-20261229-PKG162-ERSIN5-TELEMETRY-STATUS-SYNC)"
+ ],
+ "scope_excluded": [
+  "KEINE Testdateien (keine Testaenderung, keine Abschwaechung)",
+  "keine anderen Config-Strukturen",
+  "kein Commit/Push/Deploy",
+  "historische/superseded Felder unveraendert"
+ ],
+ "sha256_evidence": {
+  "config/azure-targets.json": {
+   "before": "7e476457f067b455b31e9be3d9a93ba65b12b5d927e864373fae28c46df72a2e",
+   "after": "d72050502de90f684d23793e72114a4e2c0c87ef67f21ae9abbfeb684eef80b6",
+   "bytes": "62113 -> 64975",
+   "lines": "765 -> 762",
+   "json_parse_rc": 0
+  },
+  "config/environments.json": {
+   "before": "62bb8b36edbaf2d7345b9da78c2c3b09241b4ab21af8c866b8eabccf6284eba9",
+   "after": "40a0dfc7edf6516501036185822245c6472e4c52d049654ebcaa4d6716b906fb",
+   "bytes": "76170 -> 78234",
+   "lines": "776 -> 784",
+   "json_parse_rc": 0
+  }
+ },
+ "fields_changed_count": 28,
+ "key_corrections_before_after": {
+  "memory_and_ai_fabric.dcr_rbac_law_status": {
+   "before": "NOT_CLAIMED_COMPLETE (readbacks pending; no completion claim)",
+   "after": "DCR_RBAC_LAW_VERIFIED_E1 (DCR otlp-acceptance-dcr-ersin5, immutableId dcr-d0269fd7665f416b95fbc345a3ea60a6, transformKql=source, Output Custom-ShadowAcceptance_CL; Metrics Publisher auf DCR fuer VM1-MI ea33b952... + VM2-MI 1ab1eb97...; Reader auf RG fuer beide neuen MIs; alte Grants 5cec/22be unveraendert pro Owner; KQL-Readback VM1=7/VM2=7 Zeilen; E1-Heartbeats GitCommit=unknown; release completion NOT_CLAIMED_COMPLETE; commit-gebundene Telemetrie/Reindex pending)"
+  },
+  "memory_and_ai_fabric.azure_devops_agent": {
+   "before": "NOT_INSTALLED_ON_ERSIN5 (need open)",
+   "after": "PREPARED_ON_VM2_REGISTRATION_PENDING (CI-Agent 5.282.0 auf shadow-vm2 unter /opt/azp-agent-basarers, Agent.Listener --version ok; Registrierung shadow-vm2-ersin5-ci pending Owner-Authentifizierung; historische Agenten datiert)"
+  },
+  "runtime_health.otlp_live_export": {
+   "before": "DCE exists; live telemetry export NOT yet measured (no services running, staging only)",
+   "after": "E1_HTTP204_LAW_VERIFIED (Exporter+Timer aktiv auf beiden VMs, je 597 shadow_-Metrikzeilen, HTTP204-Receipts, KQL ShadowAcceptance_CL VM1=7/VM2=7; E1-Heartbeats GitCommit=unknown; commit-gebundene Telemetrie pending)"
+  },
+  "runtime_health.preflight_verdicts.otlp_live_export": {
+   "before": "SKIPPED_NO_ENDPOINT",
+   "after": "E1_HTTP204_LAW_VERIFIED (Exporter/Timer aktiv, 597 Zeilen je VM, HTTP204, KQL 7/7; zuvor SKIPPED_NO_ENDPOINT, datiert)"
+  },
+  "application_state (vm/hv + measured_state)": {
+   "before": "STAGING_ONLY_NO_PROD_UNITS / units: not measured (no services)",
+   "after": "STAGING_ONLY_MONITORING_OTLP_ACTIVE (no Movy/formal/controller production units) / units: monitoring/OTLP aktiv (Exporter+Timer, 597 Zeilen, HTTP204)"
+  },
+  "runtime_health.primary/secondary + ENV operational_status": {
+   "before": "no productive units, no binaries deployed / NO SHADOW units started",
+   "after": "application STAGING ONLY, monitoring/OTLP active (...597 Zeilen, HTTP204, KQL 7 Zeilen), no Movy/formal/controller production units"
+  },
+  "ENV planes active_services_and_timers": {
+   "before": "[] (none started)",
+   "after": "['shadow-prometheus-exporter.service', 'shadow-otlp-acceptance.timer'] + Note; ersin3-Liste bleibt unter historical_ersin3_services_and_timers (datiert)"
+  },
+  "tenant_domain": {
+   "before": "PENDING_READBACK_ERSIN5",
+   "after": "basarersin5web.onmicrosoft.com (az read-only Readback 2026-12-29: az account show/list, kein Login-/Credential-Change; Sub f0378b3f state Enabled)"
+  },
+  "subscription_name": {
+   "before": "PENDING_READBACK_ERSIN5",
+   "after": "Azure subscription 1 (realer az-Readback-Wert, state Enabled; Anzeigename identisch zum alten Ersin3-Namen)"
+  },
+  "open_items/pending_readbacks": {
+   "before": "DCR/RBAC/LAW pending; DevOps agent NOT installed; tenant/sub readback pending",
+   "after": "commit-gebundene Telemetrie/Reindex pending (E1-Heartbeats only); DevOps-Registrierung pending (prepared); tenant/sub-AReadbacks GELÖST via az; Rest (Jetson/LAN 255 frozen, ladybug-Rebuild, indexed counts) unverändert offen"
+  }
+ },
+ "evidence_basis": [
+  "Coordinator-verifizierte Fakten 2026-12-29 (Dispatch PKG162-ERSIN5-TELEMETRY-STATUS-SYNC)",
+  "docs/reports/2026-12-29-ersin5-deployment-runbook.md §7",
+  "docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md",
+  "az read-only Readback (account show/list) fuer tenant_domain/subscription_name"
+ ],
+ "az_readback": {
+  "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+  "name": "Azure subscription 1",
+  "state": "Enabled",
+  "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+  "tenant_default_domain": "basarersin5web.onmicrosoft.com",
+  "tenant_display_name": "Default Directory",
+  "mode": "read-only (az account show/list), kein Login-/Credential-Change"
+ },
+ "verification": {
+  "baseline_pre_edit": "66/66 RC0 (Indexer-Reanchor abgeschlossen vor diesem Sync)",
+  "post_edit_real_rcs": {
+   "tests/test_swarm_and_architecture_memory_sync.py": "14/14 PASS RC0",
+   "tests/test_worktree_ast_4tables_query.py": "18/18 PASS RC0",
+   "tests/test_ersin5_active_config_sync.py": "6/9 RC1 (3 Failures = Status-Anker der PRE-TELEMETRY-Ära dieses eigenen Guard-Tests: NOT_INSTALLED_ON_ERSIN5-Agent-Anker, active_services==[]-Anker, 'NOT installed yet'-ADO-Anker — die Coordinator-Korrekturen haben genau diese zitierten Zustände aktualisiert; Testdatei darf ich laut Auftrag nicht ändern; finaler Indexer-Reanchor übernimmt)",
+   "tests/test_pkg159_full_plan_cap32_40_extraction.py": "22/25 RC1 (3 Failures = sha/byte/line-Pins der beiden Configs über die drei Reanchor-Sektionen post_ersin3/post_pkg162_ersin5_ssot_sync/post_pkg162_ersin5_active_config_sync — Pins 7e476457/62bb8b36 vs. jetzt d7205050/40a0dfc7)"
+  },
+  "total": "60/66 (6 erwartete Pin-Drifts; KEINE der driftenden Suiten wird als grün behauptet)",
+  "git_diff_check": "RC0 (nur CRLF-Hinweise, keine Whitespace-Fehler)",
+  "json_parse": "beide Configs RC0"
+ },
+ "deviations_remaining": [
+  "6 Pin-Drifts (3 eigene Guard-Status-Anker + 3 PKG159-Config-Pin-Sektionen) — finaler Indexer-Reanchor erforderlich (nicht durch mich, da 'Keine Testdateien')",
+  "commit-gebundene Telemetrie/Reindex pending (aktuelle Zeilen sind E1-Heartbeats, GitCommit=unknown)",
+  "DevOps-Agent-Registrierung shadow-vm2-ersin5-ci pending (Owner-Authentifizierung)",
+  "Jetson-Push + LAN-Mirror-Cron noch alte IPs (status 255, eingefroren, §6-gated)",
+  "ladybug_cpg_v27.lbug Rebuild (Runtime-Gate)",
+  "indexed content counts auf Ersin5-Fabric nicht neu gemessen"
+ ],
+ "honesty": {
+  "E1": "dieser Report + echte pytest/git-RCs (.pkg162_tel_*.log) + SHA vor/nach + az-Readback",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "mainnet_transactions": 0,
+  "prod_starts": 0,
+  "commits": 0,
+  "cloud_writes": 0,
+  "login_changes": 0,
+  "secrets_in_logs": 0,
+  "F27": "respektiert",
+  "F28": "respektiert (keine Löschungen; historische/superseded Felder unverändert)",
+  "no_release_claim": true,
+  "no_production_role_claim": true
+ }
+}

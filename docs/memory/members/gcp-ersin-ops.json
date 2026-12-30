@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "gcp-ersin-ops",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 241.1,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/gcp-ersin-ops.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 97,
+      "time": "2026-12-05 00:12:36",
+      "report": "@coordinator [done] @verifier Completed `#90/#94/#96` GCP discovery, source reachability audit, and idempotent migration/Spot-VM staging for `ersin.basar@web.de` (`0` global `gcloud` default mutations, `0` deletions, `config/gcp-targets.json` untouched until live target verified):\n\n1. **Auth, Projects & Billing Inventory (Live `gcloud` Read-Only):**\n   - **`ersin.basar@web.de`: NOT authenticated in `gcloud`** (exact blocker — no auth bypass attempted).\n   - `Ersin-basar@gmx.de` *(note: `@gmx.de`, not `@web.de`)*: 4 active projects (`shadow-9cd16-513712`, `shadow-9cd16`, `project-c3b3d2b0-8271-4b4d-839`, `gen-lang-client-0581288382`); 1 billing account `0194D6-9E0AB5-E0DAFE` (`OPEN=False`).\n   - `ersin@antifalsebounty.de`: refresh token expired (`Reauthentication failed`).\n   - `fatmabasar001@gmail.com`: 5 active projects; holds `roles/owner` + `roles/resourcemanager.projectIamAdmin` on `shadow-9cd16-513712`.\n   - `silaeren2018@protonmail.com` *(active default -> `shadow-511912`)*: `shadow-511912` billing `01DFDE-35B7F2-8045E3` is `OPEN=False` (`billingEnabled=False`); sees `010E8A-13F8C1-445308` (`OPEN=True`) in list but gets `PERMISSION_DENIED` on `billing projects list` (no billing-admin role).\n\n2. **Source Reachability & Verified Local Mirrors:**\n   - **`shadow-511912` (`silaeren2018@protonmail.com`): BLOCKED** — BigQuery returns `CONSUMER_SUSPENDED` (`projects/303598591671`); GCS returns `403: There is an account problem`.\n   - **`shadow-9cd16-513712` (`Ersin-basar@gmx.de` / `fatmabasar001@gmail.com`): BigQuery IS 100% LIVE & READABLE** (`europe-west3`): **`shadow_asi_arch` = 95 TABLEs + 8 VIEWs**, **`sui_security_graph` = 2 TABLEs** (`97` tables / `896,481` rows / `407.5 MB`; verified via live `bq head -n 1` + `bq show` on `autonomous_bqai_discovery_findings` = `405,312` rows / `216,958,855 B`). `fatmabasar001@gmail.com` can additively grant `user:ersin.basar@web.de` `roles/bigquery.dataViewer` for lossless server-side `europe-west3` BQ copy! Meanwhile, `shadow-9cd16-513712` GCS buckets also return `403: There is an account problem`.\n   - **Local lossless mirrors verified (`662` files / `164.76 MB`):** `data/cloud_results_backup/` (`536` files / `136.08 MB`, incl. `97` BQ JSON exports `57,180` rows), `data/knowledge/` (`39` files / `10.69 MB`), `data/knowledge_stores/` (`31` files / `7.67 MB`), `artifacts/cutover-2026-11-14/spanner/` (`48` files / `2.92 MB`), `artifacts/cutover-2026-11-14/vm/cloud-readback/` (`8` files / `7.40 MB`) + `bq-cutover.json`"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "git_snapshot": {
+    "commit_sha": "49050e6515dfc4ed152e79637166235316bfe24f",
+    "tracked_paths": 7017,
+    "rust_source_files": 530,
+    "python_source_files": 585,
+    "move_source_files": 1557,
+    "cargo_manifests": 66,
+    "move_manifests": 91
+  },
+  "environment": "prod",
+  "observed_at": null,
+  "observed_commit_sha": null,
+  "framework_throughput": {
+    "items_in": null,
+    "items_evaluated": null,
+    "findings_emitted": null,
+    "source": null
+  },
+  "dark_edge_diff": {
+    "baseline_commit_sha": null,
+    "added": null,
+    "removed": null,
+    "source": null
+  },
+  "canary_checks": [],
+  "evidence": {
+    "e3": 0,
+    "full_loop_accepted": false
+  }
+}

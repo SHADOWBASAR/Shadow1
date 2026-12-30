@@ -1,11 +1,20 @@
-# Project SHADOW Ripgrep / Indexer Exclusions (Phase 3 PKG-70 Hygiene)
+# Project SHADOW Ripgrep / Indexer Exclusions (Phase 3 PKG-70 + 2026-12-21 Hygiene)
 archive/
 artifacts/
+data/bigquery_mirror/
 data/cloud_results_backup/
 data/corpus/
+data/cosmos_mirror/
+data/findings/
+data/memory/
 data/movy_runs/
 data/shm_ipc/
+data/verification/
 docs/history/
+docs/recovery-evidence/
+external_frameworks/belobog/
+external_frameworks/deepbookv3/
+external_frameworks/sui-lending-protocol/
 target/
 **/target/
 **/target_*/
@@ -13,3 +22,15 @@ target/
 **/.venv/
 **/__pycache__/
 **/node_modules/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.arrow
+*.sbf
+*.zip
+*.gz
+*.tgz
+*.zst
+*.bundle

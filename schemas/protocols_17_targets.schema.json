@@ -4,10 +4,19 @@
   "title": "SHADOW Canonical PROTOCOLS_17 & 4 Zero-Mock Oracle Contract",
   "description": "Single schema across vm_execution_bridge.rs, kuzu_cpg_engine.py, and sync_unified_multi_graph.py (§27.1-27.2).",
   "type": "object",
-  "required": ["protocol_count", "oracle_architecture_count", "protocols", "oracles"],
+  "required": [
+    "protocol_count",
+    "oracle_architecture_count",
+    "protocols",
+    "oracles"
+  ],
   "properties": {
-    "protocol_count": { "const": 17 },
-    "oracle_architecture_count": { "const": 4 },
+    "protocol_count": {
+      "const": 17
+    },
+    "oracle_architecture_count": {
+      "const": 4
+    },
     "zero_mock_rule": {
       "const": "No fabricated hex feed_id/object_id allowed; unhydrated Pyth dynamic fields remain NULL / UNHYDRATED_AT_CHECKPOINT."
     },
@@ -38,14 +47,47 @@
       "maxItems": 17,
       "items": {
         "type": "object",
-        "required": ["slug", "category", "mainnet_package_id", "hydration_mode"],
+        "required": [
+          "slug",
+          "category",
+          "mainnet_package_id",
+          "hydration_mode"
+        ],
         "properties": {
-          "slug": { "type": "string" },
-          "aliases": { "type": "array", "items": { "type": "string" } },
-          "category": { "enum": ["CLOB_DEX", "LENDING_CDP_PERPS", "LST_DOV_YIELD_BRIDGE", "ORACLE_AGGREGATOR"] },
-          "mainnet_package_id": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
-          "upgraded_package_id": { "type": ["string", "null"], "pattern": "^0x[0-9a-f]{64}$" },
-          "hydration_mode": { "enum": ["LOCAL_SOURCE_MOVE2024", "CHECKPOINT_MV_REVELA_DECOMPILE"] }
+          "slug": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "category": {
+            "enum": [
+              "CLOB_DEX",
+              "LENDING_CDP_PERPS",
+              "LST_DOV_YIELD_BRIDGE",
+              "ORACLE_AGGREGATOR"
+            ]
+          },
+          "mainnet_package_id": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "upgraded_package_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "hydration_mode": {
+            "enum": [
+              "LOCAL_SOURCE_MOVE2024",
+              "CHECKPOINT_MV_REVELA_DECOMPILE"
+            ]
+          }
         }
       }
     },
@@ -55,11 +97,99 @@
       "maxItems": 4,
       "items": {
         "type": "object",
-        "required": ["oracle_id", "package_id", "verification_mode"],
+        "required": [
+          "oracle_id",
+          "package_id",
+          "verification_mode"
+        ],
         "properties": {
-          "oracle_id": { "enum": ["pyth_149b_bcs", "supra_dora", "switchboard_v2", "x_oracle_rules"] },
-          "package_id": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
-          "verification_mode": { "type": "string" }
+          "oracle_id": {
+            "enum": [
+              "pyth_149b_bcs",
+              "supra_dora",
+              "switchboard_v2",
+              "x_oracle_rules"
+            ]
+          },
+          "package_id": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "verification_mode": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "extended_target_universe_pkg162": {
+      "type": "object",
+      "description": "Optional full registry/VM target inventory; catalog counts are not productive findings.",
+      "required": [
+        "registry_package_count",
+        "registry_packages",
+        "shared_object_count",
+        "shared_objects",
+        "canonical_slug_count",
+        "canonical_slugs",
+        "vm_target_count",
+        "vm_targets",
+        "oracle_architectures"
+      ],
+      "properties": {
+        "registry_package_count": {
+          "const": 42
+        },
+        "registry_packages": {
+          "type": "array",
+          "minItems": 42,
+          "maxItems": 42,
+          "items": {
+            "type": "string"
+          }
+        },
+        "shared_object_count": {
+          "const": 22
+        },
+        "shared_objects": {
+          "type": "array",
+          "minItems": 22,
+          "maxItems": 22,
+          "items": {
+            "type": "string"
+          }
+        },
+        "canonical_slug_count": {
+          "const": 17
+        },
+        "canonical_slugs": {
+          "type": "array",
+          "minItems": 17,
+          "maxItems": 17,
+          "items": {
+            "type": "string"
+          }
+        },
+        "vm_target_count": {
+          "const": 28
+        },
+        "vm_targets": {
+          "type": "array",
+          "minItems": 28,
+          "maxItems": 28,
+          "items": {
+            "type": "string"
+          }
+        },
+        "oracle_architectures": {
+          "const": [
+            "pyth_149b_bcs",
+            "supra_dora",
+            "switchboard_v2",
+            "x_oracle_rules"
+          ]
+        },
+        "production_finding_count": {
+          "const": 0
         }
       }
     }

@@ -411,7 +411,7 @@ def decompile_mv_directory_with_revela(
     out_dir: Path,
     revela_bin: str | None = None,
 ) -> dict[str, Any]:
-    """Decompile on-chain .mv bytecode modules deterministically via local `revela -b <file.mv>`."""
+    """Decompile on-chain .mv bytecode modules deterministically via local `revela --bytecode <file.mv>`."""
     import shutil
     import subprocess
 
@@ -424,7 +424,7 @@ def decompile_mv_directory_with_revela(
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for mv_file in mv_files:
-        res = subprocess.run([bin_path, "-b", str(mv_file)], capture_output=True, text=True, timeout=30)
+        res = subprocess.run([bin_path, "--bytecode", str(mv_file)], capture_output=True, text=True, timeout=30)
         if res.returncode == 0 and res.stdout.strip():
             dst = out_dir / f"{mv_file.stem}.move"
             dst.write_text(res.stdout, encoding="utf-8")
@@ -442,7 +442,7 @@ def hydrate_missing_protocol_from_local_checkpoint(
     root: Path = REPO_ROOT,
     endpoint: str = "127.0.0.1:9005",
 ) -> dict[str, Any]:
-    """Hydrate missing local Move targets from local PARALLAX :9002/:9005 MovePackage GetObject + Revela -b (0 mainnet calls)."""
+    """Hydrate missing local Move targets from local PARALLAX :9002/:9005 MovePackage GetObject + Revela --bytecode (0 mainnet calls)."""
     if endpoint not in ("127.0.0.1:9005", "127.0.0.1:9002", "localhost:9005", "localhost:9002"):
         raise ValueError("Strict offline rule: only local PARALLAX :9002/:9005 endpoints are allowed")
     meta = CANONICAL_17_SUI_PROTOCOLS.get(resolve_protocol_slug(slug))

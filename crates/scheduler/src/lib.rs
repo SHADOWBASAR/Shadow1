@@ -1,4 +1,5 @@
 //! Discounted UCB1 Contextual Bandit Scheduler ($\gamma = 0.95$, 15% Exploration Reserve), 10 Triggers & 5D/10D MAP-Elites Archive.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const MANDATORY_EXPLORATION_RESERVE: f64 = 0.15;
@@ -6,7 +7,7 @@ pub const DEFAULT_DISCOUNT_GAMMA: f64 = 0.95;
 pub const EXPECTED_STEPS_TO_RESOLUTION: f64 = 4.12;
 pub const EXPECTED_TIME_MINUTES: f64 = 28.4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub enum TriggerClass {
     Deployment,
     PackageDiff,
@@ -20,7 +21,7 @@ pub enum TriggerClass {
     ReasoningEscalation,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ParetoFitness5D {
     pub edge_coverage: f64,
     pub state_novelty: f64,
@@ -29,7 +30,7 @@ pub struct ParetoFitness5D {
     pub execution_cost: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DiscountedUcbArmState {
     pub arm_name: String,
     pub raw_pulls: u64,
@@ -68,7 +69,7 @@ impl DiscountedUcbArmState {
 }
 
 /// Bounded E1 prior weight (`<= 0.20 / (1 + visits)`, 0 synthetic pulls).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct E1PriorWeight(pub f64);
 
 impl E1PriorWeight {
@@ -82,7 +83,7 @@ impl E1PriorWeight {
 }
 
 /// Event-driven soft reset marker on package upgrade or regime shift.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct EventSoftReset {
     pub old_package_digest: String,
     pub new_package_digest: String,
@@ -90,13 +91,13 @@ pub struct EventSoftReset {
 }
 
 /// 10-Dimensional Pareto fitness vector for MAP-Elites & multi-objective verification frontier.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct ParetoFitness10D {
     pub dimensions: [f64; 10],
 }
 
 /// Fixed-Share Discounted Prequential Hedge Calibrator with Excess-Mass Weight Floor (`w_min <= 1/K`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct PrequentialHedgeCalibrator {
     pub weights: Vec<f64>,
     pub gamma: f64,
@@ -175,5 +176,187 @@ impl PrequentialHedgeCalibrator {
         }
         self.weights = mixed;
         &self.weights
+    }
+}
+
+/// Non-discounted Event-Reset UCB arm with bounded defensive Sparse-Leontief adjoint prior.
+///
+/// Unlike continuous `gamma=0.95` Discounted-UCB (which decays valid evidence during stable
+/// epochs), `EventResetUcbArmState` retains full grounded evidence until an explicit
+/// `EventSoftReset` (e.g. `UPGRADED_FROM` package digest transition) applies an 80% soft reset.
+/// Unconfirmed E1/Leontief priors are strictly bounded by `E1PriorWeight::clamped(y_j, visits)`
+/// (`<= 0.20 / (1 + visits)`) and never fabricate synthetic pulls or rewards.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct EventResetUcbArmState {
+    pub arm_name: String,
+    pub raw_pulls: u64,
+    pub pulls: f64,
+    pub total_reward: f64,
+    pub e1_leontief_prior: E1PriorWeight,
+    pub reset_count: u64,
+    pub last_package_digest: String,
+}
+
+impl EventResetUcbArmState {
+    pub fn new(arm_name: impl Into<String>, package_digest: impl Into<String>) -> Self {
+        Self {
+            arm_name: arm_name.into(),
+            raw_pulls: 0,
+            pulls: 0.0,
+            total_reward: 0.0,
+            e1_leontief_prior: E1PriorWeight(0.0),
+            reset_count: 0,
+            last_package_digest: package_digest.into(),
+        }
+    }
+
+    /// Assign defensive Sparse-Leontief adjoint leverage `y_j` under E1-Prior-Cap.
+    /// Zero synthetic pulls or rewards are ever fabricated.
+    pub fn set_leontief_prior(&mut self, adjoint_leverage: f64) {
+        self.e1_leontief_prior = E1PriorWeight::clamped(adjoint_leverage, self.raw_pulls);
+    }
+
+    /// Update empirical statistics ONLY from grounded execution results (no continuous gamma decay).
+    pub fn record_grounded_step(&mut self, selected: bool, reward: f64) {
+        if selected {
+            let safe_reward = if reward.is_finite() {
+                reward.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            self.raw_pulls += 1;
+            self.pulls += 1.0;
+            self.total_reward += safe_reward;
+            self.e1_leontief_prior =
+                E1PriorWeight::clamped(self.e1_leontief_prior.0, self.raw_pulls);
+        }
+    }
+
+    /// Apply soft reset (default 80% retention) strictly when the package digest changes.
+    pub fn apply_event_soft_reset(&mut self, event: &EventSoftReset) -> bool {
+        if event.old_package_digest == event.new_package_digest {
+            return false;
+        }
+        let retention = event.retention_gamma.clamp(0.10, 0.95);
+        self.pulls *= retention;
+        self.total_reward *= retention;
+        self.last_package_digest = event.new_package_digest.clone();
+        self.reset_count += 1;
+        true
+    }
+
+    /// Compute Event-Reset UCB score with bounded Leontief prior ordering for unvisited arms.
+    pub fn score(&self, total_pulls: f64, exploration_c: f64) -> f64 {
+        let bounded_prior = E1PriorWeight::clamped(self.e1_leontief_prior.0, self.raw_pulls).0;
+        if self.raw_pulls == 0 || self.pulls <= 1e-6 {
+            return 1_000_000.0 + bounded_prior;
+        }
+        let mean = self.total_reward / self.pulls;
+        let pad = exploration_c * (total_pulls.max(1.0).ln() / self.pulls).sqrt();
+        mean + pad + bounded_prior
+    }
+}
+
+/// Export canonical Draft 2020-12 JSON Schema for `EventResetUcbArmState` (`schemars 1.x`).
+pub fn scheduler_event_reset_schema_json() -> String {
+    let schema = schemars::schema_for!(EventResetUcbArmState);
+    serde_json::to_string_pretty(&schema).expect("schemars JSON serialization must succeed")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schemars_event_reset_ucb_exports_draft_2020_12() {
+        let out = scheduler_event_reset_schema_json();
+        assert!(out.contains("2020-12"), "expected Draft 2020-12 schema: {}", out);
+        assert!(out.contains("EventResetUcbArmState"));
+        if std::env::var("SHADOW_WRITE_SCHEDULER_SCHEMA").as_deref() == Ok("1") {
+            let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../schemas/scheduler_event_reset_ucb.schema.json");
+            std::fs::write(&schema_path, format!("{}\n", out)).expect("write scheduler schema");
+        }
+    }
+
+    #[test]
+    fn event_reset_ucb_ranks_unvisited_by_leontief_prior_with_zero_synthetic_pulls() {
+        let mut oracle_arm = EventResetUcbArmState::new("pyth_oracle_read", "dig_v1");
+        let mut helper_arm = EventResetUcbArmState::new("math_helper", "dig_v1");
+        oracle_arm.set_leontief_prior(1.5796);
+        helper_arm.set_leontief_prior(0.05);
+
+        assert_eq!(oracle_arm.raw_pulls, 0);
+        assert_eq!(oracle_arm.pulls, 0.0);
+        assert_eq!(oracle_arm.total_reward, 0.0);
+        assert!((oracle_arm.e1_leontief_prior.0 - 0.20).abs() < 1e-12);
+        assert!(oracle_arm.score(1.0, 1.414) > helper_arm.score(1.0, 1.414));
+    }
+
+    #[test]
+    fn event_reset_ucb_prior_decays_and_resets_only_on_digest_change() {
+        let mut arm = EventResetUcbArmState::new("navi_borrow", "dig_v1");
+        arm.set_leontief_prior(0.20);
+        for _ in 0..4 {
+            arm.record_grounded_step(true, 0.8);
+        }
+        assert!(arm.e1_leontief_prior.0 <= 0.20 / 5.0 + 1e-12);
+
+        let same = EventSoftReset {
+            old_package_digest: "dig_v1".into(),
+            new_package_digest: "dig_v1".into(),
+            retention_gamma: 0.80,
+        };
+        assert!(!arm.apply_event_soft_reset(&same));
+        assert_eq!(arm.reset_count, 0);
+        assert!((arm.pulls - 4.0).abs() < 1e-12);
+
+        let upgrade = EventSoftReset {
+            old_package_digest: "dig_v1".into(),
+            new_package_digest: "dig_v2".into(),
+            retention_gamma: 0.80,
+        };
+        assert!(arm.apply_event_soft_reset(&upgrade));
+        assert_eq!(arm.reset_count, 1);
+        assert_eq!(arm.last_package_digest, "dig_v2");
+        assert!((arm.pulls - 3.2).abs() < 1e-12);
+        assert!((arm.total_reward - 2.56).abs() < 1e-12);
+    }
+
+    #[test]
+    fn event_reset_ucb_beats_continuous_discount_in_stable_regime() {
+        let mut ev_good = EventResetUcbArmState::new("good", "v1");
+        let mut ev_bad = EventResetUcbArmState::new("bad", "v1");
+        let mut dc_good = DiscountedUcbArmState::new("good");
+        let mut dc_bad = DiscountedUcbArmState::new("bad");
+
+        // Warm-up: both arms observed once with distinct grounded rewards
+        ev_good.record_grounded_step(true, 0.90);
+        dc_good.record_step(true, 0.90, DEFAULT_DISCOUNT_GAMMA);
+        ev_bad.record_grounded_step(true, 0.10);
+        dc_bad.record_step(true, 0.10, DEFAULT_DISCOUNT_GAMMA);
+
+        let mut ev_noisy_pulls = 0u64;
+        let mut dc_noisy_pulls = 0u64;
+        for _ in 0..80 {
+            let ev_tot = (ev_good.pulls + ev_bad.pulls).max(1.0);
+            if ev_good.score(ev_tot, 1.0) >= ev_bad.score(ev_tot, 1.0) {
+                ev_good.record_grounded_step(true, 0.90);
+            } else {
+                ev_noisy_pulls += 1;
+                ev_bad.record_grounded_step(true, 0.10);
+            }
+
+            let dc_tot = (dc_good.discounted_pulls + dc_bad.discounted_pulls).max(1.0);
+            if dc_good.score(dc_tot, 1.0) >= dc_bad.score(dc_tot, 1.0) {
+                dc_good.record_step(true, 0.90, DEFAULT_DISCOUNT_GAMMA);
+                dc_bad.record_step(false, 0.0, DEFAULT_DISCOUNT_GAMMA);
+            } else {
+                dc_noisy_pulls += 1;
+                dc_bad.record_step(true, 0.10, DEFAULT_DISCOUNT_GAMMA);
+                dc_good.record_step(false, 0.0, DEFAULT_DISCOUNT_GAMMA);
+            }
+        }
+        assert!(ev_noisy_pulls <= dc_noisy_pulls);
     }
 }

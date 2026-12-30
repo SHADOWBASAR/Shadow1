@@ -50,7 +50,7 @@ def test_prometheus_exporter_includes_all_12_movy_targets_and_honest_cvlm_probe(
 
 def test_rust_main_calls_storage_router_delta_replay() -> None:
     main_rs = (REPO_ROOT / "rust_controller" / "src" / "main.rs").read_text(encoding="utf-8")
-    router_rs = (REPO_ROOT / "rust_controller" / "src" / "storage_router.rs").read_text(encoding="utf-8")
+    router_rs = (REPO_ROOT / "rust_controller" / "src" / "storage_router" / "mod.rs").read_text(encoding="utf-8")
     assert "storage_router.replay_delta_log_to_bigquery(" in main_rs
     assert "pub async fn replay_delta_log_to_bigquery(" in router_rs
     assert "self.restore_bigquery_primary();" in router_rs

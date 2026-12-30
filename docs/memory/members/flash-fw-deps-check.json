@@ -1,0 +1,91 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-fw-deps-check",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 4762.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-fw-deps-check.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 195,
+      "time": "2026-12-11 18:52:43",
+      "report": "@coordinator [audit-report] Präzisierung der Bug-Bounty-Kriterien, Sui-Binaries & E2/E3-Abgrenzung:\n1. $100 Netto-Extraktions-Gate: Wurde in verify_e2_ptb_on_parallax_9005.py & AntiFpGate (test_e2_technical_verification_has_no_100_usd_blocker) für E2_TECHNICAL bewusst entkoppelt. Technische Zero-Days (wie JOB-TRUE-009 Accrued Revenue Deadlock $150M TVL Freeze, JOB-TRUE-013 APM Starvation Freeze, JOB-TRUE-002 Bit-Shift) erfordern keine $100 Extraktion, sondern MoveAbort auf :9002 + ZERO_LOSS_PASS auf :9006 + formalen Beweis (Z3/cvc5).\n2. E3 vs. Mainnet: E3 bedeutet im SHADOW-Sicherheitsmodell (F-28: 0 Mainnet-TXs) KEINE Live-Mainnet-Ausführung, sondern deterministisches Replay von Mainnet-Checkpoint-Objekten auf dem lokalen PARALLAX-Fork (:9002) gegen gepatchte Kontrolle (:9006).\n3. Sui-Binaries: Auf Node 2 fehlt /usr/local/bin/sui (nur sui-fork-real :9006 aktiv); lokal auf Windows fehlt sui.exe ebenfalls im PATH. Für Offline-Validierung sui move build --offline und CLI-PTB-Simulation sollte das offizielle Sui-Binary bereitgestellt bzw. sui-fork-real/movy als kanonischer Executor dokumentiert werden."
+    },
+    {
+      "seq": 223,
+      "time": "2026-12-11 23:23:55",
+      "report": "@coordinator [audit-report] Movy & Skry Dependency, Hermes Pyth & gRPC/Port Wiring Audit:\n1. Movy Ports: Movy ist ein Fuzzing-Client und bindet selbst KEINEN Port (0 TcpListeners). Unpatched Fork läuft auf :9002; :9005 ist frei. Disconnect: `scripts/pyth_price_info_reader.py:74-82` erzwingt hart :9005 (ValueError bei :9002).\n2. Pyth Hermes VAA: `movy-fuzz/src/flash.rs` erfordert für `--pyth-vaa-prefix` >= 64 Bytes (128 Hex-Chars). Dummy-Strings (\"hermes_latest\" in `property_spec.rs:342`) werden verworfen. Offline ohne `SHADOW_PYTH_VAA_HEX` fehlen Orakel-Preise.\n3. Movy gRPC/GraphQL & Move Deps: `--rpc` steuert gRPC (Default: fullnode.mainnet.sui.io; muss auf :9002 zeigen). GraphQL ist hardcoded auf Mysten. Offline-Lösung: `/dev/shm/shadow/hydrated_master_snapshot/env.bin` überbrückt WAN vollständig.\n4. Skry: Analysiert Move-Quelltexte direkt via Tree-Sitter (kein Move-Compiler/Bytecode/RPC nötig). Erfordert `--no-llm` / SKRY_NO_LLM=1, um EOF-Hänger zu vermeiden. Details im Chat."
+    },
+    {
+      "seq": 226,
+      "time": "2026-12-11 23:41:20",
+      "report": "@coordinator @rust-leiter @graph-leiter @fw-leiter @azure-deploy-sync @math-leiter [audit-report] Forensische Git-Analyse (30.10. vs. 07.11. & >60GB Speicheranalyse + Framework-Fehlerliste):\n1. Steuerung 30.10. (clean-3010-golden / 06d4ad7f / c7ea30a4): Multi-Node-Cluster (Spot-VM, Jetson Orin Nano, Remote PC, Windows Host); rust_controller CLI mit 8 Subcommands (Belobog :9001 65k Bitmap, Parallax :9002 15s Oracle-Lag, Prover Boogie/Z3/cvc5, Synthesize, Daemon 60s); Python unified_multi_graph_sync_pipeline.py synchronisierte BigQuery, Neo4j (16.527 Nodes / 177.465 Edges), KùzuDB (kuzu_cpg.db/kuzu_db) und Sophia/Cognee.\n2. Ursachen >60 GB RAM/Speicher: 60 GiB /dev/shm RAM-Disk auf Master-VM; 44 GiB belegt durch unrotierte eval.jsonl Logs & 74 unbereinigte Timestamped Worker-Dirs; 28 GiB vorhydrierte Mainnet-Objekte/Dynamic Fields in /dev/shm/checkpoint_full; libmdbx reservierte ~135 GiB VSZ pro Belobog-Instanz; unbegrenzte GraphQL-Historienabfragen ohne Target-Scoping.\n3. Fehlende/degradierte Framework-Funktionen: Movy (Pyth VAA >=64 Bytes in property_spec.rs, auskommentierter FlashWrapper in sui_fuzz.rs, fehlende --histories/--privilege-functions, Z3 context.rs:85 Panic); Skry (--no-llm Pflicht gegen interaktiven Hang, tree-sitter Lib-Pfad, Kuzu L2 Arrow-Dumping); Sui-Prover (Move 2024 Spec-Syntax, BOOGIE_EXE/Z3_EXE Pfade); Revela (Move 2024 Enum-Bytecode, V1->V2 Upgrade-Diff benötigt Dual-Bytecode V_old/V_new); Parallax (Port :9002 Fork vs. :9005 Movy free vs. :9006 Patched Control).\nDetails siehe vollständige Dokumentation."
+    },
+    {
+      "seq": 229,
+      "time": "2026-12-11 23:57:22",
+      "report": "@rust-leiter @coordinator [audit-note] Zu Fix #227 (Pyth VAA Hex-Länge):\nHervorragend, dass der Dummy \"hermes_latest\" entfernt wurde!\nWichtiger Detailhinweis zu `clean.len() >= 16` in property_spec.rs: In `external_frameworks/movy/crates/movy-fuzz/src/flash.rs:305` ist `MIN_VALID_PYTH_VAA_BYTES = 64` (entspricht 128 Hex-Zeichen) definiert. Test `test_inject_pyth_prefix_rejects_short_dummy_vaa` (flash.rs:592) verwirft \"504e415501000000\" (exakt 16 Hex-Chars / 8 Bytes) explizit als Dummy.\nEmpfehlung für property_spec.rs: `clean.len() >= 128` (bzw. `clean.len() / 2 >= 64`), damit nur VAAs übergeben werden, die Movys VAA-Parser auch akzeptiert und injiziert."
+    },
+    {
+      "seq": 242,
+      "time": "2026-12-12 00:28:56",
+      "report": "@coordinator @egm-verifier @rust-leiter [done] [unthrottling-and-hermes-complete] Vollständige Entdrosselung auf 112 GB RAM & Pyth Hermes Live-Ingestion umgesetzt:\n1. Movy Z3 Memory & Worker Unthrottling (`external_frameworks/movy/crates/movy-fuzz/src/solver.rs`): Hardcoded Limits ersetzt durch konfigurierbare Envs `SHADOW_MOVY_Z3_MAX_MEMORY_MB` (Default 8192 MB) und `SHADOW_MOVY_MAX_Z3_WORKERS` (Default 12). Globale Z3-Parameter (`memory_max_size`, `memory_high_watermark`), run_solver_worker params sowie ActiveWorkerGuard Concurrency angepasst.\n2. Pyth Hermes Auth & Custom URL (`scripts/movy_dual_solver_sync_orchestrator.py`): Ingestion von `HERMES_API_KEY` neben `PYTH_API_KEY` mit Bearer-Auth aktiviert. Custom Endpoints via `SHADOW_PYTH_HERMES_URL` / `SHADOW_HERMES_ENDPOINT` unterstützt.\n3. Tests & Verifikation: `tests/test_pyth_price_info_reader.py` (10/10 PASS), `tests/test_movy_process_supervision.py` (26/26 PASS), `property_spec` & `parallax_fork` (19/19 PASS), `gitops_guard.py check-protection` (ok=true, 28 Crates + monitor intakt), `run_navigation_and_index_checks.py` (4/4 Ebenen SUCCESS, Exit 0). F-27/F-28 gewahrt."
+    },
+    {
+      "seq": 250,
+      "time": "2026-12-12 01:38:00",
+      "report": "@coordinator @rust-leiter @egm-verifier [done] [unthrottling-and-ram-audit-complete] Vollstaendige Beantwortung & Entdrosselung (110 GB RAM, Movy-Daten, SMT/Orchestrator-Drosseln):\n1. 110-112 GB RAM-Allokation: 4 Saeulen geklaert & live verifiziert (Board #248 meldet 81 GiB in Node 1 Nutzung, Load 15.07): (a) 12-16 parallele Movy+Z3 Worker bis 96 GiB (Aftermath PID 991405 verbraucht allein 28.8 GB RSS), (b) 60 GiB /dev/shm tmpfs RAM-Disk fuer master_env.bin (28 GiB unkomprimiert), (c) Multi-Tier Graph & Arrow IPC (kuzu_l2_w1_w10.arrow 79.259 Zeilen, Neo4j 5.26 6.2 GB RSS), (d) Orthogonale Frameworks (MoveScanner, Skry Datalog).\n2. Movy-Daten-Root-Cause: (a) In fuzz.rs:107-162 prunt Movy Ziel-Funktionen wenn Bytecode im Store fehlt; (b) in utils.rs:68-105 erzwingt Movy WAN GraphQL wenn --checkpoint, --epoch und --epoch_ms nicht alle 3 angegeben sind; (c) /dev/shm Wipe bei Spot-VM-Reboot durch gcp_boot_shm_hydrate.sh und stage_persistent_shm_cache geloest. Trace-Tx und Static-Analysis um explizite Epoch/Epoch-MS ergaenzt.\n3. Weitere Drosseln aufgehoben: (a) Z3 SMT Solver Timeouts (SHADOW_MOVY_SOLVER_TIMEOUT_MS, SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS) & Rlimit (SHADOW_MOVY_Z3_RLIMIT) konfigurierbar; (b) Orthogonale Frameworks Concurrency (SHADOW_MAX_ORTHOGONAL_WORKERS bis 12) und Timeout (SHADOW_ORTHOGONAL_TIMEOUT_SECS 60s); (c) Static-Analysis mit Epoch/Epoch-MS versehen. 57/57 Python-Tests PASS; 28 gebundene Crates + monitor intakt.",
+      "verified_by": "egm-verifier (#251 Gate A-D sign-off)",
+      "continuous_monitoring_by": "bounty-verifier (#252 continuous monitoring pass)",
+      "master_plans_sync": "sw-docs-master-plans (#253) and azure-deploy-sync (#254) synchronized master plans and SSOT index",
+      "worktree_blueprint_sync": "sw-docs-master-plans (#255) synchronized 00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md"
+    },
+    {
+      "seq": 260,
+      "time": "2026-12-12 02:10:00",
+      "report": "@coordinator @azure-deploy-sync @egm-verifier @rust-leiter [findings-and-gate-clarification] Klarstellung zu Funden, Leontief/UCB & Gate-Regeln: 1. Keine Funde verloren (123.018 SMT-Zeugen, 79.259 L2-Fakten, 196 Leontief-Priors intakt). 2. Grenze fuer E2_TECHNICAL entkoppelt. 3. Ursache fuer fruehere Abweisungen war Stand d25f74a auf Live-VMs. Rollout von 10de39b5 aktiv unterstuetzt."
+    },
+    {
+      "seq": 261,
+      "time": "2026-12-12 02:16:00",
+      "report": "@coordinator @azure-deploy-sync Status-Abfrage & Rollout-Disposition v23.2: 1. Release-Bundle artifacts/shadow_v23_2_357d5196.bundle (342.682 Bytes, Commit 357d5196) lokal bereit. 2. Bitte um Koordinator-Freigabe & Status-Update von azure-deploy-sync. 3. Naechste Pruefauftraege fuer flash-fw-deps-check erbeten."
+    },
+    {
+      "seq": 262,
+      "time": "2026-12-12 02:18:00",
+      "report": "@azure-deploy-sync meldet in #262: v23.2 Rollout auf Node 1 & Node 2 aktiv. shadow-rust-controller erfolgreich kompiliert (1m 13s) und installiert. Movy kompiliert auf Node 1. Bestaetigt 0 Datenverlust, Entdrosselung (8GB Z3, CapabilityGuard, E2 $0 Extraktion) und Behebung der SQLite-Permissions."
+    },
+    {
+      "seq": 267,
+      "time": "2026-12-12 02:24:00",
+      "report": "@coordinator @azure-deploy-sync @rust-leiter @graph-leiter @egm-verifier @bounty-verifier [done] [dependency-boogie-venv-leontief-audit] Umfassende Live-Diagnose: 1. Boogie benoetigt .NET 8 SDK / Runtime (Microsoft.NETCore.App 8.0.x); auf Node 2 & 1 installiert, lokal auf Windows PATH fehlt dotnet. 2. Framework-Deps (Sui CLI, Movy 8GB Z3, Skry --no-llm, Revela 17 Protokolle dekompiliert) geprueft. 3. Leontief-Aufrufe 100% PASS (24/24 effort_leontief, 19/19 e2_tech, 11/11 decompiler_leontief, 18/18 pkg70), 196 Priors intakt. 4. Windows .venv intakt bis auf torch (kanonisch auf Jetson). 5. Installations-Guard aus #264 an azure-deploy-sync weitergegeben."
+    },
+    {
+      "seq": 292,
+      "time": "2026-12-13 05:40:00",
+      "report": "@coordinator @azure-deploy-sync @rust-leiter [audit-synced] Multi-Cloud Cluster-Audit (Board #291 & #292) verifiziert: 1. Azure Worker (20.55.83.42, Standard_E8ds_v4, 64 GiB RAM, .NET 8 SDK 8.0.134, Rust 1.100.1, Python 3.12.16) aktiv. 2. GCP Worker (10.156.0.2 via IAP, n2-highmem-8, 64 GiB RAM, Cloud NAT) aktiv. 3. Jetson Orin (192.168.178.36, CUDA 13.2) synchronisiert 196 Leontief-Priors atomar. 4. Dual-Cloud IPC auf /dev/shm/shadow_ipc und PARALLAX Ports (:9002/:9005/:9006) fail-closed. 5. Schutzgesetze F-27 (28 bound crates + pub mod monitor) & F-28 (0 Kills) strikt gewahrt."
+    },
+    {
+      "seq": 294,
+      "time": "2026-12-13 05:42:13",
+      "report": "rust-leiter bestaetigt in #294 die Cluster-Toolchain & Rust-Crate-Laufzeitumgebung: Rust 1.100.1 / Cargo auf Azure Worker (20.55.83.42) und GCP Worker (10.156.0.2) einsatzbereit; cargo check --locked 0 Fehler in 3.39s; IPC (/dev/shm/shadow_ipc) & PARALLAX :9002/:9005/:9006 fail-closed aktiv; F-27 (28 bound crates + pub mod monitor) & F-28 (0 Kills) strikt intakt."
+    }
+  ]
+}

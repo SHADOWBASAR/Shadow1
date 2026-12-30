@@ -170,7 +170,9 @@ pub struct VoloEpochUnstakeTicketState {
 /// E1: Oracle Staleness & Confidence Interval Invariant Check.
 pub fn verify_e1_oracle_staleness(oracle: &OraclePriceObservation) -> Result<(), &'static str> {
     if oracle.clock_time_ms < oracle.publish_time_ms {
-        return Err("Clock monotonicity violation: Clock timestamp is older than Oracle publish time");
+        return Err(
+            "Clock monotonicity violation: Clock timestamp is older than Oracle publish time",
+        );
     }
     let lag = oracle.clock_time_ms.saturating_sub(oracle.publish_time_ms);
     if lag > MAX_ORACLE_STALENESS_MS {
@@ -200,7 +202,9 @@ pub fn verify_f2_liquidation_dust(state: &LiquidationState) -> Result<(), &'stat
 pub fn verify_f1_flash_loan_solvency(loan: &FlashLoanState) -> Result<(), &'static str> {
     let required_post_balance = loan.pre_reserve_mist.saturating_add(loan.protocol_fee_mist);
     if loan.post_reserve_mist < required_post_balance {
-        return Err("Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee");
+        return Err(
+            "Flash loan insolvency: Pool reserve post-execution is less than pre-reserve + fee",
+        );
     }
     Ok(())
 }
@@ -209,7 +213,9 @@ pub fn verify_f1_flash_loan_solvency(loan: &FlashLoanState) -> Result<(), &'stat
 /// Fails if 256-bit left shift wraps/truncates upper bits without aborting.
 pub fn verify_a1_cetus_shlw(shlw: &CetusShlwState) -> Result<(), &'static str> {
     if shlw.shift_bits >= 128 && shlw.input_val_high_u128 > 0 && !shlw.aborted {
-        return Err("A1 Violation: checked_shlw overflow not caught; high bits wrapped without abort");
+        return Err(
+            "A1 Violation: checked_shlw overflow not caught; high bits wrapped without abort",
+        );
     }
     if shlw.shift_bits > 0 && shlw.shift_bits < 128 {
         let overflow_threshold = u128::MAX >> (128 - shlw.shift_bits);
@@ -229,7 +235,9 @@ pub fn verify_d1_hot_potato_receipt(receipt: &HotPotatoReceiptState) -> Result<(
         return Err("D1 Violation: Hot-Potato FlashLoanReceipt was not consumed in PTB");
     }
     if receipt.borrow_pool_id != receipt.repay_pool_id {
-        return Err("D1 Violation: Hot-Potato repaid to spoofed secondary pool instead of origin pool");
+        return Err(
+            "D1 Violation: Hot-Potato repaid to spoofed secondary pool instead of origin pool",
+        );
     }
     if receipt.borrow_asset_type != receipt.repay_asset_type {
         return Err("D1 Violation: Hot-Potato asset type mismatch between borrow and repay");
@@ -256,7 +264,8 @@ pub fn evaluate_e1_f2_f1_composite(
 
     CompositeInvariantResult {
         e1_oracle_fresh: e1_res.is_ok(),
-        e1_confidence_valid: oracle.price_usd > 0.0 && (oracle.confidence_usd / oracle.price_usd) * 100.0 <= MAX_CONFIDENCE_INTERVAL_PCT,
+        e1_confidence_valid: oracle.price_usd > 0.0
+            && (oracle.confidence_usd / oracle.price_usd) * 100.0 <= MAX_CONFIDENCE_INTERVAL_PCT,
         f2_dust_invariant_passed: f2_res.is_ok(),
         f1_flash_solvent: f1_res.is_ok(),
         all_invariants_satisfied: violation_reason.is_none(),
@@ -291,7 +300,9 @@ pub fn verify_dom_bucket_dof_orphan_048(state: &BucketDofOrphanState) -> Result<
 /// Verifies that control-flow graphs in Move bytecode do not contain non-terminating back-edges
 /// whose exit branches are unreachable. In Sui Move VM, a dead loop or malformed loop block
 /// can lead to gas starvation inconsistencies, validator thread stalling, or gas refund exploit loops.
-pub fn verify_dom_zellic_cfg_dead_loop_038(state: &ZellicCfgDeadLoopState) -> Result<(), &'static str> {
+pub fn verify_dom_zellic_cfg_dead_loop_038(
+    state: &ZellicCfgDeadLoopState,
+) -> Result<(), &'static str> {
     if state.is_unconditional_infinite_loop {
         return Err("DOM-ZELLIC-CFG-DEAD-LOOP-038: Unconditional infinite loop back-edge detected without valid terminal exit");
     }
@@ -310,15 +321,19 @@ pub fn verify_dom_zellic_cfg_dead_loop_038(state: &ZellicCfgDeadLoopState) -> Re
 /// feed values to a unified fixed-point precision. If provider price scales differ (e.g. Pyth 8 vs Supra 8/18
 /// vs xOracle 9/18) and integer scaling truncation or exponent misalignment occurs, sub-cent rounding
 /// drift accumulates into massive arbitrage spreads.
-pub fn verify_dom_supra_xoracle_decimals_053(state: &SupraXOracleDecimalDriftState) -> Result<(), &'static str> {
+pub fn verify_dom_supra_xoracle_decimals_053(
+    state: &SupraXOracleDecimalDriftState,
+) -> Result<(), &'static str> {
     let norm = state.target_normalized_decimals as i32;
 
     // Normalize Pyth price to target decimals (as f64 for ratio comparison)
     let pyth_norm = (state.pyth_price_raw as f64) * 10f64.powi(norm - state.pyth_decimals as i32);
     // Normalize Supra price
-    let supra_norm = (state.supra_price_raw as f64) * 10f64.powi(norm - state.supra_decimals as i32);
+    let supra_norm =
+        (state.supra_price_raw as f64) * 10f64.powi(norm - state.supra_decimals as i32);
     // Normalize xOracle price
-    let xoracle_norm = (state.xoracle_price_raw as f64) * 10f64.powi(norm - state.xoracle_decimals as i32);
+    let xoracle_norm =
+        (state.xoracle_price_raw as f64) * 10f64.powi(norm - state.xoracle_decimals as i32);
 
     if pyth_norm <= 0.0 || supra_norm <= 0.0 || xoracle_norm <= 0.0 {
         return Err("DOM-SUPRA-XORACLE-DECIMALS-053: Non-positive normalized price encountered across oracle providers");
@@ -329,7 +344,9 @@ pub fn verify_dom_supra_xoracle_decimals_053(state: &SupraXOracleDecimalDriftSta
     let drift_supra_xoracle = ((supra_norm - xoracle_norm).abs() / supra_norm) * 100.0;
     let drift_pyth_xoracle = ((pyth_norm - xoracle_norm).abs() / pyth_norm) * 100.0;
 
-    let max_drift = drift_pyth_supra.max(drift_supra_xoracle).max(drift_pyth_xoracle);
+    let max_drift = drift_pyth_supra
+        .max(drift_supra_xoracle)
+        .max(drift_pyth_xoracle);
     if max_drift > state.max_drift_pct {
         return Err("DOM-SUPRA-XORACLE-DECIMALS-053: Sub-cent multi-oracle decimal normalization drift exceeds allowable threshold");
     }
@@ -345,11 +362,15 @@ pub fn verify_dom_supra_xoracle_decimals_053(state: &SupraXOracleDecimalDriftSta
 ///    which would cause a catastrophic 100x price scaling jump.
 pub fn verify_dom_pyth_staleness_014(state: &PythStalenessState) -> Result<(), &'static str> {
     if state.clock_time_ms < state.publish_time_ms {
-        return Err("DOM-PYTH-STALENESS-014: Clock 0x6 monotonicity breach (clock time < publish time)");
+        return Err(
+            "DOM-PYTH-STALENESS-014: Clock 0x6 monotonicity breach (clock time < publish time)",
+        );
     }
     let lag = state.clock_time_ms.saturating_sub(state.publish_time_ms);
     if lag > MAX_ORACLE_STALENESS_MS {
-        return Err("DOM-PYTH-STALENESS-014: Pyth price feed stale; publication lag exceeds 15,000ms limit");
+        return Err(
+            "DOM-PYTH-STALENESS-014: Pyth price feed stale; publication lag exceeds 15,000ms limit",
+        );
     }
     if state.exponent != state.expected_exponent {
         return Err("DOM-PYTH-STALENESS-014: Pyth dynamic exponent mismatch; hardcoded precision assumption violated");
@@ -366,13 +387,16 @@ pub fn verify_dom_pyth_staleness_014(state: &PythStalenessState) -> Result<(), &
 /// in epoch E are entitled to redemption at epoch E+1. If validator slashing occurred during epoch E
 /// but the unstake ticket's redemption formula uses the pre-slashing exchange rate rather than
 /// the post-slashed net asset value, arbitrageurs can drain unbonded SUI at an inflated rate.
-pub fn verify_dom_volo_epoch_unstake_ticket_051(state: &VoloEpochUnstakeTicketState) -> Result<(), &'static str> {
+pub fn verify_dom_volo_epoch_unstake_ticket_051(
+    state: &VoloEpochUnstakeTicketState,
+) -> Result<(), &'static str> {
     if state.redemption_epoch <= state.ticket_created_epoch {
         return Err("DOM-VOLO-EPOCH-UNSTAKE-TICKET-051: Premature ticket redemption; redemption epoch must be strictly greater than creation epoch");
     }
     // If validator slashing occurred, actual rate < pre-slashing locked rate
     if state.actual_epoch_slashed_rate < state.locked_rate_sui_per_vsui {
-        let expected_sui = (state.ticket_vsui_amount as f64 * state.actual_epoch_slashed_rate).round() as u64;
+        let expected_sui =
+            (state.ticket_vsui_amount as f64 * state.actual_epoch_slashed_rate).round() as u64;
         if state.claimed_sui_amount > expected_sui {
             return Err("DOM-VOLO-EPOCH-UNSTAKE-TICKET-051: UnstakeTicket redeemed at pre-slashing rate; extracted excess unbonded SUI reserve");
         }
@@ -421,14 +445,17 @@ pub fn evaluate_multi_bug_combination(
     let sig = if all_satisfied {
         "CLEAN".to_string()
     } else {
-        let shorts: Vec<&str> = violated_classes.iter().map(|c| match c.as_str() {
-            "A1_CETUS_SHLW" => "A1",
-            "D1_HOT_POTATO" => "D1",
-            "E1_ORACLE_STALENESS" => "E1",
-            "F2_LIQUIDATION_DUST" => "F2",
-            "F1_FLASH_SOLVENCY" => "F1",
-            other => other,
-        }).collect();
+        let shorts: Vec<&str> = violated_classes
+            .iter()
+            .map(|c| match c.as_str() {
+                "A1_CETUS_SHLW" => "A1",
+                "D1_HOT_POTATO" => "D1",
+                "E1_ORACLE_STALENESS" => "E1",
+                "F2_LIQUIDATION_DUST" => "F2",
+                "F1_FLASH_SOLVENCY" => "F1",
+                other => other,
+            })
+            .collect();
         shorts.join("x")
     };
 
@@ -471,7 +498,9 @@ pub fn verify_dom_069_volo_lst_epoch_jump(state: &VoloLstEpochJumpState) -> Resu
     if state.exchange_rate_pre <= 0.0 || state.exchange_rate_post <= 0.0 {
         return Err("DOM-069 Violation: Non-positive exchange rate observed".to_string());
     }
-    let jump_pct = ((state.exchange_rate_post - state.exchange_rate_pre).abs() / state.exchange_rate_pre) * 100.0;
+    let jump_pct = ((state.exchange_rate_post - state.exchange_rate_pre).abs()
+        / state.exchange_rate_pre)
+        * 100.0;
     if jump_pct > state.max_allowed_jump_pct {
         return Err(format!(
             "DOM-069 Violation: Exchange rate jump {:.4}% exceeds threshold {:.4}%",
@@ -491,7 +520,9 @@ pub struct AftermathPerpClearinghouseState {
     pub fee_credit_rebate: f64,
 }
 
-pub fn verify_dom_070_aftermath_free_collateral(state: &AftermathPerpClearinghouseState) -> Result<(), String> {
+pub fn verify_dom_070_aftermath_free_collateral(
+    state: &AftermathPerpClearinghouseState,
+) -> Result<(), String> {
     if state.builder_fee_rate < 0.0 {
         return Err(format!(
             "DOM-070 Violation: Negative builder fee rate {} causes collateral credit inflation",
@@ -525,7 +556,9 @@ pub struct BluefinSubAccountMarginState {
     pub liquidation_threshold_margin: u64,
 }
 
-pub fn verify_dom_071_bluefin_subaccount_margin(state: &BluefinSubAccountMarginState) -> Result<(), String> {
+pub fn verify_dom_071_bluefin_subaccount_margin(
+    state: &BluefinSubAccountMarginState,
+) -> Result<(), String> {
     if state.withdrawal_amount > 0 && state.caller != state.primary_account_owner {
         return Err(format!(
             "DOM-071 Violation: Sub-account delegate '{}' attempted unauthorized margin bank withdrawal of {} (owner: '{}')",
@@ -538,7 +571,9 @@ pub fn verify_dom_071_bluefin_subaccount_margin(state: &BluefinSubAccountMarginS
             state.caller
         ));
     }
-    if state.isolated_position_margin < state.liquidation_threshold_margin && state.withdrawal_amount > 0 {
+    if state.isolated_position_margin < state.liquidation_threshold_margin
+        && state.withdrawal_amount > 0
+    {
         return Err(format!(
             "DOM-071 Violation: Cascading undercollateralization in isolated margin: {} < threshold {}",
             state.isolated_position_margin, state.liquidation_threshold_margin
@@ -568,7 +603,11 @@ pub fn verify_dom_072_typus_strike_guard(state: &TypusBidVaultStrikeState) -> Re
             state.current_timestamp_ms, state.expiration_timestamp_ms
         ));
     }
-    if state.liquidator_bonus + state.protocol_penalty > state.liquidated_collateral_value.saturating_sub(state.position_debt) {
+    if state.liquidator_bonus + state.protocol_penalty
+        > state
+            .liquidated_collateral_value
+            .saturating_sub(state.position_debt)
+    {
         return Err(format!(
             "DOM-072 Violation: Haircut waterfall leak: bonus ({}) + penalty ({}) > net equity ({})",
             state.liquidator_bonus, state.protocol_penalty, state.liquidated_collateral_value.saturating_sub(state.position_debt)
@@ -588,15 +627,21 @@ pub struct Move2024MacroNonLocalReturnState {
     pub post_assertion_executed: bool,
 }
 
-pub fn verify_dom_073_macro_non_local_return(state: &Move2024MacroNonLocalReturnState) -> Result<(), String> {
-    if state.lambda_has_non_local_return && (!state.post_assertion_executed || !state.lock_released) {
+pub fn verify_dom_073_macro_non_local_return(
+    state: &Move2024MacroNonLocalReturnState,
+) -> Result<(), String> {
+    if state.lambda_has_non_local_return && (!state.post_assertion_executed || !state.lock_released)
+    {
         return Err(format!(
             "DOM-073 Violation: Macro non-local return skipped critical invariant / lock release! (post_assert: {}, lock_released: {})",
             state.post_assertion_executed, state.lock_released
         ));
     }
     if state.lock_acquired && !state.lock_released {
-        return Err("DOM-073 Violation: Lock acquired but never released due to macro early exit".to_string());
+        return Err(
+            "DOM-073 Violation: Lock acquired but never released due to macro early exit"
+                .to_string(),
+        );
     }
     if state.post_balance < state.pre_balance && !state.post_assertion_executed {
         return Err(format!(
@@ -618,8 +663,12 @@ pub struct Move2024EnumVariantDesyncState {
     pub fallback_wildcard_triggered: bool,
 }
 
-pub fn verify_dom_074_enum_variant_desync(state: &Move2024EnumVariantDesyncState) -> Result<(), String> {
-    if state.stored_variant_tag >= state.old_package_variant_count && !state.deserialization_successful {
+pub fn verify_dom_074_enum_variant_desync(
+    state: &Move2024EnumVariantDesyncState,
+) -> Result<(), String> {
+    if state.stored_variant_tag >= state.old_package_variant_count
+        && !state.deserialization_successful
+    {
         return Err(format!(
             "DOM-074 Violation: Deserialization failed for newly added variant tag {} in historical package context (max old: {})",
             state.stored_variant_tag, state.old_package_variant_count
@@ -650,8 +699,12 @@ pub struct IndexerEventMutationDesyncState {
     pub event_type_tag: Option<String>,
 }
 
-pub fn verify_dom_075_indexer_event_desync(state: &IndexerEventMutationDesyncState) -> Result<(), String> {
-    if (state.dynamic_field_mutated || state.shared_object_mutated || state.balance_delta != 0) && !state.event_emitted {
+pub fn verify_dom_075_indexer_event_desync(
+    state: &IndexerEventMutationDesyncState,
+) -> Result<(), String> {
+    if (state.dynamic_field_mutated || state.shared_object_mutated || state.balance_delta != 0)
+        && !state.event_emitted
+    {
         return Err(format!(
             "DOM-075 Violation: State mutation occurred (dynamic_field: {}, shared_obj: {}, balance_delta: {}) without event emission!",
             state.dynamic_field_mutated, state.shared_object_mutated, state.balance_delta
@@ -661,7 +714,10 @@ pub fn verify_dom_075_indexer_event_desync(state: &IndexerEventMutationDesyncSta
 }
 
 /// Unified dispatcher verifying domain pattern invariants across the full 75-pattern catalog.
-pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::Value) -> Result<bool, String> {
+pub fn verify_domain_pattern_invariant(
+    pattern_id: &str,
+    payload: &serde_json::Value,
+) -> Result<bool, String> {
     let p_upper = pattern_id.to_uppercase();
     if p_upper.contains("069") || p_upper.contains("VOLO-VAULT-OPCAP") {
         let s: VoloLstEpochJumpState = serde_json::from_value(payload.clone())
@@ -675,7 +731,10 @@ pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::V
         let s: BluefinSubAccountMarginState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-071 Payload error: {}", e))?;
         verify_dom_071_bluefin_subaccount_margin(&s).map(|_| true)
-    } else if p_upper.contains("072") || p_upper.contains("BLUEFIN-LIQUIDATION") || p_upper.contains("TYPUS") {
+    } else if p_upper.contains("072")
+        || p_upper.contains("BLUEFIN-LIQUIDATION")
+        || p_upper.contains("TYPUS")
+    {
         let s: TypusBidVaultStrikeState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-072 Payload error: {}", e))?;
         verify_dom_072_typus_strike_guard(&s).map(|_| true)
@@ -694,34 +753,52 @@ pub fn verify_domain_pattern_invariant(pattern_id: &str, payload: &serde_json::V
     } else if p_upper.contains("048") || p_upper.contains("BUCKET") {
         let s: BucketDofOrphanState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-048 Payload error: {}", e))?;
-        verify_dom_bucket_dof_orphan_048(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_dom_bucket_dof_orphan_048(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else if p_upper.contains("038") || p_upper.contains("ZELLIC") {
         let s: ZellicCfgDeadLoopState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-038 Payload error: {}", e))?;
-        verify_dom_zellic_cfg_dead_loop_038(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_dom_zellic_cfg_dead_loop_038(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else if p_upper.contains("053") || p_upper.contains("SUPRA") || p_upper.contains("XORACLE") {
         let s: SupraXOracleDecimalDriftState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-053 Payload error: {}", e))?;
-        verify_dom_supra_xoracle_decimals_053(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_dom_supra_xoracle_decimals_053(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else if p_upper.contains("014") || p_upper.contains("PYTH") {
         let s: PythStalenessState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-014 Payload error: {}", e))?;
-        verify_dom_pyth_staleness_014(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_dom_pyth_staleness_014(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else if p_upper.contains("051") || p_upper.contains("VOLO-EPOCH") {
         let s: VoloEpochUnstakeTicketState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-051 Payload error: {}", e))?;
-        verify_dom_volo_epoch_unstake_ticket_051(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_dom_volo_epoch_unstake_ticket_051(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else if p_upper.contains("001") || p_upper.contains("CETUS-SHLW") {
         let s: CetusShlwState = serde_json::from_value(payload.clone())
             .map_err(|e| format!("DOM-001 Payload error: {}", e))?;
-        verify_a1_cetus_shlw(&s).map(|_| true).map_err(|e| e.to_string())
+        verify_a1_cetus_shlw(&s)
+            .map(|_| true)
+            .map_err(|e| e.to_string())
     } else {
         // Generic catalog pattern verification: checks explicit violation flags in payload
         if let Some(false) = payload.get("is_valid").and_then(|v| v.as_bool()) {
-            return Err(format!("Pattern {} invariant condition violated", pattern_id));
+            return Err(format!(
+                "Pattern {} invariant condition violated",
+                pattern_id
+            ));
         }
         if let Some(true) = payload.get("invariant_violated").and_then(|v| v.as_bool()) {
-            return Err(format!("Pattern {} invariant condition violated", pattern_id));
+            return Err(format!(
+                "Pattern {} invariant condition violated",
+                pattern_id
+            ));
         }
         Ok(true)
     }
@@ -763,8 +840,7 @@ pub fn is_ungrounded_free_var_smt(smt_text: &str) -> bool {
         && !lower.contains("(= post_balance ");
     let has_unconstrained_val_pair = (lower.contains("(declare-fun pre_val")
         || lower.contains("(declare-const pre_val"))
-        && (lower.contains("(declare-fun post_val")
-            || lower.contains("(declare-const post_val"))
+        && (lower.contains("(declare-fun post_val") || lower.contains("(declare-const post_val"))
         && !lower.contains("(= post_val ");
 
     !has_transition_binding || has_unconstrained_balance_pair || has_unconstrained_val_pair
@@ -936,7 +1012,8 @@ pub fn synthesize_dynamic_property_spec_for_package(
         seed.target_module.to_uppercase().replace("::", "_"),
         seed.defect_triple_id
     );
-    let [tp0, tp1, tp2] = crate::search_space_4d::resolve_defect_triple_predicates(seed.defect_triple_id);
+    let [tp0, tp1, tp2] =
+        crate::search_space_4d::resolve_defect_triple_predicates(seed.defect_triple_id);
     let intent = format!(
         "Dynamic 5-memory-ring property for {}::{} under DefectTriple #{} ({} x {} x {}) [eval_id #{}, integration={}]",
         seed.target_module,
@@ -951,7 +1028,9 @@ pub fn synthesize_dynamic_property_spec_for_package(
     let obs = custom_observation.unwrap_or_else(|| {
         if seed.target_protocol.to_lowercase().contains("cetus") {
             "upper_64_bits_zero_iff_shlw_no_overflow"
-        } else if seed.target_protocol.to_lowercase().contains("pyth") || seed.target_function.contains("oracle") {
+        } else if seed.target_protocol.to_lowercase().contains("pyth")
+            || seed.target_function.contains("oracle")
+        {
             "pyth_price_usd > 0 && confidence_pct < 2.0"
         } else {
             "balance_conservation_holds"
@@ -973,11 +1052,19 @@ pub fn synthesize_dynamic_property_spec_for_package(
     } else {
         vec!["v1".to_string(), "v2".to_string()]
     };
-    spec.preconditions.push(format!("package_digest:{}", seed.package_digest));
-    spec.preconditions.push(format!("checkpoint:{}", seed.checkpoint));
-    spec.preconditions.push(format!("triple_predicates:{}+{}+{}", tp0, tp1, tp2));
+    spec.preconditions
+        .push(format!("package_digest:{}", seed.package_digest));
+    spec.preconditions
+        .push(format!("checkpoint:{}", seed.checkpoint));
+    spec.preconditions
+        .push(format!("triple_predicates:{}+{}+{}", tp0, tp1, tp2));
+    spec.preconditions.push(format!(
+        "graph_hint_policy:{}",
+        crate::storage_router::LADYBUG_FIRST_GRAPH_HINT_POLICY
+    ));
     if !seed.integration_context.trim().is_empty() {
-        spec.preconditions.push(format!("integration_context:{}", seed.integration_context));
+        spec.preconditions
+            .push(format!("integration_context:{}", seed.integration_context));
     }
 
     let qualified_target = format!(
@@ -986,11 +1073,12 @@ pub fn synthesize_dynamic_property_spec_for_package(
         seed.target_module.trim(),
         seed.target_function.trim()
     );
-    let target_valid = crate::property_spec::PropertySpec::validate_qualified_target(&qualified_target).is_ok()
-        && !seed.package_digest.trim().is_empty()
-        && !tp0.trim().is_empty()
-        && !tp1.trim().is_empty()
-        && !tp2.trim().is_empty();
+    let target_valid =
+        crate::property_spec::PropertySpec::validate_qualified_target(&qualified_target).is_ok()
+            && !seed.package_digest.trim().is_empty()
+            && !tp0.trim().is_empty()
+            && !tp1.trim().is_empty()
+            && !tp2.trim().is_empty();
 
     let mut compiled = spec.compile_all_for_target(&qualified_target);
     let smt_plan = if target_valid {
@@ -1054,7 +1142,10 @@ pub fn synthesize_dynamic_property_spec_for_package(
 pub fn synthesize_dynamic_property_spec(
     seed: &crate::search_space_4d::ConcreteExecutionSeed4D,
     custom_observation: Option<&str>,
-) -> (crate::property_spec::PropertySpec, crate::property_spec::CompiledArtifacts) {
+) -> (
+    crate::property_spec::PropertySpec,
+    crate::property_spec::CompiledArtifacts,
+) {
     let (spec, compiled, _plan) =
         synthesize_dynamic_property_spec_for_package(seed, custom_observation, None, &[], &[]);
     (spec, compiled)
@@ -1216,7 +1307,7 @@ mod tests {
         let exp_mismatch = PythStalenessState {
             feed_id: "pyth_sui_usd".to_string(),
             price: 215_000_000,
-            exponent: -6,          // Returned -6 while system expects -8 -> 100x misvaluation!
+            exponent: -6, // Returned -6 while system expects -8 -> 100x misvaluation!
             expected_exponent: -8,
             confidence: 50_000,
             publish_time_ms: 1_000_000,
@@ -1280,7 +1371,9 @@ mod tests {
         };
         assert!(verify_dom_070_aftermath_free_collateral(&s070_bad).is_err());
         let val_070 = serde_json::to_value(&s070_bad).unwrap();
-        assert!(verify_domain_pattern_invariant("DOM-AFTERMATH-BUILDER-FEE-070", &val_070).is_err());
+        assert!(
+            verify_domain_pattern_invariant("DOM-AFTERMATH-BUILDER-FEE-070", &val_070).is_err()
+        );
 
         // DOM-071: Bluefin subaccount leak
         let s071_bad = BluefinSubAccountMarginState {
@@ -1360,8 +1453,12 @@ mod tests {
         assert!(!artifacts.sui_prover_msl_spec.is_empty());
         assert!(!artifacts.certora_cvlm_rule.is_empty());
         assert!(!artifacts.parallax_replay_payload.is_empty());
-        assert!(artifacts.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
-        assert!(is_ungrounded_free_var_smt(&artifacts.smtlib2_qf_bv256_theorem));
+        assert!(artifacts
+            .smtlib2_qf_bv256_theorem
+            .contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(is_ungrounded_free_var_smt(
+            &artifacts.smtlib2_qf_bv256_theorem
+        ));
 
         // With a concrete .move file containing `checked_shlw`, must emit [BYTECODE_GROUNDED_SMT2].
         let tmp_dir = std::env::temp_dir().join("shadow_test_grounded_smt2_clmm");
@@ -1375,17 +1472,16 @@ module cetus::clmm_math {
 }
 "#;
         std::fs::write(tmp_dir.join("sources/clmm_math.move"), move_src).unwrap();
-        let (_spec2, grounded_artifacts, plan) = synthesize_dynamic_property_spec_for_package(
-            &seed,
-            None,
-            Some(&tmp_dir),
-            &[],
-            &[],
-        );
+        let (_spec2, grounded_artifacts, plan) =
+            synthesize_dynamic_property_spec_for_package(&seed, None, Some(&tmp_dir), &[], &[]);
         let _ = std::fs::remove_dir_all(&tmp_dir);
         assert!(plan.is_grounded());
-        assert!(grounded_artifacts.smtlib2_qf_bv256_theorem.contains("[BYTECODE_GROUNDED_SMT2]"));
-        assert!(!is_ungrounded_free_var_smt(&grounded_artifacts.smtlib2_qf_bv256_theorem));
+        assert!(grounded_artifacts
+            .smtlib2_qf_bv256_theorem
+            .contains("[BYTECODE_GROUNDED_SMT2]"));
+        assert!(!is_ungrounded_free_var_smt(
+            &grounded_artifacts.smtlib2_qf_bv256_theorem
+        ));
     }
 
     #[test]
@@ -1400,9 +1496,15 @@ module cetus::clmm_math {
             101,
         );
         let (_spec, compiled) = synthesize_dynamic_property_spec(&generic_seed, None);
-        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
-        assert!(!compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
-        assert!(is_ungrounded_free_var_smt(&compiled.smtlib2_qf_bv256_theorem));
+        assert!(compiled
+            .smtlib2_qf_bv256_theorem
+            .contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(!compiled
+            .smtlib2_qf_bv256_theorem
+            .contains("[CONCRETE_TARGET_SMT2]"));
+        assert!(is_ungrounded_free_var_smt(
+            &compiled.smtlib2_qf_bv256_theorem
+        ));
     }
 
     #[test]
@@ -1421,17 +1523,26 @@ module cetus::clmm_math {
         let guarded = inject_nonzero_bv_guards_into_grounded_smt2(raw_smt2);
         assert!(has_nonzero_bv_guard(&guarded));
         assert!(guarded.contains("(assert (bvugt amount_in #x0000000000000000))"));
-        assert!(guarded.contains("(assert (bvugt liquidity_delta #x00000000000000000000000000000000))"));
+        assert!(
+            guarded.contains("(assert (bvugt liquidity_delta #x00000000000000000000000000000000))")
+        );
         assert!(guarded.contains(
             "(assert (bvuge n #x0000000000000000000000000000000000000000000000000000000000000001))"
         ));
         // post_val must NOT be constrained non-zero (can validly be 0 in share-inflation / wrap proofs)
         assert!(!guarded.contains("(assert (bvugt post_val "));
-        assert!(guarded.find("(assert (bvugt amount_in").unwrap() < guarded.find("(check-sat)").unwrap());
+        assert!(
+            guarded.find("(assert (bvugt amount_in").unwrap()
+                < guarded.find("(check-sat)").unwrap()
+        );
         assert!(!is_ungrounded_free_var_smt(&guarded));
 
         // Ungrounded template must stay unchanged
-        let ungrounded = ";; [MODEL_SPEC_TEMPLATE]\n(declare-const amount_in (_ BitVec 64))\n(check-sat)\n";
-        assert_eq!(inject_nonzero_bv_guards_into_grounded_smt2(ungrounded), ungrounded);
+        let ungrounded =
+            ";; [MODEL_SPEC_TEMPLATE]\n(declare-const amount_in (_ BitVec 64))\n(check-sat)\n";
+        assert_eq!(
+            inject_nonzero_bv_guards_into_grounded_smt2(ungrounded),
+            ungrounded
+        );
     }
 }

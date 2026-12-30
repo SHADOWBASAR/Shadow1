@@ -1,0 +1,156 @@
+{
+  "task_id": "PKG163-SDOA-CI-COVERAGE-FIX",
+  "report_kind": "PKG163 CI coverage-gap closure (static wiring only; no commit, no push, no deploy, no VM run)",
+  "agent": "shadow-azure-devops",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "generated_at_utc": "2026-12-29T22:58:41.162Z",
+  "status": "COMPLETED_STATIC_ONLY_PENDING_COORDINATOR_VM_VERIFICATION",
+  "owner_dispatch": "PKG163 SDOA endpoint: wire all PKG163 tests into CI; no final commit/push before joint council + owner decision; no deploy/systemd/credential changes; 0 Mainnet-TX; F-27/F-28; E2=0/E3=0.",
+  "scope": {
+    "wrote_only": [
+      ".github/workflows/ci.yml",
+      "azure-pipelines.yml",
+      ".gitlab-ci.yml",
+      "tests/test_pkg155_ci_dependencies.py",
+      "docs/reports/2026-12-29-pkg163-sdoa-ci-coverage-fix.json"
+    ],
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd_changes": false,
+    "credential_changes": false,
+    "mainnet_transactions": 0,
+    "local_tests_run": false,
+    "note": "Only static YAML parse + python -m py_compile checks were run locally; authoritative pytest/cargo runs are the coordinator's VM job."
+  },
+  "measured_gap": {
+    "source": "docs/reports/2026-12-29-pkg163-sdoa-deepseek-indexer.json#/ssot_consistency_findings/S7",
+    "finding": "ci.yml/azure-pipelines.yml referenced only tests/test_pkg163_ci_security.py; the other 12 test_pkg163_*.py and all 6 rust_controller/tests/pkg163_*.rs were absent. GitLab had no pkg163 wiring.",
+    "gitlab_note": "S7 marked GitLab as 'optional'; this task also wired GitLab per the owner dispatch."
+  },
+  "pkg163_inventory": {
+    "python_tests": [
+      "tests/test_pkg163_algebra_ac_live_wiring.py",
+      "tests/test_pkg163_algebra_d_live_wiring.py",
+      "tests/test_pkg163_ci_security.py",
+      "tests/test_pkg163_coderabbit_crosscut.py",
+      "tests/test_pkg163_daemon_durable_state.py",
+      "tests/test_pkg163_edge_review_fixes.py",
+      "tests/test_pkg163_neo4j_l3_readiness.py",
+      "tests/test_pkg163_outbox_coderabbit.py",
+      "tests/test_pkg163_registry_repair.py",
+      "tests/test_pkg163_scheduler_nonfinite.py",
+      "tests/test_pkg163_scripts_config_review_fixes.py",
+      "tests/test_pkg163_single_ssd_paths.py",
+      "tests/test_pkg163_tree_sitter_batch.py"
+    ],
+    "python_test_count": 13,
+    "rust_tests": [
+      "rust_controller/tests/pkg163_algebra_b_live_wiring.rs",
+      "rust_controller/tests/pkg163_coderabbit_crosscut.rs",
+      "rust_controller/tests/pkg163_cognee_persisted_parity.rs",
+      "rust_controller/tests/pkg163_main_helix_closure.rs",
+      "rust_controller/tests/pkg163_parallax_review_fixes.rs",
+      "rust_controller/tests/pkg163_rust_controller_review_fixes.rs"
+    ],
+    "rust_test_count": 6,
+    "all_exist": true
+  },
+  "changes": [
+    {
+      "file": ".github/workflows/ci.yml",
+      "sha256": "D4BE5F491572DB15AE64FD21328543D67D7610773C7F34C05FBBEC23D8DD8490",
+      "change": "python job: added the 12 remaining tests/test_pkg163_*.py to the existing single 'python -m pytest' list (test_pkg163_ci_security.py was already listed). rust-controller job: appended --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_rust_controller_review_fixes to the existing cargo test line."
+    },
+    {
+      "file": "azure-pipelines.yml",
+      "sha256": "0992D7B031AC4BB37550209FAC3217712B584378753AE0CAF64F4E9F2DCF54F8",
+      "change": "Python stage pytest task: added the 12 remaining tests/test_pkg163_*.py. Rust stage 'Controller graph, math, and contract tests' cargo test line: appended the 6 --test pkg163_* integration tests before the tee pipe."
+    },
+    {
+      "file": ".gitlab-ci.yml",
+      "sha256": "B774078B75FCF4149E35048FF77040153C951677AC75BEDB62DE8317628280A0",
+      "change": "rust-controller-and-crates-verify: added a cargo test line for the 6 --test pkg163_* integration tests. multi-graph-and-leontief-parity (heavy Python job): added all 13 tests/test_pkg163_*.py to its pytest invocation and extended its pip install line with scipy, duckdb, PyYAML, tree-sitter (needed at import time by the pkg163 modules: numpy/pyarrow already present)."
+    },
+    {
+      "file": "tests/test_pkg155_ci_dependencies.py",
+      "sha256": "A4E2059B0AED2A1DC7415E5FDAE2B46A146E6E35525AA723494618C9CE82B89B",
+      "change": "Added test_ci_lists_cover_pkg163_python_and_native_contracts(): asserts all 13 existing test_pkg163_*.py files and all 6 existing rust_controller/tests/pkg163_*.rs exist and are wired into ci.yml, azure-pipelines.yml AND .gitlab-ci.yml (no placeholder tests). Existing pkg155/pkg162 assertions untouched.",
+      "note": "The file was already modified vs HEAD before this task (PKG162 delta); the git diff vs HEAD therefore also contains that pre-existing delta, not only this addition."
+    }
+  ],
+  "wiring_matrix": {
+    "github_actions": {
+      "python_job": 13,
+      "rust_controller_job": 6
+    },
+    "azure_pipelines": {
+      "python_stage": 13,
+      "rust_stage": 6
+    },
+    "gitlab_ci": {
+      "multi_graph_and_leontief_parity": 13,
+      "rust_controller_and_crates_verify": 6
+    }
+  },
+  "preserved_contracts": {
+    "github_python_job_single_pytest_list": true,
+    "github_k_filter_count": 1,
+    "ladybug_isolated_step_untouched": true,
+    "pkg162_python_refs_ci_yml": 7,
+    "pkg162_python_refs_azure": 7,
+    "pkg162_rust_tests_ci_yml": [
+      "pkg162_economic_conservation",
+      "pkg162_ring_resonance"
+    ],
+    "pkg162_rust_tests_azure": [
+      "pkg162_economic_conservation",
+      "pkg162_ring_resonance"
+    ],
+    "sonar_job_untouched": true,
+    "sonar_qualitygate_conditions_untouched": true,
+    "kuzu_ladybug_compatibility_untouched": true,
+    "no_new_placeholders_added": true
+  },
+  "static_checks": {
+    "yaml_parse": "OK (.github/workflows/ci.yml, azure-pipelines.yml, .gitlab-ci.yml parsed with PyYAML 6.0.5 via repo .venv)",
+    "python_compile": "OK (python -m py_compile tests/test_pkg155_ci_dependencies.py)",
+    "git_diff_check": "no whitespace errors (only a pre-existing core.autocrlf LF->CRLF informational warning on tests/test_pkg155_ci_dependencies.py)"
+  },
+  "vm_ci_validation_commands": [
+    "GitHub Actions: push branch feat/openclaw-sync (or open PR) -> workflow 'CI'; expect jobs python, sonar, rust-workspace, rust-controller, rust-movy-adapters green. Check: gh run list --workflow=ci.yml",
+    "Azure Pipelines: run pipeline SHADOWBASAR.Shadow1 (org https://dev.azure.com/basarersin5/shadow, pool Default, agent shadow-vm2-ersin5-ci) -> Rust + Python stages green.",
+    "GitLab: run pipeline on branch review|ci|feat/ or via web/api -> jobs index-and-guards, multi-graph-and-leontief-parity, rust-controller-and-crates-verify green.",
+    "VM2 direct (azureuser@20.84.49.17, key C:/Users/User/Downloads/shadowvm2_key.pem): cd /srv/shadow/prod/repo && python -m pytest -q tests/test_pkg163_*.py",
+    "VM2 direct Rust: cargo test --locked --manifest-path rust_controller/Cargo.toml --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_rust_controller_review_fixes",
+    "VM contract test: python -m pytest -q tests/test_pkg155_ci_dependencies.py"
+  ],
+  "open_items": [
+    "OFFEN: no local pytest/cargo run performed (owner rule: authoritative tests run by coordinator on VMs). The 13 Python and 6 Rust pkg163 suites are wired but their green status is NOT claimed.",
+    "OFFEN: GitLab multi-graph-and-leontief-parity now installs scipy/duckdb/PyYAML/tree-sitter (unpinned). Pin or confirm on the GitLab runner to avoid drift; the coordinator should verify the job stays green with the new deps.",
+    "OFFEN: azure-pipelines.yml Python stage does not explicitly install PyYAML/pytest-cov; test_pkg163_ci_security.py imports yaml and was already listed, so PyYAML must resolve transitively via requirements-dev.txt extras - confirm on the agent.",
+    "OFFEN: final commit/push and CI-bound run require the joint council + owner decision (not done here).",
+    "INFO: the four target files were already dirty vs HEAD (PKG162 delta) before this task; git diff vs HEAD includes that pre-existing delta in addition to this task's additions."
+  ],
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "f27_f28_unchanged": true,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd_changes": false,
+    "secrets_exposed": false,
+    "sonar_gate_weakened": false,
+    "tests_weakened": false,
+    "wrote_only_named_files": true
+  },
+  "limitations": [
+    "Read-only/no-run: no pytest, no cargo, no VM SSH executed in this task.",
+    "GitLab dependency additions are reasoned from module imports, not from a real runner install.",
+    "Worktree is concurrently written by sibling agents; hashes are point-in-time for this task."
+  ]
+}

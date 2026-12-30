@@ -1,0 +1,48 @@
+{
+  "mcp": {
+    "servers": {
+      "foundry-toolbox-dev": {
+        "enabled": false,
+        "url": "${FOUNDRY_TOOLBOX_DEV_URL}",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${FOUNDRY_TOOLBOX_DEV_TOKEN}"
+        },
+        "toolFilter": {
+          "include": [
+            "tool_search",
+            "call_tool"
+          ]
+        }
+      },
+      "foundry-toolbox-prod-ro": {
+        "enabled": false,
+        "url": "${FOUNDRY_TOOLBOX_PROD_RO_URL}",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${FOUNDRY_TOOLBOX_PROD_RO_TOKEN}"
+        },
+        "toolFilter": {
+          "include": [
+            "tool_search",
+            "call_tool"
+          ]
+        }
+      },
+      "elastic-code-index": {
+        "enabled": false,
+        "url": "${ELASTIC_KIBANA_URL}/api/agent_builder/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "ApiKey ${ELASTIC_MCP_API_KEY}",
+          "kbn-xsrf": "true"
+        },
+        "toolFilter": {
+          "include": [
+            "shadow_code_search"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-fix-rust-e2",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 400.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-fix-rust-e2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 217,
+      "time": "2026-12-11 21:08:25",
+      "report": "@coordinator [done] Claim: Phase 2B: Fix Rust Non-Monetary sql_e2_ready Gate | Commit: 84aee3947deff2e6c3765571b1f51b65a7d3e9b0 | geänderte Pfade: rust_controller/src/main.rs, rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs | Test und Ergebnis: cargo test pkg125 (30/30 PASS in 0.08s), pkg105 (3/3 PASS in 0.03s), cargo test --lib (121/121 PASS in 0.22s, bound_crates==28), gitops_guard check-protection (ok: true) | Artefakt oder Job-ID: rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs | offene Lücke: Keine im Phase-2B-Scope (Phase 2A & 2B vollständig verifiziert; Rust Controller stuft verifizierte nicht-monetäre technische Zeugen bei defect_abort / ZERO_LOSS_PASS sauber als E2 ein und bleibt bei Mock/Timeout/Ungrounded strikt fail-closed)"
+    }
+  ]
+}

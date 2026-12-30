@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EventResetUcbArmState",
+  "description": "Non-discounted Event-Reset UCB arm with bounded defensive Sparse-Leontief adjoint prior.\n\nUnlike continuous `gamma=0.95` Discounted-UCB (which decays valid evidence during stable\nepochs), `EventResetUcbArmState` retains full grounded evidence until an explicit\n`EventSoftReset` (e.g. `UPGRADED_FROM` package digest transition) applies an 80% soft reset.\nUnconfirmed E1/Leontief priors are strictly bounded by `E1PriorWeight::clamped(y_j, visits)`\n(`<= 0.20 / (1 + visits)`) and never fabricate synthetic pulls or rewards.",
+  "type": "object",
+  "properties": {
+    "arm_name": {
+      "type": "string"
+    },
+    "e1_leontief_prior": {
+      "$ref": "#/$defs/E1PriorWeight"
+    },
+    "last_package_digest": {
+      "type": "string"
+    },
+    "pulls": {
+      "type": "number",
+      "format": "double"
+    },
+    "raw_pulls": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "reset_count": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "total_reward": {
+      "type": "number",
+      "format": "double"
+    }
+  },
+  "required": [
+    "arm_name",
+    "raw_pulls",
+    "pulls",
+    "total_reward",
+    "e1_leontief_prior",
+    "reset_count",
+    "last_package_digest"
+  ],
+  "$defs": {
+    "E1PriorWeight": {
+      "description": "Bounded E1 prior weight (`<= 0.20 / (1 + visits)`, 0 synthetic pulls).",
+      "type": "number",
+      "format": "double"
+    }
+  }
+}

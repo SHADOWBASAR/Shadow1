@@ -1,0 +1,73 @@
+{
+  "schema": "pkg162.r1.vm2-fixture-isolation.v2",
+  "task_id": "PKG162-R1-VM2-FIXTURE-ISOLATION",
+  "timestamp_utc": "2026-12-29T03:45:00Z",
+  "scope": {
+    "write_claim": [
+      "tests/test_movy_process_supervision.py (nur Fixture von test_graph_sync_prefers_fresher_movy_analysis_sqlite)"
+    ],
+    "source_code_touched": false,
+    "other_files_touched": false
+  },
+  "vm2_failure_before": {
+    "test": "tests/test_movy_process_supervision.py::test_graph_sync_prefers_fresher_movy_analysis_sqlite",
+    "expected": "/tmp/pytest-of-azureuser/pytest-40/.../movy_analysis.sqlite3",
+    "actual": "/srv/shadow/prod/data/memory/movy_analysis/scallop_protocol_20261229T032357Z.sqlite3",
+    "root_cause": "select_freshest_graph_sqlite_path zieht Kandidaten aus drei Roots: canonical specs, per-package Export-DBs (SHADOW_MOVY_ANALYSIS_DIR oder BASE_DIR/data/memory/movy_analysis) und Withholding-Registry. Auf VM2 gewinnt die reale proven Export-Generation aus /srv/shadow/prod legitimer per mtime; die bisherige Isolation deckte nur MOVY_RUNS ab."
+  },
+  "fix": {
+    "file": "tests/test_movy_process_supervision.py",
+    "change": "Fixture-Isolation aller Resolver-Roots via temporäre Pfade: MOVY_RUNS -> tmp/runs, BASE_DIR -> tmp/isolated_base (leeres data/memory/movy_analysis), delenv SHADOW_MOVY_ANALYSIS_DIR. Echter Freshness-Resolver, echte tmp-SQLite-Dateien und alle Assertions unveraendert; kein mtime-Unendlich, kein Live-Count-Hardcode, keine Ergebnisfunktion ersetzt, kein Skip/xfail, keine Abschwaechung.",
+    "production_data_touched": false
+  },
+  "hashes": {
+    "test_file_local_after": "df567016266292a5c25513b34a3d660870955b3b1f9b7a19a4faff0c631b94b4",
+    "test_file_vm2_before": "c81a39bda573bade6a3acbd60d8619189fcbd517e6d3e4c4c19eaeaef24a7991",
+    "test_file_vm2_after": "df567016266292a5c25513b34a3d660870955b3b1f9b7a19a4faff0c631b94b4",
+    "vm2_backup": "/srv/shadow/staging/pkg162-unified-20261229/repo/tests/test_movy_process_supervision.py.pre_c81a39bd_r1_fixture (sha256 c81a39bd..., additiv, no-clobber)",
+    "orchestrator_vm2_after": "799db1faf87c7eb77a150b23bda9b2211a1a52093d381f9e43e1b9bdf305671c (unveraendert, FullSourceHashVerify OK)",
+    "r1_new_test": "5e57b16a6fd61614c4a96f10e5618b941551965eda451d1a4c6f69407dd2d18a"
+  },
+  "transfer": {
+    "vm2_checkout": "/srv/shadow/staging/pkg162-unified-20261229/repo",
+    "method": "scp (azureuser@135.222.208.253), Backup zuerst, SHA-Verify vor/nach",
+    "receipt_original_untouched": "/srv/shadow/staging/pkg162-unified-20261229/r1-producer-closure-incoming/vm2-r1-producer-receipt.json"
+  },
+  "verification": {
+    "local": [
+      {
+        "suite": "tests/test_movy_process_supervision.py (vollstaendig)",
+        "result": "105 passed",
+        "rc": 0
+      },
+      {
+        "suite": "tests/test_pkg162_r1_evidence_producers.py + tests/test_pkg162_orchestrator_release_regressions.py",
+        "result": "26 passed",
+        "rc": 0
+      }
+    ],
+    "vm2_isolated": [
+      {
+        "suite": "tests/test_movy_process_supervision.py + tests/test_pkg162_r1_evidence_producers.py + tests/test_pkg162_orchestrator_release_regressions.py",
+        "result": "131 passed",
+        "rc": 0,
+        "python": "/srv/shadow/venvs/shadow/bin/python3",
+        "seconds": 16.03
+      }
+    ],
+    "prior_vm2_baseline": "quiet-seaslug: 234 passed / 1 failed (RC=1); der einzige FAIL ist der hier behobene Fixture-Isolations-Fall"
+  },
+  "boundaries": {
+    "cargo": false,
+    "prod_deploy": false,
+    "commit": false,
+    "push": false,
+    "prod_data_modified": false,
+    "source_code_r1_changed": false,
+    "note": "R1-Sink (KnowledgeR2/R23) separat beim Coordinator; Fremd-Worker-Adoption-Edge bleibt bekanntes P1"
+  },
+  "evidence_class": "E1",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

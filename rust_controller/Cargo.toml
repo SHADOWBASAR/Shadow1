@@ -46,6 +46,14 @@ prost = "0.13"
 prost-types = "0.13"
 flate2 = "1.0"
 
+# PKG-148 CR3: STRICT SQLite WAL reader for ipc/shadow_ipc_bus.sqlite3
+# (READ_ONLY/query_only/trusted_schema=OFF/foreign_keys=ON). Unix/production:
+# `bundled` compiles a self-contained modern SQLite (>= 3.37 STRICT support) so
+# the steering path needs no system sqlite3 and no Python subprocess. Windows
+# dev hosts without a C compiler link the system winsqlite3.dll instead: copy
+# it as sqlite3.dll into a lib dir and build with
+# LIBSQLITE3_SYS_USE_PKG_CONFIG=1 + SQLITE3_LIB_DIR=<dir> (and <dir> on PATH at
+# runtime, e.g. for cargo test).
 # Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
 shadow-capability-registry = { path = "../crates/capability-registry" }
@@ -80,6 +88,14 @@ shadow-adapter-sui-compiler = { path = "../adapters/sui-compiler" }
 shadow-adapter-sui-prover = { path = "../adapters/sui-prover" }
 shadow-adapter-sui-simulation = { path = "../adapters/sui-simulation" }
 
+# High-throughput memory-mapped Arrow IPC, parallel kernels and fixed-width arithmetic.
+memmap2 = "0.9"
+rayon = "1.10"
+ruint = "1.12"
+rustc-hash = "2.1"
+arrow-ipc = "53"
+arrow-array = "53"
+
 [[bin]]
 name = "shadow-rust-controller"
 path = "src/main.rs"
@@ -87,4 +103,13 @@ path = "src/main.rs"
 [lib]
 name = "shadow_rust_controller"
 path = "src/lib.rs"
+
+# Keep platform-specific dependencies after the unconditional local crates.
+# Otherwise every local crate above would remain scoped to cfg(windows) on
+# Linux and the controller would compile without its bound workspace crates.
+[target.'cfg(unix)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["modern_sqlite"] }
 

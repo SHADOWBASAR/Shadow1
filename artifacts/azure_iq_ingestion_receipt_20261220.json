@@ -1,0 +1,78 @@
+{
+  "timestamp_utc": "2026-12-20T15:33:38.462334+00:00",
+  "dry_run": false,
+  "local_sources": {
+    "spanner_tables": {
+      "Addresses": 50,
+      "OrderItems": 500,
+      "Orders": 100,
+      "Payments": 100,
+      "Products": 50,
+      "ShoppingCarts": 100,
+      "Users": 50
+    },
+    "spanner_edges": 900,
+    "bq_file_count": 98,
+    "bq_table_count": 78,
+    "bq_view_count": 4,
+    "plan_sections": 0
+  },
+  "duckpgq": {
+    "db_path": "C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\shadow_duckpgq_lake.duckdb",
+    "created_tables": [
+      "spanner_addresses",
+      "spanner_orderitems",
+      "spanner_orders",
+      "spanner_payments",
+      "spanner_products",
+      "spanner_shoppingcarts",
+      "spanner_users",
+      "spanner_ecommerce_graph_edges",
+      "bq_table_catalog",
+      "bq_view_ddls"
+    ],
+    "counts": {
+      "spanner_tables": 7,
+      "spanner_edges": 900,
+      "bq_tables": 78,
+      "bq_views": 4
+    }
+  },
+  "cosmos": {
+    "upserted": {
+      "spanner_cymbal_graph": 1850,
+      "bq_asi_arch": 82,
+      "cognitive_memory": 1,
+      "plan_chunks": 0
+    },
+    "live_counts": {
+      "spanner_cymbal_graph": 1850,
+      "bq_asi_arch": 82,
+      "cognitive_memory": 1,
+      "plan_chunks": 0
+    }
+  },
+  "foundry_iq": {
+    "spanner_768d_uploaded": 50,
+    "spanner_768d_query_hits": [
+      {
+        "id": "prod_123",
+        "name": "High-end Smartphone Model X"
+      },
+      {
+        "id": "prod_748564",
+        "name": "Gonzales, Phone"
+      },
+      {
+        "id": "prod_733052",
+        "name": "Mathews Smartphone Pro 16"
+      }
+    ],
+    "asi_arch_1536d_uploaded": 82,
+    "asi_arch_1536d_query_hits": []
+  },
+  "work_iq_foundry_connection": {
+    "status": "ok",
+    "connections": []
+  }
+}

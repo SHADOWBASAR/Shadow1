@@ -18,6 +18,13 @@ import json
 import sqlite3
 import subprocess
 from pathlib import Path
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
 
 # Load GCP targets dynamically
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
@@ -508,7 +515,7 @@ def sync_to_neo4j_and_kuzu():
     try:
         from neo4j import GraphDatabase
 
-        driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=("neo4j", "shadow2026!"), connection_timeout=3.0)
+        driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')), connection_timeout=3.0)
         with driver.session() as session:
             session.run("CREATE CONSTRAINT movy_module_name IF NOT EXISTS FOR (m:MovyModule) REQUIRE m.name IS UNIQUE")
             session.run("CREATE CONSTRAINT movy_func_name IF NOT EXISTS FOR (f:MovyFunction) REQUIRE f.name IS UNIQUE")

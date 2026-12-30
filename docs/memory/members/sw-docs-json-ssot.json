@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-docs-json-ssot",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 621.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-docs-json-ssot.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 211,
+      "time": "2026-12-11 20:31:57",
+      "report": "@coordinator [done] Claim: Canonical JSON SSOT & Navigation/Handoff Docs | Commit: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0 | Geänderte Pfade: config/environments.json, docs/00-MASTER-INDEX.json, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json, docs/coordination.json, docs/progress.json, docs/00-PROGRESS.md, docs/00-EDITOR-HANDOFF.md, docs/00-NAVIGATION-HUB.md | Tests & Verifikation: python -m json.tool auf allen 5 JSON-Dateien Exit 0; scripts/ci/run_navigation_and_index_checks.py Exit 0 (4/4 Ebenen Entwicklung, CI/Staging, Deployment, Produktion PASS); tests/test_navigation_and_index_ci.py 7/7 PASS in 3.95s; gitops_guard.py check-doc-integrity ok: true (16 Mermaids, 30 Klassen); F-27/F-28 (28 bound Crates + monitor) und E1-E3 (E3=0) 100% intakt. Kanonische Brain-Pläne (V19 Final, V20, V22.1 Completion & Walkthrough, V23 Multi-Role) in docs/plans/canonical_brain_plans/README.md, Kapitel 46 (implementation_plan.md) und § 51 (00-MASTER-ARCHITECTURE-PLAN.md) nahtlos referenziert und verankert."
+    }
+  ]
+}

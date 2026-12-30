@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "audit-math-atlas",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-high",
+  "killed": false,
+  "transcript_kb": 468.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/audit-math-atlas.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 117,
+      "time": "2026-12-06 00:21:03",
+      "report": "@coordinator [done] READ-ONLY AUDIT — Track 1 (Math, 8 Solvers, 373k Space, Markov/UCB/MAP-Elites/U256 & 41 Atlas Files; 0 edits/writes):\n| SOLVER / FILE | PLAN SPEC | CODE / VM REALITY (`Quelle -> Caller -> Verarb. -> Writer -> Leser -> t+1`) | EXACT PHASED FIX |\n|---|---|---|---|\n| **1. Sparse-Leontief `x` & Adjoint `y`** (`nonlinear_graph_engine.py:276`, `sync_unified_multi_graph.py:5494-6275`) | CSR $(I-\\alpha A)x=d$, $(I-\\alpha A^\\top)y=c$ on $N\\approx 6\\text{k–}12.458$ CPG edges; fail-closed Guards 1..5 -> `.sbf/.arrow` -> `mission_filter.rs`. | Wired to `.sbf` -> `mission_filter.rs:2191` -> `leontief_arm_prior` (`main.rs:2511`), **BUT** `_enforce_five_numerical_guards` (`L5503-5507,5640`) pre-clamps invalid `rho/kappa` to `0.949999/1e12` (defeating fail-closed `release_learning.py:370`); `_build_function_sparse_adjacency` (`L5537-5547`) wires synthetic `0.18` rings instead of CPG edges; `L6699` reads `module_function` (actual key `module_fn` at `nonlinear_graph_engine.py:1801`) -> always `\"pool::swap\"`. | **P0:** Remove `rho/kappa` pre-clamping & fix `L6699` key to `module_fn`. **P1:** Build `fn_csr` from real Kùzu/Knowdit call+shared-obj edges up to $N=12,458$. |\n| **2. 3-Layer Supra-DIIM (`tau`)** (`nonlinear_graph_engine.py:853`, `multi_protocol_aggregator.rs:127`) | Sparse multi-window lag $q(t-\\tau)$ ($\\Delta t_2,\\Delta t_3$), $\\gamma_{\\text{crit}}=0.5114$, paired in `multi_protocol_aggregator.rs:127`. | Missing `tau` param (hardcoded 1-step `q_prev`, dense `3n x 3n` `np.block`, auto-rescaled to `0.88` at `L890`); solved ONLY on `17x17` protocols (copied flat to functions at `L5643`); `.sbf` drops `supra_diim_q`; `multi_protocol_aggregator.rs:127` has `0` Supra-DIIM math. | **P1:** Add sparse CSR `q[t-tau]` ring-buffer lag & function-level 3-layer edges; expose `supra_diim_q` in `.sbf` v2 / `.arrow` reader. |\n| **3. Eisenberg-Noe Clearing** (`nonlinear_graph_engine.py:819,921`, `accumulation_engine.rs:12`) | Tarski clearing $p^*=\\min(\\bar{p},\\max(0,e+\\Pi^\\top p^*))$ on cyclic SCCs ($\\hat{\\rho}\\ge 0.95$) + marginal $\\Delta D$ + `SignedU256` bridge. | `simulate_insolvency_propagation` (`L819,834`) enforces marginal `delta_deficit` + `truncated`, **BUT** `solve_eisenberg_noe_clearing` runs only on `17x17` synthetic `p_bar=10*shock` (`sync_unified_multi_graph.py:6012`); `accumulation_engine.rs` has `0` Eisenberg-Noe code. | **P2:** Run Tarjan SCC on CPG/reserve graph and trigger `solve_eisenberg_noe_clearing` on real obligations when $\\hat{\\rho}(A_"
+    }
+  ]
+}

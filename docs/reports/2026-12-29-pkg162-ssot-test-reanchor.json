@@ -1,0 +1,230 @@
+{
+  "schema": "pkg162.ssot-test-reanchor.v1",
+  "task_id": "PKG162-SSOT-TEST-REANCHOR",
+  "companion_task_id": "PKG162-ERSIN5-SSOT-SYNC",
+  "executed_at_utc": "2026-12-29T15:07:23.130332+00:00",
+  "agent": "shadow-indexer (subagent; requester: agent:shadow-coordinator:main)",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "worktree_dirty": true,
+  "runner": "worktree .venv Python 3.12.15 via -m pytest; exit codes propagated with PowerShell $LASTEXITCODE (real rc)",
+  "suites": {
+    "tests/test_swarm_and_architecture_memory_sync.py": {
+      "baseline_2026_12_29T14_47Z": {
+        "passed": 11,
+        "failed": 3,
+        "rc": 1,
+        "failure_classes": [
+          "test_build_capsule_structure_and_line_constraint: generated capsule ADO still expected basarersin3",
+          "test_cosmos_four_container_routing_and_ast_pilots: AZURE_DEVOPS_URL expected basarersin3",
+          "test_build_wiki_portal_structure: wiki ADO URL expected basarersin3"
+        ]
+      },
+      "interim_post_edit_pre_pins": {
+        "passed": 14,
+        "failed": 0,
+        "rc": 0
+      },
+      "final_post_pins": {
+        "passed": 14,
+        "failed": 0,
+        "rc": 0
+      },
+      "reanchor_changes": [
+        "docstring re-anchor note (basarers/shadow canonical, ersin5 STAGING pair, config-derived generator)",
+        "ADO assertions -> dev.azure.com/basarers/shadow (basarersin3 asserted NOT in generated capsule devops)",
+        "maintained capsule current topology -> 20.7.147.218/ac0cda72 and 20.84.49.17/ffd213ef incl. bridge, pkg162_ersin5 block and dated v30.1 asserts",
+        "pre-migration IP guard extended to the stopped ersin3 IPs (only allowed in cloud keys containing 2026_12_)"
+      ]
+    },
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": {
+      "baseline_2026_12_29T14_47Z": {
+        "passed": 20,
+        "failed": 3,
+        "rc": 1,
+        "failure_classes": [
+          "test_manifest_sha256_anchors: implementation_plan.md hash drift vs PKG160 pin",
+          "test_post_ersin3_topology_sync_section: config drift (azure-targets/environments) + capsule/coordination/progress drift",
+          "test_post_pkg160_execution_section: implementation_plan.md hash drift"
+        ]
+      },
+      "interim_post_edit_pre_pins": {
+        "passed": 20,
+        "failed": 4,
+        "rc": 1,
+        "note": "4th failure = new round-3 test waiting for the pin registry entry (KeyError post_pkg162_ersin5_ssot_sync)"
+      },
+      "final_post_pins": {
+        "passed": 24,
+        "failed": 0,
+        "rc": 0
+      },
+      "reanchor_changes": [
+        "_reanchored_meta -> versioned round routing (post_pkg162_ersin5_ssot_sync wins over post_pkg160_execution, then caller base anchor)",
+        "pkg160 loop routes through the newest versioned round",
+        "NEW test_post_pkg162_ersin5_ssot_sync_section: strict sha256/bytes/lines pins for 11 files, historical PKG159/PKG160 hashes asserted untouched, ersin5 content markers (IPs, vmIds, 63.11/57.16, STAGING, runbook), re-pinning closes drift without erasing it",
+        "pre-migration IP guard in azure-targets re-anchored semantically: old IPs allowed only in values carrying explicit historical/rollback/F-28 markers (7 mentions per IP, 0 offenders) instead of a blind substring ban"
+      ]
+    },
+    "tests/test_worktree_ast_4tables_query.py": {
+      "baseline_2026_12_29T14_47Z": {
+        "passed": 17,
+        "failed": 1,
+        "rc": 1,
+        "failure_classes": [
+          "test_pkg161_162_modules_channels_and_master_anchors: master verified_commit pinned old de3307f6"
+        ]
+      },
+      "interim_post_edit_pre_pins": {
+        "passed": 18,
+        "failed": 0,
+        "rc": 0
+      },
+      "final_post_pins": {
+        "passed": 18,
+        "failed": 0,
+        "rc": 0
+      },
+      "reanchor_changes": [
+        "verified_commit expectation -> 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (observed HEAD)",
+        "master anchor tuple extended with pkg162_ersin5_ssot_sync_2026_12_29"
+      ]
+    }
+  },
+  "totals": {
+    "baseline": {
+      "passed": 48,
+      "failed": 7,
+      "rc": 1
+    },
+    "final": {
+      "passed": 56,
+      "failed": 0,
+      "rc": 0
+    }
+  },
+  "no_weakening": {
+    "skips_added": 0,
+    "xfails_added": 0,
+    "deselections": 0,
+    "assertions_removed": 0,
+    "note": "re-anchor strengthens: new round-3 pin test, extended capsule IP guard, semantic active-value guard; every historical manifest stays byte-verified"
+  },
+  "reanchor_data": [
+    {
+      "version": 1,
+      "date": "2026-12-28",
+      "task_id": "PKG160-SSOT-REANCHOR",
+      "registry": "post_pkg160_execution in docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json"
+    },
+    {
+      "version": 2,
+      "date": "2026-12-29",
+      "task_id": "PKG162-SSOT-TEST-REANCHOR + PKG162-ERSIN5-SSOT-SYNC",
+      "registry": "post_pkg162_ersin5_ssot_sync in docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+      "written_at_utc": "2026-12-29T15:04:38.676848+00:00",
+      "pinned_files": 11,
+      "historical_manifests_unchanged": true,
+      "additive_only": true
+    }
+  ],
+  "pinned_files": {
+    "implementation_plan.md": {
+      "sha256": "61E96562260BD4C39D00AE2C0A1884EBA677B1BB5DA9E88F2C50E8A79F56326A",
+      "bytes": 1034243,
+      "lines": 5776,
+      "reason": "additive §57.16 ersin5 staging + test reanchor section (written by this task)"
+    },
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md": {
+      "sha256": "D9D25616C68EBC8B7F09D4056E547AF2F02E7F16763FD2500A9443641817AC7B",
+      "bytes": 876141,
+      "lines": 6825,
+      "reason": "additive §63.11 ersin5 staging topology + test reanchor section and head router block (written by this task)"
+    },
+    "docs/progress.json": {
+      "sha256": "929578784034061A0496232246BBDB03F01F3E5299321F0C35FF43EF4B437E48",
+      "bytes": 266505,
+      "lines": 4582,
+      "reason": "pkg162_ersin5_ssot_sync_2026_12_29 block, evidence/freeze keys and current pointers (written by this task)"
+    },
+    "docs/coordination.json": {
+      "sha256": "7C376326A99CDB6252803DD2E560A82DB7D2740CD0FDE1039AE809338E26EE51",
+      "bytes": 189903,
+      "lines": 3011,
+      "reason": "pkg162_ersin5_ssot_sync block, current_execution topology pointers and active ersin5 fabric separation with dated obqlgs7bi4sf2 history (written by this task)"
+    },
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": {
+      "sha256": "11AE3016946B7D143A8CDF694A9CC87FAD325FFE4CC3F8F01D7F51B130E52A00",
+      "bytes": 119568,
+      "lines": 1914,
+      "reason": "current cloud sections re-anchored to ersin5 target VMs and new chd3hcrbvel3u fabric; dated active_topology_v30_1_2026_12_29 and cloud_fabric_superseded_obqlgs7bi4sf2_2026_12_28 history blocks added; historical sections preserved (written by this task)"
+    },
+    "docs/openclaw_queue.json": {
+      "sha256": "0BBCE23F3F0DF8D6727EE1D9A47546D91D765A5307199979E1DA6020AAFD3528",
+      "bytes": 87288,
+      "lines": 1220,
+      "reason": "pkg162_ersin5_ssot_sync block, current_task/active_topology/vm_status staging, active ersin5 fabric in topology, evidence/freeze keys and test_summary reanchor state (written by this task)"
+    },
+    "docs/00-MASTER-INDEX.json": {
+      "sha256": "F5EA9A2B165AD7CDD248225263E25558882453143FEEB5A1CC1619A7760E0D23",
+      "bytes": 405223,
+      "lines": 10402,
+      "reason": "pkg162_ersin5_ssot_sync block, §63.11 section entry and updated master snapshot hashes (written by this task)"
+    },
+    "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+      "sha256": "ABCEC7CF0D442307000EE2C930D9C50149A5419C96AE8B1C7FEE7EDC8C3BC804",
+      "bytes": 1933475,
+      "lines": 60,
+      "reason": "additive pkg162_ersin5_ssot_sync reanchor block with versioned reanchor_data; index NOT regenerated, historical fingerprint/manifests preserved (written by this task)"
+    },
+    "config/azure-targets.json": {
+      "sha256": "63026F15A86743B7E6AE984A189780F75B9C50FA51B009CB6C742B2F3667CED5",
+      "bytes": 44078,
+      "lines": 603,
+      "reason": "observed current state (foreign single-writer topology reconciliation task); re-pinned by this reanchor, not written by it"
+    },
+    "config/environments.json": {
+      "sha256": "187400318F30134F71B009D8602FFECDC1B1711C07832F6BB118285B1F67B9DD",
+      "bytes": 58560,
+      "lines": 624,
+      "reason": "observed current state (foreign single-writer topology reconciliation task); re-pinned by this reanchor, not written by it"
+    },
+    "docs/00-PROGRESS.md": {
+      "sha256": "D5045B16345D50DFE485B3D38FBF6DB2F03A6B625F0C210BD03BE5559F93856A",
+      "bytes": 228415,
+      "lines": 1131,
+      "reason": "observed current state (foreign writers); re-pinned by this reanchor, not written by it"
+    }
+  },
+  "test_file_hashes": {
+    "tests/test_swarm_and_architecture_memory_sync.py": {
+      "before_sha256": "0a0c1ac62c16347d8886f06b0817bf6e6ebcaa3966ef9ee364d4b6707abfb56d",
+      "after_sha256": "6b23cc9ab91c44b57bbe04baec3f0cafd96b4a75780f2b894ba25f03b1c669a3",
+      "after_bytes": 23979,
+      "after_lines": 484
+    },
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": {
+      "before_sha256": "c21abfba06a74711cf6592bd88c0765e9bc4d18c2887e77d4fc8cd27abac0903",
+      "after_sha256": "f8a34dc90c35cba3316ca658a578adc840d1c48cc1ed702b278159f3b9e56f20",
+      "after_bytes": 26229,
+      "after_lines": 515
+    },
+    "tests/test_worktree_ast_4tables_query.py": {
+      "before_sha256": "8f3dd16b5ca34e23528bba650f6b448d0d8b87bbe43c3fc36c5764a3fa8f23a5",
+      "after_sha256": "b94ebd8dd793b1d3727d184b436ed315c25080157f88f0531db47c1cc1e40148",
+      "after_bytes": 18002,
+      "after_lines": 392
+    }
+  },
+  "honest_limits": [
+    "pins document the file state at pin time (2026-12-29T15:04:38Z); any later foreign write to the 11 pinned files will re-appear as drift by design",
+    "the three suites are the ONLY suites run by this task (per dispatch); other suites were not run and are not claimed",
+    "pkg159 report line endings were flipped to CRLF by an external git/normalization touch between 14:47Z and 15:00Z (content verified identical and newline-canonical before pinning)",
+    "local pytest runs are E1 evidence only; no VM/native/cargo runs performed by this task; E2=0, E3=0, full_loop_accepted=false"
+  ],
+  "E1": "local pytest runs with real rc (baseline/interim/final) recorded above",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

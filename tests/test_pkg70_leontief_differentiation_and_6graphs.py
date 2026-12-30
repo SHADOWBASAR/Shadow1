@@ -238,7 +238,9 @@ def test_pkg70_tier_c_parity_stores_decoupled_via_env_preserving_f28(
         neo4j_uri="bolt://127.0.0.1:1",
     )
     assert res["arcadedb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
-    assert res["ladybugdb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
+    # PKG-148 Track 05: LadybugDB is the post-Kuzu PRIMARY store and is no longer
+    # Tier-C parity-gated (UNAVAILABLE when the optional ladybug runtime is absent).
+    assert res["ladybugdb"]["status"] in {"EMBEDDED_SYNCED", "UNAVAILABLE"}
     assert sentinel_db.read_bytes() == b"F28_PRESERVED"
 
 
@@ -288,7 +290,8 @@ def test_pkg70_anti_fp_gate_enforces_coupled_patched_negative_control_for_e2() -
     gate = AntiFpGate()
     e2_ok = gate.evaluate_candidate(dict(base))
     assert e2_ok.is_true_positive is True
-    assert e2_ok.passed is False  # strictly not E3 because delta_net <= $100
+    assert e2_ok.passed is True  # Decoupled: E2 technical pass
+    assert e2_ok.details.get("e3_bounty_eligible", False) is False  # strictly not E3 because delta_net <= $100
     assert e2_ok.details["economic_tier"] == "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
     assert e2_ok.details["patched_control_verified"] is True
 

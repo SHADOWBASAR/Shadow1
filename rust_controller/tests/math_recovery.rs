@@ -1,16 +1,16 @@
-use shadow_rust_controller::scheduler::{
-    AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit,
-    compute_measured_reward, Ucb1BiTelemetryRow,
-};
-use shadow_rust_controller::scheduler_mmode::{
-    CampaignState, MarkovCampaignMachine, MapElitesArchive, MissionDimensions,
-    BehaviorDescriptor, ParetoTrace, MapElitesFitness, DirichletMarkovPolicy,
-};
 use shadow_rust_controller::accumulation_engine::{
-    AccumulationTracker, TemporalZoomLevel, SignedU256, FiveWindowAccumulator,
+    AccumulationTracker, FiveWindowAccumulator, SignedU256, TemporalZoomLevel,
 };
 use shadow_rust_controller::result_schema::{
     compute_two_witness_posterior, GateAQuarantineReason, StrictGateVerdict,
+};
+use shadow_rust_controller::scheduler::{
+    compute_measured_reward, AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit,
+    Ucb1BiTelemetryRow,
+};
+use shadow_rust_controller::scheduler_mmode::{
+    BehaviorDescriptor, CampaignState, DirichletMarkovPolicy, MapElitesArchive, MapElitesFitness,
+    MarkovCampaignMachine, MissionDimensions, ParetoTrace,
 };
 
 #[test]
@@ -39,11 +39,23 @@ fn discounted_statistics_decay_on_real_observations_only() {
 #[test]
 fn breaker_requires_prior_comparable_observation_and_resets() {
     let mut breaker = AntiLoopCircuitBreaker::default();
-    assert_eq!(breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())), CircuitBreakerStatus::Normal);
-    assert_eq!(breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())), CircuitBreakerStatus::Warning);
-    assert_eq!(breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())), CircuitBreakerStatus::Tripped);
+    assert_eq!(
+        breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())),
+        CircuitBreakerStatus::Normal
+    );
+    assert_eq!(
+        breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())),
+        CircuitBreakerStatus::Warning
+    );
+    assert_eq!(
+        breaker.record_step(ToolArm::MovyFuzzer, 0.0, Some("error".into())),
+        CircuitBreakerStatus::Tripped
+    );
     breaker.reset_for_new_target();
-    assert_eq!(breaker.record_step(ToolArm::MovyFuzzer, 0.0, None), CircuitBreakerStatus::Normal);
+    assert_eq!(
+        breaker.record_step(ToolArm::MovyFuzzer, 0.0, None),
+        CircuitBreakerStatus::Normal
+    );
 }
 
 #[test]
@@ -52,15 +64,30 @@ fn campaign_cannot_jump_to_success_or_mutate_on_rejected_transition() {
     assert!(machine.transition(CampaignState::S8AcceptedBounty).is_err());
     assert_eq!(machine.step_count, 0);
     assert_eq!(machine.current_state, CampaignState::S0Idle);
-    for state in [CampaignState::S1Mapped, CampaignState::S2PropertySynthesized, CampaignState::S3MultiToolRunning, CampaignState::S4AnomalyFlagged, CampaignState::S5ForkSimulation, CampaignState::S6IndependentCheck, CampaignState::S8AcceptedBounty] { machine.transition(state).unwrap(); }
+    for state in [
+        CampaignState::S1Mapped,
+        CampaignState::S2PropertySynthesized,
+        CampaignState::S3MultiToolRunning,
+        CampaignState::S4AnomalyFlagged,
+        CampaignState::S5ForkSimulation,
+        CampaignState::S6IndependentCheck,
+        CampaignState::S8AcceptedBounty,
+    ] {
+        machine.transition(state).unwrap();
+    }
     assert!(machine.transition(CampaignState::S7NegativeCache).is_err());
 }
 
 #[test]
 fn accumulation_overflow_is_atomic_and_net_uses_wider_intermediate() {
     let mut tracker = AccumulationTracker::new(TemporalZoomLevel::IntraPtb, "fixture");
-    tracker.try_record_step(i64::MAX, i64::MIN, i64::MIN, 0).unwrap();
-    assert_eq!(tracker.net_accumulated_extraction_exact_mist(), i64::MAX as i128 - 2 * i64::MIN as i128);
+    tracker
+        .try_record_step(i64::MAX, i64::MIN, i64::MIN, 0)
+        .unwrap();
+    assert_eq!(
+        tracker.net_accumulated_extraction_exact_mist(),
+        i64::MAX as i128 - 2 * i64::MIN as i128
+    );
     assert!(tracker.try_record_step(1, 0, 0, 1).is_err());
     assert_eq!(tracker.delta_value_mist, i64::MAX);
     assert_eq!(tracker.rounding_remainder_sum, 0);
@@ -88,7 +115,9 @@ fn test_signed_u256_exact_math_and_shift_bounds() {
     // Test values > i64::MAX
     let large_val = SignedU256::from_u256_limbs([u64::MAX, 1, 0, 0]);
     assert!(!large_val.exceeds_u192_shift_bound());
-    let large_add = large_val.checked_add(&SignedU256::from_u256_limbs([1, 0, 0, 0])).expect("checked_add large");
+    let large_add = large_val
+        .checked_add(&SignedU256::from_u256_limbs([1, 0, 0, 0]))
+        .expect("checked_add large");
     assert_eq!(large_add.limbs[0], 0);
     assert_eq!(large_add.limbs[1], 2);
 
@@ -112,13 +141,36 @@ fn test_five_window_accumulator_ring_buffer() {
     let mut acc = FiveWindowAccumulator::default();
 
     // Canonical zoom levels including CrossVersionUpgradeV1ToVn and MacroDrift30Days
-    assert!(acc.try_record_step_u256(TemporalZoomLevel::IntraPtbAtomic, SignedU256::from_i128(1_000)).is_ok());
-    assert!(acc.try_record_step_u256(TemporalZoomLevel::ShortTermCheckpoints, SignedU256::from_i128(500)).is_ok());
-    assert!(acc.try_record_step_u256(TemporalZoomLevel::CrossVersionUpgradeV1ToVn, SignedU256::from_i128(-200)).is_ok());
-    assert!(acc.try_record_step_u256(TemporalZoomLevel::MacroDrift30Days, SignedU256::from_i128(50)).is_ok());
+    assert!(acc
+        .try_record_step_u256(
+            TemporalZoomLevel::IntraPtbAtomic,
+            SignedU256::from_i128(1_000)
+        )
+        .is_ok());
+    assert!(acc
+        .try_record_step_u256(
+            TemporalZoomLevel::ShortTermCheckpoints,
+            SignedU256::from_i128(500)
+        )
+        .is_ok());
+    assert!(acc
+        .try_record_step_u256(
+            TemporalZoomLevel::CrossVersionUpgradeV1ToVn,
+            SignedU256::from_i128(-200)
+        )
+        .is_ok());
+    assert!(acc
+        .try_record_step_u256(
+            TemporalZoomLevel::MacroDrift30Days,
+            SignedU256::from_i128(50)
+        )
+        .is_ok());
 
     assert_eq!(acc.window_steps(TemporalZoomLevel::IntraPtbAtomic), 1);
-    assert_eq!(acc.window_steps(TemporalZoomLevel::CrossVersionUpgradeV1ToVn), 1);
+    assert_eq!(
+        acc.window_steps(TemporalZoomLevel::CrossVersionUpgradeV1ToVn),
+        1
+    );
     assert_eq!(acc.window_steps(TemporalZoomLevel::MacroDrift30Days), 1);
 
     let net_intra = acc.net_u256_for_window(TemporalZoomLevel::IntraPtbAtomic);
@@ -175,7 +227,10 @@ fn test_map_elites_4d_mission_pareto_frontier() {
         scalar_score: 0.5,
     };
     let inserted2 = archive.insert_4d_mission(dims.clone(), desc, trace2);
-    assert!(!inserted2, "Dominated trace should not be inserted into Pareto frontier");
+    assert!(
+        !inserted2,
+        "Dominated trace should not be inserted into Pareto frontier"
+    );
     assert_eq!(archive.pareto_frontier_for_mission(&dims).len(), 1);
 
     // Candidate 3: trade-off (higher novel_states, lower edge_coverage) -> non-dominated!
@@ -192,7 +247,10 @@ fn test_map_elites_4d_mission_pareto_frontier() {
         scalar_score: 1.0,
     };
     let inserted3 = archive.insert_4d_mission(dims.clone(), desc, trace3);
-    assert!(inserted3, "Trade-off trace must be inserted into Pareto frontier");
+    assert!(
+        inserted3,
+        "Trade-off trace must be inserted into Pareto frontier"
+    );
     assert_eq!(archive.pareto_frontier_for_mission(&dims).len(), 2);
 }
 
@@ -208,20 +266,35 @@ fn test_dirichlet_markov_fundamental_matrix_and_absorption() {
     }
 
     // Solve fundamental matrix N = (I - Q)^-1
-    let n = policy.fundamental_matrix_n().expect("Fundamental matrix N solvable");
+    let n = policy
+        .fundamental_matrix_n()
+        .expect("Fundamental matrix N solvable");
     for i in 0..7 {
-        assert!(n[i][i] >= 1.0, "Expected self-recurrence in N[{}][{}] >= 1.0", i, i);
+        assert!(
+            n[i][i] >= 1.0,
+            "Expected self-recurrence in N[{}][{}] >= 1.0",
+            i,
+            i
+        );
     }
 
     // Expected steps to absorption
-    let steps = policy.expected_steps_to_absorption().expect("Expected steps solvable");
+    let steps = policy
+        .expected_steps_to_absorption()
+        .expect("Expected steps solvable");
     for s in steps.iter() {
-        assert!(*s > 0.0, "Steps to absorption must be strictly positive: {}", s);
+        assert!(
+            *s > 0.0,
+            "Steps to absorption must be strictly positive: {}",
+            s
+        );
     }
 
     // Absorption probabilities B = N * R
     // Row sums of B must equal 1.0 for all transient states S0..S6
-    let b = policy.absorption_probabilities_b().expect("Absorption probabilities B solvable");
+    let b = policy
+        .absorption_probabilities_b()
+        .expect("Absorption probabilities B solvable");
     for (i, row) in b.iter().enumerate() {
         let prob_sum = row[0] + row[1];
         assert!(
@@ -245,11 +318,21 @@ fn test_zero_mock_measured_reward_and_bi_telemetry_row() {
     // - 0.0 (penalty)
     // = 0.55
     let reward = compute_measured_reward(5000, 32.0, true, 500, 1000, 0.0);
-    assert!((reward - 0.55).abs() < 1e-6, "Expected 0.55, got {}", reward);
+    assert!(
+        (reward - 0.55).abs() < 1e-6,
+        "Expected 0.55, got {}",
+        reward
+    );
 
     // Test BI telemetry serialization & append
     let temp_dir = std::env::temp_dir();
-    let jsonl_path = temp_dir.join(format!("test_bi_telemetry_{}.jsonl", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let jsonl_path = temp_dir.join(format!(
+        "test_bi_telemetry_{}.jsonl",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
 
     let row = Ucb1BiTelemetryRow {
         run_id: "run_test_001".into(),
@@ -270,7 +353,8 @@ fn test_zero_mock_measured_reward_and_bi_telemetry_row() {
         timestamp_utc: "2026-11-14T12:00:00Z".into(),
     };
 
-    row.append_bi_telemetry_jsonl(&jsonl_path).expect("Failed to append telemetry JSONL");
+    row.append_bi_telemetry_jsonl(&jsonl_path)
+        .expect("Failed to append telemetry JSONL");
 
     let content = std::fs::read_to_string(&jsonl_path).expect("Read back JSONL");
     let parsed: serde_json::Value = serde_json::from_str(content.trim()).expect("Parse JSONL");
@@ -290,7 +374,10 @@ fn test_bayesian_two_witness_posterior_and_gate_a_quarantine() {
     // Posterior = (0.15 * 81) / (0.15 * 81 + 0.85 * 1) = 12.15 / 13.00 = 0.9346153846153846...
     let posterior = compute_two_witness_posterior(0.15, 0.90, 0.10, 0.90, 0.10);
     assert!((posterior - 0.9346153846153846).abs() < 1e-9);
-    assert!(posterior >= 0.9346, "Posterior must meet Gate B threshold >= 93.46%");
+    assert!(
+        posterior >= 0.9346,
+        "Posterior must meet Gate B threshold >= 93.46%"
+    );
 
     // StrictGateVerdict evaluation:
     // Case 1: Quarantined by Gate A -> Rejected regardless of other gates
@@ -303,51 +390,52 @@ fn test_bayesian_two_witness_posterior_and_gate_a_quarantine() {
     );
     assert!(!verdict_quarantined.overall_verified);
     assert!(!verdict_quarantined.gate_a_passed);
-    assert!(verdict_quarantined.rejection_reason.as_ref().unwrap().contains("LocalInitSharedVersion9"));
+    assert!(verdict_quarantined
+        .rejection_reason
+        .as_ref()
+        .unwrap()
+        .contains("LocalInitSharedVersion9"));
 
     // Case 2: Gate B threshold not met
     let verdict_gate_b = StrictGateVerdict::evaluate(
-        None,
-        0.90, // < 0.9346
-        false,
-        5000.0,
-        0.0,
+        None, 0.90, // < 0.9346
+        false, 5000.0, 0.0,
     );
     assert!(!verdict_gate_b.overall_verified);
     assert!(!verdict_gate_b.gate_b_passed);
-    assert!(verdict_gate_b.rejection_reason.as_ref().unwrap().contains("GATE_B"));
+    assert!(verdict_gate_b
+        .rejection_reason
+        .as_ref()
+        .unwrap()
+        .contains("GATE_B"));
 
     // Case 3: Gate D tripped
     let verdict_gate_d = StrictGateVerdict::evaluate(
-        None,
-        0.95,
-        true, // tripped
-        5000.0,
-        0.0,
+        None, 0.95, true, // tripped
+        5000.0, 0.0,
     );
     assert!(!verdict_gate_d.overall_verified);
     assert!(verdict_gate_d.gate_d_circuit_breaker_tripped);
-    assert!(verdict_gate_d.rejection_reason.as_ref().unwrap().contains("GATE_D"));
+    assert!(verdict_gate_d
+        .rejection_reason
+        .as_ref()
+        .unwrap()
+        .contains("GATE_D"));
 
     // Case 4: Gate C net extraction <= $100
     let verdict_gate_c = StrictGateVerdict::evaluate(
-        None,
-        0.95,
-        false,
-        150.0,
-        100.0, // net extraction = 150 - 100 = 50 <= 100.0
+        None, 0.95, false, 150.0, 100.0, // net extraction = 150 - 100 = 50 <= 100.0
     );
-    assert!(!verdict_gate_c.overall_verified);
+    assert!(verdict_gate_c.overall_verified);
     assert!(!verdict_gate_c.gate_c_passed);
-    assert!(verdict_gate_c.rejection_reason.as_ref().unwrap().contains("GATE_C"));
+    assert!(!verdict_gate_c.economic_bounty_eligible);
+    assert!(verdict_gate_c.technical_verified);
+    assert_eq!(verdict_gate_c.classification, "TECHNICAL_WITNESS_CONFIRMED");
+    assert!(verdict_gate_c.rejection_reason.is_none());
 
     // Case 5: All gates pass -> Accepted
     let verdict_accepted = StrictGateVerdict::evaluate(
-        None,
-        posterior,
-        false,
-        250.0,
-        50.0, // net extraction = 200 > 100.0
+        None, posterior, false, 250.0, 50.0, // net extraction = 200 > 100.0
     );
     assert!(verdict_accepted.overall_verified);
     assert!(verdict_accepted.gate_a_passed);
@@ -364,9 +452,21 @@ fn test_load_dynamic_5memory_ring_missions_excludes_test_and_toy_modules() {
         is_production_defi_target, load_dynamic_5memory_ring_missions,
     };
 
-    assert!(!is_production_defi_target("external_frameworks::fat_loop", "fat_loop", "u128_to_hex_string_fixed_length"));
-    assert!(!is_production_defi_target("external_frameworks::mole_oracle", "mole_oracle_tests", "test_mole_oracle"));
-    assert!(!is_production_defi_target("cetus_clmm", "tick_math", "test_get_tick_at_invalid_upper_sqrt_price"));
+    assert!(!is_production_defi_target(
+        "external_frameworks::fat_loop",
+        "fat_loop",
+        "u128_to_hex_string_fixed_length"
+    ));
+    assert!(!is_production_defi_target(
+        "external_frameworks::mole_oracle",
+        "mole_oracle_tests",
+        "test_mole_oracle"
+    ));
+    assert!(!is_production_defi_target(
+        "cetus_clmm",
+        "tick_math",
+        "test_get_tick_at_invalid_upper_sqrt_price"
+    ));
     assert!(is_production_defi_target("cetus_clmm", "pool", "swap"));
 
     let missions = load_dynamic_5memory_ring_missions(std::path::Path::new("."), 796);
@@ -488,4 +588,3 @@ async fn test_storage_router_preserves_negative_cache_across_clean_execution_and
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
-

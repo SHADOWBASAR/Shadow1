@@ -425,6 +425,35 @@ def test_9090_read_only_honest_parallax_zero_0xefe8_zero_sqlite_writes_and_12_ta
     assert samples["movy_campaign_cycles_total"] == "NaN"
 
 
+def test_movy_analysis_dir_override_is_exclusive_and_default_is_memory_dir(engine, tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    memory_dir = data_dir / "memory"
+    default_export_dir = memory_dir / "movy_analysis"
+    override_export_dir = tmp_path / "override-analysis"
+    default_export_dir.mkdir(parents=True)
+    override_export_dir.mkdir()
+    canonical = data_dir / "movy_analysis.sqlite3"
+    default_db = default_export_dir / "default.sqlite3"
+    override_db = override_export_dir / "override.sqlite3"
+    for path in (canonical, default_db, override_db):
+        path.write_bytes(f"presence-only:{path.name}".encode("utf-8"))
+
+    monkeypatch.setattr(engine, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(engine, "MEMORY_DIR", str(memory_dir))
+    monkeypatch.delenv("SHADOW_MOVY_ANALYSIS_DIR", raising=False)
+    assert engine._discover_movy_analysis_db_paths() == [
+        str(canonical.resolve()),
+        str(default_db.resolve()),
+    ]
+
+    monkeypatch.setenv("SHADOW_MOVY_ANALYSIS_DIR", str(override_export_dir))
+    assert engine._discover_movy_analysis_db_paths() == [
+        str(canonical.resolve()),
+        str(override_db.resolve()),
+    ]
+    assert str(default_db.resolve()) not in engine._discover_movy_analysis_db_paths()
+
+
 def test_9090_l2_summary_and_grounded_solver_metrics(engine, tmp_path, monkeypatch):
     l2_sum = tmp_path / "kuzu_l2_summary.json"
     l2_sum.write_text(json.dumps({"nodes": 4321, "edges": 9876, "schema_valid": True}), encoding="utf-8")

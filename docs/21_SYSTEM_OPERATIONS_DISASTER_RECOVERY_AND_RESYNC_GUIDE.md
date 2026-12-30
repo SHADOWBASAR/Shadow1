@@ -36,7 +36,7 @@ graph TD
     end
 
     subgraph On_Prem ["Central Knowledge Plane"]
-        U[Ubuntu PC: 192.168.178.41] -->|Neo4j 5.26 Master| N[(Graph DB: 1.629 Nodes / 16 Findings)]
+        U[Ubuntu PC: 192.168.178.41] -->|Neo4j 5.26 Master| N[("Graph DB: 1.629 Nodes / 16 Findings")]
         U -->|Reverse SSH Tunnel :7687| T1[Tunnel zu VM 1]
         U -->|Reverse SSH Tunnel :7687| T2[Tunnel zu VM 2]
     end

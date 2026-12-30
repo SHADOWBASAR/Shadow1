@@ -1,0 +1,28 @@
+# SHADOW telemetry & DevTest Labs environment variable template.
+# Copy ONLY the needed keys into /srv/shadow/prod/shadow-env (chmod 600) on VM1/VM2.
+# NEVER commit real API keys, tokens, or connection strings to git or paste them in chat.
+
+# --- Azure Monitor Logs Ingestion (DCE + DCR + Stream, Entra bearer) ---
+# ACTIVE productive DCR (read-only verified 2026-12-28): otlp-acceptance-dcr-v2,
+#   immutableId dcr-108ee57da0314debb4c5c03200b32ed5 (created WITH DCE association from creation time).
+# DCE logsIngestion BASE (no path, no /v1/logs), sub 198c9da7, rg rg-shadow-prod:
+#   https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com
+# The exporter appends /dataCollectionRules/<dcr>/streams/<stream>?api-version=... itself.
+# LEGACY/ROLLBACK only (do NOT use for exports; no DCE association at ingestion plane):
+#   otlp-acceptance-dcr, immutableId dcr-716d251bef384e549afcb5103a0db0a9 - kept untouched (F-28).
+SHADOW_OTLP_ENDPOINT=https://dce-shadow-hk-obqlgs7bi4sf2-1694.eastus-1.ingest.monitor.azure.com
+SHADOW_OTLP_DCR_IMMUTABLE_ID=dcr-108ee57da0314debb4c5c03200b32ed5
+# Stream name must exactly match the DCR stream declaration (Custom-ShadowAcceptance_CL).
+SHADOW_OTLP_STREAM=Custom-ShadowAcceptance_CL
+# Optional overrides (defaults: 2023-01-01, https://monitor.azure.com/.default)
+SHADOW_OTLP_API_VERSION=2023-01-01
+SHADOW_OTLP_SCOPE=https://monitor.azure.com/.default
+
+# Grafana Cloud Free Prometheus remote_write (scrape_interval >= 60s enforced)
+GRAFANA_CLOUD_PROM_URL=
+GRAFANA_CLOUD_USER=
+GRAFANA_CLOUD_API_KEY=
+
+# Azure DevTest Labs target (matches bicep/modules/devtest-lab-sandbox.bicep)
+AZURE_DEVTEST_LAB_RG=shadow2222
+AZURE_DEVTEST_LAB_NAME=shadow-devtest-lab

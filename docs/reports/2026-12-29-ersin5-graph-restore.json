@@ -1,0 +1,207 @@
+{
+ "schema": "shadow.ersin5.graph-restore-report.v1",
+ "task_id": "PKG162-ERSIN5-GRAPH-RESTORE-MIRROR",
+ "created_utc": "2026-12-29T14:59:04.957Z",
+ "agent": "agent:shadow-knowledge-engineer:subagent:db8d62d0-eb01-45a8-bfbc-62044c181049",
+ "requester": "agent:shadow-coordinator:main",
+ "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync, dirty PKG162)",
+ "status": "STAGING_RESTORE_VERIFIED_REBUILD_PREPARED_NOT_EXECUTED",
+ "summary": "Datierte Graph-/Memory-Bestaende aus LAN-Mirror, Jetson und Repo-Worktree wurden nicht-destruktiv nach /srv/shadow/staging/graph-restore-20261229/ auf beiden ersin5-VMs uebertragen, per SHA-256-Manifest verifiziert (beide RC=0) und per Reader getestet (alle gruen). VM2 erhaelt das volle Set als kanonischer Graph-Writer; VM1 nur generationsgebundene Movy/Leontief-Projektionen und Seeds (Runbook §6.1.1). Kein Produktivpfad, kein pip, kein Rebuild-Execution, keine Resets (F-27/F-28). ladybug_cpg_v27.lbug ist ueberall verfuegbar? NEIN — als REBUILD gefuehrt.",
+ "targets": {
+  "vm2": {
+   "host": "azureuser@20.84.49.17 (shadow-vm2, kanonischer Graph-Writer)",
+   "path": "/srv/shadow/staging/graph-restore-20261229/",
+   "files_manifest": 75,
+   "bytes": 140615115,
+   "sha_verify": "sha256sum -c manifest.sha256 RC=0 (alle 75 OK; verify.log vor Ort)",
+   "readers": "python3 readers_vm.py full -> PY_OK; 5 Arrow-Formate korrekt, 5 SQLite quick_check ok, 21 JSON parse-ok, JSONL/GZ/MeTTA/SBF gruen (reader_results_vm2.json vor Ort)",
+   "disk_free": "481G"
+  },
+  "vm1": {
+   "host": "azureuser@20.7.147.218 (shadow-vm1, Movy-Rolle)",
+   "path": "/srv/shadow/staging/graph-restore-20261229/",
+   "files_manifest": 8,
+   "bytes": 9870859,
+   "content": "vm1-projections/ (lbug_l2_w1_w10.arrow vm1-Gen + leontief_atlas_priors.json vm1-Gen), jetson-live/ (Leontief-Trio 2026-12-29T15:43Z), seeds/ (move_rules.metta + ladybug_migration_receipt_v27.json)",
+   "sha_verify": "sha256sum -c manifest.sha256 RC=0 (8/8 OK)",
+   "readers": "python3 readers_vm.py reduced -> PY_OK; ARROW1+Tail-Magic, Stream-Frame plausibel, JSON/SBF/MeTTa gruen (reader_results_vm1.json vor Ort)",
+   "disk_free": "479G"
+  }
+ },
+ "sources_inventory": {
+  "lan_mirror": {
+   "host": "ff@192.168.178.61:/home/ff/shadow1_mirror",
+   "vm1": {
+    "files": 11,
+    "generation": "rsync-Stand 2026-12-25T03:03Z (Quelle: alte Primaer-VM azureuser@172.191.172.47 /srv/shadow/prod/{data/memory,ipc})"
+   },
+   "vm2": {
+    "files": 12,
+    "generation": "rsync-Stand 2026-12-22T20:12Z (Quelle: alte Sekundaer-VM azureuser@20.121.136.17)"
+   }
+  },
+  "jetson": {
+   "host": "or@192.168.178.36:~/shadow1/data/memory{,/shadow_ipc}",
+   "staged": [
+    "leontief_atlas_priors.{json,sbf,arrow} (live 2026-12-29T15:43Z, atomic-rename, pre/post-SHA stabil)",
+    "kuzu_cpg_projection.arrow (2026-12-06, ARROW1 v2, 29.196 Zeilen)",
+    "cognee_feedback.json (2025-11-15)"
+   ]
+  },
+  "repo_worktree": {
+   "head": "56d5a0b3",
+   "staged": [
+    "data/knowledge_stores/** (5/5: codewissen, dokuwissen, graphwissen, laufzeitwissen, verifikationswissen; 33 Dateien)",
+    "data/knowledge/sui_mainnet_live_registry.json (95.206 B) + cloud_results_backup/local_knowledge-Variante (76.726 B, identisch zur laufzeitwissen-Kopie)",
+    "data/corpus/function_defect_eval_space_373740.jsonl.gz (373.740 Zeilen)",
+    "data/corpus/full_sui_move_security_corpus.jsonl (5.004 Zeilen; REBUILD-Corpus)",
+    "data/cloud_results_backup/local_memory/kuzu_cpg.db (Kuzu-0.11.3-Fixture)",
+    "data/memory/cognee_feedback.json + cognee_memory.json + sophia_anti_loop.db + leontief-Trio (lokale Dev-Generation)"
+   ]
+  }
+ },
+ "reader_evidence": {
+  "local_pyarrow_27": {
+   "arrow_l2_vm1_rows": 29423,
+   "arrow_l2_vm2_rows": 54964,
+   "arrow_cpg_projection_rows": 29196,
+   "arrow_leontief_rows": 196,
+   "columns_leontief": "20 (9 Contract-Spalten vorhanden)"
+  },
+  "sqlite_asi_arch": {
+   "vm1": {
+    "quick_check": "ok",
+    "tables": 16,
+    "sophia_episodes": 5596,
+    "cognee_telemetry_events": 10778,
+    "verified_findings_v4": 3492
+   },
+   "vm2": {
+    "quick_check": "ok",
+    "tables": 16,
+    "sophia_episodes": 5782,
+    "cognee_telemetry_events": 10642,
+    "verified_findings_v4": 3185
+   }
+  },
+  "sqlite_helix": {
+   "vm1": {
+    "nodes": 279,
+    "edges": 101
+   },
+   "vm2": {
+    "nodes": 551,
+    "edges": 3011
+   }
+  },
+  "kuzu_cpg_db": {
+   "kuzu": "0.11.3",
+   "read_only_open": "ok (isoliert, ladybug nie im selben Prozess)",
+   "tables": 26,
+   "CpgNode": 12,
+   "TaintFlow": 4,
+   "classification": "lokales Backup-Fixture, NICHT der Produktions-CPG (10.363 CpgNode laut Receipt)"
+  },
+  "sbf_magic": "SHADOW_SBF_V1 (534841444f575f5342465f5631) auf Jetson- und lokaler Generation identisch",
+  "metta": "101 Zeilen (vm1+vm2 SHA-identisch d10e3038...)",
+  "vm_side": "VM1+VM2 Reader-Ergebnisse identisch zu lokal (siehe reader_results_vm{1,2}.json auf den VMs; verify.log je VM)"
+ },
+ "deviations_and_findings": [
+  "Zeilenzahl-Abweichung: §8.1 nannte 75.498 W1..W10-Zeilen; tatsaechlich gezaehlt (pyarrow 27, ipc_stream): vm1-Gen 29.423, vm2-Gen 54.964 (Summe 84.387). Es sind verschiedene datierte Sync-Generationen; 75.498 wird NICHT bestaetigt.",
+  "Format-Befund: beide lbug_l2_w1_w10.arrow-Generationen sind Arrow-IPC-STREAM (0xFFFFFFFF-Continuation), nicht ARROW1-File-v2 wie im (uncommitteten PKG162-)Contract schemas/arrow_ipc_5streams.schema.json fuer kuzu_l2_w1_w10.arrow gefordert (ERR-BUS-01-Klasse, Stand vor der Trennung). Lesbar per ipc_stream; Rebuild/Rewrite muss dem neuen Contract folgen.",
+  "kuzu_cpg.db aus dem Repo ist ein Kuzu-0.11.3-Fixture (26 Tabellen, CpgNode=12, TaintFlow=4) und NICHT der Produktions-CPG.",
+  "Zielpfad-Abweichung: urspruenglicher Auftrag nannte /srv/shadow/staging/graph-restore-20261229/{vm1,vm2}; umgesetzt gemaess Coordinator-Korrektur + Runbook §6.1.1: VM2 voll (vm1/, vm2/, repo/, jetson/, local-memory/), VM1 reduziert (vm1-projections/, jetson-live/, seeds/). Die §8.1-Prod-Pfade /srv/shadow/prod/{data/memory,ipc} wurden BEWUSST NICHT beschrieben (Owner-Korrektur; §6-Gates).",
+  "LAN-Cron (lanpc_graph_mirror_sync.sh) und Jetson-Pushes zielen weiterhin auf historische Rollback-IPs 172.191.172.47/20.121.136.17 bzw. gestoppte alte VMs (status 255); NICHT umgestellt (gated). Gestagte Bestaende sind daher datierte Snapshots, keine Aktualitaetsbehauptung.",
+  "Erster lokaler Recovery-Scan (Get-ChildItem-Recurse) lief nach 5m in Timeout ohne Ausgabe; ersetzt durch gezielten cmd-dir/Select-String-Scan (ersin5_dirlist.txt). 12 lokale .lbug sind ausschliesslich pytest-Fixtures (ladybug_cpg_depth_v1.lbug) — kein zentrales ladybug_cpg_v27.lbug lokal.",
+  "Laptop C: nur 2,5 GB frei; lokales Staging (140 MB + 10 MB) blieb liegen unter C:/Users/User/Downloads/ersin5-graph-restore{,-vm1-reduced}."
+ ],
+ "missing_not_recoverable_now": [
+  "ladybug_cpg_v27.lbug (zentraler CPG, 19.599.360 B aktiv lt. Memory 2026-12-25, alte Primaer-VM /srv/shadow/prod/data/memory) — keine Kopie auf LAN/Laptop/Jetson; alte VMs gestoppt, ersin3 ReadOnlyDisabledSubscription, Snapshot-SAS-Export scheitert; 9 alte Snapshots nur read-only sichtbar. Gefuehrt als REBUILD.",
+  "Kuzu-Produktions-DBs (kuzu_cpg_v25_full.db in /srv/shadow/prod/data/memory_recovered; Migrations-Quelle der v27-Receipts) — nur auf gestoppten alten VMs.",
+  "Neo4j L3 Store (alte VM, 127.0.0.1:17687 via Tunnel; derzeit refused) — nur dual_graph_state.json-Exporte gespiegelt (SHA daddc915..., vm1+vm2 identisch). Kein Dump verfuegbar; kein --apply ausgefuehrt.",
+  "lbug_l2_w1_w11.arrow (optionale additive W11-Projektion lt. Schema-Contract) — nirgends verfuegbar."
+ ],
+ "available_not_staged_awaiting_go": [
+  "Jetson ~/shadow1/data/memory/kuzu_db (Verzeichnis, 269.852.672 B, archivierter Kuzu-Store)",
+  "Jetson ~/shadow1/data/memory/sync_delta_log.jsonl (130.463.584 B)",
+  "Jetson asi_arch_memory.db (385.024 B), graphnosis.gai (145.413 B), move_rules.metta (3.472 B), latest_verified_bounties.json, domain_gaps/, readable_backup/ (aeltere Edge-Generationen)",
+  "LAN-Docker global-openclaw-memory-{project-graph,local-api,cognee,cognee-graph}-1 laufen auf .61 (OpenClaw-eigener Stack, nicht SHADOW-L3)"
+ ],
+ "rebuild_plan": {
+  "status": "VORBEREITET, NICHT AUSGEFUEHRT (Runtime-Gate: Ladybug 0.24/pyarrow erst nach Framework-/Movy-Setup; keine pip-Installation)",
+  "builders": [
+   "edge_memory/tree_sitter_move_ingest.py",
+   "edge_memory/sync_unified_multi_graph.py",
+   "scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py",
+   "scripts/ops/migrate_kuzu_to_ladybug_parquet.py"
+  ],
+  "corpus_on_vm2": [
+   "repo/full_sui_move_security_corpus.jsonl",
+   "repo/function_defect_eval_space_373740.jsonl.gz",
+   "repo/knowledge_stores/** (5/5)"
+  ],
+  "parity_targets_from_receipts": {
+   "vm1_gen": {
+    "CpgNode": 10363,
+    "AstNode": 42546,
+    "CfgBlock": 43819,
+    "CpgVectorNode": 18424,
+    "FunctionNode": 7971,
+    "TaintFlow": 2471,
+    "DATA_DEP": 46445,
+    "CFG_NEXT": 38334,
+    "AST_CHILD": 42126,
+    "CALLS_CPG": 17106,
+    "CPG_ACQUIRES": 6478,
+    "DualGraphNode": 174,
+    "DomainPatternNode": 94
+   },
+   "vm2_gen": {
+    "CpgNode": 10363,
+    "AstNode": 42546,
+    "CfgBlock": 43819,
+    "CpgVectorNode": 10363,
+    "FunctionNode": 7873,
+    "TaintFlow": 2471,
+    "DATA_DEP": 46445,
+    "CFG_NEXT": 38334,
+    "CALLS_CPG": 17106
+   }
+  },
+  "acceptance": "CFG_NEXT/DATA_DEP/TAINT_*/UPGRADED_FROM>0 und SophiaEpisode/CogneeFeedbackNode/DualGraphNode/W1..W11 erst nach echtem Reader-Readback als gefuellt (Runbook §6.1.1); REBUILD-Kennzeichnung, kein exakter Restore behauptet."
+ },
+ "artifacts": {
+  "repo_script": "scripts/ops/restore_graph_mirror_ersin5.py ( Modi manifest/verify/readers/plan; SYNTAX_OK; Manifest-Modus live geprueft)",
+  "repo_report": "docs/reports/2026-12-29-ersin5-graph-restore.json (diese Datei)",
+  "vm2_staging": "/srv/shadow/staging/graph-restore-20261229/{vm1,vm2,repo,jetson,local-memory,manifest.json,manifest.sha256,readers_vm.py,readers_local_*.py,verify.log,reader_results_vm2.json} + Dokumentationskopien von Skript/Report",
+  "vm1_staging": "/srv/shadow/staging/graph-restore-20261229/{vm1-projections,jetson-live,seeds,manifest.json,manifest.sha256,readers_vm.py,verify.log,reader_results_vm1.json}",
+  "local_staging": "C:/Users/User/Downloads/ersin5-graph-restore{,-vm1-reduced}"
+ },
+ "key_shas": {
+  "vm1_lbug_arrow_c8b0f7d5": "c8b0f7d58c2b7a55fed0a04686953a83e0e77641ef20108edd2f171722b766c1",
+  "vm2_lbug_arrow_eaae4d8c": "eaae4d8c4655635c27e6861fa37de2496082870a50a94c6959834b4fd45bc463",
+  "vm1_asi_arch_b569f952": "b569f9521525c69582eb36cb0e0139385252913cbe721cbbd86b76b0fb344172",
+  "vm2_asi_arch_0ecb4730": "0ecb4730afba2c7c0af8e99d7c7960ad2a21470309c73bc92c38740982bb7142",
+  "dual_graph_state_daddc915": "daddc91542609b602194894d8279cc000047080d9150a6026fa254b9dbfbb580 (vm1+vm2 identisch)",
+  "jetson_leontief": {
+   "json": "9d2f54c5ff015a5598c969365da836b3e35f37de68601ec738f96e384870f084",
+   "sbf": "6e9172ec04925e2f81b181109aec7250da369ea2a421e21815c17c479e4df3d9",
+   "arrow": "9566295e1439d10ff025644170ad522331404479966c902bb9443a406ef56fc7"
+  },
+  "kuzu_cpg_projection_1776335c": "1776335c1c7a46f2e764774a17a29db35ebae63211d8051b30297510b38414b6",
+  "kuzu_cpg_db_322b4139": "322b4139cef0486521de9828d4dd1c8f4860ec64995cddaf65d2fd96d47b46ff",
+  "move_rules_metta_d10e3038": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf (vm1+vm2 identisch)"
+ },
+ "honesty": {
+  "E1": "diese Datei, Manifeste, verify.log/reader_results auf VM1+VM2, echte Exit-Codes (scp RC0, sha256sum -c RC0 beidseitig, PY_OK beidseitig, Syntax-Check RC0)",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "F27": "respektiert (keine Crate-/Modulaenderungen)",
+  "F28": "respektiert (0 Resets, 0 Kills, nur additive Staging-Kopien)",
+  "mainnet_tx": 0,
+  "secrets_in_logs": 0,
+  "pip_installs": 0,
+  "prod_starts": 0
+ }
+}

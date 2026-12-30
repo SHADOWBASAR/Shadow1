@@ -1,0 +1,196 @@
+{
+  "schema": "pkg162.ersin5-ssot-sync.v1",
+  "task_id": "PKG162-ERSIN5-SSOT-SYNC",
+  "companion_task_id": "PKG162-SSOT-TEST-REANCHOR",
+  "executed_at_utc": "2026-12-29T15:07:23.130332+00:00",
+  "agent": "shadow-indexer (subagent; requester: agent:shadow-coordinator:main)",
+  "status": "COMPLETED_PRE_FINAL_STAGING_SYNC_FREEZE_READY",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "worktree_dirty": true,
+  "commit_push_deploy": false,
+  "infrastructure": {
+    "subscription": {
+      "account": "basar.ersin5@web.de",
+      "id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+      "tenant": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+      "resource_group": "rg-shadow-prod"
+    },
+    "vm1": {
+      "name": "shadow-vm1",
+      "public_ip": "20.7.147.218",
+      "private_ip": "10.41.1.4",
+      "vm_id": "ac0cda72-b870-46dc-b8dc-f4306c36faee",
+      "ssh_key_file_name": "vm2_key.pem",
+      "region": "eastus2",
+      "sku": "Standard_E8bds_v6",
+      "size": "8 vCPU / 64 GiB / 512 GiB Premium_LRS boot (root ext4 ~495 GiB, no data disk; plus unmounted 440 GiB local NVMe)",
+      "cloud_init": "done",
+      "managed_identity": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c"
+    },
+    "vm2": {
+      "name": "shadow-vm2",
+      "public_ip": "20.84.49.17",
+      "private_ip": "10.40.1.4",
+      "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+      "ssh_key_file_name": "shadowvm2_key.pem",
+      "region": "eastus",
+      "sku": "Standard_E8nds_v6",
+      "size": "8 vCPU / 64 GiB / 512 GiB Premium_LRS boot (root ext4 ~495 GiB, no data disk; plus unmounted 440 GiB local NVMe)",
+      "cloud_init": "done",
+      "managed_identity": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510"
+    },
+    "peering": "Connected/FullyInSync both directions; private ICMP readbacks 3/3 each way (evidence precheck E1)",
+    "source_staging": {
+      "path": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+      "on": [
+        "vm1",
+        "vm2"
+      ],
+      "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "overlay_files_hash_verified": 187,
+      "deletions": 0,
+      "bundle_base_sha256": "52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c",
+      "overlay_sha256": "657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c",
+      "manifest_sha256": "bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf",
+      "note": "extracted snapshot without .git (S1); HEAD binding via manifest+bundle hashes only"
+    },
+    "application_state": "STAGING / kein GO: no SHADOW units/processes/ports; applicationDeployment=NOT_DEPLOYED_SEPARATE_GATED_STEP"
+  },
+  "fabric": {
+    "active": {
+      "deployment": "shadow-cloud-fabric-ersin5-20261229 (Succeeded)",
+      "suffix": "chd3hcrbvel3u",
+      "foundry_iq": "aisearchshadowhkchd3hcrbvel3u (index shadow1-docs-code-iq)",
+      "cosmos": "cosmosshadowhkchd3hcrbvel3u (DB shadow-memory)",
+      "foundry": "foundryshadowhkchd3hcrbvel3u (project shadow-prod-proj)",
+      "log_analytics": "log-shadow-hk-chd3hcrbvel3u",
+      "app_insights": "appi-shadow-hk-chd3hcrbvel3u",
+      "otlp_dce": "https://dce-shadow-hk-chd3hcrbvel3u-kyta.eastus-1.ingest.monitor.azure.com",
+      "vm_managed_identities": {
+        "vm1": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c",
+        "vm2": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510"
+      }
+    },
+    "superseded_dated_history": "old obqlgs7bi4sf2 endpoints and old VM managed identities preserved as DATED HISTORY only (pre-ersin5); capsule key cloud_fabric_superseded_obqlgs7bi4sf2_2026_12_28",
+    "dcr_rbac_law": "NOT accepted as complete (F1: 4 failed roleAssignments; no pre-deploy what-if receipt in this subscription; LAW verification open); no fabric reindex before the final commit",
+    "llm_resource": "basarersin2-0756-resource unchanged (config-derived; shado222 reserved)"
+  },
+  "old_vms": {
+    "ips": [
+      "57.162.26.130",
+      "135.222.208.253"
+    ],
+    "state": "stopped migration source; do not contact; ReadOnlyDisabledSubscription; 9 old snapshots read-only visible; preserved as dated history"
+  },
+  "graph_mirror_lan": "ff@192.168.178.61 (Docker Neo4j 127.0.0.1:17687 + Cognee 127.0.0.1:18011); mirror cron and Jetson rsync still target old/stopped IPs (priors not reaching new VMs; ladybug_cpg_v27.lbug not on LAN -> rebuild classification)",
+  "azure_devops": {
+    "canonical": "https://dev.azure.com/basarers/shadow",
+    "mirror": "https://dev.azure.com/basarersin3/shadow",
+    "ci": "no GO; agent shadowvm2-ci last measured on the stopped old VM2; availability on new VM2 open"
+  },
+  "runbook_gate": "docs/reports/2026-12-29-ersin5-deployment-runbook.md §6 (Nutzen-/Abhaengigkeitsgate): kein Push/Produktivstart/Golden-Snapshot/Fabric-Deploy vor den Gates; §8 nur gategebunden; Reihenfolge Restore+Builds+Readbacks -> native Tests -> Golden-Bundle/Mirror+Snapshots -> Fabric-What-if/Deploy -> Source-Freeze/r2 -> Commit/Push/CI -> VM2 -> VM1 E1",
+  "evidence_precheck": {
+    "report": "docs/reports/2026-12-29-ersin5-evidence-precheck.md",
+    "findings": {
+      "S1": "staging repo/ extracted snapshot without .git",
+      "S2": "4 post-bundle drift files (bicep pre-fix form + compiled json, live 00-AGENT-COMMUNICATION.md, runbook with §6) + tests/test_ersin5_dual_vm_bicep.py missing from overlay; source sync mandatory before build/r2",
+      "S3": "45/187 overlay files are scratch/cache artifacts (42 .pkg147_* + 3 Windows cache .db); r2 exclusion per §6.3.7",
+      "F1": "fabric deployed ~14:51-14:53 UTC without §6.2.6 evidence; RBAC 4x FAILED; owner clarification open; R1/R123/R4 evidence old-substrate, not transferable"
+    }
+  },
+  "files_updated": {
+    "README.md": "new current head block (ersin5 STAGING + runbook §6); VM table rows and VMs/Nodes line re-targeted with old-IP stop notes; appended full ersin5 staging section",
+    "docs/00-NAVIGATION-HUB.md": "new current head block; router roles line re-targeted; progress pointer -> pkg162_ersin5_ssot_sync_2026_12_29; appended ersin5 bullet",
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md": "new current head block; appended §63.11 (start_line 6799, end_line 6825)",
+    "implementation_plan.md": "appended §57.16",
+    "docs/progress.json": "prepended pkg162_ersin5_ssot_sync_2026_12_29 block (ersin5_staging_readback, test_reanchor, evidence_precheck, freeze_readiness); current_execution_pointer/current_phase/active_work_order/canonical_progress updated",
+    "docs/coordination.json": "prepended block (superseded ersin3 topology archived); current_execution.active_topology -> ersin5 (vm_checkout, state_pointer, integration_status); devops/worktrees notes; active fabric separation",
+    "docs/openclaw_queue.json": "prepended block; current_task/status_report_path -> this report; active_topology -> ersin5 incl. active fabric; vm_status.ersin5_staging_2026_12_29 + superseded note; test_summary reanchor state",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": "prepended block; cloud current sections -> ersin5 VMs + new chd3hcrbvel3u fabric + bridge; dated active_topology_v30_1_2026_12_29 and cloud_fabric_superseded_obqlgs7bi4sf2_2026_12_28 history keys; version v30.1",
+    "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": "additive pkg162_ersin5_ssot_sync block with versioned reanchor_data; index NOT regenerated (historical fingerprint/manifests/dirty_now preserved)",
+    "docs/00-MASTER-INDEX.json": "prepended block; §63.11 sections entry (section_count 487); pkg162_current_snapshot master_sha256/master_lines updated",
+    "docs/00-AGENT-COMMUNICATION.md": "claim entry (before status writes) + this result entry",
+    "tests/test_swarm_and_architecture_memory_sync.py": "re-anchored (ADO basarers/shadow; capsule ersin5 current topology; extended dated-history IP guard)",
+    "tests/test_pkg159_full_plan_cap32_40_extraction.py": "re-anchored (versioned round routing; new round-3 pin test; semantic active-value guard)",
+    "tests/test_worktree_ast_4tables_query.py": "re-anchored (verified_commit 56d5a0b3; anchor tuple extended)",
+    "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json": "additive versioned reanchor round post_pkg162_ersin5_ssot_sync (11 pins; historical manifests untouched)",
+    "docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json": "NEW (this task)",
+    "docs/reports/2026-12-29-ersin5-ssot-sync.json": "NEW (this task)"
+  },
+  "test_reanchor_summary": {
+    "baseline": "48 passed / 7 failed / rc 1",
+    "final": "56 passed / 0 failed / rc 0 (swarm 14, pkg159 24, ast 18)",
+    "report": "docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json"
+  },
+  "verification": {
+    "json_parse": {
+      "files_checked": 7,
+      "errors": [],
+      "rc": 0
+    },
+    "links": {
+      "checked": 14,
+      "missing": [],
+      "rc": 0
+    },
+    "f27": {
+      "gitops_guard_ok": true,
+      "expected_bound_local_crates": 28,
+      "pub_mod_monitor_git_grep_rc": 0,
+      "rc": 0
+    },
+    "git": {
+      "diff_check_rc": 0,
+      "diff_check_output": "warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'bicep/otlp_acceptance_dcr.bicep', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'config/azure-targets.json', LF will be replaced by CRLF the next time Git touches it\nwarning: in the working copy of 'config/environments.jso",
+      "modified_tracked": 62,
+      "untracked": 184,
+      "diff_shortstat": "62 files changed, 22028 insertions(+), 2553 deletions(-)"
+    },
+    "verdict": "ALL_OK"
+  },
+  "freeze_readiness": {
+    "status": "FREEZE_READY_AFTER_THIS_SYNC (per shadow-coordinator)",
+    "final_source_sync": "only AFTER this freeze",
+    "open_for_r2": [
+      "source sync of 4 drift files + missing bicep test into staging",
+      "scratch/cache scoping (45 files)",
+      "fabric F1 evidence clarification (owner)",
+      "native pytest+cargo re-runs on new VMs",
+      "R123 fix + replay",
+      "R4 remaining runs",
+      "Movy-Test-4 re-run",
+      "EOL/normalization strategy for final commit",
+      "Jetson/LAN target re-pointing to new VMs"
+    ]
+  },
+  "concurrent_events": [
+    "pkg159 report externally normalized to CRLF between 14:47Z and 15:00Z (content identical; verified newline-canonical before pinning)",
+    "00-AGENT-COMMUNICATION.md live-advanced by concurrent writers (one of the 4 staging drifts per evidence precheck S2)"
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "production_start": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "gateway_credential_model_changes": false,
+    "foreign_dirty_diffs_preserved": true,
+    "historical_dated_entries_preserved": true,
+    "f27_f28": true,
+    "no_blank_ersin5_flag": true,
+    "no_release_claim": true
+  },
+  "honest_limits": [
+    "VM/staging/fabric facts derive from the owner dispatch (15:27 GMT+1), runbook §2/§4/§6, the deployment receipt and coordinator inter-session messages; this sync task performed NO SSH/Azure measurements itself",
+    "config/azure-targets.json and config/environments.json remain foreign single-writer files still carrying the ersin3 VM pair (ADO already basarers/shadow); the capsule generator stays config-bound, so generated capsule/wiki VM assertions remain config-true",
+    "AST index not regenerated (additive block only) per the no-blind-hash-replacement rule",
+    "queue test_summary intentionally points to the reanchor report for final RCs to keep the pin chain acyclic",
+    "local pytest results are E1; E2=0, E3=0, full_loop_accepted=false"
+  ],
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

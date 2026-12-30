@@ -52,14 +52,21 @@ def safe_path(root, name):
 
 def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE).stdout
+                          stderr=subprocess.PIPE, shell=False).stdout
+
+
+def safe_commitish(value):
+    """Reject option/revision injection while retaining normal commit-ish names."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/@~^+{}-]*", value):
+        raise ValueError("unsafe base commit-ish")
+    return value
 
 
 def build_manifest(root, base_commit, inputs, staging=None):
     root = Path(root).resolve(strict=True)
     if git(root, "rev-parse", "--show-toplevel").decode().strip().replace("\\", "/").lower() != root.as_posix().lower():
         raise ValueError("root must be repository top level")
-    base = git(root, "rev-parse", "--verify", "--end-of-options", base_commit + "^{commit}").decode().strip()
+    base = git(root, "rev-parse", "--verify", "--end-of-options", safe_commitish(base_commit) + "^{commit}").decode().strip()
     head = git(root, "rev-parse", "HEAD").decode().strip()
     errors = []
     include = inputs.get("include", [])

@@ -1,0 +1,18 @@
+{
+  "schema": "shadow.ersin5.clean-source-sync-receipt.v1",
+  "sync_id": "clean-20261229T155315Z",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "overlay_sha256": "db19094809e048d0a85b8b5c7accf1917f9648106730c62888a7fd126867f724",
+  "manifest_sha256": "bda49c963f030f19ac359823013a21cbf8056c0c655f0a78ce51f43e30ca0223",
+  "files_manifest": 152,
+  "files_verified": 152,
+  "mismatches": [],
+  "missing_required": [],
+  "deletions_applied": 0,
+  "backup_path": "/srv/shadow/staging/pkg162-ersin5-20261229/backups/clean-20261229T155315Z/repo",
+  "backup_mode": "full source tree excluding target/.venv/__pycache__/.git; no source deletions",
+  "legacy_staging_not_release": true,
+  "secret_gate": "PASS_ALL_CHANGED_FILE_SCANS_RC0",
+  "status": "VERIFIED",
+  "verified_utc": "2026-12-29T15:53:57.846641+00:00"
+}

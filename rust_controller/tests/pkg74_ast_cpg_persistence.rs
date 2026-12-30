@@ -31,17 +31,26 @@ fn test_pkg74_parse_tree_sitter_sexp_synthetic_move_success() {
     assert_eq!(root.end_line, 24);
 
     // Module definition node
-    let mod_node = nodes.iter().find(|n| n.kind == "module_definition").expect("module_definition node");
+    let mod_node = nodes
+        .iter()
+        .find(|n| n.kind == "module_definition")
+        .expect("module_definition node");
     assert_eq!(mod_node.name.as_deref(), Some("lending_pool"));
     assert_eq!(mod_node.parent_id, Some(0));
 
     // Struct definition node
-    let struct_node = nodes.iter().find(|n| n.kind == "struct_definition").expect("struct_definition node");
+    let struct_node = nodes
+        .iter()
+        .find(|n| n.kind == "struct_definition")
+        .expect("struct_definition node");
     assert_eq!(struct_node.name.as_deref(), Some("Pool"));
     assert_eq!(struct_node.parent_id, Some(mod_node.id));
 
     // Function definition node
-    let fn_node = nodes.iter().find(|n| n.kind == "function_definition").expect("function_definition node");
+    let fn_node = nodes
+        .iter()
+        .find(|n| n.kind == "function_definition")
+        .expect("function_definition node");
     assert_eq!(fn_node.name.as_deref(), Some("flash_loan"));
     assert_eq!(fn_node.parent_id, Some(mod_node.id));
     assert_eq!(fn_node.start_line, 9);
@@ -115,7 +124,10 @@ fn test_pkg74_build_cpg_ast_merge_statements_parameterized_and_safe() {
         .iter()
         .filter(|s| s.query.starts_with("MERGE (c:CpgNode"))
         .collect();
-    assert!(cpg_stmts.len() >= 2, "Expected at least module and function CpgNode statements");
+    assert!(
+        cpg_stmts.len() >= 2,
+        "Expected at least module and function CpgNode statements"
+    );
 
     let fn_cpg = cpg_stmts
         .iter()
@@ -135,7 +147,11 @@ fn test_pkg74_build_cpg_ast_merge_statements_parameterized_and_safe() {
         .iter()
         .filter(|s| s.query.starts_with("MERGE (a:AstNode"))
         .collect();
-    assert_eq!(ast_stmts.len(), nodes.len(), "Each parsed node must have an AstNode statement");
+    assert_eq!(
+        ast_stmts.len(),
+        nodes.len(),
+        "Each parsed node must have an AstNode statement"
+    );
 
     // Check AST_CHILD relationship statements
     let rel_stmts: Vec<&ParameterizedCypherStatement> = stmts
@@ -143,7 +159,11 @@ fn test_pkg74_build_cpg_ast_merge_statements_parameterized_and_safe() {
         .filter(|s| s.query.contains("MERGE (p)-[r:AST_CHILD"))
         .collect();
     let expected_children = nodes.iter().filter(|n| n.parent_id.is_some()).count();
-    assert_eq!(rel_stmts.len(), expected_children, "Each non-root node must have an AST_CHILD statement");
+    assert_eq!(
+        rel_stmts.len(),
+        expected_children,
+        "Each non-root node must have an AST_CHILD statement"
+    );
 }
 
 #[test]
@@ -153,10 +173,7 @@ fn test_pkg74_build_cpg_fact_count_query() {
         stmt.query.contains("MATCH (a:AstNode)"),
         "Must query AstNode table"
     );
-    assert!(
-        stmt.query.contains("RETURN count(a)"),
-        "Must return count"
-    );
+    assert!(stmt.query.contains("RETURN count(a)"), "Must return count");
     assert!(
         !stmt.query.contains("cetus_clmm"),
         "Package name must not be interpolated directly"
@@ -189,7 +206,8 @@ fn test_pkg74_storage_router_cpg_fact_count_fails_closed_or_zero() {
 fn test_pkg74_cpg_ast_facts_reach_graph_action_boost() {
     use shadow_rust_controller::mission_filter::{compute_graph_action_boost, GraphActionContext};
     use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
-    let seed = ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "swap", "0xabc", 341_905_794, 0, 0);
+    let seed =
+        ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "swap", "0xabc", 341_905_794, 0, 0);
     let mut ctx = GraphActionContext::default();
     let base = compute_graph_action_boost(&ctx, &seed, 0, Some(0));
     assert_eq!(base.cpg_ast_facts, 0);
@@ -208,7 +226,8 @@ fn test_cpg_ast_facts_do_not_cross_protocol_boundaries() {
     use shadow_rust_controller::mission_filter::{compute_graph_action_boost, GraphActionContext};
     use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
 
-    let cetus = ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "inspect", "0xabc", 1, 0, 0);
+    let cetus =
+        ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "inspect", "0xabc", 1, 0, 0);
     let navi = ConcreteExecutionSeed4D::new_canonical("navi", "pool", "inspect", "0xdef", 1, 0, 0);
     let ctx = GraphActionContext {
         cpg_ast_fact_counts: StorageRouter::parse_cpg_module_counts(
@@ -242,15 +261,20 @@ fn test_pkg74_cpg_db_path_never_falls_back_to_l2_kuzu_db() {
 fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
     use shadow_rust_controller::storage_router::StorageRouterConfig;
 
-    let py = ["../.venv/Scripts/python.exe", "../.venv/bin/python3", "python3", "python"]
-        .into_iter()
-        .find(|p| {
-            std::process::Command::new(p)
-                .args(["-c", "import kuzu"])
-                .output()
-                .map(|o| o.status.success())
-                .unwrap_or(false)
-        });
+    let py = [
+        "../.venv/Scripts/python.exe",
+        "../.venv/bin/python3",
+        "python3",
+        "python",
+    ]
+    .into_iter()
+    .find(|p| {
+        std::process::Command::new(p)
+            .args(["-c", "import kuzu"])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    });
     let Some(py) = py else {
         eprintln!("skip: no python with kuzu");
         return;
@@ -270,9 +294,18 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
         ])
         .output()
         .unwrap();
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
 
-    std::env::set_var("SHADOW_PYTHON_BIN", std::fs::canonicalize(py).map(|p| p.display().to_string()).unwrap_or(py.to_string()));
+    std::env::set_var(
+        "SHADOW_PYTHON_BIN",
+        std::fs::canonicalize(py)
+            .map(|p| p.display().to_string())
+            .unwrap_or(py.to_string()),
+    );
     let cfg = StorageRouterConfig {
         kuzu_db_path: tmp.join("kuzu_db"),
         ..Default::default()
@@ -287,13 +320,28 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
     (function_definition [1, 4] - [2, 5]
       name: (function_identifier [1, 15] - [1, 19] "swap"))))"#;
     let nodes = VmExecutionBridge::parse_tree_sitter_sexp(sexp).expect("parse");
-    let written = router.persist_cpg_ast_nodes("demo_pkg", "pool", &nodes).expect("persist into legacy store");
-    assert!(written >= nodes.len(), "written={} nodes={}", written, nodes.len());
+    let written = router
+        .persist_cpg_ast_nodes("demo_pkg", "pool", &nodes)
+        .expect("persist into legacy store");
+    assert!(
+        written >= nodes.len(),
+        "written={} nodes={}",
+        written,
+        nodes.len()
+    );
 
-    router.persist_cpg_ast_nodes("other_pkg", "pool", &nodes).expect("persist same module in another package");
-    let demo_count = router.cpg_fact_count_for_module("demo_pkg", "pool").expect("count demo package");
-    let other_count = router.cpg_fact_count_for_module("other_pkg", "pool").expect("count other package");
-    let absent_count = router.cpg_fact_count_for_module("absent_pkg", "pool").expect("count absent package");
+    router
+        .persist_cpg_ast_nodes("other_pkg", "pool", &nodes)
+        .expect("persist same module in another package");
+    let demo_count = router
+        .cpg_fact_count_for_module("demo_pkg", "pool")
+        .expect("count demo package");
+    let other_count = router
+        .cpg_fact_count_for_module("other_pkg", "pool")
+        .expect("count other package");
+    let absent_count = router
+        .cpg_fact_count_for_module("absent_pkg", "pool")
+        .expect("count absent package");
     let counts = router.cpg_ast_fact_counts_by_module().expect("read back");
 
     let broken_root = tmp.join("incompatible_schema");
@@ -307,7 +355,11 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
         ])
         .output()
         .unwrap();
-    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
     let broken_router = StorageRouter::new(StorageRouterConfig {
         kuzu_db_path: broken_root.join("kuzu_db"),
         ..Default::default()
@@ -328,11 +380,35 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
     assert_eq!(demo_count, nodes.len());
     assert_eq!(other_count, nodes.len());
     assert_eq!(absent_count, 0);
-    assert_eq!(counts.get("demopkg::pool").copied(), Some(nodes.len()), "{:?}", counts);
-    assert_eq!(counts.get("otherpkg::pool").copied(), Some(nodes.len()), "{:?}", counts);
+    assert_eq!(
+        counts.get("demopkg::pool").copied(),
+        Some(nodes.len()),
+        "{:?}",
+        counts
+    );
+    assert_eq!(
+        counts.get("otherpkg::pool").copied(),
+        Some(nodes.len()),
+        "{:?}",
+        counts
+    );
     assert!(!counts.contains_key("pool"));
-    assert!(rejected_write.is_err(), "incompatible CPG schema must reject the whole write");
-    assert!(rejected_reader.is_err(), "an incompatible source schema must not report empty success");
-    assert!(remaining.status.success(), "{}", String::from_utf8_lossy(&remaining.stderr));
-    assert_eq!(String::from_utf8_lossy(&remaining.stdout).trim(), "0", "a rejected write must leave no partial AST facts");
+    assert!(
+        rejected_write.is_err(),
+        "incompatible CPG schema must reject the whole write"
+    );
+    assert!(
+        rejected_reader.is_err(),
+        "an incompatible source schema must not report empty success"
+    );
+    assert!(
+        remaining.status.success(),
+        "{}",
+        String::from_utf8_lossy(&remaining.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&remaining.stdout).trim(),
+        "0",
+        "a rejected write must leave no partial AST facts"
+    );
 }

@@ -1,5 +1,11 @@
 name: SHADOW Clean Index Gate
 
+# Leading CI Gatekeeper for Project SHADOW:
+# Executes fast deterministic index, navigation, reverse-pointer, and schema checks.
+# Non-redundant with GitLab (Heavy Graph Parity) and Azure DevOps (Bicep/Foundry Infra).
+# READ-ONLY: Never triggers production rollout or VM synchronization.
+# Associated with SonarQube (SHADOWBASAR_Shadow1) and CodeRabbit (.coderabbit.yaml).
+
 on:
   push:
     branches:
@@ -24,10 +30,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -57,12 +63,27 @@ jobs:
           python -m unittest tests.test_editor_python_catalog -v
           python -m scripts.indexing.build_editor_python_catalog --out out/editor_python_catalog.json
 
+      - name: Index committed plan headings and Mermaid sources
+        run: python scripts/indexing/build_plan_sections.py
+
+      - name: Run unified navigation and index checks (Plane separation & Reverse Pointer Gate)
+        run: |
+          set -euo pipefail
+          python scripts/ci/run_navigation_and_index_checks.py --manifest out/navigation_index_manifest.json
+
+      - name: Run navigation and index CI unit and regression tests (stdlib only)
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_navigation_and_index_ci -v
+
       - name: Upload clean index manifest artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: shadow-clean-index-manifest
           path: |
             out/clean_manifest.json
             out/editor_python_catalog.json
+            out/plan_sections.json
+            out/navigation_index_manifest.json
           retention-days: 14
           if-no-files-found: error

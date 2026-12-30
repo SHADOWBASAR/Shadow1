@@ -78,15 +78,23 @@ def get_price_info_object_grpc(object_id: str, endpoint: str = "127.0.0.1:9005")
 
     if not re.fullmatch(r"0x[0-9a-fA-F]{64}", object_id):
         raise ValueError("invalid object id")
-    if endpoint not in ("127.0.0.1:9005", "localhost:9005"):
-        raise ValueError("only local PARALLAX :9005 is supported")
+    clean_endpoint = endpoint.replace("http://", "").replace("https://", "").rstrip("/")
+    if clean_endpoint not in (
+        "127.0.0.1:9002",
+        "localhost:9002",
+        "127.0.0.1:9005",
+        "localhost:9005",
+        "127.0.0.1:9006",
+        "localhost:9006",
+    ):
+        raise ValueError("only local PARALLAX (:9002/:9005/:9006) is supported")
     identifier = object_id.encode("ascii")
     mask = field_mask_pb2.FieldMask(paths=["object_id", "version", "digest", "object_type", "contents"])
     # GetObjectRequest: string object_id=1, FieldMask read_mask=3.
     request = b"\x0a" + bytes([len(identifier)]) + identifier
     serialized_mask = mask.SerializeToString()
     request += b"\x1a" + bytes([len(serialized_mask)]) + serialized_mask
-    with grpc.insecure_channel(endpoint) as channel:
+    with grpc.insecure_channel(clean_endpoint) as channel:
         response = channel.unary_unary("/sui.rpc.v2.LedgerService/GetObject")(
             request, timeout=5.0
         )
@@ -550,3 +558,120 @@ def sync_pyth_telemetry_to_control_files(
         "updated_files_count": len(updated_files),
         "updated_files": updated_files,
     }
+
+
+def get_sui_reference_gas_price(
+    graphql_url: str | None = None,
+    timeout_seconds: float = 5.0,
+) -> int:
+    """Fetch live reference gas price from Sui network.
+
+    Primary source: Sui GraphQL (https://graphql.mainnet.sui.io/graphql),
+    which is canonical following public fullnode JSON-RPC deprecation.
+    Fallback: 1000 MIST (or SHADOW_DEFAULT_GAS_PRICE env var).
+    """
+    import json
+    import os
+    import ssl
+    import urllib.request
+
+    endpoint = (
+        graphql_url
+        or os.environ.get("SHADOW_SUI_GRAPHQL_URL")
+        or "https://graphql.mainnet.sui.io/graphql"
+    )
+    query = {"query": "{ epoch { referenceGasPrice } }"}
+    data_bytes = json.dumps(query).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "SHADOW-GasPriceReader/1.0",
+    }
+    api_key = (
+        os.environ.get("SUI_RPC_API_KEY", "").strip()
+        or os.environ.get("SUI_API_KEY", "").strip()
+    )
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        ctx = ssl.create_default_context()
+        req = urllib.request.Request(endpoint, data=data_bytes, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout_seconds, context=ctx) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if isinstance(payload, dict):
+                rgp = (
+                    payload.get("data", {})
+                    .get("epoch", {})
+                    .get("referenceGasPrice")
+                )
+                if rgp is not None and str(rgp).isdigit():
+                    return int(rgp)
+    except Exception:
+        pass
+
+    fallback_str = os.environ.get("SHADOW_DEFAULT_GAS_PRICE", "1000").strip()
+    try:
+        return int(fallback_str)
+    except ValueError:
+        return 1000
+
+
+def get_sui_epoch_telemetry(
+    graphql_url: str | None = None,
+    timeout_seconds: float = 5.0,
+) -> dict[str, Any]:
+    """Fetch live Sui epoch metadata (epochId, referenceGasPrice, totalCheckpoints)."""
+    import json
+    import os
+    import ssl
+    import urllib.request
+
+    endpoint = (
+        graphql_url
+        or os.environ.get("SHADOW_SUI_GRAPHQL_URL")
+        or "https://graphql.mainnet.sui.io/graphql"
+    )
+    query = {"query": "{ epoch { epochId referenceGasPrice totalCheckpoints } }"}
+    data_bytes = json.dumps(query).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "SHADOW-GasPriceReader/1.0",
+    }
+    api_key = (
+        os.environ.get("SUI_RPC_API_KEY", "").strip()
+        or os.environ.get("SUI_API_KEY", "").strip()
+    )
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        ctx = ssl.create_default_context()
+        req = urllib.request.Request(endpoint, data=data_bytes, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout_seconds, context=ctx) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            if isinstance(payload, dict):
+                ep = payload.get("data", {}).get("epoch", {})
+                if ep:
+                    return {
+                        "epoch_id": int(ep.get("epochId", 0)),
+                        "reference_gas_price": int(ep.get("referenceGasPrice", 1000)),
+                        "total_checkpoints": int(ep.get("totalCheckpoints", 0)),
+                        "source": endpoint,
+                        "status": "LIVE_SUI_EPOCH_OK",
+                    }
+    except Exception as e:
+        return {
+            "epoch_id": 0,
+            "reference_gas_price": int(os.environ.get("SHADOW_DEFAULT_GAS_PRICE", "1000")),
+            "total_checkpoints": 0,
+            "source": endpoint,
+            "status": f"FALLBACK_UNAVAILABLE_{type(e).__name__}",
+        }
+    return {
+        "epoch_id": 0,
+        "reference_gas_price": 1000,
+        "total_checkpoints": 0,
+        "source": endpoint,
+        "status": "FALLBACK_EMPTY_RESPONSE",
+    }
+

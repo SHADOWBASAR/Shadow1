@@ -4,7 +4,9 @@ use shadow_rust_controller::cross_protocol_correlator::RollingCrossProtocolWindo
 use shadow_rust_controller::kuzu_cache::{KuzuHintCache, KuzuReadOutcome};
 use shadow_rust_controller::multi_protocol_aggregator::MultiProtocolAggregator;
 use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
-use shadow_rust_controller::storage_router::{PythFeedTelemetry, StorageRouter, StorageRouterConfig};
+use shadow_rust_controller::storage_router::{
+    PythFeedTelemetry, StorageRouter, StorageRouterConfig,
+};
 
 fn unique_tmp_dir(label: &str) -> std::path::PathBuf {
     let ts = std::time::SystemTime::now()
@@ -60,7 +62,11 @@ fn test_pkg21_blindreview1_kuzu_worker_read_outcome_never_conflates_empty_ok_wit
 
     // Contrast with FreshIndex(empty): kuzu_index_complete == true
     let stamped_ok = router
-        .stamp_kuzu_read_outcome_in_control("navi_prime", KuzuReadOutcome::FreshIndex, "shm_index:complete")
+        .stamp_kuzu_read_outcome_in_control(
+            "navi_prime",
+            KuzuReadOutcome::FreshIndex,
+            "shm_index:complete",
+        )
         .expect("stamp fresh outcome");
     let doc_ok: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&stamped_ok).unwrap()).unwrap();
@@ -117,6 +123,8 @@ fn test_pkg21_blindreview3_pyth_telemetry_missing_fails_closed() {
         r#"{
             "status": "ONCHAIN_CHECKPOINT_341905794",
             "feed_ids": ["0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"],
+            "onchain_object_id": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+            "observed_price_usd": 2.15,
             "epoch_ms": 1793923544000,
             "checkpoint": 341905794,
             "vaa_verified": false,
@@ -125,7 +133,10 @@ fn test_pkg21_blindreview3_pyth_telemetry_missing_fails_closed() {
     )
     .unwrap();
     let onchain = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
-    assert_eq!(onchain.status, PythFeedTelemetry::STATUS_ONCHAIN_CP_341905794);
+    assert_eq!(
+        onchain.status,
+        PythFeedTelemetry::STATUS_ONCHAIN_CP_341905794
+    );
     assert!(onchain.is_price_usable());
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -157,7 +168,11 @@ fn test_pkg21_cycle1_ipc_auto_combos_emit_real_cross_protocol_ptb_seeds() {
     .unwrap();
 
     let loaded = StorageRouter::load_ipc_auto_combo_candidates(&tmp);
-    assert_eq!(loaded.len(), 1, "Must filter mock/canary combos and retain real Mainnet AutoCombo");
+    assert_eq!(
+        loaded.len(),
+        1,
+        "Must filter mock/canary combos and retain real Mainnet AutoCombo"
+    );
 
     // Even with a fresh Cycle-1 empty RollingCrossProtocolWindow, real AutoCombos must emit PTB seeds!
     let empty_window = RollingCrossProtocolWindow::default();
@@ -174,7 +189,9 @@ fn test_pkg21_cycle1_ipc_auto_combos_emit_real_cross_protocol_ptb_seeds() {
         serde_json::from_str(&std::fs::read_to_string(&emitted[0].file_path).unwrap()).unwrap();
     let bcs_bytes =
         ParallaxForkRunner::decode_hex_bytes(seed_doc["tx_bcs_hex"].as_str().unwrap()).unwrap();
-    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs_bytes));
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(
+        &bcs_bytes
+    ));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

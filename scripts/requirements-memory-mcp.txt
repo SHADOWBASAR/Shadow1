@@ -1,4 +1,5 @@
 azure-cosmos
 azure-identity
+jsonschema>=4.18,<5
 mcp
 requests

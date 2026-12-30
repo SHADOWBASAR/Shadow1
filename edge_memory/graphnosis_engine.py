@@ -138,11 +138,19 @@ class GraphnosisEngine:
             properties=properties or {},
         )
         self.edges[edge_id] = edge
-        self.outgoing_edges.setdefault(source_id, []).append(edge_id)
-        self.incoming_edges.setdefault(target_id, []).append(edge_id)
+        outgoing = self.outgoing_edges.setdefault(source_id, [])
+        if edge_id not in outgoing:
+            outgoing.append(edge_id)
+        incoming = self.incoming_edges.setdefault(target_id, [])
+        if edge_id not in incoming:
+            incoming.append(edge_id)
         if not is_directed:
-            self.outgoing_edges.setdefault(target_id, []).append(edge_id)
-            self.incoming_edges.setdefault(source_id, []).append(edge_id)
+            reverse_outgoing = self.outgoing_edges.setdefault(target_id, [])
+            if edge_id not in reverse_outgoing:
+                reverse_outgoing.append(edge_id)
+            reverse_incoming = self.incoming_edges.setdefault(source_id, [])
+            if edge_id not in reverse_incoming:
+                reverse_incoming.append(edge_id)
         return edge
 
     def create_assertion(
@@ -440,8 +448,12 @@ class GraphnosisEngine:
             self.outgoing_edges.clear()
             self.incoming_edges.clear()
             for eid, e in self.edges.items():
-                self.outgoing_edges.setdefault(e.source_id, []).append(eid)
-                self.incoming_edges.setdefault(e.target_id, []).append(eid)
+                outgoing = self.outgoing_edges.setdefault(e.source_id, [])
+                if eid not in outgoing:
+                    outgoing.append(eid)
+                incoming = self.incoming_edges.setdefault(e.target_id, [])
+                if eid not in incoming:
+                    incoming.append(eid)
             return True
         except Exception as e:
             print(f"[Graphnosis Load Error]: {e}")

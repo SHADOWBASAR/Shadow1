@@ -8,9 +8,9 @@
 //! - Target-Isolation-Rule 3: Non-security compiler lints (such as discarded `balance::join` returns)
 //!   are rejected as `RejectedBenignLint` and downgraded to `PropertyStatus::InformationalLint`.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
-use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TargetIsolationVerdict {
@@ -28,7 +28,10 @@ pub fn normalize_sui_address(raw: &str) -> Option<String> {
     let hex_body = trimmed
         .strip_prefix("0x")
         .or_else(|| trimmed.strip_prefix("0X"))?;
-    if hex_body.is_empty() || hex_body.len() > 64 || !hex_body.chars().all(|c| c.is_ascii_hexdigit()) {
+    if hex_body.is_empty()
+        || hex_body.len() > 64
+        || !hex_body.chars().all(|c| c.is_ascii_hexdigit())
+    {
         return None;
     }
     Some(format!("0x{:0>64}", hex_body.to_ascii_lowercase()))
@@ -87,10 +90,20 @@ pub fn verify_resolved_target_package_match(
     // Also verify the resolved path matches at least one canonical token of mission_protocol
     let mut expected_tokens: Vec<String> = proto_lc
         .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|tok| tok.len() >= 3 && *tok != "prime" && *tok != "protocol" && *tok != "sui" && *tok != "clmm")
+        .filter(|tok| {
+            tok.len() >= 3
+                && *tok != "prime"
+                && *tok != "protocol"
+                && *tok != "sui"
+                && *tok != "clmm"
+        })
         .map(|s| s.to_string())
         .collect();
-    if proto_lc.contains("pyth") || proto_lc.contains("supra") || proto_lc.contains("switchboard") || proto_lc.contains("oracle") {
+    if proto_lc.contains("pyth")
+        || proto_lc.contains("supra")
+        || proto_lc.contains("switchboard")
+        || proto_lc.contains("oracle")
+    {
         expected_tokens.push("oracle".to_string());
     }
     if proto_lc.contains("navi") || proto_lc.contains("scallop") || proto_lc.contains("suilend") {
@@ -167,7 +180,10 @@ impl ValidationGate {
             || sp.contains("_defensive_audit")
         {
             return TargetIsolationVerdict::CalibrationOnly {
-                reason: format!("Target '{}' is an internal test/calibration harness or mock package", source_path),
+                reason: format!(
+                    "Target '{}' is an internal test/calibration harness or mock package",
+                    source_path
+                ),
             };
         }
 
@@ -203,7 +219,9 @@ impl ValidationGate {
         let pid = property_id.to_lowercase();
         assumptions.iter().any(|a| {
             let al = a.to_lowercase();
-            al.contains("balance::join") || al.contains("staticuncheckedreturn") || al.contains("unused_value")
+            al.contains("balance::join")
+                || al.contains("staticuncheckedreturn")
+                || al.contains("unused_value")
         }) || pid.contains("unchecked_return")
     }
 
@@ -273,7 +291,9 @@ impl ValidationGate {
             || (is_precision_loss && is_string_format_util)
             || Self::is_benign_lint(input.property_id, input.assumptions)
         {
-            failed_rules.push("R2_GATE_A_TEST_HELPER_OR_WIT_TABLE_OR_STRING_PRECISION_OR_BENIGN_LINT".to_string());
+            failed_rules.push(
+                "R2_GATE_A_TEST_HELPER_OR_WIT_TABLE_OR_STRING_PRECISION_OR_BENIGN_LINT".to_string(),
+            );
             is_fp_rejection = true;
         }
 
@@ -312,7 +332,7 @@ impl ValidationGate {
             failed_rules.push("R5_GATE_C_NOT_CONFIRMED_NON_VACUOUS".to_string());
         }
 
-        // Rule 6 (Gate C): coupled :9005 Patched-Negative-Control <= $0 / UNSAT (reject NaN/Inf!)
+        // Rule 6 (Gate C): coupled Patched-Negative-Control <= $0 / UNSAT (reject NaN/Inf!)
         if !input.patched_control_executed {
             failed_rules.push("R6_GATE_C_PATCHED_CONTROL_NOT_EXECUTED".to_string());
         } else if !input.patched_control_clean
@@ -326,8 +346,22 @@ impl ValidationGate {
             is_fp_rejection = true;
         }
 
-        // Rule 7 (Gate D): non-AdminCap / non-admin-only entry
-        if input.is_admin_cap_only {
+        // Rule 7 (Gate D): non-AdminCap / non-admin-only entry (unless substantiated misbound AdminCap ACL defect)
+        let has_acl_provenance = input.is_misbound_admin_cap_acl_defect
+            && (input.property_id.to_ascii_uppercase().contains("ACL")
+                || input.property_id.to_ascii_uppercase().contains("CAP")
+                || input.property_id.to_ascii_uppercase().contains("AUTH")
+                || input.trace_text.to_ascii_lowercase().contains("misbound")
+                || input.trace_text.to_ascii_lowercase().contains("acl")
+                || input.trace_text.to_ascii_lowercase().contains("admincap")
+                || input
+                    .trace_text
+                    .to_ascii_lowercase()
+                    .contains("authorization"))
+            && unique_families.len() >= 2
+            && formula_valid;
+
+        if input.is_admin_cap_only && !has_acl_provenance {
             failed_rules.push("R7_GATE_D_ADMIN_CAP_ONLY".to_string());
             is_fp_rejection = true;
         }
@@ -393,6 +427,8 @@ pub struct FullGateEvaluationInput<'a> {
     pub uses_dummy_vaa: bool,
     pub net_extraction_usd: f64,
     pub verifier_signoff: bool,
+    pub is_technical_defect_witness: bool,
+    pub is_misbound_admin_cap_acl_defect: bool,
 }
 
 /// Output verdict for `ValidationGate::evaluate_full_8_rule_phi_filter`.

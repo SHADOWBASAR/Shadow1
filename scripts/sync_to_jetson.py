@@ -120,7 +120,7 @@ def sync_modules_to_jetson(verbose: bool = True) -> List[str]:
     user_known_hosts = Path.home() / ".ssh" / "known_hosts"
     if user_known_hosts.is_file():
         ssh.load_host_keys(str(user_known_hosts))
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
     auth_kwargs = _resolve_jetson_ssh_auth()
     ssh.connect(JETSON_IP, port=22, username=JETSON_USER, timeout=20, **auth_kwargs)
     sftp = ssh.open_sftp()
@@ -176,7 +176,11 @@ def run_jetson_gpu_worker(benchmark: bool = True) -> Dict[str, Any]:
     import paramiko
 
     ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    ssh.load_system_host_keys()
+    user_known_hosts = Path.home() / ".ssh" / "known_hosts"
+    if user_known_hosts.is_file():
+        ssh.load_host_keys(str(user_known_hosts))
+    ssh.set_missing_host_key_policy(paramiko.RejectPolicy())
     auth_kwargs = _resolve_jetson_ssh_auth()
     ssh.connect(JETSON_IP, port=22, username=JETSON_USER, timeout=30, **auth_kwargs)
 

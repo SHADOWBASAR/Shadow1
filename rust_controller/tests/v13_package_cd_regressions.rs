@@ -101,10 +101,7 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
         std::task::Poll::Ready(Ok(()))
     }
 
-    fn call(
-        &mut self,
-        req: tonic::codegen::http::Request<tonic::body::BoxBody>,
-    ) -> Self::Future {
+    fn call(&mut self, req: tonic::codegen::http::Request<tonic::body::BoxBody>) -> Self::Future {
         let info_calls = self.info_calls.clone();
         let get_obj_calls = self.get_obj_calls.clone();
         Box::pin(async move {
@@ -240,7 +237,9 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
                     let mut grpc = tonic::server::Grpc::new(codec);
                     Ok(grpc.unary(ObjSvc, req).await)
                 }
-                _ => Ok(tonic::Status::unimplemented(format!("unimplemented {}", path)).into_http()),
+                _ => {
+                    Ok(tonic::Status::unimplemented(format!("unimplemented {}", path)).into_http())
+                }
             }
         })
     }
@@ -262,10 +261,7 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
         std::task::Poll::Ready(Ok(()))
     }
 
-    fn call(
-        &mut self,
-        req: tonic::codegen::http::Request<tonic::body::BoxBody>,
-    ) -> Self::Future {
+    fn call(&mut self, req: tonic::codegen::http::Request<tonic::body::BoxBody>) -> Self::Future {
         let sim_calls = self.sim_calls.clone();
         let fail_simulate = self.fail_simulate;
         Box::pin(async move {
@@ -368,7 +364,14 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
                 proto::SimulateTransactionRequest,
             >::default();
             let mut grpc = tonic::server::Grpc::new(codec);
-            Ok(grpc.unary(SimSvc { fail: fail_simulate }, req).await)
+            Ok(grpc
+                .unary(
+                    SimSvc {
+                        fail: fail_simulate,
+                    },
+                    req,
+                )
+                .await)
         })
     }
 }
@@ -389,15 +392,10 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
         std::task::Poll::Ready(Ok(()))
     }
 
-    fn call(
-        &mut self,
-        req: tonic::codegen::http::Request<tonic::body::BoxBody>,
-    ) -> Self::Future {
+    fn call(&mut self, req: tonic::codegen::http::Request<tonic::body::BoxBody>) -> Self::Future {
         Box::pin(async move {
             struct SubSvc;
-            impl tonic::server::ServerStreamingService<proto::SubscribeCheckpointsRequest>
-                for SubSvc
-            {
+            impl tonic::server::ServerStreamingService<proto::SubscribeCheckpointsRequest> for SubSvc {
                 type Response = proto::SubscribeCheckpointsResponse;
                 type ResponseStream = std::pin::Pin<
                     Box<
@@ -451,7 +449,9 @@ impl tonic::codegen::Service<tonic::codegen::http::Request<tonic::body::BoxBody>
                             }),
                         };
                         let stream = tonic::codegen::tokio_stream::iter(vec![Ok(resp)]);
-                        Ok(tonic::Response::new(Box::pin(stream) as Self::ResponseStream))
+                        Ok(tonic::Response::new(
+                            Box::pin(stream) as Self::ResponseStream
+                        ))
                     })
                 }
             }
@@ -521,41 +521,48 @@ fn test_v13_cd_sui_rpc_v2_wire_prost_roundtrip_and_ptb_classification() {
     let encoded = req.encode_to_vec();
     let decoded = proto::SimulateTransactionRequest::decode(encoded.as_slice()).unwrap();
     assert_eq!(
-        decoded
-            .transaction
-            .unwrap()
-            .bcs
-            .unwrap()
-            .value
-            .unwrap(),
+        decoded.transaction.unwrap().bcs.unwrap().value.unwrap(),
         vec![0x01, 0x02, 0x03, 0x04]
     );
-    assert_eq!(decoded.read_mask.unwrap().paths, vec!["transaction.effects"]);
+    assert_eq!(
+        decoded.read_mask.unwrap().paths,
+        vec!["transaction.effects"]
+    );
 
     // 2. Candidate PTB classification separates Movy JSON crash seeds from binary BCS transactions
     let movy_crash_json = r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x2c8d","module":"pool","function":"borrow_flashloan_base"}}]}}"#;
-    let (_, enc_json) = ParallaxForkRunner::classify_candidate_ptb(Some(movy_crash_json.as_bytes()));
+    let (_, enc_json) =
+        ParallaxForkRunner::classify_candidate_ptb(Some(movy_crash_json.as_bytes()));
     assert_eq!(enc_json, CandidatePtbEncoding::MovyJsonSeed);
-    assert!(VmExecutionBridge::is_raw_json_payload(movy_crash_json.as_bytes()));
+    assert!(VmExecutionBridge::is_raw_json_payload(
+        movy_crash_json.as_bytes()
+    ));
 
     // Embedded explicit BCS hex/base64 inside JSON is extracted as ValidBcsTransaction
-    let with_bcs = r#"{"tx_bcs_hex":"0x01020304deadbeef","sequence":{"commands":[{"MoveCall":{}}]}}"#;
+    let with_bcs =
+        r#"{"tx_bcs_hex":"0x01020304deadbeef","sequence":{"commands":[{"MoveCall":{}}]}}"#;
     let extracted = ParallaxForkRunner::extract_movy_crash_ptb_bcs(with_bcs).unwrap();
-    assert_eq!(extracted, vec![0x01, 0x02, 0x03, 0x04, 0xde, 0xad, 0xbe, 0xef]);
+    assert_eq!(
+        extracted,
+        vec![0x01, 0x02, 0x03, 0x04, 0xde, 0xad, 0xbe, 0xef]
+    );
     let (_, enc_bcs) = ParallaxForkRunner::classify_candidate_ptb(Some(&extracted));
     assert_eq!(enc_bcs, CandidatePtbEncoding::ValidBcsTransaction);
 
     // Empty/noop commands remain EmptyOrNoop
-    let (_, enc_noop) = ParallaxForkRunner::classify_candidate_ptb(Some(br#"{"sequence":{"commands":[]}}"#));
+    let (_, enc_noop) =
+        ParallaxForkRunner::classify_candidate_ptb(Some(br#"{"sequence":{"commands":[]}}"#));
     assert_eq!(enc_noop, CandidatePtbEncoding::EmptyOrNoop);
 }
 
 #[tokio::test]
-async fn test_v13_cd_simulate_refuses_raw_json_and_parallax_delegates_without_sending_json_to_grpc() {
+async fn test_v13_cd_simulate_refuses_raw_json_and_parallax_delegates_without_sending_json_to_grpc()
+{
     let (endpoint, sim_calls, get_obj_calls, info_calls) = spawn_tonic_v2_server(false).await;
 
     // 1. Direct VmExecutionBridge::simulate_transaction_grpc MUST refuse raw JSON payload before wire call
-    let raw_json = br#"{"sequence":{"commands":[{"MoveCall":{"module":"pool","function":"swap"}}]}}"#;
+    let raw_json =
+        br#"{"sequence":{"commands":[{"MoveCall":{"module":"pool","function":"swap"}}]}}"#;
     let err = VmExecutionBridge::simulate_transaction_grpc(
         &endpoint,
         &GrpcSimulateTransactionRequest {
@@ -568,7 +575,11 @@ async fn test_v13_cd_simulate_refuses_raw_json_and_parallax_delegates_without_se
     .await
     .unwrap_err();
     assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
-    assert_eq!(sim_calls.load(Ordering::SeqCst), 0, "Raw JSON must NEVER hit SimulateTransaction");
+    assert_eq!(
+        sim_calls.load(Ordering::SeqCst),
+        0,
+        "Raw JSON must NEVER hit SimulateTransaction"
+    );
 
     // 2. PARALLAX replay with Movy JSON crash seed delegates cleanly, records bcs_encoding_status,
     //    verifies live fork via GetServiceInfo + GetObject on sui.rpc.v2, and NEVER calls SimulateTransaction
@@ -592,11 +603,23 @@ async fn test_v13_cd_simulate_refuses_raw_json_and_parallax_delegates_without_se
             None,
         )
         .await
-        .expect("Movy JSON seed replay should verify live state without sending garbage JSON as BCS");
+        .expect(
+            "Movy JSON seed replay should verify live state without sending garbage JSON as BCS",
+        );
 
-    assert_eq!(sim_calls.load(Ordering::SeqCst), 0, "Movy JSON seed must NEVER be sent to SimulateTransaction");
-    assert!(info_calls.load(Ordering::SeqCst) >= 1, "Must query LedgerService/GetServiceInfo");
-    assert!(get_obj_calls.load(Ordering::SeqCst) >= 2, "Must query LedgerService/GetObject FIRST (Clock + Pyth/Shared)");
+    assert_eq!(
+        sim_calls.load(Ordering::SeqCst),
+        0,
+        "Movy JSON seed must NEVER be sent to SimulateTransaction"
+    );
+    assert!(
+        info_calls.load(Ordering::SeqCst) >= 1,
+        "Must query LedgerService/GetServiceInfo"
+    );
+    assert!(
+        get_obj_calls.load(Ordering::SeqCst) >= 2,
+        "Must query LedgerService/GetObject FIRST (Clock + Pyth/Shared)"
+    );
     assert_eq!(
         report.bcs_encoding_status(),
         Some("movy_json_seed_delegated_not_raw_bcs")
@@ -615,7 +638,9 @@ async fn test_v13_cd_simulate_refuses_raw_json_and_parallax_delegates_without_se
 async fn test_v13_cd_live_sui_rpc_v2_wire_calls_and_unsilenced_grpc_errors() {
     // Part A: Successful wire-exact SimulateTransaction + SubscribeCheckpoints + GetObject + GetServiceInfo
     let (ok_ep, sim_calls, get_obj_calls, _info_calls) = spawn_tonic_v2_server(false).await;
-    let info = VmExecutionBridge::get_service_info_grpc(&ok_ep).await.unwrap();
+    let info = VmExecutionBridge::get_service_info_grpc(&ok_ep)
+        .await
+        .unwrap();
     assert_eq!(info.checkpoint_height, 341_905_794);
     assert_eq!(info.epoch, 1302);
     assert_eq!(info.chain, "mainnet");
@@ -647,7 +672,8 @@ async fn test_v13_cd_live_sui_rpc_v2_wire_calls_and_unsilenced_grpc_errors() {
     assert_eq!(streamed[0].epoch, 1302);
 
     // Binary BCS TransactionData payload (non-JSON bytes)
-    let bcs_tx = vec![0x00, 0x01, 0x02, 0xde, 0xad, 0xbe, 0xef];
+    let mut bcs_tx = vec![0x00, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef];
+    bcs_tx.resize(64, 0x42);
     let report_ok = runner_ok
         .replay_checkpoints_with_candidate_ptb(
             "MISSION-BCS-OK",
@@ -659,7 +685,10 @@ async fn test_v13_cd_live_sui_rpc_v2_wire_calls_and_unsilenced_grpc_errors() {
         .expect("Wire-exact SimulateTransaction replay should succeed");
     assert_eq!(sim_calls.load(Ordering::SeqCst), 1);
     assert!(get_obj_calls.load(Ordering::SeqCst) >= 1);
-    assert_eq!(report_ok.bcs_encoding_status(), Some("valid_bcs_transaction"));
+    assert_eq!(
+        report_ok.bcs_encoding_status(),
+        Some("valid_bcs_transaction")
+    );
     assert_eq!(report_ok.grpc_status(), Some("OK"));
     assert!(report_ok.reproduced_on_fork);
     assert!(report_ok.net_extracted_value_usd() > 149.0);
@@ -737,14 +766,62 @@ fn test_v13_cd_scheduler_formal_prover_counterexample_exit_1_reward_refinement()
 
     // 2. All ungrounded / error / timeout / unavailable / non-witness / NATIVE exit=1 cases MUST stay exact 0.0
     for (status, exit_code, verdict, prov, witness) in [
-        ("Completed", 1, "CounterexampleFound", "MODEL_TEMPLATE_UNGROUNDED", true),
-        ("Completed", 1, "CounterexampleFound", "NATIVE_EXECUTION", true),
-        ("Completed", 1, "ToolError", "TARGET_BOUND_COMPANION_SPEC", true),
-        ("Completed", 1, "NotApplicable", "TARGET_BOUND_COMPANION_SPEC", true),
-        ("Completed", 1, "CounterexampleFound", "TARGET_BOUND_COMPANION_SPEC", false),
-        ("Timeout", 124, "CounterexampleFound", "TARGET_BOUND_COMPANION_SPEC", true),
-        ("ToolUnavailable", 127, "ToolError", "TARGET_BOUND_COMPANION_SPEC", false),
-        ("Completed", 2, "CounterexampleFound", "TARGET_BOUND_COMPANION_SPEC", true),
+        (
+            "Completed",
+            1,
+            "CounterexampleFound",
+            "MODEL_TEMPLATE_UNGROUNDED",
+            true,
+        ),
+        (
+            "Completed",
+            1,
+            "CounterexampleFound",
+            "NATIVE_EXECUTION",
+            true,
+        ),
+        (
+            "Completed",
+            1,
+            "ToolError",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+        ),
+        (
+            "Completed",
+            1,
+            "NotApplicable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+        ),
+        (
+            "Completed",
+            1,
+            "CounterexampleFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            false,
+        ),
+        (
+            "Timeout",
+            124,
+            "CounterexampleFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+        ),
+        (
+            "ToolUnavailable",
+            127,
+            "ToolError",
+            "TARGET_BOUND_COMPANION_SPEC",
+            false,
+        ),
+        (
+            "Completed",
+            2,
+            "CounterexampleFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+        ),
     ] {
         assert_eq!(
             compute_grounded_execution_reward(status, exit_code, verdict, prov, witness, 5000, 64.0, 100, 60_000, 0.0),

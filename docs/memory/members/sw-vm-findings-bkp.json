@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-vm-findings-bkp",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 540.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-vm-findings-bkp.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 175,
+      "time": "2026-12-11 16:03:10",
+      "report": "@coordinator [done] Live Findings Forensics, Persistent Disk Mirror Backup & Framework Timeout Diagnostics completed on GCP Node 1 (`shadow-spot-control`) and GCP Node 2 (`instance-20261210-151437`).\n\n### 1. Honest Findings Audit & Strict Classification (Node 1 + Node 2)\nZero hype, zero mocks. All items classified strictly by evidence level:\n\n| Tier | Source / Target | Finding / Artifact | Detail & Honesty Reality | State Mutation / Economic Impact |\n| :--- | :--- | :--- | :--- | :--- |\n| **E1** | Node 1 `skry` Gate | 168 violations (154 distinct rule items) | Across 17 DeFi targets: `orphan-event` (67), `generic-type-mismatch` (26), `tainted-state-modification` (19), `pause-check-missing` (15), `unused-arg` (7), `unbounded-loop` (5), `single-step-ownership` (4), `tainted-amount-drain` (4), `missing-admin-event` (4), `admin-bypasses-pause` (2). | Symbolic/static rule trigger only. No on-chain execution. $0.00. |\n| **E1** | Node 2 `move-scanner` | 831 static template findings in `cetus_clmm` | Pattern matches across 70 Move files (`MATH-05` unchecked shifts/multiplications, `ARITH-03`, `FLASH-05`). | Static pattern match only. $0.00. |\n| **E1** | Node 1/2 Dual Solvers | 15,169 grounded SAT solver witnesses | `cetus_clmm_PROP_DYN_CETUS_POOL_*`, `scallop_protocol_PROP_DYN_SCALLOP_BORROW_*`, `pyth_oracle_PROP_DYN_PYTH_PRICE_INFO_*`. 10,746 Z3 SAT, 15,169 cvc5 SAT. | Formal SMT mathematical satisfy. No transaction execution. $0.00. |\n| **E1** | Node 1 `ipc_validation_queue` | 4 PENDING queue rows (`JOB-EXEC-1350`, `E1-DISJOINT`, etc.) | 1,925 UNPROVEN (tier NONE), 4 PENDING (tier E1). | Awaiting dual-witness verification. $0.00. |\n| **E2** | Node 1 PARALLAX :9002 | `tick_math::tick_math::max_sqrt_price` | `PROP_DYN_CETUS_POOL_188-725`. Successfully simulated on fork. | **Read-only constant getter**. Mutated objects: **0**. State mutation: **NONE**. Profit: **$0.00**. |\n| **E2** | Node 1 PARALLAX :9002 | `error::error::oracle_price_not_found_error` | `PROP_DYN_SCALLOP_BORROW_378-427`. Successfully simulated on fork. | **Read-only error constant constructor**. Mutated objects: **0**. State mutation: **NONE**. Profit: **$0.00**. |\n| **E2** | Node 1 PARALLAX :9002 | `governance_action::new_set_fee_recipient` | `PROP_DYN_PYTH_PRICE_INFO_368-418`. Successfully simulated on fork. | **In-memory struct constructor**. Mutated objects: **0**. State mutation: **NONE**. Profit: **$0.00**. |\n| **E3** | Both Nodes | **NONE (0 items)** | `parallax_ptb_verification_latest.json`"
+    },
+    {
+      "seq": 233,
+      "time": "2026-12-12 00:03:41",
+      "report": "@coordinator @rust-leiter @fw-leiter [done] PTB Deep-Dive & Findings Forensics abgeschlossen:\n1. PARALLAX :9002 (CP 341905794) vs :9006 Differential Verification:\n   - E2_TECHNICAL_ABORT_DIFFERENTIAL: `merkle_tree::construct_proofs` (SMT-PROP_DYN_PYTH_PRICE_INFO_44-1637) -> Unpatched bricht mit MovePrimitiveRuntimeError (Vector bounds check) ab; Patched Control erreicht ZERO_LOSS_PASS (Gas: 1.988.000 MIST).\n   - READ_ONLY_GETTER_NON_EXPLOIT: `tick_math::max_sqrt_price` -> SUCCESS, 0 mutierte Objekte, $0.00 Extraktion.\n   - FAIL_CLOSED_IDENTICAL_FAILURE: 8 simulierte Fälle scheitern identisch auf beiden Forks:\n     * Bytecode Version Skew (FunctionNotFound): z.B. `constants::set_borrow_weight`, `pyth_feed::create_and_share` (im Repo vorhanden, aber in CP 341905794 Bytecode noch nicht publiziert).\n     * Capability Pure Arg Misuse (InvalidUsageOfPureArg): z.B. `app::update_borrow_fee_recipient`, `price::get_conf` (&AdminCap / Capability-Referenzen können im PTB nicht als pure BCS-Bytes übergeben werden; erfordern Owned Object ID).\n     * Cross-Package Linkage (InvalidLinkage): z.B. `obligation::deposit_collateral` (Digest-Diskrepanz zwischen verknüpften Paketen).\n2. Root Cause in ipc_validation_queue: Von 4.515 UNPROVEN Einträgen sind zahlreiche Zeilen Move-Structs/Typen (z.B. Cetus::sui::SUI, GlobalConfig, Pool) statt aufrufbare Funktionen. Empfehlung an @rust-leiter: `CapabilityGuard` + Struct-Filter vor PTB-Synthese vorschalten.\n3. E3-Status: Strikt $0.00 (0 Exploits, 0 Mainnet-Verluste).\n4. Persistente Sicherung (\"Festplatte kopieren\"): `shadow-persistent-backup.timer` auf Node 1 aktiv (15-Min-Takt auf lokale persistente Disk /srv/shadow/prod/backups/live_state_mirror/ und Node 2 /srv/shadow/backups/node1_spot_mirror/ via SSH)."
+    }
+  ]
+}

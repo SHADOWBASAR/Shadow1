@@ -1,0 +1,454 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "4751878831068161192"
+    }
+  },
+  "parameters": {
+    "locationVm1": {
+      "type": "string",
+      "defaultValue": "eastus2",
+      "metadata": {
+        "description": "VM1 region; separate regional core quota is required for two 8-vCPU VMs."
+      }
+    },
+    "locationVm2": {
+      "type": "string",
+      "defaultValue": "eastus",
+      "metadata": {
+        "description": "VM2 region; private global VNet peering connects both nodes."
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureuser"
+    },
+    "adminSshKeyVm1": {
+      "type": "securestring"
+    },
+    "adminSshKeyVm2": {
+      "type": "securestring"
+    },
+    "adminSourceIpPrefix": {
+      "type": "string",
+      "metadata": {
+        "description": "CIDR /32 of the administrator/LAN egress address; no public framework ports."
+      }
+    },
+    "vm1Name": {
+      "type": "string",
+      "defaultValue": "shadow-vm1"
+    },
+    "vm2Name": {
+      "type": "string",
+      "defaultValue": "shadow-vm2"
+    },
+    "vm1Size": {
+      "type": "string",
+      "defaultValue": "Standard_E8bds_v6"
+    },
+    "vm2Size": {
+      "type": "string",
+      "defaultValue": "Standard_E8nds_v6"
+    },
+    "osDiskSizeGB": {
+      "type": "int",
+      "defaultValue": 512,
+      "minValue": 512
+    }
+  },
+  "variables": {
+    "cloudInitTemplate": "#cloud-config\npackage_update: true\npackage_upgrade: false\npackages:\n  - build-essential\n  - pkg-config\n  - libssl-dev\n  - libclang-dev\n  - clang\n  - cmake\n  - z3\n  - libz3-dev\n  - python3-pip\n  - python3-venv\n  - git\n  - curl\n  - jq\n  - rsync\n  - sqlite3\n  - unzip\ngrowpart:\n  mode: auto\n  devices: ['/']\n  ignore_growroot_disabled: false\nresize_rootfs: true\nwrite_files:\n  - path: /etc/systemd/logind.conf.d/99-shadow-keep-ipc.conf\n    permissions: '0644'\n    content: |\n      [Login]\n      RemoveIPC=no\nruncmd:\n  - mkdir -p /srv/shadow/prod/data/memory /srv/shadow/prod/ipc /srv/shadow/staging /srv/shadow/venvs\n  - chown -R __ADMIN_USER__:__ADMIN_USER__ /srv/shadow\n  - loginctl enable-linger __ADMIN_USER__\n  - echo \"SHADOW base VM ready; application deployment is a separate gated step\" > /etc/shadow_base_ready\n",
+    "cloudInit": "[replace(variables('cloudInitTemplate'), '__ADMIN_USER__', parameters('adminUsername'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "nsg-shadow-vm1-ersin5",
+      "location": "[parameters('locationVm1')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "Allow-SSH-Admin-Only",
+            "properties": {
+              "priority": 1000,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourcePortRange": "*",
+              "destinationPortRange": "22",
+              "sourceAddressPrefix": "[parameters('adminSourceIpPrefix')]",
+              "destinationAddressPrefix": "*"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "nsg-shadow-vm2-ersin5",
+      "location": "[parameters('locationVm2')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "Allow-SSH-Admin-Only",
+            "properties": {
+              "priority": 1000,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourcePortRange": "*",
+              "destinationPortRange": "22",
+              "sourceAddressPrefix": "[parameters('adminSourceIpPrefix')]",
+              "destinationAddressPrefix": "*"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-09-01",
+      "name": "vnet-shadow-eastus2-ersin5",
+      "location": "[parameters('locationVm1')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.41.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "snet-shadow",
+            "properties": {
+              "addressPrefix": "10.41.1.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-vm1-ersin5')]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-vm1-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2023-09-01",
+      "name": "vnet-shadow-eastus-ersin5",
+      "location": "[parameters('locationVm2')]",
+      "properties": {
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.40.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "name": "snet-shadow",
+            "properties": {
+              "addressPrefix": "10.40.1.0/24",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-vm2-ersin5')]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-shadow-vm2-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "pip-shadow-vm1-ersin5",
+      "location": "[parameters('locationVm1')]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "publicIPAddressVersion": "IPv4"
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "pip-shadow-vm2-ersin5",
+      "location": "[parameters('locationVm2')]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "publicIPAddressVersion": "IPv4"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "nic-shadow-vm1-ersin5",
+      "location": "[parameters('locationVm1')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Static",
+              "privateIPAddress": "10.41.1.4",
+              "subnet": {
+                "id": "[reference(resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus2-ersin5'), '2023-09-01').subnets[0].id]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-ersin5')]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-ersin5')]",
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus2-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "nic-shadow-vm2-ersin5",
+      "location": "[parameters('locationVm2')]",
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAllocationMethod": "Static",
+              "privateIPAddress": "10.40.1.4",
+              "subnet": {
+                "id": "[reference(resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus-ersin5'), '2023-09-01').subnets[0].id]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-ersin5')]"
+              }
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-ersin5')]",
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('vm1Name')]",
+      "location": "[parameters('locationVm1')]",
+      "tags": {
+        "Project": "SHADOW",
+        "Role": "azure_primary_multirole",
+        "Migration": "ersin5"
+      },
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vm1Size')]"
+        },
+        "osProfile": {
+          "computerName": "[parameters('vm1Name')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "customData": "[base64(variables('cloudInit'))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                  "keyData": "[parameters('adminSshKeyVm1')]"
+                }
+              ]
+            }
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "name": "[format('{0}-os-512', parameters('vm1Name'))]",
+            "createOption": "FromImage",
+            "diskSizeGB": "[parameters('osDiskSizeGB')]",
+            "caching": "ReadWrite",
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-ersin5')]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('vm2Name')]",
+      "location": "[parameters('locationVm2')]",
+      "tags": {
+        "Project": "SHADOW",
+        "Role": "azure_heavy_verifier",
+        "Migration": "ersin5"
+      },
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vm2Size')]"
+        },
+        "osProfile": {
+          "computerName": "[parameters('vm2Name')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "customData": "[base64(variables('cloudInit'))]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                  "keyData": "[parameters('adminSshKeyVm2')]"
+                }
+              ]
+            }
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "name": "[format('{0}-os-512', parameters('vm2Name'))]",
+            "createOption": "FromImage",
+            "diskSizeGB": "[parameters('osDiskSizeGB')]",
+            "caching": "ReadWrite",
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          }
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-ersin5')]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', 'vnet-shadow-eastus2-ersin5', 'peer-to-shadow-eastus')]",
+      "properties": {
+        "remoteVirtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus-ersin5')]"
+        },
+        "allowVirtualNetworkAccess": true,
+        "allowForwardedTraffic": true,
+        "allowGatewayTransit": false,
+        "useRemoteGateways": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus2-ersin5')]",
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus-ersin5')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+      "apiVersion": "2023-09-01",
+      "name": "[format('{0}/{1}', 'vnet-shadow-eastus-ersin5', 'peer-to-shadow-eastus2')]",
+      "properties": {
+        "remoteVirtualNetwork": {
+          "id": "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus2-ersin5')]"
+        },
+        "allowVirtualNetworkAccess": true,
+        "allowForwardedTraffic": true,
+        "allowGatewayTransit": false,
+        "useRemoteGateways": false
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus2-ersin5')]",
+        "[resourceId('Microsoft.Network/virtualNetworks', 'vnet-shadow-eastus-ersin5')]"
+      ]
+    }
+  ],
+  "outputs": {
+    "vm1Id": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Compute/virtualMachines', parameters('vm1Name'))]"
+    },
+    "vm2Id": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Compute/virtualMachines', parameters('vm2Name'))]"
+    },
+    "vm1PrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Compute/virtualMachines', parameters('vm1Name')), '2023-09-01', 'full').identity.principalId]"
+    },
+    "vm2PrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Compute/virtualMachines', parameters('vm2Name')), '2023-09-01', 'full').identity.principalId]"
+    },
+    "vm1PublicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm1-ersin5'), '2023-09-01').ipAddress]"
+    },
+    "vm2PublicIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', 'pip-shadow-vm2-ersin5'), '2023-09-01').ipAddress]"
+    },
+    "vm1PrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm1-ersin5'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "vm2PrivateIp": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Network/networkInterfaces', 'nic-shadow-vm2-ersin5'), '2023-09-01').ipConfigurations[0].properties.privateIPAddress]"
+    },
+    "osDiskSizeGB": {
+      "type": "int",
+      "value": "[parameters('osDiskSizeGB')]"
+    },
+    "applicationDeployment": {
+      "type": "string",
+      "value": "NOT_DEPLOYED_SEPARATE_GATED_STEP"
+    }
+  }
+}

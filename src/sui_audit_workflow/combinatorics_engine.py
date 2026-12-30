@@ -22,7 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .memory_graph import CogneePropertyGraph, ExtractedModuleGraph, SophiaEpisodicMemory
+from .memory_graph import (
+    CogneePropertyGraph,
+    ExtractedModuleGraph,
+    SophiaEpisodicMemory,
+    load_ladybug_first_l2_hints,
+)
 
 
 def build_defensive_invariant_verification_suite(invariant_specs):
@@ -1900,6 +1905,17 @@ def synthesize_adaptive_non_triplet_missions(
                 normalized_by_name[canon_name] = _normalize_target_descriptor(canon_name)
 
     targets_norm = list(normalized_by_name.values())
+    graph_source: dict[str, Any]
+    if kuzu_l2_hints is None:
+        # `kuzu_l2_hints` stays the public compatibility alias; the bytes come from Ladybug first.
+        graph_source = load_ladybug_first_l2_hints()
+        kuzu_l2_hints = graph_source["hints"]
+    else:
+        graph_source = {
+            "source_backend": str((knowledge_map or {}).get("source_backend") or "provided"),
+            "source_path": ((knowledge_map or {}).get("graph_sources") or {}).get("l2_arrow_path"),
+            "rows_read": None,
+        }
     edges = _extract_graph_edges_from_inputs(targets_norm, kuzu_l2_hints, cpg_taint_flows, knowledge_map)
 
     # Index domain patterns (101 patterns from dokuwissen + domain_sources) by protocol/module keywords
@@ -2413,6 +2429,10 @@ def synthesize_adaptive_non_triplet_missions(
         "edge_derived_couplings_count": len(multi_pool_couplings),
         "domain_patterns_applied_count": len(pattern_list),
         "knowledge_stores_linked": stores_linked,
+        "source_backend": graph_source.get("source_backend") or "missing",
+        "graph_source_path": graph_source.get("source_path"),
+        "graph_source_rows_read": graph_source.get("rows_read"),
+        "graph_hint_policy": "ladybug_first_legacy_kuzu_alias",
     }
 
 

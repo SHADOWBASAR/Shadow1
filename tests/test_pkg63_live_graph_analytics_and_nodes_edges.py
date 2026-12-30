@@ -323,6 +323,9 @@ def test_arcadedb_http_opencypher_ddl_and_merge(tmp_path: Path) -> None:
         arcadedb_transport=_fake_transport,
         arcadedb_url="http://localhost:2480",
         arcadedb_db="shadow_test_db",
+        # PKG-148 Track 05: explicit compliant server version for the Rule 30 CVE guard
+        # (the guard honestly refuses unverified versions; tests exercise the MERGE path).
+        arcadedb_server_version="26.10.1",
         enable_live_probes=False,
     )
 

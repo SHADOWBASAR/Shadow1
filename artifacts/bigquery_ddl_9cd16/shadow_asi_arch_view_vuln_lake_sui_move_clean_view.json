@@ -1,0 +1,88 @@
+{
+  "creationTime": "1793310640203",
+  "etag": "yedFK9cQ92YUeZ/spUHA9w==",
+  "id": "shadow-9cd16:shadow_asi_arch.view_vuln_lake_sui_move_clean",
+  "kind": "bigquery#table",
+  "lastModifiedTime": "1793310640203",
+  "location": "europe-west3",
+  "numActiveLogicalBytes": "0",
+  "numBytes": "0",
+  "numLongTermBytes": "0",
+  "numLongTermLogicalBytes": "0",
+  "numRows": "0",
+  "numTotalLogicalBytes": "0",
+  "policyMember": {
+    "iamPolicyUidPrincipal": "principal://bigquery.googleapis.com/projects/624385004845/uid/datasets/shadow_asi_arch/tables/view_vuln_lake_sui_move_clean?v=MTc5MzMxMDY0MDIwMw=="
+  },
+  "schema": {
+    "fields": [
+      {
+        "name": "vuln_id",
+        "type": "STRING"
+      },
+      {
+        "name": "source_type",
+        "type": "STRING"
+      },
+      {
+        "name": "cve_id",
+        "type": "STRING"
+      },
+      {
+        "name": "title",
+        "type": "STRING"
+      },
+      {
+        "name": "description",
+        "type": "STRING"
+      },
+      {
+        "name": "cvss_score",
+        "type": "FLOAT"
+      },
+      {
+        "name": "epss_score",
+        "type": "FLOAT"
+      },
+      {
+        "name": "epss_percentile",
+        "type": "FLOAT"
+      },
+      {
+        "name": "is_kev_confirmed",
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "sui_category",
+        "type": "STRING"
+      },
+      {
+        "name": "affected_ecosystem",
+        "type": "STRING"
+      },
+      {
+        "name": "affected_package",
+        "type": "STRING"
+      },
+      {
+        "name": "truth_weight",
+        "type": "FLOAT"
+      },
+      {
+        "name": "created_at",
+        "type": "TIMESTAMP"
+      }
+    ]
+  },
+  "selfLink": "https://bigquery.googleapis.com/bigquery/v2/projects/shadow-9cd16/datasets/shadow_asi_arch/tables/view_vuln_lake_sui_move_clean",
+  "tableReference": {
+    "datasetId": "shadow_asi_arch",
+    "projectId": "shadow-9cd16",
+    "tableId": "view_vuln_lake_sui_move_clean"
+  },
+  "type": "VIEW",
+  "view": {
+    "query": "SELECT *\n    FROM `shadow-9cd16.shadow_asi_arch.vuln_lake_2_normalized`\n    WHERE affected_ecosystem IN ('sui_move_mainnet', 'crates.io')",
+    "useLegacySql": false
+  }
+}

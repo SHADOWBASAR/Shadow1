@@ -1,0 +1,377 @@
+{
+  "schema": "shadow.ersin5.vm1-runtime-readiness.v1",
+  "task_id": "PKG162-ERSIN5-VM1-RUNTIME-READINESS",
+  "agent": "shadow-fw-movy (Ersatzlauf; Vorlauf war vor Arbeitsbeginn an Provider-401 gescheitert, keine duplizierte Arbeit)",
+  "date": "2026-12-29 (Europe/Berlin)",
+  "window_utc": "2026-12-29T17:29:54Z bis 17:37:49Z",
+  "host": "shadow-vm1 20.7.147.218 / 10.41.1.4 (vmId ac0cda72-b870-46dc-b8dc-f4306c36faee, Sub basar.ersin5 f0378b3f-2882-43e9-97ee-c07cd45d0ae6, RG rg-shadow-prod)",
+  "source_binding": {
+    "worktree_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "staging_repo": "/srv/shadow/staging/pkg162-ersin5-20261229/repo (Bundle+Overlay-Transfer, kein .git)",
+    "bundle_base_head_tar_gz_sha256": "52459499d233c74af3e508f6599097801531b210f16e69ecbac09e3656a31c9c",
+    "bundle_overlay_tar_gz_sha256": "657d57c570e861450c1e93739cc2aa67243510301c22afa33f404a172003f35c",
+    "bundle_manifest_json_sha256": "bf191c16d066e1a667870360fac19eba6935cb7d1bb91beef42b96db0c308faf (auf VM1 neu gemessen)",
+    "movy_cargo_lock_sha256": "a8e047243aaad1547aced29dfc5f66855c7c15b56045594046d84d974925f285 (auf VM1 neu gemessen)",
+    "prior_postsync_source_manifest_sha256": "bda49c963f030f19ac359823013a21cbf8056c0c655f0a78ce51f43e30ca0223"
+  },
+  "baseline_no_rebuild": {
+    "note": "Nur Baseline-Readbacks, kein Neubau, kein Cargo-Aufruf, keine Quelländerung.",
+    "movy": {
+      "version": "movy 0.0.4",
+      "path": "/usr/local/bin/movy",
+      "sha256": "2f1930e75e281793593277b579d2f8bf13e3192493b0f4634576a9694fb790b3"
+    },
+    "sui": {
+      "version": "sui 1.85.2-e36218779b8c",
+      "path": "/usr/local/bin/sui",
+      "sha256": "b70c3be045c71eaa25d5c3b5958b0ec565ef111ff47dfa49ba049a411aedb6dd"
+    },
+    "sui_fork": {
+      "version": "sui-fork 1.85.2-e36218779b8c",
+      "path": "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork",
+      "sha256": "8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781",
+      "provenance": "offizielles Release-Asset sui-mainnet-v1.85.2-ubuntu-x86_64.tgz (tarball sha256 674cd6c45b025242be13d70dc97e13924f1ac161ea1e5be048d28f02994c046f, bereits von PKG162-ERSIN5-VM1-MOVY-SETUP auf VM1 abgelegt); SHA identisch zum historischen sui-fork-real auf Alt-VMs"
+    },
+    "subcommand_help_readbacks_rc0": [
+      "sui trace-tx",
+      "sui fuzz",
+      "sui fuzz-one",
+      "sui test",
+      "sui build-deploy",
+      "sui replay-seed",
+      "sui static-analysis",
+      "analysis call-graph",
+      "analysis type-graph",
+      "analysis export-repo-info"
+    ],
+    "subcommand_help_readbacks_result": "10/10 rc=0 (2026-12-29T17:33Z neu gemessen)"
+  },
+  "fork_9002": {
+    "binary": "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork",
+    "argv": "sui-fork start --network mainnet --checkpoint 341905794 --data-dir /srv/shadow/runs/ersin5-vm1-runtime-20261229/fork-data --rpc-addr 127.0.0.1:9002",
+    "pid": 85550,
+    "start_utc": "2026-12-29T17:34:32Z",
+    "listen": "127.0.0.1:9002 (nur Loopback; ss -ltnp users:((sui-fork,pid=85550,fd=43)))",
+    "readiness": "LISTEN nach ~5 s (kein Snapshot-Download noetig; lazyle Zustandsholung)",
+    "status_json": {
+      "epoch": 1302,
+      "checkpoint_sequence_number": 341905794,
+      "timestamp_ms": 1793879931593,
+      "timestamp": "2026-11-05 11:58:51 UTC",
+      "forked_at_checkpoint": 341905794
+    },
+    "rss_kb_at_end": 62472,
+    "data_dir_size": "684K bei Start (fork-data unter /srv/shadow/runs, kein Produktivpfad)",
+    "log": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/sui-fork-9002.log (sha256 e094d880b9fa003a78f5af2e2c33fd1c2fe7bcbeaff8de66d5c81ad36bc6d25f)",
+    "mode": "STAGING-Prozess (nohup, PPID 1, KEIN systemd, KEINE Rollenaktivierung, kein Produktivstart); absichtlich laufend gelassen",
+    "stop_instruction": "kill $(cat /srv/shadow/runs/ersin5-vm1-runtime-20261229/sui-fork-9002.pid)"
+  },
+  "grpc_readbacks_sui_rpc_v2": {
+    "client": "scripts/ops/verify_e2_ptb_on_parallax_9005.py::LocalParallaxGrpcClient (Staging-Repo, unverändert; Venv /srv/shadow/venvs/shadow mit grpc 1.86.1)",
+    "endpoint": "127.0.0.1:9002 (validate_local_endpoint: nur Loopback 9002/9005/9006 erlaubt)",
+    "get_service_info": {
+      "method": "/sui.rpc.v2.LedgerService/GetServiceInfo",
+      "grpc_ok": true,
+      "chain": "mainnet",
+      "chain_id": "4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S",
+      "epoch": 1302,
+      "checkpoint_height": 341905794,
+      "lowest_available_checkpoint": 0,
+      "server": "sui-fork/1.85.2-e36218779b8c"
+    },
+    "get_object": {
+      "method": "/sui.rpc.v2.LedgerService/GetObject",
+      "clock": {
+        "object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+        "found": true,
+        "version": 1019403352,
+        "digest": "FuMyXVJPgUH2hr6URxfaV8dGwfuQmJp3FNRcaBsgqMtp",
+        "object_type": "0x2::clock::Clock",
+        "initial_shared_version": 1,
+        "contents_len": 40
+      },
+      "deepbook_registry_shared": {
+        "object_id": "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+        "found": true,
+        "version": 1068687207,
+        "digest": "BGvxwTmrrxoK8GSG2UMqWGSrtoeACRf3EUStUwTvaf14",
+        "object_type": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::registry::Registry",
+        "initial_shared_version": 336155480,
+        "contents_len": 72
+      },
+      "deepbook_package": {
+        "object_id": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        "found": true,
+        "version": 1,
+        "digest": "B9W7YKnB5RaixNq5nFXzq4QnGfq8cXKDc9rDqo8snJX9",
+        "object_type": "package",
+        "package_module_count": 20,
+        "package_module_names_head": [
+          "account",
+          "balance_manager",
+          "balances",
+          "big_vector",
+          "book",
+          "constants",
+          "deep_price",
+          "fill"
+        ]
+      }
+    },
+    "log": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/readback-checkpoint-full.log (sha256 c3eac1ff8761157dbcaaa4d553f9c22b1e1e660beac59e0c1b37d8d897432ce3)"
+  },
+  "checkpoint_full": {
+    "path": "/srv/shadow/ref/checkpoint_full/shared_objects",
+    "created_utc": "2026-12-29T17:35Z",
+    "method": "echte sui.rpc.v2 LedgerService/GetObject-Responses des lokalen Forks (Mainnet-Fork @ CP 341905794), dekodiert mit der Repo-eigenen decode_get_object_response; Binär-Payloads verlustfrei als contents_b64/package_modules_b64 abgelegt, Identity-Felder (object_id/version/digest/object_type) unveraendert; parallax_fork.rs-Fallback-Namenskonvention shared_objects/0x<id>.json erfuellt; nichts erfunden",
+    "files": [
+      {
+        "name": "0x0000000000000000000000000000000000000000000000000000000000000006.json",
+        "size": 508,
+        "sha256": "4be8df7a8f93e1aef848511bf7629fc69f4909cfec0fd37802e5993bfb51cd17"
+      },
+      {
+        "name": "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d.json",
+        "size": 562,
+        "sha256": "b4ba98b9f83a843be4a854fefb7dcb346c93e6e0f6b8ff8a74ffef27e36fb594"
+      },
+      {
+        "name": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809.json",
+        "size": 79264,
+        "sha256": "3c8e45dbde1e8784980eaba29bc3c88520a63f005c953debb46c19fb51a4cfff"
+      }
+    ],
+    "reader_probe": "3/3 readback_ok=true (zurueckgelesene JSON-Identity object_id+version+digest identisch zum Live-GetObject)",
+    "scope_note": "bewusst auf 3 Objekte begrenzt (Clock, deepbook Registry, deepbook-Paket); Ausbau auf den 17-Protokoll-Katalog ist Follow-up"
+  },
+  "movy_writer_hydration_and_bounded_fuzz": {
+    "command": "/usr/local/bin/movy sui fuzz -r http://127.0.0.1:9002 --checkpoint 341905794 --graphql-deployment -o /srv/shadow/runs/ersin5-vm1-runtime-20261229/ipc/output_latest --time-limit 5 --seed 162 --objects 0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d,0x0000000000000000000000000000000000000000000000000000000000000006 --onchains 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809 --include-packages 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809 --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk",
+    "command_file_sha256": "c2e604e1d266719c35b4fa835f1fdcb65889f3c4605c8a07335b1dad27605fbd (/srv/shadow/runs/ersin5-vm1-runtime-20261229/movy-fuzz-hydration.cmd)",
+    "window_utc": "17:35:55Z bis 17:36:01Z",
+    "rc": 0,
+    "exit_mode": "natuerlicher Exit nach internem --time-limit 5 (kein externer Timer-Kill); 10 Zyklen, 98 Ausfuehrungen, exec/sec 18.83, corpus 14, crashes 0, stability 1/1 (100%)",
+    "grpc_consumption_log_line": "movy::sui::prepare: Hydrated 3/3 live objects from gRPC http://127.0.0.1:9002 into Movy CachedStore",
+    "target_identity": "fuzz_meta.json: checkpoint 341905794, epoch 1302, target_packages [0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809], 35 Zielfunktionen (balance_manager 8, pool 24, registry 3)",
+    "eval_json": {
+      "instructions_sum": 34905,
+      "coverage_hits": 111,
+      "code_fb_edges_hit": 111,
+      "code_fb_edges_total": 16384,
+      "executions_total": 98,
+      "seeds_counts": 14,
+      "abort_seeds": 37,
+      "crashes_count": 0,
+      "cycle": 10
+    },
+    "artifacts": {
+      "env_bin": {
+        "path": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/ipc/output_latest/env.bin",
+        "size": 453465,
+        "sha256": "2ec03c868490951693c2ba1a71b79aa9ba4d1c99eed77888e789f04cf8d4e471"
+      },
+      "fuzz_meta_json": {
+        "size": 14577279,
+        "sha256": "429456b4ccdc848f69cf91721b9a3e50e1e96418d4f89296277da619fd6cf103"
+      },
+      "grpc_hydration_receipt_json": {
+        "size": 1453,
+        "sha256": "d03411b19b1330c0d1a5ddd2f4b4e42ae10ecf5b70616f6ea5a7b97aeca9a65b"
+      },
+      "args_json": {
+        "size": 2354,
+        "sha256": "401f545ccfb10028a7d8f5f84b48e6d9e6d3ca314cfb106a4364a2e215458856"
+      },
+      "queue_seed_files": 14,
+      "crash_files": 0
+    },
+    "log": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/movy-fuzz-hydration.log (sha256 0bceaab6a4b83d12b5247f33ebd24ebf82378b1c4cd7b4c3b7c998f894287422)"
+  },
+  "hydration_receipt_verification": {
+    "verifier": "scripts.ops.seed_local_parallax_fork_and_master_env.verify_local_grpc_hydration_receipt (Staging-Repo, unveraendert, Venv-Lauf RC 0)",
+    "verdict": {
+      "valid": true,
+      "reason": "verified",
+      "present": true,
+      "requested_count": 3,
+      "hydrated_count": 3,
+      "entry_count": 6
+    },
+    "checkpoint": 341905794,
+    "rpc_url": "http://127.0.0.1:9002",
+    "source_mode": "LOCAL_GRPC_HYDRATED",
+    "hydration_digest_sha256": "ba80772385c716e9b41f252701d7e8b3a901013e8af3c51ad139989d9d160063",
+    "hydrated_objects": [
+      {
+        "object_id": "0x0000000000000000000000000000000000000000000000000000000000000001",
+        "version": 25,
+        "digest_head": "9kbT8AW15PCizPLM"
+      },
+      {
+        "object_id": "0x0000000000000000000000000000000000000000000000000000000000000002",
+        "version": 60,
+        "digest_head": "2as1MRHQTtx6d82c"
+      },
+      {
+        "object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+        "version": 1019403352,
+        "digest_head": "FuMyXVJPgUH2hr6U"
+      },
+      {
+        "object_id": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        "version": 1,
+        "digest_head": "B9W7YKnB5RaixNq5"
+      },
+      {
+        "object_id": "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+        "version": 1068687207,
+        "digest_head": "BGvxwTmrrxoK8GSG"
+      },
+      {
+        "object_id": "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270",
+        "version": 1,
+        "digest_head": "DiCZe8oa3PPNuaMp"
+      }
+    ],
+    "cross_consistency": "Digests von Clock/Registry/Paket im Receipt deckungsgleich mit den unabhaengigen GetObject-Readbacks (FuMyXVJP.../BGvxwTmr.../B9W7YKnB...)",
+    "log": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/verify-receipt-and-masterenv.log (sha256 ddbddc5ed785c055d032af032354ad9b23312065d7abb2ffba58a2760c15d894)"
+  },
+  "master_env_staging": {
+    "stager": "scripts.ops.seed_local_parallax_fork_and_master_env.execute_master_env (Repo-Funktion, Namespace: runs_root, min_env_bytes 65536, dry_run False)",
+    "status": "ok",
+    "blockers": [],
+    "skips": [],
+    "source": {
+      "path": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/ipc/output_latest/env.bin",
+      "size_bytes": 453465,
+      "sha256": "2ec03c868490951693c2ba1a71b79aa9ba4d1c99eed77888e789f04cf8d4e471"
+    },
+    "destinations": [
+      {
+        "path": "/srv/shadow/ref/hydrated_master_snapshot/env.bin",
+        "action": "unchanged",
+        "verified": true,
+        "size_bytes": 453465,
+        "sha256": "2ec03c868490951693c2ba1a71b79aa9ba4d1c99eed77888e789f04cf8d4e471"
+      },
+      {
+        "path": "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+        "action": "unchanged",
+        "verified": true,
+        "size_bytes": 453465,
+        "sha256": "2ec03c868490951693c2ba1a71b79aa9ba4d1c99eed77888e789f04cf8d4e471"
+      }
+    ],
+    "note": "bewusst KEIN /srv/shadow/prod-Ziel (frische VM, kein Produktivstart); /dev/shm/shadow/hydrated_master_snapshot/env.bin liegt in Movys Env-Suchpfad (fuzz.rs); alle drei env.bin-Kopien byteidentisch"
+  },
+  "seed_treetracer_smoke": {
+    "writer": "movy sui fuzz (obiger Lauf) erzeugte queue/1.json (MoveFuzzInput-JSON)",
+    "seed": {
+      "path": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/ipc/output_latest/queue/1.json",
+      "sha256": "01792821ea5c3cb205a1dd7679c3a22f1b300f6cc7d738c30b97faf666d8c80e",
+      "content_head": "inputs: attacker 0xa773c4c5...; commands: 0xdeadbeef::context::create_context -> 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new -> 0xdeadbeef::context::destroy_context -> TransferObjects"
+    },
+    "reader_command": "/usr/local/bin/movy sui replay-seed --seed queue/1.json --env env.bin --meta fuzz_meta.json --trace",
+    "rc": 0,
+    "effect": "Replay status is Success; TreeTracer full_call_trace zeigt 0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new (eigenes Mainnet-Paket aus CP 341905794) mit vollstaendigen Parametern, verschachtelten 0x2::-Aufrufen (object::new, bag::new, vec_set::empty, tx_context::fresh_id/fresh_object_address, sender/native_sender, transfer/transfer_impl) und BalanceManager-Rueckgabe inkl. Objekt-IDs; zudem full_call_trace_without_params",
+    "writer_reader_effect_chain": "Writer (fuzz: env.bin+fuzz_meta.json+queue/1.json, gRPC-Hydration 3/3) -> Reader (replay-seed laedt seed+env+meta, restauriert Snapshot, fuehrt Seed aus) -> Effect (Replay Success, RC 0, TreeTracer-Trace mit eigener Package-Identitaet)",
+    "secondary_reader": "queue/0.json (leerer Initial-Seed) Replay RC 0, Replay status Success (movy-replay-seed.log)",
+    "logs": {
+      "replay_trace_log": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/movy-replay-seed-trace.log (13265 B, sha256 ce829db92c37224d14711ce70764a8b1c9ddec36e010de31279bc9b8878c7bd4)",
+      "replay_log_seed0": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/movy-replay-seed.log (677 B, sha256 91107e0b1c96d33b61804ad4e9006cccbf175e185dfb04f8551229a552f8f1b4)"
+    }
+  },
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "window_utc": "17:35:17Z",
+      "cmd_file_sha256": "ea0c00530d172529e251688d97487ad80ed01df1d93f6aeb57aa191fceb93daf",
+      "rc": 2,
+      "error": "movy: unexpected argument '-c' found",
+      "root_cause": "Repo-Helper scripts/ops/seed_local_parallax_fork_and_master_env.py::build_local_grpc_hydration_command emittiert '-c' als Checkpoint-Kurzflag; movy 0.0.4 CLI akzeptiert nur --checkpoint (Hilfe-Readback). Kein Effekt auf VM-Zustand (nur 107-Byte-Fehlerlog).",
+      "fix_in_run": "direkter Aufruf mit --checkpoint (kein Source-Edit; Fix des Helpers ist Coordinator-Follow-up)",
+      "preserved_evidence": "movy-fuzz-hydration-attempt1.log (sha256 985e47973e89369e13bf64bd7141d98b746582990b4bbdc2f0391ef38cde44ee) und movy-fuzz-hydration-attempt1.rc (Inhalt 2, sha256 53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3)"
+    }
+  ],
+  "pyth_hermes": {
+    "env_names_only": {
+      "PYTH_HERMES_URL": "UNSET",
+      "PYTH_HERMES_API_KEY": "UNSET",
+      "HERMES_API_KEY": "UNSET",
+      "PYTH_API_KEY": "UNSET"
+    },
+    "note": "nur Namenspraesenz geprueft (nie Werte); fehlende Keys nicht gesucht/gestzt; consumer_effect bleibt NOT_PROVEN (Owner-Aufgabe)"
+  },
+  "process_and_unit_state": {
+    "before": "kein sui-fork/movy/cargo-Prozess; Ports 9002/9005/9006 nicht lauschend; fremder shadow-prometheus-exporter.service aktiv auf :9101 (unberuehrt); /srv/shadow/ref, /dev/shm/shadow, movy_runs fehlten",
+    "after": "sui-fork pid 85550 laufend (STAGING, Loopback 9002); kein movy-Prozess mehr (alle Laeufe natuerlich beendet); Units unveraendert (shadow-prometheus-exporter active, shadow-otlp-acceptance inactive, Timer waiting; von mir KEINE Unit aktiviert/deaktiviert); Listener: 22, 53, 9101 (fremd), 127.0.0.1:9002",
+    "duplicates_guard": "vor jedem Start pgrep-Pruefung aufExisting sui-fork/movy; keine doppelten Builds/Writer (cargo/rustc nie aufgerufen)"
+  },
+  "guards": {
+    "F27": "keine Rust-Crate-Struktur geaendert, kein Rebuild, nur additive Pfade unter /srv/shadow/runs/ersin5-vm1-runtime-20261229, /srv/shadow/ref/checkpoint_full, /srv/shadow/ref/hydrated_master_snapshot, /dev/shm/shadow/hydrated_master_snapshot",
+    "F28": "keine DB-/Graph-/Korpus-Resets, kein Swarm-Kill, 0 Mainnet-Transaktionen (Fork bezieht Mainnet-Zustand read-only; alle Movy-Ausfuehrung lokal gegen 127.0.0.1:9002)",
+    "secrets": "keine Secrets gelesen/ausgegeben/gesezt (Pyth/Hermes nur Namenspraesenz)",
+    "config": "keine Gateway-/ACL-/Credential-/Modellkonfiguration geaendert; kein Commit/Push/Deploy; kein Produktivstart; keine systemd-Rollenaktivierung",
+    "source_edits": "einzige Quelldatei-Aenderung: docs/reports/2026-12-29-ersin5-vm1-runtime-readiness.json (dieser Report; Worktree + byteidentische Kopie im VM1-Staging-repo)"
+  },
+  "blockers_and_followups": [
+    "Pyth/Hermes unkonfiguriert (PYTH_HERMES_URL/API_KEY etc. UNSET): Secret-Uebernahme bleibt Owner-/Coordinator-Aufgabe; consumer_effect NOT_PROVEN.",
+    "Repo-Helper build_local_grpc_hydration_command emittiert '-c' statt '--checkpoint' und wird von movy 0.0.4 abgelehnt (rc=2): Source-Fix ist Coordinator-Follow-up (ausserhalb dieses Auftrags, kein Edit durch mich).",
+    "checkpoint_full bewusst nur 3 Objekte (Clock, deepbook Registry, deepbook-Paket): Ausbau auf 17-Protokoll-Katalog (install_and_sync_sui_protocols-Registry) als Follow-up.",
+    "movy ist Dev-Build (debuginfo=0): Release-Build fuer lange Fuzz-/Trace-Workloads bleibt Follow-up.",
+    "sui-fork :9002 laeuft absichtlich weiter (STAGING, pid 85550): Stop-Kommando im Report; eine 9006-Patched-Control-Instanz wurde bewusst NICHT gestartet (keine Rollenaktivierung, kein Patched-Control in diesem Auftrag)."
+  ],
+  "evidence_class": "E1 = native Ausfuehrungen und Readbacks auf VM1 (dieser Report; Logs/Receipts/Artefakte hashgebunden unter /srv/shadow/runs/ersin5-vm1-runtime-20261229/ und /srv/shadow/ref/)",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false,
+  "independent_readback_2026_12_29": {
+    "source": "shadow-coordinator:main (Weiterleitung eines unabhaengigen Kimi-Readbacks, 2026-12-29)",
+    "confirmed_values": {
+      "grpc_hydration": "3/3",
+      "artifacts": "env.bin + /srv/shadow/ref/checkpoint_full",
+      "executions": 98,
+      "seeds": 14,
+      "coverage_hits": 111
+    },
+    "instruction_compliance": "VM1-One-Shot NICHT erneut ausgefuehrt; alle Nachweise in diesem Report stammen aus dem Original-Lauf (17:35-17:37Z) plus rein lesender Verifikation (17:43:31Z)."
+  },
+  "treetracer_positive_readback": {
+    "status": "CLOSED_POSITIVE",
+    "mode": "read_only_no_rerun",
+    "verified_utc": "2026-12-29T17:43:31Z",
+    "result": "17/17 Checks PASS, RC 0",
+    "evidence_file": "/srv/shadow/runs/ersin5-vm1-runtime-20261229/treetracer-positive-readback.json (sha256 d8967488b4cdf00c2a7d888e858b8ab372a0519fc2ac909c2e6dd41610547c6b)",
+    "checks_passed": [
+      "trace_log_sha_size_match (13265 B, sha256 ce829db9… == Report)",
+      "seed_queue_1_sha_size_match (1501 B, sha256 01792821… == Report)",
+      "env_bin_sha_size_match (453465 B, sha256 2ec03c86… == Report)",
+      "replay_status_success ('Replay status is Success' im Trace-Log)",
+      "full_call_trace_section + full_call_trace_without_params_section",
+      "own_package_balance_manager_new_in_trace (0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809::balance_manager::new)",
+      "movy_context_create_in_trace + movy_context_destroy_in_trace (0x…deadbeef::context)",
+      "nested_move_stdlib_calls (::object::new, ::bag::new, ::tx_context::fresh_id)",
+      "balance_manager_return_value_in_trace (BalanceManager mit Objekt-IDs)",
+      "trace_tree_size_ge20 (27 Trace-Baumzeilen)",
+      "seed_inputs_nonempty (1), seed_commands_ge3 (4), seed_contains_deepbook_call (1), seed_deepbook_call_is_balance_manager_new (new)",
+      "hydration_receipt_still_valid (valid=true, reason=verified, 3/3+3 Linkage, CP 341905794, LOCAL_GRPC_HYDRATED)"
+    ]
+  },
+  "fork_method_capabilities": {
+    "own_verified": {
+      "/sui.rpc.v2.LedgerService/GetServiceInfo": "OK (chain mainnet, chain_id, checkpoint_height 341905794, epoch 1302)",
+      "/sui.rpc.v2.LedgerService/GetObject": "OK (Clock, deepbook Registry, deepbook-Paket 20 Module; 149B-Pyth-faehiges LedgerService)"
+    },
+    "independent_readback_2026_12_29": {
+      "/sui.rpc.v2 GetLatestCheckpoint": "grpc-status 12 (UNIMPLEMENTED auf sui-fork 1.85.2)",
+      "/sui.rpc.v2 GetCheckpoint(341905794)": "OK",
+      "note": "Werte aus unabhaengigem Kimi-Readback (Coordinator-Weiterleitung), nicht durch diesen Lauf neu probed"
+    }
+  },
+  "open_points_after_independent_readback": [
+    "Persistenter Movy (systemd) und RustController/PARALLAX-Start nur nach Coordinator-GO — von mir nicht begonnen (STAGING-only).",
+    "Source-/Binary-Provenance bleibt offen bis .git im Staging-Repo bzw. /srv/shadow/prod/repo existiert; aktuelle Bindung nur ueber Bundle-SHA (base 52459499…/overlay 657d57c5…/manifest bf191c16…), movy-Cargo.lock (a8e04724…) und Binary-SHA256s.",
+    "GetLatestCheckpoint UNIMPLEMENTED (grpc-status 12) auf sui-fork 1.85.2 — Checkpoint-Identitaet via GetServiceInfo.checkpoint_height, sui-fork status --json und GetCheckpoint(341905794) (unabhaengig bestaetigt) nachweisen."
+  ],
+  "amended_at_utc": "2026-12-29T17:45:00Z",
+  "revision_note": "Amendment 1: unabhaengiger Kimi-Readback aufgenommen (3/3, env.bin/checkpoint_full, 98/14/111), TreeTracer-Seed-/Trace-Punkt durch rein lesenden positiven Readback geschlossen (17/17 PASS, keine Wiederholung des One-Shots), Fork-Methodenfaehigkeiten (GetLatestCheckpoint status 12 / GetCheckpoint OK) und offene Provenance-Punkte dokumentiert."
+}

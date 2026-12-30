@@ -23,6 +23,8 @@ pub struct CloudSyncConfig {
     pub bigquery_table: String,
     pub gcs_bucket: String,
     pub dry_run: bool,
+    #[serde(default)]
+    pub disable_bq: bool,
 }
 
 impl CloudSyncConfig {
@@ -57,10 +59,7 @@ impl CloudSyncConfig {
                         .and_then(|bk| bk.get("artifacts"))
                         .and_then(|v| v.as_str())
                     {
-                        let normalized = b
-                            .trim()
-                            .trim_start_matches("gs://")
-                            .trim_matches('/');
+                        let normalized = b.trim().trim_start_matches("gs://").trim_matches('/');
                         if !normalized.is_empty() {
                             return normalized.to_string();
                         }
@@ -76,6 +75,9 @@ impl Default for CloudSyncConfig {
     fn default() -> Self {
         let project_id = Self::resolve_project_id_from_targets();
         let gcs_bucket = Self::resolve_artifacts_bucket_from_targets(&project_id);
+        let disable_bq = std::env::var("SHADOW_DISABLE_BQ_STREAM")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
         Self {
             gcp_project: project_id.clone(),
             fallback_gcp_project: "shadow-511912".to_string(),
@@ -83,6 +85,7 @@ impl Default for CloudSyncConfig {
             bigquery_table: "verified_invariants".to_string(),
             gcs_bucket,
             dry_run: false,
+            disable_bq,
         }
     }
 }
@@ -117,6 +120,13 @@ impl CloudSyncClient {
             config,
             client: reqwest::Client::new(),
         }
+    }
+
+    pub fn is_bq_disabled(&self) -> bool {
+        self.config.disable_bq
+            || std::env::var("SHADOW_DISABLE_BQ_STREAM")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
     }
 
     /// Automatically fetches GCP access token via env var, token file, in-memory TTL cache, scoped GCE metadata server, or gcloud CLI.
@@ -225,11 +235,15 @@ impl CloudSyncClient {
         max_missions: u32,
         auth_token: Option<&str>,
     ) -> Result<Vec<serde_json::Value>, String> {
+        if self.is_bq_disabled() {
+            return Ok(Vec::new());
+        }
         let resolved_token = match auth_token {
             Some(t) => Some(t.to_string()),
             None => self.fetch_gcp_access_token().await,
         };
-        let token = resolved_token.ok_or_else(|| "No GCP access token available for BigQuery TVF query".to_string())?;
+        let token = resolved_token
+            .ok_or_else(|| "No GCP access token available for BigQuery TVF query".to_string())?;
         let url = format!(
             "https://bigquery.googleapis.com/bigquery/v2/projects/{}/queries",
             self.config.gcp_project
@@ -254,7 +268,10 @@ impl CloudSyncClient {
         if !resp.status().is_success() {
             let status = resp.status();
             let err_body = resp.text().await.unwrap_or_default();
-            return Err(format!("BigQuery TVF query error ({}): {}", status, err_body));
+            return Err(format!(
+                "BigQuery TVF query error ({}): {}",
+                status, err_body
+            ));
         }
         let json: serde_json::Value = resp.json().await.unwrap_or_default();
         let rows = json
@@ -311,7 +328,10 @@ impl CloudSyncClient {
                 .or_else(|| row.get("job_id"))
                 .or_else(|| row.get("finding_id"))
                 .and_then(|v| v.as_str())
-                .map(|s| s.to_ascii_uppercase().contains("UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC"))
+                .map(|s| {
+                    s.to_ascii_uppercase()
+                        .contains("UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC")
+                })
                 .unwrap_or(false);
 
         if is_raw_trace || !is_confirmed || score < 0.85 {
@@ -335,6 +355,17 @@ impl CloudSyncClient {
             "{}.{}.{}",
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
         );
+
+        if self.is_bq_disabled() {
+            return Ok(BigQueryStreamResult {
+                destination_table: table_fqn,
+                rows_inserted: 0,
+                row_ids: Vec::new(),
+                dry_run: false,
+                status: "disabled_by_config".to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
 
         // Strict Anti-FP Filter Barrier: Raw fuzzing traces or unconfirmed Z3 models must NEVER be streamed to BigQuery!
         for row in rows {
@@ -448,12 +479,17 @@ impl CloudSyncClient {
         rows: &[serde_json::Value],
         auth_token: Option<&str>,
     ) -> Result<BigQueryStreamResult, String> {
+        if self.is_bq_disabled() {
+            return self.stream_to_bigquery(rows, auth_token).await;
+        }
         // Attempt Primary (shadow-9cd16)
         match self.stream_to_bigquery(rows, auth_token).await {
             Ok(res) => Ok(res),
             Err(primary_err) => {
-                eprintln!("[CLOUD-SYNC] Primary BigQuery ({}) failed: {}; attempting fallback ({})",
-                    self.config.gcp_project, primary_err, self.config.fallback_gcp_project);
+                eprintln!(
+                    "[CLOUD-SYNC] Primary BigQuery ({}) failed: {}; attempting fallback ({})",
+                    self.config.gcp_project, primary_err, self.config.fallback_gcp_project
+                );
 
                 // Attempt Secondary/Fallback (shadow-511912)
                 let mut fallback_cfg = self.config.clone();
@@ -462,7 +498,10 @@ impl CloudSyncClient {
 
                 match fallback_client.stream_to_bigquery(rows, auth_token).await {
                     Ok(mut res) => {
-                        res.status = format!("streamed_to_fallback_bigquery ({})", self.config.fallback_gcp_project);
+                        res.status = format!(
+                            "streamed_to_fallback_bigquery ({})",
+                            self.config.fallback_gcp_project
+                        );
                         Ok(res)
                     }
                     Err(fallback_err) => {
@@ -541,7 +580,10 @@ impl CloudSyncClient {
                         Ok(BigQueryStreamResult {
                             destination_table: table_fqn,
                             rows_inserted: 0,
-                            row_ids: vec![format!("failover-delta-{}", Utc::now().timestamp_millis())],
+                            row_ids: vec![format!(
+                                "failover-delta-{}",
+                                Utc::now().timestamp_millis()
+                            )],
                             dry_run: false,
                             status: format!(
                                 "persisted_to_local_failover_delta:{} (buffered={})",
@@ -648,8 +690,14 @@ mod tests {
         cfg.dry_run = true;
         cfg.gcs_bucket = "gs://shadow-511912-asi-arch-artifacts/".to_string();
         let syncer = CloudSyncClient::new(cfg);
-        let res = syncer.upload_to_gcs("/sub/test.json", b"{}", None).await.unwrap();
-        assert_eq!(res.gcs_uri, "gs://shadow-511912-asi-arch-artifacts/sub/test.json");
+        let res = syncer
+            .upload_to_gcs("/sub/test.json", b"{}", None)
+            .await
+            .unwrap();
+        assert_eq!(
+            res.gcs_uri,
+            "gs://shadow-511912-asi-arch-artifacts/sub/test.json"
+        );
         assert!(!res.gcs_uri.starts_with("gs://gs://"));
     }
 }

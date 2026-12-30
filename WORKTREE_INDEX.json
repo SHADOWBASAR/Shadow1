@@ -1,9 +1,9 @@
 {
   "schema_version": 4,
-  "updated_at": "2026-11-27T18:22:00+01:00",
+  "updated_at": "2026-12-12T00:48:00+01:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "canonical_branch": "feat/movy-01-06-integration",
-  "observed_source_revision": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
+  "observed_source_revision": "41edaf675c06cb80164944c4e05d03330b0c07f9",
   "environment_source": "config/gcp-targets.json",
   "progress_source": "docs/progress.json",
   "contracts_source": "config/system-contracts.json",
@@ -12,7 +12,7 @@
   "worktrees": [
     {
       "path": "C:/Users/User/Desktop/Shadow1",
-      "observed_head": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
+      "observed_head": "41edaf675c06cb80164944c4e05d03330b0c07f9",
       "branch": "refs/heads/feat/movy-01-06-integration",
       "role": "canonical_integration",
       "automatic_merge": false,
@@ -42,12 +42,26 @@
   "main_ref": "refs/heads/main",
   "revision_resolution": "Resolve actual checkout with git rev-parse HEAD and git branch --show-current; resolve publication refs separately. Recorded values are timestamped observations.",
   "editor_handoff": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
-  "latest_plan_version": "v13.0",
+  "latest_plan_version": "v23.1",
   "latest_live_audit_report": "artifacts/ref-run-2026-11-17/codex-vm-live-architecture-check.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "project": "shadow-sui-bug-bounty-engine",
   "version": "3.0.0",
-  "timestamp": "2026-11-17T15:30:00Z",
+  "timestamp": "2026-12-11T16:15:00Z",
+  "regenerated_index_counts": {
+    "files": 6983,
+    "symbols": 6322,
+    "ast_catalog_entries": 4862,
+    "call_edges": 84,
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "python_sui_audit_workflow_modules": 26,
+    "python_edge_memory_modules": 12,
+    "plan_sections": "CAP32..CAP44",
+    "release_version": "v23.1",
+    "verified_head": "41edaf675c06cb80164944c4e05d03330b0c07f9",
+    "verified_on": "2026-12-12"
+  },
   "cloud_contexts": {
     "gcp_primary": "shadow-511912",
     "gcp_zone": "europe-west3-a",
@@ -948,7 +962,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "44092ae"
+      "head": "41edaf67"
     },
     {
       "role": "GATE_AND_CI",

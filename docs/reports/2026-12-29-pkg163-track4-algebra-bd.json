@@ -1,0 +1,161 @@
+{
+  "task_id": "PKG163-TRACK4-ALGEBRA-BD-RUST",
+  "status": "COMPLETED_WITH_MOVY_HOST_TOOLCHAIN_BLOCKER",
+  "updated_at": "2026-12-29T19:48:00+01:00",
+  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + existing dirty worktree + this task's scoped edits",
+  "branch": "feat/openclaw-sync",
+  "scope": {
+    "written_files": [
+      "rust_controller/src/main.rs",
+      "rust_controller/src/ring_resonance.rs",
+      "rust_controller/src/parallax_fork.rs",
+      "rust_controller/tests/pkg163_algebra_b_live_wiring.rs",
+      "tests/test_pkg163_algebra_d_live_wiring.py",
+      "docs/reports/2026-12-29-pkg163-track4-algebra-bd.json"
+    ],
+    "actually_changed_by_this_task": [
+      "rust_controller/src/main.rs",
+      "rust_controller/src/parallax_fork.rs",
+      "rust_controller/tests/pkg163_algebra_b_live_wiring.rs",
+      "tests/test_pkg163_algebra_d_live_wiring.py",
+      "docs/reports/2026-12-29-pkg163-track4-algebra-bd.json"
+    ],
+    "ring_resonance_note": "Existing PKG162 implementation reused; no edit was needed in ring_resonance.rs.",
+    "foreign_single_writer_files_not_modified": [
+      "src/sui_audit_workflow/scheduler.py",
+      "scripts/movy_dual_solver_sync_orchestrator.py"
+    ],
+    "new_crates": 0
+  },
+  "algebra_b": {
+    "implementation": "main.rs stage_ipc_movy_control_json now accepts an owned RingControlStageInput, executes the real analyze_ring_divergence over the active Move package/target, verifies the complete artifact integrity, nests the unchanged artifact as ring_divergence_artifact, and deduplicates only its numeric source-bound constants into top-level magic_numbers.",
+    "consumer": "external_frameworks/movy/crates/movy-fuzz/src/input.rs parse_targeted_solver_witnesses_str -> executor.rs register_cognition_control_witness -> FuzzMetadata/MagicNumberPool; no dead reexport.",
+    "generation_binding": "u32 daemon control-emission iteration; never checkpoint or package_digest; zero/overflow fails closed without ring values.",
+    "failure_policy": "Ungrounded/model-hypothesis/invalid-generation analyses produce status=skipped_fail_closed and no ring values while the already validated legacy selector handoff remains intact. Cross-target injection is rejected before publish.",
+    "production_activation": false,
+    "synthetic_rewards": 0
+  },
+  "algebra_d": {
+    "implementation": "A separate coupled-live path in parallax_fork.rs prepares EconomicLiveBinding from real Move source bytes, 0xa11ceb0b bytecode, PTB bytes, patched-control bytes, successful non-fixture :9002/:9006 replay reports and both gRPC checkpoint observations.",
+    "activation": "economic_oracle_coupled_live_activation requires the explicit existing env flag AND gate_b_economic_live_v3. The receipt binds binding_sha256 over package/target/source/bytecode/checkpoint/PTB/patch/both-checkpoint/both-replay identities plus revision/witness/issuer/issued_at provenance. Legacy v2 receipts are insufficient for this path.",
+    "comparison": "verify_coupled_economic_conservation_live validates both case identities and activation before computing the unpatched_9002 vs patched_control_9006 conservation comparison.",
+    "network_or_production_start": false,
+    "reward_fields_emitted": false,
+    "legacy_fixture_compatibility": "The PKG162 pure fixture/calculator API remains available; it is not the new coupled-live activation path."
+  },
+  "coordinator_integration_instructions": {
+    "boundary": "shadow-coordinator remains single writer for scheduler.py and movy_dual_solver_sync_orchestrator.py. The classes/APIs already exist; add production callers only, no second bandit state and no synthetic prior/reward.",
+    "scheduler_py": {
+      "placement": "At the existing production tool-dispatch selection and its normalized execution-result boundary; do not add another class definition.",
+      "state": "Construct ContextualLinUcbBandit(state_path=<ipc>/contextual_linucb_state.json) once per planning incarnation. This path must remain distinct from persistent_bandit_state.json used by Thompson.",
+      "pre_dispatch_calls": [
+        "bandit.register_arm(arm_id, package_digest=observed_package_digest) for every currently eligible arm",
+        "bandit.apply_generation_reset(arm_id, observed_package_digest) when the package digest changed",
+        "selected = bandit.select_arm(context) only if every loaded arm is eligible; otherwise select min(sorted(eligible), key=lambda a: (-bandit.score_arm(a, context), a)) so the eligibility mask cannot reopen"
+      ],
+      "context_contract": "Use the SAME normalized finite 16-D pre-dispatch vector for scoring and commit: [bias=1, mission_score, arm_score, atlas_e1_prior, adjoint_leverage, has_shared_objects, has_oracle_feed, pool_drain, has_companion_spec, has_grounded_smt, coupled_partner_fraction, previous_visit_fraction, previous_failure_fraction, previous_coverage_ema, checkpoint_freshness, cross_protocol_flag]. Normalize numeric features to [0,1], use strict 0.0/1.0 booleans, and never include future witness/reward fields.",
+      "post_execution_call": "bandit.commit_observation(selected, context, measured_reward, ledger_id=<immutable run/result id>, outcome_verified=<strict bool>, package_digest=observed_package_digest, require_durable=True)",
+      "reward_contract": "Derive measured_reward from the existing compute_grounded_execution_reward using actual execution_status, exit_code, formal_verdict, spec_provenance, witness_present, coverage_delta_bps, smt_ig_bits, duration/budget and fp_penalty. Timeout/Error/Unavailable/NotApplicable/mock or missing real witness gives 0 and outcome_verified=False. A clean process exit alone is never verified. Duplicate ledger IDs must remain idempotent; stale digests fail closed."
+    },
+    "orchestrator_py": {
+      "existing_selection_to_reuse": "rank_and_rotate_movy_targets already calls resolve_thompson_worker_mode + EventResetUcbBandit(state_path=persistent_state_path) + select_persistent_worker_arms under SHADOW_ENABLE_THOMPSON_WORKERS=1. Do not add a second selection path or synthetic alpha/beta.",
+      "required_missing_caller_placement": "_record_worker_child_exit, after launch_argv/target_outcome/_WORKER_LAST_EXIT are populated and before every early return, using the same persistent_state_path resolution as rank_and_rotate_movy_targets.",
+      "exact_calls": [
+        "bandit = EventResetUcbBandit(state_path=persistent_state_path)",
+        "bandit.register_arm(target, package_digest=observed_package_digest)",
+        "bandit.commit_execution_reward(target, measured_reward, assignment_id, outcome_verified=outcome_verified, package_digest=observed_package_digest)",
+        "bandit.save_state()"
+      ],
+      "assignment_identity": "assignment_id = SHA-256 over canonical target + exact launch_argv + pid + started timestamp + exit_code + target_outcome/result digest; never PID alone and never a fixed job id.",
+      "verification_and_reward": "Compute measured_reward with the existing grounded reward function from real generation output. outcome_verified must be the strict bool True only for a complete, source/package-bound validated execution result. planned stops, timeouts, harness crashes, unavailable tools, missing/stale logs and exit-code-only observations commit 0 with outcome_verified=False (no pull/alpha/beta update). Save after both verified and ungrounded commits so the dedup ledger is durable.",
+      "package_binding": "Read observed_package_digest from the exact hydrated generation manifest/fuzz_meta; if it cannot be proven, do not issue a verified positive commit."
+    }
+  },
+  "tests": {
+    "python_pkg163": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_algebra_d_live_wiring.py -q",
+      "rc": 0,
+      "result": "5 passed in 7.53s"
+    },
+    "python_pkg162_plus_pkg163": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_linucb_economic_oracle.py tests/test_pkg163_algebra_d_live_wiring.py -q",
+      "rc": 0,
+      "result": "47 passed in 7.95s"
+    },
+    "protection_guard": {
+      "command": ".venv/Scripts/python.exe scripts/release/gitops_guard.py check-protection",
+      "rc": 0,
+      "result": "ok=true, expected_bound_local_crates=28, errors=[]"
+    },
+    "diff_check": {
+      "command": "git diff --check -- <scoped Rust/Python files>",
+      "rc": 0
+    },
+    "movy_ring_consumer": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz --test pkg162_ring_resonance_pool --locked -j2",
+      "status": "BLOCKED_HOST_TOOLCHAIN",
+      "rc": 101,
+      "error": "First gcc.exe was missing; retry with the existing self-contained x86_64-w64-mingw32-gcc.exe then failed because cc1 is absent. No clang/cl/zig or prebuilt pkg162_ring_resonance_pool test binary was found. No test success is claimed.",
+      "consumer_source_evidence": "The PKG163 Rust integration test statically pins the real Movy parser/executor call chain; actual Movy execution remains blocked by the host C toolchain."
+    },
+    "pkg162_economic_conservation": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --test pkg162_economic_conservation --locked -j2",
+      "status": "PASS",
+      "rc": 0,
+      "result": "14 passed; 0 failed"
+    },
+    "rust_full_lib": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --lib --locked -j2",
+      "status": "PASS",
+      "rc": 0,
+      "result": "163 passed; 0 failed"
+    },
+    "pkg162_ring_resonance": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --test pkg162_ring_resonance --locked -j2",
+      "status": "PASS",
+      "rc": 0,
+      "result": "16 passed; 0 failed"
+    },
+    "rustfmt_parallax": {
+      "command": "rustfmt --edition 2021 --check rust_controller/src/parallax_fork.rs",
+      "result": "Completed with formatting-only diff suggestions in the new section; not counted as a test or syntax certification."
+    },
+    "cargo_single_writer": {
+      "initial_check": "No cargo/rustc process.",
+      "blocked_attempt_rc": 73,
+      "foreign_writer": "cargo test --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz apply_cognition_control -- --nocapture (started 2026-12-29 18:46:23)",
+      "handling": "No kill and no parallel build. A bounded Wait-Process gate waited for the foreign writer, rechecked cargo/rustc, then started this task's build."
+    },
+    "rust_algebra_b": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --test pkg163_algebra_b_live_wiring --locked -j2",
+      "status": "PASS",
+      "rc": 0,
+      "result": "38 passed; 0 failed (includes 5 PKG163 stage tests and 33 existing main-module tests)",
+      "stale_artifact_regression": "A successful ring stage followed by an ungroundable source change removes the old nested artifact and its previous pool values while preserving unrelated magic numbers.",
+      "sqlite_link_retry": "SQLITE3_LIB_DIR=rust_controller/target/openclaw-sqlite-lib; LIBSQLITE3_SYS_USE_PKG_CONFIG=1; existing sqlite3.dll added to PATH; no files deleted.",
+      "previous_terminal_rc": 101,
+      "previous_linker_error": "ld: cannot find -lsqlite3: No such file or directory",
+      "interrupted_previous_run": "young-nexus ended with the Gateway restart; no terminal Cargo result and no executable test binary were present. The earlier compile errors were fixed before this retry.",
+      "final_test_source_assertion": "The real tau=1 analysis correctly returns RoundingResonance; the test expectation was corrected after observing that result."
+    },
+    "rust_algebra_d": {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --lib pkg163_algebra_d_live_tests --locked -j2",
+      "status": "PASS",
+      "rc": 0,
+      "result": "2 passed; 0 failed; 161 filtered out"
+    }
+  },
+  "evidence": {
+    "E1": "Local source implementation and local tests only; no live fork acceptance claimed.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "production_start": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "swarm_kills": 0,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor_preserved": true,
+    "f28_preserved": true
+  }
+}

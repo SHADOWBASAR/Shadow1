@@ -1,0 +1,352 @@
+{
+  "roots": [
+    "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN",
+    "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup"
+  ],
+  "files_read": 208,
+  "dirs": 186,
+  "read_errors": 0,
+  "bounded": true,
+  "budget_truncated": false,
+  "matches": [
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator.py",
+      "line": 16,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud_run_entrypoint.py",
+      "line": 1,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/analytics/future_path_discovery.py",
+      "line": 12,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/benchmarks/run_matrix.py",
+      "line": 5,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/swarm.py",
+      "line": 79,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/deep_research_scheduler.py",
+      "line": 78,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/deep_research_scheduler.py",
+      "line": 84,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/gemini_client.py",
+      "line": 337,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/gemini_client.py",
+      "line": 351,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/agents/gemini_client.py",
+      "line": 363,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 67,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 135,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 136,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 139,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 204,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 205,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 220,
+      "categories": [
+        "cloud_run_reference",
+        "gcloud_run_command"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 244,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator/autonomous_monitor.py",
+      "line": 693,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/simulation/e8_variant_simulator.py",
+      "line": 21,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/simulation/e8_variant_simulator.py",
+      "line": 377,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud/serverless_gpu.py",
+      "line": 7,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud/serverless_gpu.py",
+      "line": 128,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud/serverless_gpu.py",
+      "line": 129,
+      "categories": [
+        "cloud_run_reference",
+        "gcloud_run_command"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud/firebase_complete_integration.py",
+      "line": 498,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 86,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 87,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 99,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 100,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 110,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 118,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/gcp_monitor.py",
+      "line": 308,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/pipeline/vertex_ai_pipeline.py",
+      "line": 5,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/variants/real_evaluator.py",
+      "line": 4,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/nemotron_dataset.py",
+      "line": 89,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/nemotron_dataset.py",
+      "line": 605,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 9,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 100,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 330,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 332,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 335,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 343,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 388,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 401,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 455,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/training/jetnemotron_sft_pipeline.py",
+      "line": 457,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/mmode_solver_jax.py",
+      "line": 18,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    },
+    {
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/supreme_reasoner.py",
+      "line": 16,
+      "categories": [
+        "cloud_run_reference"
+      ]
+    }
+  ],
+  "run_app_hosts": []
+}

@@ -1,0 +1,584 @@
+{
+  "schema": "shadow.pkg163.registry-residual-research.v1",
+  "task_id": "PKG163-REGISTRY-RESIDUAL-RESEARCH",
+  "agent": "shadow-knowledge-engineer",
+  "generated_at_utc": "2026-12-29T22:34:23.995Z",
+  "cwd": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "branch": "feat/openclaw-sync",
+  "mode": {
+    "read_only_source_investigation": true,
+    "registry_edited": false,
+    "existing_source_or_test_edited": false,
+    "vm_writes": 0,
+    "mainnet_transactions": 0,
+    "commit_push_deploy_systemd": false
+  },
+  "inputs": {
+    "repair_report": "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json",
+    "registry": "data/knowledge/sui_mainnet_live_registry.json",
+    "registry_sha256_before_report": "3d023f6ce7cf6fdd0b4ff7c583fc96d9a0a918cc3be284e1a931766933df2e6b",
+    "residual_unique_id_count": 9,
+    "residual_registry_entry_count": 10,
+    "residual_unique_ids": [
+      "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+      "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+      "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+      "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+      "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+      "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e"
+    ]
+  },
+  "evidence_context": {
+    "endpoint": "https://graphql.mainnet.sui.io/graphql",
+    "execution": "read-only HTTPS GraphQL via python3 stdin über SSH auf shadow-vm1 azureuser@20.7.147.218; keine Remote-Datei geschrieben",
+    "checkpoint": {
+      "sequenceNumber": 361371911,
+      "digest": "6W2xrXAvTUxWfWu7yPVn2w1iEpRwoKRUWSjdREyJ9d59",
+      "timestamp": "2026-12-29T22:28:52.941Z"
+    },
+    "all_nine_old_ids": "object(address, atCheckpoint=361371911) => null",
+    "type_discovery_checkpoint": {
+      "sequenceNumber": 361371911,
+      "digest": "6W2xrXAvTUxWfWu7yPVn2w1iEpRwoKRUWSjdREyJ9d59",
+      "timestamp": "2026-12-29T22:28:52.941Z"
+    },
+    "supra_type_discovery_checkpoint": {
+      "sequenceNumber": 361372208,
+      "digest": "BuTPoHMMRAeN5X9tszuci5HXRZJWb7pxWu4fVt3QBYE7",
+      "timestamp": "2026-12-29T22:30:05.640Z"
+    },
+    "query_size_guard": "Die erste kombinierte 7115B-Abfrage wurde vom Server mit GRAPHQL_VALIDATION_FAILED (>5000B) abgelehnt und nicht als Evidence verwendet; alle ausgewerteten Batches waren <=2450B.",
+    "exact_queries": {
+      "residuals": "query {\n checkpoint(sequenceNumber: 361371911) { sequenceNumber digest timestamp }\n aftermath_old: object(address: \"0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b\", atCheckpoint: 361371911) { address version digest }\n turbos_old: object(address: \"0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302\", atCheckpoint: 361371911) { address version digest }\n supra_old: object(address: \"0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321\", atCheckpoint: 361371911) { address version digest }\n supra_dora_old: object(address: \"0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705\", atCheckpoint: 361371911) { address version digest }\n switchboard_old: object(address: \"0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73\", atCheckpoint: 361371911) { address version digest }\n haedal_lst_old: object(address: \"0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038\", atCheckpoint: 361371911) { address version digest }\n volo_old: object(address: \"0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135\", atCheckpoint: 361371911) { address version digest }\n pyth_oracle_old: object(address: \"0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799\", atCheckpoint: 361371911) { address version digest }\n bucket_core_old: object(address: \"0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e\", atCheckpoint: 361371911) { address version digest }\n}",
+      "candidate_packages": "query {\n checkpoint(sequenceNumber: 361371911) { sequenceNumber digest timestamp }\n turbos_v2: object(address: \"0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version pool: module(name: \"pool\") { name } position_manager: module(name: \"position_manager\") { name } } }\n volo_v2: object(address: \"0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version native_pool: module(name: \"native_pool\") { name } validator_set: module(name: \"validator_set\") { name } } }\n haedal_v2: object(address: \"0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version staking: module(name: \"staking\") { name } hasui: module(name: \"hasui\") { name } } }\n supra_v1: object(address: \"0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version SupraSValueFeed: module(name: \"SupraSValueFeed\") { name } } }\n supra_v2: object(address: \"0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version SupraSValueFeed: module(name: \"SupraSValueFeed\") { name } } }\n switchboard_v3: object(address: \"0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version aggregator: module(name: \"aggregator\") { name } quote: module(name: \"quote\") { name } } }\n typus_v1: object(address: \"0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version typus_dov_single: module(name: \"typus_dov_single\") { name } SupraSValueFeed: module(name: \"SupraSValueFeed\") { name } } }\n pyth_existing: object(address: \"0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91\", atCheckpoint: 361371911) { address version digest owner { __typename } asMovePackage { address version pyth: module(name: \"pyth\") { name } state: module(name: \"state\") { name } price_info: module(name: \"price_info\") { name } } }\n}",
+      "aftermath_lineage": "query {\n checkpoint(sequenceNumber: 361371911) { sequenceNumber digest timestamp }\n aftermath_v1: object(address: \"0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n aftermath_v2: object(address: \"0xc4049b2d1cc0f6e017fda8260e4377cecd236bd7f56a54fee120816e72e2e0dd\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n aftermath_v3: object(address: \"0xf948935b111990c2b604900c9b2eeb8f24dcf9868a45d1ea1653a5f282c10e29\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n aftermath_v4: object(address: \"0x3a6928bd228a43adb2fb52af6ffd8385dfba113f3c630af2f0f292b204e10ea2\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n aftermath_v5: object(address: \"0x93056cd889839d7186498c5e86d3087cb79dacb08ae0e18b9b2c42ebe06d7be7\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n aftermath_v6: object(address: \"0xe52057ba34734150ec14b6be4c7710a2ddf46dae5a962333617cf5cba8f8b9cf\", atCheckpoint: 361371911) { address version asMovePackage { router: module(name: \"router\") { name } swap: module(name: \"swap\") { name } pool: module(name: \"pool\") { name } pool_registry: module(name: \"pool_registry\") { name } } }\n}",
+      "shared_objects": "query {\n checkpoint(sequenceNumber: 361371911) { sequenceNumber digest timestamp }\n volo_native_pool: object(address: \"0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n bucket_protocol_core: object(address: \"0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n turbos_versioned: object(address: \"0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n aftermath_pool_registry: object(address: \"0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n supra_oracle_holder: object(address: \"0xaa0315f0748c1f24ddb2b45f7939cff40f7a8104af5ccbc4a1d32f870c0b4105\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n supra_state_candidate: object(address: \"0x4258c92882f704f87833a4319a9e1a0362a39e32c96c568ecae636ff6c4a861d\", atCheckpoint: 361371911) { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n}",
+      "package_versions": "query {\n checkpoint { sequenceNumber digest timestamp }\n turbos: packageVersions(address: \"0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1\", first: 30) { nodes { address version digest } pageInfo { hasNextPage } }\n volo: packageVersions(address: \"0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55\", first: 10) { nodes { address version digest } pageInfo { hasNextPage } }\n haedal: packageVersions(address: \"0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d\", first: 15) { nodes { address version digest } pageInfo { hasNextPage } }\n supra: packageVersions(address: \"0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07\", first: 10) { nodes { address version digest } pageInfo { hasNextPage } }\n switchboardStd: packageVersions(address: \"0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470\", first: 15) { nodes { address version digest } pageInfo { hasNextPage } }\n switchboardV2: packageVersions(address: \"0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655\", first: 15) { nodes { address version digest } pageInfo { hasNextPage } }\n aftermath: packageVersions(address: \"0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c\", first: 10) { nodes { address version digest } pageInfo { hasNextPage } }\n}",
+      "type_discovery": "query {\n checkpoint { sequenceNumber digest timestamp }\n volo: objects(first: 10, filter: {type: \"0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::native_pool::NativePool\"}) { nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } } pageInfo { hasNextPage } }\n bucket: objects(first: 10, filter: {type: \"0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BucketProtocol\"}) { nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } } pageInfo { hasNextPage } }\n turbos: objects(first: 10, filter: {type: \"0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::pool::Versioned\"}) { nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } } pageInfo { hasNextPage } }\n supra: objects(first: 10, filter: {type: \"0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07::SupraSValueFeed::OracleHolder\"}) { nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } } pageInfo { hasNextPage } }\n aftermath: objects(first: 5, filter: {type: \"0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c::pool_registry::PoolRegistry\"}) { nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } } pageInfo { hasNextPage } }\n}",
+      "supra_type_discovery": "query {\n checkpoint { sequenceNumber digest timestamp }\n supra: objects(first: 10, filter: {type: \"0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706::SupraSValueFeed::OracleHolder\"}) {\n  nodes { address version digest owner { __typename } asMoveObject { contents { type { repr } } } }\n  pageInfo { hasNextPage }\n }\n}",
+      "metadata_and_initial_shared": "query {\n checkpoint(sequenceNumber: 361371911) { sequenceNumber digest timestamp }\n turbos_v2: object(address: \"0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n volo_v2: object(address: \"0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n haedal_v2: object(address: \"0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n supra_v1: object(address: \"0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n supra_v2: object(address: \"0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n switchboard_v3: object(address: \"0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n typus_v1: object(address: \"0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a\", atCheckpoint: 361371911) { asMovePackage { modules(first: 50) { nodes { name } pageInfo { hasNextPage } } } }\n volo_shared: object(address: \"0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf\", atCheckpoint: 361371911) { owner { __typename ... on Shared { initialSharedVersion } } }\n bucket_shared: object(address: \"0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df\", atCheckpoint: 361371911) { owner { __typename ... on Shared { initialSharedVersion } } }\n}"
+    }
+  },
+  "results": [
+    {
+      "residual_id": "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b",
+      "registry_entries": [
+        "packages.Aftermath_Router"
+      ],
+      "status": "OPEN",
+      "old_object_at_checkpoint": null,
+      "investigation": "Die sechs live Versionen der kanonischen Aftermath-Core-Linie 0xefe170ec... (v1 bis v6) wurden am Checkpoint einzeln gelesen. Alle enthalten swap/pool/pool_registry, aber router ist in jeder Version null. Damit ist keine Core-Version eine belegte Router-Ersatz-ID; die gezielte Repo-Suche fand ebenfalls keine weitere kanonische Router-ID.",
+      "correction": null,
+      "open_reason": "Keine quellebasierte ID mit den geforderten Modulen router+swap; kein Raten und kein automatisches Aliasing auf Aftermath-Core."
+    },
+    {
+      "residual_id": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+      "registry_entries": [
+        "packages.Turbos_CLMM"
+      ],
+      "status": "CORRECTION_PROVEN",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "set": {
+          "package_id": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab"
+        },
+        "keep": {
+          "version": 2,
+          "module_names": [
+            "pool",
+            "position_manager"
+          ]
+        }
+      },
+      "evidence": {
+        "lineage_root": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+        "packageVersions": [
+          {
+            "address": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+            "version": 1,
+            "digest": "67Krz457oqPQ6jJk7n2Mw6W4j5a5j7nihEg3UiCyEkx7"
+          },
+          {
+            "address": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",
+            "version": 2,
+            "digest": "3zjp6Ccan6yVG1gpbz8RPTwVDtmiUFEey7NaqUNtxj8S"
+          }
+        ],
+        "pageInfo_hasNextPage": false,
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "pool",
+          "position_manager"
+        ],
+        "live_modules": [
+          "fee",
+          "fee10000bps",
+          "fee100bps",
+          "fee3000bps",
+          "fee500bps",
+          "full_math_u128",
+          "full_math_u32",
+          "full_math_u64",
+          "i128",
+          "i32",
+          "i64",
+          "math_bit",
+          "math_liquidity",
+          "math_sqrt_price",
+          "math_swap",
+          "math_tick",
+          "math_u128",
+          "math_u256",
+          "math_u64",
+          "pool",
+          "pool_factory",
+          "pool_fetcher",
+          "position_manager",
+          "position_nft",
+          "reward_manager",
+          "string_tools",
+          "swap_router"
+        ]
+      },
+      "canonical_repo_sources": [
+        "scripts/ops/install_and_sync_sui_protocols.py:73-80 (Turbos mainnet/upgraded lineage root 0x91bfbc...)",
+        "scripts/movy_dual_solver_sync_orchestrator.py:476 (TURBOS_CLMM_PACKAGE_ID=0x91bfbc...)"
+      ]
+    },
+    {
+      "residual_id": "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+      "registry_entries": [
+        "packages.Supra"
+      ],
+      "status": "CORRECTION_PROVEN",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "set": {
+          "package_id": "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706"
+        },
+        "keep": {
+          "version": 1,
+          "module_names": [
+            "SupraSValueFeed"
+          ]
+        }
+      },
+      "evidence": {
+        "packageVersions": [
+          {
+            "address": "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706",
+            "version": 1,
+            "digest": "6XvDqWTwWZ2zjR4fwGB4STmiL3ngykECbV8AkdvTQUZ"
+          },
+          {
+            "address": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+            "version": 2,
+            "digest": "2MKNQ64Ye31cqs84zfMq8xbg7QK1M8QyC6MRfNa563L9"
+          },
+          {
+            "address": "0x4979543452f609ff272d504755966ff5e70122256101c17adbe8bd27d35116c3",
+            "version": 3,
+            "digest": "n3vSn42Q6af1VxesCezqJPB48hk1PizEXmnxnxQ7yBH"
+          }
+        ],
+        "pageInfo_hasNextPage": false,
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "SupraSValueFeed"
+        ],
+        "live_modules": [
+          "SupraSValueFeed"
+        ],
+        "corroborating_shared_object": {
+          "address": "0xaa0315f0748c1f24ddb2b45f7939cff40f7a8104af5ccbc4a1d32f870c0b4105",
+          "owner": "Shared",
+          "type": "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706::SupraSValueFeed::OracleHolder",
+          "type_discovery_hasNextPage": false
+        }
+      },
+      "canonical_repo_sources": [
+        "scripts/movy_dual_solver_sync_orchestrator.py:388 (0xc7abe... bereits im kanonischen Onchain-Katalog)",
+        "external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/supra_rule/vendors/supra_oracle/sources/SupraSValueFeed.move:1 (Modulname)"
+      ]
+    },
+    {
+      "residual_id": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "registry_entries": [
+        "packages.Supra_Dora"
+      ],
+      "status": "CORRECTION_PROVEN_ATOMIC_WITH_TYPUS",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "precondition": "Atomar mit auxiliary_corrections[0] anwenden, weil packages.Typus aktuell fälschlich bereits 0xc7abe17a... belegt.",
+        "set": {
+          "package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07"
+        },
+        "keep": {
+          "version": 2,
+          "module_names": [
+            "SupraSValueFeed"
+          ]
+        },
+        "optional_proven_metadata_refresh": {
+          "modules_count": 2,
+          "module_names": [
+            "SupraSValueFeed",
+            "price_data_pull"
+          ]
+        }
+      },
+      "evidence": {
+        "lineage": "dieselbe dreigliedrige Supra-Linie wie packages.Supra; v2 ist 0xc7abe17a...",
+        "replacement_digest": "2MKNQ64Ye31cqs84zfMq8xbg7QK1M8QyC6MRfNa563L9",
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "SupraSValueFeed"
+        ],
+        "live_modules": [
+          "SupraSValueFeed",
+          "price_data_pull"
+        ],
+        "collision": "packages.Typus.package_id ist aktuell ebenfalls 0xc7abe17a..., obwohl dessen Live-Modul SupraSValueFeed ist"
+      },
+      "canonical_repo_sources": [
+        "scripts/movy_dual_solver_sync_orchestrator.py:388 (0xc7abe... bereits im kanonischen Onchain-Katalog)",
+        "external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/supra_rule/vendors/supra_oracle/sources/SupraSValueFeed.move:1 (Modulname)"
+      ]
+    },
+    {
+      "residual_id": "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+      "registry_entries": [
+        "packages.Switchboard_Oracle"
+      ],
+      "status": "CORRECTION_PROVEN",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "set": {
+          "package_id": "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac"
+        },
+        "keep": {
+          "version": 3,
+          "module_names": [
+            "aggregator",
+            "quote"
+          ]
+        }
+      },
+      "evidence": {
+        "lineage_query_root": "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+        "packageVersions": [
+          {
+            "address": "0xc3c7e6eb7202e9fb0389a2f7542b91cc40e4f7a33c02554fec11c4c92f938ea3",
+            "version": 1,
+            "digest": "7zNxvzDphA2NovRHmQK5GVccnCjMp4ffnbUZWegvn8w3"
+          },
+          {
+            "address": "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+            "version": 2,
+            "digest": "7TpfS9P5hYYvu7oBmpxn6cdxKJPeoF1134uWhDrRxt6Q"
+          },
+          {
+            "address": "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac",
+            "version": 3,
+            "digest": "12qx6cHJoEvGwa1xCF6f4uioyUzE4D1ZNwbXcChLbk1d"
+          }
+        ],
+        "pageInfo_hasNextPage": false,
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "aggregator",
+          "quote"
+        ],
+        "live_modules": [
+          "aggregator",
+          "aggregator_delete_action",
+          "aggregator_init_action",
+          "aggregator_set_authority_action",
+          "aggregator_set_configs_action",
+          "aggregator_submit_result_action",
+          "decimal",
+          "guardian_queue_init_action",
+          "hash",
+          "on_demand",
+          "oracle",
+          "oracle_attest_action",
+          "oracle_init_action",
+          "oracle_queue_init_action",
+          "queue",
+          "queue_add_fee_coin_action",
+          "queue_override_oracle_action",
+          "queue_remove_fee_coin_action",
+          "queue_set_authority_action",
+          "queue_set_configs_action",
+          "quote",
+          "quote_emit_result_action",
+          "quote_submit_action",
+          "set_guardian_queue_id_action",
+          "set_oracle_queue_id_action",
+          "set_package_id_action"
+        ]
+      },
+      "canonical_repo_sources": [
+        "data/knowledge/sui_mainnet_live_registry.json (Switchboard_v2=0xe6717fb7...)",
+        "rust_controller/src/framework_adapters.rs:670-679 (Switchboard-IDs und residualer Oracle-Eintrag)"
+      ]
+    },
+    {
+      "residual_id": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "registry_entries": [
+        "packages.Haedal_LST"
+      ],
+      "status": "CORRECTION_PROVEN",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "set": {
+          "package_id": "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e"
+        },
+        "keep": {
+          "version": 2,
+          "module_names": [
+            "staking",
+            "hasui"
+          ]
+        }
+      },
+      "evidence": {
+        "lineage_root": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+        "packageVersions": [
+          {
+            "address": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            "version": 1,
+            "digest": "9LwGcaXts4yAejxf1LWH5BwHu7r42fDHHYEJvCDF8qjs"
+          },
+          {
+            "address": "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e",
+            "version": 2,
+            "digest": "EsA38pd7TFNZVL53Jp4YPk8n7V3TnTzsmETRtNPDAu4t"
+          }
+        ],
+        "pageInfo_hasNextPage": false,
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "staking",
+          "hasui"
+        ],
+        "live_modules": [
+          "config",
+          "hasui",
+          "interface",
+          "manage",
+          "operate",
+          "staking",
+          "table_queue",
+          "util",
+          "vault"
+        ],
+        "note": "Der vorherige Repair-Bericht prüfte unabhängige Paket-Origin-IDs; packageVersions beweist hier zusätzlich die konkrete v2-Upgrade-Adresse."
+      },
+      "canonical_repo_sources": [
+        "scripts/movy_dual_solver_sync_orchestrator.py:483 (HAEDAL_LST_PACKAGE_ID=0xbde4ba4c..., v1-Lineage-Root)"
+      ]
+    },
+    {
+      "residual_id": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "registry_entries": [
+        "packages.Volo_Pool",
+        "shared_objects.Volo Native Staking Pool"
+      ],
+      "status": "CORRECTION_PROVEN_TWO_ENTRIES",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "packages_Volo_Pool": {
+          "set": {
+            "package_id": "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20"
+          },
+          "keep": {
+            "version": 2,
+            "module_names": [
+              "native_pool",
+              "validator_set"
+            ]
+          }
+        },
+        "shared_objects_Volo_Native_Staking_Pool": {
+          "set": {
+            "object_id": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
+            "initial_shared_version": 34377055
+          },
+          "keep": {
+            "type_tag": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::native_pool::NativePool"
+          }
+        }
+      },
+      "evidence": {
+        "package_lineage": [
+          {
+            "address": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+            "version": 1,
+            "digest": "HSz2jx597XC12CxzJpuzWVB7qEtME7hBA5bzEh52qweL"
+          },
+          {
+            "address": "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20",
+            "version": 2,
+            "digest": "9QumvH33SbHuMsgWEDGrfxGp3BMQQMkeWjSTYR3vMBvU"
+          }
+        ],
+        "package_pageInfo_hasNextPage": false,
+        "replacement_owner": "Immutable",
+        "required_modules_present": [
+          "native_pool",
+          "validator_set"
+        ],
+        "live_modules": [
+          "cert",
+          "fee_config",
+          "manage",
+          "math",
+          "migration",
+          "native_pool",
+          "ownership",
+          "stake_pool",
+          "unstake_ticket",
+          "validator_pool",
+          "validator_set"
+        ],
+        "shared_object": {
+          "address": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
+          "version_at_checkpoint": 966930485,
+          "digest_at_checkpoint": "BFd9bzmv1jWpKmTxkN5gpCZwK4udVVraLmGqsKQ1uvkd",
+          "owner": "Shared",
+          "initialSharedVersion": 34377055,
+          "type": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::native_pool::NativePool",
+          "type_discovery_count": 1,
+          "type_discovery_hasNextPage": false
+        }
+      },
+      "canonical_repo_sources": [
+        "scripts/movy_dual_solver_sync_orchestrator.py:484 (VOLO_LST_PACKAGE_ID=0x549e8b69..., v1-Lineage-Root)",
+        "scripts/ops/install_and_sync_sui_protocols.py:145-152 (Volo mainnet/upgraded lineage root)"
+      ]
+    },
+    {
+      "residual_id": "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799",
+      "registry_entries": [
+        "packages.Pyth_Oracle"
+      ],
+      "status": "OPEN",
+      "old_object_at_checkpoint": null,
+      "investigation": "Die alte ID ist am Checkpoint nicht vorhanden. Das bereits separat erfasste packages.Pyth 0x04e20ddf... ist als Immutable v2 live und enthält pyth/state/price_info. Der residuale Eintrag besitzt weder Version noch Modulmetadaten; es gibt keine Evidence für eine eigenständige Ersatzlinie oder eine sichere 1:1-Zuordnung.",
+      "correction": null,
+      "open_reason": "Kein belegter distinct Ersatz; nicht automatisch auf packages.Pyth aliasen oder löschen."
+    },
+    {
+      "residual_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+      "registry_entries": [
+        "shared_objects.Bucket Protocol Core"
+      ],
+      "status": "CORRECTION_PROVEN",
+      "old_object_at_checkpoint": null,
+      "correction": {
+        "set": {
+          "object_id": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df",
+          "initial_shared_version": 6365975
+        },
+        "keep": {
+          "type_tag": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BucketProtocol"
+        }
+      },
+      "evidence": {
+        "shared_object": {
+          "address": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df",
+          "version_at_checkpoint": 1167219472,
+          "digest_at_checkpoint": "5vNX3uqERGcWEZDy2M3wSWm1ZJWM138B3Y651RB7Jjpa",
+          "owner": "Shared",
+          "initialSharedVersion": 6365975,
+          "type": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BucketProtocol",
+          "type_discovery_count": 1,
+          "type_discovery_hasNextPage": false
+        }
+      },
+      "canonical_repo_sources": [
+        "src/sui_audit_workflow/framework_execution_matrix.py:193-199 (BucketProtocol-Kandidat 0x9e3dab...)",
+        "scripts/movy_dual_solver_sync_orchestrator.py:477 (BUCKET_CORE_PACKAGE_ID=0xce7ff77a...)"
+      ]
+    }
+  ],
+  "auxiliary_corrections": [
+    {
+      "entry": "packages.Typus",
+      "reason": "Zwingende atomare Kollisionsauflösung für Supra_Dora: die aktuelle Typus-ID 0xc7abe17a... ist live Supra v2, nicht Typus.",
+      "old_package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+      "set": {
+        "package_id": "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+        "version": 1,
+        "modules_count": 7,
+        "module_names": [
+          "tails_staking",
+          "tds_authorized_entry",
+          "tds_fee_pool_entry",
+          "tds_registry_authorized_entry",
+          "tds_user_entry",
+          "tds_view_function",
+          "typus_dov_single"
+        ]
+      },
+      "evidence": {
+        "owner": "Immutable",
+        "version": 1,
+        "digest": "4W25D8ZQDLH4xXwh9Zd67BTer1dr7yNoW7eqeAtcvSB8",
+        "typus_dov_single_present": true,
+        "SupraSValueFeed_present": false,
+        "live_modules": [
+          "tails_staking",
+          "tds_authorized_entry",
+          "tds_fee_pool_entry",
+          "tds_registry_authorized_entry",
+          "tds_user_entry",
+          "tds_view_function",
+          "typus_dov_single"
+        ]
+      },
+      "canonical_repo_sources": [
+        "scripts/movy_dual_solver_sync_orchestrator.py:485 (TYPUS_DOV_PACKAGE_ID=0x321848bf...)",
+        "scripts/movy_dual_solver_sync_orchestrator.py:402 (Typus DOV in VERIFIED_ONCHAINS)"
+      ]
+    }
+  ],
+  "application_notes": [
+    "Die package_id-Korrekturen sind exakt auf die bereits deklarierten Registry-Versionen v1/v2/v3 abgestimmt; keine Ersetzung durch die jeweils neueste Version.",
+    "Für Paket-Einträge sind die bisherigen module_names als verifizierte Mindestmenge gültig. Vollständige Live-Modullisten stehen zur optionalen separaten Metadatenaktualisierung in evidence; die ID-Korrektur hängt nicht davon ab.",
+    "Für Volo/Bucket sind object_id und die invariante initial_shared_version belegt. version/digest sind Checkpoint-Evidence, keine zwingende dauerhafte Registry-Aktualisierung ohne Snapshot-Checkpointwechsel.",
+    "Supra_Dora nur atomar mit der Typus-Korrektur anwenden, damit keine doppelte package_id entsteht."
+  ],
+  "summary": {
+    "unique_residual_ids": 9,
+    "correction_proven_unique_ids": 7,
+    "open_unique_ids": 2,
+    "correction_proven_registry_entries": 8,
+    "auxiliary_collision_corrections": 1,
+    "open_entries": [
+      "packages.Aftermath_Router",
+      "packages.Pyth_Oracle"
+    ],
+    "proven_package_corrections": {
+      "Turbos_CLMM": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",
+      "Supra": "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706",
+      "Supra_Dora": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+      "Switchboard_Oracle": "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac",
+      "Haedal_LST": "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e",
+      "Volo_Pool": "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20"
+    },
+    "proven_shared_object_corrections": {
+      "Volo_Native_Staking_Pool": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
+      "Bucket_Protocol_Core": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df"
+    }
+  },
+  "evidence_class": "E1_READ_ONLY_RESEARCH",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false
+}

@@ -115,9 +115,9 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 | **3. Eingabe** | Quellcodedateien (`source_file: &Path`) | [vm_execution_bridge.rs:7248](../rust_controller/src/vm_execution_bridge.rs#L7248) |
 | **4. Verarbeitung** | Subprocess `tree-sitter parse` (keine semantische Rust-Knoten) | [vm_execution_bridge.rs:7293](../rust_controller/src/vm_execution_bridge.rs#L7293) |
 | **5. Ausgabe** | S-Expression-Text wird an `raw_output` angehängt | [main.rs:3629](../rust_controller/src/main.rs#L3629) |
-| **6. Writer** | `parse_tree_sitter_sexp` → `StorageRouter::persist_cpg_ast_nodes` (parametrisiertes `MERGE` nach `kuzu_cpg.db`, kein L2-Fallback) | [vm_execution_bridge.rs:6352](../rust_controller/src/vm_execution_bridge.rs#L6352), [storage_router.rs:1447](../rust_controller/src/storage_router.rs#L1447) |
-| **7. Leser** | `StorageRouter::cpg_ast_fact_counts_cached` (read-only Bulk-Query, TTL 300 s) → `GraphActionContext.cpg_ast_fact_counts` | [storage_router.rs:1654](../rust_controller/src/storage_router.rs#L1654), [main.rs:1813](../rust_controller/src/main.rs#L1813) |
-| **8. Nächste Entscheidung** | `compute_graph_action_boost`: begrenzter Grounding-Term `+0.005` bei `facts>0`, Log `[GraphActionLoop] cpg_ast_facts=` | [mission_filter.rs:1653](../rust_controller/src/mission_filter.rs#L1653) |
+| **6. Writer** | `parse_tree_sitter_sexp` → `StorageRouter::persist_cpg_ast_nodes` (parametrisiertes `MERGE` nach `kuzu_cpg.db`, kein L2-Fallback) | [vm_execution_bridge.rs:6352](../rust_controller/src/vm_execution_bridge.rs#L6352), [storage_router.rs:1447](../rust_controller/src/storage_router/mod.rs#L1447) |
+| **7. Leser** | `StorageRouter::cpg_ast_fact_counts_cached` (read-only Bulk-Query, TTL 300 s) → `GraphActionContext.cpg_ast_fact_counts` | [storage_router.rs:1654](../rust_controller/src/storage_router/mod.rs#L1654), [main.rs:1813](../rust_controller/src/main.rs#L1813) |
+| **8. Nächste Entscheidung** | `compute_graph_action_boost`: begrenzter Grounding-Term `+0.005` bei `facts>0`, Log `[GraphActionLoop] cpg_ast_facts=` | [mission_filter.rs:1653](../rust_controller/src/mission_filter/mod.rs#L1653) |
 
 *Diagnose (vor PKG-74: Bruch an Glied 4 & 6; 2026-12-06 geschlossen, Tests `tests/pkg74_ast_cpg_persistence.rs` 7/7):* tree-sitter lieferte S-Expressions, die als ungenutzter String versickerten. Das Parsen und Schreiben als `CpgNode`/`CpgVectorNode` in `kuzu_cpg.db` sowie die Anbindung eines Lesers in der Missionsauswahl sind die zentrale Aufgabe von PKG-74 Phase C1.
 
@@ -131,7 +131,7 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 |---|---|---|
 | **1. Quelle** | **FEHLT:** Weder `move-scanner` Binary noch `run_fast_movescanner.py` existiert im Repo | FEHLT |
 | **2. Caller** | `ToolArm::MoveScanner \| ToolArm::SuiEdssSensor` | [main.rs:3585](../rust_controller/src/main.rs#L3585) |
-| **3. Eingabe** | Paketpfad und Template-ID (`CAP-01..TIME-12`) | [vm_execution_bridge.rs:7017](../rust_controller/src/vm_execution_bridge.rs#L7017) |
+| **3. Eingabe** | Paketpfad und Template-ID (`CAP-01..TIME-12`) | [vm_execution_bridge.rs:7017](../rust_controller/src/vm_execution_bridge.rs#L2641) |
 | **4. Verarbeitung** | **FEHLT:** Subprocess scheitert mit Exit 127 (`ToolUnavailable`), da Binary im Pfad fehlt | FEHLT |
 | **5. Ausgabe** | `movescanner_has_pattern_finding` (im Code vorbereitet) | [main.rs:3594](../rust_controller/src/main.rs#L3594) |
 | **6. Writer** | Bandit-Outcome-Update (erhält Exit 127) | [main.rs:5495](../rust_controller/src/main.rs#L5495) |
@@ -172,9 +172,9 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 | **3. Eingabe** | Aufgelöste Move-Paketwurzel mit Manifest | [vm_execution_bridge.rs:6197](../rust_controller/src/vm_execution_bridge.rs#L6197) |
 | **4. Verarbeitung** | CLI-Argumente für Python-Wrapper + Skry-Live-Gate | [vm_execution_bridge.rs:6203](../rust_controller/src/vm_execution_bridge.rs#L6203) |
 | **5. Ausgabe** | `parse_knowdit_engine_json_summary` & `knowdit_output_has_finding` | [main.rs:3754](../rust_controller/src/main.rs#L3754), [main.rs:7318](../rust_controller/src/main.rs#L7318) |
-| **6. Writer** | Bandit-Outcome-Update & `load_knowdit_facts_summary` | [main.rs:5495](../rust_controller/src/main.rs#L5495), [mission_filter.rs:1391](../rust_controller/src/mission_filter.rs#L1391) |
-| **7. Leser** | `ctx.knowdit_facts.flagged_modules` im Missionsfilter | [mission_filter.rs:1608](../rust_controller/src/mission_filter.rs#L1608), [main.rs:2502](../rust_controller/src/main.rs#L2502) |
-| **8. Nächste Entscheidung** | `graph_action_boost` für UCB1-Missionsauswahl | [scheduler.rs:1490](../rust_controller/src/scheduler.rs#L1490), [mission_filter.rs:1636](../rust_controller/src/mission_filter.rs#L1636) |
+| **6. Writer** | Bandit-Outcome-Update & `load_knowdit_facts_summary` | [main.rs:5495](../rust_controller/src/main.rs#L5495), [mission_filter.rs:1391](../rust_controller/src/mission_filter/mod.rs#L1391) |
+| **7. Leser** | `ctx.knowdit_facts.flagged_modules` im Missionsfilter | [mission_filter.rs:1608](../rust_controller/src/mission_filter/mod.rs#L1608), [main.rs:2502](../rust_controller/src/main.rs#L2502) |
+| **8. Nächste Entscheidung** | `graph_action_boost` für UCB1-Missionsauswahl | [scheduler.rs:1490](../rust_controller/src/scheduler.rs#L1490), [mission_filter.rs:1636](../rust_controller/src/mission_filter/mod.rs#L1636) |
 
 *Diagnose:* Vollständig verdrahtet. Offener Punkt: Ergänzung des `Knowdit_Semantics`-Alias in `normalize_witness_tool_and_family` (PKG-74 Phase C3).
 
@@ -186,10 +186,10 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 
 | Glied | Funktion / Datei | Beleg / Zeile |
 |---|---|---|
-| **1. Quelle** | `REJECTED_PACKAGE_TOKENS` & `REJECTED_EXACT_MODULES` Filterlisten | [mission_filter.rs:37](../rust_controller/src/mission_filter.rs#L37), [mission_filter.rs:63](../rust_controller/src/mission_filter.rs#L63) |
+| **1. Quelle** | `REJECTED_PACKAGE_TOKENS` & `REJECTED_EXACT_MODULES` Filterlisten | [mission_filter.rs:37](../rust_controller/src/mission_filter/mod.rs#L37), [mission_filter.rs:63](../rust_controller/src/mission_filter/mod.rs#L63) |
 | **2. Caller** | `search_space_4d.rs` Corpus-Hydrierung & Bindung | [search_space_4d.rs:1453](../rust_controller/src/search_space_4d.rs#L1453), [search_space_4d.rs:1712](../rust_controller/src/search_space_4d.rs#L1712) |
 | **3. Eingabe** | Protokoll-, Modul- und Funktionsbezeichner (`entry.*`) | [search_space_4d.rs:1451](../rust_controller/src/search_space_4d.rs#L1451) |
-| **4. Verarbeitung** | `is_verified_production_defi_target` & Substring-Prüfung | [mission_filter.rs:386](../rust_controller/src/mission_filter.rs#L386) |
+| **4. Verarbeitung** | `is_verified_production_defi_target` & Substring-Prüfung | [mission_filter.rs:386](../rust_controller/src/mission_filter/mod.rs#L386) |
 | **5. Ausgabe** | Boolesches Filterergebnis (`false` löst Drop aus) | [search_space_4d.rs:1461](../rust_controller/src/search_space_4d.rs#L1461) |
 | **6. Writer** | **FEHLT:** Stummer `continue`-Drop verwirft echte DeFi-Module (`acl`, `constants`, `utils`, `factory`) ohne Log und ohne Zähler | FEHLT |
 | **7. Leser** | **FEHLT:** Kein Leser vorhanden, da gedroppte Targets spurlos aus der Pipeline verschwinden | FEHLT |
@@ -225,11 +225,11 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 | Glied | Funktion / Datei | Beleg / Zeile |
 |---|---|---|
 | **1. Quelle** | Kùzu DB (`data/memory/kuzu_db`, 106,5 MB, 36 Tabellen) & `kuzu_cpg.db` (15,2 MB) | [kuzu_db](../data/memory/kuzu_db), [kuzu_cpg_engine.py:1](../edge_memory/kuzu_cpg_engine.py#L1) |
-| **2. Caller** | `query_kuzu_w1_w10_structural_hints` & `query_neo4j_cypher` | [storage_router.rs:4408](../rust_controller/src/storage_router.rs#L4408), [storage_router.rs:1072](../rust_controller/src/storage_router.rs#L1072) |
-| **3. Eingabe** | Modul- und Funktionsbezeichner für W1..W10-Prädikate | [storage_router.rs:4413](../rust_controller/src/storage_router.rs#L4413) |
-| **4. Verarbeitung** | `ingest_kuzu_hints_as_protocol_edges` & `calculate_composite_score` | [dual_graph.rs:178](../rust_controller/src/dual_graph.rs#L178), [storage_router.rs:4783](../rust_controller/src/storage_router.rs#L4783) |
-| **5. Ausgabe** | `kuzu_boost` und `neo4j_boost` im Composite-Score | [storage_router.rs:4821](../rust_controller/src/storage_router.rs#L4821) |
-| **6. Writer** | `write_kuzu_finding` & `enqueue_kuzu_writeback_edge` | [storage_router.rs:3019](../rust_controller/src/storage_router.rs#L3019), [storage_router.rs:7017](../rust_controller/src/storage_router.rs#L7017) |
+| **2. Caller** | `query_kuzu_w1_w10_structural_hints` & `query_neo4j_cypher` | [storage_router.rs:4408](../rust_controller/src/storage_router/mod.rs#L4408), [storage_router.rs:1072](../rust_controller/src/storage_router/mod.rs#L1072) |
+| **3. Eingabe** | Modul- und Funktionsbezeichner für W1..W10-Prädikate | [storage_router.rs:4413](../rust_controller/src/storage_router/mod.rs#L4413) |
+| **4. Verarbeitung** | `ingest_kuzu_hints_as_protocol_edges` & `calculate_composite_score` | [dual_graph.rs:178](../rust_controller/src/dual_graph.rs#L178), [storage_router.rs:4783](../rust_controller/src/storage_router/mod.rs#L4783) |
+| **5. Ausgabe** | `kuzu_boost` und `neo4j_boost` im Composite-Score | [storage_router.rs:4821](../rust_controller/src/storage_router/mod.rs#L4821) |
+| **6. Writer** | `write_kuzu_finding` & `enqueue_kuzu_writeback_edge` | [storage_router.rs:3019](../rust_controller/src/storage_router/mod.rs#L3019), [storage_router.rs:7017](../rust_controller/src/storage_router/mod.rs#L2641) |
 | **7. Leser** | `active_graph_breakdown` in der Missionsauswahl | [main.rs:2498](../rust_controller/src/main.rs#L2498) |
 | **8. Nächste Entscheidung** | `select_arm_with_catalog_prior` mit Graph-Action-Boost | [main.rs:2545](../rust_controller/src/main.rs#L2545) |
 
@@ -263,12 +263,12 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 | Glied | Funktion / Datei | Beleg / Zeile |
 |---|---|---|
 | **1. Quelle** | 3-Stufen Sparse-Leontief Solver & Quality Atlas 4-Maps | [nonlinear_graph_engine.py:276](../src/sui_audit_workflow/nonlinear_graph_engine.py#L276) |
-| **2. Caller** | `load_leontief_priors_with_data_fallback` im Controller | [main.rs:1804](../rust_controller/src/main.rs#L1804), [mission_filter.rs:2375](../rust_controller/src/mission_filter.rs#L2375) |
-| **3. Eingabe** | `leontief_atlas_priors.arrow` / `.sbf` via Apache Arrow IPC v2 | [mission_filter.rs:1982](../rust_controller/src/mission_filter.rs#L1982), [mission_filter.rs:1792](../rust_controller/src/mission_filter.rs#L1792) |
+| **2. Caller** | `load_leontief_priors_with_data_fallback` im Controller | [main.rs:1804](../rust_controller/src/main.rs#L1804), [mission_filter.rs:2375](../rust_controller/src/mission_filter/mod.rs#L2375) |
+| **3. Eingabe** | `leontief_atlas_priors.arrow` / `.sbf` via Apache Arrow IPC v2 | [mission_filter.rs:1982](../rust_controller/src/mission_filter/mod.rs#L1982), [mission_filter.rs:1792](../rust_controller/src/mission_filter/mod.rs#L1792) |
 | **4. Verarbeitung** | `validate_and_cap_leontief_e1_prior` (5 Guards, Prior $\le 0{,}20$) | [bandit_policy.rs:187](../rust_controller/src/bandit_policy.rs#L187), [search_planner.rs:203](../rust_controller/src/search_planner.rs#L203) |
-| **5. Ausgabe** | `lookup_bounded_leontief_e1_prior`, `leontief_stage_effort_x`, `leontief_adjoint_y` | [mission_filter.rs:2506](../rust_controller/src/mission_filter.rs#L2506), [main.rs:1860](../rust_controller/src/main.rs#L1860) |
-| **6. Writer** | `ClosedLoopReceipt` mit `leontief_prior` Stempel | [storage_router.rs:6337](../rust_controller/src/storage_router.rs#L6337) |
-| **7. Leser** | `leontief_arm_prior` im Bandit-Selection-Loop | [main.rs:2519](../rust_controller/src/main.rs#L2519), [mission_filter.rs:3250](../rust_controller/src/mission_filter.rs#L3250) |
+| **5. Ausgabe** | `lookup_bounded_leontief_e1_prior`, `leontief_stage_effort_x`, `leontief_adjoint_y` | [mission_filter.rs:2506](../rust_controller/src/mission_filter/mod.rs#L2506), [main.rs:1860](../rust_controller/src/main.rs#L1860) |
+| **6. Writer** | `ClosedLoopReceipt` mit `leontief_prior` Stempel | [storage_router.rs:6337](../rust_controller/src/storage_router/mod.rs#L2444) |
+| **7. Leser** | `leontief_arm_prior` im Bandit-Selection-Loop | [main.rs:2519](../rust_controller/src/main.rs#L2519), [mission_filter.rs:3250](../rust_controller/src/mission_filter/mod.rs#L3250) |
 | **8. Nächste Entscheidung** | `damped_subcap_leontief_prior` in `select_arm_with_catalog_prior` | [main.rs:2545](../rust_controller/src/main.rs#L2545), [bandit_policy.rs:56](../rust_controller/src/bandit_policy.rs#L56) |
 
 *Diagnose:* Vollständig mathematisch und architektonisch verdrahtet. Keine Mocks, strikte 5 Guards mit Residuum $\le 10^{-9}$.
@@ -363,7 +363,7 @@ Dieser Index löst das Problem unübersichtlicher Großpläne (z. B. der 862 KB 
 | **4. Verarbeitung** | cuSPARSE FP64 `solve_cuda_leontief` (Warp-Kernel nur uncommittete Fremdänderung) | [run_jetson_cuda_leontief_worker.py:581](../scripts/ops/run_jetson_cuda_leontief_worker.py#L581) |
 | **5. Ausgabe** | `jetson_gpu_telemetry.json` & `leontief_atlas_priors.sbf` | [run_jetson_cuda_leontief_worker.py:956](../scripts/ops/run_jetson_cuda_leontief_worker.py#L956) |
 | **6. Writer** | Telemetrie- und Prior-Writer auf Jetson NVMe | [sync_to_jetson.py:227](../scripts/sync_to_jetson.py#L227) |
-| **7. Leser** | `parse_leontief_atlas_priors_arrow_ipc` im Controller | [mission_filter.rs:1982](../rust_controller/src/mission_filter.rs#L1982) |
+| **7. Leser** | `parse_leontief_atlas_priors_arrow_ipc` im Controller | [mission_filter.rs:1982](../rust_controller/src/mission_filter/mod.rs#L1982) |
 | **8. Nächste Entscheidung** | `select_arm_with_catalog_prior` im Scheduler | [main.rs:2545](../rust_controller/src/main.rs#L2545) |
 
 *Diagnose:* Python/CUDA cuSPARSE Pipeline existiert. Lücke: `/home/or/shadow1` auf dem Jetson hat kein `.git` und rechnet aktuell mit synthetischen 17-Zeilen-Priors statt Release-Daten. Umstellung auf Git-Checkout vorbereitet (PKG-74 Phase F2).

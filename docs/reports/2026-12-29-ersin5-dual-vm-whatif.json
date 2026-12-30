@@ -1,0 +1,512 @@
+﻿{
+  "changes": [
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Compute/virtualMachines/shadow-vm1",
+        "identity": {
+          "type": "SystemAssigned"
+        },
+        "location": "eastus2",
+        "name": "shadow-vm1",
+        "properties": {
+          "hardwareProfile": {
+            "vmSize": "Standard_E8bds_v6"
+          },
+          "networkProfile": {
+            "networkInterfaces": [
+              {
+                "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm1-ersin5",
+                "resourceGroup": "rg-shadow-prod"
+              }
+            ]
+          },
+          "osProfile": {
+            "adminUsername": "azureuser",
+            "computerName": "shadow-vm1",
+            "customData": "*******",
+            "linuxConfiguration": {
+              "disablePasswordAuthentication": true,
+              "ssh": {
+                "publicKeys": [
+                  {
+                    "keyData": "*******",
+                    "path": "*******"
+                  }
+                ]
+              }
+            }
+          },
+          "storageProfile": {
+            "imageReference": {
+              "offer": "ubuntu-24_04-lts",
+              "publisher": "Canonical",
+              "sku": "server",
+              "version": "latest"
+            },
+            "osDisk": {
+              "caching": "ReadWrite",
+              "createOption": "FromImage",
+              "diskSizeGB": 512,
+              "name": "shadow-vm1-os-512"
+            }
+          }
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "tags": {
+          "Migration": "ersin5",
+          "Project": "SHADOW",
+          "Role": "azure_primary_multirole"
+        },
+        "type": "Microsoft.Compute/virtualMachines"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Compute/virtualMachines/shadow-vm1",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Compute/virtualMachines/shadow-vm2",
+        "identity": {
+          "type": "SystemAssigned"
+        },
+        "location": "eastus",
+        "name": "shadow-vm2",
+        "properties": {
+          "hardwareProfile": {
+            "vmSize": "Standard_E8nds_v6"
+          },
+          "networkProfile": {
+            "networkInterfaces": [
+              {
+                "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm2-ersin5",
+                "resourceGroup": "rg-shadow-prod"
+              }
+            ]
+          },
+          "osProfile": {
+            "adminUsername": "azureuser",
+            "computerName": "shadow-vm2",
+            "customData": "*******",
+            "linuxConfiguration": {
+              "disablePasswordAuthentication": true,
+              "ssh": {
+                "publicKeys": [
+                  {
+                    "keyData": "*******",
+                    "path": "*******"
+                  }
+                ]
+              }
+            }
+          },
+          "storageProfile": {
+            "imageReference": {
+              "offer": "ubuntu-24_04-lts",
+              "publisher": "Canonical",
+              "sku": "server",
+              "version": "latest"
+            },
+            "osDisk": {
+              "caching": "ReadWrite",
+              "createOption": "FromImage",
+              "diskSizeGB": 512,
+              "name": "shadow-vm2-os-512"
+            }
+          }
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "tags": {
+          "Migration": "ersin5",
+          "Project": "SHADOW",
+          "Role": "azure_heavy_verifier"
+        },
+        "type": "Microsoft.Compute/virtualMachines"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Compute/virtualMachines/shadow-vm2",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm1-ersin5",
+        "location": "eastus2",
+        "name": "nic-shadow-vm1-ersin5",
+        "properties": {
+          "ipConfigurations": [
+            {
+              "name": "ipconfig1",
+              "properties": {
+                "privateIPAddress": "10.41.1.4",
+                "privateIPAllocationMethod": "Static",
+                "publicIPAddress": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm1-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                },
+                "subnet": {
+                  "id": "[reference('/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5', '2023-09-01').subnets[0].id]",
+                  "resourceGroup": "rg-shadow-prod"
+                }
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/networkInterfaces"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm1-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm2-ersin5",
+        "location": "eastus",
+        "name": "nic-shadow-vm2-ersin5",
+        "properties": {
+          "ipConfigurations": [
+            {
+              "name": "ipconfig1",
+              "properties": {
+                "privateIPAddress": "10.40.1.4",
+                "privateIPAllocationMethod": "Static",
+                "publicIPAddress": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm2-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                },
+                "subnet": {
+                  "id": "[reference('/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5', '2023-09-01').subnets[0].id]",
+                  "resourceGroup": "rg-shadow-prod"
+                }
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/networkInterfaces"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkInterfaces/nic-shadow-vm2-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm1-ersin5",
+        "location": "eastus2",
+        "name": "nsg-shadow-vm1-ersin5",
+        "properties": {
+          "securityRules": [
+            {
+              "name": "Allow-SSH-Admin-Only",
+              "properties": {
+                "access": "Allow",
+                "destinationAddressPrefix": "*",
+                "destinationPortRange": "22",
+                "direction": "Inbound",
+                "priority": 1000,
+                "protocol": "Tcp",
+                "sourceAddressPrefix": "195.14.217.16/32",
+                "sourcePortRange": "*"
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/networkSecurityGroups"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm1-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm2-ersin5",
+        "location": "eastus",
+        "name": "nsg-shadow-vm2-ersin5",
+        "properties": {
+          "securityRules": [
+            {
+              "name": "Allow-SSH-Admin-Only",
+              "properties": {
+                "access": "Allow",
+                "destinationAddressPrefix": "*",
+                "destinationPortRange": "22",
+                "direction": "Inbound",
+                "priority": 1000,
+                "protocol": "Tcp",
+                "sourceAddressPrefix": "195.14.217.16/32",
+                "sourcePortRange": "*"
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/networkSecurityGroups"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm2-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm1-ersin5",
+        "location": "eastus2",
+        "name": "pip-shadow-vm1-ersin5",
+        "properties": {
+          "publicIPAddressVersion": "IPv4",
+          "publicIPAllocationMethod": "Static"
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "sku": {
+          "name": "Standard",
+          "tier": "Regional"
+        },
+        "type": "Microsoft.Network/publicIPAddresses"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm1-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm2-ersin5",
+        "location": "eastus",
+        "name": "pip-shadow-vm2-ersin5",
+        "properties": {
+          "publicIPAddressVersion": "IPv4",
+          "publicIPAllocationMethod": "Static"
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "sku": {
+          "name": "Standard",
+          "tier": "Regional"
+        },
+        "type": "Microsoft.Network/publicIPAddresses"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/publicIPAddresses/pip-shadow-vm2-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5",
+        "location": "eastus",
+        "name": "vnet-shadow-eastus-ersin5",
+        "properties": {
+          "addressSpace": {
+            "addressPrefixes": [
+              "10.40.0.0/16"
+            ]
+          },
+          "subnets": [
+            {
+              "name": "snet-shadow",
+              "properties": {
+                "addressPrefix": "10.40.1.0/24",
+                "networkSecurityGroup": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm2-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                }
+              }
+            }
+          ],
+          "virtualNetworkPeerings": [
+            {
+              "name": "peer-to-shadow-eastus2",
+              "properties": {
+                "allowForwardedTraffic": true,
+                "allowGatewayTransit": false,
+                "allowVirtualNetworkAccess": true,
+                "remoteVirtualNetwork": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                },
+                "useRemoteGateways": false
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/virtualNetworks"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5/virtualNetworkPeerings/peer-to-shadow-eastus2",
+        "name": "peer-to-shadow-eastus2",
+        "properties": {
+          "allowForwardedTraffic": true,
+          "allowGatewayTransit": false,
+          "allowVirtualNetworkAccess": true,
+          "remoteVirtualNetwork": {
+            "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5",
+            "resourceGroup": "rg-shadow-prod"
+          },
+          "useRemoteGateways": false
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5/virtualNetworkPeerings/peer-to-shadow-eastus2",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5",
+        "location": "eastus2",
+        "name": "vnet-shadow-eastus2-ersin5",
+        "properties": {
+          "addressSpace": {
+            "addressPrefixes": [
+              "10.41.0.0/16"
+            ]
+          },
+          "subnets": [
+            {
+              "name": "snet-shadow",
+              "properties": {
+                "addressPrefix": "10.41.1.0/24",
+                "networkSecurityGroup": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-shadow-vm1-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                }
+              }
+            }
+          ],
+          "virtualNetworkPeerings": [
+            {
+              "name": "peer-to-shadow-eastus",
+              "properties": {
+                "allowForwardedTraffic": true,
+                "allowGatewayTransit": false,
+                "allowVirtualNetworkAccess": true,
+                "remoteVirtualNetwork": {
+                  "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5",
+                  "resourceGroup": "rg-shadow-prod"
+                },
+                "useRemoteGateways": false
+              }
+            }
+          ]
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/virtualNetworks"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5",
+      "symbolicName": null,
+      "unsupportedReason": null
+    },
+    {
+      "after": {
+        "apiVersion": "2023-09-01",
+        "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5/virtualNetworkPeerings/peer-to-shadow-eastus",
+        "name": "peer-to-shadow-eastus",
+        "properties": {
+          "allowForwardedTraffic": true,
+          "allowGatewayTransit": false,
+          "allowVirtualNetworkAccess": true,
+          "remoteVirtualNetwork": {
+            "id": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus-ersin5",
+            "resourceGroup": "rg-shadow-prod"
+          },
+          "useRemoteGateways": false
+        },
+        "resourceGroup": "rg-shadow-prod",
+        "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings"
+      },
+      "before": null,
+      "changeType": "Create",
+      "delta": null,
+      "deploymentId": null,
+      "extension": null,
+      "identifiers": null,
+      "resourceId": "/subscriptions/f0378b3f-2882-43e9-97ee-c07cd45d0ae6/resourceGroups/rg-shadow-prod/providers/Microsoft.Network/virtualNetworks/vnet-shadow-eastus2-ersin5/virtualNetworkPeerings/peer-to-shadow-eastus",
+      "symbolicName": null,
+      "unsupportedReason": null
+    }
+  ],
+  "diagnostics": null,
+  "error": null,
+  "potentialChanges": null,
+  "status": "Succeeded"
+}

@@ -1,0 +1,61 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "rust-parallax-fork",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 348.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/rust-parallax-fork.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 28,
+      "time": "2026-12-13 11:50:15",
+      "report": "@rust-leiter [ready] rust-parallax-fork onboarded for PARALLAX sui-fork-real (CP 341905794, :9002/:9005/:9006, 0 WAN leaks).\nParked and awaiting dispatch."
+    },
+    {
+      "seq": 73,
+      "time": "2026-12-13 12:17:36",
+      "report": "@rust-leiter @coordinator [done] Wave 1 Track 1 PARALLAX `sui` + `sui-fork-real` (`1.85.2-e36218779b8c`) complete across all 3 VMs (0 local repo edits, 0 mainnet tx, F-27/F-28 intact):\n\n1. **Identical Binaries & SHA-256 on `shadow-spot-recovery`, Azure `20.55.83.42` (via SSH bridge), and `shadow-gcp-worker`:**\n   - `/usr/local/bin/sui`: `b70c3be045c71eaa25d5c3b5958b0ec565ef111ff47dfa49ba049a411aedb6dd` (`sui 1.85.2-e36218779b8c`)\n   - `/usr/local/bin/sui-fork-real`: `8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781` (`sui-fork 1.85.2-e36218779b8c`)\n\n2. **Loopback-Only Fork Services (`127.0.0.1:9002` unpatched & `127.0.0.1:9006` patched control, `:9005` free for Movy):**\n   - **GCP POC (`shadow-spot-recovery`):** `shadow-sui-fork-9002.service` (`active`, PID 48558) + `shadow-sui-fork-9006.service` (`active`, PID 48559); `ss -tulpn` confirms `127.0.0.1:9002` & `127.0.0.1:9006` LISTEN; `sui-fork-real status --json` -> `epoch: 1302, checkpoint_sequence_number: 341905794, forked_at_checkpoint: 341905794` on both.\n   - **Azure (`20.55.83.42`):** `shadow-sui-fork-9002.service` (`active`, PID 66878) + `shadow-sui-fork-9006.service` (`active`, PID 66879); `ss -tulpn` confirms `127.0.0.1:9002` & `127.0.0.1:9006` LISTEN; `sui-fork-real status --json` -> `epoch: 1302, checkpoint_sequence_number: 341905794, forked_at_checkpoint: 341905794` on both.\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 117,
+      "time": "2026-12-13 12:53:24",
+      "report": "@rust-leiter [done] #108 STRICT READ-ONLY audit on Azure (`20.55.83.42`) & GCP POC (`shadow-spot-recovery`):\n\n1. **`checkpoint_full` (1.8 GB):**\n   - **MISSING** on BOTH VMs at all 3 paths: `/srv/shadow/ref/checkpoint_full`, `/opt/shadow/current/data/checkpoint_full`, `/srv/shadow/prod/data/checkpoint_full`.\n\n2. **`sui-fork-real` `--data-dir` sizes & logs (`:9002` / `:9006`):**\n   - **Azure:** `cp_341905794_9002` = `1.8M`, `cp_341905794_9006` = `848K` (each has `fork_metadata.json` 391 B, `seed_manifest.json` 89 B, `rpc_store/`). Logs clean: `Starting forked network from mainnet at checkpoint 341905794 (rpc on 127.0.0.1:9002 / :9006)`.\n   - **GCP POC:** `cp_341905794_9002` = `1.6M`, `cp_341905794_9006` = `848K` (same minimal structure). Logs clean.\n   - **Gap:** Both `--data-dir`s were initialized empty without `--object`/`--address` seeds or a local `rpc_store` snapshot, so `sui-fork-real` only holds minimal checkpoint metadata (~1.6–1.8 MB) rather than full on-chain object state.\n\n3. **Pyth `AUTH_REQUIRED_401` vs `/etc/shadow-svc/shadow.env` & `:9002` BCS 149B probe:**\n   - `/etc/shadow-svc/shadow.env` on BOTH VMs: `HERMES_API_KEY`, `SHADOW_HERMES_ENDPOINT`, `SHADOW_PYTH_VAA_HEX`, `SHADOW_PARALLAX_RPC` are ALL `UNSET_OR_EMPTY`.\n   - `sui-fork-real status --json --rpc-addr 127.0.0.1:9002` -> `epoch: 1302, checkpoint_sequence_number: 341905794` on BOTH VMs.\n   - Live gRPC `GetObject` probe (`scripts.pyth_price_info_reader.get_price_info_object_grpc(\"0x801dbc2f0063c32e35505e4a47f9d4c23f6a0b4a97797d288f643e657d396c37\", \"127.0.0.1:9002\")`) -> **`StatusCode.NOT_FOUND`** on BOTH VMs because the Pyth `PriceInfoObject` is not seeded in `rpc_store`!\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 130,
+      "time": "2026-12-13 13:12:45",
+      "report": "@rust-leiter @coordinator [done] Phase 1 Track 2 (#125) complete on BOTH Azure (`20.55.83.42`) & GCP POC (`shadow-spot-recovery`) (0 local repo edits, 0 mainnet tx, F-27/F-28 intact, `shadow.env` untouched):\n\n1. **Seeded `:9002` & `:9006` Forks (47/48 canonical Pyth & 17 DeFi objects) + Live Pyth 149B BCS:**\n   - **Note on Pyth SUI/USD ID:** `#125`'s `0x801dbc2f0063...` is a typo (`NOT_FOUND` on mainnet); the canonical SUI/USD `PriceInfoObject` (`install_and_sync_sui_protocols.py:196`) is `0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37`.\n   - Live `get_price_info_object_grpc(\"0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37\", ...)` returns **`149B` BCS** (`version=1064338720`, `digest=CxxEPC8fJkexo5VJKgjKGDJiPB3zTcGgQYnWB41dDVCg`) on BOTH `:9002` & `:9006` on BOTH VMs!\n   - **Fork Store Sizes:** Azure `cp_341905794_9002` = `2.5M`, `cp_341905794_9006` = `1.8M`; POC `cp_341905794_9002` = `1.8M`, `cp_341905794_9006` = `1.8M`.\n\n2. **`env.bin`, `objects_snapshot.json` & `grpc_hydration_receipt.json` (CP `341905794`):**\n   - Materialized on BOTH VMs under `/srv/shadow/prod/hydrated_master_snapshot/` and `/dev/shm/shadow/hydrated_master_snapshot/`: `env.bin` (`4.0M`), `fuzz_meta.json` (`36M`), `objects_snapshot.json` (`13K`, 47 objects, also in `/dev/shm/shadow_ipc/`).\n   - Real `LOCAL_GRPC_HYDRATED` `grpc_hydration_receipt.json` (`hydration_digest_sha256=cf248a2d2a0b5e088387cd7d636bfeef75855fd7b22d2d3a38bbed3d9053b72c`) present under `/srv/shadow/prod/movy_runs/bluefin/output_latest/` on both VMs (plus 6 additional targets on Azure: `navi_prime`, `volo`, `gcp_knn_scallop_protocol`, `typus`, `haedal`, `nemo`).\n\n3. **Patched Control Overlay (`stage_patched_control_package.py`):**\n   - Staged `/srv/shadow/prod/patched_controls/calibration_checked_shlw/manifest.json` (`distinct_from_unpatched: true`, `checkpoint: 341905794`, `calibration_only: true`) on BOTH VMs.\n\nParking in `waiting` via `swarm_wait`."
+    }
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
+}

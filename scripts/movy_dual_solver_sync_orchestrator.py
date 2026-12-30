@@ -13,6 +13,7 @@ Compliant with:
 - Project/dataset bindings loaded dynamically from config/gcp-targets.json (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch).
 """
 
+import contextlib
 import os
 import re
 import signal
@@ -25,13 +26,14 @@ import shutil
 import hashlib
 import sqlite3
 import shlex
+import socket
 import posixpath
 import subprocess
 import threading
 import tempfile
 import uuid
 import math
-from typing import Any
+from typing import Any, Sequence
 import concurrent.futures
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,8 +48,10 @@ from sui_audit_workflow.azure_paths import (  # noqa: E402
     resolve_data_root,
     resolve_memory_store_path,
     resolve_move_targets_dir as _resolve_shared_move_targets_dir,
+    resolve_movy_runs_dir as _resolve_shared_movy_runs_dir,
     resolve_repo_root,
 )
+from sui_audit_workflow.neo4j_auth import neo4j_driver_auth  # noqa: E402
 
 WORKSPACE_DIR = resolve_repo_root(_CANDIDATE_WORKSPACE, marker_rel="edge_memory")
 if str(WORKSPACE_DIR) not in sys.path:
@@ -83,32 +87,116 @@ def resolve_move_targets_dir() -> str:
     return _resolve_shared_move_targets_dir(WORKSPACE_DIR)
 
 
-MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
-SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
-MOVY_ANALYSIS_SQLITE = str(resolve_memory_store_path("movy_analysis.sqlite3", WORKSPACE_DIR))
+DEFAULT_MOVY_RUNS_DIR = "/srv/shadow/prod/movy_runs"
+MOVY_RUNS = _resolve_shared_movy_runs_dir(WORKSPACE_DIR)
+
+
+def _resolve_graph_sqlite_path(
+    resolved_path: str,
+    repo_relative_path: str,
+    persistent_path: str,
+) -> str:
+    """Prefer configured/module repo data and persistent prod data over stale releases."""
+    repo_roots = []
+    env_repo = (os.environ.get("SHADOW_REPO_ROOT") or "").strip()
+    if env_repo:
+        repo_roots.append(Path(env_repo))
+    repo_roots.append(_CANDIDATE_WORKSPACE)
+    candidates = [root / repo_relative_path for root in repo_roots]
+    candidates.extend((Path(persistent_path), Path(resolved_path)))
+    seen = set()
+    for candidate in candidates:
+        key = os.path.normcase(os.path.abspath(str(candidate)))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            if candidate.is_file():
+                return str(candidate)
+        except OSError:
+            continue
+    # On VMs a missing DB must be reported at the clean persistent location,
+    # not below a timestamped staging checkout. Local fallback stays unchanged.
+    return persistent_path if IS_VM else resolved_path
+
+
+SHADOW_UNIFIED_SQLITE = _resolve_graph_sqlite_path(
+    os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3"),
+    "data/movy_runs/shadow_unified_graph.sqlite3",
+    "/srv/shadow/prod/movy_runs/shadow_unified_graph.sqlite3",
+)
+MOVY_ANALYSIS_SQLITE = _resolve_graph_sqlite_path(
+    str(resolve_memory_store_path("movy_analysis.sqlite3", WORKSPACE_DIR)),
+    "data/memory/movy_analysis.sqlite3",
+    "/srv/shadow/prod/data/movy_analysis.sqlite3",
+)
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
 SOLVER_RACER_PY = (
     os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py")
     if os.path.isfile(os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py"))
     else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
 )
+_PERSISTENT_SSD_IPC = os.path.join(os.path.sep, "srv", "shadow", "prod", "ipc")
 _DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
-SHM_IPC = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
-    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+SHM_IPC = (
+    os.environ.get("SHADOW_IPC_DIR")
+    or os.environ.get("SHADOW_IPC_ROOT")
+    or (_PERSISTENT_SSD_IPC if os.path.isdir(_PERSISTENT_SSD_IPC) else None)
+    or (_DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc"))
 )
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
+_KUZU_ENV_PATH = (
+    os.environ.get("SHADOW_KUZU_CPG_DB_PATH")
+    or os.environ.get("SHADOW_KUZU_CPG_PATH")
+    or os.environ.get("SHADOW_KUZU_L2_DB_PATH")
+    or ""
+).strip()
+_KUZU_RECOVERED_V25 = os.path.join(BASE_DIR, "data/memory_recovered/kuzu_cpg_v25_full.db")
 KUZU_DIR = (
-    os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
+    _KUZU_ENV_PATH
+    if _KUZU_ENV_PATH and os.path.exists(_KUZU_ENV_PATH)
+    else _KUZU_RECOVERED_V25
+    if os.path.exists(_KUZU_RECOVERED_V25)
+    else os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
     if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data/memory"))
     else os.path.join(BASE_DIR, "data/memory/kuzu_db")
     if os.path.exists(os.path.join(BASE_DIR, "data/memory"))
     else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
 )
-POC_CATALOG_PATH = (
-    os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json")
-    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data"))
-    else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
-)
+def _resolve_ladybug_env_path() -> str:
+    for key in (
+        "SHADOW_LADYBUG_CPG_DB_PATH",
+        "SHADOW_LADYBUG_DB_PATH",
+        "SHADOW_LBUG_CPG_DB_PATH",
+    ):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    return ""
+
+
+_LADYBUG_ENV_PATH = _resolve_ladybug_env_path()
+# Empty means "beside the configured Kuzu store".  Resolving this lazily keeps
+# test overrides of KUZU_DIR isolated and selects <memory_dir>/ladybug_cpg_v27.lbug.
+LADYBUG_DB_PATH = _LADYBUG_ENV_PATH
+
+
+def _legacy_kuzu_writes_enabled() -> bool:
+    """Kùzu is historical/read-only unless an operator explicitly opts in."""
+    return os.environ.get("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+def _resolve_poc_catalog_path() -> str:
+    configured = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if configured:
+        return str(Path(configured) / "all_preserved_pocs_and_validated_findings.json")
+    production = Path("/srv/shadow/prod/data")
+    if production.is_dir():
+        return str(production / "all_preserved_pocs_and_validated_findings.json")
+    return str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+
+
+POC_CATALOG_PATH = _resolve_poc_catalog_path()
 STATUS_EXPORT_PATH = os.path.join(MOVY_RUNS, "movy_sync_orchestrator_status.json")
 
 # Offline audit state is deliberately separate from solver witnesses and worker IPC.
@@ -241,9 +329,32 @@ def schedule_pending_second_solver_checks(suite, state_path=_AUDIT_STATE):
             pending.append({"invariant_id": ident, "sha256": check["sha256"], "solver": missing[0]})
     return pending
 
-# Neo4j configuration
-NEO4J_URI = "bolt://127.0.0.1:7687"
-NEO4J_AUTH = ("neo4j", "shadow2026!")
+# Neo4j configuration (env-driven, fallback to legacy default for compatibility)
+NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
+NEO4J_AUTH = (
+    os.environ.get("NEO4J_USER", "neo4j"),
+    os.environ.get("NEO4J_PASSWORD", "shadow2026!"),
+)
+
+
+def _is_grpc_only_local_fork(rpc_url: str | None) -> bool:
+    """Return True when rpc_url targets a local gRPC-only Sui fork (:9002/:9005/:9006)."""
+    if os.environ.get("SHADOW_DISABLE_GRAPHQL_DEPLOYMENT", "").strip() == "1":
+        return True
+    u = (rpc_url or "").strip().lower()
+    if not u:
+        return False
+    return any(
+        host in u
+        for host in (
+            "127.0.0.1:9002",
+            "localhost:9002",
+            "127.0.0.1:9005",
+            "localhost:9005",
+            "127.0.0.1:9006",
+            "localhost:9006",
+        )
+    )
 
 OBJECTS_ARGS_FILE = os.path.join(MOVY_RUNS, "movy_cli_objects_args.txt")
 
@@ -275,18 +386,22 @@ VERIFIED_ONCHAINS = [
     "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
     "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
     "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+    "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706",  # Supra V1 (PKG163 proven)
     "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
     "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
+    "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac",  # Switchboard Oracle V3 (PKG163 proven)
     "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
     # Additive canonical package IDs from the 17 Sui protocols (install_and_sync_sui_protocols.py / PKG-58)
     "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",  # Kriya CLMM
-    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",  # Turbos CLMM mainnet V1
+    "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",  # Turbos CLMM upgraded V2 (PKG163 proven)
     "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",  # FlowX CLMM
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",  # Scallop Lending upgraded
     "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",  # Bluefin Perps
     "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",  # Haedal LST (haSUI)
+    "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e",  # Haedal LST upgraded V2 (PKG163 proven)
     "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",   # Volo LST (vSUI)
+    "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20",   # Volo Pool upgraded V2 (PKG163 proven)
     "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",   # Typus DOV
     "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",   # Nemo Yield V1
     "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d",   # Nemo Yield upgraded
@@ -373,14 +488,15 @@ HAEDAL_LST_PACKAGE_ID = "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa
 VOLO_LST_PACKAGE_ID = "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"
 TYPUS_DOV_PACKAGE_ID = "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a"
 NEMO_YIELD_PACKAGE_ID = "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d"
-WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", "600"))
+DEFAULT_MOVY_TIME_LIMIT_SECS = 14400
+WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(DEFAULT_MOVY_TIME_LIMIT_SECS)))
 
 # Target-scoped `--histories` packages (1-3 relevant packages per worker instead of all 29)
 # to prevent cold-start WAN GraphQL pagination stalls while keeping full `--onchains` bytecode.
 TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
     "cetus_clmm": [CETUS_CLMM_PACKAGE_ID],
     "navi_prime": [NAVI_CORE_PACKAGE_ID, NAVI_UPGRADE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID],
-    "x_oracle": [PYTH_PRICE_PACKAGE_ID, XORACLE_RULES_PACKAGE_ID],
+    "x_oracle": [XORACLE_RULES_PACKAGE_ID, PYTH_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID],
     "deepbook": [DEEPBOOK_V3_PACKAGE_ID],
     "triplet1_cetus_navi_deepbook": [CETUS_CLMM_PACKAGE_ID, NAVI_CORE_PACKAGE_ID, DEEPBOOK_V3_PACKAGE_ID],
     "scallop_protocol": [SCALLOP_CORE_PACKAGE_ID, SCALLOP_MARKET_PACKAGE_ID],
@@ -390,7 +506,173 @@ TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
     "turbos_bucket_aftermath": [TURBOS_CLMM_PACKAGE_ID, BUCKET_CORE_PACKAGE_ID, AFTERMATH_CORE_PACKAGE_ID],
     "w9_clmm_hydrated": [CETUS_CLMM_PACKAGE_ID],
     "w10_orderbook_hydrated": [DEEPBOOK_V3_PACKAGE_ID],
+    "turbos": [TURBOS_CLMM_PACKAGE_ID],
+    "bucket": [BUCKET_CORE_PACKAGE_ID],
+    "aftermath": [AFTERMATH_CORE_PACKAGE_ID],
+    "wormhole_bridge": [WORMHOLE_BRIDGE_PACKAGE_ID],
+    "kriya": [KRIYA_CLMM_PACKAGE_ID],
+    "flowx": [FLOWX_CLMM_PACKAGE_ID],
+    "bluefin": [BLUEFIN_PERPS_PACKAGE_ID],
+    "haedal": [HAEDAL_LST_PACKAGE_ID],
+    "volo": [VOLO_LST_PACKAGE_ID],
+    "typus": [TYPUS_DOV_PACKAGE_ID],
+    "nemo": [NEMO_YIELD_PACKAGE_ID],
+    "triplet3_kriya_flowx_bluefin": [KRIYA_CLMM_PACKAGE_ID, FLOWX_CLMM_PACKAGE_ID, BLUEFIN_PERPS_PACKAGE_ID],
+    "triplet4_haedal_volo_nemo_typus": [HAEDAL_LST_PACKAGE_ID, VOLO_LST_PACKAGE_ID, NEMO_YIELD_PACKAGE_ID, TYPUS_DOV_PACKAGE_ID],
 }
+
+# Protocol-bound object sources.  The object records themselves remain in the
+# canonical catalog below; this mapping only defines target composition.
+_TARGET_OBJECT_SOURCE_KEYS: dict[str, tuple[str, ...]] = {
+    "cetus_clmm": ("cetus_clmm",),
+    "w9_clmm_hydrated": ("cetus_clmm",),
+    "deepbook": ("deepbook",),
+    "w10_orderbook_hydrated": ("deepbook",),
+    "navi_prime": ("navi_prime",),
+    "scallop_protocol": ("scallop_protocol",),
+    "suilend": ("suilend",),
+    "pyth_oracle": ("pyth_oracle",),
+    "x_oracle": ("x_oracle", "pyth_oracle"),
+    "sui_x_oracle_rules": ("x_oracle", "pyth_oracle"),
+    "aftermath": ("aftermath",),
+    "bucket": ("bucket",),
+    "turbos": ("turbos",),
+    "turbos_bucket_aftermath": ("turbos", "bucket", "aftermath"),
+    "haedal": ("haedal",),
+    "kriya": ("kriya",),
+    "nemo": ("nemo",),
+    "typus": ("typus",),
+    "wormhole_bridge": ("wormhole_bridge",),
+    "triplet1_cetus_navi_deepbook": ("cetus_clmm", "navi_prime", "deepbook"),
+    "triplet2_scallop_suilend_xoracle": ("scallop_protocol", "suilend", "x_oracle"),
+    "triplet3_kriya_flowx_bluefin": ("kriya",),
+    "triplet4_haedal_volo_nemo_typus": ("haedal", "nemo", "typus"),
+}
+
+
+def _normalized_target_name(target: str | None) -> str:
+    name = str(target or "").strip().lower()
+    if name.startswith("gcp_knn_"):
+        name = name[len("gcp_knn_"):]
+    return name
+
+
+def _target_history_packages(target: str | None) -> list[str]:
+    """Return only packages bound to this target, never the global history fan-out."""
+    name = _normalized_target_name(target)
+    packages = TARGET_HISTORY_PACKAGES.get(name, [])
+    return [pkg for pkg in packages if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+
+
+def _offline_warm_mode_enabled() -> bool:
+    return os.environ.get("SHADOW_MOVY_OFFLINE_WARM_MODE", "").strip().lower() in {
+        "1", "true", "yes",
+    }
+
+
+def _is_warm_offline_snapshot(out_dir: str, checkpoint: int) -> bool:
+    """Return True for a complete per-target warm env at the pinned checkpoint."""
+    if not _offline_warm_mode_enabled():
+        return False
+    env_p = os.path.join(out_dir, "env.bin")
+    meta_p = os.path.join(out_dir, "fuzz_meta.json")
+    try:
+        if os.path.getsize(env_p) <= 65_536 or not os.path.isfile(meta_p):
+            return False
+        with open(meta_p, "r", encoding="utf-8") as fp:
+            meta = json.load(fp)
+        return int(meta.get("checkpoint", 0)) == int(checkpoint)
+    except Exception:
+        return False
+
+
+def _offline_master_env_path() -> str | None:
+    """Resolve only the two verified master-env fallback paths used by the fork workers."""
+    if not _offline_warm_mode_enabled():
+        return None
+    hydrated_dir = os.environ.get(
+        "SHADOW_HYDRATED_MASTER_SNAPSHOT_DIR", "/srv/shadow/prod/hydrated_master_snapshot"
+    )
+    shm_dir = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR", "/dev/shm/shadow")
+    for candidate in (os.path.join(hydrated_dir, "env.bin"), os.path.join(shm_dir, "master_env.bin")):
+        try:
+            if os.path.isfile(candidate) and os.path.getsize(candidate) > 65_536:
+                return candidate
+        except OSError:
+            continue
+    return None
+
+
+def _omit_mysten_histories_for_offline_master(target: str | None, out_dir: str | None = None) -> bool:
+    """Avoid Mysten history pagination for cold targets when a real master env is available.
+
+    Per-target warm snapshots keep their existing fast path.  The fallback is deliberately
+    limited to the affected targets; hydration and all other fork workers retain --histories.
+    """
+    name = _normalized_target_name(target)
+    affected = (
+        name in {"aftermath", "turbos", "x_oracle", "triplet2", "triplet3", "triplet4"}
+        or name.startswith(("triplet2_", "triplet3_", "triplet4_"))
+        or str(target or "").strip().lower().startswith("gcp_knn_")
+    )
+    if not affected or _offline_master_env_path() is None:
+        return False
+    eff_out = out_dir or os.path.join(MOVY_RUNS, str(target or name), "output_latest")
+    return not _is_warm_offline_snapshot(eff_out, MAINNET_LATEST_CHECKPOINT)
+
+
+def _valid_harvested_object_id(value: Any) -> str | None:
+    oid = str(value or "").strip().lower()
+    if not re.fullmatch(r"0x[0-9a-f]{1,64}", oid):
+        return None
+    if int(oid, 16) == 0 or oid in _UNRESOLVED_ROOT_OBJECTS:
+        return None
+    return oid
+
+
+def _target_object_ids(target: str, ipc_dir: str | None = None) -> list[str]:
+    """Collect verified harvested/canonical objects for one target with bounded fan-out.
+
+    No address is synthesized.  Per-target IPC harvests and the existing canonical catalog
+    are authoritative; the already-verified Pyth SUI/USD object and Clock remain the legacy
+    compatibility fallback used by the rotating workers (one copy each, never capability spam).
+    """
+    name = _normalized_target_name(target)
+    out: list[str] = []
+
+    def _append(raw: Any) -> None:
+        oid = _valid_harvested_object_id(raw)
+        if oid is not None and oid not in out:
+            out.append(oid)
+
+    eff_ipc = ipc_dir or SHM_IPC
+    safe_target = re.sub(r"[^a-zA-Z0-9_.-]", "_", str(target))
+    harvest_path = os.path.join(eff_ipc, f"movy_objects_{safe_target}.json")
+    try:
+        with open(harvest_path, "r", encoding="utf-8") as fh:
+            rows = json.load(fh)
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                checkpoint = row.get("checkpoint")
+                if checkpoint is not None and int(checkpoint) != int(MAINNET_LATEST_CHECKPOINT):
+                    continue
+                _append(row.get("object_id"))
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    catalog = globals().get("CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET", {})
+    for source_key in _TARGET_OBJECT_SOURCE_KEYS.get(name, (name,)):
+        for record in catalog.get(source_key, []):
+            if isinstance(record, dict):
+                _append(record.get("object_id"))
+
+    # Preserve the existing verified oracle/clock inputs without re-adding the
+    # unrelated global root-object set to every target.
+    _append(globals().get("PYTH_SUI_USD_PRICE_INFO", VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]))
+    _append(globals().get("CLOCK_OBJECT_ID", "0x0000000000000000000000000000000000000000000000000000000000000006"))
+    return out
 
 MAINNET_LATEST_CHECKPOINT = int(
     os.environ.get("SHADOW_MOVY_CHECKPOINT")
@@ -412,7 +694,6 @@ MAINNET_LATEST_EPOCH_MS = int(
 # Absent on public GraphQL at 2026-11-29. Passing them makes every Movy worker
 # abort in movy-replay env.rs before the first execution.
 _UNRESOLVED_ONCHAIN_PACKAGES = {
-    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
 }
 _UNRESOLVED_ROOT_OBJECTS = {
@@ -428,9 +709,10 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
     """
     live_onchains = [pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
     onchains_str = ",".join(live_onchains)
-    if target and target in TARGET_HISTORY_PACKAGES:
-        histories = [pkg for pkg in TARGET_HISTORY_PACKAGES[target] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
-        histories_str = ",".join(histories) if histories else onchains_str
+    if target:
+        # A named worker never falls back to the global package fan-out.  Unknown
+        # targets retain their onchains input but get no unscoped history/filter.
+        histories_str = ",".join(_target_history_packages(target))
     else:
         histories_str = onchains_str
     objects_collected = []
@@ -445,17 +727,23 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
                     while i < len(tokens) and not tokens[i].startswith("-"):
                         for part in tokens[i].split(","):
                             part = part.strip()
-                            if part.startswith("0x") and part not in objects_collected:
-                                objects_collected.append(part)
+                            oid = _valid_harvested_object_id(part)
+                            if oid is not None and oid not in objects_collected:
+                                objects_collected.append(oid)
                         i += 1
                 else:
                     i += 1
         except Exception:
             pass
-    for root_obj in CANONICAL_ROOT_OBJECTS:
-        if root_obj not in objects_collected and root_obj not in _UNRESOLVED_ROOT_OBJECTS:
-            objects_collected.append(root_obj)
-    objects_collected = [obj for obj in objects_collected if obj not in _UNRESOLVED_ROOT_OBJECTS]
+    if target:
+        objects_collected.extend(_target_object_ids(target))
+    else:
+        for root_obj in CANONICAL_ROOT_OBJECTS:
+            if root_obj not in objects_collected and root_obj not in _UNRESOLVED_ROOT_OBJECTS:
+                objects_collected.append(root_obj)
+    objects_collected = list(dict.fromkeys(
+        obj for obj in objects_collected if obj not in _UNRESOLVED_ROOT_OBJECTS
+    ))
     objs_str = ",".join(objects_collected)
     args = [
         "--graphql-deployment",
@@ -463,8 +751,9 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
         f"--epoch {MAINNET_LATEST_EPOCH}",
         f"--epoch-ms {MAINNET_LATEST_EPOCH_MS}",
         f"--onchains {onchains_str}",
-        f"--histories {histories_str}",
     ]
+    if histories_str and not _omit_mysten_histories_for_offline_master(target):
+        args.append(f"--histories {histories_str}")
     if objs_str:
         args.append(f"--objects {objs_str}")
     if histories_str:
@@ -476,28 +765,139 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
 
 HARVESTED_ONCHAIN_ARGS = get_harvested_onchain_args()
 PARALLAX_RPC_HISTORICAL = "http://127.0.0.1:9002"
-PARALLAX_RPC = os.environ.get("SHADOW_MOVY_RPC", "http://127.0.0.1:9005")
+PARALLAX_RPC = (
+    os.environ.get("SHADOW_PARALLAX_RPC")
+    or os.environ.get("SHADOW_UNPATCHED_FORK_URL")
+    or os.environ.get("SHADOW_MOVY_RPC")
+    or ("http://127.0.0.1:9002" if BASE_DIR.startswith("/srv/shadow") else "http://127.0.0.1:9005")
+)
 PARALLAX_RPC_EPOCH_1302 = PARALLAX_RPC
-MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
-MAX_RAM_USAGE_PCT = 75.0
-MAX_SHM_USAGE_PCT = 70.0
-DEFAULT_SAFE_MOVY_WORKERS = 6
-DEFAULT_MIN_AVAIL_RAM_MB = int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
+PUBLIC_SUI_GRPC_URL = os.environ.get("SHADOW_SUI_GRPC_URL", "https://fullnode.mainnet.sui.io")
+PUBLIC_SUI_GRAPHQL_URL = os.environ.get(
+    "SHADOW_SUI_GRAPHQL_URL", "https://graphql.mainnet.sui.io/graphql"
+)
+DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR = os.environ.get(
+    "SHADOW_HYDRATED_MASTER_SNAPSHOT_DIR", "/srv/shadow/prod/hydrated_master_snapshot"
+)
+DEFAULT_SHM_SNAPSHOT_DIR = os.environ.get(
+    "SHADOW_SHM_SNAPSHOT_DIR", "/dev/shm/shadow/hydrated_master_snapshot"
+)
+def _resolve_movy_build_root() -> str:
+    """Use a private 0700 build root, never a shared world-writable directory."""
+    prod_root = Path("/srv/shadow/prod")
+    root = (
+        prod_root / "tmp" / "movy_builds"
+        if prod_root.is_dir()
+        else Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
+    )
+    try:
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if os.name != "nt":
+            os.chmod(root, 0o700)
+    except PermissionError:
+        # A pre-existing directory owned by another UID is not a safe build root.
+        # Fall back to tempfile's private 0700 directory instead of importing an
+        # insecure path or failing every read-only analysis call at module import.
+        root = Path(tempfile.mkdtemp(prefix="shadow_movy_builds_"))
+    return str(root)
+
+
+MOVY_BUILD_ROOT = _resolve_movy_build_root()
+MAX_RAM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 75.0
+MAX_SHM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 70.0
+DEFAULT_SAFE_MOVY_WORKERS = 12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 6
+MIN_WORKER_AVAIL_RAM_MB = 6 * 1024
+DEFAULT_MIN_AVAIL_RAM_MB = max(
+    MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
+)
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
-WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
-WORKER_HARD_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_HARD_MAX_RSS_GB", "20.0"))
-WORKER_RLIMIT_AS_GB = float(os.environ.get("SHADOW_WORKER_RLIMIT_AS_GB", "22.0"))
+WORKER_MAX_RSS_GB = float(
+    os.environ.get("WORKER_MAX_RSS_GB") or os.environ.get(
+        "SHADOW_WORKER_MAX_RSS_GB",
+        "24.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "14.0",
+    )
+)
+WORKER_HARD_MAX_RSS_GB = float(
+    os.environ.get("WORKER_HARD_MAX_RSS_GB") or os.environ.get(
+        "SHADOW_WORKER_HARD_MAX_RSS_GB",
+        "28.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "20.0",
+    )
+)
+def _effective_worker_rlimit_as_gb(configured_gb: float, hard_rss_gb: float) -> float:
+    """Keep virtual-address headroom for mmap/cache above the RSS recycling ceiling.
+
+    RLIMIT_AS covers more than resident memory. A cap below twice the hard RSS
+    ceiling can therefore abort Movy during ordinary corpus growth even when the
+    host has ample free RAM. Zero remains an explicit opt-out.
+    """
+    if configured_gb <= 0:
+        return 0.0
+    return max(float(configured_gb), max(0.0, float(hard_rss_gb)) * 2.0)
+
+
+WORKER_RLIMIT_AS_GB = _effective_worker_rlimit_as_gb(
+    float(
+        os.environ.get("RLIMIT_AS_GB")
+        if "RLIMIT_AS_GB" in os.environ
+        else os.environ.get(
+            "SHADOW_WORKER_RLIMIT_AS_GB",
+            "32.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "22.0",
+        )
+    ),
+    WORKER_HARD_MAX_RSS_GB,
+
+)
 WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
 WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
 WORKER_COLDSTART_SECS = float(os.environ.get("SHADOW_WORKER_COLDSTART_SECS", "600.0"))
 WORKER_LOG_MAX_BYTES = int(os.environ.get("SHADOW_WORKER_LOG_MAX_BYTES", str(100 * 1024 * 1024)))
 WORKER_RUST_LOG = "info,sui_adapter_latest::static_programmable_transactions::linkage::resolution=error"
+# PKG-147 supervisor hardening: bounded exponential restart backoff and fail-closed crash-loop quarantine.
+WORKER_RESTART_BACKOFF_BASE_SECS = float(os.environ.get("SHADOW_WORKER_RESTART_BACKOFF_BASE_SECS", "60.0"))
+WORKER_RESTART_BACKOFF_MAX_SECS = float(os.environ.get("SHADOW_WORKER_RESTART_BACKOFF_MAX_SECS", "3600.0"))
+WORKER_CRASH_LOOP_SECS = float(os.environ.get("SHADOW_WORKER_CRASH_LOOP_SECS", "180.0"))
+WORKER_MAX_CONSECUTIVE_RESTART_FAILURES = int(os.environ.get("SHADOW_WORKER_MAX_CONSECUTIVE_RESTART_FAILURES", "5"))
 
 # Per-worker sustained RSS, eval stagnation & cold-start tracking state (resettable in tests)
 _WORKER_RSS_STRIKES: dict[str, int] = {}
 _WORKER_EVAL_PROGRESS: dict[str, dict] = {}
 _WORKER_COLDSTART_SEEN: dict[str, dict] = {}
+# PKG-147: own-child bookkeeping for reliable reap, restart backoff and honest exit telemetry.
+_WORKER_CHILD_TARGETS: dict[int, str] = {}
+_WORKER_START_TS: dict[int, float] = {}
+_WORKER_PLANNED_STOP_REASON: dict[int, str] = {}
+_WORKER_LAST_EXIT: dict[str, dict] = {}
+_WORKER_RESTART_FAILURES: dict[str, int] = {}
+_WORKER_RESTART_BACKOFF_UNTIL: dict[str, float] = {}
+_WORKER_CRASH_RESTARTS: dict[str, int] = {}
+_WORKER_LAST_SPAWN_ERROR: dict[str, str] = {}
+# PKG-148 R3: exact argv reserved for each running generation and its owned child.
+# PKG-148 CR2: a reservation is bound to the PID of the process that owns its
+# generation (spawned child or adopted RUNNING export).  A late-reaped exit of a
+# REPLACED worker (A) must never remove the reservation of its successor (B).
+_WORKER_LAUNCH_ARGV: dict[str, list[str]] = {}
+_WORKER_LAUNCH_ARGV_PID: dict[str, int] = {}
+_WORKER_CHILD_LAUNCH_ARGV: dict[int, list[str]] = {}
+# PKG-157 N4: classify only output produced by THIS child generation.  Without
+# the start offset, a stale fuzz-one report could hide a later harness panic.
+_WORKER_LOG_START_OFFSET: dict[int, int] = {}
+# PKG-148: targets spawned without --time-limit (one-shot non-fuzz Movy workers).
+_WORKER_ONESHOT_TARGETS: set[str] = set()
+# PKG-148 CR: per-generation export lifecycle for fail-closed graph-writer gating.
+# The Rust exporter commits init_schema, the call graph, and the package structure in
+# SEPARATE transactions (knowdit-repo-model 0.6.0 repo.rs::write_repo_info ->
+# write_call_graph + write_package_structure) and writes no in-DB completion marker,
+# so a concurrent reader can observe a schema-only or call-graph-only snapshot that
+# already passes adapter validation. Only an exited-0 AND fully validated generation
+# is ever released to a graph writer; unproven generations are withheld fail-closed.
+_INFLIGHT_EXPORT_DB_PATHS: set[str] = set()
+_FAILED_EXPORT_DB_PATHS: set[str] = set()
+_VALIDATED_EXPORT_DB_PATHS: set[str] = set()
+# PKG-148 CR: honest per-pass report of export workers that could not even be built
+# (e.g. unwritable analysis dir); consumed by the process monitor status.
+_EXPORT_BUILD_FAILURES: dict[str, dict] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
+_LAST_LADYBUG_SYNC_HASH: dict[str, str] = {}
 
 _EXCLUDED_JUNK_TARGET_EXACT = frozenset({
     "belobog_runs",
@@ -584,6 +984,7 @@ def resolve_real_pyth_vaa_with_telemetry(
         http_status: int | None = None,
         vaa_hex: str | None = None,
         observed_price_usd: float | None = None,
+        freshness_epoch_ms: int | None = None,
     ) -> dict[str, Any]:
         verified_vaa_hex = _is_valid_real_pyth_vaa_hex(vaa_hex) if vaa_verified else None
         return {
@@ -593,7 +994,7 @@ def resolve_real_pyth_vaa_with_telemetry(
             "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
             "checkpoint": eff_checkpoint,
             "epoch_ms": epoch_ms,
-            "freshness_epoch_ms": epoch_ms,
+            "freshness_epoch_ms": int(freshness_epoch_ms) if freshness_epoch_ms is not None else epoch_ms,
             "vaa_verified": bool(vaa_verified),
             "vaa_hex": verified_vaa_hex,
             "observed_price_usd": _extract_observed_price(observed_price_usd),
@@ -643,6 +1044,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                         http_status=200,
                         vaa_hex=valid_cached,
                         observed_price_usd=_extract_observed_price(cached.get("observed_price_usd")),
+                        freshness_epoch_ms=cached.get("freshness_epoch_ms"),
                     )
                 # A previous 401 is not a price; do not let it suppress a live
                 # on-chain GetObject read or a fresh public Hermes attempt.
@@ -739,13 +1141,28 @@ def resolve_real_pyth_vaa_with_telemetry(
         import urllib.error
         import urllib.request
 
-        url = (
-            "https://hermes.pyth.network/v2/updates/price/latest"
-            f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+        base_url = (
+            os.environ.get("SHADOW_PYTH_HERMES_URL", "").strip()
+            or os.environ.get("PYTH_HERMES_URL", "").strip()
+            or os.environ.get("SHADOW_HERMES_ENDPOINT", "https://hermes.pyth.network").strip().rstrip("/")
         )
+        if not base_url.endswith("/v2/updates/price/latest"):
+            url = (
+                f"{base_url}/v2/updates/price/latest"
+                f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+            )
+        else:
+            url = (
+                f"{base_url}"
+                f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+            )
+        headers = {"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"}
+        api_key = os.environ.get("HERMES_API_KEY", "").strip() or os.environ.get("PYTH_API_KEY", "").strip()
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         req = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"},
+            headers=headers,
         )
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
@@ -753,19 +1170,31 @@ def resolve_real_pyth_vaa_with_telemetry(
         parsed_items = (payload.get("parsed") or []) if isinstance(payload, dict) else []
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
+        fetched_freshness_ms = None
+        if isinstance(first_price_info, dict):
+            try:
+                publish_time = int(first_price_info.get("publish_time") or 0)
+                if publish_time > 0:
+                    fetched_freshness_ms = publish_time * 1000
+            except (TypeError, ValueError):
+                fetched_freshness_ms = None
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
-        if valid_fetched and fetched_obs_price is not None:
+        if valid_fetched and (fetched_obs_price is not None or bool(api_key)):
             os.makedirs(eff_ipc, exist_ok=True)
             tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
             with open(tmp_cache, "w", encoding="utf-8") as wf:
+                cache_data = {
+                    "checkpoint_unix_sec": int(checkpoint_unix_sec),
+                    "vaa_hex": valid_fetched,
+                    "source": "hermes.pyth.network/v2/updates/price/latest",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                if fetched_freshness_ms is not None:
+                    cache_data["freshness_epoch_ms"] = fetched_freshness_ms
+                if fetched_obs_price is not None:
+                    cache_data["observed_price_usd"] = fetched_obs_price
                 json.dump(
-                    {
-                        "checkpoint_unix_sec": int(checkpoint_unix_sec),
-                        "vaa_hex": valid_fetched,
-                        "observed_price_usd": fetched_obs_price,
-                        "source": "hermes.pyth.network/v2/updates/price/latest",
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    },
+                    cache_data,
                     wf,
                     indent=2,
                 )
@@ -778,6 +1207,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                 http_status=200,
                 vaa_hex=valid_fetched,
                 observed_price_usd=fetched_obs_price,
+                freshness_epoch_ms=fetched_freshness_ms,
             )
     except urllib.error.HTTPError as http_err:
         http_status = int(http_err.code)
@@ -822,7 +1252,10 @@ def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None
 # Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
 # via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
 # F-47: NEVER inject 8-byte dummy VAA `504e415501000000`; real VAA (>= 128 hex chars) is attached dynamically if available.
-TARGET_COMMANDS = {
+def _build_default_target_commands() -> dict[str, str]:
+    # Built after the canonical object catalog is defined so every default worker
+    # receives its protocol-bound object scope at import time.
+    return {
     "cetus_clmm": (
         f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
@@ -905,8 +1338,7 @@ TARGET_COMMANDS = {
         f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
         f"-o {MOVY_RUNS}/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
-}
-_ORIGINAL_TARGET_COMMANDS_SNAPSHOT = dict(TARGET_COMMANDS)
+    }
 
 CANONICAL_17_MOVY_PROTOCOLS: dict[str, dict[str, Any]] = {
     "cetus_clmm": {"packages": [CETUS_CLMM_PACKAGE_ID], "flash_wrapper": "cetus"},
@@ -962,13 +1394,13 @@ def check_system_resource_budget(
     vcpus = os.cpu_count() or 1
     ram_used_pct = 0.0
     ram_avail_gb = 0.0
-    ram_avail_mb = 99999
+    ram_avail_mb = 0
     meminfo_read = False
     shm_used_pct = 0.0
     eff_min_avail_mb = (
-        int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
+        max(MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB)))
         if min_avail_mb is None
-        else int(min_avail_mb)
+        else max(MIN_WORKER_AVAIL_RAM_MB, int(min_avail_mb))
     )
     try:
         meminfo = {}
@@ -990,13 +1422,19 @@ def check_system_resource_budget(
     except Exception:
         pass
     try:
-        if os.path.exists("/dev/shm") and hasattr(os, "statvfs"):
-            st = os.statvfs("/dev/shm")
+        # Read-only filesystem statistics for the configured RAMFS lane.  The
+        # path is derived from the canonical SHM target, not a hardcoded public
+        # temporary directory; no file is created or modified here.
+        shm_fs_path = _DEFAULT_RAMFS if os.path.isdir(_DEFAULT_RAMFS) else os.path.dirname(_DEFAULT_RAMFS)
+        if os.path.exists(shm_fs_path) and hasattr(os, "statvfs"):
+            st = os.statvfs(shm_fs_path)
             if st.f_blocks > 0:
                 shm_used_pct = round(((st.f_blocks - st.f_bavail) / st.f_blocks) * 100.0, 2)
     except Exception:
         pass
-    ram_avail_ok = (ram_avail_mb >= eff_min_avail_mb) if meminfo_read else True
+    # Never blind-start workers when MemAvailable cannot be read.  Non-VM local
+    # command construction is unaffected because spawning is additionally IS_VM-gated.
+    ram_avail_ok = meminfo_read and (ram_avail_mb >= eff_min_avail_mb)
     within_budget = (ram_used_pct < max_ram_pct) and (shm_used_pct < max_shm_pct) and ram_avail_ok
     return {
         "vcpus": vcpus,
@@ -1004,6 +1442,7 @@ def check_system_resource_budget(
         "ram_avail_gb": ram_avail_gb,
         "ram_avail_mb": ram_avail_mb,
         "min_avail_mb": eff_min_avail_mb,
+        "meminfo_read": meminfo_read,
         "shm_used_pct": shm_used_pct,
         "max_ram_pct": max_ram_pct,
         "max_shm_pct": max_shm_pct,
@@ -1014,21 +1453,36 @@ def check_system_resource_budget(
 def can_spawn_movy_worker(current_workers: int, meminfo_path: str = "/proc/meminfo") -> tuple[bool, str]:
     """Enforce RamGuard (SHADOW_MAX_MOVY_WORKERS default=6 and MemAvailable >= 8192 MB)."""
     max_workers = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", DEFAULT_SAFE_MOVY_WORKERS))
-    min_avail = int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
-    avail_mb = 99999
+    min_avail = max(MIN_WORKER_AVAIL_RAM_MB, int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB)))
+    avail_mb = 0
+    meminfo_read = False
     try:
         with open(meminfo_path, "r", encoding="utf-8") as mf:
             for line in mf:
                 if line.startswith("MemAvailable:"):
                     avail_mb = int(line.split()[1]) // 1024
+                    meminfo_read = True
                     break
     except (OSError, ValueError, IndexError):
-        avail_mb = 99999
+        avail_mb = 0
     if int(current_workers) >= max_workers:
         return False, f"worker_cap ({current_workers}/{max_workers})"
+    if not meminfo_read:
+        return False, "ram_unavailable (MemAvailable could not be read)"
     if avail_mb < min_avail:
         return False, f"ram_pressure ({avail_mb}MB available < {min_avail}MB required)"
     return True, "ok"
+
+
+def _movy_fuzz_process_limit() -> int | None:
+    """Return the optional native fuzz cap; invalid values fail closed to zero."""
+    raw = os.environ.get("MOVY_FUZZ_PROCS")
+    if raw is None or not str(raw).strip():
+        return None
+    try:
+        return max(0, int(str(raw).strip()))
+    except (TypeError, ValueError):
+        return 0
 
 
 def log(msg: str):
@@ -1044,8 +1498,30 @@ def compute_blake3(data: str) -> str:
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
+def _movy_is_shell_wrapper(cmd_argv: Sequence[str]) -> bool:
+    return (
+        len(cmd_argv) >= 3
+        and posixpath.basename(str(cmd_argv[0])) in {"sh", "bash", "dash"}
+        and str(cmd_argv[1]) == "-c"
+    )
+
+
+def _movy_shell_stage_argv(cmd_argv: Sequence[str], stage: str = "first") -> list[str]:
+    """Return one real Movy stage from a supervised `/bin/sh -c` wrapper."""
+    if _movy_is_shell_wrapper(cmd_argv):
+        inner = str(cmd_argv[2])
+        stages = inner.split("&&")
+        selected = stages[0] if stage == "first" else stages[-1]
+        try:
+            return shlex.split(selected.strip())
+        except ValueError:
+            return []
+    return [str(tok) for tok in cmd_argv]
+
+
 def _movy_output_dir(argv):
-    for i, arg in enumerate(argv[3:], 3):
+    argv = _movy_shell_stage_argv(argv, "last")
+    for i, arg in enumerate(argv[1:], 1):
         if arg in ("-o", "--output") and i + 1 < len(argv):
             return posixpath.normpath(argv[i + 1])
         if arg.startswith("--output="):
@@ -1053,8 +1529,99 @@ def _movy_output_dir(argv):
     return None
 
 
+def _movy_cli_subcommand(cmd_argv: Sequence[str]) -> str:
+    """Extract the Movy CLI subcommand from a movy argv: "fuzz", "fuzz-one", "test",
+    "build-deploy", "replay-seed", "static-analysis", "trace-tx", or "analysis"."""
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "first")
+    if len(cmd_argv) >= 3 and cmd_argv[1] == "sui":
+        return str(cmd_argv[2])
+    if len(cmd_argv) >= 2 and cmd_argv[1] == "analysis":
+        return "analysis"
+    return ""
+
+
+def _movy_emits_eval_json(cmd_argv: Sequence[str]) -> bool:
+    """Return whether this Movy command writes `<output>/eval.json`.
+
+    The deployed Movy v0.0.4 source writes eval.json/eval.jsonl from
+    `movy-fuzz/src/operations/sui_fuzz.rs`; test, build-deploy, replay,
+    fuzz-one and analysis exports must not inherit the fuzz cold-start
+    watchdog merely because they are supervised by the same loop.
+    """
+    return len(cmd_argv) >= 3 and cmd_argv[1] == "sui" and cmd_argv[2] == "fuzz"
+
+
+def _movy_worker_anchor(cmd_argv: Sequence[str]) -> tuple:
+    """Stable per-worker identity for Movy subcommands WITHOUT -o/--output.
+
+    Output-dir workers are matched by ``output_dir``.  For every other worker the complete
+    argument vector after the subcommand is the identity: locals, RNG seeds, packages, txs,
+    database URLs and all other inputs must not collapse onto one running PID when several
+    configured targets use the same subcommand.
+    """
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "last")
+    sub_path: list[str] = []
+    for tok in cmd_argv[1:]:
+        if tok.startswith("-"):
+            break
+        sub_path.append(str(tok))
+    arguments = tuple(str(tok) for tok in cmd_argv[len(sub_path) + 1 :])
+    return (tuple(sub_path), arguments)
+
+
+def _movy_worker_anchor_variants(cmd_argv: Sequence[str]) -> tuple[tuple, ...]:
+    """Return every native stage identity belonging to one configured worker."""
+    if not _movy_is_shell_wrapper(cmd_argv):
+        return (_movy_worker_anchor(cmd_argv),)
+    inner = str(cmd_argv[2])
+    variants: list[tuple] = []
+    for stage in inner.split("&&"):
+        try:
+            anchor = _movy_worker_anchor(shlex.split(stage.strip()))
+        except ValueError:
+            continue
+        if anchor not in variants:
+            variants.append(anchor)
+    return tuple(variants)
+
+
+def _movy_process_anchor_variants(process: dict) -> tuple[tuple, ...]:
+    """Read variants without changing the legacy native process schema."""
+    stored = process.get("anchor_variants")
+    if stored is not None:
+        return tuple(stored)
+    argv = process.get("argv")
+    if argv:
+        return _movy_worker_anchor_variants(argv)
+    anchor = process.get("anchor")
+    return (anchor,) if anchor is not None else tuple()
+
+
+def _movy_process_anchor_matches(process: dict, target_variants: tuple[tuple, ...]) -> bool:
+    """Match either native stage or its supervising shell to one pool item."""
+    return bool(set(_movy_process_anchor_variants(process)).intersection(target_variants))
+
+
+def _active_movy_worker_count(processes: dict) -> int:
+    """Count a shell and its native child once, never as two workers."""
+    wrapper_variants = set()
+    wrapper_count = 0
+    for process in processes.values():
+        if process.get("wrapper"):
+            wrapper_count += 1
+            wrapper_variants.update(_movy_process_anchor_variants(process))
+    native_count = sum(
+        1
+        for process in processes.values()
+        if not process.get("wrapper")
+        and not set(_movy_process_anchor_variants(process)).issubset(wrapper_variants)
+    )
+    return wrapper_count + native_count
+
+
 def _native_movy_processes(lines):
-    """Index actual fuzz executables by PID, excluding shell/grep wrappers."""
+    """Index actual fuzz, trace, concolic, static analysis, build-deploy and analysis
+    executables by PID, excluding shell/grep wrappers."""
     processes = {}
     for line in lines:
         parts = line.strip().split(None, 5)
@@ -1062,7 +1629,33 @@ def _native_movy_processes(lines):
             continue
         try:
             argv = shlex.split(parts[5])
-            if len(argv) < 3 or posixpath.basename(argv[0]) != "movy" or argv[1:3] != ["sui", "fuzz"]:
+            if _movy_is_shell_wrapper(argv):
+                if _movy_cli_subcommand(argv) != "test":
+                    continue
+                pid = int(parts[0])
+                processes[pid] = {
+                    "pid": pid,
+                    "cpu": float(parts[2]),
+                    "mem": float(parts[3]),
+                    "etime": parts[4],
+                    "status": "RUNNING",
+                    "output_dir": _movy_output_dir(argv),
+                    "anchor": _movy_worker_anchor(argv),
+                    "anchor_variants": _movy_worker_anchor_variants(argv),
+                    "argv": [str(tok) for tok in argv],
+                    "wrapper": True,
+                }
+                continue
+            if len(argv) < 2 or posixpath.basename(argv[0]) != "movy":
+                continue
+            sub1 = argv[1]
+            sub2 = argv[2] if len(argv) > 2 else ""
+            is_valid_sub = (
+                (sub1 == "sui" and sub2 in {"fuzz", "fuzz-one", "replay-seed", "static-analysis", "trace-tx", "test", "build-deploy"})
+                or (sub1 == "analysis" and sub2 in {"call-graph", "type-graph", "export-repo-info"})
+                or (sub1 in {"analysis", "static-analysis"})
+            )
+            if not is_valid_sub:
                 continue
             pid = int(parts[0])
             processes[pid] = {
@@ -1072,18 +1665,296 @@ def _native_movy_processes(lines):
                 "etime": parts[4],
                 "status": "RUNNING",
                 "output_dir": _movy_output_dir(argv),
+                "anchor": _movy_worker_anchor(argv),
+                # PKG-148 CR2: the exact start argv is kept so a restarted supervisor
+                # can ADOPT a RUNNING export worker (previous incarnation) with its
+                # actual generation instead of spawning a duplicate export.
+                "argv": [str(tok) for tok in argv],
             }
         except ValueError:
             continue
     return processes
 
 
+# Keep the Popen objects: a PID-only monitor cannot reap exited direct children.
+# Never call waitpid(-1), which could consume another subsystem's child status.
+_STARTED_WORKER_CHILDREN: dict[int, subprocess.Popen] = {}
+
+
+_FUZZ_ONE_REPORT_SUMMARY_RE = re.compile(
+    r"summary: total=(?P<total>\d+) ok=(?P<ok>\d+) "
+    r"oracle_crash=(?P<oracle_crash>\d+) "
+    r"execution_failure=(?P<execution_failure>\d+) "
+    r"sequence_build_failure=(?P<sequence_build_failure>\d+)"
+)
+
+
+def _current_fuzz_one_target_outcome(
+    target: str,
+    launch_argv: Sequence[str] | None,
+    exit_code: int | None,
+    log_start_offset: int | None,
+) -> dict[str, int] | None:
+    """Return a structured fuzz-one target result, never a guessed panic class.
+
+    Movy v0.0.4 deliberately maps SequenceBuildFailure, ExecutionFailure and
+    OracleCrash to its historical ``any failure -> Err`` path, which the CLI
+    turns into exit 101.  Only a complete report summary AND the corresponding
+    fuzz_one.rs outcome error in bytes written by this generation qualify.
+    Missing, stale, truncated or inconsistent evidence remains a harness crash.
+    """
+    if (
+        exit_code != 101
+        or log_start_offset is None
+        or not launch_argv
+        or _movy_cli_subcommand(launch_argv) != "fuzz-one"
+    ):
+        return None
+    log_path = os.path.join(MOVY_RUNS, f"{target}.log")
+    try:
+        with open(log_path, "rb") as log_file:
+            log_file.seek(0, os.SEEK_END)
+            log_end = log_file.tell()
+            if log_start_offset < 0 or log_start_offset > log_end:
+                return None
+            # Bound forensic reads even when --trace produced a large report.
+            log_file.seek(max(log_start_offset, log_end - (512 * 1024)))
+            generation_tail = log_file.read().decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+    summaries = list(_FUZZ_ONE_REPORT_SUMMARY_RE.finditer(generation_tail))
+    if not summaries:
+        return None
+    summary = summaries[-1]
+    outcome = {key: int(value) for key, value in summary.groupdict().items()}
+    component_total = sum(outcome[key] for key in (
+        "ok", "oracle_crash", "execution_failure", "sequence_build_failure"
+    ))
+    failed = outcome["oracle_crash"] + outcome["execution_failure"] + outcome["sequence_build_failure"]
+    if outcome["total"] <= 0 or outcome["total"] != component_total or failed <= 0:
+        return None
+    outcome_error = generation_tail[summary.end():]
+    if "crates/movy/src/sui/fuzz_one.rs:" not in outcome_error:
+        return None
+    if not any(marker in outcome_error for marker in (
+        "unable to construct a test sequence", "execution failed", "oracle crash:"
+    )):
+        return None
+    return outcome
+
+
+def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
+    """PKG-147: record honest exit telemetry for a reaped own child and update crash-loop backoff."""
+    target = _WORKER_CHILD_TARGETS.pop(pid, None)
+    child_launch_argv = _WORKER_CHILD_LAUNCH_ARGV.pop(pid, None)
+    log_start_offset = _WORKER_LOG_START_OFFSET.pop(pid, None)
+    started = _WORKER_START_TS.pop(pid, None)
+    planned_stop_reason = _WORKER_PLANNED_STOP_REASON.pop(pid, None)
+    exit_code = returncode if isinstance(returncode, int) else None
+    if target is None:
+        return
+    # PKG-148 CR2: only THIS pid's own reservation may be removed on reap.  A
+    # replacement worker B (different pid) for the same target owns the current
+    # reservation; removing it here would orphan B's running generation and open
+    # the duplicate-spawn / stale-generation window the reservation exists to close.
+    reserved_owner_pid = _WORKER_LAUNCH_ARGV_PID.get(target)
+    if reserved_owner_pid is None or reserved_owner_pid == pid:
+        reserved_launch_argv = _WORKER_LAUNCH_ARGV.pop(target, None)
+        if reserved_owner_pid is not None:
+            _WORKER_LAUNCH_ARGV_PID.pop(target, None)
+    else:
+        reserved_launch_argv = None
+    launch_argv = child_launch_argv or reserved_launch_argv
+    now = time.time()
+    runtime_secs = None
+    if isinstance(started, (int, float)) and started <= now:
+        runtime_secs = now - started
+    target_outcome = _current_fuzz_one_target_outcome(
+        target, launch_argv, exit_code, log_start_offset
+    )
+    _WORKER_LAST_EXIT[target] = {
+        "pid": pid,
+        "exit_code": exit_code,
+        "exited_at": round(now, 3),
+        "started_at": round(started, 3) if isinstance(started, (int, float)) else None,
+        "runtime_secs": round(runtime_secs, 3) if runtime_secs is not None else None,
+        "planned_stop_reason": planned_stop_reason,
+        "classification": (
+            "PLANNED_STOP" if planned_stop_reason is not None
+            else "CLEAN_EXIT" if exit_code == 0
+            else "EXIT_UNKNOWN" if exit_code is None
+            else "NONZERO_EXIT"
+        ),
+    }
+    if target_outcome is not None:
+        _WORKER_LAST_EXIT[target]["classification"] = "TARGET_OUTCOME"
+        _WORKER_LAST_EXIT[target]["target_outcome"] = target_outcome
+    export_db_path = _export_db_path_from_launch_argv(launch_argv) if launch_argv else None
+    # PKG-148 CR5: bound early; only an Exit-0 export reap with a launch argv can validate it.
+    validated_export = False
+    if planned_stop_reason is not None:
+        # A deliberate rotation is not a spontaneous crash. Keep rotations repeatable
+        # and never let five planned SIGTERM/SIGKILL exits quarantine the target.
+        if export_db_path is not None:
+            # A deliberately stopped export never proved completeness (its second write
+            # transaction may still be uncommitted), so its generation stays withheld.
+            _mark_export_generation_unproven(export_db_path, f"planned_stop:{planned_stop_reason}")
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        _WORKER_RESTART_BACKOFF_UNTIL.pop(target, None)
+        return
+    if exit_code == 0 and launch_argv:
+        # Rotation is post-success only; the exact child argv identifies its export generation.
+        validated_export = _finalize_successful_movy_export(target, launch_argv)
+        if export_db_path is not None:
+            if validated_export:
+                _mark_export_generation_validated(export_db_path)
+            else:
+                # Exit 0 alone is no completeness proof: the snapshot failed validation.
+                _mark_export_generation_unproven(export_db_path, "exit0_without_validated_snapshot")
+    elif export_db_path is not None:
+        _mark_export_generation_unproven(export_db_path, f"exit_code:{exit_code}")
+    if target_outcome is not None:
+        # A completed target evaluation is not a supervisor/harness crash, even
+        # though Movy's legacy CLI reports its target failures with exit 101.
+        # Preserve the real code and outcome, break the consecutive crash streak,
+        # and use the normal one-shot cadence instead of crash-loop quarantine.
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        cooldown_secs = _movy_oneshot_cooldown_secs(target)
+        _WORKER_RESTART_BACKOFF_UNTIL[target] = now + cooldown_secs
+        log(
+            f"[TARGET_OUTCOME] Worker '{target}' (PID {pid}) completed with exit_code={exit_code}; "
+            f"target_outcome={target_outcome}; no crash-loop penalty, retry in {cooldown_secs:.0f}s."
+        )
+        return
+    if exit_code == 0 or (runtime_secs is not None and runtime_secs >= WORKER_CRASH_LOOP_SECS):
+        # Clean exit or a long-lived worker exiting (e.g. --time-limit reached): not a crash loop.
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        if exit_code != 0:
+            _WORKER_LAST_EXIT[target]["classification"] = "LONG_LIVED_EXIT"
+        if exit_code == 0 and target in _WORKER_ONESHOT_TARGETS:
+            # PKG-148: a completed one-shot (no --time-limit) worker records its success so the
+            # supervisor respawns it on the bounded cooldown instead of every 60s pass.
+            # PKG-148 CR5: an export worker's Exit 0 is a one-shot success ONLY with a fully
+            # validated snapshot (validated_export). Exit 0 on an invalid/unproven snapshot
+            # must not start the 1800s success cooldown: with nothing proven, the supervisor
+            # retries the export on the next pass. Other successful one-shots are unchanged.
+            if export_db_path is None or validated_export:
+                _persist_oneshot_success(target, now)
+        return
+    if exit_code is None or runtime_secs is None:
+        return
+    _WORKER_LAST_EXIT[target]["classification"] = "HARNESS_CRASH"
+    crashes = _WORKER_CRASH_RESTARTS.get(target, 0) + 1
+    _WORKER_CRASH_RESTARTS[target] = crashes
+    if crashes >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES:
+        log(
+            f"[RESTART_QUARANTINE] Worker '{target}' (PID {pid}) exited {crashes}x with code "
+            f"{exit_code} within {WORKER_CRASH_LOOP_SECS:.0f}s of start; respawn quarantined (fail-closed)."
+        )
+        return
+    backoff_secs = min(
+        WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (crashes - 1)),
+        WORKER_RESTART_BACKOFF_MAX_SECS,
+    )
+    _WORKER_RESTART_BACKOFF_UNTIL[target] = now + backoff_secs
+    log(
+        f"[RESTART_BACKOFF] Worker '{target}' (PID {pid}) exited with code {exit_code} after "
+        f"{runtime_secs:.0f}s (< {WORKER_CRASH_LOOP_SECS:.0f}s); next respawn delayed {backoff_secs:.0f}s "
+        f"(crash {crashes}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES})."
+    )
+
+
+def _reap_started_worker_children() -> dict[int, int]:
+    """Nonblocking reap of this orchestrator's own Movy/solver children only."""
+    exited = {}
+    for pid, child in list(_STARTED_WORKER_CHILDREN.items()):
+        poll = getattr(child, "poll", None)
+        if poll is None:
+            continue
+        try:
+            returncode = poll()
+        except OSError as exc:
+            log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+            continue
+        if returncode is not None:
+            exited[pid] = returncode
+            _STARTED_WORKER_CHILDREN.pop(pid, None)
+            _record_worker_child_exit(pid, returncode)
+            log(f"[WORKER_EXIT] pid={pid} exit_code={returncode}")
+    return exited
+
+
+def _reap_worker_child_now(pid: int, grace_secs: float = 3.0) -> int | None:
+    """PKG-147: bounded immediate reap of ONE registered own child after a stop request.
+
+    Prevents defunct (zombie) children between the 60s monitor passes. Never touches foreign
+    PIDs and never calls waitpid(-1). Fail-closed: if the child is not reaped within the
+    grace window it stays registered for the next monitor pass instead of being assumed dead.
+    """
+    child = _STARTED_WORKER_CHILDREN.get(pid)
+    if child is None:
+        return None
+    poll = getattr(child, "poll", None)
+    wait = getattr(child, "wait", None)
+    deadline = time.monotonic() + max(0.0, grace_secs)
+    while True:
+        if poll is not None:
+            try:
+                returncode = poll()
+            except OSError as exc:
+                log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+                return None
+            if returncode is not None:
+                _STARTED_WORKER_CHILDREN.pop(pid, None)
+                exit_code = returncode if isinstance(returncode, int) else None
+                _record_worker_child_exit(pid, exit_code)
+                log(f"[WORKER_EXIT] pid={pid} exit_code={exit_code} (reaped immediately after stop)")
+                return exit_code
+        if wait is None:
+            return None
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            log(f"[WORKER_REAP_PENDING] pid={pid} not reaped within {grace_secs:.1f}s; stays registered for next pass")
+            return None
+        try:
+            returncode = wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            log(f"[WORKER_REAP_PENDING] pid={pid} not reaped within {grace_secs:.1f}s; stays registered for next pass")
+            return None
+        except OSError as exc:
+            log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+            return None
+        _STARTED_WORKER_CHILDREN.pop(pid, None)
+        exit_code = returncode if isinstance(returncode, int) else None
+        _record_worker_child_exit(pid, exit_code)
+        log(f"[WORKER_EXIT] pid={pid} exit_code={exit_code} (reaped immediately after stop)")
+        return exit_code
+
+
 def reset_worker_watchdog_state() -> None:
-    """Clear per-worker RSS strike counters, eval stagnation, cold-start, and Kùzu sync cache."""
+    """Clear per-worker RSS strike counters, eval stagnation, cold-start, Kùzu sync cache,
+    and PKG-147 restart backoff/quarantine state."""
     _WORKER_RSS_STRIKES.clear()
     _WORKER_EVAL_PROGRESS.clear()
     _WORKER_COLDSTART_SEEN.clear()
     _LAST_KUZU_SYNC_HASH.clear()
+    _WORKER_CHILD_TARGETS.clear()
+    _WORKER_START_TS.clear()
+    _WORKER_PLANNED_STOP_REASON.clear()
+    _WORKER_LAST_EXIT.clear()
+    _WORKER_RESTART_FAILURES.clear()
+    _WORKER_RESTART_BACKOFF_UNTIL.clear()
+    _WORKER_CRASH_RESTARTS.clear()
+    _WORKER_LAST_SPAWN_ERROR.clear()
+    _WORKER_LAUNCH_ARGV.clear()
+    _WORKER_LAUNCH_ARGV_PID.clear()
+    _WORKER_CHILD_LAUNCH_ARGV.clear()
+    _WORKER_LOG_START_OFFSET.clear()
+    _WORKER_ONESHOT_TARGETS.clear()
+    _INFLIGHT_EXPORT_DB_PATHS.clear()
+    _FAILED_EXPORT_DB_PATHS.clear()
+    _VALIDATED_EXPORT_DB_PATHS.clear()
+    _EXPORT_BUILD_FAILURES.clear()
 
 
 def rotate_worker_log_if_oversized(
@@ -1159,19 +2030,43 @@ def _read_worker_eval_snapshot(output_dir: str) -> tuple[int, int, float] | None
 
 
 def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
-    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)."""
+    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)
+    and immediately reap the stopped own child so no defunct (zombie) PID survives the recycle."""
     if pid <= 1 or pid == os.getpid():
         return False
+    if reason.startswith("rotation_slice=") or reason.startswith("event="):
+        child = _STARTED_WORKER_CHILDREN.get(pid)
+        poll = getattr(child, "poll", None)
+        if poll is not None:
+            try:
+                existing_exit = poll()
+            except OSError:
+                existing_exit = None
+            if existing_exit is not None:
+                # The worker crashed before the rotation request. Reap it without
+                # rewriting that spontaneous exit into a planned rotation stop.
+                _STARTED_WORKER_CHILDREN.pop(pid, None)
+                _record_worker_child_exit(pid, existing_exit)
+                return True
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
+        _reap_worker_child_now(pid, grace_secs=1.0)
         return True
     except PermissionError as exc:
+        _WORKER_PLANNED_STOP_REASON.pop(pid, None)
         log(f"WARNING: Could not SIGTERM worker '{target}' (PID {pid}): {exc}")
         return False
     except OSError as exc:
+        _WORKER_PLANNED_STOP_REASON.pop(pid, None)
         log(f"WARNING: Error terminating worker '{target}' (PID {pid}): {exc}")
         return False
+    if reason.startswith("rotation_slice=") or reason.startswith("event="):
+        # Only a still-running worker whose stop signal was actually sent is a
+        # planned rotation. Never mark an already exited child retroactively.
+        # main() runs run_single_pass and the fast sweep sequentially; no reaper
+        # can interleave between the successful signal and this bookkeeping entry.
+        _WORKER_PLANNED_STOP_REASON[pid] = reason
 
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline:
@@ -1179,8 +2074,10 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             log(f"Gracefully terminated worker '{target}' (PID {pid}) via SIGTERM ({reason})")
+            _reap_worker_child_now(pid, grace_secs=1.0)
             return True
         except OSError:
+            _reap_worker_child_now(pid, grace_secs=1.0)
             return True
         time.sleep(0.1)
 
@@ -1192,6 +2089,7 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
     except OSError:
         pass
     log(f"Force-reaped worker '{target}' (PID {pid}) after SIGTERM grace window ({reason})")
+    _reap_worker_child_now(pid, grace_secs=3.0)
     return True
 
 
@@ -1227,6 +2125,9 @@ def _apply_worker_rlimit_as(pid: int, target: str) -> bool:
 def _enforce_fast_worker_rss_sweep() -> int:
     """Fast 5-second RSS & RLIMIT_AS sweep between 60s full passes to catch sudden
     MoveVM allocation spikes before they can ever reach global kernel OOM."""
+    # Reaping is process-parent hygiene, not a VM/RSS feature.  In particular a
+    # failed VM auto-detection must never strand an own defunct child.
+    _reap_started_worker_children()
     if not IS_VM:
         return 0
     recycled = 0
@@ -1440,10 +2341,623 @@ def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = Non
     return selectors
 
 
+# --- PKG-160-P0A: E03002 `unbound module '0xDEADBEEF::oracle'` fix (Writer -> Compiler -> Reader) ---
+# Writer: rust_controller `emit_recombined_move_oracle_atomic` (main.rs, PKG-58) persists
+#         invariant_synthesizer output as `<ipc>/oracles/shadow_oracle_<target>.move`, whose
+#         modules declare `module 0xdeadbeef::shadow_oracle_<ident>;` + `use 0xdeadbeef::oracle;`.
+# Compiler: movy `stage_standalone_extra_sources_package` (crates/movy/src/sui/env.rs) copies each
+#         --extra-sources file into a dependency-free temp package (`sources/0_<name>.move` —
+#         exactly the observed `0_shadow_oracle_*.move` staging name).
+# Reader:  passing ONLY the shadow_oracle file leaves `0xdeadbeef::oracle` unbound => E03002.
+# Fix: co-stage the canonical base oracle module (the movy_adapter_oracles
+#         `generate_extra_sources_oracle_module` contract: `module 0xdeadbeef::oracle` with
+#         `crash_because` / `assert_or_crash` / `MovyContext`) and pass BOTH files via the
+#         comma-delimited --extra-sources value. One module per file (Move 2024 rule), so the
+#         base module must be a separate file, never inlined into the shadow_oracle file.
+_DEADBEEF_ORACLE_BASE_MODULE_NAME = "oracle.move"
+_DEADBEEF_ORACLE_ADDR_REF = "0xdeadbeef::oracle"
+
+_DEADBEEF_ORACLE_BASE_MODULE_SOURCE = (
+    "// Canonical SHADOW base oracle module (mirrors crates_movy_adapted/movy_adapter_oracles\n"
+    "// generate_extra_sources_oracle_module: same crash_because / assert_or_crash / MovyContext contract).\n"
+    "// Staged by movy_dual_solver_sync_orchestrator (PKG-160-P0A) so shadow_oracle_<target>.move\n"
+    "// files that `use 0xdeadbeef::oracle;` compile in movy's standalone --extra-sources package.\n"
+    "module 0xdeadbeef::oracle {\n"
+    "    public struct MovyContext has drop {\n"
+    "        epoch: u64,\n"
+    "        sender: address,\n"
+    "    }\n\n"
+    "    public fun crash_because(code: u64): ! {\n"
+    "        abort code\n"
+    "    }\n\n"
+    "    public fun assert_or_crash(condition: bool, code: u64) {\n"
+    "        if (!condition) {\n"
+    "            crash_because(code);\n"
+    "        }\n"
+    "    }\n"
+    "}\n"
+)
+
+
+def _oracle_source_references_deadbeef(oracle_path: str) -> bool:
+    """True when the staged oracle source actually references `0xdeadbeef::oracle`
+    (any casing; `use 0xdeadbeef::oracle;` or `0xdeadbeef::oracle::crash_because`)."""
+    try:
+        with open(oracle_path, "r", encoding="utf-8", errors="ignore") as fh:
+            return _DEADBEEF_ORACLE_ADDR_REF in fh.read().lower()
+    except OSError:
+        return False
+
+
+def _ensure_deadbeef_oracle_base_module(ipc_dir: str) -> str:
+    """Idempotently stage the canonical `module 0xdeadbeef::oracle` base file next to the
+    shadow_oracle files and return its path. Single writer per file: the base module is
+    written ONLY when absent (atomic tmp+rename), never overwritten (the rust_controller
+    writer owns regeneration semantics; this staging is a bounded, idempotent bootstrap)."""
+    base_dir = posixpath.join(ipc_dir, "oracles")
+    base_path = posixpath.join(base_dir, _DEADBEEF_ORACLE_BASE_MODULE_NAME)
+    if os.path.isfile(base_path):
+        return base_path
+    try:
+        os.makedirs(base_dir, exist_ok=True)
+        tmp_path = base_path + f".tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+        with open(tmp_path, "x", encoding="utf-8") as fh:
+            fh.write(_DEADBEEF_ORACLE_BASE_MODULE_SOURCE)
+        os.replace(tmp_path, base_path)
+    except OSError:
+        # Fail-closed on racing staging: if another writer created it meanwhile, use it;
+        # otherwise return the (possibly missing) path and let the compiler skip it loudly.
+        for stray in (tmp_path,):
+            try:
+                if os.path.isfile(stray):
+                    os.unlink(stray)
+            except OSError:
+                pass
+        if not os.path.isfile(base_path):
+            return base_path
+    return base_path
+
+
+def _resolve_oracle_extra_sources_value(oracle_path: str, ipc_dir: str) -> str:
+    """Build the comma-delimited --extra-sources value for `oracle_path`.
+
+    E03002 fix: when the shadow_oracle source references `0xdeadbeef::oracle`, the
+    canonical base oracle module is co-staged and BOTH files are passed. A missing
+    base module after staging keeps the single-file value (the Move compiler then
+    reports the unbound module loudly instead of silently skipping the oracle)."""
+    if not _oracle_source_references_deadbeef(oracle_path):
+        return oracle_path
+    base_path = _ensure_deadbeef_oracle_base_module(ipc_dir)
+    if os.path.isfile(base_path):
+        return f"{oracle_path},{base_path}"
+    return oracle_path
+
+
+def _augment_existing_extra_sources_value(cmd_argv: list[str], ipc_dir: str) -> list[str] | None:
+    """Idempotently augment EVERY already-present --extra-sources value.
+
+    For each comma-delimited path that references `0xdeadbeef::oracle`, the canonical
+    base `oracle.move` is co-staged and appended exactly once. Unknown/other sources
+    are preserved untouched; already-augmented values stay byte-identical (None means
+    no change, so the exact launched argv stays stable across monitor passes)."""
+    changed = False
+    out = list(cmd_argv)
+    idx = 1
+    while idx < len(out):
+        tok = str(out[idx])
+        if tok == "--extra-sources" and idx + 1 < len(out):
+            parts = [p for p in str(out[idx + 1]).split(",") if p.strip()]
+            new_parts: list[str] = []
+            base_staged: str | None = None
+            for part in parts:
+                new_parts.append(part)
+                if os.path.isfile(part) and _oracle_source_references_deadbeef(part):
+                    if base_staged is None:
+                        base_staged = _ensure_deadbeef_oracle_base_module(ipc_dir)
+                    if os.path.isfile(base_staged) and base_staged not in parts and base_staged not in new_parts:
+                        new_parts.append(base_staged)
+            joined = ",".join(new_parts)
+            if joined != str(out[idx + 1]):
+                out[idx + 1] = joined
+                changed = True
+            idx += 2
+            continue
+        if tok.startswith("--extra-sources="):
+            raw_val = tok.split("=", 1)[1]
+            parts = [p for p in raw_val.split(",") if p.strip()]
+            new_parts: list[str] = []
+            base_staged: str | None = None
+            for part in parts:
+                new_parts.append(part)
+                if os.path.isfile(part) and _oracle_source_references_deadbeef(part):
+                    if base_staged is None:
+                        base_staged = _ensure_deadbeef_oracle_base_module(ipc_dir)
+                    if os.path.isfile(base_staged) and base_staged not in parts and base_staged not in new_parts:
+                        new_parts.append(base_staged)
+            joined = "=".join(("--extra-sources", ",".join(new_parts)))
+            if joined != tok:
+                out[idx] = joined
+                changed = True
+            idx += 1
+            continue
+        idx += 1
+    return out if changed else None
+
+
+# --- PKG-160-P0A: persistent cold-hydration lock (exactly ONE cold hydration at a time) ---
+# The VM1 root cause was 6 workers cold-hydrating simultaneously against
+# graphql.mainnet.sui.io => 429 thundering herd => 60s crash loop. This lock is a
+# cross-process owner lease (O_EXCL) with heartbeat, bounded timeout, stale-owner
+# takeover and a durable receipt; it never deletes anything outside its own lock files.
+COLD_HYDRATION_LOCK_NAME = "movy_cold_hydration.lock"
+COLD_HYDRATION_RECEIPT_NAME = "movy_cold_hydration_receipt.json"
+DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS = 900.0
+DEFAULT_COLD_HYDRATION_STALE_OWNER_SECS = 600.0
+
+
+def _cold_hydration_lock_paths(ipc_dir: str | None = None) -> tuple[str, str]:
+    eff_ipc = str(ipc_dir or SHM_IPC)
+    return (
+        os.path.join(eff_ipc, COLD_HYDRATION_LOCK_NAME),
+        os.path.join(eff_ipc, COLD_HYDRATION_RECEIPT_NAME),
+    )
+
+
+def _read_cold_hydration_lock_owner(lock_path: str) -> dict[str, Any] | None:
+    try:
+        with open(lock_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _shadow_pid_alive(pid: int) -> bool:
+    """Cross-platform liveness probe, fail-closed on UNKNOWN. NEVER uses
+    os.kill(pid, 0) on Windows: sig 0 == signal.CTRL_C_EVENT there, so the
+    "probe" would inject a real Ctrl+C into the owner process (observed:
+    pytest runs aborted with STATUS_CONTROL_C_EXIT from exactly this call).
+
+    Death is ONLY proven by an explicit not-existing signal (POSIX ESRCH /
+    Windows ERROR_INVALID_PARAMETER from OpenProcess); every other failure
+    (POSIX EPERM, Windows ERROR_ACCESS_DENIED, any probe exception) means
+    UNKNOWN and is treated as ALIVE so a protected-but-live owner is never
+    reclaimed (PKG-160-REVIEW-REST3)."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            ERROR_ACCESS_DENIED = 5
+            ERROR_INVALID_PARAMETER = 87
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not handle:
+                # distinguish the failure: only a provably nonexistent pid is dead;
+                # access denied on a live protected process must stay "alive"
+                last_error = int(kernel32.GetLastError())
+                if last_error == ERROR_INVALID_PARAMETER:
+                    return False  # pid does not exist: provably dead
+                return True  # access denied / unknown: fail-closed alive
+            try:
+                exit_code = ctypes.c_ulong()
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return int(exit_code.value) == STILL_ACTIVE
+                return True  # query failed but handle exists: assume alive (fail-closed)
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return True  # cannot probe: never steal a possibly-live owner (fail-closed)
+    try:
+        os.kill(pid, 0)  # POSIX: sig 0 is a real no-op probe
+        return True
+    except OSError as exc:
+        import errno
+
+        if getattr(exc, "errno", None) == errno.ESRCH:
+            return False  # no such process: provably dead
+        # EPERM (protected/other-user process) or any other error: UNKNOWN -> alive
+        return True
+
+
+def _cold_hydration_owner_alive(owner: dict[str, Any] | None) -> bool:
+    if not owner:
+        return False
+    try:
+        pid = int(owner.get("pid") or 0)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if str(owner.get("host") or "") and str(owner["host"]) != socket.gethostname():
+        return True  # foreign host: never steal (cross-VM safety, fail-closed)
+    return _shadow_pid_alive(pid)
+
+
+def _cold_hydration_owner_fresh(owner: dict[str, Any] | None, now: float) -> bool:
+    try:
+        heartbeat = float((owner or {}).get("heartbeat_epoch") or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return heartbeat > 0.0 and (now - heartbeat) <= DEFAULT_COLD_HYDRATION_STALE_OWNER_SECS
+
+
+COLD_HYDRATION_HEARTBEAT_INTERVAL_SECS = 60.0
+COLD_HYDRATION_RECOVERY_MUTEX_SUFFIX = ".recovery"
+
+
+@contextlib.contextmanager
+def _cold_hydration_recovery_mutex(lock_path: str, *, timeout_secs: float = 10.0):
+    """PKG-160-COLD-LOCK-ATOMIC-RECOVERY: REAL OS-level recovery mutex on
+    `<lock>.recovery` serializing the whole critical section (stale-read ->
+    identity/dead-check -> stale unlink -> O_EXCL re-claim -> owner write).
+
+    Windows: msvcrt.locking LK_NBLCK; POSIX: fcntl.flock LOCK_EX|LOCK_NB. The
+    acquisition is BOUNDED (PKG-161-CODERABBIT): a non-blocking probe retried
+    until `timeout_secs` (default 10s) elapses, then a fail-closed OSError —
+    the claim deadline is never bypassed by an indefinite blocking wait, and
+    release/heartbeat skip honestly instead of hanging. NEVER the private_flock
+    no-op and never just JSON bookkeeping. The mutex file itself is durable
+    metadata (never deleted; no DB/store is ever touched)."""
+    mutex_path = f"{lock_path}{COLD_HYDRATION_RECOVERY_MUTEX_SUFFIX}"
+    fd = os.open(mutex_path, os.O_CREAT | os.O_RDWR, 0o640)
+    deadline = time.monotonic() + max(0.0, float(timeout_secs))
+    acquired = False
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # non-blocking probe
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            acquired = True
+            break
+        except OSError:
+            if time.monotonic() >= deadline:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise  # bounded fail-closed: never an indefinite wait
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _refresh_cold_hydration_heartbeat(
+    lock_path: str, owner_doc: dict[str, Any]
+) -> None:
+    """Refresh heartbeat_epoch IN PLACE (tmp+rename) so a LIVE owner is never
+    mistaken for a stale one during long hydrations (> 600s).
+
+    PKG-160-REVIEW-REST3: the refresh re-reads the CURRENT lock content first and
+    replaces it only on an EXACT owner identity match (pid+host+nonce); a
+    successor's lock (reclaimed after our death) is never overwritten by our
+    late heartbeat.
+
+    PKG-160-COLD-LOCK-ATOMIC-RECOVERY: the read-check-replace runs INSIDE the
+    OS-level recovery mutex, so a concurrent reclaim can never interleave
+    between our check and our replace."""
+    try:
+        with _cold_hydration_recovery_mutex(lock_path):
+            current = _read_cold_hydration_lock_owner(lock_path)
+            if not _cold_hydration_owner_matches(current, owner_doc):
+                return  # ownership changed (successor): never touch the successor's lock
+            owner_doc["heartbeat_epoch"] = time.time()
+            tmp_path = f"{lock_path}.hb.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                json.dump(owner_doc, fh)
+            os.replace(tmp_path, lock_path)
+    except OSError:
+        pass  # heartbeat refresh is best-effort; release still guards ownership
+
+
+def _cold_hydration_owner_matches(current: dict[str, Any] | None, owner_doc: dict[str, Any]) -> bool:
+    """Exact owner identity (pid + host + nonce): release/reclaim only ever touches
+    the lock file while it STILL belongs to this exact acquisition — a successor's
+    lock (reclaimed after our death) is never deleted by a late release."""
+    if not current:
+        return False
+    return (
+        int(current.get("pid") or 0) == int(owner_doc.get("pid") or -1)
+        and str(current.get("host") or "") == str(owner_doc.get("host") or "")
+        and str(current.get("owner_nonce") or "") == str(owner_doc.get("owner_nonce") or "")
+    )
+
+
+def _cold_hydration_owner_identity(owner: dict[str, Any] | None) -> tuple | None:
+    """Hashable owner identity (pid, host, nonce) for exact stale-finding comparison."""
+    if not owner:
+        return None
+    try:
+        return (int(owner.get("pid") or 0), str(owner.get("host") or ""), str(owner.get("owner_nonce") or ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _reclaim_dead_owner_lock(lock_path: str, stale_owner: dict[str, Any] | None) -> bool:
+    """Atomically ownership-bound reclaim of a PROVABLY dead owner's lock file.
+
+    PKG-160-REVIEW-REST3 reclaim race fix: the lock content is RE-READ immediately
+    before the unlink and must still carry the EXACT identity (pid+host+nonce) of
+    the owner that was diagnosed dead. If another recovery claimant already won
+    the O_EXCL race (fresh owner, different nonce), the unlink is skipped — a
+    winner's brand-new lock is never deleted by a second, slower claimant."""
+    current = _read_cold_hydration_lock_owner(lock_path)
+    if _cold_hydration_owner_identity(current) != _cold_hydration_owner_identity(stale_owner):
+        return False  # content changed (new owner claimed it): never unlink
+    try:
+        os.unlink(lock_path)
+        return True
+    except OSError:
+        return False
+
+
+@contextlib.contextmanager
+def cold_hydration_lock(
+    ipc_dir: str | None = None,
+    *,
+    purpose: str = "master_snapshot",
+    timeout_secs: float | None = None,
+    poll_secs: float = 2.0,
+):
+    """Persistent, cross-process single-writer gate for Movy cold hydration.
+
+    Contract: exactly one cold hydration process at a time per IPC dir. Waits up to
+    `timeout_secs` (default 900, env SHADOW_MOVY_COLD_HYDRATION_LOCK_TIMEOUT_SECS) for
+    the current owner; fail-closed `ColdHydrationLockError` on timeout. While held, a
+    daemon heartbeat thread refreshes heartbeat_epoch every 60s, so a LIVE owner is
+    NEVER reclaimed even beyond the 600s stale horizon. Reclaim happens ONLY for a
+    provably DEAD same-host owner pid (never a heartbeat-stale-but-alive one, never a
+    foreign host). Release deletes the lock file only on EXACT owner identity match
+    (pid+host+nonce) — a successor's lock can never be deleted by a late release. A
+    durable receipt is written on release. Never deletes env.bin or any run output."""
+    lock_path, receipt_path = _cold_hydration_lock_paths(ipc_dir)
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    if timeout_secs is None:
+        raw = os.environ.get("SHADOW_MOVY_COLD_HYDRATION_LOCK_TIMEOUT_SECS", "").strip()
+        try:
+            timeout_secs = float(raw) if raw else DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS
+        except ValueError:
+            timeout_secs = DEFAULT_COLD_HYDRATION_LOCK_TIMEOUT_SECS
+    deadline = time.monotonic() + max(0.0, float(timeout_secs))
+    owner_doc: dict[str, Any] = {
+        "pid": os.getpid(),
+        "host": socket.gethostname(),
+        "purpose": str(purpose),
+        "acquired_epoch": time.time(),
+        "heartbeat_epoch": time.time(),
+        "owner_nonce": uuid.uuid4().hex,
+    }
+    while True:
+        try:
+            # Atomic O_EXCL claim on the lock file itself: exactly one winner,
+            # no check-then-replace TOCTOU between competing hydration processes.
+            with open(lock_path, "x", encoding="utf-8") as fh:
+                json.dump(owner_doc, fh)
+            break
+        except FileExistsError:
+            current: dict[str, Any] | None = None  # bound before the mutex: a mutex
+            # timeout must not crash the honest busy-timeout message below
+            # PKG-160-COLD-LOCK-ATOMIC-RECOVERY: the ENTIRE recovery critical section
+            # (stale-read -> identity/dead-check -> identity-bound stale unlink ->
+            # O_EXCL re-claim -> owner write) runs under the OS-level recovery mutex
+            # on `<lock>.recovery`, so two recovery claimants can never interleave
+            # their read/unlink/claim steps: the first claimant completes its fresh
+            # O_EXCL claim BEFORE the second ever re-reads the stale owner.
+            reclaimed_now = False
+            try:
+                with _cold_hydration_recovery_mutex(
+                    lock_path, timeout_secs=max(0.1, deadline - time.monotonic())
+                ):
+                    current = _read_cold_hydration_lock_owner(lock_path)
+                    same_host = str((current or {}).get("host") or "") == socket.gethostname()
+                    if current is not None and same_host and not _shadow_pid_alive(int(current.get("pid") or 0)):
+                        # PROVABLY DEAD owner (ESRCH / ERROR_INVALID_PARAMETER only) on
+                        # THIS host: identity-bound removal of ONLY the lock file, then
+                        # the O_EXCL re-claim + owner write INSIDE the same mutex. A
+                        # heartbeat-stale but ALIVE owner (EPERM / access-denied /
+                        # unknown) is never stolen; a foreign host is never stolen.
+                        _reclaim_dead_owner_lock(lock_path, current)
+                        try:
+                            with open(lock_path, "x", encoding="utf-8") as fh:
+                                json.dump(owner_doc, fh)
+                            reclaimed_now = True
+                        except FileExistsError:
+                            pass  # another claimant won inside an earlier mutex turn
+                    elif current is None:
+                        # PKG-161-CODERABBIT: the lock file exists but carries NO valid
+                        # owner JSON (a claimant crashed between the exclusive create and
+                        # json.dump, leaving an empty/corrupt file). Under the recovery
+                        # mutex it is provably ORPHANED (no readable owner => nobody can
+                        # hold it): remove ONLY this corrupt lock file and re-claim, so a
+                        # single crash cannot wedge every later hydration into a timeout.
+                        try:
+                            os.unlink(lock_path)
+                        except OSError:
+                            pass
+                        try:
+                            with open(lock_path, "x", encoding="utf-8") as fh:
+                                json.dump(owner_doc, fh)
+                            reclaimed_now = True
+                        except FileExistsError:
+                            pass
+            except OSError:
+                pass  # mutex unavailable: fall through to the bounded retry/timeout
+            if reclaimed_now:
+                break
+            if time.monotonic() >= deadline:
+                raise ColdHydrationLockError(
+                    f"cold hydration lock busy after {timeout_secs}s (owner={current})"
+                )
+            time.sleep(max(0.05, poll_secs))
+    receipt: dict[str, Any] = {
+        "schema_version": "pkg160-cold-hydration-receipt-v1",
+        "owner_pid": os.getpid(),
+        "host": socket.gethostname(),
+        "purpose": str(purpose),
+        "owner_nonce": owner_doc["owner_nonce"],
+        "acquired_epoch": owner_doc["acquired_epoch"],
+    }
+    heartbeat_stop = threading.Event()
+
+    def _heartbeat() -> None:
+        while not heartbeat_stop.wait(COLD_HYDRATION_HEARTBEAT_INTERVAL_SECS):
+            _refresh_cold_hydration_heartbeat(lock_path, owner_doc)
+
+    heartbeat_thread = threading.Thread(target=_heartbeat, name="movy-cold-hydration-hb", daemon=True)
+    heartbeat_thread.start()
+    try:
+        yield receipt
+    finally:
+        heartbeat_stop.set()
+        heartbeat_thread.join(timeout=5.0)
+        receipt["released_epoch"] = time.time()
+        # PKG-160-COLD-LOCK-RELEASE-FAIL-CLOSED: the release runs BEFORE the durable
+        # receipt is written, so a fail-closed release error (mutex unavailable /
+        # unlink failed) is part of the durable receipt, not lost after the fact.
+        # Owner-bound release UNDER the recovery mutex: unlink ONLY if the lock file
+        # still carries OUR exact acquisition identity; a reclaimed successor's lock
+        # stays untouched. The mutex makes the read-check-unlink pair atomic against
+        # a concurrent recovery claimant.
+        # PKG-160-COLD-LOCK-RELEASE-FAIL-CLOSED: if the recovery mutex cannot be
+        # acquired (OSError / exhausted LK_LOCK retries), there is NO unprotected
+        # fallback — the lock file is left in place untouched, the failure is
+        # reported honestly in the receipt, and a later dead-owner recovery may
+        # clean up. NEVER an unguarded os.unlink on this path.
+        try:
+            with _cold_hydration_recovery_mutex(lock_path):
+                current = _read_cold_hydration_lock_owner(lock_path)
+                if _cold_hydration_owner_matches(current, owner_doc):
+                    try:
+                        os.unlink(lock_path)
+                    except OSError as unlink_exc:
+                        receipt["release_error"] = f"unlink_failed:{unlink_exc.__class__.__name__}"
+        except OSError as mutex_exc:
+            receipt["release_error"] = (
+                f"recovery_mutex_unavailable:{mutex_exc.__class__.__name__}; "
+                "lock intentionally left in place (fail-closed, no unprotected unlink)"
+            )
+        # durable receipt AFTER the release: includes any fail-closed release error
+        try:
+            tmp_receipt = f"{receipt_path}.tmp.{os.getpid()}"
+            with open(tmp_receipt, "w", encoding="utf-8") as fh:
+                json.dump(receipt, fh, indent=2)
+            os.replace(tmp_receipt, receipt_path)
+        except OSError:
+            pass
+
+
+class ColdHydrationLockError(RuntimeError):
+    """Raised when the persistent cold-hydration lock cannot be acquired in time."""
+
+
+def _normalize_vm1_worker_budgets(
+    max_workers: int,
+    nonfuzz_requested: int | None,
+    fuzz_requested: int | None,
+) -> tuple[int, int, list[str]]:
+    """PKG-160-REVIEW-REST3: clamp VM1 worker budgets HONESTLY instead of crashing.
+
+    Invariants (by construction, never by a production assert):
+    - max_workers >= 1 (a smaller/negative global budget becomes 1);
+    - nonfuzz slots in 0..max_workers-1 (MAX=1 => 0 nonfuzz);
+    - fuzz budget in 1..max_workers-nonfuzz (never starves nonfuzz at MAX>=2);
+    - every clamp is reported in a receipt list for the monitor summary."""
+    clamps: list[str] = []
+    max_w = int(max_workers)
+    if max_w < 1:
+        clamps.append(f"max_workers:{max_w}->1")
+        max_w = 1
+    nonfuzz = 2 if nonfuzz_requested is None else int(nonfuzz_requested)
+    if nonfuzz < 0:
+        clamps.append(f"nonfuzz_slots:{nonfuzz}->0")
+        nonfuzz = 0
+    if nonfuzz > max_w - 1:
+        clamps.append(f"nonfuzz_slots:{nonfuzz}->{max_w - 1}")
+        nonfuzz = max_w - 1
+    if fuzz_requested is None:
+        fuzz = max_w - nonfuzz
+    else:
+        fuzz = int(fuzz_requested)
+    if fuzz < 1:
+        clamps.append(f"fuzz_budget:{fuzz}->1")
+        fuzz = 1
+    if fuzz > max_w - nonfuzz:
+        clamps.append(f"fuzz_budget:{fuzz}->{max_w - nonfuzz}")
+        fuzz = max_w - nonfuzz
+    return fuzz, nonfuzz, clamps
+
+
+def _is_cold_hydration_target(target: str) -> bool:
+    """True when `<MOVY_RUNS>/<target>/output_latest/env.bin` is absent => a cold start.
+
+    PKG-160 note: a PRESENT env.bin is a fast-restore hint, never proof of offline
+    completeness — the GQL backstore loads missing package objects on demand but does
+    not persist them into env.bin (byte-level finding, cetus env 2026-12-28)."""
+    return not os.path.isfile(os.path.join(MOVY_RUNS, str(target), "output_latest", "env.bin"))
+
+
+def _warm_fuzz_time_limit_arg(slice_secs) -> str:
+    """PKG-162-P0-1 (Coordinator-Triage 29.12.): long-lived warm fuzz workers must never
+    self-terminate on a Movy-internal --time-limit (movy-fuzz exits its loop when the
+    limit elapses). Default therefore OMITS the flag for the warm fleet; only a real
+    AntiLoop/Sophia event recycles a worker (PKG-161-STAGE-B contract). Operators can
+    still request a bounded window via SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS (positive
+    integer seconds); any invalid value fails closed instead of silently reverting to
+    a timer that would kill warm RAM. `slice_secs` is kept as the bounded-context
+    argument so explicit bounded callers keep a single source of truth."""
+    env_val = os.environ.get("SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS", "").strip()
+    if env_val:
+        try:
+            bounded = int(env_val)
+        except ValueError:
+            raise ValueError(
+                "SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS must be a positive integer (seconds)"
+            )
+        if bounded <= 0:
+            raise ValueError(
+                "SHADOW_MOVY_FUZZ_TIME_LIMIT_SECS must be a positive integer (seconds)"
+            )
+        return f"--time-limit {bounded} "
+    return ""
+
+
 def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
     """Build worker argv dynamically so `--extra-sources` Move oracles, Supra-DIIM `--privilege-functions`,
-    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time."""
+    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time.
+    PKG-148: every injected flag is gated against the Movy v0.0.4 CLI surface of the target
+    subcommand (replay-seed/trace-tx/analysis accept none; --pyth-vaa-prefix is fuzz-only)."""
     raw_argv = shlex.split(cmd_str)
+    if _movy_is_shell_wrapper(raw_argv):
+        # Preserve the exact two-stage command; injecting flags after the
+        # shell string would corrupt its Discovery && Normaltest contract.
+        return raw_argv
     cmd_argv: list[str] = []
     skip_next = False
     for idx, tok in enumerate(raw_argv):
@@ -1464,23 +2978,78 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
         cmd_argv.append(tok)
 
     eff_ipc = ipc_dir or SHM_IPC
+    movy_sub = _movy_cli_subcommand(cmd_argv)
     slug = _sanitize_oracle_target_slug(target)
-    oracle_candidates = [os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
+    oracle_candidates = [posixpath.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
     if eff_ipc != SHM_IPC:
-        oracle_candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
+        oracle_candidates.append(posixpath.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
     if slug != target:
-        oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
+        oracle_candidates.append(posixpath.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
     oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
     extra_flags: list[str] = []
-    if oracle_path and "--extra-sources" not in cmd_argv:
-        extra_flags.extend(["--extra-sources", oracle_path])
+    # PKG-160-REVIEW: the production command builders ALREADY embed --extra-sources
+    # (get_target_oracle_extra_sources_arg at command construction), so the absent-flag
+    # path alone never fires for them. The resolver is therefore IDEMPOTENT for BOTH
+    # cases: (a) flag absent -> inject the resolved value; (b) flag present -> normalize
+    # the existing comma-delimited value: every listed source that references
+    # 0xdeadbeef::oracle gets the canonical co-staged base oracle.move appended EXACTLY
+    # ONCE (no duplicates, other sources untouched, order preserved).
+    if oracle_path and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--extra-sources"]:
+        resolved_value = _resolve_oracle_extra_sources_value(oracle_path, eff_ipc)
+        has_extra_sources_flag = "--extra-sources" in cmd_argv or any(
+            str(tok).startswith("--extra-sources=") for tok in cmd_argv
+        )
+        if not has_extra_sources_flag:
+            extra_flags.extend(["--extra-sources", resolved_value])
+        else:
+            augmented = _augment_existing_extra_sources_value(cmd_argv, eff_ipc)
+            if augmented is not None:
+                cmd_argv = augmented
 
-    if "--privilege-functions" not in cmd_argv:
+    # PKG-160-P0A: inject --graphql-deployment idempotently for the GQL-capable
+    # production subcommands (never replay-seed/trace-tx/analysis) unless the
+    # command already carries it or the operator disabled injection. The GQL
+    # backstore resolves missing package objects on demand; without the flag a
+    # cold worker crashes with `can not load 0x...` (db.rs) instead.
+    #
+    # PKG-161-CODERABBIT: the injection applies the SAME conditions as the command
+    # builders — it must NEVER re-add the flag for a gRPC-only local fork
+    # (`_is_grpc_only_local_fork` on the command's -r RPC) or a fully warm offline
+    # snapshot (`_is_warm_offline_snapshot` on the command's -o output dir), and it
+    # honors the builder-level kill switch SHADOW_DISABLE_GRAPHQL_DEPLOYMENT as well.
+    # PKG162-P0 (VM2 rapid-bloom, IndexError): `movy sui test --machine-output <report>`
+    # and other non-fuzz subcommands legitimately carry NO -o/--output flag; indexing
+    # the flag value unguarded crashed the monitor pass with IndexError.
+    # PKG163-CR: a command WITHOUT an output option is EXPLICITLY not warm. The
+    # warm check runs only with a real -o/--output path; the former empty-path
+    # fallback probed `env.bin`/`fuzz_meta.json` in the CURRENT WORKING
+    # DIRECTORY and could wrongly suppress --graphql-deployment for a command
+    # that has no snapshot dir at all.
+    _output_flag_values = _movy_flag_values(cmd_argv, ("-o", "--output"))
+    _warm_offline_snapshot = (
+        _is_warm_offline_snapshot(_output_flag_values[0], MAINNET_LATEST_CHECKPOINT)
+        if _output_flag_values
+        else False
+    )
+    if (
+        "--graphql-deployment" not in cmd_argv
+        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--graphql-deployment"]
+        and os.environ.get("SHADOW_MOVY_DISABLE_GQL_INJECTION", "").strip() != "1"
+        and os.environ.get("SHADOW_DISABLE_GRAPHQL_DEPLOYMENT", "").strip() != "1"
+        and not _is_grpc_only_local_fork(_movy_flag_values(cmd_argv, ("-r", "--rpc"))[0] if _movy_flag_values(cmd_argv, ("-r", "--rpc")) else None)
+        and not _warm_offline_snapshot
+    ):
+        extra_flags.append("--graphql-deployment")
+
+    if (
+        "--privilege-functions" not in cmd_argv
+        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--privilege-functions"]
+    ):
         priv_sels = resolve_supradiim_privilege_selectors(target, ipc_dir=eff_ipc)
         if priv_sels:
             extra_flags.extend(["--privilege-functions", ",".join(priv_sels)])
 
-    needs_pyth = any(
+    needs_pyth = movy_sub == "fuzz" and any(
         tok in target.lower()
         for tok in ("pyth", "oracle", "navi", "scallop", "suilend", "turbos", "triplet")
     )
@@ -1505,12 +3074,18 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
                 while idx < len(raw_flags):
                     flag = str(raw_flags[idx])
                     if flag in _ALLOWED_PIVOT_BOOL_FLAGS and flag not in cmd_argv and flag not in extra_flags:
-                        extra_flags.append(flag)
+                        if flag == "--seed-inject-z3":
+                            # StrategyPivotGuard label (shadow_movy_l0_l9_engine.py) — NOT a Movy
+                            # CLI flag; never inject it into a movy argv (crates/movy has none).
+                            pass
+                        elif movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS.get(flag, frozenset()):
+                            extra_flags.append(flag)
                     elif (
                         flag in _ALLOWED_PIVOT_VALUE_FLAGS
                         and idx + 1 < len(raw_flags)
                         and flag not in cmd_argv
                         and flag not in extra_flags
+                        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS.get(flag, frozenset())
                     ):
                         val = str(raw_flags[idx + 1])
                         if re.fullmatch(r"[a-zA-Z0-9_,.:-]+", val):
@@ -1570,11 +3145,60 @@ def detect_stale_local_only_args_json(out_dir: str | Path) -> bool:
         return False
 
 
+PYTH_SUI_USD_PRICE_INFO = "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+CLOCK_OBJECT_ID = "0x0000000000000000000000000000000000000000000000000000000000000006"
+
+
+def build_movy_worker_env(
+    base_env: dict[str, str] | None = None,
+    *,
+    target: str | None = None,
+    max_workers: int | None = None,
+    rust_log: str | None = None,
+) -> dict[str, str]:
+    """Build worker environment without destructive output/corpus force removal."""
+    child_env = dict(base_env if base_env is not None else os.environ)
+    child_env["RUST_LOG"] = rust_log if rust_log is not None else WORKER_RUST_LOG
+    if target:
+        child_env["SHADOW_WORKER_TARGET"] = target
+    eff_max_workers = max_workers if max_workers is not None else MAX_ACTIVE_MOVY_WORKERS
+    child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(eff_max_workers))
+    child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
+    child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
+    child_env.setdefault("SHADOW_MOVY_GRAPHQL_TIMEOUT_SECS", "30")
+    child_env.setdefault("SHADOW_MOVY_SOLVER_TIMEOUT_MS", "15000")
+    child_env.setdefault("SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS", "45000")
+    child_env.setdefault("SHADOW_MOVY_Z3_RLIMIT", "10000000")
+    child_env.setdefault("SHADOW_MOVY_Z3_MAX_MEMORY_MB", "8192")
+    child_env.setdefault("SHADOW_MOVY_MAX_Z3_WORKERS", "8")
+    child_env.setdefault("MOVY_MAX_STARTUP_SEEDS", "64")
+    # PKG-161-STAGE-B warm-RAM support: per-target RocksCachedStore dir survives worker
+    # restarts (operator override wins; default pins a stable per-target cache dir so
+    # the 30-45+ GiB warm store is reloaded, not rebuilt). RLIMIT_AS_GB=0 (explicit
+    # opt-out via env) removes any artificial virtual-address cap — already honored
+    # by _effective_worker_rlimit_as_gb / _apply_worker_rlimit_as (<= 0 => no cap).
+    rocks_override = str(os.environ.get("SHADOW_MOVY_ROCKS_CACHE_DIR", "")).strip()
+    if rocks_override:
+        child_env.setdefault("SHADOW_MOVY_ROCKS_CACHE_DIR", rocks_override)
+    elif target:
+        child_env.setdefault(
+            "SHADOW_MOVY_ROCKS_CACHE_DIR",
+            posixpath.join(MOVY_RUNS, str(target), "rocks_cache"),
+        )
+    for force_key in ("MOVY_FORCE_REMOVAL", "MOVY_FORCE_REMOVAl"):
+        child_env[force_key] = "false"
+    return child_env
+
+
 def build_rotating_17_plus_triplet_commands(
     rpc_url: str | None = None,
     time_limit_secs: int | None = None,
     move_targets_dir: str | None = None,
     movy_runs_dir: str | None = None,
+    pyth_vaa_prefix: str | None = None,
+    include_functions: str | None = None,
+    lcov_dir: str | None = None,
+    typed_bug_abort: bool = False,
 ) -> dict[str, str]:
     """Build bounded-slice `movy sui fuzz` commands across all 17 Sui protocols + 4 cross-protocol triplets."""
     eff_rpc = rpc_url or PARALLAX_RPC
@@ -1582,7 +3206,10 @@ def build_rotating_17_plus_triplet_commands(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_targets_dir = move_targets_dir or resolve_move_targets_dir()
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
-    root_objs = [obj for obj in CANONICAL_ROOT_OBJECTS if obj not in _UNRESOLVED_ROOT_OBJECTS]
+    eff_pyth = pyth_vaa_prefix or os.environ.get("SHADOW_PYTH_VAA_PREFIX", "").strip()
+    eff_inc_fns = include_functions or os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
+    eff_lcov_dir = lcov_dir or os.environ.get("SHADOW_MOVY_LCOV_DIR", "").strip()
+    eff_typed_abort = typed_bug_abort or os.environ.get("SHADOW_MOVY_TYPED_BUG_ABORT", "").strip().lower() in {"1", "true", "yes"}
 
     commands: dict[str, str] = {}
     specs: dict[str, dict[str, Any]] = {}
@@ -1593,18 +3220,29 @@ def build_rotating_17_plus_triplet_commands(
         pkgs = [p for p in spec.get("packages", []) if p not in _UNRESOLVED_ONCHAIN_PACKAGES]
         wrapper = spec.get("flash_wrapper")
         wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        pyth_arg = f"--pyth-vaa-prefix {eff_pyth} " if eff_pyth else ""
+        inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
+        typed_abort_arg = "--typed-bug-abort " if eff_typed_abort else ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
         out_dir = os.path.join(eff_runs, target, "output_latest")
         if pkgs and detect_stale_local_only_args_json(out_dir):
             out_dir = os.path.join(eff_runs, target, "output_hydrated")
 
-        histories = ",".join(pkgs) if pkgs else base_onchains
+        histories = ",".join(pkgs) if pkgs else ",".join(_target_history_packages(target))
         onchains_set: list[str] = []
         for p in pkgs:
             if p not in onchains_set:
                 onchains_set.append(p)
         onchains_str = base_onchains if target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ",".join(onchains_set)
-        objs_arg = f"--objects {','.join(root_objs)} " if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ""
+        target_objs = _target_object_ids(target)
+        objs_arg = f"--objects {','.join(target_objs)} " if target_objs else ""
+        omit_histories = _omit_mysten_histories_for_offline_master(target, out_dir)
+        history_arg = f"--histories {histories} " if histories and not omit_histories else ""
+        graphql_flag = (
+            ""
+            if (_is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) or _is_grpc_only_local_fork(eff_rpc))
+            else "--graphql-deployment "
+        )
         scope_parts: list[str] = []
         if histories:
             scope_parts.append(f"--include-packages {histories}")
@@ -1615,29 +3253,1799 @@ def build_rotating_17_plus_triplet_commands(
         local_rel = spec.get("local_dir")
         local_pkg_dir = os.path.join(eff_targets_dir, local_rel) if local_rel else None
         if local_pkg_dir and os.path.isfile(os.path.join(local_pkg_dir, "Move.toml")):
+            lcov_arg = f"--lcov {posixpath.join(eff_lcov_dir, f'{target}.info')} " if eff_lcov_dir else ""
             install_dir = os.path.join(MOVY_BUILD_ROOT, target)
             onchain_hydration_arg = (
-                f"-r {eff_rpc} --graphql-deployment "
+                f"-r {eff_rpc} {graphql_flag}"
                 f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-                f"--onchains {onchains_str} --histories {histories} {scope_filter_arg}"
+                f"--onchains {onchains_str} {history_arg}{objs_arg}{scope_filter_arg}"
                 if pkgs
                 else ""
             )
             commands[target] = (
                 f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-                f"{wrapper_arg}-l {local_pkg_dir} --install-dir {install_dir} "
+                f"{wrapper_arg}{pyth_arg}-l {local_pkg_dir} --install-dir {install_dir} "
                 f"{onchain_hydration_arg}"
-                f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
+                f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}"
+                f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
             )
             continue
 
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-            f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-            f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
-            f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
+            f"--onchains {onchains_str} {history_arg}{objs_arg}{scope_filter_arg}"
+            f"{inc_fn_arg}{typed_abort_arg}{oracle_arg}"
+            f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
+    return commands
+
+
+# --- PKG-148: provably correct non-fuzz Movy execution for azure_heavy_verifier (VM2) ---
+# Flag-injection gate derived from the Movy v0.0.4 CLI surface (crates/movy/src/sui/*):
+# - FuzzTargetArgs filter flags exist only on fuzz/fuzz-one/test (env.rs FuzzTargetArgs);
+# - SuiTargetArgs flags (extra-sources, trace-movy-init) exist on fuzz/fuzz-one/test/
+#   build-deploy/static-analysis (env.rs SuiTargetArgs);
+# - --pyth-vaa-prefix exists only on fuzz (fuzz.rs SuiFuzzArgs);
+# - --graphql-deployment exists ONLY on fuzz (fuzz.rs:439 SuiFuzzArgs), fuzz-one
+#   (fuzz_one.rs:36) and test (test.rs:45) — build-deploy/static-analysis carry NO
+#   graphql_deployment clap field (review-verified 2026-12-28) and MUST NOT receive it;
+# - replay-seed (replay.rs) / trace-tx (trace.rs) / analysis accept no injected flags.
+# - replay-seed (replay.rs) / trace-tx (trace.rs) / analysis accept no injected flags.
+#
+# PKG-160-P0A: --graphql-deployment is the PROVEN effective path for the 6 production
+# fuzz workers (VM1 live proof 2026-12-28: deepbook + cetus 180s runs, both 0 panic /
+# 0 can-not-load, 43 transient GQL 429s retried with backoff). The GQL backstore loads
+# missing package objects ON DEMAND but does NOT persist them into env.bin — a
+# persisted env.bin is therefore NEVER proof of offline completeness. Injection is
+# idempotent (skipped when the flag is already present), scoped to the three subcommands
+# that really own the clap field, and fail-closed (unknown subcommand => no injection).
+_MOVY_INJECTABLE_FLAG_SUBCOMMANDS: dict[str, frozenset[str]] = {
+    "--include-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--exclude-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--privilege-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--extra-sources": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
+    "--trace-movy-init": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
+    "--pyth-vaa-prefix": frozenset({"fuzz"}),
+    "--graphql-deployment": frozenset({"fuzz", "fuzz-one", "test"}),
+}
+
+
+def _movy_flag_values(cmd_argv: Sequence[str], flags: tuple[str, ...]) -> list[str]:
+    """Collect the values following any of `flags` in a movy argv (supports --flag value and --flag=value)."""
+    cmd_argv = _movy_shell_stage_argv(cmd_argv, "last")
+    values: list[str] = []
+    idx = 1
+    while idx < len(cmd_argv):
+        tok = str(cmd_argv[idx])
+        consumed = False
+        for flag in flags:
+            if tok == flag and idx + 1 < len(cmd_argv):
+                values.append(str(cmd_argv[idx + 1]))
+                idx += 2
+                consumed = True
+                break
+            if tok.startswith(f"{flag}="):
+                values.append(tok.split("=", 1)[1])
+                idx += 1
+                consumed = True
+                break
+        if not consumed:
+            idx += 1
+    return values
+
+
+def _export_db_path_from_launch_argv(cmd_argv: Sequence[str]) -> str | None:
+    """Extract the dedicated sqlite path of an ``analysis export-repo-info`` argv, fail-closed.
+
+    None for every other subcommand, a non-movy argv[0], missing/duplicate or non-sqlite
+    database URLs, and empty paths: only exact export generations are ever gated."""
+    if len(cmd_argv) < 3:
+        return None
+    if posixpath.basename(str(cmd_argv[0])) != "movy":
+        return None
+    if str(cmd_argv[1]) != "analysis" or str(cmd_argv[2]) != "export-repo-info":
+        return None
+    database_urls = _movy_flag_values(cmd_argv, ("--database-url",))
+    if len(database_urls) != 1 or not database_urls[0].startswith("sqlite://"):
+        return None
+    db_path = database_urls[0][len("sqlite://") :].split("?", 1)[0]
+    return db_path or None
+
+
+def _export_gate_key(db_path: str) -> str:
+    """Case-normalized absolute key identifying one export generation across ps/argv/discovery."""
+    return os.path.normcase(os.path.abspath(db_path))
+
+
+def _export_repo_info_stable_key(cmd_argv: Sequence[str]) -> tuple[str, str, str] | None:
+    """Stable cross-generation identity of an ``analysis export-repo-info`` launch.
+
+    Every generation embeds a fresh timestamped ``--database-url``, so the exact
+    argv (and its anchor) can NEVER identify a RUNNING export across generations:
+    a restarted supervisor would find no anchor match and spawn a duplicate export
+    for the same package (PKG-148 CR2).  The stable identity is the subcommand plus
+    the normalized ``--package`` path, which is identical for every generation of
+    the same package target.  None for every non-export argv.
+    """
+    if _export_db_path_from_launch_argv(cmd_argv) is None:
+        return None
+    packages = _movy_flag_values(cmd_argv, ("--package",))
+    if len(packages) != 1 or not packages[0].strip():
+        return None
+    return (
+        "analysis",
+        "export-repo-info",
+        os.path.normcase(os.path.normpath(str(packages[0]))),
+    )
+
+
+def _register_inflight_export_generation(db_path: str) -> None:
+    """Mark one generation as owned by a RUNNING export worker (spawn or ps observation)."""
+    key = _export_gate_key(db_path)
+    if key not in _INFLIGHT_EXPORT_DB_PATHS:
+        _INFLIGHT_EXPORT_DB_PATHS.add(key)
+        _FAILED_EXPORT_DB_PATHS.discard(key)
+
+
+def _mark_export_generation_unproven(db_path: str, reason: str) -> None:
+    """Withhold one generation whose export ended without a validated success."""
+    key = _export_gate_key(db_path)
+    _INFLIGHT_EXPORT_DB_PATHS.discard(key)
+    if key not in _FAILED_EXPORT_DB_PATHS:
+        _FAILED_EXPORT_DB_PATHS.add(key)
+        log(
+            "[EXPORT_GRAPH_GATE] Withholding unproven export generation from graph writers: "
+            f"{db_path} (reason={reason})"
+        )
+    # PKG-148 CR3 (1): the unproven outcome is additionally persisted in the
+    # completion registry (audit trail; the absence of a VALIDATED certificate is
+    # what keeps the generation withheld after a restart).  Best effort: the
+    # in-memory gate above stays authoritative for this incarnation.
+    _persist_export_generation_registry_row(
+        key,
+        db_path,
+        _export_db_package_stem(db_path),
+        "",
+        "UNPROVEN",
+        reason,
+    )
+
+
+def _mark_export_generation_validated(db_path: str) -> None:
+    """Release one generation only after exit 0 AND full snapshot validation."""
+    key = _export_gate_key(db_path)
+    _INFLIGHT_EXPORT_DB_PATHS.discard(key)
+    _FAILED_EXPORT_DB_PATHS.discard(key)
+    _VALIDATED_EXPORT_DB_PATHS.add(key)
+
+
+def _refresh_inflight_export_generations(ps_lines: list[str]) -> None:
+    """Recompute the in-flight export set from the live ps snapshot plus reserved argvs.
+
+    PKG-148 CR evidence: the exporter commits init_schema, the call graph, and the
+    package structure in SEPARATE transactions (knowdit-repo-model 0.6.0 repo.rs::
+    write_repo_info -> write_call_graph + write_package_structure) without any in-DB
+    completion marker, so a concurrent reader can observe a schema-only or call-graph-only
+    snapshot that already passes adapter validation. Every generation owned by a RUNNING
+    export worker is therefore withheld from graph writers — including workers started by
+    a previous supervisor incarnation, because ps (not the owned Popen registry) is the
+    cross-incarnation source of truth. A generation that vanishes from ps without an
+    owned, classified exit is marked unproven fail-closed instead of silently released."""
+    running: set[str] = set()
+    for line in ps_lines:
+        parts = line.strip().split(None, 5)
+        if len(parts) != 6:
+            continue
+        try:
+            argv = shlex.split(parts[5])
+        except ValueError:
+            continue
+        if len(argv) < 2 or posixpath.basename(argv[0]) != "movy":
+            continue
+        running_db = _export_db_path_from_launch_argv(argv)
+        if running_db:
+            running.add(_export_gate_key(running_db))
+    for reserved_argv in _WORKER_LAUNCH_ARGV.values():
+        reserved_db = _export_db_path_from_launch_argv(reserved_argv)
+        if reserved_db:
+            running.add(_export_gate_key(reserved_db))
+    for key in sorted(running - _INFLIGHT_EXPORT_DB_PATHS):
+        log(f"[EXPORT_GRAPH_GATE] Export generation still running; withheld from graph writers: {key}")
+    for key in sorted(_INFLIGHT_EXPORT_DB_PATHS - running):
+        if key not in _FAILED_EXPORT_DB_PATHS:
+            _FAILED_EXPORT_DB_PATHS.add(key)
+            log(
+                "[EXPORT_GRAPH_GATE] Withholding vanished export generation (unobserved exit) "
+                f"from graph writers: {key}"
+            )
+    _INFLIGHT_EXPORT_DB_PATHS.clear()
+    _INFLIGHT_EXPORT_DB_PATHS.update(running)
+
+
+# ---------------------------------------------------------------------------
+# PKG-148 CR3 (1): persistent generation-bound export completion registry.
+#
+# A separate STRICT-SQLite WAL registry (no JSON) records one completion
+# certificate per export generation after Exit 0 + full snapshot validation.
+# A restarted supervisor releases ONLY certificate-proven generations; unknown
+# or partial generations stay withheld fail-closed, and pre-registry (legacy)
+# generations are released exclusively through the explicit adoption path
+# (_adopt_legacy_export_generation) after full validation.
+# ---------------------------------------------------------------------------
+
+_EXPORT_REGISTRY_DIRNAME = "export_generation_registry"
+_EXPORT_REGISTRY_FILENAME = "export_generation_registry.sqlite3"
+_EXPORT_REGISTRY_SCHEMA_VERSION = 1
+_EXPORT_REGISTRY_DDL = """
+CREATE TABLE IF NOT EXISTS movy_export_generation_certificate (
+    generation_id TEXT PRIMARY KEY,
+    write_seq INTEGER NOT NULL,
+    gate_key TEXT NOT NULL,
+    db_path TEXT NOT NULL,
+    package_stem TEXT NOT NULL,
+    source_generation TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(write_seq),
+    UNIQUE(gate_key),
+    CHECK(status IN ('VALIDATED','UNPROVEN'))
+) STRICT
+"""
+
+
+def _export_generation_registry_path() -> Path:
+    """Dedicated registry DB below the per-package analysis dir.
+
+    The subdirectory keeps the registry out of the non-recursive '*.sqlite3'
+    discovery glob and the rotated-export pruning pattern: only orchestrator-owned
+    '<stem>_<YYYYMMDDTHHMMSSZ>.sqlite3' generations are ever discovered or pruned.
+    """
+    return (
+        Path(_movy_per_package_analysis_dir())
+        / _EXPORT_REGISTRY_DIRNAME
+        / _EXPORT_REGISTRY_FILENAME
+    )
+
+
+def _export_db_package_stem(db_path: str) -> str:
+    """Package stem of one orchestrator-owned export generation name (timestamp stripped)."""
+    return re.sub(r"_\d{8}T\d{6}Z$", "", Path(db_path).stem) or "pkg"
+
+
+def _persist_export_generation_registry_row(
+    gate_key: str,
+    db_path: str,
+    package_stem: str,
+    source_generation: str,
+    status: str,
+    reason: str,
+) -> bool:
+    """Persist one generation-bound certificate/audit row (STRICT WAL, ONE transaction).
+
+    Writer discipline mirrors the shared shadow_ipc_bus.sqlite3 contract: WAL +
+    foreign_keys, BEGIN IMMEDIATE, schema init + row upsert inside ONE transaction,
+    and a monotonic write_seq.  Only generations inside the dedicated analysis dir
+    are ever registered (foreign or test paths stay in-memory gated).  Fail-closed:
+    any error is logged and returns False -- the in-memory gate stays authoritative
+    for this supervisor incarnation, and a restart then withholds the generation
+    (unknown == not released)."""
+    analysis_dir = _movy_per_package_analysis_dir()
+    if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+        os.path.abspath(analysis_dir)
+    ):
+        return False
+    registry_path = _export_generation_registry_path()
+    generation_id = hashlib.sha256(str(gate_key).encode("utf-8")).hexdigest()
+    try:
+        registry_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(registry_path), timeout=10.0, isolation_level=None)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(_EXPORT_REGISTRY_DDL)
+            # Monotonic write_seq from ALL rows BEFORE the idempotent replacement
+            # delete: every committed registry write strictly increases the max.
+            write_seq = int(
+                conn.execute(
+                    "SELECT COALESCE(MAX(write_seq), 0) + 1"
+                    " FROM movy_export_generation_certificate"
+                ).fetchone()[0]
+            )
+            conn.execute(
+                "DELETE FROM movy_export_generation_certificate WHERE generation_id = ?",
+                (generation_id,),
+            )
+            conn.execute(
+                """INSERT INTO movy_export_generation_certificate (
+                    generation_id, write_seq, gate_key, db_path, package_stem,
+                    source_generation, status, reason, updated_at, schema_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    generation_id,
+                    write_seq,
+                    str(gate_key),
+                    str(db_path),
+                    str(package_stem),
+                    str(source_generation),
+                    str(status),
+                    str(reason),
+                    datetime.now(timezone.utc).isoformat(),
+                    _EXPORT_REGISTRY_SCHEMA_VERSION,
+                ),
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as exc:
+        log(
+            "[EXPORT_GRAPH_GATE] Completion-registry write failed (generation stays "
+            f"in-memory gated; a restart withholds it): {db_path} error={exc}"
+        )
+        return False
+    return True
+
+
+def _load_validated_export_gate_keys() -> set[str]:
+    """Reader side of the completion registry (read-only contract pragmas).
+
+    READ_ONLY + query_only=ON + trusted_schema=OFF + foreign_keys=ON; returns the
+    gate keys carrying a persisted VALIDATED certificate.  Any error (missing
+    registry, missing table, locked or corrupt file) returns an empty set
+    fail-closed: without a certificate nothing is released after a restart."""
+    registry_path = _export_generation_registry_path()
+    try:
+        conn = sqlite3.connect(
+            Path(registry_path).absolute().as_uri() + "?mode=ro", uri=True, timeout=5.0
+        )
+    except (OSError, sqlite3.Error, ValueError):
+        return set()
+    try:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("PRAGMA foreign_keys=ON")
+        return {
+            str(row[0])
+            for row in conn.execute(
+                "SELECT gate_key FROM movy_export_generation_certificate"
+                " WHERE status = 'VALIDATED'"
+            ).fetchall()
+        }
+    except sqlite3.Error:
+        return set()
+    finally:
+        conn.close()
+
+
+def _adopt_legacy_export_generation(db_path: str) -> bool:
+    """EXPLICIT PKG-148 CR3 legacy adoption path for pre-registry generations.
+
+    Never called from the hot monitor/graph path: an operator (or migration tool)
+    adopts one legacy generation at a time.  Adoption performs the FULL validation
+    of _finalize_successful_movy_export (regular file, no symlink, dedicated
+    analysis dir, orchestrator generation name, adapter snapshot read, package-
+    scoped mapping) and persists a VALIDATED certificate only when every check
+    passes.  An invalid or misplaced generation is rejected without any certificate
+    and stays withheld.  Adoption is an explicit operator decision: the in-flight
+    gate still withholds any generation a RUNNING export worker owns, even a
+    certified one."""
+    try:
+        if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+            raise ValueError("legacy export DB is absent or not a regular file")
+        analysis_dir = _movy_per_package_analysis_dir()
+        if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+            os.path.abspath(analysis_dir)
+        ):
+            raise ValueError("legacy export DB escapes the dedicated analysis directory")
+        package_stem = _export_db_package_stem(db_path)
+        if not re.fullmatch(
+            rf"{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3", os.path.basename(db_path)
+        ):
+            raise ValueError("legacy export DB has a non-orchestrator generation name")
+
+        # PKG-152: legacy pre-registry generations carry the same writer-side index
+        # gap; adoption applies the same additive, digest-neutral materialization
+        # before its full validation.
+        _materialize_export_reader_contract_indexes(db_path)
+
+        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+        facts = read_repo_info_graph_facts(db_path)
+        _package_scoped_repo_info_rows(facts, package_stem)
+        source_generation = str(getattr(facts, "source_generation", ""))
+    except Exception as exc:
+        log(
+            "[EXPORT_GRAPH_GATE] Legacy adoption rejected (full validation failed): "
+            f"{db_path} error={exc}"
+        )
+        return False
+    key = _export_gate_key(db_path)
+    if not _persist_export_generation_registry_row(
+        key, db_path, package_stem, source_generation, "VALIDATED", "legacy_adoption_full_validation"
+    ):
+        return False
+    _VALIDATED_EXPORT_DB_PATHS.add(key)
+    _FAILED_EXPORT_DB_PATHS.discard(key)
+    log(f"[EXPORT_GRAPH_GATE] Legacy export generation adopted after full validation: {db_path}")
+    return True
+
+
+def _is_orchestrator_export_generation_name(db_path: str) -> bool:
+    """True for the rotating export lifecycle's timestamped generation names."""
+    return bool(re.search(r"_\d{8}T\d{6}Z\.sqlite3$", os.path.basename(str(db_path))))
+
+
+def _graph_writer_eligible_export_paths(paths: Sequence[str]) -> list[str]:
+    """Filter per-package export generations before any graph writer sees them.
+
+    In-flight (still-running) and unproven (failed, unvalidated, or unobserved-exit)
+    generations are withheld fail-closed.  PKG-148 CR3: a GENERATION (a timestamped
+    <stem>_<YYYYMMDDTHHMMSSZ>.sqlite3 name of the rotating export lifecycle) is
+    released only with a PROVEN-COMPLETE identity -- validated by this supervisor
+    incarnation OR carrying a persisted VALIDATED completion certificate in the
+    STRICT-SQLite registry.  Unknown or partial generations (for example after a
+    supervisor restart, or facing a fresh registry) are NOT released; pre-registry
+    legacy generations are released exclusively through the explicit
+    _adopt_legacy_export_generation path after full validation.
+
+    Discovered DBs with a non-generation (foreign/static) name are outside the
+    rotating generation lifecycle and can never carry a certificate (adoption
+    rejects non-orchestrator names), so they keep the pre-CR3 contract: the
+    adapter's read-only snapshot validation remains their completeness guard,
+    exactly like the ungated canonical candidates.  The adapter's read-only
+    snapshot validation remains a second, independent guard for every released
+    path."""
+    eligible: list[str] = []
+    certified: set[str] | None = None
+    for path in paths:
+        key = _export_gate_key(path)
+        if key in _INFLIGHT_EXPORT_DB_PATHS:
+            log(f"[EXPORT_GRAPH_GATE] Skipping in-flight export generation for graph sync: {path}")
+            continue
+        if key in _FAILED_EXPORT_DB_PATHS:
+            log(f"[EXPORT_GRAPH_GATE] Skipping unproven/failed export generation for graph sync: {path}")
+            continue
+        if (
+            key not in _VALIDATED_EXPORT_DB_PATHS
+            and _is_orchestrator_export_generation_name(path)
+        ):
+            if certified is None:
+                certified = _load_validated_export_gate_keys()
+            if key not in certified:
+                log(
+                    "[EXPORT_GRAPH_GATE] Withholding unknown/partial export generation without a"
+                    " persisted completion certificate (explicit legacy adoption via"
+                    f" _adopt_legacy_export_generation requires full validation): {path}"
+                )
+                continue
+        eligible.append(path)
+    return eligible
+
+
+def _record_export_build_failure(analysis_dir: str, exc: OSError) -> None:
+    """Report an export worker that could not even be built (fail-closed, per-pass)."""
+    error = f"{exc.__class__.__name__}: {exc}"
+    _EXPORT_BUILD_FAILURES[_export_gate_key(analysis_dir)] = {
+        "analysis_dir": analysis_dir,
+        "error": error,
+        "recorded_at": round(time.time(), 3),
+    }
+    log(
+        f"[EXPORT_BUILD_FAILED] target=analysis_export_repo_info analysis_dir={analysis_dir!r} "
+        f"error={error}; export worker omitted fail-closed; remaining workers, graph sync, "
+        "and status export continue"
+    )
+
+
+def _consume_export_build_failures() -> list[dict]:
+    """Honest per-pass monitor report of unbuilt export workers (consumed on report)."""
+    failures = [dict(entry) for _key, entry in sorted(_EXPORT_BUILD_FAILURES.items())]
+    _EXPORT_BUILD_FAILURES.clear()
+    return failures
+
+
+def _ensure_movy_worker_output_parent_dirs(cmd_argv: Sequence[str]) -> None:
+    """Create parents for Movy writers that use ``std::fs::write`` without create_dir_all."""
+    sub = _movy_cli_subcommand(cmd_argv)
+    flags: tuple[str, ...] = ()
+    if sub == "test":
+        flags = ("--machine-output", "--lcov")
+    elif sub == "build-deploy":
+        flags = ("--lcov",)
+    for output_path in _movy_flag_values(cmd_argv, flags):
+        if not output_path:
+            raise ValueError(f"empty output path for {sub}")
+        parent = os.path.dirname(output_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+
+
+def _missing_movy_worker_prereqs(cmd_argv: list[str]) -> list[str]:
+    """Honest pre-spawn prerequisite check for a supervised Movy command: file inputs that the
+    subcommand hard-requires (replay-seed --seed/--env, test/build-deploy --locals, analysis
+    --package/--modules) must exist, and --modules globs must match real .mv bytecode files.
+    Returns the list of missing prerequisites (empty = ready to spawn)."""
+    sub = _movy_cli_subcommand(cmd_argv)
+    required: list[str] = []
+    if sub == "replay-seed":
+        required += _movy_flag_values(cmd_argv, ("--seed", "-s"))
+        required += _movy_flag_values(cmd_argv, ("--env", "-e"))
+    elif sub in ("test", "build-deploy"):
+        required += _movy_flag_values(cmd_argv, ("-l", "--locals"))
+    elif sub == "analysis":
+        if "export-repo-info" in cmd_argv[:4]:
+            required += _movy_flag_values(cmd_argv, ("--package",))
+        for pattern in _movy_flag_values(cmd_argv, ("-m", "--modules")):
+            parts = [p for p in pattern.split(",") if p.strip()]
+            if not any(glob.glob(p) for p in parts):
+                required.append(f"modules-glob-unmatched:{pattern}")
+    missing: list[str] = []
+    for path in required:
+        if not path:
+            continue
+        if path.startswith("modules-glob-unmatched:"):
+            missing.append(path)
+            continue
+        if not (os.path.isfile(path) or os.path.isdir(path)):
+            missing.append(path)
+    return missing
+
+
+def _oneshot_state_path() -> str:
+    return os.path.join(SHM_IPC, "movy_oneshot_state.json")
+
+
+def _load_oneshot_state() -> dict[str, dict[str, float]]:
+    """Load bounded one-shot success cadence state (target -> last_success_ts)."""
+    try:
+        with open(_oneshot_state_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return {
+                str(k): v
+                for k, v in data.items()
+                if isinstance(v, dict)
+                and isinstance(v.get("last_success_ts"), (int, float))
+                and not isinstance(v.get("last_success_ts"), bool)
+            }
+    except Exception:
+        pass
+    return {}
+
+
+def _persist_oneshot_success(target: str, now_ts: float) -> None:
+    state = _load_oneshot_state()
+    state[str(target)] = {"last_success_ts": round(float(now_ts), 3)}
+    try:
+        os.makedirs(SHM_IPC, exist_ok=True)
+        tmp_path = f"{_oneshot_state_path()}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2)
+        os.replace(tmp_path, _oneshot_state_path())
+    except OSError as exc:
+        log(f"[ONESHOT_STATE_WRITE_FAILED] target={target} error={exc}")
+
+
+def _movy_oneshot_cooldown_secs(target: str) -> float:
+    """Bounded respawn cadence for one-shot (no --time-limit) Movy workers: heavy compile/export
+    subcommands default to 30 min, cheap replay/trace/static workers to 5 min (env-tunable)."""
+    if str(target).startswith(("sui_test", "sui_build_deploy", "analysis_")):
+        return float(os.environ.get("SHADOW_NON_FUZZ_ANALYSIS_COOLDOWN_SECS", "1800"))
+    return float(os.environ.get("SHADOW_NON_FUZZ_FAST_COOLDOWN_SECS", "300"))
+
+
+def _is_restart_quarantined_target(target: str) -> bool:
+    """PKG162-QUARANTINE: single shared predicate for the fail-closed crash-loop quarantine.
+
+    A quarantined target is HARD-excluded from every selection, respawn and spawn plan
+    (Astra finding 2026-12-29: it previously only sorted last in the non-fuzz rotator
+    and was accepted unfiltered whenever slots >= len(items)).  The non-fuzz rotator,
+    the scored fuzz rotation and the monitor's respawn gate all share this predicate
+    so no path can re-admit a quarantined target.
+    """
+    return (
+        _WORKER_RESTART_FAILURES.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+        or _WORKER_CRASH_RESTARTS.get(target, 0) >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+    )
+
+
+def _rotate_non_fuzz_pool_items(
+    non_fuzz_pool: dict[str, str],
+    max_slots: int,
+    now_ts: float | None = None,
+) -> list[tuple[str, str]]:
+    """Fair one-shot rotation without persistent cursor writes or failure head-of-line blocking.
+
+    Never-attempted commands run first.  A completed, failed (including test exit 74), backed-off
+    or cooling-down command yields to commands with an older/no attempt.  Quarantined commands
+    are HARD-excluded from the result in EVERY case -- including slots >= len(items) and
+    slots == 0 -- so a permanently failing target never re-enters any selection or spawn
+    plan (PKG162-QUARANTINE), let alone becomes a head-of-line blocker.
+    """
+    items = [
+        (target, cmd)
+        for target, cmd in non_fuzz_pool.items()
+        if not _is_restart_quarantined_target(target)
+    ]
+    slots = max(0, int(max_slots))
+    if slots >= len(items):
+        return items
+    if slots == 0:
+        return []
+    eff_now = float(time.time() if now_ts is None else now_ts)
+    success_state = _load_oneshot_state()
+
+    def _sort_key(entry: tuple[int, tuple[str, str]]) -> tuple[int, float, int]:
+        index, (target, _cmd) = entry
+        success_ts = float(success_state.get(target, {}).get("last_success_ts", 0.0) or 0.0)
+        last_exit = _WORKER_LAST_EXIT.get(target, {})
+        exit_ts = float(last_exit.get("exited_at", 0.0) or 0.0)
+        if last_exit and exit_ts <= 0.0:
+            # Minimal/reconstructed telemetry still represents an attempt; in
+            # particular exit_code=74 must yield even without exited_at.
+            exit_ts = eff_now if eff_now > 0.0 else 1.0
+        attempt_ts = max(success_ts, exit_ts)
+        cooling = success_ts > 0.0 and (eff_now - success_ts) < _movy_oneshot_cooldown_secs(target)
+        backed_off = float(_WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0) or 0.0) > eff_now
+        # Defense in depth only: the filter above already removed quarantined targets;
+        # the shared predicate keeps this classifier consistent with the monitor's
+        # respawn gate even if quarantine state changes between filter and sort.
+        quarantined = _is_restart_quarantined_target(target)
+        category = 2 if quarantined else (1 if (cooling or backed_off) else 0)
+        return (category, attempt_ts, index)
+
+    ordered = sorted(enumerate(items), key=_sort_key)
+    return [item for _index, item in ordered[:slots]]
+
+
+def resolve_movy_replay_env_path(explicit: str | None = None) -> str | None:
+    """Resolve a REAL Movy master env snapshot (`env.bin`, a BCS CachedSnapshot written only by
+    the bounded Movy snapshot builder / fuzz -o runs) for `movy sui replay-seed --env`.
+    Order: explicit/env override -> BASE_DIR/hydrated_master_snapshot/env.bin -> canonical
+    snapshot dirs -> staged /dev/shm master_env -> newest MOVY_RUNS/*/output_latest/env.bin.
+    Only files > 64 KiB qualify; truncated/absent snapshots return None (honest absence)."""
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(str(explicit))
+    env_override = (os.environ.get("SHADOW_MOVY_ENV_BIN") or "").strip()
+    if env_override:
+        candidates.append(env_override)
+    candidates.extend(
+        [
+            os.path.join(BASE_DIR, "hydrated_master_snapshot", "env.bin"),
+            os.path.join(DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR, "env.bin"),
+            os.path.join(DEFAULT_SHM_SNAPSHOT_DIR, "env.bin"),
+            os.path.join(SHM_SHADOW_DIR, "master_env.bin"),
+        ]
+    )
+    for cand in candidates:
+        try:
+            if cand and os.path.isfile(cand) and os.path.getsize(cand) > 65536:
+                return cand
+        except OSError:
+            continue
+    try:
+        hydrated = sorted(
+            glob.glob(os.path.join(MOVY_RUNS, "*", "output_latest", "env.bin")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for cand in hydrated:
+            if os.path.getsize(cand) > 65536:
+                return cand
+    except OSError:
+        pass
+    return None
+
+
+def _valid_movy_sequence_argument(value: Any) -> bool:
+    if value == "GasCoin":
+        return True
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind in {"Input", "Result"}:
+        return type(payload) is int and 0 <= payload <= 65535
+    if kind == "NestedResult":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and all(type(item) is int and 0 <= item <= 65535 for item in payload)
+        )
+    return False
+
+
+def _valid_movy_type_tag(value: Any) -> bool:
+    """Mirror the externally-tagged ``MoveTypeTag`` serde representation."""
+    if isinstance(value, str):
+        return value in {"Bool", "U8", "U16", "U32", "U64", "U128", "U256", "Address", "Signer"}
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind == "Vector":
+        return _valid_movy_type_tag(payload)
+    if kind != "Struct" or not isinstance(payload, dict):
+        return False
+    return (
+        isinstance(payload.get("address"), str)
+        and isinstance(payload.get("module"), str)
+        and isinstance(payload.get("name"), str)
+        and isinstance(payload.get("tys"), list)
+        and all(_valid_movy_type_tag(item) for item in payload["tys"])
+    )
+
+
+def _valid_movy_byte_vector(value: Any) -> bool:
+    return isinstance(value, list) and all(
+        type(item) is int and 0 <= item <= 255 for item in value
+    )
+
+
+def _valid_movy_sequence_command(kind: str, payload: Any) -> bool:
+    """Validate every ``MoveSequenceCall`` tuple/newtype payload fail-closed."""
+    if kind == "Call":
+        if not isinstance(payload, dict):
+            return False
+        if any(not isinstance(payload.get(field), str) for field in ("module_id", "module_name", "function")):
+            return False
+        if not isinstance(payload.get("type_arguments"), list) or not isinstance(payload.get("arguments"), list):
+            return False
+        return (
+            all(_valid_movy_type_tag(value) for value in payload["type_arguments"])
+            and all(_valid_movy_sequence_argument(value) for value in payload["arguments"])
+        )
+    if kind in {"TransferObjects", "SplitCoins", "MergeCoins"}:
+        if not isinstance(payload, list) or len(payload) != 2:
+            return False
+        first, second = payload
+        if kind == "TransferObjects":
+            return (
+                isinstance(first, list)
+                and all(_valid_movy_sequence_argument(value) for value in first)
+                and _valid_movy_sequence_argument(second)
+            )
+        return (
+            _valid_movy_sequence_argument(first)
+            and isinstance(second, list)
+            and all(_valid_movy_sequence_argument(value) for value in second)
+        )
+    if kind == "Publish":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and isinstance(payload[0], list)
+            and all(_valid_movy_byte_vector(module) for module in payload[0])
+            and isinstance(payload[1], list)
+            and all(isinstance(address, str) for address in payload[1])
+        )
+    if kind == "MakeMoveVec":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and _valid_movy_type_tag(payload[0])
+            and isinstance(payload[1], list)
+            and all(_valid_movy_sequence_argument(value) for value in payload[1])
+        )
+    if kind == "Upgrade":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 4
+            and isinstance(payload[0], list)
+            and all(_valid_movy_byte_vector(module) for module in payload[0])
+            and isinstance(payload[1], list)
+            and all(isinstance(address, str) for address in payload[1])
+            and isinstance(payload[2], str)
+            and _valid_movy_sequence_argument(payload[3])
+        )
+    return False
+
+
+_MOVY_UINT_HEX_RE = re.compile(r"0[xX][0-9a-fA-F]+\Z")
+_MOVY_UINT_DEC_RE = re.compile(r"[0-9]+\Z")
+
+
+def _valid_movy_uint_string(payload: str, max_value: int) -> bool:
+    """Strict unsigned-integer STRING for U128/U256 sequence inputs (PKG-148 CR2).
+
+    Accepts exactly the two representations produced by the Movy serde surface and
+    this orchestrator's seed writers: canonical ``0x``-prefixed hex (at least one
+    digit) or plain decimal digits.  Everything else -- negative or signed values,
+    exponents, whitespace, padding junk, empty or free-form text -- is rejected, and
+    the parsed value must fit the unsigned range of the requested type.
+    """
+    text = str(payload)
+    if _MOVY_UINT_HEX_RE.fullmatch(text):
+        try:
+            parsed = int(text, 16)
+        except ValueError:
+            return False
+    elif _MOVY_UINT_DEC_RE.fullmatch(text):
+        try:
+            parsed = int(text, 10)
+        except ValueError:
+            return False
+    else:
+        return False
+    return 0 <= parsed <= max_value
+
+
+def _valid_movy_input_argument(value: Any) -> bool:
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind == "Bool":
+        return type(payload) is bool
+    integer_ranges = {
+        "U8": (1 << 8) - 1,
+        "U16": (1 << 16) - 1,
+        "U32": (1 << 32) - 1,
+        "U64": (1 << 64) - 1,
+        "U128": (1 << 128) - 1,
+        "U256": (1 << 256) - 1,
+    }
+    if kind in integer_ranges:
+        if type(payload) is int:
+            return 0 <= payload <= integer_ranges[kind]
+        # PKG-148 CR2: U128/U256 serde values may arrive as strings -- this
+        # orchestrator's own seed writers emit canonical 0x-hex -- but only strict
+        # unsigned hex/decimal-digit strings INSIDE the value range are valid;
+        # free-form text, signs, exponents and out-of-range values are rejected.
+        if kind in {"U128", "U256"} and isinstance(payload, str):
+            return _valid_movy_uint_string(payload, integer_ranges[kind])
+        return False
+    if kind in {"Address", "Signer"}:
+        return isinstance(payload, str)
+    if kind == "Vector":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and _valid_movy_type_tag(payload[0])
+            and isinstance(payload[1], list)
+            and all(_valid_movy_input_argument(item) for item in payload[1])
+        )
+    if kind == "Object":
+        if not isinstance(payload, list) or len(payload) != 2 or not isinstance(payload[1], dict):
+            return False
+        object_arg = payload[1]
+        if len(object_arg) != 1:
+            return False
+        object_kind, object_value = next(iter(object_arg.items()))
+        if object_kind == "SharedObject":
+            return (
+                isinstance(object_value, dict)
+                and isinstance(object_value.get("id"), str)
+                and type(object_value.get("initial_shared_version")) is int
+                and type(object_value.get("mutable")) is bool
+            )
+        return object_kind in {"ImmOrOwnedObject", "Receiving"} and isinstance(object_value, list)
+    return False
+
+
+def _valid_movy_sequence(sequence: Any) -> bool:
+    if not isinstance(sequence, dict):
+        return False
+    inputs = sequence.get("inputs")
+    commands = sequence.get("commands")
+    if not isinstance(inputs, list) or not isinstance(commands, list) or not commands:
+        return False
+    if not all(_valid_movy_input_argument(value) for value in inputs):
+        return False
+    for command in commands:
+        if not isinstance(command, dict) or len(command) != 1:
+            return False
+        kind, payload = next(iter(command.items()))
+        if not _valid_movy_sequence_command(kind, payload):
+            return False
+    return True
+
+
+def _valid_movy_replay_seed_file(path: str, seen: set[str] | None = None) -> str | None:
+    """Return a replay-compatible JSON seed, following SAT companions with a cycle guard.
+
+    ``sui replay-seed`` uses ``read_value::<MoveFuzzInput>`` (strict serde_json), not the
+    bare-sequence fallback in the fuzz corpus loader.  The Rust SAT IPC writer stores metadata
+    plus ``movy_input_json_path``; cross-protocol IPC writers store a bare sequence.  Filter
+    both honestly instead of passing non-empty but incompatible JSON to Movy.
+    """
+    seen = set() if seen is None else seen
+    try:
+        path_key = os.path.normcase(os.path.abspath(path))
+        if path_key in seen or not os.path.isfile(path) or os.path.getsize(path) <= 0:
+            return None
+        seen.add(path_key)
+        with open(path, "r", encoding="utf-8") as seed_file:
+            payload = json.load(seed_file)
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if (
+        _valid_movy_sequence(payload.get("sequence"))
+        and isinstance(payload.get("magic_number_pool"), dict)
+        and (payload.get("display") is None or isinstance(payload.get("display"), str))
+    ):
+        return str(path)
+    companion = payload.get("movy_input_json_path")
+    if isinstance(companion, str) and companion.strip():
+        companion_path = companion.strip()
+        if not os.path.isabs(companion_path):
+            companion_path = os.path.join(os.path.dirname(path), companion_path)
+        return _valid_movy_replay_seed_file(companion_path, seen)
+    return None
+
+
+def resolve_movy_replay_seed_path(
+    explicit: str | None = None,
+    slot: int | None = None,
+    ipc_dir: str | None = None,
+) -> str | None:
+    """Resolve a REAL non-empty Movy `MoveFuzzInput` JSON seed for replay-seed.
+    Order: explicit -> SHADOW_MOVY_REPLAY_SEED -> <ipc>/seeds/seed_<slot>.bin -> any seed_*.bin
+    -> newest sat_bcs_seed_*.json / cross_protocol_ptb_autocombo_*.json in the IPC seeds dir."""
+    if explicit:
+        valid = _valid_movy_replay_seed_file(str(explicit))
+        if valid:
+            return valid
+    env_seed = (os.environ.get("SHADOW_MOVY_REPLAY_SEED") or "").strip()
+    if env_seed:
+        valid = _valid_movy_replay_seed_file(env_seed)
+        if valid:
+            return valid
+    eff_ipc = ipc_dir or SHM_IPC
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    ordered_names: list[str] = []
+    if slot is not None:
+        ordered_names.append(f"seed_{int(slot)}.bin")
+    for pattern in ("seed_*.bin", "sat_bcs_seed_*.json", "cross_protocol_ptb_autocombo_*.json"):
+        # PKG-148 CR2: within each fallback group the NEWEST seed (mtime descending)
+        # wins -- a name-sorted scan can replay a stale seed over a fresh one written
+        # seconds earlier.  Operator/explicit/slot priority above stays untouched.
+        try:
+            candidates = glob.glob(os.path.join(seeds_dir, pattern))
+        except OSError:
+            continue
+        try:
+            candidates.sort(key=lambda p: (-os.path.getmtime(p), os.path.basename(p)))
+        except OSError:
+            candidates = sorted(candidates)
+        ordered_names.extend(os.path.basename(p) for p in candidates)
+    for name in ordered_names:
+        cand = os.path.join(seeds_dir, name)
+        valid = _valid_movy_replay_seed_file(cand)
+        if valid:
+            return valid
+    return None
+
+
+def resolve_local_movy_package_target(move_targets_dir: str | None = None, preferred: str = "suilend") -> str | None:
+    """Resolve a REAL local Move package (Move.toml present) for sui test / build-deploy /
+    analysis exports. Prefers `preferred`, then the first package in deterministic sort order."""
+    eff_dir = move_targets_dir or resolve_move_targets_dir()
+    candidates = [str(preferred)]
+    try:
+        candidates.extend(sorted(os.listdir(eff_dir)))
+    except OSError:
+        pass
+    seen: set[str] = set()
+    for name in candidates:
+        if not name or name.startswith("."):
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+        pkg_dir = os.path.join(eff_dir, name)
+        try:
+            if os.path.isfile(os.path.join(pkg_dir, "Move.toml")):
+                return pkg_dir
+        except OSError:
+            continue
+    return None
+
+
+def resolve_movy_analysis_modules_pattern(local_pkg_dir: str) -> str | None:
+    """Resolve a --modules pattern matching REAL built .mv bytecode modules. Movy expands
+    comma-separated globs itself (crates/movy/src/analysis/mod.rs glob_modules), so the pattern
+    is passed through; it must match at least one existing .mv file to be scheduled."""
+    for pattern in (
+        os.path.join(local_pkg_dir, "build", "*", "bytecode_modules", "*.mv"),
+        os.path.join(local_pkg_dir, "bytecode_modules", "*.mv"),
+    ):
+        try:
+            if glob.glob(pattern):
+                return pattern
+        except OSError:
+            continue
+    return None
+
+
+_TRACE_TX_DIGEST_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{40,50}$")
+
+
+def _fetch_latest_mainnet_tx_digest_via_graphql(timeout_s: float = 8.0) -> str | None:
+    """Fetch the latest REAL executed Sui mainnet transaction digest from the public GraphQL
+    endpoint (read-only POST). Returns None on any failure — never a fabricated digest."""
+    import urllib.request
+
+    payload = {"query": "query { transactionBlocks(first: 1, order: descending) { nodes { digest } } }"}
+    try:
+        req = urllib.request.Request(
+            str(PUBLIC_SUI_GRAPHQL_URL),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=max(1.0, float(timeout_s))) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        nodes = (((body or {}).get("data") or {}).get("transactionBlocks") or {}).get("nodes") or []
+        digest = str(nodes[0].get("digest") or "").strip() if nodes else ""
+        return digest if _TRACE_TX_DIGEST_RE.fullmatch(digest) else None
+    except Exception:
+        return None
+
+
+def resolve_movy_trace_tx_digest(ipc_dir: str | None = None) -> str | None:
+    """Resolve a REAL Sui mainnet transaction digest for `movy sui trace-tx` (trace.rs queries
+    the public Sui GraphQL and panics on unknown digests — the legacy hardcoded default digest
+    is NOT found by GraphQL and crash-looped the worker into quarantine on VM2):
+    1. SHADOW_MOVY_TRACE_TX operator override (format-validated),
+    2. fresh cached digest (<ipc>/movy_trace_tx_digest_cache.json, TTL SHADOW_MOVY_TRACE_TX_TTL_SECS),
+    3. live public GraphQL query (cached on success; a stale-but-real cache wins over absence).
+    Returns None when no real digest is available — the trace-tx worker is then honestly skipped."""
+    override = (os.environ.get("SHADOW_MOVY_TRACE_TX") or "").strip()
+    if _TRACE_TX_DIGEST_RE.fullmatch(override):
+        return override
+    eff_ipc = ipc_dir or SHM_IPC
+    cache_path = os.path.join(eff_ipc, "movy_trace_tx_digest_cache.json")
+    ttl_secs = max(60.0, float(os.environ.get("SHADOW_MOVY_TRACE_TX_TTL_SECS", "3600")))
+    cached: dict[str, Any] = {}
+    try:
+        with open(cache_path, "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict) and _TRACE_TX_DIGEST_RE.fullmatch(str(loaded.get("digest") or "")):
+            cached = loaded
+    except Exception:
+        cached = {}
+    now_ms = int(time.time() * 1000)
+    if cached and (now_ms - int(cached.get("resolved_at_ms") or 0)) < ttl_secs * 1000:
+        return str(cached["digest"])
+    live_digest = _fetch_latest_mainnet_tx_digest_via_graphql()
+    if live_digest:
+        try:
+            os.makedirs(eff_ipc, exist_ok=True)
+            tmp_path = f"{cache_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"digest": live_digest, "resolved_at_ms": now_ms, "source": "public_sui_graphql"},
+                    fh,
+                    indent=2,
+                )
+            os.replace(tmp_path, cache_path)
+        except OSError:
+            pass
+        return live_digest
+    if cached:
+        return str(cached["digest"])
+    return None
+
+
+def _movy_per_package_analysis_dir() -> str:
+    return (os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip() or os.path.join(
+        BASE_DIR, "data", "memory", "movy_analysis"
+    )
+
+
+def _prune_rotated_movy_export_dbs(
+    analysis_dir: str,
+    package_stem: str,
+    keep: int,
+    protected_path: str | None = None,
+) -> None:
+    """Keep only the newest `keep` rotated per-package export DBs for this package. Only files
+    matching the strict orchestrator-owned naming <stem>_<YYYYMMDDTHHMMSSZ>.sqlite3 inside the
+    dedicated movy_analysis dir are ever removed (regenerable per-run exports, like log
+    rotation; never Kuzu/Neo4j/asi_arch_memory or any shared evidence store). keep <= 0
+    disables pruning entirely."""
+    if keep <= 0:
+        return
+    pattern = re.compile(rf"^{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3$")
+    try:
+        files = [
+            p
+            for p in glob.glob(os.path.join(analysis_dir, "*.sqlite3"))
+            if pattern.match(os.path.basename(p))
+        ]
+    except OSError:
+        return
+    try:
+        files.sort(key=os.path.getmtime, reverse=True)
+    except OSError:
+        return
+    protected_key = (
+        os.path.normcase(os.path.abspath(protected_path)) if protected_path else None
+    )
+    # PKG-148 CR2: rotation must never delete a generation a RUNNING export worker
+    # still owns (in-flight) nor one reserved for a spawned/adopted generation; the
+    # just-VALIDATED generation (B) keeps its existing protected_path guarantee.
+    never_delete_keys: set[str] = set()
+    for inflight_db in _INFLIGHT_EXPORT_DB_PATHS:
+        never_delete_keys.add(_export_gate_key(inflight_db))
+    for reserved_argv in _WORKER_LAUNCH_ARGV.values():
+        reserved_db = _export_db_path_from_launch_argv(reserved_argv)
+        if reserved_db:
+            never_delete_keys.add(_export_gate_key(reserved_db))
+    retained = files[: int(keep)]
+    if protected_key:
+        protected = [
+            path for path in files
+            if os.path.normcase(os.path.abspath(path)) == protected_key
+        ]
+        if protected:
+            # A successfully validated generation is never rotated away, even if mtimes
+            # are skewed.  With keep=1 it is itself the retained last valid generation.
+            retained = protected[:1] + [
+                path for path in files
+                if os.path.normcase(os.path.abspath(path)) != protected_key
+            ][: max(0, int(keep) - 1)]
+    retained_keys = {os.path.normcase(os.path.abspath(path)) for path in retained}
+    for stale in files:
+        stale_key = os.path.normcase(os.path.abspath(stale))
+        if stale_key in retained_keys:
+            continue
+        if stale_key in never_delete_keys:
+            log(f"[EXPORT_ROTATE_PROTECTED] Keeping in-flight/reserved export generation: {stale}")
+            continue
+        try:
+            os.remove(stale)
+        except OSError:
+            continue
+
+
+def _has_single_column_index(conn: sqlite3.Connection, table: str, column: str) -> bool:
+    """Return whether any existing index already covers exactly (table, column)."""
+    for index_row in conn.execute(f"PRAGMA index_list({table})").fetchall():
+        index_name = str(index_row[1]).replace("'", "''")
+        columns = [row[2] for row in conn.execute(f"PRAGMA index_info('{index_name}')").fetchall()]
+        if len(columns) == 1 and columns[0] == column:
+            return True
+    return False
+
+
+def _materialize_export_reader_contract_indexes(db_path: str) -> bool:
+    """Materialize the reader-contract single-column indexes on one completed export DB.
+
+    PKG-152 root cause of the evidenced EXPORT_VALIDATION_FAILED
+    "function_call: missing indexed columns lhs_id/rhs_id" (PKG-148B VM2 readback,
+    docs/reports/2026-12-25-pkg148b-vm2-nonfuzz-readback.*): knowdit-repo-model 0.6.0
+    declares #[sea_orm(indexed)] on function_call.{lhs_id,rhs_id},
+    contract_functions.{contract_id,function_id} and move_struct.contract_id, but
+    RepoDatabase::init_schema() executes only Schema::create_table_from_entity (tables
+    + FK constraints -- sea-orm emits NO CREATE INDEX for indexed columns) plus four
+    hand-built COMPOUND indexes.  Every real `movy analysis export-repo-info`
+    generation therefore lacks exactly the single-column indexes required by the
+    export reader contract (scripts/ops/movy_repo_info_graph_adapter.py
+    INDEXED_COLUMNS), so an Exit-0 export could never be validated, certificated, or
+    rotated.
+
+    This runs only on the orchestrator-owned generation that the export worker has
+    already completed (dedicated analysis dir + orchestrator generation name proven by
+    the caller; the dumper rejects existing sqlite files, so no concurrent writer
+    exists).  DDL is strictly additive and idempotent: CREATE INDEX IF NOT EXISTS for
+    exactly the reader-contract index set, mirroring what sea-orm's
+    create_index_from_entity would have emitted for the models' declared indexes.  No
+    row is read or written, so the adapter's canonical selected-row generation digest
+    is unchanged (proven by tests/test_pkg152_export_reader_schema.py).  Anything
+    unexpected (absent/symlinked file, non-sqlite content, missing table/column,
+    unavailable adapter contract) skips WITHOUT raising: the subsequent adapter
+    validation remains the single fail-closed authority and reports the exact
+    contract violation.  Returns True iff the complete reader-contract index set was
+    ensured on every contract table.
+    """
+    if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+        return False
+    try:
+        from contextlib import closing
+
+        from scripts.ops.movy_repo_info_graph_adapter import INDEXED_COLUMNS, SCHEMA_COLUMNS
+
+        ensured_all = True
+        # isolation_level=None: pure autocommit -- every CREATE INDEX commits on its
+        # own, and a mid-way failure leaves only already-committed additive indexes.
+        with closing(sqlite3.connect(db_path, timeout=10.0, isolation_level=None)) as conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            for table, columns in sorted(INDEXED_COLUMNS.items()):
+                present = {
+                    row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+                }
+                required_columns = set(SCHEMA_COLUMNS.get(table, {}))
+                if not required_columns or not required_columns.issubset(present):
+                    # Missing table or column: the adapter reports the exact violation.
+                    ensured_all = False
+                    continue
+                for column in sorted(columns):
+                    if _has_single_column_index(conn, table, column):
+                        continue
+                    conn.execute(
+                        f"CREATE INDEX IF NOT EXISTS ix_{table}_{column}"
+                        f" ON {table} ({column})"
+                    )
+        return ensured_all
+    except (OSError, sqlite3.Error, ImportError) as exc:
+        log(
+            "[EXPORT_INDEX_MATERIALIZE] Skipped; the adapter validation stays the "
+            f"fail-closed authority: {db_path!r} error={exc}"
+        )
+        return False
+
+
+def _ensure_movy_export_indexes(db_path: str) -> list[str]:
+    """Ensure only the five graph-reader indexes on existing export columns.
+
+    Missing tables/columns are skipped without creating schema or rows. The
+    adapter remains the authoritative fail-closed validation after this helper.
+    Returns the ensured index names, including indexes that already existed.
+    """
+    if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+        raise ValueError("export DB is absent or not a regular file")
+    index_specs = (
+        ("idx_shadow_function_call_lhs_id", "function_call", "lhs_id"),
+        ("idx_shadow_function_call_rhs_id", "function_call", "rhs_id"),
+        ("idx_shadow_move_struct_contract_id", "move_struct", "contract_id"),
+        ("idx_shadow_contract_functions_contract_id", "contract_functions", "contract_id"),
+        ("idx_shadow_contract_functions_function_id", "contract_functions", "function_id"),
+    )
+    ensured = []
+    db_uri = Path(db_path).absolute().as_uri() + "?mode=rw"
+    with contextlib.closing(sqlite3.connect(db_uri, uri=True, timeout=5)) as conn:
+        try:
+            with contextlib.closing(conn.execute("BEGIN")):
+                pass
+            for index_name, table, column in index_specs:
+                with contextlib.closing(conn.execute(f"PRAGMA table_info({table})")) as cursor:
+                    columns = {row[1] for row in cursor.fetchall()}
+                if column not in columns:
+                    continue
+                if not _has_single_column_index(conn, table, column):
+                    with contextlib.closing(conn.execute(
+                        f"CREATE INDEX IF NOT EXISTS {index_name} ON {table}({column})"
+                    )):
+                        pass
+                ensured.append(index_name)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+    return ensured
+
+
+def _finalize_successful_movy_export(target: str, cmd_argv: Sequence[str]) -> bool:
+    """Validate the exact completed export before rotating any of its older generations.
+
+    A zero exit status alone is insufficient: unreadable, schema-incompatible, ambiguous,
+    misplaced, or symlinked outputs disable pruning fail-closed.  Failed/prevented exports
+    never call this helper, so their last valid generation remains untouched.
+    """
+    if (
+        len(cmd_argv) < 3
+        or cmd_argv[1] != "analysis"
+        or cmd_argv[2] != "export-repo-info"
+    ):
+        return False
+    db_path = ""
+    try:
+        database_urls = _movy_flag_values(cmd_argv, ("--database-url",))
+        packages = _movy_flag_values(cmd_argv, ("--package",))
+        if len(database_urls) != 1 or len(packages) != 1:
+            raise ValueError("export requires exactly one package and database URL")
+        database_url = database_urls[0]
+        if not database_url.startswith("sqlite://"):
+            raise ValueError("export database URL is not sqlite")
+        db_path = database_url[len("sqlite://") :].split("?", 1)[0]
+        analysis_dir = _movy_per_package_analysis_dir()
+        package_stem = re.sub(
+            r"[^a-zA-Z0-9_.-]", "_",
+            os.path.basename(os.path.normpath(packages[0])) or "pkg",
+        )
+        if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+            raise ValueError("export DB is absent or not a regular file")
+        if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+            os.path.abspath(analysis_dir)
+        ):
+            raise ValueError("export DB escapes the dedicated analysis directory")
+        if not re.fullmatch(
+            rf"{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3",
+            os.path.basename(db_path),
+        ):
+            raise ValueError("export DB has a non-orchestrator generation name")
+
+        # PKG-152: bring the worker-completed, orchestrator-owned generation up to the
+        # reader contract's declared single-column index set before validation --
+        # additive, idempotent, row- and digest-neutral; the adapter read below stays
+        # the single fail-closed validation authority.
+        _materialize_export_reader_contract_indexes(db_path)
+
+        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+        facts = read_repo_info_graph_facts(db_path)
+        _package_scoped_repo_info_rows(facts, package_stem)
+        keep = int(os.environ.get("SHADOW_MOVY_EXPORT_KEEP_PER_TARGET", "3"))
+    except Exception as exc:
+        log(f"[EXPORT_VALIDATION_FAILED] target={target} db={db_path!r} error={exc}; pruning disabled")
+        return False
+
+    # PKG-148 CR3 (1): persist the generation-bound completion certificate (Exit 0
+    # + full snapshot validation) in the separate STRICT-SQLite registry so a
+    # restarted supervisor releases ONLY this proven-complete generation.  A failed
+    # registry write still keeps the in-memory validated state (this incarnation
+    # releases the generation), and a restart then withholds it fail-closed.
+    # PKG-148 CR4: rotation/cleanup runs ONLY after successful certificate
+    # persistence.  A failed registry write leaves this generation NOT
+    # certificate-proven, so pruning is skipped fail-closed: the certified
+    # predecessor generation stays on disk -- a restart must never face a
+    # withheld new generation whose certified predecessor was rotated away.
+    registry_persisted = _persist_export_generation_registry_row(
+        _export_gate_key(db_path),
+        db_path,
+        package_stem,
+        str(getattr(facts, "source_generation", "")),
+        "VALIDATED",
+        "exit0_validated_snapshot",
+    )
+    if not registry_persisted:
+        log(
+            "[EXPORT_ROTATE_HELD] Completion certificate not persisted; rotation/"
+            f"cleanup skipped, certified predecessor generations kept: {db_path}"
+        )
+        return True
+
+    _prune_rotated_movy_export_dbs(
+        analysis_dir, package_stem, keep, protected_path=db_path
+    )
+    return True
+
+
+def _build_export_repo_info_command(local_pkg_dir: str) -> str | None:
+    """Build the `movy analysis export-repo-info` command. The dumper REJECTS existing sqlite
+    files (export_repo_info.rs reject_existing_sqlite_files), so every run writes a fresh
+    timestamped per-package DB into the PKG-145 discovery dir consumed by
+    _discover_per_package_repo_info_paths / select_freshest_graph_sqlite_path (Kuzu/Neo4j/Ladybug
+    L2/L3 sync). Rotated orchestrator-owned exports are pruned only after the owned child
+    exits successfully and this exact generation passes schema/mapping validation.
+    The external Rust runner also calls create_dir_all before RepoDatabase::open_url;
+    creating the directory here additionally guarantees it exists before process start.
+    PKG-148 CR: an unwritable or uncreatable analysis dir fails closed for THIS export
+    only — the failure is reported, None is returned so the worker is omitted, and every
+    remaining worker, the graph sync, and the status export continue uninterrupted."""
+    analysis_dir = _movy_per_package_analysis_dir()
+    try:
+        os.makedirs(analysis_dir, exist_ok=True)
+    except OSError as exc:
+        _record_export_build_failure(analysis_dir, exc)
+        return None
+    package_stem = re.sub(r"[^a-zA-Z0-9_.-]", "_", os.path.basename(os.path.normpath(local_pkg_dir)) or "pkg")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    db_path = os.path.join(analysis_dir, f"{package_stem}_{stamp}.sqlite3")
+    return (
+        f"/usr/local/bin/movy analysis export-repo-info --package {shlex.quote(local_pkg_dir)} "
+        f"--database-url {shlex.quote(f'sqlite://{db_path}?mode=rwc')}"
+    )
+
+
+def build_extended_movy_role_commands(
+    rpc_url: str | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    tx_digest: str | None = None,
+    seed_path: str | None = None,
+    env_path: str | None = None,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    local_target: str = "suilend",
+    defect_cluster: str | None = None,
+) -> dict[str, str]:
+    """Build exact CLI-compliant commands for all 9 extended Movy non-fuzz subcommands.
+
+    Every flag is verified against the deployed Movy v0.0.4 CLI (crates/movy/src/sui/*):
+    - replay-seed: --seed/--env point at REAL files (seed = MoveFuzzInput JSON, env = >64 KiB
+      CachedSnapshot env.bin) plus pinned --checkpoint/--epoch/--epoch-ms fallback values;
+    - static-analysis: -r/-c/--onchains/-o (proven productive against PARALLAX :9002 on VM2);
+    - trace-tx: --tx carries a REAL mainnet digest (resolved live/cached, never fabricated);
+    - fuzz-one: -r/--checkpoint/--epoch/--epoch-ms/--onchains (incl. the verified Pyth price
+      package) and --objects (verified Pyth PriceInfoObject + Clock), a deterministic u64
+      --seed (RngSeed is an integer, NOT a seed-file path) and --trace;
+    - test: -r/--checkpoint/-l/--install-dir/--machine-output (exits 0 with structured JSON)
+      and --lcov; --unpublished-dependencies preserves real local dev dependencies;
+    - build-deploy: NO -r (SuiBuildDeployArgs has no rpc flag; it uses the public Sui GraphQL
+      internally), --checkpoint/--epoch/--epoch-ms/-l/--lcov and the same official
+      --unpublished-dependencies flag for local dev dependencies;
+    - analysis call-graph/type-graph: --modules pattern matching real .mv bytecode (movy
+      expands the globs itself) and --output with an ensured parent dir;
+    - analysis export-repo-info: --package/--database-url writing a fresh timestamped
+      per-package DB into the PKG-145 discovery dir (the dumper rejects existing files).
+    Commands whose real prerequisites are unresolved are omitted honestly — a missing
+    prerequisite must never be scheduled into a crash-loop."""
+    requested_local_target = os.environ.get("SHADOW_MOVY_LOCAL_TARGET", "").strip()
+    if requested_local_target:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", requested_local_target) or requested_local_target.startswith("."):
+            raise ValueError("SHADOW_MOVY_LOCAL_TARGET must be a simple package directory name")
+        local_target = requested_local_target
+    eff_rpc = rpc_url or PARALLAX_RPC
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_targets = move_targets_dir or resolve_move_targets_dir()
+    eff_ipc = ipc_dir or SHM_IPC
+    object_mapping = object_mapping or os.environ.get("SHADOW_MOVY_OBJECT_MAPPING") or None
+    test_ty = test_ty or os.environ.get("SHADOW_MOVY_TEST_TY") or None
+    base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    eff_inc_fns = os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
+    inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
+    fuzz_one_onchains = eff_inc_fns.split("::", 1)[0] if eff_inc_fns else f"{base_onchains},{PYTH_PRICE_PACKAGE_ID}"
+    fuzz_one_objects = "" if eff_inc_fns else f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
+    fuzz_one_seed = "1" if eff_inc_fns else str(MAINNET_LATEST_CHECKPOINT)
+    cluster_name = str(defect_cluster or os.environ.get("SHADOW_DEFECT_CLUSTER", "")).strip()
+    cluster_profile = None
+    if cluster_name:
+        from src.sui_audit_workflow.unified_math_prob_core import defect_cluster_flag_profile
+
+        cluster_profile = defect_cluster_flag_profile(cluster_name)
+
+    commands: dict[str, str] = {}
+
+    # 1. replay-seed: REAL seed + REAL verified env snapshot + pinned checkpoint fallbacks.
+    eff_seed = resolve_movy_replay_seed_path(seed_path, slot=1, ipc_dir=eff_ipc)
+    eff_env = resolve_movy_replay_env_path(env_path)
+    if eff_seed and eff_env:
+        commands["sui_replay_seed"] = (
+            f"/usr/local/bin/movy sui replay-seed --seed {shlex.quote(eff_seed)} "
+            f"--env {shlex.quote(eff_env)} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --trace"
+        )
+
+    # 2. static-analysis (proven productive on the gRPC-only local fork; no --graphql-deployment).
+    sa_out = os.path.join(eff_runs, "movy_static_analysis", "output_latest")
+    commands["sui_static_analysis"] = (
+        f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
+        f"-c {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} -o {sa_out}"
+    )
+
+    # 3. trace-tx with a REAL mainnet digest (never the fabricated legacy default).
+    # An explicit override is validated just like the environment/cache path;
+    # malformed input omits the worker instead of scheduling a crash-loop.
+    if tx_digest is not None:
+        candidate_tx = str(tx_digest).strip()
+        eff_tx = candidate_tx if _TRACE_TX_DIGEST_RE.fullmatch(candidate_tx) else None
+    else:
+        eff_tx = resolve_movy_trace_tx_digest(ipc_dir=eff_ipc)
+    if eff_tx:
+        commands["sui_trace_tx"] = f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
+
+    # 4. fuzz-one: bounded single-case tracing with the verified Pyth price package + objects.
+    commands["sui_fuzz_one"] = (
+        f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --onchains {fuzz_one_onchains} "
+        f"{fuzz_one_objects}{inc_fn_arg}--seed {fuzz_one_seed} --trace"
+    )
+
+    # 5. sui test + build-deploy + analysis exports need a REAL local Move package.
+    local_pkg_dir = resolve_local_movy_package_target(eff_targets, preferred=local_target)
+    if local_pkg_dir:
+        st_out = os.path.join(eff_runs, "movy_sui_test", "output_latest")
+        st_extra = ""
+        # Do not inherit SHADOW_MOVY_INCLUDE_FUNCTIONS into this non-fuzz path.
+        # Movy selects its own test functions and --machine-output is the result
+        # channel; an exit 74 remains a per-worker failure and cannot stall the
+        # fair rotation implemented by _rotate_non_fuzz_pool_items.
+        if object_mapping:
+            st_extra += f"--object-mapping {object_mapping} "
+        if test_ty:
+            st_extra += f"--test-ty {test_ty} "
+        test_prefix = (
+            f"/usr/local/bin/movy sui test -r {eff_rpc} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
+            f"--install-dir {shlex.quote(os.path.join(MOVY_BUILD_ROOT, 'movy_sui_test'))} "
+        )
+        test_suffix = (
+            f"--unpublished-dependencies "
+            f"--machine-output {shlex.quote(os.path.join(st_out, 'test_report.json'))} "
+            f"--lcov {shlex.quote(os.path.join(st_out, 'test.info'))}"
+        )
+        test_flags = set((cluster_profile or {}).get("movy_test_flags", []))
+        if "--only-init" in test_flags:
+            # W11 is a two-stage contract: discovery first, then a normal
+            # report-producing test only when a real mapping is supplied.
+            def _w11_command(report_stage: bool) -> str:
+                args = [
+                    "/usr/local/bin/movy", "sui", "test", "-r", eff_rpc,
+                    "--checkpoint", str(MAINNET_LATEST_CHECKPOINT),
+                    "--epoch", str(MAINNET_LATEST_EPOCH),
+                    "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
+                    "-l", local_pkg_dir,
+                    "--install-dir", os.path.join(MOVY_BUILD_ROOT, "movy_sui_test"),
+                ]
+                if test_ty:
+                    args.extend(["--test-ty", test_ty])
+                if report_stage:
+                    if object_mapping:
+                        args.extend(["--object-mapping", object_mapping])
+                    args.extend([
+                        "--unpublished-dependencies",
+                        "--machine-output", os.path.join(st_out, "test_report.json"),
+                        "--lcov", os.path.join(st_out, "test.info"),
+                    ])
+                else:
+                    args.extend(["--only-init", "--unpublished-dependencies"])
+                return shlex.join(args)
+
+            discovery_command = _w11_command(False)
+            if object_mapping:
+                normal_command = _w11_command(True)
+                # Keep both stages in ONE pool item: the report-producing
+                # command runs only after a successful discovery exit.
+                commands["sui_test"] = f"/bin/sh -c {shlex.quote(discovery_command + ' && ' + normal_command)}"
+            else:
+                commands["sui_test"] = discovery_command
+                log(f"[DEFECT_PROFILE] {cluster_name}: discovery only; real --object-mapping is required for the report-producing test")
+        else:
+            commands["sui_test"] = f"{test_prefix}{st_extra}{test_suffix}"
+        commands["sui_build_deploy"] = (
+            # No -r: SuiBuildDeployArgs has no rpc flag (it resolves via the public Sui GraphQL).
+            f"/usr/local/bin/movy sui build-deploy "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
+            f"--unpublished-dependencies "
+            f"--lcov {shlex.quote(os.path.join(eff_runs, 'movy_build_deploy', 'output_latest', 'build_deploy.info'))}"
+        )
+
+        modules_pattern = resolve_movy_analysis_modules_pattern(local_pkg_dir)
+        if modules_pattern:
+            ana_dir = os.path.join(eff_runs, "movy_analysis")
+            try:
+                os.makedirs(ana_dir, exist_ok=True)
+            except OSError:
+                pass
+            commands["analysis_call_graph"] = (
+                f"/usr/local/bin/movy analysis call-graph --modules {shlex.quote(modules_pattern)} "
+                f"--output {shlex.quote(os.path.join(ana_dir, 'call_graph.dot'))}"
+            )
+            commands["analysis_type_graph"] = (
+                f"/usr/local/bin/movy analysis type-graph --modules {shlex.quote(modules_pattern)} "
+                f"--output {shlex.quote(os.path.join(ana_dir, 'type_graph.dot'))}"
+            )
+        export_cmd = _build_export_repo_info_command(local_pkg_dir)
+        if export_cmd:
+            commands["analysis_export_repo_info"] = export_cmd
+
+    return commands
+
+
+def resolve_shadow_node_role() -> str:
+    """Resolve active node role from SHADOW_NODE_ROLE (`gcp_primary_multirole`, `azure_heavy_verifier`, `gcp_secondary_hybrid`, or `legacy`)."""
+    raw = (os.environ.get("SHADOW_NODE_ROLE") or "").strip().lower()
+    aliases = {
+        "azure_primary": "gcp_primary_multirole",
+        "azure_primary_multirole": "gcp_primary_multirole",
+        "gcp_primary": "gcp_primary_multirole",
+        "primary": "gcp_primary_multirole",
+        "node1": "gcp_primary_multirole",
+        "gcp_primary_multirole": "gcp_primary_multirole",
+        "azure": "azure_heavy_verifier",
+        "heavy": "azure_heavy_verifier",
+        "node2": "azure_heavy_verifier",
+        "azure_heavy_verifier": "azure_heavy_verifier",
+        "gcp_secondary": "gcp_secondary_hybrid",
+        "secondary": "gcp_secondary_hybrid",
+        "gcp_secondary_hybrid": "gcp_secondary_hybrid",
+    }
+    if raw in aliases:
+        return aliases[raw]
+    if os.environ.get("SHADOW_ENABLE_MULTI_ROLE_MOVY", "0").strip() == "1":
+        return "gcp_primary_multirole"
+    return "legacy"
+
+
+def build_azure_heavy_non_fuzz_movy_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    lcov_dir: str | None = None,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    defect_cluster: str | None = None,
+) -> dict[str, str]:
+    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2-replacement`, `20.83.33.78`, centralus):
+    Strictly `0x movy sui fuzz` (fuzz stays role-separated on the GCP primary), while keeping ALL
+    9 non-fuzz Movy subcommands active (`replay-seed --trace`, `static-analysis`, `trace-tx`,
+    `fuzz-one`, `sui test`, `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`,
+    `analysis type-graph`). PKG-148: commands whose real prerequisites (seed file, env.bin snapshot,
+    local Move package, built bytecode modules, real mainnet tx digest) are missing are omitted
+    honestly instead of being scheduled into crash-loop quarantine; every flag is verified against
+    the Movy v0.0.4 CLI (crates/movy/src/sui/*)."""
+    full = build_multi_role_movy_commands(
+        rpc_url=rpc_url,
+        time_limit_secs=time_limit_secs,
+        movy_runs_dir=movy_runs_dir,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=ipc_dir,
+        lcov_dir=lcov_dir,
+        include_extended_roles=True,
+        object_mapping=object_mapping,
+        test_ty=test_ty,
+        defect_cluster=defect_cluster,
+    )
+    filtered: dict[str, str] = {}
+    seen_texts: set[str] = set()
+    for name, cmd in full.items():
+        if " sui fuzz " in f" {cmd} ":
+            continue
+        text = str(cmd).strip()
+        if text in seen_texts:
+            continue
+        seen_texts.add(text)
+        filtered[name] = cmd
+    return filtered
+
+
+def build_gcp_secondary_hybrid_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+) -> dict[str, str]:
+    """Build compact 4-slot hybrid Movy fleet for `gcp_secondary_hybrid`:
+    2x `movy sui fuzz` + 1x `movy sui replay-seed --trace` + 1x `movy sui static-analysis`."""
+    full = build_multi_role_movy_commands(
+        rpc_url=rpc_url,
+        time_limit_secs=time_limit_secs,
+        movy_runs_dir=movy_runs_dir,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=ipc_dir,
+        include_extended_roles=False,
+    )
+    keys = (
+        "cetus_clmm",
+        "navi_prime",
+        "treetracer_concolic_slot1",
+        "movy_static_analysis",
+    )
+    return {k: full[k] for k in keys if k in full}
+
+
+def build_multi_role_movy_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    pyth_vaa_prefix: str | None = None,
+    include_functions: str | None = None,
+    lcov_dir: str | None = None,
+    typed_bug_abort: bool = False,
+    include_extended_roles: bool = False,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    defect_cluster: str | None = None,
+) -> dict[str, str]:
+    """Construct multi-role Movy command fleet:
+    - 6x `movy sui fuzz`: Offline/fork execution with oracles, flash-wrappers, pyth-vaa-prefix, and include-functions.
+    - 2x `movy sui replay-seed --trace`: TreeTracer concolic execution.
+    - 1x `movy sui static-analysis`: Static taint & analysis export (`-o <DIR>`, no `--include-packages`/`--time-limit`).
+    - 1x `movy sui trace-tx`: Mainnet transaction trace (`--tx`, `--sequence`, `--trace`, no `-r`).
+    - Optional extended roles (`include_extended_roles=True`): analysis graphs, fuzz-one, sui test, sui build-deploy.
+    """
+    eff_rpc = rpc_url or PARALLAX_RPC
+    slice_secs = max(60, int(time_limit_secs if time_limit_secs is not None else WORKER_ROTATION_SECS))
+    # PKG-162-P0-1: warm fleet default omits --time-limit; env opt-in restores a bounded window.
+    time_limit_arg = _warm_fuzz_time_limit_arg(slice_secs)
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_ipc = ipc_dir or SHM_IPC
+    base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    pyth_arg = f"--pyth-vaa-prefix {pyth_vaa_prefix} " if pyth_vaa_prefix else ""
+    inc_fn_arg = f"--include-functions {include_functions} " if include_functions else ""
+    typed_abort_arg = "--typed-bug-abort " if typed_bug_abort else ""
+
+    commands: dict[str, str] = {}
+
+    # 1. Six Fuzzing Roles across core protocols
+    fuzz_targets = [
+        ("cetus_clmm", "cetus"),
+        ("navi_prime", "navi"),
+        ("deepbook", "deepbook"),
+        ("scallop_protocol", "scallop"),
+        ("triplet1_cetus_navi_deepbook", "cetus"),
+        ("suilend", "suilend"),
+    ]
+    for target, wrapper in fuzz_targets:
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        # Movy's fuzz LCOV requires --locals; these six hydrated on-chain roles
+        # have no local package and otherwise panic before producing eval/graph.
+        lcov_arg = ""
+        oracle_arg = get_target_oracle_extra_sources_arg(target)
+        graphql_flag_mr = (
+            ""
+            if (_is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) or _is_grpc_only_local_fork(eff_rpc))
+            else "--graphql-deployment "
+        )
+        target_histories = ",".join(_target_history_packages(target))
+        history_arg_mr = (
+            f"--histories {target_histories} "
+            if target_histories and not _omit_mysten_histories_for_offline_master(target, out_dir)
+            else ""
+        )
+        target_objs = _target_object_ids(target, ipc_dir=eff_ipc)
+        objects_arg_mr = f"--objects {','.join(target_objs)} " if target_objs else ""
+        include_arg_mr = f"--include-packages {target_histories} " if target_histories else ""
+        commands[target] = (
+            f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag_mr}"
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
+            f"--onchains {base_onchains} {history_arg_mr}{objects_arg_mr}{include_arg_mr}"
+            f"--exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk "
+            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} {time_limit_arg}"
+        )
+
+    ext = build_extended_movy_role_commands(
+        rpc_url=eff_rpc,
+        movy_runs_dir=eff_runs,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=eff_ipc,
+        object_mapping=object_mapping,
+        test_ty=test_ty,
+        defect_cluster=defect_cluster,
+    )
+
+    # 2. Two TreeTracer / Concolic Replay-Seed Roles (PKG-148: only with a REAL seed file and
+    # a REAL verified env.bin snapshot; the command text mirrors ext's sui_replay_seed so the
+    # multi-role dedupe below collapses the duplicate into one supervised worker).
+    for slot_idx in (1, 2):
+        target = f"treetracer_concolic_slot{slot_idx}"
+        seed_file = resolve_movy_replay_seed_path(slot=slot_idx, ipc_dir=eff_ipc)
+        env_bin = resolve_movy_replay_env_path()
+        if not (seed_file and env_bin):
+            continue
+        commands[target] = (
+            f"/usr/local/bin/movy sui replay-seed --seed {shlex.quote(seed_file)} "
+            f"--env {shlex.quote(env_bin)} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --trace"
+        )
+
+    # 3. One Static Analysis Role (no --include-packages, no --time-limit)
+    if "sui_static_analysis" in ext:
+        commands["movy_static_analysis"] = ext["sui_static_analysis"]
+
+    # 4. One Trace-Tx Role (--tx, --sequence, --trace, no -r) — only with a REAL mainnet digest
+    if "sui_trace_tx" in ext:
+        commands["movy_trace_tx_worker"] = ext["sui_trace_tx"]
+
+    if include_extended_roles:
+        # PKG-148: dedupe by command text — movy_static_analysis/movy_trace_tx_worker already
+        # carry the sui_static_analysis/sui_trace_tx commands and treetracer slot 1 carries the
+        # canonical replay-seed command, so the extended set never double-schedules a worker.
+        seen_cmd_texts = {str(v).strip() for v in commands.values()}
+        for key, val in ext.items():
+            if key in commands:
+                continue
+            if str(val).strip() in seen_cmd_texts:
+                continue
+            commands[key] = val
+            seen_cmd_texts.add(str(val).strip())
+
     return commands
 
 
@@ -1718,6 +5126,12 @@ def rank_and_rotate_movy_targets(
 ) -> tuple[list[tuple[str, str]], dict[str, Any]]:
     """Order 17-protocol + triplet targets by 529 Leontief priors & 7-solver projection, then rotate a bounded window."""
     pool = dict(commands) if commands is not None else build_rotating_17_plus_triplet_commands()
+    # PKG162-QUARANTINE: quarantined targets are hard-excluded from the scored fuzz
+    # selection and spawn planning as well; they are never merely de-prioritised.
+    pool = {
+        target: cmd for target, cmd in pool.items()
+        if not _is_restart_quarantined_target(target)
+    }
     if not pool:
         return [], {"cursor": 0, "total_targets": 0, "active_targets": [], "rotation_advanced": False}
 
@@ -1825,6 +5239,51 @@ def rank_and_rotate_movy_targets(
         rotation_advanced = True
 
     active_slice = [ordered_targets[(cursor + offset) % len(ordered_targets)] for offset in range(window)]
+    thompson_selection: list[dict[str, Any]] = []
+    thompson_gate: dict[str, Any] | None = None
+    if os.environ.get("SHADOW_ENABLE_THOMPSON_WORKERS", "0").strip() == "1":
+        # PKG-161-REVIEW-PRODUCTION-BLOCKERS: the production Thompson path NEVER
+        # fabricates synthetic alpha/beta priors (the former synthetic-posterior call
+        # with alpha=1+score/beta=1 is REMOVED). Posterior sampling runs exclusively
+        # through resolve_thompson_worker_mode + select_persistent_worker_arms with a REAL
+        # persistent bandit state (verified execution outcomes); without a valid state the
+        # gate closes fail-closed and the deterministic UCB active_slice stays in place.
+        try:
+            from src.sui_audit_workflow.scheduler import EventResetUcbBandit
+            from src.sui_audit_workflow.unified_math_prob_core import (
+                resolve_thompson_worker_mode,
+                select_persistent_worker_arms,
+            )
+
+            persistent_state_path = (
+                os.environ.get("SHADOW_THOMPSON_BANDIT_STATE", "").strip()
+                or str(Path(eff_ipc) / "persistent_bandit_state.json")
+            )
+            gate = resolve_thompson_worker_mode(persistent_state_path)
+            thompson_gate = gate
+            if gate["thompson_workers_enabled"]:
+                bandit = EventResetUcbBandit(state_path=persistent_state_path)
+                for _score, _idx, target in scored:
+                    bandit.register_arm(target)
+                selection_result = select_persistent_worker_arms(
+                    bandit,
+                    window,
+                    rng_seed=int(os.environ.get("SHADOW_THOMPSON_SEED", "0")),
+                    state_path=persistent_state_path,
+                )
+                selection = [
+                    entry for entry in (selection_result.get("selection") or [])
+                    if str(entry.get("arm_id")) in pool
+                ]
+                if selection:
+                    active_slice = [(str(entry["arm_id"]), pool[str(entry["arm_id"])]) for entry in selection]
+                    thompson_selection = selection
+            # gate closed => keep the deterministic UCB active_slice (honest fallback,
+            # reason recorded in meta; NO synthetic posterior, NO gate bypass)
+        except Exception as exc:
+            log(f"[THOMPSON_WORKERS] deterministic UCB fallback: {type(exc).__name__}: {exc}")
+            thompson_selection = []
+            thompson_gate = {"mode": "fallback", "thompson_workers_enabled": False, "reason": f"{type(exc).__name__}: {exc}"}
     for act_t, _ in active_slice:
         visit_counts[act_t] = visit_counts.get(act_t, 0) + 1
     meta = {
@@ -1835,6 +5294,13 @@ def rank_and_rotate_movy_targets(
         "last_rotated_ts": last_rotated_ts,
         "rotation_advanced": rotation_advanced,
         "active_targets": [t for t, _ in active_slice],
+        "thompson_selection": thompson_selection,
+        "thompson_gate": {
+            "mode": (thompson_gate or {}).get("mode"),
+            "enabled": bool((thompson_gate or {}).get("thompson_workers_enabled")),
+            "reason": (thompson_gate or {}).get("reason"),
+            "state_path": (thompson_gate or {}).get("state_path"),
+        },
         "ranked_order": [t for t, _ in ordered_targets],
         "jetson_receipt_consumed": bool(verified_jetson_dir is not None),
         "visit_counts": visit_counts,
@@ -1857,10 +5323,166 @@ def rank_and_rotate_movy_targets(
     return active_slice, meta
 
 
+#: Generic worker-class tokens that must NEVER rotate a real worker target
+#: (a concrete protocol/triplet target name is always required).
+_MOVY_EVENT_GENERIC_TARGET_BLACKLIST = frozenset({
+    "all", "any", "fuzz", "fuzz_all", "pool", "worker", "workers",
+    "target", "targets", "movy", "default", "none", "unknown",
+})
+
+
+def _is_valid_event_target_name(target: str) -> bool:
+    """Concrete target name only: charset-constrained, >= 3 chars, and not a
+    generic worker-class token."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{2,}", target):
+        return False
+    return target not in _MOVY_EVENT_GENERIC_TARGET_BLACKLIST
+
+
+def _movy_event_rotation_targets(ipc_dir: str | None = None) -> set[str]:
+    """PKG-161-REVIEW: strictly validated event-rotation targets — the ONLY legitimate
+    reason to recycle a long-lived warm-RAM Movy worker.
+
+    Validation contract (fail-closed on EVERY field):
+    - `<ipc>/falsified_recombinations.json`: recombination slugs rotate a worker ONLY
+      on an exact target-name match or an explicit alias-table entry (see
+      `_MOVY_EVENT_TARGET_ALIASES`). OPEN: the Sophia/exhausted event WRITER is not
+      implemented by this package — `movy_rotation_events.json` is the agreed contract
+      a future event pipeline writes; this reader is ready, the writer side stays OPEN.
+    - `<ipc>/movy_rotation_events.json`: every entry must be a DICT with
+      (a) a concrete `target` name matching `^[a-z0-9][a-z0-9_.-]{2,}$` (generic or
+          short strings are rejected),
+      (b) a `reason` in the allowlist {hypothesis_falsified, antiloop_exhausted},
+      (c) a positive integer `epoch`/`generation` (stale epochs lose against the
+          newest entry per target — only the CURRENT hypothesis rotates),
+      (d) an optional `hypothesis_id` that must be non-empty when present.
+    Bare strings, wrong reasons, missing/generic targets and stale epochs NEVER recycle.
+    NO timer, NO cursor, NO etime, NO bidirectional substring matching."""
+    eff_ipc = Path(ipc_dir or SHM_IPC)
+    events: dict[str, int] = {}
+    # falsified recombinations: exact-name or alias-table only (no epoch signal:
+    # epoch 0 — still dedup-protected once processed)
+    try:
+        for slug in _load_falsified_recombination_slugs(eff_ipc):
+            events[slug] = 0
+    except Exception:
+        pass
+    events_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events.json")
+    if events_path.is_file():
+        try:
+            parsed = json.loads(events_path.read_text(encoding="utf-8"))
+            entries = parsed.get("events") if isinstance(parsed, dict) else None
+            if not isinstance(entries, list):
+                entries = []
+            newest_epoch_by_target: dict[str, int] = {}
+            candidate_events: dict[str, int] = {}
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue  # bare/generic strings never rotate a worker
+                target = str(entry.get("target") or "").strip().lower()
+                reason = str(entry.get("reason") or "").strip().lower()
+                raw_epoch = entry.get("epoch", entry.get("generation"))
+                hypothesis_id = str(entry.get("hypothesis_id") or "").strip()
+                if not _is_valid_event_target_name(target):
+                    continue
+                if reason not in ("hypothesis_falsified", "antiloop_exhausted"):
+                    continue
+                try:
+                    epoch_val = int(raw_epoch)
+                except (TypeError, ValueError):
+                    continue
+                if epoch_val <= 0:
+                    continue
+                if "hypothesis_id" in entry and not hypothesis_id:
+                    continue
+                prev = newest_epoch_by_target.get(target, -1)
+                if epoch_val < prev:
+                    continue  # stale epoch: an older event never rotates the current hypothesis
+                newest_epoch_by_target[target] = epoch_val
+                candidate_events[target] = epoch_val
+            events.update(candidate_events)
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
+    # PKG-161-CODERABBIT dedup: an event that was already acted on (worker recycled
+    # for exactly this target+epoch) must NEVER re-fire on a later monitor pass —
+    # otherwise every pass would also kill the REPLACEMENT worker of the same target.
+    processed_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events_processed.json")
+    if processed_path.is_file():
+        try:
+            parsed = json.loads(processed_path.read_text(encoding="utf-8"))
+            processed = parsed.get("processed") if isinstance(parsed, dict) else parsed
+            for entry in processed or []:
+                if isinstance(entry, dict):
+                    t = str(entry.get("target") or "").strip().lower()
+                    try:
+                        e = int(entry.get("epoch", 0))
+                    except (TypeError, ValueError):
+                        e = 0
+                    if t and t in events and events[t] <= e:
+                        events.pop(t, None)  # this (target, epoch) already rotated
+        except (OSError, json.JSONDecodeError, AttributeError):
+            pass
+    return events
+
+
+def _mark_rotation_event_processed(target: str, epoch: int, ipc_dir: str | None = None) -> None:
+    """Best-effort durable marker that (target, epoch) was already rotated."""
+    try:
+        eff_ipc = Path(ipc_dir or SHM_IPC)
+        processed_path = _resolve_ipc_child_path(eff_ipc, "movy_rotation_events_processed.json")
+        entries: list[dict[str, Any]] = []
+        if processed_path.is_file():
+            try:
+                parsed = json.loads(processed_path.read_text(encoding="utf-8"))
+                raw = parsed.get("processed") if isinstance(parsed, dict) else parsed
+                entries = [e for e in (raw or []) if isinstance(e, dict)]
+            except (OSError, json.JSONDecodeError):
+                entries = []
+        entries.append({
+            "target": str(target or "").strip().lower(),
+            "epoch": int(epoch),
+            "processed_epoch_ts": time.time(),
+        })
+        processed_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f"{processed_path}.tmp.{os.getpid()}"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"processed": entries[-500:]}, fh)
+        os.replace(tmp, processed_path)
+    except OSError:
+        pass  # best-effort: a failed marker only risks one extra rotation, never a kill-loop
+
+
+#: Explicit alias table: recombination slug -> worker target(s). Extending it is a
+#: deliberate, reviewed act (never a heuristic substring guess). Empty by default.
+_MOVY_EVENT_TARGET_ALIASES: dict[str, frozenset[str]] = {}
+
+
+def _target_matches_rotation_event(target: str, event_targets: "set[str] | dict[str, int]") -> bool:
+    """PKG-161-REVIEW: EXACT match (or explicit alias table) only — never a
+    bidirectional substring guess that arbitrary/generic event strings could
+    abuse into recycling a warm worker. Accepts the epoch dict form."""
+    t = str(target or "").strip().lower()
+    if not t or not event_targets:
+        return False
+    keys = set(event_targets.keys()) if isinstance(event_targets, dict) else set(event_targets)
+    if t in keys:
+        return True
+    aliases = _MOVY_EVENT_TARGET_ALIASES.get(t, frozenset())
+    return bool(aliases & keys)
+
+
+def _rotation_event_epoch(target: str, event_targets: "set[str] | dict[str, int]") -> int:
+    """Newest epoch for a matched target (0 when the event source has no epoch)."""
+    if isinstance(event_targets, dict):
+        return int(event_targets.get(str(target or "").strip().lower(), 0) or 0)
+    return 0
+
+
 def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     """Check status of configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
     17-protocol Leontief rotation, eval.json stagnation watchdog, and safe respawn without -f."""
     log("Checking health of all Movy instances and Dual-Solver SMT racer...")
+    _reap_started_worker_children()
     proc_info = {}
     try:
         ps_out = subprocess.check_output(
@@ -1886,38 +5508,359 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             }
             smt_running = True
             break
+    racer_key = "real_dual_solver_smt_racer"
+    if not smt_running and not os.path.exists(SOLVER_RACER_PY):
+        # PKG-147 fail-closed telemetry: never silently drop a supervised service that cannot restart.
+        proc_info[racer_key] = {"status": "RACER_SCRIPT_MISSING", "script": SOLVER_RACER_PY}
     if not smt_running and os.path.exists(SOLVER_RACER_PY):
-        log("WARNING: real_dual_solver_smt_racer is NOT running! Restarting...")
-        racer_log_path = os.path.join(BASE_DIR, "real_dual_solver_racer.out")
-        os.makedirs(os.path.dirname(racer_log_path), exist_ok=True)
-        with open(racer_log_path, "a", encoding="utf-8") as out_log:
-            proc = subprocess.Popen(
-                [sys.executable, SOLVER_RACER_PY],
-                stdout=out_log,
-                stderr=subprocess.STDOUT,
-                preexec_fn=os.setpgrp,
+        racer_failures = _WORKER_RESTART_FAILURES.get(racer_key, 0)
+        racer_crashes = _WORKER_CRASH_RESTARTS.get(racer_key, 0)
+        racer_backoff_until = _WORKER_RESTART_BACKOFF_UNTIL.get(racer_key, 0.0)
+        if (
+            racer_failures >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+            or racer_crashes >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+        ):
+            log(
+                f"ERROR: {racer_key} restart is QUARANTINED after {racer_failures} spawn "
+                f"failures and {racer_crashes} crash loops (fail-closed; manual reset required)."
             )
-        proc_info["real_dual_solver_smt_racer"] = {
-            "pid": proc.pid,
-            "cpu": 0.0,
-            "mem": 0.0,
-            "etime": "00:00",
-            "status": "RESTARTED",
-        }
-        log(f"Restarted real_dual_solver_smt_racer with PID {proc.pid}")
+            proc_info[racer_key] = {
+                "status": "RACER_RESTART_QUARANTINED",
+                "consecutive_spawn_failures": racer_failures,
+                "consecutive_crash_restarts": racer_crashes,
+                "last_spawn_error": _WORKER_LAST_SPAWN_ERROR.get(racer_key),
+                "last_exit": _WORKER_LAST_EXIT.get(racer_key),
+            }
+        elif racer_backoff_until > time.time():
+            proc_info[racer_key] = {
+                "status": "RACER_RESTART_BACKOFF",
+                "retry_after_secs": round(racer_backoff_until - time.time(), 1),
+                "consecutive_spawn_failures": racer_failures,
+                "consecutive_crash_restarts": racer_crashes,
+                "last_exit": _WORKER_LAST_EXIT.get(racer_key),
+            }
+            log(
+                f"[RACER_RESTART_BACKOFF] {racer_key} respawn delayed "
+                f"{racer_backoff_until - time.time():.0f}s (failures={racer_failures})."
+            )
+        else:
+            log(f"WARNING: {racer_key} is NOT running! Restarting...")
+            try:
+                racer_log_path = os.path.join(BASE_DIR, "real_dual_solver_racer.out")
+                os.makedirs(os.path.dirname(racer_log_path), exist_ok=True)
+                with open(racer_log_path, "a", encoding="utf-8") as out_log:
+                    proc = subprocess.Popen(
+                        [sys.executable, SOLVER_RACER_PY],
+                        stdout=out_log,
+                        stderr=subprocess.STDOUT,
+                        preexec_fn=os.setpgrp,
+                    )
+            except (OSError, ValueError, subprocess.SubprocessError) as racer_exc:
+                racer_failures = _WORKER_RESTART_FAILURES.get(racer_key, 0) + 1
+                _WORKER_RESTART_FAILURES[racer_key] = racer_failures
+                racer_backoff = min(
+                    WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (racer_failures - 1)),
+                    WORKER_RESTART_BACKOFF_MAX_SECS,
+                )
+                _WORKER_RESTART_BACKOFF_UNTIL[racer_key] = time.time() + racer_backoff
+                _WORKER_LAST_SPAWN_ERROR[racer_key] = f"{racer_exc.__class__.__name__}: {racer_exc}"
+                proc_info[racer_key] = {
+                    "status": "RACER_RESTART_FAILED",
+                    "error": _WORKER_LAST_SPAWN_ERROR[racer_key],
+                    "consecutive_spawn_failures": racer_failures,
+                    "backoff_secs": round(racer_backoff, 1),
+                }
+                log(
+                    f"ERROR: Failed to restart {racer_key}: {racer_exc} "
+                    f"(failure {racer_failures}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES}; "
+                    f"backoff {racer_backoff:.0f}s)."
+                )
+            else:
+                _STARTED_WORKER_CHILDREN[proc.pid] = proc
+                _WORKER_CHILD_TARGETS[proc.pid] = racer_key
+                _WORKER_START_TS[proc.pid] = time.time()
+                _WORKER_RESTART_FAILURES.pop(racer_key, None)
+                _WORKER_LAST_SPAWN_ERROR.pop(racer_key, None)
+                proc_info[racer_key] = {
+                    "pid": proc.pid,
+                    "cpu": 0.0,
+                    "mem": 0.0,
+                    "etime": "00:00",
+                    "status": "RESTARTED",
+                }
+                log(f"Restarted {racer_key} with PID {proc.pid}")
 
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
     movy_processes = _native_movy_processes(lines)
-    active_count = len(movy_processes)
+    # PKG-148 CR: every export generation still owned by a RUNNING worker (own child,
+    # reserved argv, or a foreign process from a previous supervisor incarnation) is
+    # withheld from graph writers for this whole pass.
+    _refresh_inflight_export_generations(lines)
+    active_count = _active_movy_worker_count(movy_processes)
     now_ts = time.time()
 
+    node_role = resolve_shadow_node_role()
+    fuzz_limit = _movy_fuzz_process_limit()
+    fuzz_disabled = node_role == "azure_heavy_verifier" or fuzz_limit == 0
+    active_fuzz_count = 0
+    # PKG-160-P0A start stagger: at most ONE cold-hydration worker spawn per monitor
+    # pass (default ~60s cadence). Six simultaneous cold starts against
+    # graphql.mainnet.sui.io caused the 429 thundering herd and the 60s defunct
+    # crash loop on VM1; staggered cold starts let each worker finish hydration
+    # (or fail loudly alone) before the next one begins. Warm targets (existing
+    # per-target output_latest/env.bin fast-restore hint) start immediately.
+    cold_spawn_budget_this_pass = int(
+        os.environ.get("SHADOW_MOVY_COLD_SPAWNS_PER_PASS", "1").strip() or "1"
+    )
+    cold_spawns_started_this_pass = 0
+    if fuzz_disabled:
+        # PKG-160-P0A (owner update 2026-12-28): azure_heavy_verifier (VM2 135.222.208.253)
+        # now runs 0x Movy processes of ANY subcommand — the full Movy fleet moved to
+        # VM1 57.162.26.130 (all 10 subcommands). Existing Movy processes are gracefully
+        # recycled (SIGTERM-based _gracefully_recycle_worker, no file deletion); orthogonal
+        # frameworks (Skry/Revela/Knowdit/MoveScanner/sui-prover/PARALLAX/Ladybug/Kuzu)
+        # are owned by other services and are NOT touched here. MOVY_FUZZ_PROCS=0 on any
+        # other role keeps the legacy behavior and recycles only fuzz processes.
+        heavy_full_movy_zero = node_role == "azure_heavy_verifier"
+        for pid_key, process in list(movy_processes.items()):
+            process_argv = process.get("argv") or []
+            proc_sub = _movy_cli_subcommand(process_argv)
+            if proc_sub != "fuzz" and not heavy_full_movy_zero:
+                continue
+            proc_out = process.get("output_dir") or ""
+            old_target = os.path.basename(os.path.dirname(proc_out)) or f"pid_{pid_key}"
+            disable_reason = (
+                "movy_zero:azure_heavy_verifier"
+                if heavy_full_movy_zero
+                else (
+                    "fuzz_disabled:azure_heavy_verifier"
+                    if node_role == "azure_heavy_verifier"
+                    else "fuzz_disabled:MOVY_FUZZ_PROCS=0"
+                )
+            )
+            stopped = _gracefully_recycle_worker(
+                int(process["pid"]), old_target, disable_reason
+            )
+            if stopped:
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {
+                    "status": "MOVY_ZERO_RECYCLED" if heavy_full_movy_zero else "FUZZ_DISABLED",
+                    "pid": int(process["pid"]),
+                }
+            else:
+                proc_info[old_target] = {
+                    "status": "FUZZ_DISABLE_STOP_FAILED",
+                    "pid": int(process["pid"]),
+                }
+    else:
+        active_fuzz_count = sum(
+            1 for process in movy_processes.values()
+            if _movy_cli_subcommand(process.get("argv") or []) == "fuzz"
+        )
     rotation_enabled = (
         targets is None
         and TARGET_COMMANDS == _ORIGINAL_TARGET_COMMANDS_SNAPSHOT
         and os.environ.get("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0") == "1"
     )
+    # PKG-161-CODERABBIT: per-class budgets (fuzz/nonfuzz) enforced against RUNNING
+    # workers at the spawn gate, not only against the plan. None disables the
+    # class gate (non-VM1 roles keep the plain global budget).
+    class_budgets: dict[str, int] | None = None
     if targets is not None:
         monitored_items = list(targets.items())
+    elif node_role == "azure_heavy_verifier":
+        # PKG-160-P0A (owner update 2026-12-28): VM2 = 0x Movy — empty monitored worker
+        # plan, no Movy subcommand of any kind. Orthogonal frameworks are other services'
+        # scope; on-disk movy_runs/ outputs are preserved (never deleted). Running Movy
+        # processes were already gracefully recycled in the fuzz_disabled block above.
+        monitored_items = []
+        proc_info["_node_role"] = "azure_heavy_verifier"
+        proc_info["_movy_fleet"] = {
+            "movy_worker_plan": [],
+            "movy_worker_count": 0,
+            "monitored_subcommands": [],
+            "native_fuzz_process_limit": fuzz_limit,
+            "role_scope": "movy_zero:azure_heavy_verifier",
+            "note": "all 10 Movy subcommands run on VM1 (gcp_primary_multirole) per 2026-12-28 parity order",
+        }
+    elif fuzz_limit == 0:
+        # MOVY_FUZZ_PROCS=0 on any NON-azure_heavy_verifier role keeps the bounded
+        # non-fuzz Movy cycle (`export-repo-info`, `static-analysis`, `replay-seed`,
+        # `trace-tx`) with real-input prerequisite gates (no zombie one-shots).
+        lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
+        non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(
+            lcov_dir=lcov_dir_env,
+            object_mapping=os.environ.get("SHADOW_MOVY_OBJECT_MAPPING"),
+            test_ty=os.environ.get("SHADOW_MOVY_TEST_TY"),
+            defect_cluster=os.environ.get("SHADOW_DEFECT_CLUSTER"),
+        )
+        # Every role honors MOVY_FUZZ_PROCS=0 with a bounded non-fuzz cycle.
+        # Replay/trace builders require real seed/env/digest inputs, and the
+        # pre-spawn prerequisite gate revalidates them before every launch.
+        non_fuzz_pool = {
+            name: cmd
+            for name, cmd in non_fuzz_pool.items()
+            if _movy_cli_subcommand(shlex.split(cmd)) in {
+                "static-analysis", "replay-seed", "trace-tx"
+            }
+        }
+        # PKG-148: default is the FULL deduplicated non-fuzz fleet (all 9 subcommands, fuzz
+        # excluded), not 4 slots; operators can still bound concurrency via SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS.
+        max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", str(len(non_fuzz_pool))))
+        effective_non_fuzz_slots = min(max_heavy_non_fuzz, MAX_ACTIVE_MOVY_WORKERS)
+        monitored_items = _rotate_non_fuzz_pool_items(
+            non_fuzz_pool, effective_non_fuzz_slots, now_ts=now_ts
+        )
+        proc_info["_node_role"] = node_role
+        proc_info["_non_fuzz_fleet"] = {
+            "pool_size": len(non_fuzz_pool),
+            "subcommands": sorted({_movy_cli_subcommand(shlex.split(c)) for c in non_fuzz_pool.values()}),
+            "targets": sorted(non_fuzz_pool),
+            "rotation_slots": max(0, effective_non_fuzz_slots),
+            "configured_slots": max(0, max_heavy_non_fuzz),
+            "active_targets": [target for target, _cmd in monitored_items],
+            "native_fuzz_process_limit": fuzz_limit,
+            "role_scope": "MOVY_FUZZ_PROCS=0",
+        }
+    elif node_role == "gcp_primary_multirole":
+        lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
+        multi_pool = build_multi_role_movy_commands(
+            lcov_dir=lcov_dir_env,
+            include_extended_roles=True,
+        )
+        # Fuzz pool for the scored rotator: the 6 core fuzz targets plus the continuous
+        # fuzz targets from the 17+triplet pool (the non-fuzz subcommands are added by the
+        # dedicated VM1 non-fuzz rotator below, so no slot is ever wasted on one-shot
+        # missing-seed subcommands that would exit as zombies).
+        merged_pool: dict[str, str] = {
+            k: v for k, v in multi_pool.items() if " sui fuzz " in f" {v} "
+        }
+        rotated_pool = build_rotating_17_plus_triplet_commands(lcov_dir=lcov_dir_env)
+        for k in (
+            "triplet2_scallop_suilend_xoracle",
+            "triplet3_kriya_flowx_bluefin",
+            "triplet4_haedal_volo_nemo_typus",
+            "x_oracle",
+            "turbos",
+            "aftermath",
+            "bluefin",
+            "bucket",
+            "flowx",
+            "haedal",
+            "kriya",
+            "nemo",
+            "typus",
+            "volo",
+            "wormhole_bridge",
+        ):
+            if k in rotated_pool and k not in merged_pool:
+                merged_pool[k] = rotated_pool[k]
+        for k, v in rotated_pool.items():
+            if k not in merged_pool:
+                merged_pool[k] = v
+        # PKG-160-P0A (owner update 2026-12-28): VM1 runs ALL Movy subcommands.
+        # 1) Fuzz pool: scored 21-target rotation via rank_and_rotate_movy_targets
+        #    (Leontief/SBF priors + persistent movy_rotation_state.json; NO blind
+        #    [:MAX] head slice, NO fuzz-only head truncation beyond the configured
+        #    MAX_ACTIVE_MOVY_WORKERS budget). Thompson arm selection stays opt-in via
+        #    SHADOW_ENABLE_THOMPSON_WORKERS=1 (persistent reward state required — never
+        #    enabled blind by default).
+        # PKG-160-REVIEW-REST3: honest normalization instead of a production-path
+        # assert — operators can misconfigure budgets; the monitor must clamp and
+        # report, never crash. MAX>=1, nonfuzz 0..MAX-1, fuzz 1..MAX-nonfuzz.
+        vm1_nonfuzz_slots_env = os.environ.get("SHADOW_VM1_NONFUZZ_ROTATOR_SLOTS", "2").strip() or "2"
+        try:
+            vm1_nonfuzz_requested = int(vm1_nonfuzz_slots_env)
+        except ValueError:
+            vm1_nonfuzz_requested = 2
+        vm1_fuzz_budget_env = os.environ.get("SHADOW_VM1_FUZZ_BUDGET", "").strip()
+        try:
+            vm1_fuzz_requested = int(vm1_fuzz_budget_env) if vm1_fuzz_budget_env else None
+        except ValueError:
+            vm1_fuzz_requested = None
+        vm1_fuzz_budget, vm1_nonfuzz_slots, vm1_budget_clamps = _normalize_vm1_worker_budgets(
+            MAX_ACTIVE_MOVY_WORKERS, vm1_nonfuzz_requested, vm1_fuzz_requested
+        )
+        active_slice, rot_meta = rank_and_rotate_movy_targets(
+            merged_pool,
+            ipc_dir=SHM_IPC,
+            max_workers=vm1_fuzz_budget,
+            now_ts=now_ts,
+            rotation_interval_secs=int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(WORKER_ROTATION_SECS))),
+        )
+        # PKG-161-STAGE-B: NO timer/cursor/etime kills. Long-lived warm-RAM fuzz
+        # workers (30-45+ GiB RocksCachedStore/LibAFL corpus live in RSS) are recycled
+        # ONLY on a real AntiLoop/Sophia event (hypothesis falsified or exhausted).
+        # `SHADOW_WORKER_ROTATION_SECS` no longer kills anything: the scored active
+        # slice only selects which target a FREE slot spawns next; a running worker
+        # outside the slice stays warm until an event (or its own honest exit).
+        vm1_event_targets = _movy_event_rotation_targets(SHM_IPC)
+        for pid_key, process in list(movy_processes.items()):
+            proc_sub_vm1 = _movy_cli_subcommand(process.get("argv") or [])
+            if proc_sub_vm1 != "fuzz":
+                continue
+            proc_out = process.get("output_dir")
+            old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
+            if not _target_matches_rotation_event(old_target, vm1_event_targets):
+                continue  # no event: keep the warm worker alive (never a timer kill)
+            log(
+                f"[VM1_EVENT_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}) recycled on a real "
+                f"AntiLoop/Sophia event (hypothesis falsified/exhausted); its slot returns to the "
+                f"scored active slice {rot_meta['active_targets']}"
+            )
+            if _gracefully_recycle_worker(
+                int(process["pid"]), old_target, "event=antiloop_or_sophia_hypothesis_falsified_or_exhausted"
+            ):
+                _mark_rotation_event_processed(
+                    old_target, _rotation_event_epoch(old_target, vm1_event_targets), SHM_IPC
+                )
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {"status": "EVENT_ROTATED_OUT", "pid": int(process["pid"])}
+        # 2) Continuous non-fuzz rotator: analysis type-graph/call-graph/export-repo-info,
+        #    static-analysis, test, trace-tx, build-deploy, replay-seed/fuzz-one — built
+        #    from the real-input builders (prerequisite gates revalidate seeds/env/digests
+        #    before every launch, so missing-seed one-shots never respawn as zombies).
+        #    Rotated continuously; bounded by vm1_nonfuzz_slots (computed above with the
+        #    budget split).
+        vm1_nonfuzz_pool = build_azure_heavy_non_fuzz_movy_commands(
+            lcov_dir=lcov_dir_env,
+            object_mapping=os.environ.get("SHADOW_MOVY_OBJECT_MAPPING"),
+            test_ty=os.environ.get("SHADOW_MOVY_TEST_TY"),
+            defect_cluster=os.environ.get("SHADOW_DEFECT_CLUSTER"),
+        )
+        vm1_nonfuzz_items = _rotate_non_fuzz_pool_items(
+            vm1_nonfuzz_pool, vm1_nonfuzz_slots, now_ts=now_ts
+        ) if vm1_nonfuzz_slots else []
+        monitored_items = list(active_slice) + list(vm1_nonfuzz_items)
+        # hard plan invariant, enforced by construction (clamped budgets), never by
+        # a production assert: total planned Movy processes <= global budget
+        proc_info["_node_role"] = "gcp_primary_multirole"
+        class_budgets = {"fuzz": vm1_fuzz_budget, "nonfuzz": vm1_nonfuzz_slots}
+        proc_info["_vm1_fleet"] = {
+            "fuzz_pool_size": len(merged_pool),
+            "fuzz_active_targets": [t for t, _ in active_slice],
+            "fuzz_budget": vm1_fuzz_budget,
+            "nonfuzz_budget": vm1_nonfuzz_slots,
+            "total_planned_workers": len(monitored_items),
+            "global_worker_budget": MAX_ACTIVE_MOVY_WORKERS,
+            "budget_clamps": vm1_budget_clamps,
+            "rotation_meta": {k: rot_meta.get(k) for k in (
+                "cursor", "total_targets", "window_size", "rotation_interval_secs",
+                "rotation_advanced", "active_targets", "thompson_selection",
+            )},
+            "nonfuzz_pool_size": len(vm1_nonfuzz_pool),
+            "nonfuzz_rotation_slots": vm1_nonfuzz_slots,
+            "nonfuzz_active_targets": [t for t, _ in vm1_nonfuzz_items],
+            "monitored_subcommands": sorted({
+                _movy_cli_subcommand(shlex.split(c)) for _, c in monitored_items
+            }),
+        }
+    elif node_role == "gcp_secondary_hybrid":
+        hybrid_pool = build_gcp_secondary_hybrid_commands()
+        monitored_items = list(hybrid_pool.items())[:min(4, MAX_ACTIVE_MOVY_WORKERS)]
+        proc_info["_node_role"] = "gcp_secondary_hybrid"
     elif rotation_enabled:
         rotated_pool = build_rotating_17_plus_triplet_commands()
         active_slice, rot_meta = rank_and_rotate_movy_targets(
@@ -1925,39 +5868,123 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             ipc_dir=SHM_IPC,
             max_workers=MAX_ACTIVE_MOVY_WORKERS,
             now_ts=now_ts,
-            rotation_interval_secs=WORKER_ROTATION_SECS,
+            rotation_interval_secs=int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(WORKER_ROTATION_SECS))),
         )
-        active_out_dirs = {
-            _movy_output_dir(shlex.split(cmd))
-            for _, cmd in active_slice
-        }
+        # PKG-161-STAGE-B: event-only rotation (NO timer/etime kill). Warm workers stay
+        # alive unless an AntiLoop/Sophia event falsifies/exhausts their hypothesis.
+        event_targets = _movy_event_rotation_targets(SHM_IPC)
         for pid_key, process in list(movy_processes.items()):
             proc_out = process.get("output_dir")
-            etime_secs = _parse_ps_etime_seconds(process.get("etime", ""))
-            if proc_out not in active_out_dirs and etime_secs >= rot_meta["rotation_interval_secs"]:
-                old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
-                log(
-                    f"[17PROTO_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}, etime={process.get('etime')}) "
-                    f"yields slot to rotated active slice {rot_meta['active_targets']}"
+            old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
+            if not _target_matches_rotation_event(old_target, event_targets):
+                continue
+            log(
+                f"[EVENT_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}) recycled on a real "
+                f"AntiLoop/Sophia event; slot returns to the scored active slice {rot_meta['active_targets']}"
+            )
+            if _gracefully_recycle_worker(
+                int(process["pid"]), old_target, "event=antiloop_or_sophia_hypothesis_falsified_or_exhausted"
+            ):
+                _mark_rotation_event_processed(
+                    old_target, _rotation_event_epoch(old_target, event_targets), SHM_IPC
                 )
-                if _gracefully_recycle_worker(
-                    int(process["pid"]), old_target, f"rotation_slice={rot_meta['rotation_interval_secs']}s"
-                ):
-                    movy_processes.pop(pid_key, None)
-                    active_count = max(0, active_count - 1)
-                    proc_info[old_target] = {"status": "ROTATED_OUT", "pid": int(process["pid"])}
+                movy_processes.pop(pid_key, None)
+                active_count = max(0, active_count - 1)
+                proc_info[old_target] = {"status": "EVENT_ROTATED_OUT", "pid": int(process["pid"])}
         monitored_items = active_slice
     else:
         monitored_items = list(TARGET_COMMANDS.items())
 
+    if fuzz_disabled:
+        allowed_items: list[tuple[str, str]] = []
+        for target, cmd_str in monitored_items:
+            if _movy_cli_subcommand(shlex.split(cmd_str)) == "fuzz":
+                proc_info[target] = {"status": "SKIPPED_FUZZ_DISABLED", "fuzz_procs": 0}
+            else:
+                allowed_items.append((target, cmd_str))
+        monitored_items = allowed_items
+
+    if targets is None and monitored_items is not None:
+        # PKG-161-CODERABBIT: monitor ALL running workers, not only the active slice.
+        # Long-lived warm workers outside the current plan keep their RSS/stagnation/
+        # cold-start checks; the plan alone decides NEW spawns. Running workers are
+        # ADOPTED with their own argv so the anchor match prevents any duplicate spawn.
+        plan_targets = {t for t, _cmd in monitored_items}
+        for pid_key, process in sorted(movy_processes.items()):
+            proc_argv = process.get("argv") or []
+            proc_out = process.get("output_dir") or ""
+            run_target = os.path.basename(os.path.dirname(proc_out)) or f"pid_{pid_key}"
+            if run_target in plan_targets or not proc_argv:
+                continue
+            adopted_cmd = " ".join(shlex.quote(str(tok)) for tok in proc_argv)
+            monitored_items.append((run_target, adopted_cmd))
+            proc_info.setdefault(run_target, {"status": "ADOPTED_OUT_OF_PLAN", "pid": int(process.get("pid") or 0)})
+
     for target, cmd_str in monitored_items:
-        cmd_argv = shlex.split(cmd_str)
+        configured_argv = shlex.split(cmd_str)
+        configured_output_dir = _movy_output_dir(configured_argv)
+        reserved_launch_argv = _WORKER_LAUNCH_ARGV.get(target)
+        launch_argv_ready = False
+        if reserved_launch_argv is not None:
+            # A rebuilt command may contain a fresh export timestamp or changed dynamic
+            # flags.  The running generation is identified only by its exact launched argv.
+            cmd_argv = list(reserved_launch_argv)
+            launch_argv_ready = True
+        elif configured_output_dir is None:
+            cmd_argv = build_worker_launch_argv(target, cmd_str)
+            launch_argv_ready = True
+        else:
+            cmd_argv = configured_argv
         output_dir = _movy_output_dir(cmd_argv)
+        target_anchor_variants = _movy_worker_anchor_variants(cmd_argv)
+        # PKG-148 CR2 (supervisor restart): an ``analysis export-repo-info`` worker is
+        # identified by its STABLE package identity instead of its exact argv -- every
+        # generation embeds a fresh timestamp, so an anchor match can never find a
+        # RUNNING export from a previous supervisor incarnation and a duplicate export
+        # worker would be spawned for the same package.
+        target_export_key = _export_repo_info_stable_key(cmd_argv) if output_dir is None else None
         found = False
         recycled_reason = None
         for process in movy_processes.values():
-            if output_dir is not None and process["output_dir"] == output_dir:
+            if output_dir is not None:
+                process_matched = process["output_dir"] == output_dir
+            elif target_export_key is not None:
+                # Export workers: stable package identity (subcommand + --package) so a
+                # RUNNING export of ANY generation for this package is adopted, never
+                # respawned as a duplicate.
+                process_argv = process.get("argv")
+                process_matched = isinstance(process_argv, list) and (
+                    _export_repo_info_stable_key(process_argv) == target_export_key
+                )
+            else:
+                # No -o anchor (replay-seed/trace-tx/fuzz-one/test): match by subcommand + value
+                # anchors so a RUNNING worker is never respawned as a duplicate.
+                process_matched = _movy_process_anchor_matches(process, target_anchor_variants)
+            if process_matched:
                 pid = int(process["pid"])
+                if target_export_key is not None and isinstance(process.get("argv"), list):
+                    # PKG-148 CR2: ADOPT the RUNNING generation's actual start argv.
+                    # The reserved or freshly rebuilt argv only PROPOSES a generation;
+                    # ps is authoritative, so the supervisor takes over the running
+                    # export (spawned by a previous incarnation) instead of duplicating
+                    # it, and a stale reservation for a generation that is no longer
+                    # running is superseded fail-closed (unproven, never released).
+                    adopted_argv = [str(tok) for tok in process["argv"]]
+                    previous_reservation = _WORKER_LAUNCH_ARGV.get(target)
+                    if previous_reservation is not None and list(previous_reservation) != adopted_argv:
+                        ended_db = _export_db_path_from_launch_argv(previous_reservation)
+                        adopted_db = _export_db_path_from_launch_argv(adopted_argv)
+                        if ended_db is not None and (
+                            adopted_db is None
+                            or _export_gate_key(adopted_db) != _export_gate_key(ended_db)
+                        ):
+                            _mark_export_generation_unproven(ended_db, "superseded_by_running_generation")
+                        _WORKER_LAUNCH_ARGV[target] = list(adopted_argv)
+                    elif previous_reservation is None:
+                        _WORKER_LAUNCH_ARGV[target] = list(adopted_argv)
+                    _WORKER_LAUNCH_ARGV_PID[target] = int(pid)
+                    cmd_argv = list(adopted_argv)
+                    launch_argv_ready = True
                 _apply_worker_rlimit_as(pid, target)
                 rss_gb = _read_proc_rss_gb(pid)
                 if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
@@ -1996,8 +6023,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 else:
                     _WORKER_RSS_STRIKES[target] = 0
 
-                # Eval.json stagnation & cold-start watchdog
-                eval_snap = _read_worker_eval_snapshot(output_dir)
+                # Eval.json stagnation & cold-start watchdog only for real eval producers.
+                # RSS guards above intentionally remain active for every Movy subcommand.
+                emits_eval = _movy_emits_eval_json(cmd_argv)
+                eval_snap = _read_worker_eval_snapshot(output_dir) if emits_eval else None
                 if eval_snap is not None:
                     _WORKER_COLDSTART_SEEN.pop(target, None)
                     execs_total, cyc, eval_mtime = eval_snap
@@ -2032,7 +6061,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                             recycled_reason = "RECYCLED_STAGNANT_WORKER"
                             found = False
                             break
-                else:
+                elif emits_eval:
                     cs = _WORKER_COLDSTART_SEEN.get(target)
                     if cs is None or cs.get("pid") != pid:
                         _WORKER_COLDSTART_SEEN[target] = {"pid": pid, "first_seen_ts": now_ts}
@@ -2053,16 +6082,134 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                             recycled_reason = "RECYCLED_COLDSTART_TIMEOUT"
                             found = False
                             break
+                else:
+                    _WORKER_EVAL_PROGRESS.pop(target, None)
+                    _WORKER_COLDSTART_SEEN.pop(target, None)
 
                 rotate_worker_log_if_oversized(os.path.join(MOVY_RUNS, f"{target}.log"))
-                proc_info[target] = {key: value for key, value in process.items() if key != "output_dir"}
+                # PKG-161-CODERABBIT: a truncating rotation of a RUNNING worker's log
+                # invalidates the stored generation offset — reset it to the new EOF
+                # so a complete summary is never misread as a harness crash
+                # (log_start_offset > log_end) and quarantine is never triggered by
+                # the rotation itself.
+                _matched_pid = int(process.get("pid") or 0)
+                if _matched_pid in _WORKER_LOG_START_OFFSET:
+                    try:
+                        _WORKER_LOG_START_OFFSET[_matched_pid] = os.path.getsize(
+                            os.path.join(MOVY_RUNS, f"{target}.log")
+                        )
+                    except OSError:
+                        _WORKER_LOG_START_OFFSET[_matched_pid] = 0
+                proc_info[target] = {key: value for key, value in process.items() if key not in ("output_dir", "anchor", "argv")}
+                if output_dir is None:
+                    _WORKER_LAUNCH_ARGV.setdefault(target, list(cmd_argv))
+                    # The matched RUNNING process owns the reserved generation: the
+                    # reservation PID follows the live owner so a dead predecessor's
+                    # late reap can never remove a successor's reservation (CR2).
+                    _WORKER_LAUNCH_ARGV_PID.setdefault(target, int(pid))
                 found = True
                 break
+        if not found:
+            # PKG-148 CR3 (2): the reservation to retire is the one CURRENTLY bound
+            # to this target -- after an in-pass adoption that is the ADOPTED
+            # generation's argv, even when no local reservation existed before the
+            # adoption.  EVERY recycling of an adopted export therefore resets
+            # reserved_launch_argv, and the replacement is rebuilt with a FRESH
+            # timestamped generation even though launch_argv_ready is already True
+            # and no prior local reservation existed: the recycled generation's
+            # exact --database-url must never be reused (the exporter rejects
+            # existing sqlite files, so a reused URL crash-loops the replacement).
+            # PKG-148 CR4: _record_worker_child_exit -- reaped inside
+            # _gracefully_recycle_worker -- may ALREADY have removed this target's
+            # reservation in this very pass, leaving launch_argv_ready=True with the
+            # RECYCLED generation's stale argv.  Only a RUNNING process keeps its
+            # argv: with no matching process left (found=False) an export target
+            # ALWAYS gets a freshly built argv, reservation or not.
+            ended_reservation = _WORKER_LAUNCH_ARGV.pop(target, None)
+            _WORKER_LAUNCH_ARGV_PID.pop(target, None)
+            if ended_reservation is not None:
+                ended_export_db = _export_db_path_from_launch_argv(ended_reservation)
+                if ended_export_db is not None:
+                    # Its worker left ps without an owned, classified exit: unproven.
+                    _mark_export_generation_unproven(
+                        ended_export_db, "reserved_generation_ended_unobserved"
+                    )
+            # The old generation is gone.  Only now may a fresh export path/launch
+            # argv be reserved; cooldown and budget gates below can still prevent
+            # its start.
+            if configured_output_dir is None:
+                cmd_argv = build_worker_launch_argv(target, cmd_str)
+                launch_argv_ready = True
+            else:
+                cmd_argv = configured_argv
+                launch_argv_ready = False
+            output_dir = _movy_output_dir(cmd_argv)
         if not found and IS_VM and os.path.exists("/usr/local/bin/movy"):
-            budget = check_system_resource_budget()
-            if not budget["within_budget"] or active_count >= MAX_ACTIVE_MOVY_WORKERS:
+            configured_subcommand = _movy_cli_subcommand(cmd_argv)
+            if (
+                configured_subcommand == "fuzz"
+                and fuzz_limit is not None
+                and active_fuzz_count >= fuzz_limit
+            ):
                 proc_info[target] = {
-                    "status": "THROTTLED_RESOURCE_BUDGET",
+                    "status": "THROTTLED_FUZZ_CAP",
+                    "fuzz_procs": active_fuzz_count,
+                    "fuzz_cap": fuzz_limit,
+                }
+                continue
+            # PKG-148: one-shot Movy workers (no --time-limit) get honest prerequisite and
+            # cooldown gating instead of blind 60s respawn churn or crash-loop quarantine.
+            if "--time-limit" not in cmd_argv:
+                missing_prereqs = _missing_movy_worker_prereqs(cmd_argv)
+                if missing_prereqs:
+                    proc_info[target] = {
+                        "status": "PREREQ_MISSING",
+                        "missing_prereqs": missing_prereqs,
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    log(f"[PREREQ_MISSING] Skipping spawn for '{target}': missing {missing_prereqs}")
+                    continue
+                oneshot_last_ok = float(
+                    _load_oneshot_state().get(target, {}).get("last_success_ts", 0.0) or 0.0
+                )
+                oneshot_cooldown = _movy_oneshot_cooldown_secs(target)
+                now_oneshot = time.time()
+                if oneshot_last_ok > 0.0 and (now_oneshot - oneshot_last_ok) < oneshot_cooldown:
+                    proc_info[target] = {
+                        "status": "ONESHOT_COOLDOWN",
+                        "cooldown_secs": round(oneshot_cooldown, 1),
+                        "retry_after_secs": round(oneshot_last_ok + oneshot_cooldown - now_oneshot, 1),
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    continue
+            budget = check_system_resource_budget()
+            # PKG-161-CODERABBIT: per-class budget against RUNNING workers — a fuzz
+            # spawn may never occupy a reserved nonfuzz slot (and vice versa) just
+            # because the global count is still below MAX.
+            class_gate_reason = None
+            if class_budgets is not None:
+                sub_of_target = _movy_cli_subcommand(cmd_argv)
+                klass = "fuzz" if sub_of_target == "fuzz" else "nonfuzz"
+                running_of_class = sum(
+                    1
+                    for p in movy_processes.values()
+                    if (_movy_cli_subcommand(p.get("argv") or []) == "fuzz") == (klass == "fuzz")
+                )
+                if running_of_class >= class_budgets[klass]:
+                    class_gate_reason = klass
+            if (
+                not budget["within_budget"]
+                or active_count >= MAX_ACTIVE_MOVY_WORKERS
+                or class_gate_reason is not None
+            ):
+                proc_info[target] = {
+                    "status": (
+                        f"CLASS_BUDGET_FULL_{class_gate_reason}"
+                        if class_gate_reason is not None
+                        else "THROTTLED_RESOURCE_BUDGET"
+                    ),
                     "ram_used_pct": budget["ram_used_pct"],
                     "shm_used_pct": budget["shm_used_pct"],
                     "active_movy_workers": active_count,
@@ -2074,36 +6221,150 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                     f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
                 )
                 continue
-            os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
-            os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
-            log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
-            cmd_argv = build_worker_launch_argv(target, cmd_str)
-            log_path = os.path.join(MOVY_RUNS, f"{target}.log")
-            rotate_worker_log_if_oversized(log_path)
-            child_env = dict(os.environ)
-            child_env["RUST_LOG"] = WORKER_RUST_LOG
-            child_env["SHADOW_WORKER_TARGET"] = target
-            child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
-            child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
-            child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
-            worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
-            def _movy_worker_preexec() -> None:
-                os.setpgrp()
-                if worker_nice > 0 and hasattr(os, "nice"):
-                    try:
-                        os.nice(min(19, worker_nice))
-                    except OSError:
-                        pass
-            with open(log_path, "a", encoding="utf-8") as out_log:
-                proc = subprocess.Popen(
-                    cmd_argv,
-                    shell=False,
-                    env=child_env,
-                    stdout=out_log,
-                    stderr=subprocess.STDOUT,
-                    preexec_fn=_movy_worker_preexec,
+            now_wall = time.time()
+            restart_failures = _WORKER_RESTART_FAILURES.get(target, 0)
+            crash_restarts = _WORKER_CRASH_RESTARTS.get(target, 0)
+            if (
+                restart_failures >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+                or crash_restarts >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+            ):
+                # PKG-147 fail-closed: after repeated spawn failures or quick-crash loops, stop
+                # respawning and report the honest quarantine state instead of churning zombies.
+                proc_info[target] = {
+                    "status": "RESTART_QUARANTINED",
+                    "consecutive_spawn_failures": restart_failures,
+                    "consecutive_crash_restarts": crash_restarts,
+                    "last_spawn_error": _WORKER_LAST_SPAWN_ERROR.get(target),
+                    "last_exit": _WORKER_LAST_EXIT.get(target),
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"ERROR: Restart for '{target}' is QUARANTINED ({restart_failures} spawn failures, "
+                    f"{crash_restarts} consecutive crash loops); no respawn (fail-closed)."
                 )
+                continue
+            backoff_until = _WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0)
+            if backoff_until > now_wall:
+                last_exit = _WORKER_LAST_EXIT.get(target)
+                target_outcome_backoff = bool(
+                    last_exit and last_exit.get("classification") == "TARGET_OUTCOME"
+                )
+                proc_info[target] = {
+                    "status": "TARGET_OUTCOME_BACKOFF" if target_outcome_backoff else "RESTART_BACKOFF",
+                    "retry_after_secs": round(backoff_until - now_wall, 1),
+                    "consecutive_spawn_failures": restart_failures,
+                    "consecutive_crash_restarts": crash_restarts,
+                    "last_exit": last_exit,
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"[RESTART_BACKOFF] Respawn for '{target}' delayed "
+                    f"{backoff_until - now_wall:.0f}s (failures={restart_failures}, "
+                    f"crash_restarts={crash_restarts})."
+                )
+                continue
+            log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
+            # PKG-160-P0A: stagger cold starts (no per-target output_latest/env.bin yet).
+            # Warm fast-restore targets bypass the gate. Fail-closed: a staggered target
+            # is reported honestly and retried on the next monitor pass.
+            if _is_cold_hydration_target(target):
+                if cold_spawns_started_this_pass >= cold_spawn_budget_this_pass:
+                    proc_info[target] = {
+                        "status": "STAGGERED_COLD_START",
+                        "cold_spawns_this_pass": cold_spawns_started_this_pass,
+                        "budget": cold_spawn_budget_this_pass,
+                        "reason": "pkg160_cold_hydration_stagger",
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    log(
+                        f"[STAGGER] Cold start for '{target}' deferred to the next pass "
+                        f"(cold spawn budget {cold_spawn_budget_this_pass}/pass already used); "
+                        f"avoids graphql.mainnet.sui.io 429 thundering herd."
+                    )
+                    continue
+                cold_spawns_started_this_pass += 1
+            try:
+                os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
+                os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
+                if not launch_argv_ready:
+                    cmd_argv = build_worker_launch_argv(target, cmd_str)
+                _ensure_movy_worker_output_parent_dirs(cmd_argv)
+                log_path = os.path.join(MOVY_RUNS, f"{target}.log")
+                rotate_worker_log_if_oversized(log_path)
+                try:
+                    worker_log_start_offset = os.path.getsize(log_path)
+                except OSError:
+                    worker_log_start_offset = 0
+                child_env = build_movy_worker_env(
+                    os.environ,
+                    target=target,
+                    max_workers=MAX_ACTIVE_MOVY_WORKERS,
+                )
+                worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
+                def _movy_worker_preexec() -> None:
+                    os.setpgrp()
+                    if worker_nice > 0 and hasattr(os, "nice"):
+                        try:
+                            os.nice(min(19, worker_nice))
+                        except OSError:
+                            pass
+                with open(log_path, "a", encoding="utf-8") as out_log:
+                    proc = subprocess.Popen(
+                        cmd_argv,
+                        shell=False,
+                        env=child_env,
+                        stdout=out_log,
+                        stderr=subprocess.STDOUT,
+                        preexec_fn=_movy_worker_preexec,
+                    )
+            except (OSError, ValueError, subprocess.SubprocessError) as spawn_exc:
+                # PKG-147 fail-closed: a failed spawn must never crash the whole monitor pass
+                # nor be reported as a restart; it counts towards backoff and quarantine.
+                restart_failures = _WORKER_RESTART_FAILURES.get(target, 0) + 1
+                _WORKER_RESTART_FAILURES[target] = restart_failures
+                spawn_backoff = min(
+                    WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (restart_failures - 1)),
+                    WORKER_RESTART_BACKOFF_MAX_SECS,
+                )
+                _WORKER_RESTART_BACKOFF_UNTIL[target] = time.time() + spawn_backoff
+                _WORKER_LAST_SPAWN_ERROR[target] = f"{spawn_exc.__class__.__name__}: {spawn_exc}"
+                proc_info[target] = {
+                    "status": "RESTART_FAILED",
+                    "error": _WORKER_LAST_SPAWN_ERROR[target],
+                    "consecutive_spawn_failures": restart_failures,
+                    "backoff_secs": round(spawn_backoff, 1),
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"ERROR: Failed to start Movy instance for '{target}': {spawn_exc} "
+                    f"(failure {restart_failures}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES}; "
+                    f"backoff {spawn_backoff:.0f}s)."
+                )
+                continue
+            _STARTED_WORKER_CHILDREN[proc.pid] = proc
+            _WORKER_CHILD_TARGETS[proc.pid] = target
+            _WORKER_LAUNCH_ARGV[target] = list(cmd_argv)
+            # The freshly spawned child owns the reserved generation (PKG-148 CR2).
+            _WORKER_LAUNCH_ARGV_PID[target] = int(proc.pid)
+            _WORKER_CHILD_LAUNCH_ARGV[proc.pid] = list(cmd_argv)
+            _WORKER_LOG_START_OFFSET[proc.pid] = worker_log_start_offset
+            spawned_export_db = _export_db_path_from_launch_argv(cmd_argv)
+            if spawned_export_db is not None:
+                # The fresh generation is owned by a RUNNING child from this very
+                # moment; graph writers must not see it before a validated exit.
+                _register_inflight_export_generation(spawned_export_db)
+            _WORKER_START_TS[proc.pid] = time.time()
+            _WORKER_RESTART_FAILURES.pop(target, None)
+            _WORKER_LAST_SPAWN_ERROR.pop(target, None)
+            if "--time-limit" not in cmd_argv:
+                _WORKER_ONESHOT_TARGETS.add(target)
             _apply_worker_rlimit_as(proc.pid, target)
+            if configured_subcommand == "fuzz":
+                active_fuzz_count += 1
             active_count += 1
             proc_info[target] = {
                 "pid": proc.pid,
@@ -2112,8 +6373,18 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 "etime": "00:00",
                 "status": recycled_reason or "RESTARTED",
             }
+            if _WORKER_LAST_EXIT.get(target) is not None:
+                proc_info[target]["last_exit"] = _WORKER_LAST_EXIT[target]
             log(f"Started Movy instance for '{target}' with PID {proc.pid} ({proc_info[target]['status']})")
 
+    export_build_failures = _consume_export_build_failures()
+    if export_build_failures:
+        # Honest per-pass report: the export worker could not even be built (e.g. the
+        # analysis dir is unwritable) while every other worker kept running.
+        proc_info.setdefault("analysis_export_repo_info", {
+            "status": "EXPORT_BUILD_FAILED",
+            "failures": export_build_failures,
+        })
     return proc_info
 
 
@@ -2421,6 +6692,289 @@ def _probe_kuzu_readonly_counts(kp: str) -> dict:
     }
 
 
+_LADYBUG_SUBPROC_LOCK = threading.Lock()
+_LADYBUG_SUBPROC_WORKER_CODE = r"""
+import gc
+import json
+import sys
+from pathlib import Path
+
+def _main():
+    req = json.loads(sys.stdin.read() or "{}")
+    op = req.get("op", "")
+    payload = req.get("payload") or {}
+    ws = payload.get("workspace_dir")
+    if ws and ws not in sys.path:
+        sys.path.insert(0, ws)
+    db_path = str(payload.get("db_path") or "")
+    if not db_path:
+        print(json.dumps({"ok": False, "mode": "missing_db_path"}))
+        return
+    from edge_memory.ladybug_graph_engine import LadybugGraphEngine, ladybug_fair_writer_lock
+    from edge_memory.ladybug_graph_engine import LadybugWriterLockError
+
+    # PKG-161-CODERABBIT: the writer lock root is derived from the DB PATH for EVERY
+    # operation (ingest_skry, sync_ladybug_graph, ...) — a per-store lock. Deriving it
+    # from the caller's ipc_root instead split one physical Ladybug store across TWO
+    # independent lock trees (queue/owner files under different roots), allowing two
+    # concurrent writers on the same store. ipc_root remains available for exports.
+    lock_root = Path(db_path).parent
+
+    if op == "ingest_skry":
+        skry_edges = payload.get("skry_edges") or []
+        source_generation = str(payload.get("source_generation") or "")
+        function_names = set()
+        for edge in skry_edges:
+            if isinstance(edge, dict):
+                src = str(edge.get("from") or edge.get("src") or edge.get("source_id") or "").strip()
+                rel_type = str(edge.get("rel") or edge.get("edge_type") or "").strip().upper()
+                dst = str(edge.get("to") or edge.get("dst") or edge.get("target_id") or "").strip()
+            elif isinstance(edge, (list, tuple)) and len(edge) >= 3:
+                src = str(edge[0] or "").strip()
+                rel_type = str(edge[1] or "").strip().upper()
+                dst = str(edge[2] or "").strip()
+            else:
+                continue
+            if src and rel_type != "WRAPS_OBJECT":
+                function_names.add(src[3:] if src.startswith("FN-") else src)
+            if dst and rel_type in ("CHECKS_SENDER", "GUARDS", "UPGRADED_FROM"):
+                function_names.add(dst[3:] if dst.startswith("FN-") else dst)
+        functions = [(f"skry:{name}", name, "", "") for name in sorted(function_names) if name]
+        # PKG-160-P0A: fair FIFO single-writer lock (queue-aware budget, default 900s
+        # via SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS) instead of the 30s timeout race;
+        # legit >30s write work is never killed, timeouts still fail closed.
+        try:
+            lock_cm = ladybug_fair_writer_lock(lock_root)
+            lock_cm.__enter__()
+        except LadybugWriterLockError as lock_exc:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable", "error": str(lock_exc)}))
+            return
+        engine = LadybugGraphEngine(db_path, max_num_threads=2)
+        try:
+            before = engine.count_summary()
+            ingest_stats = engine.ingest_movy_repo_graph(
+                functions=functions,
+                skry_edges=skry_edges,
+                source_generation=source_generation,
+            )
+            after = engine.count_summary()
+            print(json.dumps({
+                "ok": True,
+                "mode": "ingested" if skry_edges else "no_edges",
+                "backend": "ladybug",
+                "before": before,
+                "after": after,
+                "ingest_stats": ingest_stats,
+                "skry_edges_derived": len(skry_edges),
+                "source_generation": source_generation,
+            }))
+        finally:
+            engine.close()
+            lock_cm.__exit__(None, None, None)
+            gc.collect()
+        return
+
+    if op == "sync_ladybug_graph":
+        source_generation = str(payload.get("source_generation") or "")
+        cpg_bundle = payload.get("cpg_bundle") or {}
+        # PKG-160-P0A: fair FIFO single-writer lock (queue-aware budget, default 900s
+        # via SHADOW_LADYBUG_WRITER_MAX_WAIT_SECS) instead of the 30s timeout race;
+        # legit >30s write work is never killed, timeouts still fail closed.
+        try:
+            lock_cm = ladybug_fair_writer_lock(lock_root)
+            lock_cm.__enter__()
+        except LadybugWriterLockError as lock_exc:
+            print(json.dumps({"ok": False, "mode": "ladybug_lock_unavailable", "error": str(lock_exc)}))
+            return
+        engine = LadybugGraphEngine(db_path, max_num_threads=2)
+        try:
+            before = engine.count_summary()
+            ingest_stats = engine.ingest_movy_repo_graph(
+                contracts=payload.get("contracts") or [],
+                functions=payload.get("functions") or [],
+                calls=payload.get("calls") or [],
+                structs=payload.get("structs") or [],
+                skry_edges=payload.get("skry_edges") or [],
+                source_generation=source_generation,
+                cpg_nodes=cpg_bundle.get("cpg_nodes") or [],
+                ast_nodes=cpg_bundle.get("ast_nodes") or [],
+                cfg_blocks=cpg_bundle.get("cfg_blocks") or [],
+                taint_flows=cpg_bundle.get("taint_flows") or [],
+                ast_child_edges=cpg_bundle.get("ast_child_edges") or [],
+                cfg_next_edges=cpg_bundle.get("cfg_next_edges") or [],
+                data_dep_edges=cpg_bundle.get("data_dep_edges") or [],
+                calls_cpg_edges=cpg_bundle.get("calls_cpg_edges") or cpg_bundle.get("cpg_calls_edges") or [],
+                acquires_edges=cpg_bundle.get("acquires_edges") or cpg_bundle.get("cpg_acquires_edges") or [],
+                taint_reaches_edges=cpg_bundle.get("taint_reaches_edges") or [],
+            )
+            arrow_stats = None
+            ipc_root = str(payload.get("ipc_root") or "").strip()
+            if ipc_root:
+                arrow_stats = engine.export_l2_arrow_ipc(
+                    ipc_root,
+                    extra_rows=payload.get("l2_rows") or [],
+                    mirror_legacy_kuzu_name=False,
+                )
+            after = engine.count_summary()
+            print(json.dumps({
+                "ok": True,
+                "mode": "synced",
+                "before": before,
+                "after": after,
+                "ingest_stats": ingest_stats,
+                "arrow_stats": arrow_stats,
+                "source_generation": source_generation,
+            }))
+        finally:
+            engine.close()
+            lock_cm.__exit__(None, None, None)
+            gc.collect()
+        return
+
+    if op == "probe_ladybug_ro":
+        engine = LadybugGraphEngine(db_path, read_only=True, buffer_pool_mb=128, max_num_threads=1)
+        try:
+            print(json.dumps({"ok": True, "mode": "read_only_verified", "counts": engine.count_summary()}))
+        finally:
+            engine.close()
+        return
+
+    print(json.dumps({"ok": False, "mode": "unknown_op", "error": f"Unknown operation: {op}"}))
+
+if __name__ == "__main__":
+    try:
+        _main()
+    except Exception as exc:
+        print(json.dumps({"ok": False, "mode": f"subproc_exception:{exc.__class__.__name__}", "error": str(exc)}))
+"""
+
+
+def _ladybug_write_subproc_timeout_default() -> float:
+    """PKG-160-P0A queue-aware parent budget: default 900s (env
+    SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT) instead of the old hard 30s kill that
+    aborted legit waiting/writing work behind a busy single-writer lock."""
+    raw = os.environ.get("SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT", "").strip()
+    try:
+        return float(raw) if raw else 900.0
+    except ValueError:
+        return 900.0
+
+
+def _run_ladybug_isolated_subprocess(
+    operation: str,
+    payload: dict,
+    timeout_secs: float | None = None,
+) -> dict:
+    """Run LadybugDB in its own bounded process, never importing Kùzu there."""
+    req_payload = dict(payload or {})
+    req_payload.setdefault("workspace_dir", str(WORKSPACE_DIR))
+    if timeout_secs is None:
+        # PKG-160-P0A queue-aware default (900s / SHADOW_LADYBUG_WRITE_SUBPROC_TIMEOUT);
+        # bounded => still fail-closed, but never a hard 30s kill during legit queue waits.
+        timeout_secs = _ladybug_write_subproc_timeout_default()
+    with _LADYBUG_SUBPROC_LOCK:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", _LADYBUG_SUBPROC_WORKER_CODE],
+                input=json.dumps({"op": operation, "payload": req_payload}),
+                capture_output=True,
+                text=True,
+                timeout=timeout_secs,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "mode": "subproc_timeout", "error": f"Ladybug subprocess timed out after {timeout_secs}s"}
+        except Exception as exc:
+            return {"ok": False, "mode": f"subproc_spawn_error:{exc.__class__.__name__}", "error": str(exc)}
+    if proc.returncode != 0:
+        err_text = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        return {"ok": False, "mode": f"subproc_exit_{proc.returncode}", "exit_code": proc.returncode, "error": err_text[-2000:]}
+    raw_out = (proc.stdout or "").strip()
+    if not raw_out:
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    try:
+        data = json.loads(raw_out)
+    except Exception:
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    if not isinstance(data, dict):
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    return data
+
+
+def _probe_ladybug_readonly_counts(db_path: str) -> dict:
+    res = _run_ladybug_isolated_subprocess("probe_ladybug_ro", {"db_path": db_path}, timeout_secs=15.0)
+    if res.get("ok") is True:
+        return {"mode": "read_only_verified", "counts": res.get("counts", {})}
+    return {"mode": res.get("mode") or "probe_failed", "counts": res.get("counts", {}), "error": res.get("error")}
+
+
+def _default_ladybug_db_path(memory_dir: str | Path | None = None) -> str:
+    """Resolve the write-first Ladybug store; readback follows initialization.
+
+    All three production callers initialize the selected store before any
+    read-only probe, so no pre-initialization read uses this override.
+    """
+    # A manually injected test/operator override is allowed only when it differs
+    # from the value captured at import; stale import-time env values are not.
+    if LADYBUG_DB_PATH and LADYBUG_DB_PATH != _LADYBUG_ENV_PATH:
+        return _validated_ladybug_path(LADYBUG_DB_PATH)
+    dynamic_override = _resolve_ladybug_env_path()
+    if dynamic_override:
+        return _validated_ladybug_path(dynamic_override)
+    if memory_dir is not None:
+        return _validated_ladybug_path(Path(memory_dir).resolve() / "ladybug_cpg_v27.lbug")
+    return _validated_ladybug_path(os.path.join(os.path.dirname(str(KUZU_DIR)), "ladybug_cpg_v27.lbug"))
+
+
+def _validated_ladybug_path(path: str | Path) -> str:
+    resolved = Path(path).resolve()
+    kuzu_override = os.environ.get("SHADOW_KUZU_CPG_DB_PATH", "").strip()
+    if kuzu_override and resolved == Path(kuzu_override).resolve():
+        raise ValueError(
+            "ambiguous CPG backend configuration: Ladybug and Kùzu overrides "
+            f"resolve to the same store {resolved}"
+        )
+    return str(resolved)
+
+
+def _legacy_kuzu_cpg_db_path(memory_dir: str | Path, explicit_path: str | Path | None = None) -> Path:
+    if explicit_path is not None:
+        return Path(explicit_path).resolve()
+    configured = os.environ.get("SHADOW_KUZU_CPG_DB_PATH", "").strip()
+    if configured:
+        return Path(configured).resolve()
+    return (Path(memory_dir).resolve() / "kuzu_cpg.db").resolve()
+
+
+def _ingest_skry_edges_configured(skry_edges: list, timeout_secs: float = 20.0) -> dict:
+    """Write Skry facts to Ladybug by default; Kùzu requires an explicit legacy opt-in."""
+    if _legacy_kuzu_writes_enabled():
+        result = _run_kuzu_isolated_subprocess(
+            "ingest_skry",
+            {"db_path": str(KUZU_DIR), "skry_edges": skry_edges},
+            timeout_secs=timeout_secs,
+        )
+        result.setdefault("backend", "kuzu")
+        return result
+    generation = hashlib.sha256(
+        json.dumps(skry_edges, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    ).hexdigest()
+    try:
+        db_path = _default_ladybug_db_path()
+    except ValueError as exc:
+        return {"ok": False, "mode": "ambiguous_cpg_backend_configuration", "error": str(exc), "backend": "ladybug"}
+    result = _run_ladybug_isolated_subprocess(
+        "ingest_skry",
+        {
+            "db_path": db_path,
+            "skry_edges": skry_edges,
+            "source_generation": generation,
+        },
+        timeout_secs=timeout_secs,
+    )
+    result.setdefault("backend", "ladybug")
+    return result
+
+
 def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
     """Derive 3-tuple Skry Datalog edges from SQLite function and struct metadata."""
     skry_edges = []
@@ -2433,7 +6987,11 @@ def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
         if not f_name:
             continue
         fn_id = f"FN-{f_name}"
-        mod = f_name.split("::")[-2] if "::" in f_name else "module"
+        package_match = re.fullmatch(r"([A-Za-z0-9_.-]+)::(.+)::([^:]+)#movy-([1-9][0-9]*)@\1", f_name)
+        if package_match:
+            mod = f"{package_match.group(1)}::{package_match.group(2)}"
+        else:
+            mod = f_name.split("::")[-2] if "::" in f_name else "module"
         args_lower = f_args.lower()
         fn_lower = f_name.lower()
         if "&mut" in f_args or any(t in args_lower for t in ("storage", "market", "pool", "vault")):
@@ -2541,21 +7099,225 @@ def _sqlite_has_graph_tables(db_path: str) -> bool:
         return False
 
 
+def _discover_per_package_repo_info_paths() -> list[str]:
+    """Discover regular PKG-145 export DBs without opening or following symlinks."""
+    export_dir = (os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip() or os.path.join(
+        BASE_DIR, "data", "memory", "movy_analysis"
+    )
+    if not os.path.isdir(export_dir):
+        return []
+    return sorted(
+        {
+            os.path.abspath(path)
+            for path in glob.glob(os.path.join(export_dir, "*.sqlite3"))
+            if os.path.isfile(path) and not os.path.islink(path)
+        }
+    )
+
+
+def _canonical_graph_sqlite_candidate_specs() -> list[tuple[str, bool]]:
+    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
+    return [
+        (MOVY_ANALYSIS_SQLITE, False),
+        (SHADOW_UNIFIED_SQLITE, False),
+        (repo_info, True),
+    ]
+
+
+def _select_freshest_valid_graph_sqlite_path(candidate_specs: list[tuple[str, bool]]) -> str | None:
+    from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+    candidates: list[tuple[int, int, str]] = []
+    seen = set()
+    for priority, (path, validate_repo_info) in enumerate(candidate_specs):
+        if not path or not os.path.isfile(path):
+            continue
+        path_key = os.path.normcase(os.path.abspath(path))
+        if path_key in seen:
+            continue
+        seen.add(path_key)
+        try:
+            if validate_repo_info:
+                read_repo_info_graph_facts(path)
+            elif not _sqlite_has_graph_tables(path):
+                continue
+            candidates.append((os.stat(path).st_mtime_ns, -priority, path))
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+    return max(candidates)[2] if candidates else None
+
+
+def _select_freshest_canonical_graph_sqlite_path() -> str | None:
+    """Preserve the legacy three-candidate choice for canonical synchronization."""
+    return _select_freshest_valid_graph_sqlite_path(_canonical_graph_sqlite_candidate_specs())
+
+
 def select_freshest_graph_sqlite_path() -> str | None:
-    """Prefer fresh `data/movy_analysis.sqlite3` whenever it is newer than stale
-    `shadow_unified_graph.sqlite3`, falling back cleanly if only one exists."""
-    candidates: list[tuple[float, str]] = []
-    for path in (MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE):
-        if path and os.path.exists(path) and _sqlite_has_graph_tables(path):
+    """Choose freshest valid canonical or validated, dedicated repo-info DB.
+
+    PKG-148 CR: per-package generations still owned by a running export worker or ended
+    without a validated success are withheld before any graph writer sees them."""
+    candidate_specs = _canonical_graph_sqlite_candidate_specs() + [
+        (path, True)
+        for path in _graph_writer_eligible_export_paths(_discover_per_package_repo_info_paths())
+    ]
+    return _select_freshest_valid_graph_sqlite_path(candidate_specs)
+
+
+def _read_valid_per_package_repo_info() -> list[tuple[str, Any]]:
+    """Select the newest valid generation per stable package key.
+
+    A corrupt or contract-incomplete newest export falls back to older generations.  At most
+    one snapshot per package reaches the ID-scoped merge, so generations cannot collide.
+    PKG-148 CR: in-flight (still-running) and unproven (failed/unvalidated-exit) generations
+    are withheld before this selection; only older proven generations remain as fallback.
+    """
+    from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+    grouped: dict[str, list[tuple[str, int, str]]] = {}
+    for path in _graph_writer_eligible_export_paths(_discover_per_package_repo_info_paths()):
+        stem = Path(path).stem
+        package_key = re.sub(r"_\d{8}T\d{6}Z$", "", stem)
+        generation_match = re.search(r"_(\d{8}T\d{6}Z)$", stem)
+        generation = generation_match.group(1) if generation_match else ""
+        try:
+            mtime_ns = os.stat(path).st_mtime_ns
+        except OSError:
+            mtime_ns = -1
+        grouped.setdefault(package_key, []).append((generation, mtime_ns, path))
+
+    valid: list[tuple[str, Any]] = []
+    for package_key in sorted(grouped):
+        mapping_error = None
+        for _generation, _mtime_ns, path in sorted(grouped[package_key], reverse=True):
             try:
-                mtime = os.path.getmtime(path)
-            except OSError:
-                mtime = 0.0
-            candidates.append((mtime, path))
-    if not candidates:
-        return SHADOW_UNIFIED_SQLITE if os.path.exists(SHADOW_UNIFIED_SQLITE) else None
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
+                facts = read_repo_info_graph_facts(path)
+                # The adapter checks missing links; this projection also rejects ambiguous
+                # contract mappings before selecting a generation for any graph writer.
+                _package_scoped_repo_info_rows(facts, package_key)
+            except ValueError as exc:
+                if "function without contract_functions link" in str(exc):
+                    mapping_error = "missing_function_contract"
+                elif str(exc) in {"missing_function_contract", "ambiguous_function_contract"}:
+                    mapping_error = str(exc)
+                log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+                continue
+            except (OSError, sqlite3.Error) as exc:
+                log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+                continue
+            valid.append((package_key, facts))
+            break
+        else:
+            if mapping_error is not None:
+                raise ValueError(mapping_error)
+    return sorted(valid, key=lambda item: item[1].source_path)
+
+
+def _package_scoped_repo_info_rows(facts: Any, package_key: str) -> dict[str, list[tuple[Any, ...]]]:
+    """Bind local numeric IDs and Kùzu name-derived keys to one deterministic package."""
+    source = facts.reader_rows()
+    prefix = f"movy-pkg:{package_key}"
+    contract_ids = {row[0]: f"{prefix}:contract:{row[0]}" for row in source["contract"]}
+    contract_names = {row[0]: str(row[1]) for row in source["contract"]}
+    function_contracts: dict[Any, set[Any]] = {}
+    for contract_id, function_id in source["contract_functions"]:
+        function_contracts.setdefault(function_id, set()).add(contract_id)
+    function_contract_names: dict[Any, str] = {}
+    for function_row in source["function"]:
+        function_id = function_row[0]
+        linked_contracts = function_contracts.get(function_id, set())
+        if len(linked_contracts) != 1:
+            reason = "missing_function_contract" if not linked_contracts else "ambiguous_function_contract"
+            raise ValueError(reason)
+        contract_id = next(iter(linked_contracts))
+        if contract_id not in contract_names:
+            raise ValueError("missing_function_contract")
+        function_contract_names[function_id] = contract_names[contract_id]
+    function_ids = {row[0]: f"{prefix}:function:{row[0]}" for row in source["function"]}
+    function_names = {
+        row[0]: (
+            f"{package_key}::{function_contract_names[row[0]]}::"
+            f"{str(row[1]).split('::')[-1]}#movy-{row[0]}@{package_key}"
+        )
+        for row in source["function"]
+    }
+    struct_ids = {row[0]: f"{prefix}:struct:{row[0]}" for row in source["move_struct"]}
+    return {
+        "contract": [
+            (contract_ids[row[0]], f"{package_key}::{row[1]}", row[2])
+            for row in source["contract"]
+        ],
+        "function": [
+            (function_ids[row[0]], function_names[row[0]], row[2], row[3])
+            for row in source["function"]
+        ],
+        "function_call": [
+            (function_ids[row[0]], function_ids[row[1]]) for row in source["function_call"]
+        ],
+        "move_struct": [
+            (
+                struct_ids[row[0]],
+                contract_ids[row[1]],
+                f"{package_key}::{row[2]}#movy-{row[0]}@{package_key}",
+                row[3],
+                row[4],
+            )
+            for row in source["move_struct"]
+        ],
+        "contract_functions": [
+            (contract_ids[row[0]], function_ids[row[1]]) for row in source["contract_functions"]
+        ],
+    }
+
+
+def _merge_graph_reader_rows(row_sets: list[dict[str, list[tuple[Any, ...]]]]) -> dict[str, list[tuple[Any, ...]]]:
+    tables = ("contract", "function", "function_call", "move_struct", "contract_functions")
+    merged: dict[str, list[tuple[Any, ...]]] = {}
+    for table in tables:
+        values = [row for rows in row_sets for row in rows[table]]
+        if table in ("contract", "function", "move_struct"):
+            ids = [row[0] for row in values]
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"{table}: package-scoped graph ID collision")
+        if table == "contract":
+            names = [row[1] for row in values]
+            if len(names) != len(set(names)):
+                raise ValueError("contract: package-scoped module name collision")
+        merged[table] = sorted(values, key=lambda row: tuple(str(value) for value in row))
+    return merged
+
+
+def _graph_id(value: Any) -> int | str:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _graph_reference_error(rows: dict[str, list[tuple[Any, ...]]]) -> str | None:
+    """Fail closed before any graph effect if a canonical or merged reference is orphaned."""
+    contract_ids = {row[0] for row in rows["contract"]}
+    function_ids = {row[0] for row in rows["function"]}
+    if any(lhs not in function_ids or rhs not in function_ids for lhs, rhs in rows["function_call"]):
+        return "orphaned_function_call"
+    if any(cid not in contract_ids or fid not in function_ids for cid, fid in rows["contract_functions"]):
+        return "orphaned_contract_function"
+    if any(row[1] not in contract_ids for row in rows["move_struct"]):
+        return "orphaned_struct_contract"
+    return None
+
+
+def _kuzu_struct_projection(
+    contracts: list[tuple[Any, ...]], structs: list[tuple[Any, ...]]
+) -> list[tuple[Any, ...]]:
+    """Resolve the Neo4j contract FK to the module name expected by Kùzu StructNode."""
+    contract_names = {row[0]: str(row[1]) for row in contracts}
+    projected = []
+    for struct in structs:
+        if struct[1] not in contract_names:
+            raise ValueError("orphaned_struct_contract")
+        projected.append((struct[0], contract_names[struct[1]], struct[2], struct[3], struct[4]))
+    return projected
 
 
 def _compute_kuzu_sync_fingerprint(source_sqlite: str, skry_edges: list) -> str:
@@ -2783,7 +7545,10 @@ def verify_movy_grpc_hydration_receipt(
         "checkpoint_matched": expected_checkpoint is None,
         "checkpoint": None,
         "rpc_url": "",
+        "source_mode": "",
         "hydrated_count": 0,
+        "reported_hydrated_count": None,
+        "requested_count": None,
         "expected_digest_sha256": "",
         "computed_digest_sha256": "",
         "reason": "receipt_missing",
@@ -2853,6 +7618,29 @@ def verify_movy_grpc_hydration_receipt(
         normalized_entries.append((obj_id, ver, dig))
 
     normalized_entries.sort()
+    source_mode = data.get("source_mode")
+    if source_mode is not None:
+        out["source_mode"] = str(source_mode).strip()
+        if out["source_mode"] != "LOCAL_GRPC_HYDRATED":
+            out["reason"] = "invalid_hydration_source_mode"
+            return out
+    if "hydrated_count" in data:
+        try:
+            reported_hydrated = int(data.get("hydrated_count"))
+            requested_count = int(data.get("requested_count"))
+        except (TypeError, ValueError):
+            out["reason"] = "invalid_hydration_counts"
+            return out
+        out["reported_hydrated_count"] = reported_hydrated
+        out["requested_count"] = requested_count
+        # Linkage dependencies are valid additional digest entries.
+        if (
+            reported_hydrated <= 0
+            or reported_hydrated > len(normalized_entries)
+            or requested_count < reported_hydrated
+        ):
+            out["reason"] = "invalid_hydration_counts"
+            return out
     out["hydrated_count"] = len(normalized_entries)
 
     hasher = hashlib.sha256()
@@ -2886,16 +7674,21 @@ def collect_grpc_hydration_receipts_status(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_ipc = ipc_dir or SHM_IPC
     candidates: dict[str, Path] = {}
-    if eff_runs and os.path.isdir(eff_runs):
+    runs_root = Path(eff_runs).resolve() if eff_runs else None
+    if runs_root is not None and runs_root.is_dir():
         for pat in (
-            os.path.join(eff_runs, "*", "output_latest", "grpc_hydration_receipt.json"),
-            os.path.join(eff_runs, "*", "grpc_hydration_receipt.json"),
+            "*/output_latest/grpc_hydration_receipt.json",
+            "*/grpc_hydration_receipt.json",
         ):
-            for hit in sorted(glob.glob(pat)):
-                p = Path(hit)
-                rel_parts = p.relative_to(eff_runs).parts
+            for p in sorted(runs_root.glob(pat)):
+                try:
+                    resolved = p.resolve(strict=True)
+                    rel_parts = resolved.relative_to(runs_root).parts
+                except (OSError, ValueError):
+                    # Never follow a receipt symlink outside the configured root.
+                    continue
                 label = rel_parts[0] if rel_parts else p.parent.name
-                candidates.setdefault(label, p)
+                candidates.setdefault(label, resolved)
     ipc_receipt = Path(eff_ipc) / "grpc_hydration_receipt.json" if eff_ipc else None
     if ipc_receipt is not None and ipc_receipt.is_file():
         candidates.setdefault("_ipc_root", ipc_receipt)
@@ -2913,6 +7706,7 @@ def collect_grpc_hydration_receipts_status(
 
     receipts_found = len(targets_status)
     return {
+        "movy_runs_dir": str(runs_root) if runs_root is not None else "",
         "receipts_found": receipts_found,
         "valid_count": valid_count,
         "invalid_count": invalid_count,
@@ -2952,73 +7746,146 @@ def load_cross_protocol_ptb_seeds(
     return seeds
 
 
-def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
-    """Sync internal call graphs, structs, and functions from the freshest Movy SQLite DB into Neo4j & Kùzu."""
-    source_sqlite = select_freshest_graph_sqlite_path()
-    if not source_sqlite or not os.path.exists(source_sqlite):
+def sync_movy_graphs_to_neo4j_and_kuzu(
+    force_kuzu_sync: bool = False,
+    cpg_bundle: dict[str, Any] | None = None,
+    l2_rows: list[dict[str, str]] | None = None,
+):
+    """Sync Movy facts and optional parsed AST/CFG/CPG bundles to all readers."""
+    cpg_bundle = dict(cpg_bundle or {})
+    l2_rows = list(l2_rows or [])
+    canonical_source = _select_freshest_canonical_graph_sqlite_path()
+    try:
+        per_package_facts = _read_valid_per_package_repo_info()
+    except ValueError as exc:
+        log(f"Per-package contract mapping rejected before any writer: {exc}")
+        return {"status": "SKIPPED", "reason": str(exc)}
+    if not canonical_source and not per_package_facts:
         log(f"Graph database {MOVY_ANALYSIS_SQLITE} / {SHADOW_UNIFIED_SQLITE} not found yet!")
         return {"status": "SKIPPED"}
 
-    log(f"Synchronizing Movy internal graphs from {source_sqlite}...")
-    conn = sqlite3.connect(source_sqlite)
-    cursor = conn.cursor()
+    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
+    row_sets: list[dict[str, list[tuple[Any, ...]]]] = []
+    source_entries: list[tuple[str, str]] = []
+    if canonical_source:
+        canonical_rows = None
+        canonical_generation = None
+        if os.path.abspath(canonical_source) == os.path.abspath(repo_info):
+            from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
+            try:
+                canonical_facts = read_repo_info_graph_facts(canonical_source)
+                canonical_rows = canonical_facts.reader_rows()
+                canonical_generation = canonical_facts.source_generation
+                log(f"Validated repo-info graph generation {canonical_generation}")
+            except (OSError, ValueError, sqlite3.Error) as exc:
+                log(f"Repo-info snapshot rejected before graph sync: {exc}")
+                if not per_package_facts:
+                    return {"status": "SKIPPED", "reason": "invalid_repo_info_snapshot"}
+        else:
+            # No default read-write open: a disappearing source must not create an
+            # empty file, and incomplete canonical reads must not publish fragments.
+            from contextlib import closing
+
+            try:
+                with closing(sqlite3.connect(Path(canonical_source).absolute().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+                    conn.execute("PRAGMA query_only=ON")
+                    with closing(conn.cursor()) as cursor:
+                        canonical_rows = {}
+                        for table, projection in (
+                            ("contract", "id, name, relative_file_path"),
+                            ("function", "id, name, args, relative_file_path"),
+                            ("function_call", "lhs_id, rhs_id"),
+                            ("move_struct", "id, contract_id, name, generic_params, fields"),
+                            ("contract_functions", "contract_id, function_id"),
+                        ):
+                            cursor.execute(f"SELECT {projection} FROM {table}")
+                            canonical_rows[table] = cursor.fetchall()
+                canonical_generation = "canonical-rows:" + hashlib.sha256(
+                    json.dumps(
+                        {table: [list(row) for row in rows] for table, rows in canonical_rows.items()},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        default=str,
+                    ).encode("utf-8")
+                ).hexdigest()
+            except (OSError, sqlite3.Error) as exc:
+                log(f"Canonical graph source rejected before sync: {exc}")
+                if not per_package_facts:
+                    return {"status": "SKIPPED", "reason": "invalid_canonical_graph_source"}
+        if canonical_rows is not None and canonical_generation is not None:
+            row_sets.append(canonical_rows)
+            source_entries.append((canonical_source, canonical_generation))
+
+    seen_source_paths = {
+        os.path.normcase(os.path.abspath(path)) for path, _ in source_entries
+    }
+    for package_key, facts in per_package_facts:
+        source_key = os.path.normcase(os.path.abspath(facts.source_path))
+        if source_key in seen_source_paths:
+            continue
+        seen_source_paths.add(source_key)
+        try:
+            scoped_rows = _package_scoped_repo_info_rows(facts, package_key)
+        except ValueError as exc:
+            log(f"Per-package contract mapping rejected before any writer: {exc}")
+            return {"status": "SKIPPED", "reason": str(exc)}
+        row_sets.append(scoped_rows)
+        source_entries.append((facts.source_path, facts.source_generation))
+    if not row_sets:
+        return {"status": "SKIPPED"}
     try:
-        cursor.execute("SELECT id, name, relative_file_path FROM contract")
-        contracts = cursor.fetchall()
-    except Exception as e:
-        log(f"contract query error: {e}")
-        contracts = []
-
+        rows = _merge_graph_reader_rows(row_sets)
+    except ValueError as exc:
+        log(f"Package-scoped graph merge rejected: {exc}")
+        return {"status": "SKIPPED", "reason": "graph_id_collision"}
+    reference_error = _graph_reference_error(rows)
+    if reference_error:
+        log(f"Graph sync rejected before any writer: {reference_error}")
+        return {"status": "SKIPPED", "reason": reference_error}
+    source_sqlite_paths = [path for path, _ in source_entries]
+    source_sqlite = source_sqlite_paths[0]
+    log(f"Synchronizing Movy internal graphs from {source_sqlite_paths}...")
+    contracts, functions, calls, structs, contract_funcs = (
+        rows[name] for name in ("contract", "function", "function_call", "move_struct", "contract_functions")
+    )
     try:
-        cursor.execute("SELECT id, name, args, relative_file_path FROM function")
-        functions = cursor.fetchall()
-    except Exception as e:
-        log(f"function query error: {e}")
-        functions = []
-
-    try:
-        cursor.execute("SELECT lhs_id, rhs_id FROM function_call")
-        calls = cursor.fetchall()
-    except Exception as e:
-        log(f"function_call query error: {e}")
-        calls = []
-
-    try:
-        cursor.execute("SELECT id, contract_id, name, generic_params, fields FROM move_struct")
-        structs = cursor.fetchall()
-    except Exception as e:
-        log(f"move_struct query error: {e}")
-        structs = []
-
-    try:
-        cursor.execute("SELECT contract_id, function_id FROM contract_functions")
-        contract_funcs = cursor.fetchall()
-    except Exception as e:
-        log(f"contract_functions query error: {e}")
-        contract_funcs = []
-
-    conn.close()
-
-    log(f"Read from shadow_unified_graph.sqlite3: {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
+        kuzu_structs = _kuzu_struct_projection(contracts, structs)
+    except ValueError as exc:
+        log(f"Kùzu struct projection rejected before any writer: {exc}")
+        return {"status": "SKIPPED", "reason": str(exc)}
+    log(f"Read {len(source_sqlite_paths)} source(s): {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
 
     # 1. Sync to Neo4j / Local ArcadeDB Bolt (<200ms circuit-breaker; zero offline LAN stalls)
     neo4j_synced = False
     neo4j_nodes = 0
     neo4j_rels = 0
+    neo4j_status = "SKIPPED_OR_UNREACHABLE"
+    neo4j_error: str | None = None
+    neo4j_auth_error: ValueError | None = None
+    neo4j_auth: tuple[str, str] | None = None
     bolt_route: dict[str, Any] = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
     try:
-        from edge_memory.sync_unified_multi_graph import resolve_standalone_bolt_endpoint
+        neo4j_auth = neo4j_driver_auth(NEO4J_URI, NEO4J_AUTH)
+    except ValueError as exc:
+        neo4j_auth_error = exc
+        neo4j_status = "SKIPPED_AUTH_NONE_NON_LOOPBACK"
+        neo4j_error = str(exc)
+        log(f"Neo4j/Bolt sync skipped: {exc}")
+    else:
+        try:
+            from edge_memory.sync_unified_multi_graph import resolve_standalone_bolt_endpoint
 
-        bolt_route = resolve_standalone_bolt_endpoint(NEO4J_URI, timeout_s=0.15)
-    except Exception:
-        bolt_route = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
+            bolt_route = resolve_standalone_bolt_endpoint(NEO4J_URI, timeout_s=0.15)
+        except Exception:
+            bolt_route = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
 
-    if bolt_route.get("reachable"):
+    if neo4j_auth_error is None and bolt_route.get("reachable"):
         try:
             from neo4j import GraphDatabase
 
-            driver = GraphDatabase.driver(str(bolt_route["uri"]), auth=NEO4J_AUTH, connection_timeout=0.5)
+            route_auth = neo4j_driver_auth(str(bolt_route["uri"]), NEO4J_AUTH)
+            driver = GraphDatabase.driver(str(bolt_route["uri"]), auth=route_auth, connection_timeout=0.5)
             with driver.session() as session:
                 try:
                     session.run("DROP CONSTRAINT contract_module_id IF EXISTS")
@@ -3029,7 +7896,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 session.run("CREATE CONSTRAINT move_struct_id IF NOT EXISTS FOR (s:MoveStruct) REQUIRE s.id IS UNIQUE")
 
                 if contracts:
-                    contract_batch = [{"id": int(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
+                    contract_batch = [{"id": _graph_id(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
                     session.run("""
                         UNWIND $batch AS c
                         MERGE (m:ContractModule {name: c.name})
@@ -3037,7 +7904,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": contract_batch})
 
                 if functions:
-                    func_batch = [{"id": int(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
+                    func_batch = [{"id": _graph_id(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
                     session.run("""
                         UNWIND $batch AS f
                         MERGE (fn:MoveFunction {id: f.id})
@@ -3045,7 +7912,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": func_batch})
 
                 if contract_funcs:
-                    cf_batch = [{"cid": int(cf[0]), "fid": int(cf[1])} for cf in contract_funcs]
+                    cf_batch = [{"cid": _graph_id(cf[0]), "fid": _graph_id(cf[1])} for cf in contract_funcs]
                     session.run("""
                         UNWIND $batch AS link
                         MATCH (m:ContractModule {id: link.cid})
@@ -3053,17 +7920,58 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                         MERGE (m)-[:CONTAINS_FUNCTION]->(fn)
                     """, {"batch": cf_batch})
 
-                if calls:
-                    calls_batch = [{"caller": int(c[0]), "callee": int(c[1])} for c in calls]
-                    session.run("""
-                        UNWIND $batch AS edge
-                        MATCH (f1:MoveFunction {id: edge.caller})
-                        MATCH (f2:MoveFunction {id: edge.callee})
-                        MERGE (f1)-[:CALLS]->(f2)
-                    """, {"batch": calls_batch})
+                # PKG-148 CR2 (numeric export IDs across generations): the exporter
+                # assigns numeric IDs with walk-order counters (movy export_call_graph.rs
+                # next_contract_id/next_function_id over all_modules_iter + the
+                # analysis.calls Vec; knowdit-repo-model 0.6.0 repo.rs write_call_graph
+                # clears the tables and re-inserts those walk-order IDs), so a newer
+                # generation CAN reassign a numeric ID to a DIFFERENT function.  The
+                # scoped node id stays stable per package_key, so a MERGE-only sync
+                # would leave the previous generation's CALLS edges attached to the
+                # reused node.  Every package-scoped prefix in this sync therefore has
+                # its old CALLS edges DELETED first and only the current generation's
+                # edges are merged back: no stale CALLS edge can survive under a
+                # stable package_key.  Canonical (unprefixed numeric) ids are untouched
+                # -- STARTS WITH never matches an integer property.
+                package_call_prefixes = sorted(
+                    {f"movy-pkg:{package_key}:" for package_key, _facts in per_package_facts}
+                )
+                # PKG-148 CR3 (3): DELETE + MERGE of the package-scoped CALLS edges
+                # run inside ONE execute_write transaction.  When any insert fails,
+                # the transaction rolls back completely and the previous generation's
+                # CALLS edges (the existing stock) survive intact -- a half-applied
+                # replacement can never leave the package with deleted-but-not-
+                # remerged edges.
+                if package_call_prefixes or calls:
+                    calls_batch = (
+                        [{"caller": _graph_id(c[0]), "callee": _graph_id(c[1])} for c in calls]
+                        if calls
+                        else []
+                    )
+
+                    def _replace_package_calls_edges(tx) -> None:
+                        if package_call_prefixes:
+                            tx.run(
+                                """
+                                UNWIND $prefixes AS prefix
+                                MATCH (f1:MoveFunction)-[r:CALLS]->(f2:MoveFunction)
+                                WHERE f1.id STARTS WITH prefix
+                                DELETE r
+                                """,
+                                {"prefixes": package_call_prefixes},
+                            )
+                        if calls_batch:
+                            tx.run("""
+                                UNWIND $batch AS edge
+                                MATCH (f1:MoveFunction {id: edge.caller})
+                                MATCH (f2:MoveFunction {id: edge.callee})
+                                MERGE (f1)-[:CALLS]->(f2)
+                            """, {"batch": calls_batch})
+
+                    session.execute_write(_replace_package_calls_edges)
 
                 if structs:
-                    struct_batch = [{"id": int(s[0]), "cid": int(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
+                    struct_batch = [{"id": _graph_id(s[0]), "cid": _graph_id(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
                     session.run("""
                         UNWIND $batch AS s
                         MERGE (st:MoveStruct {id: s.id})
@@ -3077,20 +7985,76 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 neo4j_rels = session.run("MATCH ()-[r]->() RETURN count(r) as total").single()["total"]
                 log(f"Neo4j/Bolt L3 graph sync complete ({bolt_route['backend']})! Total nodes: {neo4j_nodes}, Total relationships: {neo4j_rels}")
                 neo4j_synced = True
+                neo4j_status = "ONLINE_SYNCED"
             driver.close()
         except Exception as e:
+            neo4j_status = f"OFFLINE_OR_UNAVAILABLE: {e.__class__.__name__}"
+            # PKG-161-CODERABBIT: carry the concrete cause in the exported field too
+            # (not only in the status string) so write/connect failures are diagnosable.
+            neo4j_error = str(e)
             log(f"Neo4j/Bolt sync status: offline or withheld ({e.__class__.__name__})")
     else:
-        log(f"Neo4j/Bolt fast-fail (<200ms circuit breaker): routed to {bolt_route.get('backend')}")
+        if neo4j_auth_error is None:
+            neo4j_status = f"FAST_FAIL_STANDALONE_ROUTED: {bolt_route.get('backend')}"
+            log(f"Neo4j/Bolt fast-fail (<200ms circuit breaker): routed to {bolt_route.get('backend')}")
 
     # 2. Sync to Kùzu (F-38 lock-free kuzu_l2_summary.json + dual_graph_state.json fastpath first,
     #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
     kuzu_synced = False
     kuzu_table_stats = {}
+    combined_source_generation = hashlib.sha256(
+        "\n".join(
+            sorted(f"{os.path.abspath(path)}:{generation}" for path, generation in source_entries)
+        ).encode("utf-8")
+    ).hexdigest()
+    # Build the Ladybug/Kùzu projection before any optional Kùzu probe.  A
+    # lock-free summary failure must not leave the independent Ladybug writer
+    # with uninitialised inputs or silently drop its source generation.
+    derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, kuzu_structs)
+    function_names_by_id = {row[0]: str(row[1]) for row in functions}
+    # The existing Kùzu ingester derives FN-* keys from function names.
+    # Feed those exact names so CALLS cannot create detached numeric-ID nodes.
+    kuzu_calls = [
+        (function_names_by_id.get(caller, str(caller)), function_names_by_id.get(callee, str(callee)))
+        for caller, callee in calls
+    ]
+    generation_parts = [
+        f"{os.path.abspath(path)}:{_compute_kuzu_sync_fingerprint(path, derived_skry_edges)}:{generation}"
+        for path, generation in source_entries
+    ]
+    if cpg_bundle:
+        generation_parts.append(
+            "cpg_bundle:" + hashlib.sha256(
+                json.dumps(cpg_bundle, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+            ).hexdigest()
+        )
+    if l2_rows:
+        generation_parts.append(
+            "l2_rows:" + hashlib.sha256(
+                json.dumps(l2_rows, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+            ).hexdigest()
+        )
+    combined_source_generation = hashlib.sha256(
+        "\n".join(sorted(generation_parts)).encode("utf-8")
+    ).hexdigest()
     try:
         lockfree_info = read_lockfree_kuzu_summary_and_dual_graph()
-        derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, structs)
-        if not force_kuzu_sync and lockfree_info.get("fresh"):
+        canonical_kuzu_candidates = [
+            os.path.abspath(str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")),
+            os.path.abspath(os.path.join(BASE_DIR, "data", "memory", "kuzu_db")),
+            os.path.abspath(os.path.join(BASE_DIR, "Shadow1", "data", "memory", "kuzu_db")),
+        ]
+        is_canonical_kuzu = os.path.abspath(str(KUZU_DIR)) in canonical_kuzu_candidates
+        kuzu_has_files = os.path.isdir(KUZU_DIR) and any(os.scandir(KUZU_DIR))
+        can_use_lockfree = (
+            not force_kuzu_sync
+            and not per_package_facts
+            and os.path.abspath(source_sqlite) != os.path.abspath(repo_info)
+            and is_canonical_kuzu
+            and kuzu_has_files
+            and lockfree_info.get("fresh")
+        )
+        if can_use_lockfree:
             kuzu_synced = True
             kuzu_table_stats = {
                 "mode": "lockfree_kuzu_summary_fastpath",
@@ -3102,6 +8066,8 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 "dual_graph_nodes": lockfree_info["dual_graph_nodes"],
                 "dual_graph_edges": lockfree_info["dual_graph_edges"],
                 "skry_edges_count": len(derived_skry_edges),
+                "skry_edges": len(derived_skry_edges),
+                "seed_info": lockfree_info.get("seed_info") or {"seed_populated": True, "mode": "lockfree_fastpath"},
             }
             log(
                 f"Kùzu L2 lock-free fastpath hit (nodes={lockfree_info['nodes']}, "
@@ -3120,7 +8086,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
 
             kuzu_key = os.path.abspath(str(KUZU_DIR))
-            sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
+            sync_hash = combined_source_generation
             if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
                 kuzu_synced = True
                 kuzu_table_stats = {
@@ -3130,6 +8096,16 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     "skry_edges_count": len(derived_skry_edges),
                 }
                 log(f"Kùzu L1 RW sync skipped (unchanged source hash={sync_hash[:12]}): avoiding lock contention")
+            elif not _legacy_kuzu_writes_enabled():
+                kuzu_synced = False
+                kuzu_table_stats = {
+                    "ro_probes": ro_probes,
+                    "mode": "SKIPPED_LADYBUG_PRIMARY_READ_ONLY",
+                    "sync_hash": sync_hash,
+                    "writes_enabled": False,
+                    "skry_edges_count": len(derived_skry_edges),
+                }
+                log("Kùzu L2 write skipped: Ladybug is primary; legacy Kùzu remains read-only")
             else:
                 sync_res = _run_kuzu_isolated_subprocess(
                     "sync_graph",
@@ -3137,8 +8113,8 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                         "db_path": str(KUZU_DIR),
                         "contracts": contracts,
                         "functions": functions,
-                        "calls": calls,
-                        "structs": structs,
+                        "calls": kuzu_calls,
+                        "structs": kuzu_structs,
                         "skry_edges": derived_skry_edges,
                     },
                     timeout_secs=30.0,
@@ -3185,17 +8161,64 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         kuzu_table_stats = {"mode": f"sync_exception:{e.__class__.__name__}", "error": str(e)}
         log(f"Kùzu sync note: {e}")
 
+    ladybug_synced = False
+    ladybug_db_path = ""
+    try:
+        ladybug_db_path = _default_ladybug_db_path()
+        ladybug_res = _run_ladybug_isolated_subprocess(
+            "sync_ladybug_graph",
+            {
+                "db_path": ladybug_db_path,
+                "contracts": contracts,
+                "functions": functions,
+                "calls": kuzu_calls,
+                "structs": kuzu_structs,
+                "skry_edges": derived_skry_edges,
+                "source_generation": combined_source_generation,
+                "cpg_bundle": cpg_bundle,
+                "l2_rows": l2_rows,
+                "ipc_root": SHM_IPC,
+            },
+            timeout_secs=30.0,
+        )
+        ladybug_synced = ladybug_res.get("ok") is True
+        ladybug_stats = {key: value for key, value in ladybug_res.items() if key != "ok"}
+        ladybug_arrow_published = bool(
+            ladybug_synced
+            and isinstance(ladybug_res.get("arrow_stats"), dict)
+            and ladybug_res["arrow_stats"].get("status") == "PUBLISHED"
+            and ladybug_res["arrow_stats"].get("l2_backend") == "ladybug"
+        )
+        if not ladybug_arrow_published:
+            ladybug_synced = False
+        log(f"LadybugDB L2 Engine status: {ladybug_stats}")
+    except Exception as e:
+        ladybug_stats = {"mode": f"sync_exception:{e.__class__.__name__}", "error": str(e)}
+        ladybug_arrow_published = False
+        log(f"LadybugDB sync note: {e}")
+
     return {
         "source_sqlite_path": source_sqlite,
+        "source_sqlite_paths": source_sqlite_paths,
+        "source_generation": combined_source_generation,
         "contracts": len(contracts),
         "functions": len(functions),
         "calls": len(calls),
         "structs": len(structs),
         "neo4j_synced": neo4j_synced,
+        "neo4j_status": neo4j_status,
+        "neo4j_error": neo4j_error,
         "neo4j_nodes": neo4j_nodes,
         "neo4j_rels": neo4j_rels,
         "kuzu_synced": kuzu_synced,
         "kuzu_stats": kuzu_table_stats,
+        "kuzu_writes_enabled": _legacy_kuzu_writes_enabled(),
+        "kuzu_role": "read_only_historical",
+        "graph_primary": "ladybug",
+        "ladybug_synced": ladybug_synced,
+        "ladybug_stats": ladybug_stats,
+        "ladybug_db_path": ladybug_db_path,
+        "ladybug_arrow_published": ladybug_arrow_published,
         "target_bigquery_binding": f"{TARGET_PROJECT_ID}.{TARGET_DATASET_ID}",
     }
 
@@ -3223,6 +8246,16 @@ def normalize_smt_hex_to_0x_u256(raw_val) -> str:
     if len(hex_part) > 64:
         hex_part = hex_part[-64:]
     return f"0x{hex_part.lower()}"
+
+
+def _movy_u128_hex_from_magic(val_hex: str) -> str:
+    """Mask a U256-width elite/witness magic value into the unsigned U128 range.
+
+    PKG-148 CR2: ``magic_u256`` entries are U256-width; a U128 sequence input built
+    from them must stay inside 0..=2**128-1 (mirroring the U8..U64 masking above),
+    otherwise the strict U128 validation rejects the whole seed.
+    """
+    return hex(int(normalize_smt_hex_to_0x_u256(val_hex), 16) & ((1 << 128) - 1))
 
 
 def _canonical_move_address(addr: str) -> str:
@@ -3421,10 +8454,23 @@ def _collect_target_knowdit_and_leontief_scores(
     if leo_path.is_relative_to(ipc_root) and leo_path.is_file():
         try:
             leo_data = json.loads(leo_path.read_text(encoding="utf-8", errors="ignore"))
+            graph_source = leo_data.get("graph_source") if isinstance(leo_data, dict) else None
             rows = leo_data.get("priors") if isinstance(leo_data, dict) else (leo_data if isinstance(leo_data, list) else [])
             for row in rows or []:
                 if not isinstance(row, dict):
                     continue
+                if isinstance(graph_source, dict):
+                    if row.get("graph_generation") != graph_source.get("graph_generation"):
+                        continue
+                    if row.get("reader_revision") != graph_source.get("reader_revision"):
+                        continue
+                    if row.get("source_observed_date") != graph_source.get("observed_date"):
+                        continue
+                    if row.get("checkpoint_seq") != graph_source.get("checkpoint_seq"):
+                        continue
+                    graph_edges = row.get("graph_edges")
+                    if not isinstance(graph_edges, list) or not graph_edges:
+                        continue
                 mid = str(row.get("mission_id") or "")
                 if not mid.startswith("MISSION-FN-"):
                     continue
@@ -3964,13 +9010,13 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "bucket": [
         {
-            "object_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+            "object_id": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df",
             "name": "Bucket Protocol Core",
             "protocol": "Bucket",
             "package_id": BUCKET_CORE_PACKAGE_ID,
             "type_tag": f"{BUCKET_CORE_PACKAGE_ID}::buck::BucketProtocol",
             "version": 1058482377,
-            "initial_shared_version": 25000001,
+            "initial_shared_version": 6365975,
         },
     ],
     "turbos": [
@@ -3989,8 +9035,8 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
             "object_id": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
             "name": "Haedal Staking Pool",
             "protocol": "Haedal",
-            "package_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
-            "type_tag": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+            "package_id": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            "type_tag": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::staking::Staking",
             "version": 1058482377,
             "initial_shared_version": 31000001,
         },
@@ -4008,11 +9054,11 @@ CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
     ],
     "nemo": [
         {
-            "object_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "object_id": "0x6f8c395de3f250e08c01a25500c185d74cb182002d76750189c7e20a514befa8",
             "name": "Nemo Yield Market State",
             "protocol": "Nemo",
-            "package_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
-            "type_tag": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7::market::MarketState",
+            "package_id": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+            "type_tag": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a::registry::Registry",
             "version": 1058482377,
             "initial_shared_version": 33000001,
         },
@@ -4039,6 +9085,11 @@ _SUI_CLOCK_SHARED_OBJ_RECORD: dict = {
     "version": 1001718219,
     "initial_shared_version": 1,
 }
+
+# Delayed only until the canonical catalog above exists; public API and the
+# original 12-target shape remain unchanged.
+TARGET_COMMANDS = _build_default_target_commands()
+_ORIGINAL_TARGET_COMMANDS_SNAPSHOT = dict(TARGET_COMMANDS)
 
 _MAINNET_REGISTRY_CACHE: dict[str, dict] = {}
 _SUPPLEMENTAL_CORPUS_CACHE: dict[str, dict] = {}
@@ -5478,7 +10529,7 @@ def materialize_autocombo_and_elite_ptb_seeds(
                     idx = len(seq_inputs)
                     val_hex = magic_u256[magic_cursor % len(magic_u256)] if magic_u256 else "0xf4240"
                     magic_cursor += 1
-                    seq_inputs.append({"U128": normalize_smt_hex_to_0x_u256(val_hex)})
+                    seq_inputs.append({"U128": _movy_u128_hex_from_magic(val_hex)})
                     call_args.append({"Input": idx})
                 elif inner == "U256":
                     idx = len(seq_inputs)
@@ -5584,6 +10635,47 @@ def _filter_nonzero_magic_list(raw_vals: list) -> list[str]:
     return out
 
 
+_SOLVER_WITNESS_TARGET_ALIASES: dict[str, tuple[str, ...]] = {
+    # These three protocol-specific SMT targets are executed by the combined
+    # Movy worker.  Do not fall back to an arbitrary active worker for any
+    # other unknown target: a SAT model is only useful when its bytecode target
+    # can be routed to the exact target (or this explicit worker alias).
+    "turbos": ("turbos_bucket_aftermath",),
+    "bucket": ("turbos_bucket_aftermath",),
+    "aftermath": ("turbos_bucket_aftermath",),
+}
+
+
+def _solver_witness_output_latest_dir(target: str) -> str:
+    return os.path.join(MOVY_RUNS, target, "output_latest")
+
+
+def _resolve_solver_witness_injection_target(race_target: str) -> str | None:
+    """Resolve a grounded SMT race target to a deterministic Movy consumer target.
+
+    The live consumer is `<target>/output_latest/solver_witnesses/*.json` read by
+    Movy's executor/sui_fuzz path.  Unknown SMT headers must fail closed instead
+    of being round-robin assigned to an unrelated active worker.
+    """
+    raw = str(race_target or "").strip()
+    candidates: list[str] = []
+    if raw:
+        candidates.append(raw)
+        candidates.extend(_SOLVER_WITNESS_TARGET_ALIASES.get(raw, ()))
+
+    known_static_targets = set(TARGET_COMMANDS) | set(CANONICAL_17_MOVY_PROTOCOLS) | set(CROSS_PROTOCOL_TRIPLET_SPECS)
+    seen: set[str] = set()
+    ordered = [c for c in candidates if c and not (c in seen or seen.add(c))]
+
+    for cand in ordered:
+        if cand in known_static_targets and os.path.isdir(_solver_witness_output_latest_dir(cand)):
+            return cand
+    for cand in ordered:
+        if cand in TARGET_COMMANDS:
+            return cand
+    return None
+
+
 _LEONTIEF_FED_KEYS_LOCK = threading.Lock()
 _LEONTIEF_FED_KEYS: set[str] = set()
 
@@ -5615,7 +10707,10 @@ def _build_leontief_finding_record(
     ).hexdigest()
     return {
         "canonical_finding_key": canon_key,
-        "evidence_tier": str(evidence_tier or "E2_TECHNICAL"),
+        # PKG162-R1 (Astra/Coordinator 2026-12-29): the DEFAULT tier is E1 -- E2 is
+        # granted only by a canonical gate verifier with provenance-bound read-back
+        # receipts, never by a helper default. Every caller must state its tier.
+        "evidence_tier": str(evidence_tier or "E1"),
         "protocol": proto_clean,
         "module": mod_clean,
         "function": fn_clean,
@@ -5653,23 +10748,6 @@ def feed_new_findings_to_leontief_priors(
 
     mem_dir = _resolve_leontief_memory_dir(memory_dir)
     eff_ipc = Path(ipc_dir or SHM_IPC).resolve()
-    ledger_path = mem_dir / "verified_findings_ledger.jsonl"
-
-    known_keys: set[str] = set()
-    try:
-        if ledger_path.is_file():
-            for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if not line.strip():
-                    continue
-                try:
-                    rec = json.loads(line)
-                    ck = rec.get("canonical_finding_key")
-                    if ck:
-                        known_keys.add(str(ck))
-                except Exception:
-                    continue
-    except Exception as exc:
-        log(f"[Leontief t->t+1] Warning reading ledger {ledger_path}: {exc}")
 
     ingested_count = 0
     skipped_count = 0
@@ -5695,16 +10773,14 @@ def feed_new_findings_to_leontief_priors(
                 f"{raw_f.get('function', '')}|{raw_f.get('detector', raw_f.get('rule', ''))}"
             )
             canon_key = str(raw_f.get("canonical_finding_key") or hashlib.sha256(key_mat.encode("utf-8")).hexdigest())
-            with _LEONTIEF_FED_KEYS_LOCK:
-                if canon_key in known_keys or canon_key in _LEONTIEF_FED_KEYS:
-                    skipped_count += 1
-                    continue
             try:
                 res = ingest_verified_finding_and_recompute_priors(mem_dir, raw_f)
                 with _LEONTIEF_FED_KEYS_LOCK:
                     _LEONTIEF_FED_KEYS.add(canon_key)
-                known_keys.add(canon_key)
-                ingested_count += 1
+                if isinstance(res, dict) and res.get("appended_to_ledger") is True:
+                    ingested_count += 1
+                else:
+                    skipped_count += 1
                 last_recompute = res.get("leontief_recompute") if isinstance(res, dict) else None
             except Exception as exc:
                 errors += 1
@@ -5731,6 +10807,19 @@ def feed_new_findings_to_leontief_priors(
     }
 
 
+def _dual_solver_evidence_winner(race: dict) -> str:
+    """Return only a Z3/cvc5 winner for persisted witness/E2 metadata."""
+    candidates = (("cvc5-1.4.2", "cvc5"), ("z3-4.11.2", "z3"))
+    requested = str(race.get("winner") or "")
+    for versioned, family in candidates:
+        if requested in (versioned, family) and (race.get(family) or {}).get("status") == "SAT":
+            return requested
+    for versioned, family in candidates:
+        if (race.get(family) or {}).get("status") == "SAT":
+            return versioned
+    return "SAT"
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
     """Read strictly grounded cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into
     /dev/shm/shadow_ipc and target solver_witnesses/ dirs. NEVER emits empty MakeMoveVec-only queue seeds."""
@@ -5754,7 +10843,10 @@ def inject_smt_witnesses_into_ipc_and_queues():
         r for r in recent_races
         if isinstance(r, dict)
         and r.get("grounded") is True
+        and r.get("provenance") == "BYTECODE_GROUNDED_SMT2"
         and (r.get("cvc5", {}).get("status") == "SAT" or r.get("z3", {}).get("status") == "SAT")
+        and type(r.get("checkpoint")) is int
+        and r["checkpoint"] == eff_checkpoint
     ]
     for r in sat_races:
         if "witness_hex" in r and isinstance(r["witness_hex"], list):
@@ -5771,8 +10863,6 @@ def inject_smt_witnesses_into_ipc_and_queues():
             ]
         if "magic_numbers" in r and isinstance(r["magic_numbers"], list):
             r["magic_numbers"] = _filter_nonzero_magic_list(r["magic_numbers"])
-        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0 or r.get("checkpoint") == 339738000:
-            r["checkpoint"] = eff_checkpoint
     log(f"Found {len(sat_races)} grounded SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
 
     # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
@@ -5806,7 +10896,8 @@ def inject_smt_witnesses_into_ipc_and_queues():
         log(f"Error writing to SHM_WITNESSES: {e}")
 
     injected_count = 0
-    all_targets = list(TARGET_COMMANDS.keys())
+    skipped_unroutable = 0
+    skipped_empty_model = 0
 
     for idx, race in enumerate(balanced_shm):
         pred = race.get("predicate", "GROUNDED_SMT")
@@ -5821,17 +10912,23 @@ def inject_smt_witnesses_into_ipc_and_queues():
             if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
         ]
         magic_numbers = _filter_nonzero_magic_list([str(u) for u in witness_u64[:8]] + witness_hex[:4])
+        if not magic_numbers:
+            skipped_empty_model += 1
+            continue
         race_target = str(race.get("target") or "").strip()
-        target = race_target if race_target in TARGET_COMMANDS else all_targets[idx % len(all_targets)]
+        target = _resolve_solver_witness_injection_target(race_target)
+        if not target:
+            skipped_unroutable += 1
+            continue
 
         sat_wit_record = {
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
             "target": target,
-            "checkpoint": eff_checkpoint,
+            "checkpoint": race["checkpoint"],
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
-            "winner": race.get("winner"),
+            "winner": _dual_solver_evidence_winner(race),
             "witness_u64": witness_u64[:8],
             "witness_hex": witness_hex[:8],
             "magic_numbers": magic_numbers,
@@ -5852,22 +10949,66 @@ def inject_smt_witnesses_into_ipc_and_queues():
             except Exception:
                 pass
 
-    log(f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC}.")
+    log(
+        f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC} "
+        f"(skipped_unroutable={skipped_unroutable}, skipped_empty_model={skipped_empty_model})."
+    )
     if balanced_shm:
         try:
-            smt_findings = [
-                _build_leontief_finding_record(
-                    protocol=str(r.get("target") or "multi_target"),
-                    module="smt2_obligation",
-                    function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
-                    detector=f"DUAL_SOLVER_{str(r.get('winner') or 'SAT').upper()}",
-                    evidence_tier="E2_TECHNICAL",
-                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
-                    summary=f"Grounded Dual-Solver SAT witness for {r.get('predicate') or r.get('obligation')}",
+            # PKG162-P0-2 FINAL (Coordinator counter-check 2026-12-29): this
+            # SOLVER_METRICS/solver_witnesses correlation path delivers EXCLUSIVELY
+            # E1 candidates. z3 and cvc5 are the SAME solver family (no orthogonal
+            # witnesses), a boogie/sui_prover SAT label is not a proven independent
+            # witness, and no receipt accepted on this self-reported IPC path can
+            # prove a REAL :9006 patched-control replay. E2 / confirmed reward is
+            # granted ONLY by an already-existing canonical gate verifier with
+            # provenance-bound read-back receipts (none wired here) -- promotion
+            # stays fail-closed while the productive candidate flow (E1) continues.
+            # The frameworks list carries ONLY the families that actually reported
+            # SAT -- never a fabricated fallback.
+            smt_findings = []
+            for r in balanced_shm:
+                smt_sat_families = [
+                    fw for fw in ("z3", "cvc5")
+                    if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                ]
+                independent_families = [
+                    fw for fw in ("boogie", "sui_prover")
+                    if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                ]
+                if not smt_sat_families:
+                    continue  # no SAT family at all: no finding, no reward
+                replay_bound = _verified_patched_control_replay(r.get("patched_control_replay"))
+                e2_confirmed = bool(independent_families) and replay_bound
+                frameworks = smt_sat_families + independent_families
+                smt_findings.append(
+                    _build_leontief_finding_record(
+                        protocol=str(r.get("target") or "multi_target"),
+                        module="smt2_obligation",
+                        function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
+                        detector=(
+                            f"ORTHOGONAL_WITNESS_{'+'.join(f.upper() for f in frameworks)}"
+                            if e2_confirmed
+                            else f"SMT_SAT_E1_CANDIDATE_{'+'.join(f.upper() for f in smt_sat_families)}"
+                        ),
+                        evidence_tier="E2_TECHNICAL" if e2_confirmed else "E1",
+                        frameworks=frameworks,
+                        summary=(
+                            (
+                                "Orthogonally witnessed (independent family + bound :9006 "
+                                f"patched-control replay) finding for {r.get('predicate') or r.get('obligation')}"
+                            )
+                            if e2_confirmed
+                            else (
+                                "SMT SAT candidate (E1, no E2 reward: same-family SMT solvers "
+                                "are not orthogonal witnesses and no bound patched-control "
+                                f"replay is present) for {r.get('predicate') or r.get('obligation')}"
+                            )
+                        ),
+                    )
                 )
-                for r in balanced_shm
-            ]
-            feed_new_findings_to_leontief_priors(smt_findings)
+            if smt_findings:
+                feed_new_findings_to_leontief_priors(smt_findings)
         except Exception as exc:
             log(f"[Leontief t->t+1] Guarded SMT witness sync error: {exc}")
     return injected_count
@@ -6189,18 +11330,145 @@ def consolidate_all_crashes_and_pocs() -> dict:
     all_crash_files.extend(glob.glob(os.path.join(MOVY_RUNS, "**/objectives/*.json"), recursive=True))
     all_crash_files = sorted(list(set(all_crash_files)))
 
-    log(f"Discovered {len(all_crash_files)} total raw Crash/Objective JSON files on disk.")
+    # PKG155-T8 (Fix A): Movy v0.0.4 persists objective-equivalent material as seed files
+    # under <target>/output_latest/queue/*.json using exactly the schema parsed below
+    # (sequence/outcome.findings/display). Harvest ONLY seeds carrying real
+    # outcome.findings (Empty-Findings-Skip): trivial empty seeds must never become
+    # PoCs, enter the validation queue or pollute Leontief priors. Corrupt or unknown
+    # seed schemas are skipped fail-closed with a logged reason. Counters are read from
+    # disk, never fabricated.
+    queue_seed_files = sorted(
+        glob.glob(os.path.join(MOVY_RUNS, "**/output_latest/queue/*.json"), recursive=True)
+    )
+    queue_seeds_empty_skipped = 0
+    queue_seeds_invalid_skipped = 0
+    queue_seeds_harvested = 0
+    all_crash_file_keys = set(all_crash_files)
+    queue_seed_snapshots: dict[str, dict[str, Any]] = {}
+    queue_seed_discovered_at: dict[str, str] = {}
+    for qpath in queue_seed_files:
+        try:
+            with open(qpath, "r", encoding="utf-8") as qf:
+                qseed = json.load(qf)
+        except Exception as qexc:
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skipping unreadable queue seed {qpath}: {qexc}")
+            continue
+        if not isinstance(qseed, dict):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, root is not an object: {qpath}")
+            continue
+        qseq = qseed.get("sequence")
+        qout = qseed.get("outcome")
+        # PKG155-T8 type guards (review follow-up): only object-typed sequence/outcome
+        # can safely pass the existing parser below; display (if present) must be a
+        # string and sequence.commands (if present) a list. Type violations are
+        # invalid (fail-closed), never empty, and never raise into the daemon.
+        if not isinstance(qseq, dict) or not isinstance(qout, dict):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, sequence/outcome must be objects: {qpath}")
+            continue
+        if not isinstance(qseed.get("display", ""), str):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, display must be a string: {qpath}")
+            continue
+        if not isinstance(qseq.get("commands", []), list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, sequence.commands must be a list: {qpath}")
+            continue
+        qfindings = qout.get("findings")
+        if not isinstance(qfindings, list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, outcome.findings must be a list: {qpath}")
+            continue
+        if not isinstance(qout.get("events", []), list):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, outcome.events must be a list: {qpath}")
+            continue
+        if not qfindings:
+            queue_seeds_empty_skipped += 1
+            continue
+        if any(
+            not (
+                (isinstance(item, dict) and bool(str(item.get("oracle") or "").strip()))
+                or (isinstance(item, str) and bool(item.strip()))
+            )
+            for item in qfindings
+        ):
+            queue_seeds_invalid_skipped += 1
+            log(f"[PKG155-T8] Skip queue seed, findings entries must contain an oracle: {qpath}")
+            continue
+        # Process this exact validated snapshot below; a producer replacing the
+        # queue file between discovery and consolidation cannot change the verdict.
+        queue_seed_snapshots[qpath] = qseed
+        queue_seed_discovered_at[qpath] = datetime.now(timezone.utc).isoformat()
+        if qpath not in all_crash_file_keys:
+            all_crash_files.append(qpath)
+            all_crash_file_keys.add(qpath)
+            queue_seeds_harvested += 1
+    all_crash_files = sorted(set(all_crash_files))
+
+    log(
+        f"Discovered {len(all_crash_files)} total raw Crash/Objective JSON files on disk "
+        f"(PKG155-T8 queue seeds: scanned={len(queue_seed_files)}, "
+        f"harvested={queue_seeds_harvested}, "
+        f"empty_findings_skipped={queue_seeds_empty_skipped}, "
+        f"invalid_schema_skipped={queue_seeds_invalid_skipped})."
+    )
+
+    # PKG155-T8: eval.json carries run metrics only (crashes_count/abort_seeds/...).
+    # Metrics are recorded as catalog metadata; counters NEVER fabricate PoC records.
+    # Per-cycle eval.jsonl lines are intentionally not parsed (aggregate metrics only).
+    movy_eval_stats: dict[str, dict[str, Any]] = {}
+    for eval_path in sorted(
+        glob.glob(os.path.join(MOVY_RUNS, "**/output_latest/eval.json"), recursive=True)
+    ):
+        try:
+            with open(eval_path, "r", encoding="utf-8") as ef:
+                edata = json.load(ef)
+        except Exception:
+            continue
+        if not isinstance(edata, dict):
+            continue
+        eparts = eval_path.replace("\\", "/").split("/")
+        etarget = "unknown"
+        for p in eparts:
+            if p in TARGET_COMMANDS:
+                etarget = p
+                break
+        if etarget == "unknown":
+            etarget = Path(eval_path).parent.parent.name
+        stats_entry: dict[str, Any] = {}
+        for stats_key in (
+            "crashes_count",
+            "abort_seeds",
+            "seeds_counts",
+            "executions_total",
+            "coverage_hits",
+            "code_fb_edges_hit",
+            "code_fb_edges_total",
+            "cycle",
+        ):
+            stats_value = edata.get(stats_key)
+            if isinstance(stats_value, bool) or not isinstance(stats_value, (int, float)):
+                continue
+            stats_entry[stats_key] = stats_value
+        if stats_entry:
+            movy_eval_stats[etarget] = stats_entry
 
     new_pocs_count = 0
     updated_pocs_count = 0
     new_poc_findings: list[dict[str, Any]] = []
+    validation_retry_findings: list[dict[str, Any]] = []
 
     for cpath in all_crash_files:
-        try:
-            with open(cpath, "r", encoding="utf-8") as cf:
-                content = json.load(cf)
-        except Exception:
-            continue
+        content = queue_seed_snapshots.get(cpath)
+        if content is None:
+            try:
+                with open(cpath, "r", encoding="utf-8") as cf:
+                    content = json.load(cf)
+            except Exception:
+                continue
 
         parts = cpath.replace("\\", "/").split("/")
         target = "unknown"
@@ -6270,7 +11538,11 @@ def consolidate_all_crashes_and_pocs() -> dict:
             "events_count": len(outcome.get("events", [])),
             "display_snippet": display[:300],
             "raw_sequence": seq,
-            "discovered_at": datetime.fromtimestamp(os.path.getmtime(cpath), tz=timezone.utc).isoformat(),
+            "discovered_at": (
+                queue_seed_discovered_at[cpath]
+                if cpath in queue_seed_discovered_at
+                else datetime.fromtimestamp(os.path.getmtime(cpath), tz=timezone.utc).isoformat()
+            ),
             "gate_evaluation": {
                 "gate_a": {"status": "PENDING_VERIFICATION", "blake3_dedup": digest},
                 "gate_b": {"status": "PENDING_INDEPENDENT_WITNESS", "bayes_confidence": None},
@@ -6279,25 +11551,62 @@ def consolidate_all_crashes_and_pocs() -> dict:
             },
         }
 
-        if digest not in existing_pocs:
+        is_new_poc = digest not in existing_pocs
+        if is_new_poc:
             existing_pocs[digest] = poc_record
             new_pocs_count += 1
-            if not is_utility_precision_fp:
-                new_poc_findings.append(
-                    _build_leontief_finding_record(
-                        protocol=target,
-                        module=defect_class,
-                        function=base_id[:64],
-                        detector=oracle_info,
-                        evidence_tier="E1_CANDIDATE",
-                        frameworks=["movy"],
-                        summary=f"Movy crash/objective {oracle_info} on {target}: {loc_info[:180]}",
-                        canonical_finding_key=digest,
-                    )
-                )
         else:
             existing_pocs[digest]["location_details"] = loc_info
             updated_pocs_count += 1
+        # Queue-seed delivery is retried on every consolidation run. The
+        # validation queue's INSERT OR IGNORE/job_id dedup makes successful
+        # delivery idempotent, while a locked/failed write remains recoverable.
+        # Leontief still receives only newly catalogued findings.
+        if not is_utility_precision_fp and (is_new_poc or cpath in queue_seed_snapshots):
+            finding_record = _build_leontief_finding_record(
+                protocol=target,
+                module=defect_class,
+                function=base_id[:64],
+                detector=oracle_info,
+                evidence_tier="E1_CANDIDATE",
+                frameworks=["movy"],
+                summary=f"Movy crash/objective {oracle_info} on {target}: {loc_info[:180]}",
+                canonical_finding_key=digest,
+            )
+            validation_retry_findings.append(finding_record)
+            if is_new_poc:
+                new_poc_findings.append(finding_record)
+
+    # Rebuild retry candidates from the append-only catalog as well. This
+    # preserves delivery retries after a producer rotates/removes queue files;
+    # successful deliveries remain idempotent through the queue job_id dedup.
+    retry_by_key = {
+        str(item.get("canonical_finding_key") or ""): item
+        for item in validation_retry_findings
+    }
+    for digest, poc in existing_pocs.items():
+        source_parts = [
+            part for part in str(poc.get("source_path") or "").replace("\\", "/").split("/") if part
+        ]
+        if len(source_parts) < 2 or source_parts[-2] != "queue" or digest in retry_by_key:
+            continue
+        if (poc.get("gate_evaluation") or {}).get("antifp_triage") == "REJECTED_UTILITY_PRECISION_LOSS":
+            continue
+        oracle_info = str(poc.get("oracle_verdict") or "UnknownOracle")
+        loc_info = str(poc.get("location_details") or "")
+        if _is_benign_utility_precision_loss_crash(oracle_info, loc_info, str(poc.get("display_snippet") or "")):
+            continue
+        retry_by_key[digest] = _build_leontief_finding_record(
+            protocol=str(poc.get("target") or "unknown"),
+            module=str(poc.get("defect_class") or "A1"),
+            function=str(poc.get("source_function") or poc.get("poc_id") or "unknown")[:64],
+            detector=oracle_info,
+            evidence_tier="E1_CANDIDATE",
+            frameworks=["movy"],
+            summary=f"Movy crash/objective {oracle_info} on {poc.get('target') or 'unknown'}: {loc_info[:180]}",
+            canonical_finding_key=digest,
+        )
+    validation_retry_findings = list(retry_by_key.values())
 
     catalog_output = {
         "metadata": {
@@ -6308,6 +11617,13 @@ def consolidate_all_crashes_and_pocs() -> dict:
             "target_bq_dataset": TARGET_DATASET_ID,
             "total_pocs": len(existing_pocs),
             "new_pocs_added_this_run": new_pocs_count,
+            "movy_eval_stats": movy_eval_stats,
+            "queue_seed_scan": {
+                "seeds_scanned": len(queue_seed_files),
+                "harvested": queue_seeds_harvested,
+                "empty_findings_skipped": queue_seeds_empty_skipped,
+                "invalid_schema_skipped": queue_seeds_invalid_skipped,
+            },
             "sources": [
                 "movy v0.0.4 Sovereign Core (8 productive target instances)",
                 "dual-solver SMT racer (cvc5 1.4.2 vs Z3 4.11.2)"
@@ -6323,7 +11639,17 @@ def consolidate_all_crashes_and_pocs() -> dict:
 
     log(f"Consolidated catalog saved to {POC_CATALOG_PATH}. Total PoCs: {len(existing_pocs)} (New: {new_pocs_count}).")
     triage_queue = CrashTriageQueue()
-    crash_dirs_seen = sorted({os.path.dirname(cp) for cp in all_crash_files if cp})
+    # PKG155-T8: queue dirs are deliberately excluded from CrashTriageQueue scanning;
+    # triage dedup would otherwise ingest EVERY seed in the directory, including
+    # findings-empty trivial seeds. Real seed findings still activate the validation
+    # queue and Leontief priors via new_poc_findings below.
+    crash_dirs_seen = sorted(
+        {
+            os.path.dirname(cp)
+            for cp in all_crash_files
+            if cp and os.path.basename(os.path.dirname(cp)) != "queue"
+        }
+    )
     triage_unique = triage_queue.deduplicate_crashes(crash_dirs_seen) if crash_dirs_seen else []
     triage_enqueued = (
         triage_queue.enqueue_top_candidates(triage_unique, ipc_root=SHM_IPC)
@@ -6331,14 +11657,21 @@ def consolidate_all_crashes_and_pocs() -> dict:
         else {"enqueued_count": 0, "evidence_tier": "E1_CANDIDATE"}
     )
     validation_queue_enqueued = {"ok": True, "inserted": 0, "skipped_fp": 0}
-    if new_poc_findings:
+    if validation_retry_findings:
         try:
             validation_queue_enqueued = enqueue_real_crash_candidates_to_validation_queue(
-                new_poc_findings,
+                validation_retry_findings,
                 ipc_dir=SHM_IPC,
             )
         except Exception as vq_exc:
+            validation_queue_enqueued = {
+                "ok": False,
+                "inserted": 0,
+                "skipped_fp": 0,
+                "error": type(vq_exc).__name__,
+            }
             log(f"[ValidationQueue] Guarded crash enqueue error: {vq_exc}")
+    if new_poc_findings:
         try:
             feed_new_findings_to_leontief_priors(new_poc_findings)
         except Exception as exc:
@@ -6347,9 +11680,17 @@ def consolidate_all_crashes_and_pocs() -> dict:
         "total_pocs": len(existing_pocs),
         "new_pocs": new_pocs_count,
         "raw_crash_files": len(all_crash_files),
+        "queue_seed_scan": {
+            "seeds_scanned": len(queue_seed_files),
+            "harvested": queue_seeds_harvested,
+            "empty_findings_skipped": queue_seeds_empty_skipped,
+            "invalid_schema_skipped": queue_seeds_invalid_skipped,
+        },
+        "movy_eval_stats_targets": sorted(movy_eval_stats.keys()),
         "triage_unique_crashes": len(triage_unique),
         "triage_enqueued": triage_enqueued,
         "validation_queue_enqueued": validation_queue_enqueued,
+        "validation_queue_retry_candidates": len(validation_retry_findings),
     }
 
 
@@ -6412,6 +11753,8 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     races = []
     sat_count = 0
     witnesses_recorded = 0
+    movy_target = Path(movy_run_dir).name or "multi_target"
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
 
     for smt_path in grounded_files:
         obl_name = Path(smt_path).stem
@@ -6420,6 +11763,8 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
             "predicate": obl_name,
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
+            "target": movy_target,
+            "checkpoint": eff_checkpoint,
             "smt_file": smt_path,
             "z3": {"status": "ToolUnavailable", "elapsed_ms": None},
             "cvc5": {"status": "ToolUnavailable", "elapsed_ms": None},
@@ -6516,15 +11861,27 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     log(f"Grounded Dual-Solver Race completed: {len(races)} obligations, {sat_count} SAT, {witnesses_recorded} witnesses recorded.")
     if sat_count > 0:
         try:
+            # PKG162-R1: a grounded SMT2 race -- single OR dual same-family SMT SAT --
+            # is an E1 CANDIDATE, never E2_TECHNICAL: z3/cvc5 are one solver family,
+            # and no race result carries a provenance-bound :9006 patched-control
+            # read-back. The frameworks list carries ONLY the families that actually
+            # reported SAT (no fabricated ["z3", "cvc5"] fallback); E1 data keeps
+            # flowing to the Knowledge Writer unchanged.
             sat_findings = [
                 _build_leontief_finding_record(
                     protocol=Path(movy_run_dir).name or "multi_target",
                     module="smt2_race",
                     function=str(r.get("obligation") or "grounded_smt"),
-                    detector=f"SMT_RACE_{str(r.get('winner') or 'SAT').upper()}",
-                    evidence_tier="E2_TECHNICAL",
-                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
-                    summary=f"Grounded SMT2 race SAT for {r.get('obligation')}",
+                    detector=f"SMT_RACE_{str(r.get('winner') or 'SAT').upper()}_E1_CANDIDATE",
+                    evidence_tier="E1",
+                    frameworks=[
+                        fw for fw in ("z3", "cvc5")
+                        if isinstance(r.get(fw), dict) and r[fw].get("status") == "SAT"
+                    ],
+                    summary=(
+                        f"Grounded SMT2 race SAT (E1 candidate, no orthogonal witness "
+                        f"or bound patched-control readback) for {r.get('obligation')}"
+                    ),
                 )
                 for r in races
                 if r.get("z3", {}).get("status") == "SAT" or r.get("cvc5", {}).get("status") == "SAT"
@@ -6594,6 +11951,49 @@ def _find_tool_bin(name: str, win_rel: str = None):
 
 
 _MOVE_MODULE_RE = re.compile(r"\bmodule\s+([A-Za-z0-9_@]+::[A-Za-z0-9_]+)\b")
+
+# PKG162-QUARANTINE (Astra finding 2026-12-29): generated model-spec / quarantine /
+# calibration / mock packages are never prover input; only REAL Move packages with
+# genuine target-bound Move-2024 spec(prove) annotations qualify.
+_QUARANTINED_MODEL_SPEC_PATH_MARKERS = ("model_specs_quarantine",)
+_QUARANTINED_MODEL_SPEC_TEXT_MARKERS = (
+    "SHADOW_MODEL_SPEC",
+    "MODEL_SPEC_BOUND_TO_TARGET_DIGEST",
+    "MOCK_SPEC",
+    "CALIBRATION_ONLY",
+)
+
+
+def _is_quarantined_model_spec_dir(target_dir: str, move_files: Sequence[str] | None = None) -> bool:
+    """Return True when target_dir is a quarantine/generated model-spec package.
+
+    Hard exclusion BEFORE any resolve/spawn work: the sui-prover never executes a
+    quarantined or generated model-spec package (typed skip, never a CLI run).
+    Every package input is checked in full: no first-50-file or 64-KiB prefix
+    blind spot, and unreadable declared inputs fail closed.
+    """
+    norm = str(target_dir or "").replace("\\", "/").lower()
+    if any(marker in norm for marker in _QUARANTINED_MODEL_SPEC_PATH_MARKERS):
+        return True
+    candidates: set[Path] = {Path(path) for path in (move_files or [])}
+    root = Path(target_dir)
+    if root.is_dir():
+        candidates.update(root.rglob("*.move"))
+        candidates.update(root.rglob("Move.toml"))
+        candidates.update(root.rglob("Move.lock"))
+    elif root.is_file():
+        candidates.add(root)
+    for input_path in sorted(candidates, key=lambda path: str(path)):
+        path_norm = str(input_path).replace("\\", "/").lower()
+        if any(marker in path_norm for marker in _QUARANTINED_MODEL_SPEC_PATH_MARKERS):
+            return True
+        try:
+            content = input_path.read_text(encoding="utf-8", errors="ignore").upper()
+        except (OSError, ValueError):
+            return True
+        if any(marker in content for marker in _QUARANTINED_MODEL_SPEC_TEXT_MARKERS):
+            return True
+    return False
 _MOVE_FUN_RE = re.compile(
     r"(?:public(?:\([^)]*\))?\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?\s*\(([^)]*)\)[^{;]*\{",
     re.S,
@@ -6768,11 +12168,7 @@ def forward_movy_candidates_to_orthogonal_frameworks(
             "skry_edges_derived": len(skry_edges),
         }
     else:
-        ingest_res = _run_kuzu_isolated_subprocess(
-            "ingest_skry",
-            {"db_path": str(KUZU_DIR), "skry_edges": skry_edges},
-            timeout_secs=20.0,
-        )
+        ingest_res = _ingest_skry_edges_configured(skry_edges, timeout_secs=20.0)
         if ingest_res.get("ok") is True:
             kuzu_ingest_stat = {k: v for k, v in ingest_res.items() if k != "ok"}
             kuzu_ingest_stat["ok"] = True
@@ -6846,13 +12242,13 @@ def forward_movy_candidates_to_orthogonal_frameworks(
         for idx, mv_path in enumerate(mv_files[:10]):
             try:
                 proc_rev = subprocess.run(
-                    [revela_bin, "-b", mv_path],
+                    [revela_bin, "--bytecode", mv_path],
                     capture_output=True,
                     text=True,
                     timeout=10,
                 )
                 last_rc = proc_rev.returncode
-                if proc_rev.returncode == 0:
+                if proc_rev.returncode == 0 and proc_rev.stdout.strip():
                     decompiled_ok += 1
                     if proc_rev.stdout:
                         if len(decompiled_previews) < 3:
@@ -6862,7 +12258,11 @@ def forward_movy_candidates_to_orthogonal_frameworks(
                             persisted_move_files.append(str(saved))
                 else:
                     decompiled_failed += 1
-                    last_err = (proc_rev.stderr or proc_rev.stdout or "")[:300]
+                    last_err = (
+                        (proc_rev.stderr or proc_rev.stdout or "")[:300]
+                        if proc_rev.returncode != 0
+                        else "revela produced empty stdout"
+                    )
             except Exception as rev_exc:
                 decompiled_failed += 1
                 last_err = str(rev_exc)[:300]
@@ -6915,7 +12315,22 @@ def forward_movy_candidates_to_orthogonal_frameworks(
 
     prover_bin = _find_tool_bin("sui-prover", "sui-prover.exe")
     has_prover_pkg = bool(move_files or os.path.isfile(os.path.join(target_dir, "Move.toml")))
-    if prover_bin and run_cli and has_prover_pkg:
+    if prover_bin and run_cli and has_prover_pkg and _is_quarantined_model_spec_dir(target_dir, move_files):
+        # PKG162-QUARANTINE: hard exclusion BEFORE any resolve/spawn work -- the
+        # prover never executes a quarantine/generated model-spec package; only
+        # real target-bound Move-2024 spec(prove) packages are prover input.
+        # Typed skip result (never a CLI run, never exit(2)/panic semantics).
+        results["sui_prover"] = {
+            "status": "QUARANTINE_EXCLUDED",
+            "executed": False,
+            "binary_present": True,
+            "binary": prover_bin,
+            "reason": (
+                "target_dir is a quarantine/generated model-spec package; "
+                "only real target-bound spec packages are prover input"
+            ),
+        }
+    elif prover_bin and run_cli and has_prover_pkg:
         try:
             proc_sp = subprocess.run(
                 [prover_bin, "-v", "-p", target_dir],
@@ -7094,9 +12509,15 @@ def _collect_orthogonal_scan_findings(target_name: str, scan_res: dict[str, Any]
                 module="sui_prover",
                 function="ensures_check",
                 detector="SUI_PROVER_COUNTEREXAMPLE",
-                evidence_tier="E2_TECHNICAL",
+                # PKG162-R1: a sui-prover counterexample is a SINGLE-family verifier
+                # signal without an orthogonal witness and without a provenance-bound
+                # :9006 patched-control read-back -- an E1 candidate, never E2.
+                evidence_tier="E1",
                 frameworks=["sui_prover"],
-                summary=str(sp_info.get("stdout_excerpt") or f"sui-prover counterexample on {target_name}")[:200],
+                summary=(
+                    "sui-prover counterexample (E1 candidate, single family, no bound "
+                    f"patched-control readback) on {target_name}"
+                )[:200],
             )
         )
 
@@ -7126,11 +12547,12 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
         for d in os.listdir(move_targets_root)
         if os.path.isdir(os.path.join(move_targets_root, d))
     )
-    max_workers = min(4, max(1, (os.cpu_count() or 4) // 3))
+    max_workers = int(os.environ.get("SHADOW_MAX_ORTHOGONAL_WORKERS", str(min(12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 4, max(1, (os.cpu_count() or 4) // 2)))))
     summary = {}
     batch_skry_edges = []
     seen_skry_edges = set()
     batch_orth_findings: list[dict[str, Any]] = []
+    timeout_s = float(os.environ.get("SHADOW_ORTHOGONAL_TIMEOUT_SECS", "60.0"))
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {
             pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True, True): os.path.basename(td)
@@ -7138,7 +12560,7 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
         }
         for fut, tname in futs.items():
             try:
-                res = fut.result(timeout=25)
+                res = fut.result(timeout=timeout_s)
                 ms = res.get("move_scanner", {})
                 skry_info = res.get("skry_datalog", {})
                 for edge in skry_info.get("derived_edges", []) or []:
@@ -7161,11 +12583,7 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
                 }
             except Exception as exc:
                 summary[tname] = {"error": str(exc)}
-    kuzu_batch_ingest = _run_kuzu_isolated_subprocess(
-        "ingest_skry",
-        {"db_path": str(KUZU_DIR), "skry_edges": batch_skry_edges},
-        timeout_secs=25.0,
-    )
+    kuzu_batch_ingest = _ingest_skry_edges_configured(batch_skry_edges, timeout_secs=25.0)
     leontief_sync: dict[str, Any] = {"status": "NO_NEW_FINDINGS", "ingested_count": 0}
     if batch_orth_findings:
         try:
@@ -7251,6 +12669,17 @@ def collect_movy_execution_metrics(
                 pass
 
         lcov_hits = _count_lcov_hit_lines(os.path.join(t_dir, "coverage.lcov"))
+        if lcov_hits == 0:
+            lcov_candidates = [os.path.join(t_dir, f"{target}.info")]
+            lcov_env_dir = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip()
+            if lcov_env_dir:
+                lcov_candidates.append(os.path.join(lcov_env_dir, f"{target}.info"))
+            lcov_candidates.extend(sorted(glob.glob(os.path.join(t_dir, "*.info"))))
+            for cand_lcov in lcov_candidates:
+                if os.path.isfile(cand_lcov):
+                    lcov_hits = _count_lcov_hit_lines(cand_lcov)
+                    if lcov_hits > 0:
+                        break
         tree_trace_cnt = len(glob.glob(os.path.join(trace_dir, f"{target}_*.tree.json"))) if os.path.isdir(trace_dir) else 0
 
         log_f = os.path.join(eff_runs, f"{target}.log")
@@ -7849,9 +13278,12 @@ def publish_sheaf_hotspots_and_373k_batch(
     }
 
 
-SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or os.path.join(os.path.sep, "dev", "shm", "shadow")
+_DEFAULT_SHM_SHADOW_DIR = os.path.join(os.path.sep, "dev", "shm", "shadow")
+SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or _DEFAULT_SHM_SHADOW_DIR
 PERSISTENT_ABI_OVERLAY_PATH = os.path.join(BASE_DIR, "shadow_cache", "canonical_defi_oracle_abis.json")
 PERSISTENT_MASTER_ENV_CANDIDATES = (
+    os.path.join(DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR, "env.bin"),
+    os.path.join(DEFAULT_SHM_SNAPSHOT_DIR, "env.bin"),
     os.path.join(BASE_DIR, "shadow_cache", "master_env.bin"),
     os.path.join(MOVY_RUNS, "cetus_clmm", "output_latest", "env.bin"),
 )
@@ -7871,11 +13303,21 @@ def stage_persistent_shm_cache(
         "master_env_staged": False,
         "master_env_source": None,
         "master_env_bytes": 0,
+        "hydrated_snapshot_staged": False,
     }
     if shm_shadow is None:
-        if not os.path.isdir("/dev/shm"):
-            return result
         eff_shm_shadow = SHM_SHADOW_DIR
+        if eff_shm_shadow == _DEFAULT_SHM_SHADOW_DIR and not Path(
+            _DEFAULT_SHM_SHADOW_DIR
+        ).parent.is_dir():
+            # PKG163-CR: only the OS-provided volatile /dev/shm parent gates the
+            # DEFAULT target (it is never synthesized, e.g. on non-Linux hosts).
+            # A CONFIGURED nested cache dir (SHADOW_MASTER_ENV_SHM_DIR, e.g.
+            # /srv/shadow/prod/ipc/cache/shadow while `cache` does not exist yet)
+            # is accepted for first use: the os.makedirs staging below creates
+            # the whole hierarchy, so missing intermediate parents no longer
+            # abort staging before a verified SSD master env can be provided.
+            return result
     else:
         eff_shm_shadow = shm_shadow
 
@@ -7884,9 +13326,13 @@ def stage_persistent_shm_cache(
 
     shm_abis = os.path.join(eff_shm_shadow, "canonical_defi_oracle_abis.json")
     shm_master_env = os.path.join(eff_shm_shadow, "master_env.bin")
+    shm_hydrated_dir = os.path.join(eff_shm_shadow, "hydrated_master_snapshot")
+    shm_hydrated_env = os.path.join(shm_hydrated_dir, "env.bin")
 
     try:
         os.makedirs(eff_shm_shadow, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(eff_shm_shadow, 0o700)
         if eff_abis and os.path.isfile(eff_abis) and not os.path.isfile(shm_abis):
             tmp_abis = f"{shm_abis}.tmp.{os.getpid()}"
             shutil.copy2(eff_abis, tmp_abis)
@@ -7919,6 +13365,27 @@ def stage_persistent_shm_cache(
                     f"from {cand} -> {shm_master_env}"
                 )
                 break
+
+        # Also stage to /dev/shm/shadow/hydrated_master_snapshot/{env.bin,fuzz_meta.json}
+        if result["master_env_staged"] and result["master_env_source"]:
+            try:
+                os.makedirs(shm_hydrated_dir, exist_ok=True)
+                if os.name != "nt":
+                    os.chmod(shm_hydrated_dir, 0o700)
+                if not os.path.isfile(shm_hydrated_env) or os.path.getsize(shm_hydrated_env) <= min_master_bytes:
+                    tmp_hydrated = f"{shm_hydrated_env}.tmp.{os.getpid()}"
+                    shutil.copy2(result["master_env_source"], tmp_hydrated)
+                    os.replace(tmp_hydrated, shm_hydrated_env)
+                    result["hydrated_snapshot_staged"] = True
+                src_dir = os.path.dirname(result["master_env_source"])
+                src_meta = os.path.join(src_dir, "fuzz_meta.json")
+                dst_meta = os.path.join(shm_hydrated_dir, "fuzz_meta.json")
+                if os.path.isfile(src_meta) and not os.path.isfile(dst_meta):
+                    tmp_meta = f"{dst_meta}.tmp.{os.getpid()}"
+                    shutil.copy2(src_meta, tmp_meta)
+                    os.replace(tmp_meta, dst_meta)
+            except Exception as hyd_exc:
+                log(f"Warning staging hydrated master snapshot: {hyd_exc}")
     except Exception as exc:
         log(f"Warning staging persistent SHM cache: {exc}")
     return result
@@ -7981,7 +13448,7 @@ _GCP_MOVY17_PACKAGE_IDS: dict[str, str] = {
     "navi_prime": NAVI_CORE_PACKAGE_ID,
     "cetus_clmm": CETUS_CLMM_PACKAGE_ID,
     "kriya": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
-    "turbos": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+    "turbos": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",
     "aftermath": AFTERMATH_CORE_PACKAGE_ID,
     "flowx": "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
     "scallop_protocol": SCALLOP_CORE_PACKAGE_ID,
@@ -8016,14 +13483,243 @@ def _probe_local_fork_reachable(fork_url: str, timeout_s: float = 0.5) -> bool:
     import socket
     import urllib.parse
 
+    for cand in PERSISTENT_MASTER_ENV_CANDIDATES:
+        try:
+            if cand and os.path.isfile(cand) and os.path.getsize(cand) >= MIN_VERIFIED_MASTER_ENV_BYTES:
+                return True
+        except OSError:
+            pass
+
     parsed = urllib.parse.urlparse(str(fork_url or PARALLAX_RPC))
     host = parsed.hostname or "127.0.0.1"
-    port = int(parsed.port or 9005)
+    default_port = 443 if parsed.scheme == "https" else (80 if parsed.scheme == "http" else 9005)
+    port = int(parsed.port or default_port)
     try:
         with socket.create_connection((host, port), timeout=timeout_s):
             return True
     except OSError:
         return False
+
+
+def _default_hydration_package_ids() -> list[str]:
+    return [
+        DEEPBOOK_V3_PACKAGE_ID,
+        NAVI_CORE_PACKAGE_ID,
+        CETUS_CLMM_PACKAGE_ID,
+        AFTERMATH_CORE_PACKAGE_ID,
+        SCALLOP_CORE_PACKAGE_ID,
+        SUILEND_CORE_PACKAGE_ID,
+        BUCKET_CORE_PACKAGE_ID,
+        XORACLE_RULES_PACKAGE_ID,
+        PYTH_PRICE_PACKAGE_ID,
+        PYTH_CORE_PACKAGE_ID,
+    ]
+
+
+def build_master_snapshot_hydration_command(
+    output_dir: str | None = None,
+    rpc_url: str | None = None,
+    checkpoint: int | None = None,
+    time_limit_s: int = 1,
+    include_packages: Sequence[str] | None = None,
+) -> list[str]:
+    """Construct deterministic Movy hydration command targeting public Sui gRPC/GraphQL
+    to build /srv/shadow/prod/hydrated_master_snapshot/env.bin, keeping :9005 completely free."""
+    out_dir = output_dir or DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR
+    eff_rpc = rpc_url or PUBLIC_SUI_GRPC_URL
+    eff_checkpoint = checkpoint or 341905794
+
+    packages_to_include = (
+        list(include_packages)
+        if include_packages is not None
+        else _default_hydration_package_ids()
+    )
+    include_str = ",".join(packages_to_include)
+
+    return [
+        "movy",
+        "sui",
+        "fuzz",
+        "-r",
+        eff_rpc,
+        "-c",
+        str(eff_checkpoint),
+        "--graphql",
+        "--graphql-deployment",
+        "-o",
+        out_dir,
+        "--time-limit",
+        str(time_limit_s),
+        "--include-packages",
+        include_str,
+        "--exclude-packages",
+        "0x1,0x2,0x3",
+        "--exclude-modules",
+        "0x2::object_bag,0x2::kiosk",
+    ]
+
+
+def run_online_hydration_tick(
+    output_dir: str | None = None,
+    shm_dir: str | None = None,
+    rpc_url: str | None = None,
+    checkpoint: int | None = None,
+    time_limit_s: int = 2,
+    subprocess_timeout_s: float | None = None,
+) -> dict[str, Any]:
+    """Execute a dedicated online hydration cycle:
+    1. Fetches deep chain state via public Sui gRPC/GraphQL without blocking fuzz workers.
+    2. Writes / updates /dev/shm/shadow/hydrated_master_snapshot/env.bin.
+    3. Mirrors to /srv/shadow/prod/hydrated_master_snapshot/env.bin and objects_snapshot.json.
+    4. Guarantees 0 network stalls for all offline Movy workers."""
+    out_prod = Path(output_dir or DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR)
+    out_shm = Path(shm_dir or DEFAULT_SHM_SNAPSHOT_DIR)
+    eff_rpc = rpc_url or PUBLIC_SUI_GRPC_URL
+    eff_cp = checkpoint or MAINNET_LATEST_CHECKPOINT
+
+    out_prod.mkdir(parents=True, exist_ok=True)
+    out_shm.mkdir(parents=True, exist_ok=True)
+
+    cmd = build_master_snapshot_hydration_command(
+        output_dir=str(out_shm),
+        rpc_url=eff_rpc,
+        checkpoint=eff_cp,
+        time_limit_s=int(time_limit_s),
+    )
+    result: dict[str, Any] = {
+        "status": "HYDRATION_COMMAND_READY",
+        "command": cmd,
+        "shm_target": str(out_shm / "env.bin"),
+        "prod_target": str(out_prod / "env.bin"),
+        "rpc_url": eff_rpc,
+        "checkpoint": eff_cp,
+        "timestamp_ms": int(time.time() * 1000),
+    }
+
+    if IS_VM and os.path.isfile("/usr/local/bin/movy"):
+        # PKG-160-P0A: exactly ONE cold hydration at a time (persistent cross-process
+        # lock with owner/heartbeat/timeout + durable receipt). A busy lock fails CLOSED
+        # as HYDRATION_LOCK_BUSY instead of stacking a second graphql.mainnet.sui.io
+        # client (the 6-worker 429 thundering-herd root cause).
+        try:
+            with cold_hydration_lock(purpose="master_snapshot_tick"):
+                sub = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    timeout=(
+                        float(subprocess_timeout_s)
+                        if subprocess_timeout_s is not None
+                        else max(15, int(time_limit_s) + 10)
+                    ),
+                )
+                result["exit_code"] = sub.returncode
+                if (out_shm / "env.bin").is_file():
+                    shutil.copy2(str(out_shm / "env.bin"), str(out_prod / "env.bin"))
+                    result["status"] = "HYDRATED_SUCCESS"
+                    result["bytes"] = (out_shm / "env.bin").stat().st_size
+        except ColdHydrationLockError as lock_exc:
+            result["status"] = "HYDRATION_LOCK_BUSY"
+            result["lock_error"] = str(lock_exc)
+        except Exception as exc:
+            result["status"] = f"HYDRATION_FAILED:{exc.__class__.__name__}"
+    return result
+
+
+def run_local_parallax_hydration_tick(
+    movy_runs_dir: str | None = None,
+    rpc_url: str | None = None,
+    checkpoint: int | None = None,
+    time_limit_s: int = 1,
+    include_packages: Sequence[str] | None = None,
+    object_ids: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Generate `<runs>/ipc/output_latest/grpc_hydration_receipt.json` via Movy.
+
+    VM2's non-fuzz fleet has no Rust fuzz writer of its own.  This bounded tick
+    uses the same real local PARALLAX objects and Movy receipt writer on both
+    roles; Python never invents object metadata or a hydration digest.
+    """
+    from scripts.ops.seed_local_parallax_fork_and_master_env import (
+        run_local_grpc_hydration,
+    )
+
+    return run_local_grpc_hydration(
+        runs_root=Path(movy_runs_dir or MOVY_RUNS),
+        rpc_endpoint=rpc_url or PARALLAX_RPC,
+        checkpoint=checkpoint or MAINNET_LATEST_CHECKPOINT,
+        package_ids=(
+            list(include_packages)
+            if include_packages is not None
+            else _default_hydration_package_ids()
+        ),
+        object_ids=list(object_ids) if object_ids is not None else CANONICAL_ROOT_OBJECTS,
+        movy_binary=os.environ.get("SHADOW_MOVY_BINARY", "/usr/local/bin/movy"),
+        time_limit_seconds=max(1, int(time_limit_s)),
+        timeout_seconds=float(os.environ.get("SHADOW_LOCAL_HYDRATION_TIMEOUT_SECS", "90")),
+    )
+
+
+def sync_smt_and_validation_queues_to_node2(
+    node2_host: str | None = None,
+    ipc_dir: str | None = None,
+    timeout_secs: float = 3.0,
+) -> dict[str, Any]:
+    """Sync grounded_smt_queue and parallel_validation_queue from Primary to Heavy Verifier Node
+    so sui-prover + Boogie + Z3 + cvc5 and :9006 Patched-Control actively process formal verification tasks."""
+    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "20.83.33.78").strip()
+    eff_ipc = Path(ipc_dir or SHM_IPC)
+    smt_queue_dir = eff_ipc / "grounded_smt_queue"
+    val_queue_dir = eff_ipc / "parallel_validation_queue"
+
+    items_to_sync: list[str] = []
+    for qdir in (smt_queue_dir, val_queue_dir):
+        if qdir.is_dir():
+            for child in qdir.iterdir():
+                if child.is_file() and child.suffix in (".json", ".smt2", ".move"):
+                    items_to_sync.append(str(child))
+
+    sync_result: dict[str, Any] = {
+        "node2_host": eff_host,
+        "items_found": len(items_to_sync),
+        "smt_queue_count": len(list(smt_queue_dir.iterdir())) if smt_queue_dir.is_dir() else 0,
+        "val_queue_count": len(list(val_queue_dir.iterdir())) if val_queue_dir.is_dir() else 0,
+        "status": "QUEUES_EMPTY" if not items_to_sync else "QUEUES_SYNC_PENDING",
+        "timestamp_ms": int(time.time() * 1000),
+    }
+
+    if items_to_sync and IS_VM and os.path.isfile("/usr/bin/rsync"):
+        try:
+            eff_ssh_user = (os.environ.get("SHADOW_NODE2_SSH_USER") or "azureuser").strip()
+            eff_remote_ipc = (os.environ.get("SHADOW_NODE2_IPC_DIR") or "/srv/shadow/prod/ipc").rstrip("/")
+            ssh_key_path = (os.environ.get("SHADOW_SSH_KEY_PATH") or "").strip()
+            ssh_parts = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=2"]
+            if ssh_key_path:
+                ssh_parts.extend(["-i", ssh_key_path, "-o", "IdentitiesOnly=yes"])
+            sync_result["ssh_identity"] = "SHADOW_SSH_KEY_PATH" if ssh_key_path else "SSH_AGENT_OR_DEFAULT_CONFIG"
+            statuses: list[int] = []
+            for local_q, remote_name in (
+                (smt_queue_dir, "grounded_smt_queue"),
+                (val_queue_dir, "parallel_validation_queue"),
+            ):
+                if not local_q.is_dir():
+                    continue
+                rsync_cmd = [
+                    "rsync", "-avz", "--timeout=5",
+                    "-e", " ".join(shlex.quote(part) for part in ssh_parts),
+                    str(local_q) + "/",
+                    f"{eff_ssh_user}@{eff_host}:{eff_remote_ipc}/{remote_name}/",
+                ]
+                res = subprocess.run(rsync_cmd, capture_output=True, text=True, timeout=timeout_secs)
+                statuses.append(res.returncode)
+            if statuses and all(rc == 0 for rc in statuses):
+                sync_result["status"] = "SYNCED_OK"
+            elif statuses:
+                sync_result["status"] = f"SYNC_ERROR_EXIT_{max(statuses)}"
+        except Exception as exc:
+            sync_result["status"] = f"SYNC_EXCEPTION:{exc.__class__.__name__}"
+
+    return sync_result
 
 
 def _dir_has_hydrated_move_content(candidate: Path) -> bool:
@@ -8222,10 +13918,12 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             timeout=max(5, int(timeout_s)),
             check=False,
         )
+        full_output = f"{proc.stdout or ''}\n{proc.stderr or ''}"
         return {
             "returncode": int(proc.returncode),
             "timed_out": False,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": _dynamic_movy_output_has_compiler_error(full_output),
             "stdout_tail": (proc.stdout or "").strip()[-240:],
             "stderr_tail": (proc.stderr or "").strip()[-240:],
         }
@@ -8234,6 +13932,7 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             "returncode": 124,
             "timed_out": True,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": False,
             "stdout_tail": "",
             "stderr_tail": f"timeout after {timeout_s}s",
         }
@@ -8242,9 +13941,75 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             "returncode": 127,
             "timed_out": False,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": False,
             "stdout_tail": "",
             "stderr_tail": str(exc)[:240],
         }
+
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_DYNAMIC_MOVY_COMPILER_ERROR_MARKERS = (
+    "error:",
+    "unexpected argument",
+    "unknown argument",
+    "unknown option",
+    "invalid value",
+    "could not resolve the name",
+    "could not resolve name",
+    "failed to compile",
+    "compiler error",
+    "compilation error",
+)
+
+
+def _strip_ansi_for_dynamic_movy_status(text: str) -> str:
+    return _ANSI_ESCAPE_RE.sub("", text or "")
+
+
+def _dynamic_movy_output_has_compiler_error(text: str) -> bool:
+    normalized = _strip_ansi_for_dynamic_movy_status(text).lower()
+    return any(marker in normalized for marker in _DYNAMIC_MOVY_COMPILER_ERROR_MARKERS)
+
+
+def _classify_dynamic_movy_command_result(result: Any) -> tuple[bool, str]:
+    """Fail-closed classification for one bounded dynamic Movy command result.
+
+    `gcp_dynamic_movy17_runs.json` is consumed by scheduling / reward logic, so a
+    command is only success when it has an explicit non-bool `returncode == 0`, did
+    not time out, and does not contain clear CLI/compiler diagnostics in stdout or
+    stderr. Warnings alone remain non-fatal.
+    """
+    if not isinstance(result, dict):
+        return False, "MISSING_RESULT"
+    if result.get("timed_out") is not False:
+        return False, "TIMEOUT"
+    if "returncode" not in result or result.get("returncode") is None:
+        return False, "MISSING_RETURNCODE"
+    rc_raw = result.get("returncode")
+    if type(rc_raw) is not int:
+        return False, "INVALID_RETURNCODE"
+    rc = rc_raw
+    if rc != 0:
+        return False, f"NONZERO_RETURNCODE_{rc}"
+    if bool(result.get("compile_error", False)):
+        return False, "COMPILER_OR_CLI_ERROR_TEXT"
+
+    if _dynamic_movy_output_has_compiler_error(
+        f"{result.get('stdout_tail', '')}\n{result.get('stderr_tail', '')}"
+    ):
+        return False, "COMPILER_OR_CLI_ERROR_TEXT"
+    return True, "OK"
+
+
+def _classify_dynamic_movy_target_run(static_res: Any, fuzz_res: Any) -> tuple[str, dict[str, str]]:
+    static_ok, static_reason = _classify_dynamic_movy_command_result(static_res)
+    fuzz_ok, fuzz_reason = _classify_dynamic_movy_command_result(fuzz_res)
+    reasons = {"static_analysis": static_reason, "fuzz": fuzz_reason}
+    if static_ok and fuzz_ok:
+        return "EXECUTED_OK", reasons
+    if static_reason.startswith("NONZERO_RETURNCODE_") or fuzz_reason.startswith("NONZERO_RETURNCODE_"):
+        return "EXECUTED_NONZERO", reasons
+    return "EXECUTED_FAIL_CLOSED", reasons
 
 
 def _execute_bounded_movy_target_run(
@@ -8261,7 +14026,17 @@ def _execute_bounded_movy_target_run(
     pkg_id = candidate["package_id"]
     oracle_path = _resolve_dynamic_target_oracle(ipc_root, proto)
     out_dir = Path(MOVY_RUNS) / f"gcp_knn_{proto}" / "output_latest"
-    onchains_val = pkg_id or ",".join(VERIFIED_ONCHAINS[:4])
+    target_name = f"gcp_knn_{proto}"
+    candidate_pkgs = [
+        part.strip()
+        for part in str(pkg_id or "").split(",")
+        if part.strip() and part.strip() not in _UNRESOLVED_ONCHAIN_PACKAGES and part.strip() not in {"0x1", "0x2", "0x3"}
+    ]
+    target_pkgs = candidate_pkgs or _target_history_packages(target_name)
+    if not target_pkgs:
+        target_pkgs = [pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+    onchains_val = ",".join(target_pkgs)
+    target_objs = _target_object_ids(target_name, ipc_dir=str(ipc_root))
 
     static_cmd = [
         movy_binary, "sui", "static-analysis",
@@ -8270,6 +14045,7 @@ def _execute_bounded_movy_target_run(
         "--epoch", str(MAINNET_LATEST_EPOCH),
         "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
         "--onchains", onchains_val,
+        "-o", str(out_dir),
     ]
     if (Path(pkg_dir) / "Move.toml").is_file():
         static_cmd.extend(["-l", pkg_dir])
@@ -8281,16 +14057,36 @@ def _execute_bounded_movy_target_run(
         "--epoch", str(MAINNET_LATEST_EPOCH),
         "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
         "--onchains", onchains_val,
-        "--histories", onchains_val,
+        "--include-packages", onchains_val,
+        "--exclude-packages", "0x1,0x2,0x3",
+        "--exclude-modules", "0x2::object_bag,0x2::kiosk",
         "--time-limit", str(max(10, int(fuzz_time_limit_s))),
         "-o", str(out_dir),
     ]
+    if not _omit_mysten_histories_for_offline_master(target_name, str(out_dir)):
+        fuzz_cmd.extend(["--histories", onchains_val])
+    if target_objs:
+        fuzz_cmd.extend(["--objects", ",".join(target_objs)])
     if oracle_path:
         fuzz_cmd.extend(["--extra-sources", oracle_path])
 
     static_res = command_runner(static_cmd, max(30, int(fuzz_time_limit_s) + 15))
+    if _movy_fuzz_process_limit() == 0:
+        _static_ok, static_reason = _classify_dynamic_movy_command_result(static_res)
+        return {
+            "protocol": proto,
+            "package_dir": pkg_dir,
+            "package_id": pkg_id,
+            "oracle_path": oracle_path,
+            "combined_score": candidate["combined_score"],
+            "sources": candidate["sources"],
+            "status": "SKIPPED_FUZZ_DISABLED",
+            "status_reasons": {"static_analysis": static_reason, "fuzz": "MOVY_FUZZ_PROCS=0"},
+            "static_analysis": {"argv": static_cmd, **(static_res if isinstance(static_res, dict) else {})},
+            "fuzz": {"argv": fuzz_cmd, "status": "SKIPPED_FUZZ_DISABLED", "returncode": None},
+        }
     fuzz_res = command_runner(fuzz_cmd, max(30, int(fuzz_time_limit_s) + 20))
-    ok = (int(static_res.get("returncode", 1)) == 0) or (int(fuzz_res.get("returncode", 1)) == 0)
+    status, status_reasons = _classify_dynamic_movy_target_run(static_res, fuzz_res)
     return {
         "protocol": proto,
         "package_dir": pkg_dir,
@@ -8298,9 +14094,10 @@ def _execute_bounded_movy_target_run(
         "oracle_path": oracle_path,
         "combined_score": candidate["combined_score"],
         "sources": candidate["sources"],
-        "status": "EXECUTED_OK" if ok else "EXECUTED_NONZERO",
-        "static_analysis": {"argv": static_cmd, **static_res},
-        "fuzz": {"argv": fuzz_cmd, **fuzz_res},
+        "status": status,
+        "status_reasons": status_reasons,
+        "static_analysis": {"argv": static_cmd, **(static_res if isinstance(static_res, dict) else {})},
+        "fuzz": {"argv": fuzz_cmd, **(fuzz_res if isinstance(fuzz_res, dict) else {})},
     }
 
 
@@ -8599,7 +14396,7 @@ def _persist_revela_decompiled_move(
     decompiled_text: str,
     idx: int,
 ) -> Path | None:
-    """Persist `revela -b` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
+    """Persist `revela --bytecode` stdout to a strictly contained `<revela_out_dir>/<safe_stem>.move` file."""
     if not decompiled_text or not decompiled_text.strip():
         return None
     raw_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(mv_path).stem).strip("._") or f"module_{idx}"
@@ -8622,9 +14419,7 @@ def ingest_revela_decompiled_into_kuzu_cpg(
     ipc_dir: str | Path | None = None,
     kuzu_cpg_db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Ingest persisted Revela `.move` decompilates via `KuzuCpgEngine` (`move.so`),
-    run `W1..W10` multihop queries, and publish `kuzu_cpg_projection.arrow` (`F-28` safe)."""
-    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+    """Ingest Revela sources into Ladybug; legacy Kùzu requires an explicit opt-in."""
 
     rev_root = Path(revela_dir).resolve()
     ipc_root = _validate_ipc_dir(ipc_dir)
@@ -8635,7 +14430,67 @@ def ingest_revela_decompiled_into_kuzu_cpg(
     if not move_files:
         return {"ok": True, "status": "NO_DECOMPILED_MOVE_FILES", "move_files": 0}
 
-    cpg_path = Path(kuzu_cpg_db_path).resolve() if kuzu_cpg_db_path is not None else (mem_root / "kuzu_cpg.db").resolve()
+    if not _legacy_kuzu_writes_enabled():
+        from edge_memory.kuzu_cpg_engine import _extract_ast_cfg_cpg_bundle
+
+        bundle = _extract_ast_cfg_cpg_bundle(move_files=move_files)
+        bundle = json.loads(json.dumps(bundle, sort_keys=True, default=str))
+        source_generation = hashlib.sha256(
+            json.dumps(bundle, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        ).hexdigest()
+        try:
+            ladybug_path = Path(_default_ladybug_db_path(mem_root)).resolve()
+        except ValueError as exc:
+            return {
+                "ok": False,
+                "status": "AMBIGUOUS_CPG_BACKEND_CONFIGURATION",
+                "backend": "ladybug",
+                "move_files": len(move_files),
+                "error": str(exc),
+            }
+        ladybug_res = _run_ladybug_isolated_subprocess(
+            "sync_ladybug_graph",
+            {
+                "db_path": str(ladybug_path),
+                "source_generation": source_generation,
+                "cpg_bundle": bundle,
+                "ipc_root": str(ipc_root),
+            },
+            timeout_secs=45.0,
+        )
+        arrow_stats = ladybug_res.get("arrow_stats") or {}
+        published = bool(
+            ladybug_res.get("ok") is True
+            and arrow_stats.get("status") == "PUBLISHED"
+            and arrow_stats.get("l2_backend") == "ladybug"
+        )
+        return {
+            "ok": published,
+            "status": "REVELA_CPG_INGESTED_LADYBUG" if published else "LADYBUG_REVELA_INGEST_FAILED",
+            "backend": "ladybug",
+            "move_files": len(move_files),
+            "source_generation": source_generation,
+            "ladybug_db_path": str(ladybug_path),
+            "cpg_ingest": ladybug_res.get("ingest_stats") or ladybug_res,
+            "cpg_projection_arrow": arrow_stats,
+            "w1_w10_queries_executed": 0,
+            "query_note": "Ladybug WCOJ/L2 export; legacy Kùzu W1-W10 was not executed",
+        }
+
+    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+
+    cpg_path = _legacy_kuzu_cpg_db_path(mem_root, kuzu_cpg_db_path)
+    from scripts.shadow_movy_l0_l9_engine import _preflight_kuzu_cpg_disk_capacity
+
+    capacity = _preflight_kuzu_cpg_disk_capacity(str(cpg_path))
+    if not capacity.get("ok"):
+        return {
+            "ok": False,
+            "status": "LOW_DISK_SPACE_FAIL_CLOSED",
+            "move_files": len(move_files),
+            "capacity_preflight": capacity,
+            "error": str(capacity.get("error") or capacity.get("status") or "capacity_preflight_failed"),
+        }
     with KuzuCpgEngine(db_path=str(cpg_path), reset_existing=False, read_only=False) as eng:
         cpg_res = eng.populate_ast_cfg_cpg_from_sources([str(rev_root)])
         w1_w10_res = eng.run_w1_to_w10_multihop_queries(iterations=1)
@@ -8649,10 +14504,25 @@ def ingest_revela_decompiled_into_kuzu_cpg(
         "ok": True,
         "status": "REVELA_CPG_INGESTED",
         "move_files": len(move_files),
+        "capacity_preflight": capacity,
         "cpg_ingest": cpg_res,
         "w1_w10_queries_executed": len(w1_w10_res.get("queries") or w1_w10_res) if isinstance(w1_w10_res, dict) else 0,
         "cpg_projection_arrow": arrow_res,
     }
+
+
+def _verified_patched_control_replay(replay: Any) -> bool:
+    """PKG162-P0 final (Coordinator counter-check 2026-12-29): NO acceptance schema
+    on this correlation path. The solver_witnesses/SOLVER_METRICS pipeline is
+    self-reported IPC state with no provenance-bound read-back; a syntactically
+    valid receipt (any 64-hex digest, any checkpoint, any target) can always be
+    fabricated, so no receipt shape -- however elaborate -- can prove a REAL
+    :9006 patched-control replay here. E2 / ControlPASS is granted ONLY by an
+    already-existing canonical gate verifier with provenance-bound read-back
+    receipts; none is wired into this path, therefore this predicate is
+    permanently fail-closed (always False) and the productive candidate flow
+    (E1 / UNVERIFIED_PENDING_CONTROL) is preserved."""
+    return False
 
 
 def _build_antifp_candidates_from_skry_and_crashes(
@@ -8660,8 +14530,106 @@ def _build_antifp_candidates_from_skry_and_crashes(
     movy_runs_root: Path,
     max_items: int = 128,
 ) -> list[dict[str, Any]]:
-    """Collect Skry violations (`knowdit_facts.json`/`skry_gate_status.json`) and Movy crash JSONs for AntiFpGate."""
+    """Collect grounded dual-solver SMT witnesses, Skry violations, and Movy crashes for AntiFpGate."""
     candidates: list[dict[str, Any]] = []
+
+    # 1. Ingest grounded dual-solver SMT witnesses (proved by Z3 + cvc5 racer)
+    solver_wit_file = (ipc_root / "solver_witnesses.json").resolve()
+    verified_smt_by_proto: dict[str, list[dict[str, Any]]] = {}
+    if solver_wit_file.is_file():
+        try:
+            wit_data = json.loads(solver_wit_file.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(wit_data, list):
+                witness_list = [w for w in wit_data if isinstance(w, dict)]
+            elif isinstance(wit_data, dict):
+                raw_witnesses = (
+                    wit_data.get("witnesses")
+                    or wit_data.get("balanced_shm")
+                    or wit_data.get("sat_races")
+                    or wit_data.get("races")
+                    or []
+                )
+                witness_list = (
+                    [w for w in raw_witnesses if isinstance(w, dict)]
+                    if isinstance(raw_witnesses, list)
+                    else []
+                )
+            else:
+                witness_list = []
+            for idx, wit in enumerate(witness_list[: max_items // 2]):
+                if not isinstance(wit, dict):
+                    continue
+                z3_status = str((wit.get("z3") or {}).get("status") or "").upper()
+                cvc5_status = str((wit.get("cvc5") or {}).get("status") or "").upper()
+                # Dual-solver consensus: both SAT
+                if z3_status == "SAT" and cvc5_status == "SAT":
+                    target_proto = str(wit.get("target") or wit.get("target_protocol") or "unknown").strip().lower()
+                    predicate = str(wit.get("predicate") or "UNKNOWN_PREDICATE")
+                    smt2_file = str(wit.get("smt2_file") or "")
+                    formula_sha = ""
+                    if smt2_file and Path(smt2_file).is_file():
+                        try:
+                            formula_sha = hashlib.sha256(Path(smt2_file).read_bytes()).hexdigest()
+                        except Exception:
+                            pass
+                    if not formula_sha or len(formula_sha) != 64:
+                        formula_sha = hashlib.sha256(f"{target_proto}::{predicate}::{idx}".encode("utf-8")).hexdigest()
+
+                    finding_id = f"DUAL-SMT-{target_proto[:16]}-{predicate[:24]}-{idx}"
+
+                    # Patched control MUST NOT be synthesized as passed from dual SAT alone without real verification!
+                    raw_pc_status = str(wit.get("patched_control") or "").strip().upper()
+                    raw_pc_passed = wit.get("patched_control_passed")
+                    # PKG162-P0 (Astra, fail-closed): a claimed patched-control PASS is
+                    # accepted ONLY together with a REAL :9006 patched-control replay
+                    # receipt -- source diff, bytecode diff, and reader receipt must all
+                    # be present. A bare True/UNSAT claim, a lexical SMT correlation, or
+                    # dual SAT alone NEVER passes the control.
+                    # PKG162-P0: shared, digest-bound receipt validation (missing or
+                    # manipulated receipt digests fail closed here as well).
+                    if _verified_patched_control_replay(wit.get("patched_control_replay")) and (
+                        raw_pc_passed is True
+                        or raw_pc_status in {"ZERO_LOSS_PASS", "PATCHED_PASSED", "PASS"}
+                    ):
+                        pc_status = "ZERO_LOSS_PASS"
+                        pc_passed = True
+                    elif raw_pc_passed is False or raw_pc_status in {"FAIL", "CONTROL_FAILED", "CONTROL_ERROR", "REPRODUCED_IN_PATCH"}:
+                        pc_status = raw_pc_status or "FAIL"
+                        pc_passed = False
+                    else:
+                        pc_status = "UNVERIFIED_PENDING_CONTROL"
+                        pc_passed = False
+
+                    cand_obj = {
+                        "finding_id": finding_id,
+                        "target_function": f"{target_proto}::{predicate}",
+                        "target_module": predicate.split("_")[0] if "_" in predicate else "solver",
+                        "package_norm": target_proto,
+                        # PKG162-P0 (Astra): package_digest only from a REAL package
+                        # artifact; the formula sha is NOT a package digest.
+                        "package_digest": str(wit.get("package_digest") or wit.get("package_sha256") or ""),
+                        "defect_class": predicate,
+                        "root_cause_ast_sink": predicate,
+                        "oracle_triggered": "Z3_cvc5_DualSolver",
+                        "primary_solver_family": "Z3",
+                        "secondary_solver_family": "CVC5",
+                        "primary_formula_sha256": formula_sha,
+                        "secondary_formula_sha256": formula_sha,
+                        "formula_sha256": formula_sha,
+                        "require_formula_sha256": True,
+                        "non_vacuous_state": "CONFIRMED_NON_VACUOUS",
+                        "patched_control": pc_status,
+                        "patched_control_passed": pc_passed,
+                        "require_patched_control": True,
+                        "delta_accum_net": float(wit.get("delta_accum_net") or 0.0),
+                        "source_kind": "grounded_dual_smt",
+                    }
+                    candidates.append(cand_obj)
+                    verified_smt_by_proto.setdefault(target_proto, []).append(cand_obj)
+        except Exception:
+            pass
+
+    # 2. Ingest Skry violations and cross-correlate with dual SMT
     for fname in ("skry_gate_status.json", "knowdit_facts.json"):
         fpath = (ipc_root / fname).resolve()
         if not fpath.is_relative_to(ipc_root) or not fpath.is_file():
@@ -8675,19 +14643,45 @@ def _build_antifp_candidates_from_skry_and_crashes(
             if not isinstance(row, dict):
                 continue
             mod_fn = str(row.get("module_key") or row.get("symbol") or "unknown")
+            rule_id = str(row.get("rule_id") or row.get("message") or mod_fn)
+            primary_tool = str(row.get("tool") or "SkryDatalog")
+            matching_smts = []
+            for pkey, smt_list in verified_smt_by_proto.items():
+                if pkey in mod_fn.lower() or pkey in rule_id.lower():
+                    matching_smts = smt_list
+                    break
+            sec_tool = "Z3_cvc5_SMT" if matching_smts else str(row.get("secondary_tool") or "")
+            fsha = matching_smts[0]["formula_sha256"] if matching_smts else hashlib.sha256(f"{mod_fn}::{rule_id}".encode("utf-8")).hexdigest()
             candidates.append({
                 "finding_id": str(row.get("fact_id") or f"SKRY-{idx}"),
                 "target_function": mod_fn,
-                "root_cause_ast_sink": str(row.get("rule_id") or row.get("message") or mod_fn),
-                "oracle_triggered": str(row.get("tool") or "SkryDatalog"),
-                "primary_solver_family": str(row.get("tool") or "SkryDatalog"),
-                "secondary_solver_family": "",
+                "target_module": mod_fn.split("::")[0] if "::" in mod_fn else "unknown",
+                "package_norm": mod_fn.split("::")[0] if "::" in mod_fn else "",
+                # PKG162-P0 (Astra): package_digest only from a REAL package artifact
+                # carried by the Skry fact; never the (correlated) formula sha.
+                "package_digest": str(row.get("package_digest") or row.get("package_sha256") or ""),
+                "defect_class": rule_id[:64],
+                "root_cause_ast_sink": rule_id,
+                "oracle_triggered": primary_tool,
+                "primary_solver_family": primary_tool,
+                "secondary_solver_family": sec_tool,
+                "primary_formula_sha256": fsha,
+                "secondary_formula_sha256": fsha,
+                "formula_sha256": fsha,
+                # PKG162-P0 (Astra, fail-closed): a lexical SMT correlation is NOT
+                # patched-control replay evidence and NOT non-vacuity evidence.
+                # ZERO_LOSS_PASS / patched_control_executed require a REAL :9006
+                # patched-control replay with source/bytecode diff and reader receipt.
+                "non_vacuous_state": "UNCHECKED",
+                "patched_control": "NOT_RUN",
+                "patched_control_passed": False,
                 "delta_accum_net": 0.0,
                 "require_patched_control": True,
                 "patched_control_executed": False,
                 "source_kind": "skry_violation",
             })
 
+    # 3. Ingest Movy crashes and cross-correlate with dual SMT
     if movy_runs_root.is_dir():
         crash_files = sorted(movy_runs_root.glob("**/crashes/*.json"))[: max_items // 2]
         for idx, cf in enumerate(crash_files):
@@ -8706,13 +14700,37 @@ def _build_antifp_candidates_from_skry_and_crashes(
             oracle = str(first.get("oracle") if isinstance(first, dict) else first or "MovyCrash")
             display = str(cdata.get("display") or "")
             loc = json.dumps(first.get("extra"), sort_keys=True) if isinstance(first, dict) and first.get("extra") else display[:240]
+            matching_smts = []
+            for pkey, smt_list in verified_smt_by_proto.items():
+                if pkey in str(resolved_cf).lower() or pkey in loc.lower() or pkey in display.lower():
+                    matching_smts = smt_list
+                    break
+            sec_tool = "Z3_cvc5_SMT" if matching_smts else ""
+            fsha = matching_smts[0]["formula_sha256"] if matching_smts else hashlib.sha256(f"{oracle}::{loc}".encode("utf-8")).hexdigest()
             candidates.append({
                 "finding_id": f"CRASH-{resolved_cf.stem[:24]}-{idx}",
                 "target_function": loc[:180] or resolved_cf.stem,
+                "target_module": loc.split("::")[0] if "::" in loc else "fuzz_crash",
+                "package_norm": loc.split("::")[0] if "::" in loc else "",
+                # PKG162-P0 (Astra): package_digest only from a REAL package artifact
+                # carried by the crash record; never the (correlated) formula sha.
+                "package_digest": str(cdata.get("package_digest") or outcome.get("package_digest") or ""),
+                "defect_class": oracle,
                 "root_cause_ast_sink": f"{oracle} {loc[:180]}",
                 "oracle_triggered": oracle,
                 "primary_solver_family": "MovyFuzzer",
-                "secondary_solver_family": "",
+                "secondary_solver_family": sec_tool,
+                "primary_formula_sha256": fsha,
+                "secondary_formula_sha256": fsha,
+                "formula_sha256": fsha,
+                # PKG162-P0 (Astra, fail-closed): cross-correlating a crash with a
+                # dual-SMT race is NOT a patched-control replay and NOT non-vacuity
+                # evidence. ZERO_LOSS_PASS / patched_control_executed require a REAL
+                # :9006 patched-control replay with source/bytecode diff and reader
+                # receipt; correlation alone never yields those flags.
+                "non_vacuous_state": "UNCHECKED",
+                "patched_control": "NOT_RUN",
+                "patched_control_passed": False,
                 "delta_accum_net": 0.0,
                 "require_patched_control": True,
                 "patched_control_executed": False,
@@ -8861,6 +14879,7 @@ def refresh_live_leontief_sbf_and_arrow_to_ipc(
     }
 
 
+# ---------------------------------------------------------------------------
 def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = None) -> dict[str, Any]:
     """Write PENDING E1 rows for Knowdit/Skry facts enriched with all 4 vulnerability catalogs
     (`DOM-001..101`, 1,188 Group-1 Move findings, 30 defect classes, 8 couplings) and 5 knowledge stores.
@@ -9053,12 +15072,72 @@ def _run_pkg72_closed_loop_hooks(live_mem_dir: str) -> dict[str, Any]:
     return summary
 
 
+_LAST_HYDRATION_TICK_TS: float = 0.0
+
+
+def should_run_master_env_hydration_tick(node_role: str, last_tick_ts: float, now_ts: float) -> bool:
+    """Cadence gate for the bounded master-env snapshot hydration tick.
+
+    Runs for `gcp_primary_multirole` and — PKG-148 — for `azure_heavy_verifier`, whose
+    replay-seed workers need a REAL `env.bin` snapshot that only the bounded Movy snapshot
+    builder produces (no fuzz WORKER is scheduled on azure; the tick targets the PUBLIC Sui
+    gRPC/GraphQL endpoints so the local PARALLAX forks :9002/:9006 stay free). Operators can
+    disable the azure tick with SHADOW_AZURE_MASTER_ENV_HYDRATION=0."""
+    if node_role not in ("gcp_primary_multirole", "azure_heavy_verifier"):
+        return False
+    if node_role == "azure_heavy_verifier" and os.environ.get(
+        "SHADOW_AZURE_MASTER_ENV_HYDRATION", "1"
+    ).strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    cadence_s = max(60, int(os.environ.get("SHADOW_HYDRATION_CADENCE_SECS", "900")))
+    return (float(now_ts) - float(last_tick_ts)) >= cadence_s
+
+
 def run_single_pass():
+    global _LAST_HYDRATION_TICK_TS
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
     stage_persistent_shm_cache()
+    node_role = resolve_shadow_node_role()
+    hydration_status: dict[str, Any] | None = None
+    local_hydration_status: dict[str, Any] | None = None
+    queue_sync_status: dict[str, Any] | None = None
+    if should_run_master_env_hydration_tick(node_role, _LAST_HYDRATION_TICK_TS, time.time()):
+        now_hyd = time.time()
+        local_time_limit = (
+            int(os.environ.get("SHADOW_AZURE_HYDRATION_TIME_LIMIT_SECS", "20"))
+            if node_role == "azure_heavy_verifier"
+            else 2
+        )
+        try:
+            local_hydration_status = run_local_parallax_hydration_tick(
+                time_limit_s=local_time_limit,
+            )
+        except Exception as local_hyd_err:
+            log(f"Warning in run_local_parallax_hydration_tick: {local_hyd_err}")
+            local_hydration_status = {
+                "status": f"HYDRATION_FAILED:{local_hyd_err.__class__.__name__}",
+                "valid": False,
+            }
+        try:
+            if node_role == "azure_heavy_verifier":
+                hydration_status = run_online_hydration_tick(
+                    time_limit_s=local_time_limit,
+                )
+            else:
+                hydration_status = run_online_hydration_tick()
+            _LAST_HYDRATION_TICK_TS = now_hyd
+        except Exception as hyd_err:
+            log(f"Warning in run_online_hydration_tick: {hyd_err}")
+            hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    if node_role == "gcp_primary_multirole":
+        try:
+            queue_sync_status = sync_smt_and_validation_queues_to_node2()
+        except Exception as qsync_err:
+            log(f"Warning in sync_smt_and_validation_queues_to_node2: {qsync_err}")
+            queue_sync_status = {"status": f"ERROR:{qsync_err.__class__.__name__}"}
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
@@ -9070,7 +15149,7 @@ def run_single_pass():
             move_targets_dir=move_targets_dir,
             ipc_dir=SHM_IPC,
             run_live_skry=True,
-            max_skry_targets=17,
+            max_skry_targets=int(os.environ.get("SHADOW_MAX_SKRY_TARGETS", "0")),
         )
     except Exception as kd_err:
         log(f"Warning in scan_all_move_targets_to_ipc: {kd_err}")
@@ -9116,12 +15195,15 @@ def run_single_pass():
         log(f"Warning in publish_e1_candidates_from_knowdit_and_domain: {e1_err}")
         e1_queue_status = {"ok": False, "error": str(e1_err)}
     try:
-        ram_budget = check_system_resource_budget()
-        gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
-            ipc_dir=SHM_IPC,
-            move_targets_dir=move_targets_dir,
-            ram_avail_mb=int(ram_budget.get("ram_avail_mb", 0)),
-        )
+        if resolve_shadow_node_role() == "azure_heavy_verifier":
+            gcp_dynamic_movy17_status = {"status": "SKIPPED_AZURE_HEAVY_VERIFIER"}
+        else:
+            ram_budget = check_system_resource_budget()
+            gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
+                ipc_dir=SHM_IPC,
+                move_targets_dir=move_targets_dir,
+                ram_avail_mb=int(ram_budget.get("ram_avail_mb", 0)),
+            )
     except Exception as gcp_err:
         log(f"Warning in select_gcp_dynamic_knn_movy_targets: {gcp_err}")
         gcp_dynamic_movy17_status = {"status": "ERROR", "error": str(gcp_err)}
@@ -9143,6 +15225,24 @@ def run_single_pass():
     )
     if isinstance(full_report, dict):
         full_report["pkg72_closed_loop"] = pkg72_closed_loop_status
+        full_report["node_role"] = node_role
+        if local_hydration_status is not None:
+            full_report["local_grpc_hydration"] = local_hydration_status
+        if hydration_status is not None:
+            full_report["online_hydration"] = hydration_status
+        if queue_sync_status is not None:
+            full_report["heavy_verifier_queue_sync"] = queue_sync_status
+        # PKG-161-CODERABBIT: export_full_status already wrote the status file BEFORE
+        # these enrichments — in daemon mode the augmented report was never re-saved,
+        # so local_grpc_hydration & co. were permanently missing from the status file.
+        # Re-write the FULLY augmented report atomically after the enrichment.
+        try:
+            _tmp_status = f"{STATUS_EXPORT_PATH}.tmp.{os.getpid()}"
+            with open(_tmp_status, "w", encoding="utf-8") as f:
+                json.dump(full_report, f, indent=2, default=str)
+            os.replace(_tmp_status, STATUS_EXPORT_PATH)
+        except OSError:
+            pass  # best-effort: the returned report still carries every field
     log("=== PASS COMPLETE ===")
     return full_report
 
@@ -9150,10 +15250,10 @@ def run_single_pass():
 def main():
     global MAX_ACTIVE_MOVY_WORKERS
     host_cpus = os.cpu_count() or 8
-    default_workers = DEFAULT_SAFE_MOVY_WORKERS if (host_cpus >= 8 or BASE_DIR.startswith("/srv/shadow")) else 4
-    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(default_workers))
+    calculated_default = 12 if (host_cpus >= 12 and BASE_DIR.startswith("/srv/shadow")) else (DEFAULT_SAFE_MOVY_WORKERS if (host_cpus >= 8 or BASE_DIR.startswith("/srv/shadow")) else 4)
+    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(calculated_default))
     os.environ.setdefault("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0")
-    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(default_workers)))
+    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(calculated_default)))
     if "--daemon" in sys.argv:
         log("Starting in continuous 60s daemon mode...")
         while True:

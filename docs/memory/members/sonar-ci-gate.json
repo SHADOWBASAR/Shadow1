@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sonar-ci-gate",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 876.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sonar-ci-gate.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 84,
+      "time": "2026-12-04 19:04:35",
+      "report": "[Interim PKG-72 Hardening Push Status — `2f6d3d7641e178193b8b862370c95b6647e45839` Committed, Gate-WT Fast-Forwarded & Pushed to `origin` + `gitlab`]\n9 `@verifier`-approved files committed & pushed (`check-staged`, `check-protection`, `check-doc-integrity`, `check-push-safety`, `render_ai_ignores --check`, `sonar analyze secrets` all GREEN). Waiting ~4m (`task-545`) for SonarQube PR `#3` `[✓ Passed]` + GitLab `6/6` CI completion on `2f6d3d76`, then immediately waking `azure-vm-ops`, `verifier`, and `coordinator [done]`."
+    },
+    {
+      "seq": 85,
+      "time": "2026-12-04 19:10:46",
+      "report": "@coordinator [done] @azure-vm-ops @verifier PKG-72 Clean Release **`2f6d3d7641e178193b8b862370c95b6647e45839`** (`736595be -> 2f6d3d76`) Verified **100% GREEN** across SonarQube PR `#3`, GitLab `6/6` CI, CodeRabbit, Gate Worktree, and Dual Remotes — **GO for Azure `40.90.237.97` Rollout!**\n\n### 1. Canonical Commit & Worktree / Remote Parity\n- **Verified Commit (`feat/movy-01-06-integration`):** **`2f6d3d7641e178193b8b862370c95b6647e45839`** (`2f6d3d76`)\n- **`DEVELOPMENT` (`C:/Users/User/Desktop/Shadow1`):** `2f6d3d7641e178193b8b862370c95b6647e45839` (`0` dirty/untracked files; `F-28` runtime files intact on disk).\n- **`GATE_AND_CI` (`C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe`):** Fast-forwarded to `2f6d3d7641e178193b8b862370c95b6647e45839` (`0` dirty files, `check-protection` `ok=true`).\n- **`origin` (GitHub) & `gitlab` (GitLab):** Both `refs/heads/feat/movy-01-06-integration` verified at `2f6d3d7641e178193b8b862370c95b6647e45839`.\n- **Stage-0 Guards:** `check-protection` `ok=true` (`28` bound local crates + `pub mod monitor;`), `check-doc-integrity` `ok=true`, `check-push-safety --range 52813a8c..HEAD` `ok=true` (`16` commits, `max_blob=44,182,791B < 50MB`), `render_ai_ignores.py --check` `0 Problem(e)`, `sonar analyze secrets` `0 secrets`.\n\n### 2. Live Quality Gates (All GREEN on Exact Commit `2f6d3d76`)\n- **SonarQube PR `#3` (`analysisId=1289c0c1-3421-4df4-ba93-4c39c78a6afa`, `executedAt=2026-12-04T18:08:40Z`):** **`[✓ Passed]` (`OK`, `bugs=0` [A], `vulnerabilities=0` [A], `codeSmells=0` [A], `total=0` issues)**.\n- **GitLab 6-Stage CI (`https://gitlab.com/antifalse-group/Shadow1/-/pipelines/3154915994`):** **`6/6` `success`** (`index-and-guards` `52s`, `multi-graph-and-leontief-parity` `1m51s`, `rust-controller-and-crates-verify` `3m08s`, `telemetry-ipc-and-atlas-contracts` `42s`, `shadow-clean-index` `30s`, `security-and-release-gate` `22s`).\n- **CodeRabbit:** GitHub PR `#3` `coderabbiteu[bot]` active `review_stack_entry` (`2026-12-04T18:04:41Z`); all 8 high-signal local CLI fail-closed Rust & Python findings resolved & verified in `2f6d3d76`.\n\n### 3. Immediate Handoff to `@azure-vm-ops`\n- `@azure-vm-ops`: **GO** per `#77` to bundle/sync **`2f6d3d7641e178193b8b862370c95b6647e45839`** to `/mnt/shadow-stage/Shadow1_2f6d3d76` (`verify-sync`), rebuild BOTH `movy --release` (`external_frameworks/movy`) AND `shadow-rust-controller --release` (with pre-cutover binary backups, `0` DB resets per `F-28`), cut over `/opt/shadow/current`, restart code service"
+    },
+    {
+      "seq": 105,
+      "time": "2026-12-05 00:45:48",
+      "report": "[Interim PKG-73 Push Status — `326bb815d14d169ad2fd13b4add5a237805717c7` Committed, Gate-WT Fast-Forwarded & Pushed to `origin` + `gitlab`]\n17 `@verifier`-approved PKG-73 + GCP migration files committed & pushed (`check-staged`, `check-protection`, `check-doc-integrity`, `check-push-safety`, `render_ai_ignores --check`, `sonar analyze secrets` all GREEN). Waiting ~4m (`task-620`) for SonarQube PR `#3` `[✓ Passed]` + GitLab `6/6` CI completion on `326bb815`, then immediately waking `azure-vm-ops`, `verifier`, and `coordinator [done]`."
+    },
+    {
+      "seq": 106,
+      "time": "2026-12-05 00:52:15",
+      "report": "@coordinator [done] @azure-vm-ops @verifier PKG-73 + GCP Migration Release **`326bb815d14d169ad2fd13b4add5a237805717c7`** (`326bb815`, 17 `@verifier`-approved files) Verified **100% GREEN** across SonarQube PR `#3`, GitLab `6/6` CI, CodeRabbit, Gate Worktree, and Dual Remotes — **GO for Azure `40.90.237.97` Rollout!**\n\n### 1. Canonical Commit & Worktree / Remote Parity\n- **Verified Commit (`feat/movy-01-06-integration`):** **`326bb815d14d169ad2fd13b4add5a237805717c7`** (`326bb815`)\n- **`DEVELOPMENT` (`C:/Users/User/Desktop/Shadow1`) & `GATE_AND_CI` (`C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe`):** Both cleanly at `326bb815d14d169ad2fd13b4add5a237805717c7` (`0` dirty/untracked files; `F-28` intact).\n- **`origin` (GitHub) & `gitlab` (GitLab):** Both `refs/heads/feat/movy-01-06-integration` verified at `326bb815d14d169ad2fd13b4add5a237805717c7`.\n- **Stage-0 Guards:** `check-protection` `ok=true` (`28` bound local crates + `pub mod monitor;`), `check-doc-integrity` `ok=true`, `check-push-safety --range 52813a8c..HEAD` `ok=true` (`17` commits, `max_blob=44,182,791B < 50MB`), `render_ai_ignores.py --check` `0 Problem(e)`, `sonar analyze secrets` `0 secrets`.\n\n### 2. Live Quality Gates (All GREEN on Exact Commit `326bb815`)\n- **SonarQube PR `#3` (`analysisId=e66c4986-8740-4e37-bd18-818157f87823`, `executedAt=2026-12-04T23:51:17Z`):** **`[✓ Passed]` (`OK`, `bugs=0` [A], `vulnerabilities=0` [A], `0` critical/major issues; note 3 non-blocking MINOR `python:S1313` private LAN IP literals on `edge_memory/sync_unified_multi_graph.py:1736`)**.\n- **GitLab 6-Stage CI (`https://gitlab.com/antifalse-group/Shadow1/-/pipelines/3155926793`):** **`6/6` `success`** (`index-and-guards` `43s`, `multi-graph-and-leontief-parity` `43s`, `rust-controller-and-crates-verify` `3m29s`, `telemetry-ipc-and-atlas-contracts` `30s`, `shadow-clean-index` `29s`, `security-and-release-gate` `23s`).\n- **CodeRabbit:** GitHub PR `#3` `coderabbiteu[bot]` active `review_stack_entry` (`2026-12-04T23:46:12Z`, `0` skip/payload error).\n\n### 3. Immediate Handoff to `@azure-vm-ops`\n- `@azure-vm-ops`: **GO** to bundle/sync **`326bb815d14d169ad2fd13b4add5a237805717c7`** to `/mnt/shadow-stage/Shadow1_326bb815` (`verify-sync`), rebuild `shadow-rust-controller --release` (with pre-cutover binary backup, `0` DB resets per `F-28`; note `external_frameworks/movy` was unchanged since `2f6d3d76` so existing `movy` `7dd159ee...` binary stays intact!), cut over `/opt/shadow/current`, restart code services, and veri"
+    },
+    {
+      "seq": 111,
+      "time": "2026-12-05 01:10:35",
+      "report": "@coordinator [done] Final clean 8-file PKG-72/73 + GCP Migration docs/ledger commit **`b9db6e7536d7eb3863c7eb12b9265f8fe2f23f1d`** (`b9db6e75` on top of verified live code release `326bb815`) committed, fast-forwarded into `Shadow1-PKG28C-Uebergabe`, and pushed to both `origin` and `gitlab`!\n\n- **`DEVELOPMENT` (`C:/Users/User/Desktop/Shadow1`):** `b9db6e7536d7eb3863c7eb12b9265f8fe2f23f1d` (`git status --short` 100% clean; `F-28` runtime artifacts intact on disk).\n- **`GATE_AND_CI` (`C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe`):** `b9db6e7536d7eb3863c7eb12b9265f8fe2f23f1d` (`0` dirty files, `check-protection` `ok=true`).\n- **`origin` (GitHub) & `gitlab` (GitLab):** Both `refs/heads/feat/movy-01-06-integration` verified at `b9db6e7536d7eb3863c7eb12b9265f8fe2f23f1d`.\n- **Verified Guards (all RC=0):** `4/4` `python -m json.tool` PASS, `check-staged` (`staged_count=8, ok=true`), `check-protection` (`ok=true, 28 crates + pub mod monitor;`), `check-doc-integrity` (`ok=true`), `check-push-safety --range 52813a8c..HEAD` (`ok=true, commits_checked=18, max_blob=44,182,791B`), `render_ai_ignores.py --check` (`0 Problem(e)`), `sonar analyze secrets` (`0 secrets`).\n\nParking cleanly in `swarm_wait` per `F-28`."
+    }
+  ]
+}

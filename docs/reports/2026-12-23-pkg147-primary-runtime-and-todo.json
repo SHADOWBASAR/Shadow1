@@ -1,0 +1,198 @@
+{
+  "schema_version": "pkg147-primary-runtime-and-todo-v1",
+  "generated_on": "2026-12-23",
+  "task_id": "PKG-147",
+  "status": "RUNTIME_ACTIVE_ACCEPTANCE_IN_PROGRESS",
+  "source_head": "b1fcb3729554ea9a15b773043a783875af89ce4b",
+  "evidence": {
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "topology": {
+    "primary": {
+      "azure_resource_name": "vm2",
+      "guest_hostname": "shadow-azure-primary",
+      "public_ip": "172.191.172.47",
+      "subscription_id": "40b755f7-9d78-42f0-aff7-fd39635569ae",
+      "resource_group": "shad2333",
+      "region": "eastus",
+      "sku": "Standard_E8bds_v6",
+      "checkout": "/srv/shadow/staging/pkg147_deploy_22f4fa7d/Shadow1_22f4fa7d",
+      "controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
+      "movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
+      "storage": {
+        "srv_shadow": {"azure_disk": "vm2_DataDisk_0", "device": "nvme0n2", "size_gb": 512, "storage_account_type": "PremiumV2_LRS", "delete_option": "Detach", "persistence": "AZURE_MANAGED_PERSISTENT"},
+        "mnt_shadow_expansion": {"device": "nvme1n1", "size_gb": 440, "model": "Microsoft NVMe Direct Disk v2", "persistence": "LOCAL_TEMPORARY_REBUILD_ONLY", "contents": ["pkg147_controller_target", "pkg147_movy_target", "pkg147_toolchain"], "sole_copy_productive_data": false}
+      }
+    },
+    "heavy_verifier": {
+      "name": "shadow-vm2-replacement",
+      "public_ip": "20.83.33.78",
+      "status": "PKG146_CUTOVER_OK_CROSS_NODE_ACCEPTANCE_OPEN"
+    },
+    "previous_primary": {
+      "public_ip": "20.91.202.61",
+      "status": "HISTORICAL_BLOCKED_SSH_BANNER_TIMEOUT_NO_CUTOVER"
+    },
+    "gcp_runtime": "HISTORICAL_NO_ACTIVE_RUNTIME_NO_GCP_SECONDARY"
+  },
+  "primary_readback": {
+    "units_active": [
+      "shadow-rust-controller",
+      "shadow-movy-orchestrator",
+      "shadow-prometheus-exporter",
+      "shadow-leontief-ucb-loop",
+      "shadow-formal-worker",
+      "shadow-static-decompile-loop",
+      "sui-fork-9002",
+      "sui-fork-9006",
+      "neo4j"
+    ],
+    "listeners": [
+      9002,
+      9006,
+      9101,
+      7474,
+      7687
+    ],
+    "formal_worker_nrestarts": 51,
+    "movy_active_at_final_readback": 7,
+    "movy_defunct_at_final_readback": 0,
+    "sui_move_build_lint": {
+      "exit_code": 1,
+      "non_benign_warnings": 12
+    },
+    "sui_prover": {
+      "status": 0,
+      "verified_specs": 0
+    },
+    "pyth": {
+      "status": "HERMES_VERIFIED_VAA",
+      "mixed_source_refresh": "5 Hermes feeds + 7 explicitly labelled onchain feeds = 12 total",
+      "publish_time_ms": 1798063209000,
+      "observed_price_usd": 0.56593079,
+      "secret_storage": "/srv/shadow/prod/shadow-env mode=0600; no repo secret",
+      "feed_errors": "5x HTTP_403 Not entitled; 2x HTTP_404 unknown feed; no bypass"
+    },
+    "jetson_delivery": {
+      "generation_id": "gen-341905794-2539c6a71f15",
+      "arrow_rows": 196,
+      "all_guards_passed": true,
+      "dual_azure_sha256_verified": true,
+      "rust_reader_log_observed": false
+    },
+    "grpc": "GetServiceInfo Cancelled / Timeout expired on 127.0.0.1:9002",
+    "neo4j_dual_graph_nodes_legacy_metric": 0,
+    "neo4j_dual_graph_nodes_shadow_metric": "NaN",
+    "knowdit": "SKIPPED_NO_NEO4J_PASSWORD"
+  },
+  "export_fixture": {
+    "fixture": "/tmp/pkg147_export_demo_v2",
+    "output": "/srv/shadow/prod/movy_runs/export_demo_v2",
+    "production_or_bounty_evidence": false,
+    "export_repo_info_exit": 0,
+    "call_graph_exit": 0,
+    "type_graph_exit": 0,
+    "modules": 1,
+    "functions": 1,
+    "call_edges": 0,
+    "structs": 0,
+    "function_metadata_rows": 1,
+    "sqlite_readback": {
+      "contract": 1,
+      "function": 1,
+      "move_function_metadata": 1
+    }
+  },
+  "protocol_replay": {
+    "route": "https://graphql.mainnet.sui.io/graphql",
+    "checkpoint": 341905794,
+    "digest": "4mQ6QWUnVdfZfqKehcz4M3VbkFRqoegXyyjqw1kzPjhZ",
+    "discovery_exit": 0,
+    "discovered_status": "SUCCESS",
+    "trace_exit": 101,
+    "error": "MISSING_DEPENDENCY 0x2::object / UNEXPECTED_VERIFIER_ERROR",
+    "log": "/tmp/pkg147_trace_4mQ6QWUnVdfZfqKehcz4M3VbkFRqoegXyyjqw1kzPjhZ.log",
+    "replay_accepted": false
+  },
+  "feedback": {
+    "ucb_and_closed_loop_files_present": true,
+    "receipts_verdict": "UNPROVEN",
+    "patched_control": "NOT_RUN",
+    "ladybug_standard_writer": true,
+    "kuzu_role": "HISTORICAL_READ_ONLY_NO_DELETE",
+    "full_writer_reader_effect_accepted": false,
+    "cross_node_sync_accepted": false,
+    "jetson_dual_azure_delivery_verified": true,
+    "jetson_rust_reader_effect_accepted": false
+  },
+  "vm2_readback": {
+    "movy_active_at_final_readback": 0,
+    "movy_defunct_at_final_readback": 0,
+    "pyth_status": "HERMES_VERIFIED_VAA",
+    "jetson_generation_id": "gen-341905794-2539c6a71f15",
+    "jetson_sha256_verified": true,
+    "non_fuzz_runtime_acceptance": "OPEN"
+  },
+  "blockers": [
+    "VM2 has 0 active Movy workers; non-fuzz runtime activation and effect remain open",
+    "sui_move_build_lint exit=1 with 12 non-benign warnings",
+    "sui-prover status=0 and verified_specs=0",
+    "formal-worker NRestarts=51",
+    "PARALLAX GetServiceInfo timeout on :9002",
+    "real protocol dependency/edition closures and trace MISSING_DEPENDENCY",
+    "direct Ladybug and remaining graph/domain reader-effect acceptance",
+    "general dual-Azure graph sync and Rust Jetson reader/UCB effect remain open; Jetson delivery itself is hash-verified",
+    "OpenClaw/Tailscale pairing requires valid owner-provided pairing material",
+    "full restore/rollback drill not performed",
+    "DeepSeek HTTP 401 and GitLab ci_quota_exceeded"
+  ],
+  "ci": {
+    "github_runs_on_source_head": [
+      {
+        "id": "51380454247",
+        "conclusion": "success"
+      },
+      {
+        "id": "51380454239",
+        "conclusion": "success"
+      }
+    ],
+    "gitlab_pipeline": {
+      "id": "3239964678",
+      "conclusion": "failed",
+      "failure_reason": "ci_quota_exceeded"
+    },
+    "new_docs_commit_requires_ci": true
+  },
+  "verification": {
+    "json_parse": "3/3 PASS",
+    "git_diff_check": "PASS",
+    "gitops_guard_check_protection": "PASS; 28 bound local crates",
+    "azure_artifact_sync_pytest": "9/9 PASS",
+    "framework_function_map_pytest": "6/7; unchanged stale assertion expects 7112 but current index has 7115",
+    "canonical_docs_and_contracts_parity_pytest": "10/13; stale coordination pointer, historical cloud target assertion and missing quarantine-file fixture remain; tests not modified",
+    "independent_review": "PASS with non-blocking evidence note; Jetson data was committed only after dual-Azure delivery",
+    "final_tests": "49/49 supervisor; 11/11 prover; 13/13 PARALLAX; 12/12 Pyth refresher; 14/14 Jetson sync; 17/17 Pyth freshness; cargo check --tests --locked exit 0",
+    "coderabbit": "one major persistence question addressed by live Azure/findmnt/azure-nvme-id evidence and config/report corrections",
+    "azure_nvme_id": {"/dev/nvme0n2": "type=data,lun=0", "/dev/nvme1n1": "type=local,index=1,name=nvme-440G-1"}
+  },
+  "protections": {
+    "bound_local_crates_count": 28,
+    "monitor_module_protected": true,
+    "database_or_graph_resets": false,
+    "mainnet_transactions": false,
+    "gateway_acl_changes": false,
+    "pyth_env_credential_update": "OWNER_AUTHORIZED_SHADOW_ENV_ONLY_NO_REPO_SECRET",
+    "foreign_dirty_diffs_preserved": true
+  },
+  "next_actions": [
+    "Activate and verify VM2 non-fuzz Movy workers and preserve Primary zero-defunct supervision",
+    "Diagnose build-lint and activate real sui-prover targets",
+    "Repair gRPC timeout and hydrate protocol dependency closures",
+    "Prove Ladybug/graph/domain reader effects, general dual-Azure monotonic sync and Rust Jetson reader/UCB effect",
+    "Run full backup restore/rollback drill",
+    "Run scoped review, tests, commit, push and new CI for PKG-147 docs"
+  ]
+}

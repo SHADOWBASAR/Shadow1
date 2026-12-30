@@ -852,10 +852,31 @@ def inject_seeds_into_directories(
     """Injects generated seeds into Movy target queue/corpus, --ptb-files and /dev/shm/shadow_ipc."""
     effective_runs_dir = movy_runs_dir or MOVY_RUNS_DIR
     effective_ipc_dir = ipc_seeds_dir or IPC_SEEDS_DIR
-    os.makedirs(effective_ipc_dir, exist_ok=True)
     injected_by_target = {t: 0 for t in ALL_MOVY_TARGETS}
     total_injected = 0
     seeds_by_target: Dict[str, List[Dict[str, Any]]] = {t: [] for t in ALL_MOVY_TARGETS}
+    write_errors: Dict[str, Dict[str, Any]] = {}
+    write_error_count = 0
+
+    def write_json(path: str, payload: Any) -> bool:
+        # Directory creation is part of the write, not an unchecked preflight.
+        # Never repair ownership or redirect to a different corpus on failure.
+        nonlocal write_error_count
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as dst:
+                json.dump(payload, dst, indent=2)
+            return True
+        except OSError as exc:
+            write_error_count += 1
+            parent = os.path.dirname(path)
+            entry = write_errors.setdefault(parent, {
+                "path": path, "errno": exc.errno, "error": str(exc), "count": 0,
+            })
+            entry["count"] += 1
+            if entry["count"] == 1:
+                print(f"[!] Error writing {path}: {exc}")
+            return False
 
     for seed in seeds:
         target = seed.get("target", "cetus_clmm")
@@ -884,24 +905,15 @@ def inject_seeds_into_directories(
 
         # Write seed JSON to all corresponding target directories
         for tdir in target_dirs:
-            os.makedirs(tdir, exist_ok=True)
             fname = f"{seed_id}.json"
             fpath = os.path.join(tdir, fname)
-            try:
-                with open(fpath, "w", encoding="utf-8") as f:
-                    json.dump(seed, f, indent=2)
+            if write_json(fpath, seed):
                 injected_by_target[target] = injected_by_target.get(target, 0) + 1
                 total_injected += 1
-            except Exception as e:
-                print(f"[!] Error writing {fpath}: {e}")
 
         # Also write to /dev/shm/shadow_ipc/seeds/
         shm_path = os.path.join(effective_ipc_dir, f"{seed_id}.json")
-        try:
-            with open(shm_path, "w", encoding="utf-8") as f:
-                json.dump(seed, f, indent=2)
-        except Exception:
-            pass
+        write_json(shm_path, seed)
 
     # Additionally write combined ptb_seeds.json files for --ptb-files CLI option
     ptb_files_written = []
@@ -910,30 +922,17 @@ def inject_seeds_into_directories(
             continue
         # Write to movy_runs/<target>/ptb_seeds.json
         ptb_target_path = os.path.join(effective_runs_dir, target, "ptb_seeds.json")
-        os.makedirs(os.path.dirname(ptb_target_path), exist_ok=True)
-        try:
-            with open(ptb_target_path, "w", encoding="utf-8") as f:
-                json.dump(target_seed_list, f, indent=2)
+        if write_json(ptb_target_path, target_seed_list):
             ptb_files_written.append(ptb_target_path)
-        except Exception as e:
-            print(f"[!] Error writing {ptb_target_path}: {e}")
 
         # Also write to /dev/shm/shadow_ipc/seeds/ptb_seeds_{target}.json
         shm_ptb_path = os.path.join(effective_ipc_dir, f"ptb_seeds_{target}.json")
-        try:
-            with open(shm_ptb_path, "w", encoding="utf-8") as f:
-                json.dump(target_seed_list, f, indent=2)
-        except Exception:
-            pass
+        write_json(shm_ptb_path, target_seed_list)
 
     # Write global all-seeds file
     all_ptb_path = os.path.join(effective_runs_dir, "ptb_seeds_all.json")
-    try:
-        with open(all_ptb_path, "w", encoding="utf-8") as f:
-            json.dump(seeds, f, indent=2)
+    if write_json(all_ptb_path, seeds):
         ptb_files_written.append(all_ptb_path)
-    except Exception as e:
-        print(f"[!] Error writing {all_ptb_path}: {e}")
 
     return {
         "total_seeds_generated": len(seeds),
@@ -941,6 +940,9 @@ def inject_seeds_into_directories(
         "ptb_files_created": ptb_files_written,
         "injected_by_target": injected_by_target,
         "ipc_seeds_dir": effective_ipc_dir,
+        "success": write_error_count == 0,
+        "write_error_count": write_error_count,
+        "write_errors": list(write_errors.values()),
     }
 
 
@@ -969,9 +971,10 @@ def main():
 
     print(f"[*] Expanded to {len(expanded_seeds)} concrete Multi-Hop PTB executable seeds.")
     res = inject_seeds_into_directories(expanded_seeds)
-    print(f"[+] Injection Complete:")
+    print("[+] Injection Complete:" if res["success"] else "[!] Injection incomplete; write errors:")
     print(json.dumps(res, indent=2))
+    return 0 if res["success"] else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

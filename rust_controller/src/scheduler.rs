@@ -110,6 +110,27 @@ impl ToolArm {
     }
 }
 
+/// PKG-162 R4 (2026-12-29): typed outcome of a contextual UCB1 arm selection. A closed
+/// eligibility mask stays CLOSED - the production dispatch receives this typed Skip instead
+/// of the historical `base_available` reopen (which re-opened exactly the arms the mask
+/// had removed, including role-masked Movy arms on a heavy-verifier node) or a panic. The
+/// legacy tuple API keeps its pinned compat behavior and no longer serves the production
+/// controller dispatch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ArmSelectionOutcome {
+    /// An arm was selected (with exploration flag and exact contextual score).
+    Selected {
+        arm: ToolArm,
+        is_exploration: bool,
+        score: f64,
+    },
+    /// Eligibility stayed closed: nothing may be dispatched this round.
+    SkippedClosedEligibility {
+        eligible_arms: usize,
+        base_available_arms: usize,
+    },
+}
+
 /// Statistics tracked per tool arm in the UCB1 Bandit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArmStats {
@@ -275,11 +296,15 @@ fn default_strategy_gamma() -> f64 {
 pub const CANONICAL_STRATEGY_FAMILIES: &[(&str, &[&str])] = &[
     (
         "single_property_direct",
-        &["swap", "borrow", "withdraw", "repay", "deposit", "claim", "liquidat"],
+        &[
+            "swap", "borrow", "withdraw", "repay", "deposit", "claim", "liquidat",
+        ],
     ),
     (
         "oracle_lag_liquidation_dust_flash",
-        &["oracle", "pyth", "supra", "price", "liquidat", "flash", "stale"],
+        &[
+            "oracle", "pyth", "supra", "price", "liquidat", "flash", "stale",
+        ],
     ),
     (
         "package_upgrade_legacy_object_diff",
@@ -287,15 +312,31 @@ pub const CANONICAL_STRATEGY_FAMILIES: &[(&str, &[&str])] = &[
     ),
     (
         "micro_drain_rounding_accumulation",
-        &["shlw", "mul_div", "fee", "round", "swap", "share", "deposit", "withdraw"],
+        &[
+            "shlw", "mul_div", "fee", "round", "swap", "share", "deposit", "withdraw",
+        ],
     ),
     (
         "hot_potato_cross_pool_substitution",
-        &["flash", "receipt", "repay_flash", "borrow_flash", "pool", "partner"],
+        &[
+            "flash",
+            "receipt",
+            "repay_flash",
+            "borrow_flash",
+            "pool",
+            "partner",
+        ],
     ),
     (
         "wrapper_decimal_collateral_desync",
-        &["decimal", "collateral", "borrow", "bridge", "wormhole", "vault"],
+        &[
+            "decimal",
+            "collateral",
+            "borrow",
+            "bridge",
+            "wormhole",
+            "vault",
+        ],
     ),
 ];
 
@@ -347,15 +388,40 @@ impl StrategyFamilyBandit {
         if let Some((id, _)) = CANONICAL_STRATEGY_FAMILIES.iter().find(|(id, _)| *id == lc) {
             return Some(*id);
         }
-        if lc.contains("oracle") || lc.contains("pyth") || lc.contains("supra") || lc.contains("dust") || lc.contains("liquidat") {
+        if lc.contains("oracle")
+            || lc.contains("pyth")
+            || lc.contains("supra")
+            || lc.contains("dust")
+            || lc.contains("liquidat")
+        {
             Some("oracle_lag_liquidation_dust_flash")
-        } else if lc.contains("upgrade") || lc.contains("version") || lc.contains("governance") || lc.contains("privilege") || lc.contains("cap") {
+        } else if lc.contains("upgrade")
+            || lc.contains("version")
+            || lc.contains("governance")
+            || lc.contains("privilege")
+            || lc.contains("cap")
+        {
             Some("package_upgrade_legacy_object_diff")
-        } else if lc.contains("round") || lc.contains("drain") || lc.contains("shlw") || lc.contains("arith") || lc.contains("math") || lc.contains("fee") {
+        } else if lc.contains("round")
+            || lc.contains("drain")
+            || lc.contains("shlw")
+            || lc.contains("arith")
+            || lc.contains("math")
+            || lc.contains("fee")
+        {
             Some("micro_drain_rounding_accumulation")
-        } else if lc.contains("flash") || lc.contains("potato") || lc.contains("receipt") || lc.contains("pool") {
+        } else if lc.contains("flash")
+            || lc.contains("potato")
+            || lc.contains("receipt")
+            || lc.contains("pool")
+        {
             Some("hot_potato_cross_pool_substitution")
-        } else if lc.contains("decimal") || lc.contains("bridge") || lc.contains("wrapper") || lc.contains("collateral") || lc.contains("vault") {
+        } else if lc.contains("decimal")
+            || lc.contains("bridge")
+            || lc.contains("wrapper")
+            || lc.contains("collateral")
+            || lc.contains("vault")
+        {
             Some("wrapper_decimal_collateral_desync")
         } else {
             Some("single_property_direct")
@@ -407,7 +473,11 @@ impl StrategyFamilyBandit {
                     .get(idx)
                     .map(|(s, _)| *s)
                     .unwrap_or("single_property_direct");
-                return (id, 1.0 + self.exploration_c, Self::keywords_for_strategy(id));
+                return (
+                    id,
+                    1.0 + self.exploration_c,
+                    Self::keywords_for_strategy(id),
+                );
             }
         }
 
@@ -420,7 +490,9 @@ impl StrategyFamilyBandit {
         // 2. Enforce 15% mandatory exploration reserve (`MANDATORY_EXPLORATION_RESERVE = 0.15`, ~1/7 steps)
         // across ALL 6 canonical strategy families (`F-52a`) so even temporarily cooled families
         // receive periodic exploration probes and can accumulate fresh discounted rewards.
-        let reserve_period = (1.0 / shadow_scheduler::MANDATORY_EXPLORATION_RESERVE).round().max(2.0) as u64;
+        let reserve_period = (1.0 / shadow_scheduler::MANDATORY_EXPLORATION_RESERVE)
+            .round()
+            .max(2.0) as u64;
         if (self.total_steps + 1) % reserve_period == 0 {
             if let Some(&least_idx) = all_indices.iter().min_by(|&&a, &&b| {
                 self.arms[a]
@@ -433,7 +505,11 @@ impl StrategyFamilyBandit {
                     .map(|(s, _)| *s)
                     .unwrap_or("single_property_direct");
                 let raw_sc = self.arms[least_idx].score(total_discounted_all, self.exploration_c);
-                let finite_sc = if raw_sc.is_finite() { raw_sc } else { 1.0 + self.exploration_c };
+                let finite_sc = if raw_sc.is_finite() {
+                    raw_sc
+                } else {
+                    1.0 + self.exploration_c
+                };
                 return (id, finite_sc, Self::keywords_for_strategy(id));
             }
         }
@@ -449,7 +525,11 @@ impl StrategyFamilyBandit {
         let mut best_sc = f64::NEG_INFINITY;
         for &idx in &pool {
             let sc = self.arms[idx].score(total_discounted, self.exploration_c);
-            let finite_sc = if sc.is_finite() { sc } else { 1.0 + self.exploration_c };
+            let finite_sc = if sc.is_finite() {
+                sc
+            } else {
+                1.0 + self.exploration_c
+            };
             if finite_sc > best_sc {
                 best_sc = finite_sc;
                 best_idx = idx;
@@ -473,10 +553,16 @@ impl StrategyFamilyBandit {
         fp_rejected: bool,
     ) {
         if confirmed_finding {
-            *self.confirmed_hits.entry(strategy_id.to_string()).or_insert(0) += 1;
+            *self
+                .confirmed_hits
+                .entry(strategy_id.to_string())
+                .or_insert(0) += 1;
         }
         if fp_rejected {
-            *self.fp_rejections.entry(strategy_id.to_string()).or_insert(0) += 1;
+            *self
+                .fp_rejections
+                .entry(strategy_id.to_string())
+                .or_insert(0) += 1;
         }
         if !record_pull || !reward.is_finite() {
             return;
@@ -484,7 +570,10 @@ impl StrategyFamilyBandit {
         if !self.arms.iter().any(|a| a.arm_name == strategy_id) {
             return;
         }
-        let gamma = if self.discount_gamma.is_finite() && self.discount_gamma > 0.0 && self.discount_gamma <= 1.0 {
+        let gamma = if self.discount_gamma.is_finite()
+            && self.discount_gamma > 0.0
+            && self.discount_gamma <= 1.0
+        {
             self.discount_gamma
         } else {
             shadow_scheduler::DEFAULT_DISCOUNT_GAMMA
@@ -505,7 +594,8 @@ impl StrategyFamilyBandit {
             if total >= 5 && (tp as f64 / total as f64) < 0.60 {
                 self.deactivated_until_step.insert(
                     strategy_id.to_string(),
-                    self.total_steps.saturating_add(Self::STRATEGY_DEACTIVATION_COOLDOWN_STEPS),
+                    self.total_steps
+                        .saturating_add(Self::STRATEGY_DEACTIVATION_COOLDOWN_STEPS),
                 );
             }
         }
@@ -516,7 +606,11 @@ impl StrategyFamilyBandit {
         for arm in &self.arms {
             let tp = self.confirmed_hits.get(&arm.arm_name).copied().unwrap_or(0);
             let fp = self.fp_rejections.get(&arm.arm_name).copied().unwrap_or(0);
-            let until = self.deactivated_until_step.get(&arm.arm_name).copied().unwrap_or(0);
+            let until = self
+                .deactivated_until_step
+                .get(&arm.arm_name)
+                .copied()
+                .unwrap_or(0);
             let mean = if arm.discounted_pulls > 1e-6 {
                 arm.discounted_reward / arm.discounted_pulls
             } else {
@@ -588,7 +682,8 @@ impl StrategyFamilyBandit {
                             sfb.fp_rejections.insert(arm.arm_name.clone(), fp);
                         }
                     }
-                    if let Some(until) = fobj.get("deactivated_until_step").and_then(|v| v.as_u64()) {
+                    if let Some(until) = fobj.get("deactivated_until_step").and_then(|v| v.as_u64())
+                    {
                         if until > 0 {
                             let max_until = sfb
                                 .total_steps
@@ -971,7 +1066,10 @@ impl Ucb1Bandit {
             return;
         }
         let reward = reward.clamp(0.0, 1.0);
-        let gamma = if self.discount_factor.is_finite() && self.discount_factor > 0.0 && self.discount_factor <= 1.0 {
+        let gamma = if self.discount_factor.is_finite()
+            && self.discount_factor > 0.0
+            && self.discount_factor <= 1.0
+        {
             self.discount_factor
         } else {
             default_discount()
@@ -1114,7 +1212,13 @@ impl Ucb1Bandit {
                 .get("empirical_mean")
                 .and_then(|v| v.as_f64())
                 .filter(|v| v.is_finite())
-                .unwrap_or_else(|| if pulls > 0 { total_reward / pulls as f64 } else { 0.0 });
+                .unwrap_or_else(|| {
+                    if pulls > 0 {
+                        total_reward / pulls as f64
+                    } else {
+                        0.0
+                    }
+                });
             let last_selected_step = aobj
                 .get("last_selected_step")
                 .and_then(|v| v.as_u64())
@@ -1149,19 +1253,27 @@ impl Ucb1Bandit {
                 .and_then(|v| v.as_f64())
                 .filter(|v| v.is_finite() && *v < 0.0)
             {
-                self.cognee_penalty_offset.insert(arm, pen.clamp(-0.40, -0.15));
+                self.cognee_penalty_offset
+                    .insert(arm, pen.clamp(-0.40, -0.15));
                 restored_any = true;
             }
-            if aobj.get("unavailable").and_then(|v| v.as_bool()).unwrap_or(false) {
+            if aobj
+                .get("unavailable")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
                 self.unavailable_arms.insert(arm);
                 restored_any = true;
             }
         }
         if let Some(pen_map) = obj.get("cognee_penalty_offset").and_then(|v| v.as_object()) {
             for (arm_key, v) in pen_map {
-                if let (Some(arm), Some(pen)) = (Self::map_cognee_arm_to_tool_arm(arm_key), v.as_f64()) {
+                if let (Some(arm), Some(pen)) =
+                    (Self::map_cognee_arm_to_tool_arm(arm_key), v.as_f64())
+                {
                     if pen.is_finite() && pen < 0.0 {
-                        self.cognee_penalty_offset.insert(arm, pen.clamp(-0.40, -0.15));
+                        self.cognee_penalty_offset
+                            .insert(arm, pen.clamp(-0.40, -0.15));
                         restored_any = true;
                     }
                 }
@@ -1330,7 +1442,13 @@ impl Ucb1Bandit {
                 }
             }
         } else if let Some(obj) = val.as_object() {
-            for container_key in ["strategy_penalties", "penalties", "feedback", "entries", "insights"] {
+            for container_key in [
+                "strategy_penalties",
+                "penalties",
+                "feedback",
+                "entries",
+                "insights",
+            ] {
                 if let Some(inner) = obj.get(container_key) {
                     if let Some(map) = inner.as_object() {
                         for (k, v) in map {
@@ -1340,7 +1458,8 @@ impl Ucb1Bandit {
                         }
                     } else if let Some(arr) = inner.as_array() {
                         for item in arr {
-                            if let Some(arm_str) = item.get("strategy_arm").and_then(|s| s.as_str()) {
+                            if let Some(arm_str) = item.get("strategy_arm").and_then(|s| s.as_str())
+                            {
                                 let delta = item
                                     .get("cumulative_arm_penalty")
                                     .or_else(|| item.get("ucb1_penalty_delta"))
@@ -1407,10 +1526,11 @@ impl Ucb1Bandit {
                 continue;
             }
             if let Some(arm) = Self::map_cognee_arm_to_tool_arm(arm_key) {
-                if pen.is_finite()
-                    && pen < 0.0
-                    && (was_cold_start || !self.cognee_penalty_offset.contains_key(&arm))
-                {
+                if pen.is_finite() && pen < 0.0 {
+                    // Cold AND warm starts must evaluate every persisted alias.
+                    // `penalize_arm` keeps the deepest final negative offset,
+                    // so HashMap/alias iteration order cannot select a weaker
+                    // first penalty or overwrite an existing deeper one.
                     self.penalize_arm(arm, pen.abs());
                     hydrated += 1;
                 }
@@ -1418,19 +1538,26 @@ impl Ucb1Bandit {
         }
 
         if was_cold_start {
-            self.total_steps = self.arms.values().map(|s| s.pulls).sum::<u64>().max(self.total_steps);
+            self.total_steps = self
+                .arms
+                .values()
+                .map(|s| s.pulls)
+                .sum::<u64>()
+                .max(self.total_steps);
             if self.exploration_reserve_ratio > 0.0 && self.total_steps > 0 {
-                self.reserve_pulls = self
-                    .reserve_pulls
-                    .max(((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64).max(1));
+                self.reserve_pulls = self.reserve_pulls.max(
+                    ((self.total_steps as f64 * self.exploration_reserve_ratio).ceil() as u64)
+                        .max(1),
+                );
             }
         }
         hydrated
     }
 
-    /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`),
-    /// honoring an adaptive phase/context eligibility mask (`eligible_arms`).
-    pub fn select_arm_contextual_scored_with_mask(
+    /// Context-aware UCB1 selection (`F6`) honoring an adaptive phase/context eligibility
+    /// mask (`eligible_arms`), returning a TYPED outcome: a closed mask stays closed
+    /// (PKG-162 R4, 2026-12-29 - no `base_available` reopen, no panic).
+    pub fn select_arm_contextual_scored_with_mask_typed(
         &self,
         defect_predicate: &str,
         has_shared_objects: bool,
@@ -1438,7 +1565,7 @@ impl Ucb1Bandit {
         cpg_path_is_pool_drain: bool,
         eligible_arms: &HashSet<ToolArm>,
         catalog_prior: Option<(ToolArm, f64)>,
-    ) -> (ToolArm, bool, f64) {
+    ) -> ArmSelectionOutcome {
         let mut tracking = self.lock_for_selection();
         let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
         let mut pending_exploration = 0u64;
@@ -1464,12 +1591,20 @@ impl Ucb1Bandit {
             let mut prior = 0.0;
             match arm {
                 ToolArm::Z3Cvc5Smt => {
-                    if pred.contains("MATH") || pred.contains("OVERFLOW") || pred.contains("DIV") || pred.contains("ROUND") || cpg_path_is_pool_drain {
+                    if pred.contains("MATH")
+                        || pred.contains("OVERFLOW")
+                        || pred.contains("DIV")
+                        || pred.contains("ROUND")
+                        || cpg_path_is_pool_drain
+                    {
                         prior += 0.18;
                     }
                 }
                 ToolArm::SuiMoveProver => {
-                    if pred.contains("MATH") || pred.contains("CONSERVATION") || pred.contains("INVARIANT") {
+                    if pred.contains("MATH")
+                        || pred.contains("CONSERVATION")
+                        || pred.contains("INVARIANT")
+                    {
                         prior += 0.16;
                     }
                 }
@@ -1484,12 +1619,20 @@ impl Ucb1Bandit {
                     }
                 }
                 ToolArm::MoveScanner | ToolArm::SkryDatalog => {
-                    if pred.contains("CAP_") || pred.contains("ADMIN") || pred.contains("WITNESS") || pred.contains("TIME_") {
+                    if pred.contains("CAP_")
+                        || pred.contains("ADMIN")
+                        || pred.contains("WITNESS")
+                        || pred.contains("TIME_")
+                    {
                         prior += 0.16;
                     }
                 }
                 ToolArm::Knowdit => {
-                    if has_shared_objects || pred.contains("FLASH") || pred.contains("STATE") || cpg_path_is_pool_drain {
+                    if has_shared_objects
+                        || pred.contains("FLASH")
+                        || pred.contains("STATE")
+                        || cpg_path_is_pool_drain
+                    {
                         prior += 0.17;
                     }
                 }
@@ -1499,7 +1642,10 @@ impl Ucb1Bandit {
                     }
                 }
                 ToolArm::RevelaDecompile => {
-                    if pred.contains("UPGRADE") || pred.contains("BYTECODE") || pred.contains("CAP_03") {
+                    if pred.contains("UPGRADE")
+                        || pred.contains("BYTECODE")
+                        || pred.contains("CAP_03")
+                    {
                         prior += 0.16;
                     }
                 }
@@ -1515,7 +1661,12 @@ impl Ucb1Bandit {
 
         let base_available = self.available_arms();
         let active_arms: Vec<ToolArm> = if eligible_arms.is_empty() {
-            base_available
+            // PKG-162 R4: an empty eligibility mask stays CLOSED - typed Skip, never a
+            // reopen of `base_available` and never a panic.
+            return ArmSelectionOutcome::SkippedClosedEligibility {
+                eligible_arms: eligible_arms.len(),
+                base_available_arms: base_available.len(),
+            };
         } else {
             let mut filtered: Vec<ToolArm> = base_available
                 .iter()
@@ -1529,7 +1680,13 @@ impl Ucb1Bandit {
                 filtered.push(ToolArm::ParallaxForkReplay);
             }
             if filtered.is_empty() {
-                base_available
+                // PKG-162 R4: a mask that filters out every available arm stays CLOSED -
+                // typed Skip instead of the historical `base_available` reopen (the R4
+                // release-blocker hole that re-opened role-masked arms).
+                return ArmSelectionOutcome::SkippedClosedEligibility {
+                    eligible_arms: eligible_arms.len(),
+                    base_available_arms: base_available.len(),
+                };
             } else {
                 filtered
             }
@@ -1559,7 +1716,11 @@ impl Ucb1Bandit {
                 is_exploration: true,
                 selection_id: None,
             });
-            return (arm, true, init_score);
+            return ArmSelectionOutcome::Selected {
+                arm,
+                is_exploration: true,
+                score: init_score,
+            };
         }
 
         let discounted_total: f64 = active_arms
@@ -1601,7 +1762,11 @@ impl Ucb1Bandit {
                     is_exploration: true,
                     selection_id: None,
                 });
-                return (least_pulled, true, score);
+                return ArmSelectionOutcome::Selected {
+                    arm: least_pulled,
+                    is_exploration: true,
+                    score,
+                };
             }
         }
 
@@ -1621,7 +1786,69 @@ impl Ucb1Bandit {
             is_exploration: false,
             selection_id: None,
         });
-        (best_arm, false, highest_score)
+        ArmSelectionOutcome::Selected {
+            arm: best_arm,
+            is_exploration: false,
+            score: highest_score,
+        }
+    }
+
+    /// Context-aware UCB1 selection with an explicit eligibility mask - legacy tuple API.
+    ///
+    /// PKG-162 R4 (2026-12-29): the production controller dispatch now uses
+    /// [`Self::select_arm_contextual_scored_with_mask_typed`], which keeps a closed
+    /// eligibility mask CLOSED. This tuple API is pinned by existing integration tests
+    /// (`pkg92`, `v14`, `c06`) and therefore keeps the historical reopen of
+    /// `base_available` for compatibility only - it is no longer on the production
+    /// dispatch path. If even `base_available` is empty (every canonical arm marked
+    /// unavailable), it fails loudly instead of fabricating an arm.
+    pub fn select_arm_contextual_scored_with_mask(
+        &self,
+        defect_predicate: &str,
+        has_shared_objects: bool,
+        has_oracle_feed: bool,
+        cpg_path_is_pool_drain: bool,
+        eligible_arms: &HashSet<ToolArm>,
+        catalog_prior: Option<(ToolArm, f64)>,
+    ) -> (ToolArm, bool, f64) {
+        match self.select_arm_contextual_scored_with_mask_typed(
+            defect_predicate,
+            has_shared_objects,
+            has_oracle_feed,
+            cpg_path_is_pool_drain,
+            eligible_arms,
+            catalog_prior,
+        ) {
+            ArmSelectionOutcome::Selected {
+                arm,
+                is_exploration,
+                score,
+            } => (arm, is_exploration, score),
+            ArmSelectionOutcome::SkippedClosedEligibility { .. } => {
+                // Legacy-compat reopen - NOT the production path anymore (PKG-162 R4).
+                let reopened: HashSet<ToolArm> = self.available_arms().into_iter().collect();
+                match self.select_arm_contextual_scored_with_mask_typed(
+                    defect_predicate,
+                    has_shared_objects,
+                    has_oracle_feed,
+                    cpg_path_is_pool_drain,
+                    &reopened,
+                    catalog_prior,
+                ) {
+                    ArmSelectionOutcome::Selected {
+                        arm,
+                        is_exploration,
+                        score,
+                    } => (arm, is_exploration, score),
+                    ArmSelectionOutcome::SkippedClosedEligibility { .. } => {
+                        panic!(
+                            "legacy tuple selection API: no tool arm is available at all \
+                             (every canonical arm is marked unavailable)"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// Numerically stable `(n_eff, mean)` for Discounted UCB1 (`PKG-92` B2 fix):
@@ -1673,8 +1900,13 @@ impl Ucb1Bandit {
             return self.exploration_c.min(5.0);
         }
         let (arm_pulls, _) = Self::stable_discounted_pulls_and_mean(stats);
-        let bonus = (self.exploration_c * (discounted_total.ln().max(0.0) / arm_pulls).sqrt()).min(5.0);
-        if bonus.is_finite() { bonus } else { 0.0 }
+        let bonus =
+            (self.exploration_c * (discounted_total.ln().max(0.0) / arm_pulls).sqrt()).min(5.0);
+        if bonus.is_finite() {
+            bonus
+        } else {
+            0.0
+        }
     }
 
     /// Context-aware UCB1 selection returning `(selected_arm, is_exploration, exact_ucb1_contextual_score)` (`F6`).
@@ -1751,7 +1983,11 @@ pub fn canonical_capability_alias(name: &str) -> Option<ToolArm> {
     if lower.contains("movescanner") || lower.contains("move_scanner") || lower.contains("edss") {
         return Some(ToolArm::MoveScanner);
     }
-    if lower.contains("skry") || lower.contains("datalog") || lower.contains("tree_sitter") || lower.contains("treesitter") {
+    if lower.contains("skry")
+        || lower.contains("datalog")
+        || lower.contains("tree_sitter")
+        || lower.contains("treesitter")
+    {
         return Some(ToolArm::SkryDatalog);
     }
     if lower.contains("knowdit") || lower.contains("suffix") || lower.contains("ityfuzz") {
@@ -1862,7 +2098,8 @@ pub fn compute_grounded_execution_reward(
         duration_ms,
         budget_ms,
         fp_penalty,
-    ).clamp(0.0, 1.0)
+    )
+    .clamp(0.0, 1.0)
 }
 
 /// Structured BI telemetry row directly serializable to BigQuery `ucb1_bandit_arm_bi_telemetry`.
@@ -1963,7 +2200,10 @@ impl AntiLoopCircuitBreaker {
         current_drift: f64,
         error_signature: Option<String>,
     ) -> CircuitBreakerStatus {
-        let is_abort = error_signature.as_deref().map(|s| s.to_uppercase().contains("ABORT")).unwrap_or(false);
+        let is_abort = error_signature
+            .as_deref()
+            .map(|s| s.to_uppercase().contains("ABORT"))
+            .unwrap_or(false);
         let comparable = self.has_prior_observation && self.active_tool == Some(tool);
         self.active_tool = Some(tool);
 
@@ -2062,66 +2302,193 @@ mod tests {
     fn test_pkg74_ucb_grounded_reward_zero_on_all_disqualified_outcomes() {
         // 1. Timeout
         let r_timeout = compute_grounded_execution_reward(
-            "Timeout", 124, "Timeout", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Timeout",
+            124,
+            "Timeout",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_timeout, 0.0, "Timeout status must yield exactly 0.0 reward");
+        assert_eq!(
+            r_timeout, 0.0,
+            "Timeout status must yield exactly 0.0 reward"
+        );
 
         // 2. Error (ToolError or exit != 0)
         let r_err1 = compute_grounded_execution_reward(
-            "Completed", 0, "ToolError", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "ToolError",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_err1, 0.0, "ToolError verdict must yield exactly 0.0 reward");
+        assert_eq!(
+            r_err1, 0.0,
+            "ToolError verdict must yield exactly 0.0 reward"
+        );
 
         let r_err2 = compute_grounded_execution_reward(
-            "Failed", 2, "Error", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Failed",
+            2,
+            "Error",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
         assert_eq!(r_err2, 0.0, "Failed status must yield exactly 0.0 reward");
 
         // 3. Unavailable (ToolUnavailable, TargetUnavailable)
         let r_unavail1 = compute_grounded_execution_reward(
-            "ToolUnavailable", 127, "Unavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "ToolUnavailable",
+            127,
+            "Unavailable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_unavail1, 0.0, "ToolUnavailable must yield exactly 0.0 reward");
+        assert_eq!(
+            r_unavail1, 0.0,
+            "ToolUnavailable must yield exactly 0.0 reward"
+        );
 
         let r_unavail2 = compute_grounded_execution_reward(
-            "Completed", 0, "TargetUnavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "TargetUnavailable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_unavail2, 0.0, "TargetUnavailable verdict must yield exactly 0.0 reward");
+        assert_eq!(
+            r_unavail2, 0.0,
+            "TargetUnavailable verdict must yield exactly 0.0 reward"
+        );
 
         // 4. NotApplicable
         let r_na = compute_grounded_execution_reward(
-            "Completed", 0, "NotApplicable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "NotApplicable",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_na, 0.0, "NotApplicable verdict must yield exactly 0.0 reward");
+        assert_eq!(
+            r_na, 0.0,
+            "NotApplicable verdict must yield exactly 0.0 reward"
+        );
 
         // 5. Mock
         let r_mock1 = compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "MOCK_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "MOCK_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_mock1, 0.0, "MOCK_SPEC provenance must yield exactly 0.0 reward");
+        assert_eq!(
+            r_mock1, 0.0,
+            "MOCK_SPEC provenance must yield exactly 0.0 reward"
+        );
 
         let r_mock2 = compute_grounded_execution_reward(
-            "Completed", 0, "Mock", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Mock",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
         assert_eq!(r_mock2, 0.0, "Mock verdict must yield exactly 0.0 reward");
 
         // 6. Ungrounded
         let r_ungrounded = compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "MODEL_TEMPLATE_UNGROUNDED", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "MODEL_TEMPLATE_UNGROUNDED",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_ungrounded, 0.0, "Ungrounded provenance must yield exactly 0.0 reward");
+        assert_eq!(
+            r_ungrounded, 0.0,
+            "Ungrounded provenance must yield exactly 0.0 reward"
+        );
 
         // 7. Filter drop (witness_present == false)
         let r_drop = compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "TARGET_BOUND_COMPANION_SPEC", false, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "TARGET_BOUND_COMPANION_SPEC",
+            false,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert_eq!(r_drop, 0.0, "Filter drop (witness_present=false) must yield exactly 0.0 reward");
+        assert_eq!(
+            r_drop, 0.0,
+            "Filter drop (witness_present=false) must yield exactly 0.0 reward"
+        );
 
         // 8. Grounded valid run with witness present -> strictly positive reward
         let r_valid = compute_grounded_execution_reward(
-            "Completed", 0, "Verified", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+            "Completed",
+            0,
+            "Verified",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            5000,
+            32.0,
+            1000,
+            60_000,
+            0.0,
         );
-        assert!(r_valid > 0.0, "Grounded execution with witness must yield positive reward, got {}", r_valid);
+        assert!(
+            r_valid > 0.0,
+            "Grounded execution with witness must yield positive reward, got {}",
+            r_valid
+        );
     }
 
     #[test]
@@ -2158,10 +2525,14 @@ mod tests {
         assert_eq!(bandit.cognee_penalty_offset[&ToolArm::CertoraCvlm], -0.40);
         assert_eq!(bandit.cognee_penalty_offset[&ToolArm::MovyConcolic], -0.15);
 
-        let (math_arm, _) = bandit.select_arm_contextual("MATH_01_OVERFLOW_SHLW", false, false, true);
+        let (math_arm, _) =
+            bandit.select_arm_contextual("MATH_01_OVERFLOW_SHLW", false, false, true);
         assert!(matches!(
             math_arm,
-            ToolArm::Z3Cvc5Smt | ToolArm::MovyFuzzer | ToolArm::SuiMoveProver | ToolArm::CertoraCvlm
+            ToolArm::Z3Cvc5Smt
+                | ToolArm::MovyFuzzer
+                | ToolArm::SuiMoveProver
+                | ToolArm::CertoraCvlm
         ));
     }
 
@@ -2205,7 +2576,11 @@ mod tests {
             if !is_exp {
                 non_exploration_count += 1;
             }
-            let reward = if arm == ToolArm::Z3Cvc5Smt { 0.95 } else { 0.30 };
+            let reward = if arm == ToolArm::Z3Cvc5Smt {
+                0.95
+            } else {
+                0.30
+            };
             bandit.update_reward(arm, reward);
             assert_eq!(bandit.total_steps, step as u64);
             assert!(bandit.reserve_pulls * 20 >= (step as u64) * 3);
@@ -2240,8 +2615,13 @@ mod tests {
             .insert("Movy_Fuzzer".to_string(), (20, 4.0));
         bandit.hydrate_from_persisted_feedback(&persisted);
 
-        assert_eq!(bandit.arms[&ToolArm::MovyFuzzer].pulls, runtime_pulls_before);
-        assert!((bandit.arms[&ToolArm::MovyFuzzer].total_reward - runtime_reward_before).abs() < 1e-9);
+        assert_eq!(
+            bandit.arms[&ToolArm::MovyFuzzer].pulls,
+            runtime_pulls_before
+        );
+        assert!(
+            (bandit.arms[&ToolArm::MovyFuzzer].total_reward - runtime_reward_before).abs() < 1e-9
+        );
         assert_eq!(bandit.reserve_pulls, reserve_before);
     }
 

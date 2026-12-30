@@ -241,6 +241,8 @@ def test_e2e_scan_to_live_graph_analytics_and_mutator(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("NEO4J_AUTH_NONE", "1")
+    # PKG-148 Track 05: pin a compliant ArcadeDB version for the Rule 30 CVE guard
+    monkeypatch.setenv("SHADOW_ARCADEDB_VERSION", "26.10.1")
     move_targets = tmp_path / "move_targets"
     ipc_dir = tmp_path / "shm_ipc"
     data_root = tmp_path / "data_root"

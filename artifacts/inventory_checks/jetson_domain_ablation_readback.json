@@ -1,0 +1,23 @@
+{
+  "records": 94,
+  "unique_blocks": 470,
+  "per_field_unique": [
+    94,
+    94,
+    94,
+    94,
+    94
+  ],
+  "missing_cells": 0,
+  "masks": 32,
+  "perturbations": 15040,
+  "all_channels_links": 470,
+  "empty_mask_links": 0,
+  "max_row_sum": 0.5,
+  "max_abs_error": 0.0,
+  "cusparse_loaded": true,
+  "device": "Orin",
+  "cupy": "14.2.0",
+  "catalog_sha256": "0d7b7e477e5b2730ae9ddb7bb3f1f0e1c619202185cbd22e261a73d701083317",
+  "scope": "document coverage only; five channel ablation masks; exact text identities; no target scores"
+}

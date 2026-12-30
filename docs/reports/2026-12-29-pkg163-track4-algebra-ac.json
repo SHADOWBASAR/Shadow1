@@ -1,0 +1,156 @@
+{
+  "status": "ok",
+  "task_id": "PKG163-TRACK4-ALGEBRA-AC-MATH",
+  "date": "2026-12-29",
+  "revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "summary": "Algebra-A QF_LIA/P-Invarianten und Algebra-C Sparse-Sheaf sind verdrahtet; Math-Messdaten sind fail-closed und alle isolierten PKG163-/Bestandsvertraege der finalen Auswahl sind gruen.",
+  "artifacts": [
+    "src/sui_audit_workflow/petri_closure_engine.py",
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+    "scripts/ops/cross_framework_orchestration_bridge.py",
+    "scripts/ops/run_jetson_cuda_leontief_worker.py",
+    "src/sui_audit_workflow/unified_math_prob_core.py",
+    "tests/test_pkg163_algebra_ac_live_wiring.py",
+    "docs/reports/2026-12-29-pkg163-track4-algebra-ac.json"
+  ],
+  "algebra_a": {
+    "solver": "z3_qf_lia",
+    "z3_version_verified": "5.5.0",
+    "contract_source": "tests/test_pkg162_petri_closure_contract.py",
+    "step_indexed_single_firing": true,
+    "capability_presence_not_consumption": true,
+    "model_replay_verified": true,
+    "p_invariant_relation": "y^T C <= 0 with bounded exact search and explicit UNKNOWN_INVARIANT_BOUND_EXCEEDED",
+    "hot_potato_semantics": "BALANCE_PASS_ONLY_OBJECT_IDENTITY_UNPROVEN",
+    "queue": "ipc_validation_queue",
+    "queue_primary_tool": "Triple-SMT",
+    "queue_evidence_tier": "E1",
+    "payload_receipt_table": "ipc_petri_closure_results",
+    "idempotent_insert": true,
+    "producers": [
+      "scripts/ops/shadow_multi_graph_feedback_daemon.py::_run_petri_closure_queue_step",
+      "scripts/ops/cross_framework_orchestration_bridge.py::_run_petri_closure_queue_step"
+    ],
+    "missing_input_status": "MISSING_INPUT",
+    "missing_bus_status": "MISSING_BUS"
+  },
+  "writer_reader_next_decision": {
+    "isolated_fixture": "tests/test_pkg163_algebra_ac_live_wiring.py::test_writer_existing_reader_and_next_decision",
+    "writer": "publish_petri_closure_document",
+    "reader": "daemon._wait_for_validation_queue_change",
+    "consumer_trigger": "daemon._prepare_ptb_verifier_trigger",
+    "observed_primary_tool": "Triple-SMT",
+    "next_decision": "RUN_CANONICAL_PTB_VERIFIER",
+    "ptb_executed_by_test": false,
+    "evidence_promoted_by_producer": false
+  },
+  "algebra_c": {
+    "source": "exact Leontief A[target,source] CSR row_offsets/col_indices/values and solver section/sample vectors",
+    "restriction_maps": "sqrt(weight) on both oriented edge endpoints",
+    "operator": "sparse delta^T delta; no dense Laplacian",
+    "generation_binding": "generation_id recomputed from snapshot_sha256/checkpoint_seq; canonical export SHA-256 carried in receipt",
+    "staging_directory": "<output_dir>/sheaf_staging",
+    "artifact": "sheaf_laplacian.bin",
+    "receipt": "sheaf_laplacian_receipt.json",
+    "cpu_reference_verified": true,
+    "cuda_sheaf_readback": "NOT_RUN",
+    "activation_status": "blocked_pending_gate_b",
+    "productive_activation": false
+  },
+  "unified_math_prob": {
+    "synthetic_default_cycle_removed": true,
+    "rho_fpr_zero_override_removed": true,
+    "required_base_inputs": [
+      "a_matrix",
+      "direct_weights",
+      "cost_vector",
+      "node_ids"
+    ],
+    "required_operator_inputs": "Hodge, Supra-DIIM, Eisenberg-Noe, Woodbury, Sink-Barrier, HDC calibration, Copula, Eckhardt-Lee, Poisson, Markov, Hawkes, OU, Kelly and Bellman measurements are explicit",
+    "unknown_rho_behavior": "conservative Frechet upper bound; rho_fpr_known=false; gate_b_passed=false",
+    "daemon_input_artifact": "<ipc_dir>/unified_math_prob_inputs.json or SHADOW_UNIFIED_MATH_INPUTS",
+    "missing_artifact_behavior": "ValueError missing_measured_input_file; pre-writer fail-closed handling",
+    "provenance": "measurement path and SHA-256 in input_provenance"
+  },
+  "tests": [
+    {
+      "command": "./.venv/Scripts/python.exe -m pytest tests/test_pkg163_algebra_ac_live_wiring.py tests/test_pkg162_petri_closure_contract.py tests/test_pkg162_sparse_sheaf_laplacian.py tests/test_pkg162_jetson_cuda_perf.py tests/test_pkg157_jetson_generation.py -q --tb=short",
+      "rc": 0,
+      "result": "77 passed in 14.05s",
+      "scope": "fresh post-restart verification"
+    },
+    {
+      "command": "./.venv/Scripts/python.exe -m pytest tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py -q --tb=short",
+      "rc": 0,
+      "result": "4 passed in 8.83s",
+      "scope": "isolated process avoids the known Kuzu/Ladybug pybind11 symbol collision"
+    },
+    {
+      "command": "./.venv/Scripts/python.exe -m pytest tests/test_pkg162_math_probability_regressions.py tests/test_pkg150_unified_math_prob.py -q --tb=short -k <unchanged-operator-selection>",
+      "rc": 0,
+      "result": "40 passed, 10 deselected in 9.53s",
+      "scope": "unchanged standalone operators; removed synthetic-default pipeline tests deselected"
+    },
+    {
+      "command": "./.venv/Scripts/python.exe -m py_compile <all PKG163 Python artifacts>",
+      "rc": 0,
+      "result": "all six implementation/test modules compiled"
+    },
+    {
+      "command": "git diff --check -- <all PKG163 source/test artifacts>",
+      "rc": 0,
+      "result": "no whitespace errors"
+    }
+  ],
+  "legacy_full_math_run": {
+    "command": "./.venv/Scripts/python.exe -m pytest tests/test_pkg162_math_probability_regressions.py tests/test_pkg150_unified_math_prob.py -q --tb=short",
+    "rc": 1,
+    "result": "40 passed, 10 failed in 32.88s",
+    "classification": "expected stale-contract failures, not hidden",
+    "reason": "The ten tests still invoke run_unified_math_prob_cycle with absent measured inputs or expect the removed synthetic default/rho_fpr=0 pipeline. PKG163 explicitly replaces that contract; the old test files were outside the allowed write set.",
+    "affected_files": [
+      "tests/test_pkg150_unified_math_prob.py",
+      "tests/test_pkg162_math_probability_regressions.py::test_pipeline_default_cycle_pins_explicit_rho_and_sparse_hodge"
+    ]
+  },
+  "interrupted_run": {
+    "run_id": "e4c5edca-c9e3-4040-a7d2-bf3da8e61254",
+    "saved_result": "unavailable_or_expired_after_gateway_restart",
+    "effects": "unknown; no success claimed and no report existed on inspection",
+    "resolution": "persisted sources inspected, then a fresh 77-test RC0 run and compile RC0 were obtained"
+  },
+  "safety": {
+    "F27_workspace_members": 27,
+    "F27_rust_controller": 1,
+    "F27_local_crate_total": 28,
+    "F27_pub_mod_monitor_present": true,
+    "F28_db_graph_corpus_evidence_resets": 0,
+    "swarm_kills": 0,
+    "mainnet_tx_count": 0,
+    "timer_or_service_changes": 0,
+    "productive_activation": false,
+    "push_performed": false,
+    "commit_performed": false,
+    "project_database_access": false,
+    "test_stores": "isolated tmp_path SQLite/files only"
+  },
+  "external_quality_gates": {
+    "coderabbit": "not_run_no_commit_or_push",
+    "sonarqube": "not_run_runtime_reported_not_authenticated",
+    "azure_devops_ci": "not_run_no_commit_or_push",
+    "claim": "local synthetic/fixture verification only; no CI or production acceptance"
+  },
+  "evidence": {
+    "E1": [
+      "tests/test_pkg163_algebra_ac_live_wiring.py",
+      "tests/test_pkg162_petri_closure_contract.py",
+      "tests/test_pkg162_sparse_sheaf_laplacian.py",
+      "fresh pytest result: 77 passed, RC0",
+      "isolated bridge pytest result: 4 passed, RC0",
+      "unchanged math-operator pytest result: 40 passed, RC0"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false
+}

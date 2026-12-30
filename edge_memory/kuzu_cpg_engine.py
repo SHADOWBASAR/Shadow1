@@ -44,6 +44,15 @@ _MOVE_SHARED_TYPE = re.compile(r"(?:^|::)(?:Pool|Reserve|Market|State|Storage|Le
 _MOVE_CAP_TYPE = re.compile(r"(?:^|::)(?:[A-Za-z_][A-Za-z_0-9]*Cap|Capability|Admin|Owner)(?:\s*<|$)", re.I)
 
 
+def _movy_function_module_name(function_name: str) -> str:
+    """Scope only the PKG-145 name scheme; preserve every legacy name verbatim."""
+    name = str(function_name)
+    match = re.fullmatch(r"([A-Za-z0-9_.-]+)::(.+)::([^:]+)#movy-([1-9][0-9]*)@\1", name)
+    if match:
+        return f"{match.group(1)}::{match.group(2)}"
+    return name.split("::")[-2] if "::" in name else "module"
+
+
 def _move_signature_type_flags(args: str) -> Tuple[bool, bool, bool]:
     """Return (mutable, mutable shared state, capability) from typed Move args only."""
     types = [m.group(1).strip() for m in _MOVE_TYPED_PARAM.finditer(args or "")]
@@ -158,6 +167,18 @@ def compute_move_cpg_feature_vector(
     return [round(float(x / norm), 6) for x in vec]
 
 
+def _canonical_knowledge_bytes(path: Path, raw: bytes) -> bytes:
+    """Return Git-blob-equivalent bytes for manifest-bound text sources.
+
+    The manifests bind LF content. Windows checkouts may materialize the same
+    blob with CRLF; normalize only real text suffixes and keep binary exports
+    byte-exact. A genuine content mismatch still fails closed.
+    """
+    if path.suffix.lower() in {".json", ".jsonl", ".ndjson", ".sql", ".md", ".txt"}:
+        return raw.replace(b"\r\n", b"\n")
+    return raw
+
+
 def read_verified_five_store_domain_vectors(
     store_root: Path | str, domain_catalog: Path | str, *, limit: int = 16,
 ) -> Dict[str, Any]:
@@ -190,18 +211,38 @@ def read_verified_five_store_domain_vectors(
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"missing regular knowledge file: {name}/{filename}")
             raw = path.read_bytes()
-            digest = hashlib.sha256(raw).hexdigest()
-            if len(raw) != entry["size_bytes"] or digest != entry["sha256"]:
+            canonical = _canonical_knowledge_bytes(path, raw)
+            raw_digest = hashlib.sha256(raw).hexdigest()
+            canonical_digest = hashlib.sha256(canonical).hexdigest()
+            raw_matches = len(raw) == entry["size_bytes"] and raw_digest == entry["sha256"]
+            canonical_matches = len(canonical) == entry["size_bytes"] and canonical_digest == entry["sha256"]
+            if not raw_matches and not canonical_matches:
                 raise ValueError(f"knowledge digest mismatch: {name}/{filename}")
-            entries[filename] = {"sha256": digest, "bytes": len(raw)}
+            if raw_matches:
+                entries[filename] = {"sha256": raw_digest, "bytes": len(raw)}
+            else:
+                entries[filename] = {"sha256": canonical_digest, "bytes": len(canonical)}
+            if canonical != raw:
+                entries[filename]["working_tree_sha256"] = raw_digest
+                entries[filename]["canonical_lf_sha256"] = canonical_digest
+                if canonical_matches and not raw_matches:
+                    entries[filename]["digest_normalization"] = "CRLF_TO_LF"
         stores[name] = {"manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "files": entries}
 
     if catalog_path.is_symlink() or not catalog_path.is_file():
         raise ValueError("domain catalog must be a regular file")
     catalog_raw = catalog_path.read_bytes()
-    catalog_sha = hashlib.sha256(catalog_raw).hexdigest()
+    catalog_canonical = _canonical_knowledge_bytes(catalog_path, catalog_raw)
+    catalog_raw_sha = hashlib.sha256(catalog_raw).hexdigest()
+    catalog_canonical_sha = hashlib.sha256(catalog_canonical).hexdigest()
     domain_entry = stores["dokuwissen"]["files"].get(catalog_path.name)
-    if domain_entry is None or domain_entry["sha256"] != catalog_sha:
+    if domain_entry is None:
+        raise ValueError("domain catalog not bound to verified dokuwissen manifest")
+    if domain_entry["sha256"] == catalog_raw_sha and domain_entry["bytes"] == len(catalog_raw):
+        catalog_sha = catalog_raw_sha
+    elif domain_entry["sha256"] == catalog_canonical_sha and domain_entry["bytes"] == len(catalog_canonical):
+        catalog_sha = catalog_canonical_sha
+    else:
         raise ValueError("domain catalog not bound to verified dokuwissen manifest")
     catalog = json.loads(catalog_raw)
     patterns = catalog.get("patterns", [])
@@ -1354,7 +1395,14 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
         }
 
     rc = int(proc.returncode)
-    if rc < 0:
+    is_native_crash = rc < 0 or (
+        os.name == "nt"
+        and (
+            rc in (3221225477, 3221226505, 3221225512, -1073741819, -1073740791)
+            or (rc & 0xFFFFFFFF) in (0xC0000005, 0xC0000409, 0xC0000028)
+        )
+    )
+    if is_native_crash:
         active_wal_res = active_wal.resolve()
         wal_dir = active_wal_res.parent
         ts = int(time.time())
@@ -1414,42 +1462,93 @@ def _default_kuzu_l1_db_path() -> str:
     return str(Path(__file__).resolve().parent.parent / "data" / "memory" / "kuzu_db")
 
 
+def _read_kuzu_table_catalog(conn: Any) -> Dict[str, str]:
+    """Read ``SHOW_TABLES`` without assuming one native result implementation.
+
+    Kuzu's native and subprocess-proxy results expose the same columns, but
+    Ladybug/legacy adapters may omit the id/comment columns or use a
+    ``table_name``/``table_type`` spelling.  Returning an empty catalog on a
+    probe error is intentional: callers must classify that as ``unknown``
+    rather than turning an unreadable schema into a successful empty graph.
+    """
+    if conn is None:
+        return {}
+    result = None
+    tables: Dict[str, str] = {}
+    try:
+        result = conn.execute("CALL SHOW_TABLES() RETURN *;")
+        columns = (
+            [str(value).strip().lower() for value in result.get_column_names()]
+            if hasattr(result, "get_column_names")
+            else []
+        )
+
+        def _column_index(*names: str) -> Optional[int]:
+            for name in names:
+                if name in columns:
+                    return columns.index(name)
+            return None
+
+        name_idx = _column_index("name", "table_name", "table name")
+        type_idx = _column_index("type", "table_type", "table type")
+        while result.has_next():
+            row = result.get_next()
+            if isinstance(row, dict):
+                raw_name = next(
+                    (row.get(key) for key in ("name", "table_name", "table name") if key in row),
+                    None,
+                )
+                raw_type = next(
+                    (row.get(key) for key in ("type", "table_type", "table type") if key in row),
+                    "",
+                )
+            else:
+                values = list(row) if isinstance(row, (list, tuple)) else [row]
+                # Kuzu 0.11/Ladybug 0.24 use [id, name, type, ...].  The
+                # fallback is deliberately conservative for name-only adapters.
+                ni = 1 if name_idx is None and len(values) > 1 else name_idx
+                ti = 2 if type_idx is None and len(values) > 2 else type_idx
+                raw_name = values[ni] if ni is not None and len(values) > ni else (values[0] if values else None)
+                raw_type = values[ti] if ti is not None and len(values) > ti else ""
+            name = str(raw_name or "").strip()
+            if name:
+                tables[name] = str(raw_type or "").strip().upper()
+    except Exception:
+        return {}
+    finally:
+        if result is not None and hasattr(result, "close"):
+            try:
+                result.close()
+            except Exception:
+                pass
+    return tables
+
+
 def detect_kuzu_schema_tag(conn: Any) -> str:
-    """Introspect Kùzu catalog via `CALL SHOW_TABLES() RETURN *;` and classify schema.
+    """Classify only a complete, readable Kuzu/Ladybug graph schema.
 
     Returns:
       - `"l2_movy"`: Movy L2 graph (`Function`, `SharedObject`, `Package`, `Oracle`)
       - `"l1_cpg"`: CPG & Dual-Graph L1 (`FunctionNode`, `ProtocolNode`, `DualGraphNode`, `MissionTripletNode`)
       - `"unknown"`: empty, unrecognized, or unreadable catalog
     """
-    if conn is None:
-        return "unknown"
-    res = None
-    try:
-        res = conn.execute("CALL SHOW_TABLES() RETURN *;")
-        cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
-        name_idx = cols.index("name") if "name" in cols else 1
-        table_names: set[str] = set()
-        while res.has_next():
-            row = res.get_next()
-            if len(row) > name_idx:
-                table_names.add(str(row[name_idx]))
-            elif row:
-                table_names.add(str(row[0]))
-    except Exception:
-        return "unknown"
-    finally:
-        if res is not None and hasattr(res, "close"):
-            try:
-                res.close()
-            except Exception:
-                pass
-
+    catalog = _read_kuzu_table_catalog(conn)
+    # Match names case-insensitively across native/proxy/Ladybug adapters,
+    # while retaining the table type whenever the backend exposes it.
+    table_names = {name.lower(): kind for name, kind in catalog.items()}
     l2_anchors = {"Function", "SharedObject", "Package", "Oracle"}
     l1_anchors = {"FunctionNode", "ProtocolNode", "DualGraphNode", "MissionTripletNode"}
-    if l2_anchors.issubset(table_names):
+
+    def _complete(anchors: set[str]) -> bool:
+        for anchor in anchors:
+            kind = table_names.get(anchor.lower())
+            if kind is None or (kind and kind != "NODE"):
+                return False
+        return True
+
+    if _complete(l2_anchors):
         return "l2_movy"
-    if l1_anchors.intersection(table_names):
+    if _complete(l1_anchors):
         return "l1_cpg"
     return "unknown"
 
@@ -1573,12 +1672,13 @@ class KuzuCpgEngine:
                             shutil.rmtree(reset_target)
                         else:
                             reset_target.unlink()
-                            for suffix in [".wal", ".shadow", ".lock"]:
-                                candidate_f = reset_target.parent / f"{reset_target.name}{suffix}"
-                                if candidate_f.exists() and candidate_f.is_file():
-                                    wal_res = candidate_f.resolve(strict=False)
-                                    if wal_res.is_relative_to(temp_root_check):
-                                        wal_res.unlink(missing_ok=True)
+                        # Delete ONLY explicit suffixes (.wal, .shadow, .lock) — NO name* prefix glob that could touch backups
+                        for suffix in [".wal", ".shadow", ".lock"]:
+                            candidate_f = reset_target.parent / f"{reset_target.name}{suffix}"
+                            if candidate_f.exists() and candidate_f.is_file():
+                                wal_res = candidate_f.resolve(strict=False)
+                                if wal_res.is_relative_to(temp_root_check):
+                                    wal_res.unlink(missing_ok=True)
                     elif p.exists():
                         self.last_wal_quarantine_report = quarantine_torn_kuzu_wal_if_sigsegv(
                             self.db_path
@@ -1645,12 +1745,18 @@ class KuzuCpgEngine:
             return
         existing = self._list_tables_unlocked()
         created_any = False
+
+        def _execute_and_close(statement: str) -> None:
+            result = self.conn.execute(statement)
+            if result is not None and hasattr(result, "close"):
+                result.close()
+
         for stmt in schemas:
             tbl = self._extract_ddl_table_name(stmt)
             if tbl and tbl in existing:
                 continue
             try:
-                self.conn.execute(stmt)
+                _execute_and_close(stmt)
                 if tbl:
                     existing.add(tbl)
                 created_any = True
@@ -1658,8 +1764,8 @@ class KuzuCpgEngine:
                 err_l = str(e).lower()
                 if "buffer manager exception" in err_l or "buffer pool is full" in err_l:
                     try:
-                        self.conn.execute("CHECKPOINT;")
-                        self.conn.execute(stmt)
+                        _execute_and_close("CHECKPOINT;")
+                        _execute_and_close(stmt)
                         if tbl:
                             existing.add(tbl)
                         created_any = True
@@ -1671,9 +1777,161 @@ class KuzuCpgEngine:
                     print(f"[Kùzu {label} Warning]: {e}")
         if created_any:
             try:
-                self.conn.execute("CHECKPOINT;")
+                _execute_and_close("CHECKPOINT;")
             except Exception:
                 pass
+
+    def _ensure_cpg_ingestion_state_table_unlocked(self) -> None:
+        """Create the tiny CPG ingestion-state table used to skip unchanged rebuild writes.
+
+        This is intentionally separate from graph fact tables: it records only the
+        deterministic source/input digest for ``populate_ast_cfg_cpg_from_sources``
+        and lets repeated timer/service invocations avoid re-MERGEing the same
+        large AST/CFG/CPG graph into Kùzu.
+        """
+        self._execute_missing_ddl(
+            [
+                """CREATE NODE TABLE IF NOT EXISTS CpgIngestionStateNode (
+                    state_id STRING,
+                    source_digest STRING,
+                    files_digest STRING,
+                    aux_digest STRING,
+                    files_count INT64,
+                    aux_count INT64,
+                    updated_at STRING,
+                    PRIMARY KEY (state_id)
+                )"""
+            ],
+            "CPG Ingestion State",
+        )
+
+    @staticmethod
+    def _hash_path_for_cpg_digest(path: Path, base: Optional[Path] = None) -> Dict[str, Any]:
+        """Return a stable content fingerprint for one CPG input path."""
+        try:
+            rp = Path(path).resolve()
+            st = rp.stat()
+            h = hashlib.sha256()
+            with rp.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    h.update(chunk)
+            rel = str(rp.relative_to(base)) if base is not None else str(rp)
+            return {"path": rel.replace("\\", "/"), "size": int(st.st_size), "sha256": h.hexdigest()}
+        except Exception as exc:
+            return {"path": str(path).replace("\\", "/"), "error": str(exc)}
+
+    def _build_cpg_ingestion_digest_unlocked(
+        self,
+        *,
+        package_dirs: Any,
+        move_files: Sequence[Path],
+        aux_inputs: Dict[str, List[Path]],
+        movy_analysis_json: Any,
+        treetrace_json: Any,
+        expand_system: bool,
+    ) -> Dict[str, Any]:
+        """Fingerprint all sources that can affect CPG expansion.
+
+        The digest is computed before parsing and includes discovered Move files,
+        auxiliary files, explicit Movy/TreeTracer arguments and selected env roots.
+        It deliberately does not include current DB counts, so an unchanged source
+        tree maps to a true no-op even when timers reopen the same Kùzu store.
+        """
+
+        raw_items = [str(x) for x in _raw_pkg_items(package_dirs)]
+        bases: List[Path] = []
+        for item in _raw_pkg_items(package_dirs):
+            try:
+                p = Path(item).resolve()
+                bases.append(p if p.is_dir() else p.parent)
+            except Exception:
+                continue
+
+        def _best_base(p: Path) -> Optional[Path]:
+            try:
+                rp = p.resolve()
+                candidates = [b for b in bases if rp == b or rp.is_relative_to(b)]
+                if candidates:
+                    return max(candidates, key=lambda b: len(str(b)))
+            except Exception:
+                return None
+            return None
+
+        aux_flat: List[Path] = []
+        for key in sorted(aux_inputs):
+            aux_flat.extend(sorted(aux_inputs[key], key=lambda x: str(x)))
+
+        explicit_paths: List[Path] = []
+        for obj in (movy_analysis_json, treetrace_json):
+            for raw in _raw_pkg_items(obj):
+                try:
+                    p = Path(raw)
+                    if p.exists() and p.is_file():
+                        explicit_paths.append(p.resolve())
+                except Exception:
+                    continue
+
+        move_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in sorted(move_files, key=lambda x: str(x))]
+        aux_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in aux_flat]
+        explicit_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in sorted(set(explicit_paths), key=lambda x: str(x))]
+        descriptor = {
+            "version": 1,
+            "raw_items": raw_items,
+            "expand_system": bool(expand_system),
+            "shadow_extra_cpg_roots": os.environ.get("SHADOW_EXTRA_CPG_ROOTS", ""),
+            "shadow_data_root": os.environ.get("SHADOW_DATA_ROOT", ""),
+            "shadow_ipc_dir": os.environ.get("SHADOW_IPC_DIR", "") or os.environ.get("SHADOW_IPC_ROOT", ""),
+            "move_files": move_entries,
+            "aux_files": aux_entries,
+            "explicit_files": explicit_entries,
+        }
+        files_digest = hashlib.sha256(json.dumps(move_entries, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        aux_digest = hashlib.sha256(json.dumps({"aux": aux_entries, "explicit": explicit_entries}, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        source_digest = hashlib.sha256(json.dumps(descriptor, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        return {
+            "source_digest": source_digest,
+            "files_digest": files_digest,
+            "aux_digest": aux_digest,
+            "files_count": len(move_entries),
+            "aux_count": len(aux_entries) + len(explicit_entries),
+        }
+
+    def _read_cpg_ingestion_state_unlocked(self) -> Optional[Dict[str, Any]]:
+        if self.conn is None or "CpgIngestionStateNode" not in self._list_tables_unlocked():
+            return None
+        rows, _ = self.query(
+            "MATCH (s:CpgIngestionStateNode {state_id: 'ast_cfg_cpg_sources'}) "
+            "RETURN s.source_digest, s.files_digest, s.aux_digest, s.files_count, s.aux_count, s.updated_at"
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return {
+            "source_digest": str(row[0] or ""),
+            "files_digest": str(row[1] or ""),
+            "aux_digest": str(row[2] or ""),
+            "files_count": int(row[3] or 0),
+            "aux_count": int(row[4] or 0),
+            "updated_at": str(row[5] or ""),
+        }
+
+    def _write_cpg_ingestion_state_unlocked(self, digest_info: Dict[str, Any]) -> None:
+        if self.conn is None:
+            return
+        self._ensure_cpg_ingestion_state_table_unlocked()
+        self.conn.execute(
+            "MERGE (s:CpgIngestionStateNode {state_id: 'ast_cfg_cpg_sources'}) "
+            "SET s.source_digest = $sd, s.files_digest = $fd, s.aux_digest = $ad, "
+            "s.files_count = $fc, s.aux_count = $ac, s.updated_at = $ts",
+            {
+                "sd": str(digest_info.get("source_digest") or ""),
+                "fd": str(digest_info.get("files_digest") or ""),
+                "ad": str(digest_info.get("aux_digest") or ""),
+                "fc": int(digest_info.get("files_count") or 0),
+                "ac": int(digest_info.get("aux_count") or 0),
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            },
+        )
 
     def init_schema(self) -> None:
         """Create Node and Edge tables if they do not already exist (skips existing tables cleanly)."""
@@ -2039,6 +2297,16 @@ class KuzuCpgEngine:
             )""",
             """CREATE NODE TABLE IF NOT EXISTS VerificationNode (
                 verification_id STRING, verdict STRING, PRIMARY KEY (verification_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CpgIngestionStateNode (
+                state_id STRING,
+                source_digest STRING,
+                files_digest STRING,
+                aux_digest STRING,
+                files_count INT64,
+                aux_count INT64,
+                updated_at STRING,
+                PRIMARY KEY (state_id)
             )""",
         ]
         self._execute_missing_ddl(cpg_node_schemas, "CPG Schema")
@@ -2991,7 +3259,7 @@ class KuzuCpgEngine:
                         continue
 
                     pkg = f_path.split("/")[0] if "/" in f_path else "sui_package"
-                    mod = f_name.split("::")[-2] if "::" in f_name else "module"
+                    mod = _movy_function_module_name(f_name)
                     fn = f_name.split("::")[-1]
                     fn_node_id = f"FN-{f_name}"
                     takes_mut, mutates_shared, takes_cap = _move_signature_type_flags(f_args)
@@ -3982,7 +4250,7 @@ class KuzuCpgEngine:
         self,
         neo4j_uri: str = "bolt://127.0.0.1:7687",
         neo4j_user: str = "neo4j",
-        neo4j_password: str = "shadow2026!",
+        neo4j_password: str | None = None,
         iterations: int = 3,
     ) -> Dict[str, Any]:
         """Measure real wall-clock latency of W1..W10 in Kùzu L1 vs Neo4j Bolt without hardcoded speedup numbers."""
@@ -3996,6 +4264,11 @@ class KuzuCpgEngine:
         neo4j_err = None
         neo4j_results: Dict[str, Any] = {}
         neo4j_total_ms = 0.0
+        effective_neo4j_password = (
+            neo4j_password
+            or os.environ.get("SHADOW_NEO4J_PASS")
+            or os.environ.get("NEO4J_PASSWORD", "")
+        )
 
         try:
             from neo4j import GraphDatabase
@@ -4010,7 +4283,7 @@ class KuzuCpgEngine:
 
         for cand_uri in neo4j_uris:
             try:
-                driver = GraphDatabase.driver(cand_uri, auth=(neo4j_user, neo4j_password), connection_timeout=3.0)
+                driver = GraphDatabase.driver(cand_uri, auth=(neo4j_user, effective_neo4j_password), connection_timeout=3.0)
                 with driver.session() as session:
                     # Warm-up pass
                     for spec in specs:
@@ -4177,29 +4450,7 @@ class KuzuCpgEngine:
         return written
 
     def _list_tables_unlocked(self) -> set[str]:
-        if self.conn is None:
-            return set()
-        names: set[str] = set()
-        res = None
-        try:
-            res = self.conn.execute("CALL SHOW_TABLES() RETURN *;")
-            cols = [str(c).lower() for c in res.get_column_names()] if hasattr(res, "get_column_names") else []
-            name_idx = cols.index("name") if "name" in cols else 1
-            while res.has_next():
-                row = res.get_next()
-                if len(row) > name_idx:
-                    names.add(str(row[name_idx]))
-                elif row:
-                    names.add(str(row[0]))
-        except Exception:
-            pass
-        finally:
-            if res is not None and hasattr(res, "close"):
-                try:
-                    res.close()
-                except Exception:
-                    pass
-        return names
+        return set(_read_kuzu_table_catalog(self.conn))
 
     def _ensure_cpg_vector_table_unlocked(self) -> Dict[str, Any]:
         """Idempotently create/migrate `CpgVectorNode` even on legacy pre-existing `kuzu_cpg.db` (`PKG-22B`)."""
@@ -4277,9 +4528,13 @@ class KuzuCpgEngine:
         last_err: Optional[str] = None
         for schema_mode, ddl in ddl_candidates:
             try:
-                self.conn.execute(ddl)
+                result = self.conn.execute(ddl)
+                if result is not None and hasattr(result, "close"):
+                    result.close()
                 try:
-                    self.conn.execute("CHECKPOINT;")
+                    checkpoint = self.conn.execute("CHECKPOINT;")
+                    if checkpoint is not None and hasattr(checkpoint, "close"):
+                        checkpoint.close()
                 except Exception:
                     pass
                 return {"present": True, "schema_mode": schema_mode, "migrated": True}
@@ -4618,12 +4873,71 @@ class KuzuCpgEngine:
     ) -> Dict[str, Any]:
         self.init_cpg_schema()
 
-        move_files = _discover_move_files_for_cpg(package_dirs)
+        expand_sys = (
+            os.environ.get("SHADOW_CPG_EXPAND_SYSTEM_PACKAGES", "").strip() == "1"
+            or len(_raw_pkg_items(package_dirs)) >= 10
+        )
+        move_files = _discover_move_files_for_cpg(package_dirs, expand_system=expand_sys)
+        aux_inputs = _discover_cpg_auxiliary_inputs(package_dirs)
+        digest_info = self._build_cpg_ingestion_digest_unlocked(
+            package_dirs=package_dirs,
+            move_files=move_files,
+            aux_inputs=aux_inputs,
+            movy_analysis_json=movy_analysis_json,
+            treetrace_json=treetrace_json,
+            expand_system=expand_sys,
+        )
+        self._ensure_cpg_ingestion_state_table_unlocked()
+        previous_state = self._read_cpg_ingestion_state_unlocked()
+        if previous_state and previous_state.get("source_digest") == digest_info["source_digest"]:
+            persisted_nodes = {}
+            for tbl in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "CpgVectorNode"):
+                rows, _ = self.query(f"MATCH (n:{tbl}) RETURN count(n)")
+                persisted_nodes[tbl] = int(rows[0][0]) if rows else 0
+            persisted_rels = {}
+            for rel_tbl in ("AST_CHILD", "CFG_NEXT", "DATA_DEP", "CALLS_CPG", "TAINT_REACHES"):
+                rows, _ = self.query(f"MATCH ()-[r:{rel_tbl}]->() RETURN count(r)")
+                persisted_rels[rel_tbl] = int(rows[0][0]) if rows else 0
+            return {
+                "status": "OK",
+                "parser_backend": "unchanged_digest_skip",
+                "files_parsed": len(move_files),
+                "cpg_nodes": persisted_nodes.get("CpgNode", 0),
+                "ast_nodes": persisted_nodes.get("AstNode", 0),
+                "cfg_blocks": persisted_nodes.get("CfgBlock", 0),
+                "taint_flow_count": persisted_nodes.get("TaintFlow", 0),
+                "taint_flows": [],
+                "cpg_vectors": 0,
+                "ast_child_edges": persisted_rels.get("AST_CHILD", 0),
+                "cfg_next_edges": persisted_rels.get("CFG_NEXT", 0),
+                "data_dep_edges": persisted_rels.get("DATA_DEP", 0),
+                "calls_cpg_edges": persisted_rels.get("CALLS_CPG", 0),
+                "acquires_edges": 0,
+                "taint_reaches_edges": persisted_rels.get("TAINT_REACHES", 0),
+                "rel_edges_written": sum(persisted_rels.values()),
+                "persisted_node_counts": persisted_nodes,
+                "persisted_rel_counts": persisted_rels,
+                "persisted_rel_edges_total": sum(persisted_rels.values()),
+                "structural_nodes_written": {},
+                "movy_analysis_items": 0,
+                "treetrace_items": 0,
+                "ingestion_state": {
+                    "status": "unchanged_skip",
+                    "write_operations_skipped": True,
+                    "source_digest": digest_info["source_digest"],
+                    "files_digest": digest_info["files_digest"],
+                    "aux_digest": digest_info["aux_digest"],
+                    "files_count": digest_info["files_count"],
+                    "aux_count": digest_info["aux_count"],
+                    "previous_updated_at": previous_state.get("updated_at", ""),
+                },
+            }
         parsed = _extract_ast_cfg_cpg_bundle(
             move_files=move_files,
             movy_analysis_json=movy_analysis_json,
             treetrace_json=treetrace_json,
         )
+        _ingest_auxiliary_cpg_artifacts(parsed, aux_inputs)
 
         def _exec_batched(cypher: str, rows: List[Dict[str, Any]], chunk_size: int = 400) -> int:
             written = 0
@@ -4725,6 +5039,80 @@ class KuzuCpgEngine:
             self.conn.execute("CHECKPOINT;")
         except Exception:
             pass
+
+        # Populate structural ProtocolNode, ContractNode, FunctionNode, StructNode in kuzu_cpg.db
+        proto_rows: Dict[str, Dict[str, Any]] = {}
+        contract_rows: Dict[str, Dict[str, Any]] = {}
+        fn_rows: Dict[str, Dict[str, Any]] = {}
+        struct_rows: Dict[str, Dict[str, Any]] = {}
+        for node in cpg_nodes.values():
+            proto = str(node.get("protocol_name") or "unknown").strip() or "unknown"
+            mod_id = str(node.get("module_id") or "unknown").strip() or "unknown"
+            fn_name = str(node.get("function_name") or "").strip()
+            ntype = str(node.get("node_type") or "")
+            pkg_id = mod_id.split("::")[0] if "::" in mod_id else proto
+            mod_leaf = mod_id.split("::")[-1] if "::" in mod_id else mod_id
+            proto_rows.setdefault(
+                proto,
+                {"id": proto, "name": proto, "addr": pkg_id, "tier": "canonical", "cross": False},
+            )
+            contract_rows.setdefault(
+                mod_id,
+                {"id": mod_id, "pkg": pkg_id, "mod": mod_leaf, "path": mod_id},
+            )
+            if ntype == "struct" and fn_name:
+                struct_rows.setdefault(
+                    f"{mod_id}::{fn_name}",
+                    {"id": f"{mod_id}::{fn_name}", "pkg": pkg_id, "mod": mod_leaf, "sname": fn_name, "fields": "{}"},
+                )
+            elif fn_name and not fn_name.startswith("__"):
+                fn_rows.setdefault(
+                    f"{mod_id}::{fn_name}",
+                    {
+                        "id": f"{mod_id}::{fn_name}",
+                        "pkg": pkg_id,
+                        "mod": mod_leaf,
+                        "fn": fn_name,
+                        "entry": bool(node.get("is_entry")),
+                        "vis": "public entry" if node.get("is_entry") else "public",
+                    },
+                )
+        for anode in ast_nodes.values():
+            if "struct" in str(anode.get("ast_kind") or "").lower():
+                mod_id = str(anode.get("module_id") or "unknown").strip() or "unknown"
+                pkg_id = mod_id.split("::")[0] if "::" in mod_id else mod_id
+                mod_leaf = mod_id.split("::")[-1] if "::" in mod_id else mod_id
+                code_txt = str(anode.get("code_text") or "")
+                m_st = re.search(r"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)", code_txt)
+                if m_st:
+                    sname = m_st.group(1)
+                    struct_rows.setdefault(
+                        f"{mod_id}::{sname}",
+                        {"id": f"{mod_id}::{sname}", "pkg": pkg_id, "mod": mod_leaf, "sname": sname, "fields": "{}"},
+                    )
+
+        structural_written = {
+            "ProtocolNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (p:ProtocolNode {id: row.id}) "
+                "SET p.name = row.name, p.package_address = row.addr, p.tvl_tier = row.tier, p.is_cross_protocol = row.cross",
+                list(proto_rows.values()),
+            ),
+            "ContractNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (c:ContractNode {id: row.id}) "
+                "SET c.package_id = row.pkg, c.module_name = row.mod, c.file_path = row.path",
+                list(contract_rows.values()),
+            ),
+            "FunctionNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (f:FunctionNode {id: row.id}) "
+                "SET f.package_id = row.pkg, f.module_name = row.mod, f.function_name = row.fn, f.is_entry = row.entry, f.visibility = row.vis",
+                list(fn_rows.values()),
+            ),
+            "StructNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (s:StructNode {id: row.id}) "
+                "SET s.package_id = row.pkg, s.module_name = row.mod, s.struct_name = row.sname, s.fields = row.fields",
+                list(struct_rows.values()),
+            ),
+        }
 
         # Upsert all relation edges idempotently (CALLS_CPG and TAINT_REACHES guaranteed non-starved)
         calls_cpg_written = _exec_batched(
@@ -4909,6 +5297,7 @@ class KuzuCpgEngine:
                 }
             )
         cpg_vectors_written = self._upsert_cpg_vectors_unlocked(cpg_vector_records)
+        self._write_cpg_ingestion_state_unlocked(digest_info)
 
         # Query authoritative persisted totals in kuzu_cpg.db
         persisted_nodes = {}
@@ -4941,8 +5330,18 @@ class KuzuCpgEngine:
             "persisted_node_counts": persisted_nodes,
             "persisted_rel_counts": persisted_rels,
             "persisted_rel_edges_total": sum(persisted_rels.values()),
+            "structural_nodes_written": structural_written,
             "movy_analysis_items": parsed["movy_analysis_items"],
             "treetrace_items": parsed["treetrace_items"],
+            "ingestion_state": {
+                "status": "updated",
+                "source_digest": digest_info["source_digest"],
+                "files_digest": digest_info["files_digest"],
+                "aux_digest": digest_info["aux_digest"],
+                "files_count": digest_info["files_count"],
+                "aux_count": digest_info["aux_count"],
+                "previous_source_digest": (previous_state or {}).get("source_digest", ""),
+            },
         }
 
 
@@ -5117,11 +5516,35 @@ _CPG_REL_TABLES: Tuple[str, ...] = (
 )
 
 
-def _discover_move_files_for_cpg(package_dirs: Any) -> List[Path]:
-    """Deterministically discover `*.move` source or Revela-decompiled files from `package_dirs`."""
+def _raw_pkg_items(package_dirs: Any) -> List[Any]:
     if package_dirs is None:
         return []
-    raw_items = [package_dirs] if isinstance(package_dirs, (str, os.PathLike)) else list(package_dirs)
+    return [package_dirs] if isinstance(package_dirs, (str, os.PathLike)) else list(package_dirs)
+
+
+def _discover_move_files_for_cpg(package_dirs: Any, *, expand_system: bool = False) -> List[Path]:
+    """Deterministically discover `*.move` source or Revela-decompiled files from `package_dirs`."""
+    raw_items = _raw_pkg_items(package_dirs)
+    if expand_system:
+        extra_roots: List[Path] = []
+        env_extra = os.environ.get("SHADOW_EXTRA_CPG_ROOTS", "").strip()
+        if env_extra:
+            extra_roots.extend(Path(p.strip()) for p in env_extra.split(os.pathsep) if p.strip())
+        home_move = Path.home() / ".move"
+        if home_move.is_dir():
+            for sub in home_move.glob("*/crates/sui-framework"):
+                extra_roots.append(sub)
+            for sub in home_move.glob("*/crates/move-stdlib"):
+                extra_roots.append(sub)
+        for cand in [
+            Path("/opt/shadow/current/data/decompiled"),
+            Path("/opt/shadow/current/upstream_frameworks"),
+            Path("/srv/shadow/ref/upstream_frameworks"),
+        ]:
+            if cand.is_dir():
+                extra_roots.append(cand)
+        raw_items = list(raw_items) + extra_roots
+
     discovered: List[Path] = []
     seen: set[Path] = set()
     skip_dirs = {".git", "build", "dependencies", "target", "node_modules", "__pycache__"}
@@ -5148,6 +5571,149 @@ def _discover_move_files_for_cpg(package_dirs: Any) -> List[Path]:
                         discovered.append(fpath)
     discovered.sort(key=lambda x: str(x))
     return discovered
+
+
+def _discover_cpg_auxiliary_inputs(package_dirs: Any) -> Dict[str, List[Path]]:
+    """Discover Move-v7 `.mv.asm`, Movy `.dot` call-graphs, `repo_*.sqlite3`, and `movescanner_ir` JSONs."""
+    raw_items = _raw_pkg_items(package_dirs)
+    data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if data_root:
+        for sub in ("movescanner_ir", "movy_runs"):
+            cand = Path(data_root) / sub
+            if cand.is_dir():
+                raw_items.append(cand)
+    ipc_root = os.environ.get("SHADOW_IPC_DIR", "").strip() or os.environ.get("SHADOW_IPC_ROOT", "").strip()
+    if ipc_root and Path(ipc_root).is_dir():
+        raw_items.append(Path(ipc_root))
+
+    asm_files: List[Path] = []
+    dot_files: List[Path] = []
+    sqlite_files: List[Path] = []
+    ir_files: List[Path] = []
+    seen: set[Path] = set()
+    skip_dirs = {".git", "build", "target", "node_modules", "__pycache__"}
+    for item in raw_items:
+        if not item:
+            continue
+        p = Path(item)
+        if not p.exists() or p.is_file():
+            continue
+        for root, dirs, files in os.walk(p):
+            dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+            for fname in sorted(files):
+                fpath = (Path(root) / fname).resolve()
+                if fpath in seen:
+                    continue
+                fl = fname.lower()
+                if fl.endswith(".mv.asm"):
+                    seen.add(fpath)
+                    asm_files.append(fpath)
+                elif fl.endswith(".dot") and ("call_graph" in fl or "movy" in fl):
+                    seen.add(fpath)
+                    dot_files.append(fpath)
+                elif fl.endswith(".sqlite3") and ("repo" in fl or "movy_repo_info" in fl):
+                    seen.add(fpath)
+                    sqlite_files.append(fpath)
+                elif fl.endswith(".json") and "movescanner_ir" in str(fpath).lower():
+                    seen.add(fpath)
+                    ir_files.append(fpath)
+    return {"asm": asm_files, "dot": dot_files, "sqlite": sqlite_files, "ir": ir_files}
+
+
+def _ingest_auxiliary_cpg_artifacts(parsed: Dict[str, Any], aux: Dict[str, List[Path]]) -> None:
+    """Merge `.mv.asm`, `.dot`, `repo_*.sqlite3`, and `movescanner_ir` into the parsed CPG bundle."""
+    cpg_nodes = parsed["cpg_nodes"]
+    ast_nodes = parsed["ast_nodes"]
+    cfg_blocks = parsed["cfg_blocks"]
+    calls_edges = parsed["calls_cpg_edges"]
+
+    def _add_aux_cpg(nid: str, proto: str, mod_id: str, fn_name: str, ntype: str, is_entry: bool = False) -> None:
+        cpg_nodes.setdefault(
+            nid,
+            {
+                "node_id": nid,
+                "protocol_name": proto,
+                "module_id": mod_id,
+                "function_name": fn_name,
+                "node_type": ntype,
+                "is_entry": is_entry,
+            },
+        )
+
+    for asm_p in aux.get("asm", []):
+        try:
+            text = asm_p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        proto = asm_p.parent.parent.name if asm_p.parent.name == "disassembled_v7" else asm_p.parent.name
+        mod_name = asm_p.stem.replace(".mv", "")
+        mod_id = f"{proto}::{mod_name}"
+        cur_fn = ""
+        for ln_no, line in enumerate(text.splitlines(), start=1):
+            s = line.strip()
+            m_fn = re.match(r"^(?:public\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)", s)
+            if m_fn:
+                cur_fn = m_fn.group(1)
+                nid = f"cpg::asm::{mod_id}::{cur_fn}"
+                _add_aux_cpg(nid, proto, mod_id, cur_fn, "function", "entry " in s)
+                ast_id = f"ast::asm::{mod_id}::{cur_fn}::{ln_no}"
+                ast_nodes.setdefault(
+                    ast_id,
+                    {"node_id": ast_id, "cpg_node_id": nid, "module_id": mod_id, "function_name": cur_fn, "ast_kind": "asm_function", "code_text": s[:240], "line_number": ln_no},
+                )
+            elif re.match(r"^struct\s+([A-Za-z_][A-Za-z0-9_]*)", s):
+                sname = s.split()[1].split("<")[0].rstrip("{")
+                _add_aux_cpg(f"cpg::asm::{mod_id}::{sname}", proto, mod_id, sname, "struct", False)
+            elif cur_fn and ("Call" in s or "BrTrue" in s or "BrFalse" in s):
+                bid = f"cfg::asm::{mod_id}::{cur_fn}::{ln_no}"
+                cfg_blocks.setdefault(
+                    bid,
+                    {"block_id": bid, "cpg_node_id": f"cpg::asm::{mod_id}::{cur_fn}", "module_id": mod_id, "function_name": cur_fn, "block_kind": "asm_op", "condition_expr": s[:120], "block_index": ln_no},
+                )
+
+    for dot_p in aux.get("dot", []):
+        try:
+            text = dot_p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        proto = dot_p.stem.replace("movy_call_graph_", "") or "movy_dot"
+        for m in re.finditer(r'"([^"]+)"\s*->\s*"([^"]+)"', text):
+            src_lbl, dst_lbl = m.group(1).strip(), m.group(2).strip()
+            src_id = f"cpg::dot::{proto}::{src_lbl}"
+            dst_id = f"cpg::dot::{proto}::{dst_lbl}"
+            _add_aux_cpg(src_id, proto, src_lbl.rsplit("::", 1)[0] if "::" in src_lbl else proto, src_lbl.split("::")[-1], "function")
+            _add_aux_cpg(dst_id, proto, dst_lbl.rsplit("::", 1)[0] if "::" in dst_lbl else proto, dst_lbl.split("::")[-1], "function")
+            calls_edges.append({"src": src_id, "dst": dst_id, "call_site": "dot_edge", "call_kind": "dot_call_graph"})
+
+    for ir_p in aux.get("ir", []):
+        try:
+            data = json.loads(ir_p.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        proto = ir_p.parent.name
+        items = data if isinstance(data, list) else data.get("functions", []) if isinstance(data, dict) else []
+        for idx, item in enumerate(items[:500]):
+            if not isinstance(item, dict):
+                continue
+            fn = str(item.get("function") or item.get("name") or f"ir_fn_{idx}")
+            mod = str(item.get("module") or proto)
+            _add_aux_cpg(f"cpg::ir::{proto}::{mod}::{fn}", proto, f"{proto}::{mod}", fn, "function")
+
+    for sq_p in aux.get("sqlite", []):
+        try:
+            con = sqlite3.connect(f"file:{sq_p}?mode=ro", uri=True)
+            tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            for t in tables:
+                if "func" in t.lower():
+                    cols = [c[1] for c in con.execute(f'PRAGMA table_info("{t}")').fetchall()]
+                    if "name" in cols or "function_name" in cols:
+                        col = "function_name" if "function_name" in cols else "name"
+                        for (fn,) in con.execute(f'SELECT DISTINCT "{col}" FROM "{t}" LIMIT 500').fetchall():
+                            if fn:
+                                _add_aux_cpg(f"cpg::repo::{sq_p.stem}::{fn}", sq_p.stem, sq_p.stem, str(fn), "function")
+            con.close()
+        except Exception:
+            continue
 
 
 def _try_init_tree_sitter_move() -> Any:
@@ -6552,6 +7118,32 @@ def extract_cpg_movy_seed_data(max_nodes: int = 250) -> Dict[str, Any]:
         "structs": structs,
         "skry_edges": skry_edges,
     }
+
+
+def resolve_l2_graph_backend() -> str:
+    """Resolve the active L2 embedded graph backend without dual-loading kuzu and ladybug."""
+    explicit = os.environ.get("SHADOW_L2_GRAPH_BACKEND", "").strip().lower()
+    if explicit in ("ladybug", "kuzu"):
+        return explicit
+    import importlib.util
+
+    if "kuzu" not in sys.modules and any(
+        importlib.util.find_spec(name) is not None for name in ("ladybug", "real_ladybug")
+    ):
+        return "ladybug"
+    return "kuzu"
+
+
+def open_l2_graph_store(db_path: Path | str, *, read_only: bool = False, **kwargs: Any) -> Any:
+    """Open the configured L2 embedded graph store (LadybugDB 0.24.0 preferred)."""
+    backend = resolve_l2_graph_backend()
+    if backend == "ladybug":
+        from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+
+        return LadybugGraphEngine(db_path, read_only=read_only, **kwargs)
+    import kuzu  # type: ignore
+
+    return kuzu.Database(str(db_path), read_only=read_only)
 
 
 if __name__ == "__main__":

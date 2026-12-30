@@ -14,6 +14,7 @@ pub enum MovySubcommand {
 }
 
 #[derive(Parser)]
+#[command(name = "movy", version)]
 pub struct MovyCommand {
     #[clap(subcommand)]
     pub cmd: MovySubcommand,
@@ -67,4 +68,48 @@ fn main() {
         .build()
         .expect("can not build tokio")
         .block_on(main_entry())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::{MovyCommand, MovySubcommand};
+
+    #[test]
+    fn version_flag_reports_crate_version_via_display_version() {
+        // Before PKG-159-P0 `movy --version` aborted with clap exit code 2
+        // (unknown argument): MovyCommand carried no version attribute.
+        let err = match MovyCommand::try_parse_from(["movy", "--version"]) {
+            Err(err) => err,
+            Ok(_) => panic!("--version must terminate parsing as a display-version error"),
+        };
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
+        let rendered = err.to_string();
+        assert!(
+            rendered.contains("0.0.4"),
+            "version output must contain the crate version 0.0.4, got: {rendered}"
+        );
+    }
+
+    #[test]
+    fn existing_cli_surface_is_unchanged() {
+        // The default-args subcommand still parses (SuiFuzzArgs has defaults).
+        let parsed = MovyCommand::try_parse_from(["movy", "sui", "fuzz"])
+            .expect("movy sui fuzz must keep parsing without arguments");
+        assert!(matches!(
+            parsed,
+            MovyCommand {
+                cmd: MovySubcommand::Sui(_)
+            }
+        ));
+
+        // Missing subcommands keep failing (required subcommand contract).
+        assert!(MovyCommand::try_parse_from(["movy"]).is_err());
+        assert!(MovyCommand::try_parse_from(["movy", "sui"]).is_err());
+        assert!(MovyCommand::try_parse_from(["movy", "analysis"]).is_err());
+
+        // The commented-out Aptos arm must not become callable.
+        assert!(MovyCommand::try_parse_from(["movy", "aptos"]).is_err());
+    }
 }

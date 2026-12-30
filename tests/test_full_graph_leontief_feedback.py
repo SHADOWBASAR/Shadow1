@@ -147,7 +147,7 @@ def test_temp_helix_exact_edge_and_duckpgq_shortest(tmp_path, monkeypatch):
     assert blocked["leontief_weight_allowed"] is False
     assert allowed["leontief_weight_allowed"] is True
     ladybug = sync_ladybug_store(memory, nodes, edges, patterns=[])
-    assert ladybug["status"] in ("UNAVAILABLE", "ERROR", "OK", "SUCCESS")
+    assert ladybug["status"] in ("UNAVAILABLE", "ERROR", "OK", "SUCCESS", "EMBEDDED_SYNCED")
     assert sync_duckdb_pgq_store(memory, nodes, edges)["counts"]["edges"] == 1
     paths = query_duckpgq_any_shortest_paths(memory, src_id="source", dst_id="sink")
     assert len(paths) == 1 and paths[0]["path_length"] == 1
@@ -156,7 +156,7 @@ def test_temp_helix_exact_edge_and_duckpgq_shortest(tmp_path, monkeypatch):
 
 def test_reader_and_ucb_source_chain_is_explicit_without_runtime_claim():
     # Textual contract checks alone cannot prove that any *deployed* reader saw these bytes.
-    mission = (ROOT / "rust_controller/src/mission_filter.rs").read_text(encoding="utf-8")
+    mission = (ROOT / "rust_controller/src/mission_filter/mod.rs").read_text(encoding="utf-8")
     controller = (ROOT / "rust_controller/src/main.rs").read_text(encoding="utf-8")
     scheduler = (ROOT / "rust_controller/src/scheduler.rs").read_text(encoding="utf-8")
     assert "pub fn load_verified_jetson_leontief_priors(" in mission

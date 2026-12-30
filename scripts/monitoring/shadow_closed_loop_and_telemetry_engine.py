@@ -28,10 +28,21 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
+
 SHM_DIR = "/dev/shm/shadow_ipc"
 METRICS_FILE = os.path.join(SHM_DIR, "metrics.prom")
 LIVE_STATE_FILE = os.path.join(SHM_DIR, "live_state.json")
 KUZU_L2_SUMMARY_FILE = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+# PKG-148 Track 05: LadybugDB primary store summary. Honors the deployed IPC dir
+# (the Primary uses /srv/shadow/prod/ipc via SHADOW_IPC_DIR/SHADOW_IPC_ROOT) without
+# changing the legacy SHM_DIR constants.
+LBUG_IPC_DIR = (
+    os.environ.get("SHADOW_IPC_DIR")
+    or os.environ.get("SHADOW_IPC_ROOT")
+    or SHM_DIR
+)
+LBUG_STORE_SUMMARY_FILE = os.path.join(LBUG_IPC_DIR, "lbug_store_summary.json")
 KUZU_CPG_LIVE_SNAPSHOT_FILE = os.environ.get(
     "SHADOW_KUZU_CPG_SNAPSHOT", os.path.join(SHM_DIR, "kuzu_cpg_live_snapshot.json")
 )
@@ -55,8 +66,35 @@ def _default_sqlite_unified_path():
     return candidates[0]
 
 
+def _discover_movy_analysis_db_paths():
+    """Presence-only canonical/per-package discovery; never opens SQLite content."""
+    candidates = [os.path.join(DATA_DIR, "movy_analysis.sqlite3")]
+    export_dir = str(os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip()
+    if not export_dir:
+        export_dir = os.path.join(MEMORY_DIR, "movy_analysis")
+    candidates.extend(sorted(glob.glob(os.path.join(export_dir, "*.sqlite3"))))
+    found = []
+    seen = set()
+    for candidate in candidates:
+        if not os.path.isfile(candidate) or os.path.islink(candidate):
+            continue
+        resolved = os.path.abspath(candidate)
+        key = os.path.normcase(resolved)
+        if key not in seen:
+            seen.add(key)
+            found.append(resolved)
+    return found
+
+
+def _refresh_movy_analysis_db_paths():
+    global SQLITE_MOVY_ANALYSIS_PATHS
+    SQLITE_MOVY_ANALYSIS_PATHS = _discover_movy_analysis_db_paths()
+    return list(SQLITE_MOVY_ANALYSIS_PATHS)
+
+
 SQLITE_UNIFIED = _default_sqlite_unified_path()
 SQLITE_MOVY_ANALYSIS = os.path.join(DATA_DIR, "movy_analysis.sqlite3")
+SQLITE_MOVY_ANALYSIS_PATHS = _discover_movy_analysis_db_paths()
 SQLITE_ASI_ARCH = os.path.join(MEMORY_DIR, "asi_arch_memory.db")
 SQLITE_SOPHIA = os.path.join(MEMORY_DIR, "sophia_anti_loop.db")
 KUZU_DB_PATH = os.path.join(MEMORY_DIR, "kuzu_db")
@@ -156,6 +194,7 @@ GLOBAL_STATE = {
     "deprecated_metric_aliases": DEPRECATED_GRAPH_ALIASES,
     "metric_sources": {
         "movy_runs": "Active live movy worker processes from /proc or ps; NaN on probe error",
+        "movy_analysis_db_count": "Canonical plus per-package repo-info DB files; presence only, no SQLite content read",
         "sqlite_graph_nodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_nodes; not Kuzu L2; NaN on error/unavailable",
         "sqlite_graph_edges": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_edges; not Kuzu L2; NaN on error/unavailable",
         "kuzu_nodes": "KUZU_DB_PATH (Kuzu L1 kuzu_db): isolated read_only subprocess sum over NODE tables; distinct from Kuzu L2; NaN on error/unavailable",
@@ -196,6 +235,8 @@ GLOBAL_STATE = {
     "total_executions": math.nan,
     "total_coverage_hits": math.nan,
     "movy_runs": math.nan,
+    "movy_analysis_db_count": 0,
+    "movy_analysis_db_paths": [],
     "z3_sat_models": 0,
     "cvc5_sat_models": 0,
     "unified_graph_verified_findings": math.nan,
@@ -505,6 +546,25 @@ def probe_kuzu_l2_summary(summary_path=None):
         return math.nan, math.nan, math.nan, f"kuzu_l2_summary_error:{exc}"
 
 
+def probe_lbug_store_summary(summary_path=None):
+    """Lock-free read of the LadybugDB primary store summary (``lbug_store_summary.json``).
+
+    Missing or unreadable sources return ``(None, reason)``; counts are never
+    fabricated (missing != measured_zero).
+    """
+    path = LBUG_STORE_SUMMARY_FILE if summary_path is None else summary_path
+    if not path or not os.path.exists(path):
+        return None, f"lbug_store_summary_missing:{path}"
+    try:
+        with open(path, "r", encoding="utf-8") as stream:
+            data = json.load(stream)
+        if not isinstance(data, dict):
+            return None, "lbug_store_summary_not_object"
+        return data, None
+    except Exception as exc:
+        return None, f"lbug_store_summary_error:{exc}"
+
+
 def probe_live_findings_summary(summary_path=None):
     """Read-only probe of controller's atomic `live_findings_summary.json`.
 
@@ -655,9 +715,10 @@ def _discover_movy_runs():
 
 def collect_telemetry():
     """Harvests metrics across Movy runs (Zero-Belobog), Read-Only SQLite, Kuzu L2, Graphnosis, Neo4j, and Sui Fork."""
-    global GLOBAL_STATE
+    global GLOBAL_STATE, SQLITE_MOVY_ANALYSIS_PATHS
 
     probe_errors = {}
+    movy_analysis_db_paths = _refresh_movy_analysis_db_paths()
 
     movy_workers, movy_proc_err = probe_active_movy_workers()
     if movy_proc_err:
@@ -975,9 +1036,13 @@ def collect_telemetry():
     if neo4j_listening is True and GraphDatabase is not None:
         driver = None
         try:
-            pw = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+            # F-28 / Track 05: credentials only from environment (systemd EnvironmentFile); no hardcoded fallback.
+            pw = os.environ.get("NEO4J_PASSWORD", "")
             user = os.environ.get("NEO4J_USER", "neo4j")
-            driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=(user, pw))
+            neo4j_uri = "bolt://127.0.0.1:7687"
+            driver = GraphDatabase.driver(
+                neo4j_uri, auth=neo4j_driver_auth(neo4j_uri, (user, pw))
+            )
             with driver.session() as session:
                 rec1 = session.run("MATCH (n:DualGraphNode) RETURN count(n) as cnt").single()
                 if rec1 is None:
@@ -1004,6 +1069,8 @@ def collect_telemetry():
 
     with STATE_LOCK:
         GLOBAL_STATE["movy_runs"] = movy_workers
+        GLOBAL_STATE["movy_analysis_db_count"] = len(movy_analysis_db_paths)
+        GLOBAL_STATE["movy_analysis_db_paths"] = movy_analysis_db_paths
         GLOBAL_STATE["movy_campaigns"] = movy_campaign_data
         GLOBAL_STATE["total_cycles"] = total_cycles
         GLOBAL_STATE["total_seeds"] = total_seeds
@@ -1113,6 +1180,10 @@ def write_prometheus_metrics():
     lines.append("# TYPE movy_runs gauge")
     lines.append(f'movy_runs {fv(st["movy_runs"])}')
 
+    lines.append("# HELP movy_analysis_db_count Canonical and per-package Movy repo-info DBs; presence only")
+    lines.append("# TYPE movy_analysis_db_count gauge")
+    lines.append(f'movy_analysis_db_count {fv(st.get("movy_analysis_db_count", 0))}')
+
     lines.append("# HELP z3_sat_models Counterexamples synthesized by Z3 SMT solver")
     lines.append("# TYPE z3_sat_models counter")
     lines.append(f'z3_sat_models {fv(st["z3_sat_models"])}')
@@ -1151,6 +1222,33 @@ def write_prometheus_metrics():
     lines.append("# HELP kuzu_l2_schema_valid Lock-free Kuzu L2 schema validity flag (1=valid, 0=invalid, NaN if unavailable)")
     lines.append("# TYPE kuzu_l2_schema_valid gauge")
     lines.append(f'kuzu_l2_schema_valid {fv(st.get("kuzu_l2_schema_valid", math.nan))}')
+
+    # PKG-148 Track 05: LadybugDB primary store lbug_* metrics (lock-free summary read;
+    # NaN strictly means missing/unmeasured, never measured_zero).
+    lbug_summary, _lbug_probe_err = probe_lbug_store_summary(LBUG_STORE_SUMMARY_FILE)
+    lbug_counts = {}
+    if isinstance(lbug_summary, dict) and isinstance(lbug_summary.get("counts"), dict):
+        lbug_counts = lbug_summary["counts"]
+
+    def _lbug_val(key):
+        raw = lbug_counts.get(key)
+        return fv(raw if raw is not None else math.nan)
+
+    lines.append("# HELP shadow_lbug_nodes LadybugDB primary store total nodes from lbug_store_summary.json (NaN if unavailable; missing != measured_zero)")
+    lines.append("# TYPE shadow_lbug_nodes gauge")
+    lines.append(f"shadow_lbug_nodes {_lbug_val('ladybug_nodes_total')}")
+    lines.append("# HELP shadow_lbug_edges LadybugDB primary store total edges from lbug_store_summary.json (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_edges gauge")
+    lines.append(f"shadow_lbug_edges {_lbug_val('ladybug_edges_total')}")
+    lines.append("# HELP shadow_lbug_cpg_ast_facts LadybugDB CPG AstNode facts from lbug_cpg_projection.arrow/summary (NaN if unavailable; supersedes kuzu-backed cpg_ast_facts=0)")
+    lines.append("# TYPE shadow_lbug_cpg_ast_facts gauge")
+    lines.append(f"shadow_lbug_cpg_ast_facts {_lbug_val('ladybug_cpg_ast_facts')}")
+    lines.append("# HELP shadow_lbug_dual_graph_edges LadybugDB Dual-Graph edges (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_dual_graph_edges gauge")
+    lines.append(f"shadow_lbug_dual_graph_edges {_lbug_val('ladybug_dual_graph_edges')}")
+    lines.append("# HELP shadow_lbug_stale_count STALE assertion count from the LadybugDB primary summary (NaN if unavailable)")
+    lines.append("# TYPE shadow_lbug_stale_count gauge")
+    lines.append(f"shadow_lbug_stale_count {_lbug_val('stale_count')}")
 
     lines.append("# HELP unified_graph_verified_findings Rows in shadow_unified_graph.sqlite3::unified_verified_findings (distinct from Sophia; NaN on error)")
     lines.append("# TYPE unified_graph_verified_findings gauge")

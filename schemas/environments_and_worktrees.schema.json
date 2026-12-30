@@ -12,10 +12,18 @@
     "planes"
   ],
   "properties": {
-    "schema_version": { "const": "2026-11-27" },
-    "updated_at": { "type": "string" },
-    "canonical_master_plan": { "const": "shadow1_full_architecture_master_plan.md" },
-    "active_stage_dir": { "const": "docs/plans/stages" },
+    "schema_version": {
+      "const": "2026-11-27"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "canonical_master_plan": {
+      "const": "shadow1_full_architecture_master_plan.md"
+    },
+    "active_stage_dir": {
+      "const": "docs/plans/stages"
+    },
     "planes": {
       "type": "object",
       "required": [
@@ -26,6 +34,90 @@
         "PRODUCTION_GCP",
         "PROTECTED_REFERENCE"
       ]
+    },
+    "current_topology_pkg162": {
+      "type": "object",
+      "description": "Optional current role metadata; does not assert deployment or runtime acceptance.",
+      "required": [
+        "vm1",
+        "vm2",
+        "unified_merge_vm2",
+        "backup_snapshots_succeeded",
+        "cloud_fabric"
+      ],
+      "properties": {
+        "vm1": {
+          "type": "object",
+          "properties": {
+            "public_ip": {
+              "const": "57.162.26.130"
+            },
+            "private_ip": {
+              "const": "10.41.1.4"
+            },
+            "movy_subcommands": {
+              "const": 10
+            },
+            "worker_model": {
+              "const": "LONG_LIVED_EVENT_DRIVEN_WARM_RAM"
+            }
+          }
+        },
+        "vm2": {
+          "type": "object",
+          "properties": {
+            "public_ip": {
+              "const": "135.222.208.253"
+            },
+            "private_ip": {
+              "const": "10.40.1.4"
+            },
+            "movy_workers": {
+              "const": 0
+            },
+            "roles": {
+              "const": [
+                "ORTHOGONAL_FRAMEWORKS",
+                "PARALLAX",
+                "GRAPHS",
+                "CI"
+              ]
+            }
+          }
+        },
+        "jetson": {
+          "const": "192.168.178.36"
+        },
+        "lan_pc": {
+          "const": "192.168.178.61"
+        },
+        "unified_merge_vm2": {
+          "const": "RUNNING"
+        },
+        "backup_snapshots_succeeded": {
+          "const": "9/9"
+        },
+        "backup_storage": {
+          "const": "shadowbackups29/vhds"
+        },
+        "cloud_fabric": {
+          "type": "object",
+          "properties": {
+            "foundry_live_documents": {
+              "const": 1008
+            },
+            "cosmos_live_code_symbols": {
+              "const": 282
+            },
+            "receipt": {
+              "const": "docs/reports/2026-12-29-cloud-fabric-ersin3-unified-receipt.json"
+            }
+          }
+        },
+        "full_loop_accepted": {
+          "const": false
+        }
+      }
     }
   }
 }

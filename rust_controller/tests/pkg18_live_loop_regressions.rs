@@ -22,7 +22,7 @@ use shadow_rust_controller::storage_router::{
     PersistedFeedbackState, StorageRouter, StorageRouterConfig,
 };
 use shadow_rust_controller::vm_execution_bridge::{
-    VmExecutionBridge, CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005,
+    VmExecutionBridge, CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002, CANONICAL_GRPC_PORT_9005,
 };
 
 fn unique_tmp_dir(label: &str) -> std::path::PathBuf {
@@ -30,7 +30,12 @@ fn unique_tmp_dir(label: &str) -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("shadow_pkg18_{}_{}_{}", label, std::process::id(), ts));
+    let dir = std::env::temp_dir().join(format!(
+        "shadow_pkg18_{}_{}_{}",
+        label,
+        std::process::id(),
+        ts
+    ));
     std::fs::create_dir_all(&dir).expect("create temp dir");
     dir
 }
@@ -107,7 +112,8 @@ fn test_pkg18_f52a_level1_bandit_breaks_monoculture_after_cooldown_and_legacy_de
             }
         }
     });
-    let restored = StrategyFamilyBandit::from_json(&legacy_json).expect("parse legacy StrategyFamilyBandit");
+    let restored =
+        StrategyFamilyBandit::from_json(&legacy_json).expect("parse legacy StrategyFamilyBandit");
     assert!(
         !restored.is_strategy_deactivated("oracle_lag_liquidation_dust_flash"),
         "F-52a: Legacy 1e-104 decayed family must reactivate immediately"
@@ -147,7 +153,10 @@ fn test_pkg18_f52b_level2_ucb1_restart_cooldown_clamp_unlocks_arms() {
         ToolArm::SuiMoveProver,
         ToolArm::Z3Cvc5Smt,
     ] {
-        let entry = bandit.adapter_health.entry(arm).expect("health entry present");
+        let entry = bandit
+            .adapter_health
+            .entry(arm)
+            .expect("health entry present");
         assert!(
             entry.cooldown_until_step <= bandit.total_steps,
             "F-52b: stale cooldown for {:?} must be clamped to total_steps ({}), got {}",
@@ -282,7 +291,10 @@ fn test_pkg18_f41_f42_f43_autocombo_call_schema_real_bcs_and_fail_closed_gate() 
     });
     let raw = serde_json::to_vec(&autocombo_seed).unwrap();
     let eval = ParallaxForkRunner::evaluate_movy_json_seed_payload(&raw);
-    assert!(eval.rejected_reason.is_none(), "Valid AutoCombo seed must not be rejected");
+    assert!(
+        eval.rejected_reason.is_none(),
+        "Valid AutoCombo seed must not be rejected"
+    );
     assert_eq!(
         eval.move_call_targets.len(),
         2,
@@ -321,19 +333,23 @@ fn test_pkg18_f41_f42_f43_autocombo_call_schema_real_bcs_and_fail_closed_gate() 
     };
     FullForkPtbVerifier::enforce_on_strict_gate_verdict(&mut strict, &unconfirmed_fork);
     assert!(
-        !strict.economic_bounty_eligible && !strict.overall_verified,
+        !strict.economic_bounty_eligible && strict.overall_verified && strict.technical_verified,
         "F-43: E3 bounty MUST stay fail-closed when FullForkPtbVerifier did not confirm"
     );
     assert!(
         strict.technical_verified && strict.is_technical_witness_sub_threshold(),
-        "F-43: Technically verified E2 candidate must downgrade to TECHNICAL_WITNESS_SUB_THRESHOLD (not FP)"
+        "F-43: Technically verified E2 candidate must downgrade to TECHNICAL_WITNESS_CONFIRMED (not FP)"
     );
 }
 
 #[test]
 fn test_pkg18_f44_f45_two_witness_posterior_and_9005_default_routing() {
     let post = compute_two_witness_posterior(0.15, 0.90, 0.10, 0.90, 0.10);
-    assert!(post >= 0.9346, "Canonical two-witness posterior must clear Gate B >= 0.9346: {}", post);
+    assert!(
+        post >= 0.9346,
+        "Canonical two-witness posterior must clear Gate B >= 0.9346: {}",
+        post
+    );
 
     let crash = MovyCrashRecord {
         crash_id: "CRASH-PKG18".to_string(),
@@ -374,21 +390,21 @@ fn test_pkg18_f44_f45_two_witness_posterior_and_9005_default_routing() {
         results[0].p_bounty_score
     );
 
-    // F-45: Default PARALLAX gRPC routing unified on :9005 / cp=341905794
-    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005);
-    assert_eq!(PARALLAX_VM2_GRPC_ENDPOINT, "http://127.0.0.1:9005");
+    // F-45: Default PARALLAX gRPC routing unified on :9002 / cp=341905794
+    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002);
+    assert_eq!(PARALLAX_VM2_GRPC_ENDPOINT, "http://127.0.0.1:9002");
     if std::env::var("SHADOW_PARALLAX_GRPC_URL").is_err()
         && std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").is_err()
     {
         assert_eq!(
             MovySnapshotStoreConfig::default().sui_grpc_client_endpoint,
-            "http://127.0.0.1:9005"
+            "http://127.0.0.1:9002"
         );
         let cetus_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
             "cetus_clmm",
             Path::new("packages/cetus_clmm"),
         );
-        assert_eq!(cetus_ctx.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(cetus_ctx.parallax_rpc, "http://127.0.0.1:9002");
         assert_eq!(cetus_ctx.checkpoint, 341_905_794);
     }
 }
@@ -400,8 +416,17 @@ fn test_pkg18_f54_closed_feedback_loop_neo4j_ucb1_cognee_filter_nonlinear_and_pr
 
     // 2. neo4j_ucb1 influences select_next_adaptive_mission_idx_with_neo4j
     let digest = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
-    let m0 = ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "swap", digest, 341_905_794, 1, 0);
-    let m1 = ConcreteExecutionSeed4D::new_canonical("navi", "lending", "borrow", digest, 341_905_794, 2, 0);
+    let m0 =
+        ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "swap", digest, 341_905_794, 1, 0);
+    let m1 = ConcreteExecutionSeed4D::new_canonical(
+        "navi",
+        "lending",
+        "borrow",
+        digest,
+        341_905_794,
+        2,
+        0,
+    );
     let missions = vec![m0, m1];
     let mut neo4j_map = HashMap::new();
     neo4j_map.insert("navi::lending::borrow".to_string(), (0u64, 2.0f64));
@@ -425,12 +450,21 @@ fn test_pkg18_f54_closed_feedback_loop_neo4j_ucb1_cognee_filter_nonlinear_and_pr
     // 3. Cognee FP penalties skip legacy test_* keys and still apply real arms after SQLite hydration
     let mut bandit = Ucb1Bandit::default();
     let mut fb = PersistedFeedbackState::default();
-    fb.arm_penalty_offsets.insert("test_movy_arm".to_string(), -0.35);
-    fb.arm_penalty_offsets.insert("Z3_cvc5_SMT".to_string(), -0.25);
+    fb.arm_penalty_offsets
+        .insert("test_movy_arm".to_string(), -0.35);
+    fb.arm_penalty_offsets
+        .insert("Z3_cvc5_SMT".to_string(), -0.25);
     let applied = bandit.sync_arm_penalties_from_persisted_feedback(&fb);
-    assert_eq!(applied, 1, "F-54: Must skip test_movy_arm and apply real Z3_cvc5_SMT penalty");
-    assert!(!bandit.cognee_penalty_offset.contains_key(&ToolArm::MovyFuzzer));
-    assert!(bandit.cognee_penalty_offset.contains_key(&ToolArm::Z3Cvc5Smt));
+    assert_eq!(
+        applied, 1,
+        "F-54: Must skip test_movy_arm and apply real Z3_cvc5_SMT penalty"
+    );
+    assert!(!bandit
+        .cognee_penalty_offset
+        .contains_key(&ToolArm::MovyFuzzer));
+    assert!(bandit
+        .cognee_penalty_offset
+        .contains_key(&ToolArm::Z3Cvc5Smt));
 
     // 4. StorageRouter preserves nonlinear_metrics + nonlinear_boost_factor + nonlinear_loop_centrality
     let tmp = unique_tmp_dir("ipc_nonlinear");
@@ -458,7 +492,15 @@ fn test_pkg18_f54_closed_feedback_loop_neo4j_ucb1_cognee_filter_nonlinear_and_pr
         serde_json::to_string_pretty(&existing).unwrap(),
     )
     .unwrap();
-    let seed = ConcreteExecutionSeed4D::new_canonical("cetus_clmm", "pool", "swap", digest, 341_905_794, 1, 0);
+    let seed = ConcreteExecutionSeed4D::new_canonical(
+        "cetus_clmm",
+        "pool",
+        "swap",
+        digest,
+        341_905_794,
+        1,
+        0,
+    );
     let written = router
         .write_movy_ipc_control_with_graph_weights(
             "cetus_clmm",

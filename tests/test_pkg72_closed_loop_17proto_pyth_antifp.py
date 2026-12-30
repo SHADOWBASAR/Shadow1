@@ -203,7 +203,14 @@ def test_pkg72_dual_graph_merge_preserves_rust_execution_edges(tmp_path: Path) -
     assert (ipc_dir / "leontief_atlas_priors.arrow").is_file()
 
 
-def test_pkg72_kuzu_writeback_drain_revela_cpg_and_contagion_ptb_seeds(tmp_path: Path) -> None:
+def test_pkg72_kuzu_writeback_drain_revela_cpg_and_contagion_ptb_seeds(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
+    # Capacity fail-closed is covered by test_v24_engine_capacity_lifecycle;
+    # isolate this legacy ingest regression from the host's remaining free disk.
+    monkeypatch.setattr(
+        "scripts.shadow_movy_l0_l9_engine._preflight_kuzu_cpg_disk_capacity",
+        lambda _path: {"ok": True, "status": "OK"},
+    )
     """Verify ipc_kuzu_writeback_edges drain, Revela->Kuzu CPG ingest, and contagion PTB seeds."""
     mem_dir = tmp_path / "memory"
     ipc_dir = tmp_path / "ipc"
@@ -441,5 +448,7 @@ def test_pkg72_antifp_string_tools_filter_cognition_and_parity_decoupling(tmp_pa
         enable_parity_stores=False,
     )
     assert sync_res["arcadedb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
-    assert sync_res["ladybugdb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
+    # PKG-148 Track 05: LadybugDB is the post-Kuzu PRIMARY store and is no longer
+    # Tier-C parity-gated (UNAVAILABLE when the optional ladybug runtime is absent).
+    assert sync_res["ladybugdb"]["status"] in {"EMBEDDED_SYNCED", "UNAVAILABLE"}
     assert "cognee_ecl" in sync_res

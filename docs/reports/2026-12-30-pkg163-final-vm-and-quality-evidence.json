@@ -1,0 +1,96 @@
+{
+  "schema": {
+    "exporter": "shadow_scheduler::scheduler_event_reset_schema_json() plus official crate write test",
+    "sha256": "b00b5ecfb144e6e18efe4e6e47da86f5a3be3c673218cff03bc11a83129db50c",
+    "assessment": "existing schema matches actual current-source schemars export; earlier extra fields came from stale Cargo binary; fresh real-worktree test passes"
+  },
+  "generated_utc": "2026-12-30T00:19:10.237Z",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "source_state": "dirty PKG162/PKG163 worktree plus selective SSOT reanchor; no unified commit",
+  "vm1": {
+    "host": "20.7.147.218",
+    "hydration": {
+      "run": "/srv/shadow/runs/pkg163-final-r2-20261230/vm1-hydration",
+      "hydrated": "21/21",
+      "hydration_rc": 0,
+      "verify_rc": 0,
+      "reader": {
+        "present": true,
+        "valid": true,
+        "reason": "verified",
+        "entry_count": 21,
+        "hydrated_count": 21
+      },
+      "ring_rc": 0
+    },
+    "targeted": {
+      "suite": "tests/test_pkg18_live_cognition_and_registry.py",
+      "result": "4 passed, 1 skipped",
+      "rc": 0,
+      "kuzu": "isolated /srv/shadow/venvs/test-kuzu0113, kuzu==0.11.3"
+    }
+  },
+  "vm2": {
+    "host": "20.84.49.17",
+    "initial_matrix": {
+      "run": "/srv/shadow/runs/pkg163-final-r2-20261230/vm2-matrix",
+      "python_suites": 66,
+      "python_rc": 1,
+      "rust_rc": 101,
+      "note": "initial and superseded by targeted fixes; not a release gate"
+    },
+    "targeted_green": {
+      "tests/test_pkg162_ersin5_control_chain.py": "9 passed",
+      "tests/test_pkg163_scheduler_state_review_fixes.py": "12 passed",
+      "tests/test_sonar_ci_contract.py": "14 passed",
+      "tests/test_pkg78_mcp_guard_and_overwatch.py": "15 passed",
+      "tests/test_pkg159_math_graph_matrix.py": "29 passed",
+      "tests/test_pkg161_persistent_ucb.py": "48 passed"
+    },
+    "real_git_worktree": {
+      "path": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree",
+      "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "full_history": true,
+      "cargo_target": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree-target",
+      "python": {
+        "tests/test_worktree_to_openclaw_neo4j.py": "21 passed",
+        "tests/test_pkg159_full_plan_cap32_40_extraction.py": "25 passed",
+        "tests/test_pkg163_ci_security.py": "30 passed"
+      },
+      "rust": {
+        "pkg163_coderabbit_crosscut": "3 passed",
+        "pkg163_main_helix_closure": "40 passed",
+        "pkg163_r2_rust_hardening": "6 passed"
+      }
+    }
+  },
+  "quality_platforms": {
+    "report": "docs/reports/2026-12-30-pkg163-live-quality-platforms.json",
+    "sonar_secret_scan": {
+      "files": 12,
+      "rc": 0,
+      "clean_signal": true
+    },
+    "sonar_quality_analysis": "blocked by legacy US project link versus active EU connection; no project/gate claim",
+    "gitlab": "old pipeline 3261692105 failed 5 edge_memory imports; current sys.path fix verified, no new commit-bound pipeline",
+    "azure_devops": "old build 5 failed four Kuzu tests; current helper and isolated venv verified, no new commit-bound build",
+    "coderabbit": "44 completed local findings triaged and bounded fixes applied"
+  },
+  "open_items": [
+    "CFG_NEXT, DATA_DEP, UPGRADED_FROM, TaintFlow and W11 remain unproven/open",
+    "Aftermath_Router and Pyth_Oracle replacement IDs, Linkage dependency and Revela/v7/upstream paths remain open",
+    "SonarCloud EU project onboarding/re-linking is undecided; no quality gate exists",
+    "No final unified commit, 3-remote push, commit-bound CI, production service activation, E2/E3 loop or HackenProof proof",
+    "No sufficiently independently validated vulnerability findings or bounties"
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd_changes": false,
+    "mainnet_transactions": 0,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

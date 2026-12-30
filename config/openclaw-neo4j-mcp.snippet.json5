@@ -1,0 +1,25 @@
+// Merge only this named server after the desktop graph and uvx are available.
+// Set NEO4J_LOCAL_PASSWORD in the OpenClaw process environment before merging.
+{
+  "mcp": {
+    "servers": {
+      "neo4j-desktop-ro": {
+        "enabled": false,
+        "transport": "stdio",
+        "command": "uvx",
+        "args": ["neo4j-mcp-server"],
+        "env": {
+          "NEO4J_MCP_URI": "bolt://127.0.0.1:7687",
+          "NEO4J_MCP_USERNAME": "neo4j",
+          "NEO4J_MCP_PASSWORD": "${NEO4J_LOCAL_PASSWORD}",
+          "NEO4J_MCP_DATABASE": "neo4j",
+          "NEO4J_MCP_READ_ONLY": "true",
+          "NEO4J_MCP_TOOLS": "get-schema,read-cypher"
+        },
+        "toolFilter": {
+          "include": ["get-schema", "read-cypher"]
+        }
+      }
+    }
+  }
+}

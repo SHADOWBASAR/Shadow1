@@ -6,25 +6,25 @@
 //! - Filter 3 (Cross-Protocol Topology): Bridge couples & Package Upgrades -> 400 missions (P(Topology) = 12.5%)
 //! Total Focused Missions: 96 + 300 + 400 = 796 (~80.39% noise suppression).
 
-use serde::{Deserialize, Serialize};
-use crate::property_spec::PropertySpec;
 use crate::framework_adapters::{MovyConcolicOp, MovyStaticDetector};
+use crate::property_spec::PropertySpec;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StateChannel {
-    Amount,      // n1 = 35
-    Time,        // n2 = 20
-    Position,    // n3 = 20
-    Object,      // n4 = 10
-    Permission,  // n5 = 10
-    Message,     // n6 = 1
+    Amount,     // n1 = 35
+    Time,       // n2 = 20
+    Position,   // n3 = 20
+    Object,     // n4 = 10
+    Permission, // n5 = 10
+    Message,    // n6 = 1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CausalRole {
-    Producer,    // Creates state/price deviation (e.g. Pyth lag, rounding bias)
-    Propagator,  // Spreads deviation through pool shares/LTV (e.g. NAVI reserve)
-    Monetizer,   // Liquidates / drains value in atomic PTB (e.g. Flash Loan)
+    Producer,   // Creates state/price deviation (e.g. Pyth lag, rounding bias)
+    Propagator, // Spreads deviation through pool shares/LTV (e.g. NAVI reserve)
+    Monetizer,  // Liquidates / drains value in atomic PTB (e.g. Flash Loan)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,24 +54,68 @@ pub fn is_cross_protocol_link(proto_a: &str, proto_b: &str) -> bool {
 
 pub struct SearchPlanner;
 
+static PERSISTENT_HEDGE_CALIBRATOR: std::sync::OnceLock<
+    std::sync::Mutex<shadow_scheduler::PrequentialHedgeCalibrator>,
+> = std::sync::OnceLock::new();
+
 impl SearchPlanner {
+    /// Returns the persistent process-wide `PrequentialHedgeCalibrator` mutex
+    /// (never re-created per call, so weights adapt across daemon steps).
+    pub fn persistent_hedge_calibrator(
+    ) -> &'static std::sync::Mutex<shadow_scheduler::PrequentialHedgeCalibrator> {
+        PERSISTENT_HEDGE_CALIBRATOR.get_or_init(|| {
+            std::sync::Mutex::new(shadow_scheduler::PrequentialHedgeCalibrator::new(
+                4, 0.95, 2.0, 0.08, 0.05,
+            ))
+        })
+    }
+
+    /// Evaluates a live outcome against the persistent `PrequentialHedgeCalibrator`
+    /// and returns the updated simplex weights `[w0, w1, w2, w3]`.
+    pub fn update_persistent_hedge_weights(signals: &[f64; 4], outcome_y: f64) -> Vec<f64> {
+        let mut guard = Self::persistent_hedge_calibrator()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.update(signals, outcome_y).to_vec()
+    }
     /// Evaluates Filter 1: Same-Channel match.
     pub fn is_same_channel(c1: StateChannel, c2: StateChannel, c3: StateChannel) -> bool {
         c1 == c2 && c2 == c3
     }
 
     /// Evaluates Filter 2: Causal Role Chain (Producer -> Propagator -> Monetizer on shared state field).
-    pub fn is_valid_causal_chain(b1: &DefectClassBinding, b2: &DefectClassBinding, b3: &DefectClassBinding) -> bool {
+    pub fn is_valid_causal_chain(
+        b1: &DefectClassBinding,
+        b2: &DefectClassBinding,
+        b3: &DefectClassBinding,
+    ) -> bool {
         b1.role == CausalRole::Producer
             && b2.role == CausalRole::Propagator
             && b3.role == CausalRole::Monetizer
-            && (b1.shared_object_field == b2.shared_object_field || b2.shared_object_field == b3.shared_object_field)
+            && (b1.shared_object_field == b2.shared_object_field
+                || b2.shared_object_field == b3.shared_object_field)
     }
 
     pub const CANONICAL_SYSTEMS: [&'static str; 19] = [
-        "navi", "cetus", "deepbook", "suilend", "scallop", "bucket", "aftermath",
-        "bluefin", "typus", "turbos", "kriya", "volo", "haedal", "sui_bridge",
-        "pyth", "supra", "switchboard", "xoracle", "wormhole",
+        "navi",
+        "cetus",
+        "deepbook",
+        "suilend",
+        "scallop",
+        "bucket",
+        "aftermath",
+        "bluefin",
+        "typus",
+        "turbos",
+        "kriya",
+        "volo",
+        "haedal",
+        "sui_bridge",
+        "pyth",
+        "supra",
+        "switchboard",
+        "xoracle",
+        "wormhole",
     ];
 
     /// Evaluates Filter 3: Cross-Protocol Topology Link across all 14 DeFi & 5 Oracle/Bridge systems.
@@ -80,7 +124,10 @@ impl SearchPlanner {
         let p_b = proto_b.to_lowercase();
 
         let find_system = |p: &str| -> Option<&'static str> {
-            Self::CANONICAL_SYSTEMS.iter().copied().find(|sys| p.contains(sys))
+            Self::CANONICAL_SYSTEMS
+                .iter()
+                .copied()
+                .find(|sys| p.contains(sys))
         };
 
         if let (Some(sys_a), Some(sys_b)) = (find_system(&p_a), find_system(&p_b)) {
@@ -113,8 +160,8 @@ impl SearchPlanner {
 
     /// Computes the exact 3-tier count summary according to the canonical `shadow_search_planner` cascade model.
     pub fn compute_cascade_reduction() -> (usize, usize, usize, usize) {
-        let tier1 = shadow_search_planner::TIER1_SAME_CHANNEL as usize;   // 96
-        let tier2 = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize;  // 300
+        let tier1 = shadow_search_planner::TIER1_SAME_CHANNEL as usize; // 96
+        let tier2 = shadow_search_planner::TIER2_CAUSAL_CHAINS as usize; // 300
         let tier3 = shadow_search_planner::TIER3_CROSS_PROTOCOL as usize; // 400
         let total = shadow_search_planner::FOCUSED_MISSION_SPACE as usize; // 796
         (tier1, tier2, tier3, total)
@@ -209,7 +256,11 @@ impl SearchPlanner {
         bounded_e1_prior: f64,
         sink_distance_hops: u32,
         visits: u64,
-    ) -> (shadow_search_planner::AtlasLeontiefMissionPrior, f64, shadow_scheduler::ParetoFitness10D) {
+    ) -> (
+        shadow_search_planner::AtlasLeontiefMissionPrior,
+        f64,
+        shadow_scheduler::ParetoFitness10D,
+    ) {
         let prior = shadow_search_planner::AtlasLeontiefMissionPrior {
             mission_id: mission_id.to_string(),
             doc_package_key: doc_package_key.to_string(),
@@ -219,24 +270,95 @@ impl SearchPlanner {
             bounded_e1_prior,
             sink_distance_hops,
         };
-        let mut hedge = shadow_scheduler::PrequentialHedgeCalibrator::new(4, 0.95, 2.0, 0.08, 0.05);
         let eff = prior.effective_prior(0.25, visits);
-        let _weights = hedge.update(&[stage_effort_x, adjoint_y, bounded_e1_prior, eff], eff);
+        let signals = [stage_effort_x, adjoint_y, bounded_e1_prior, eff];
+        let weights = Self::update_persistent_hedge_weights(&signals, eff);
+        let hedge_score: f64 = weights
+            .iter()
+            .zip(signals.iter())
+            .map(|(w, s)| w * s.clamp(0.0, 1.0))
+            .sum();
+        let visit_cap = 0.20 / (1.0 + (visits as f64));
+        let calibrated_eff = if eff <= 0.0 {
+            0.0
+        } else {
+            (0.5 * eff + 0.5 * hedge_score.min(visit_cap)).clamp(0.0, visit_cap)
+        };
         let pareto10 = shadow_scheduler::ParetoFitness10D {
             dimensions: [
                 stage_effort_x,
                 adjoint_y,
                 bounded_e1_prior,
-                eff,
+                calibrated_eff,
                 1.0 / (1.0 + sink_distance_hops as f64),
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
+                hedge_score,
+                weights.first().copied().unwrap_or(0.0),
+                weights.get(1).copied().unwrap_or(0.0),
+                weights.get(2).copied().unwrap_or(0.0),
+                weights.get(3).copied().unwrap_or(0.0),
             ],
         };
-        (prior, eff, pareto10)
+        (prior, calibrated_eff, pareto10)
+    }
+
+    /// Incrementally updates a Leontief resolvent `(I - A)^(-1)` under a rank-1 edge perturbation
+    /// `A + u * v^T` via `shadow_graph_projection::woodbury_rank1_leontief_update`.
+    pub fn update_leontief_resolvent_rank1(
+        resolvent: &[f64],
+        n: usize,
+        u: &[f64],
+        v: &[f64],
+        tol: f64,
+    ) -> Result<Vec<f64>, shadow_graph_projection::WoodburyError> {
+        shadow_graph_projection::woodbury_rank1_leontief_update(resolvent, n, u, v, tol)
+    }
+
+    /// Computes the `(max, +)` tropical critical path on a mission DAG via
+    /// `shadow_graph_projection::max_plus_critical_path`.
+    pub fn compute_tropical_critical_path(
+        node_count: usize,
+        edges: &[(usize, usize, f64)],
+        source: usize,
+        target: usize,
+    ) -> Result<shadow_graph_projection::MaxPlusResult, shadow_graph_projection::MaxPlusError> {
+        shadow_graph_projection::max_plus_critical_path(node_count, edges, source, target)
+    }
+
+    /// Computes the Eisenberg-Noe systemic clearing vector (Operator 2) via
+    /// `shadow_graph_projection::eisenberg_noe_clearing_vector`.
+    pub fn compute_eisenberg_noe_clearing(
+        n: usize,
+        pi: &[f64],
+        external_assets: &[f64],
+        liabilities: &[f64],
+        tol: f64,
+        max_iters: usize,
+    ) -> Result<
+        shadow_graph_projection::EisenbergNoeResult,
+        shadow_graph_projection::EisenbergNoeError,
+    > {
+        shadow_graph_projection::eisenberg_noe_clearing_vector(
+            n,
+            pi,
+            external_assets,
+            liabilities,
+            tol,
+            max_iters,
+        )
+    }
+
+    /// Computes the Supra-DIIM discrete-time inoperability state (Operator 3) via
+    /// `shadow_graph_projection::supra_diim_solve`.
+    pub fn compute_supra_diim(
+        a: &shadow_graph_projection::CsrMatrixF64,
+        k: &[f64],
+        c: &[f64],
+        q0: &[f64],
+        steps: usize,
+        tol: f64,
+    ) -> Result<shadow_graph_projection::SupraDiimResult, shadow_graph_projection::SupraDiimError>
+    {
+        shadow_graph_projection::supra_diim_solve(a, k, c, q0, steps, tol)
     }
 
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
@@ -327,7 +449,10 @@ impl SearchPlanner {
                 let (primary_fw, secondary_fw) = if idx % 2 == 0 {
                     ("Movy_Sovereign_Fuzzer".to_string(), "Z3_BV256".to_string())
                 } else {
-                    ("PARALLAX_Fork_Replay".to_string(), "cvc5_SMT_BV256".to_string())
+                    (
+                        "PARALLAX_Fork_Replay".to_string(),
+                        "cvc5_SMT_BV256".to_string(),
+                    )
                 };
                 Synthesized4DMission {
                     mission_id: combo.combo_id.clone(),
@@ -429,7 +554,8 @@ pub struct MinimalAiContextPacket {
 impl MinimalAiContextPacket {
     /// Heuristische Tokens-Schätzung (ca. 4 Zeichen = 1 Token).
     pub fn estimate_tokens(&self) -> usize {
-        let mut chars = self.task_type.len() + self.target_slice_ast.len() + self.strict_output_schema.len();
+        let mut chars =
+            self.task_type.len() + self.target_slice_ast.len() + self.strict_output_schema.len();
         for n in &self.relevant_graph_neighborhood {
             chars += n.len();
         }
@@ -563,14 +689,14 @@ impl MoveScannerTemplate {
 /// Skry Datalog 8 Relational Code Property Graph (CPG) Edge Types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SkryDatalogEdge {
-    RequiresCap,        // Token/capability authentication barrier
-    MutatesShared,      // Direct mutation of shared object (&mut)
-    CallsRel,           // Cross-module or cross-package call relation
-    FieldTaint,         // Propagation of unvalidated input into sensitive struct field
-    OwnershipTransfer,  // Transfer of object ownership or capability leakage
-    OrphanAsset,        // Minting or extraction without burning or reserve balance
-    PauseBypass,        // Execution path bypassing emergency pause or frozen check
-    CrossMarginDrift,   // Multi-pool position collateral/debt drift
+    RequiresCap,       // Token/capability authentication barrier
+    MutatesShared,     // Direct mutation of shared object (&mut)
+    CallsRel,          // Cross-module or cross-package call relation
+    FieldTaint,        // Propagation of unvalidated input into sensitive struct field
+    OwnershipTransfer, // Transfer of object ownership or capability leakage
+    OrphanAsset,       // Minting or extraction without burning or reserve balance
+    PauseBypass,       // Execution path bypassing emergency pause or frozen check
+    CrossMarginDrift,  // Multi-pool position collateral/debt drift
 }
 
 impl SkryDatalogEdge {
@@ -684,7 +810,9 @@ impl AdaptiveDefectCombination {
 
         // Skry 8-edge relational severity
         match propagator {
-            SkryDatalogEdge::CrossMarginDrift | SkryDatalogEdge::PauseBypass | SkryDatalogEdge::OrphanAsset => {
+            SkryDatalogEdge::CrossMarginDrift
+            | SkryDatalogEdge::PauseBypass
+            | SkryDatalogEdge::OrphanAsset => {
                 score += 0.15;
             }
             SkryDatalogEdge::FieldTaint | SkryDatalogEdge::OwnershipTransfer => {
@@ -729,7 +857,7 @@ impl AdaptiveDefectCombination {
         };
 
         format!(
-r#"// [HARNESS_TEMPLATE_REQUIRES_TARGET_CALL]
+            r#"// [HARNESS_TEMPLATE_REQUIRES_TARGET_CALL]
 // Generated Defensive Move 2024 Test Harness Scaffold for Multi-Defect Verification
 // Combination ID: {combo_id}
 // Topology: {topology} | State Channel: {channel} | Novelty Score: {novelty:.4}
@@ -811,8 +939,10 @@ impl SearchPlanner {
         target: &str,
     ) -> (String, StateChannel, SkryDatalogEdge, String, bool) {
         let lower = target.to_ascii_lowercase();
-        let has_amm_clmm = lower.contains("cetus") || lower.contains("turbos") || lower.contains("kriya");
-        let has_lending = lower.contains("navi") || lower.contains("suilend") || lower.contains("scallop");
+        let has_amm_clmm =
+            lower.contains("cetus") || lower.contains("turbos") || lower.contains("kriya");
+        let has_lending =
+            lower.contains("navi") || lower.contains("suilend") || lower.contains("scallop");
         let has_orderbook = lower.contains("deepbook");
         let has_oracle = lower.contains("pyth")
             || lower.contains("supra")
@@ -822,7 +952,9 @@ impl SearchPlanner {
 
         if has_amm_clmm && lower.contains("navi") {
             (
-                MoveScannerTemplate::Math02PrecisionLossDiv.code().to_string(),
+                MoveScannerTemplate::Math02PrecisionLossDiv
+                    .code()
+                    .to_string(),
                 StateChannel::Amount,
                 SkryDatalogEdge::CrossMarginDrift,
                 MoveScannerTemplate::Math04DustTruncation.code().to_string(),
@@ -830,10 +962,14 @@ impl SearchPlanner {
             )
         } else if has_lending && (lower.contains("supra") || lower.contains("pyth")) {
             (
-                MoveScannerTemplate::Oracle01ConfidenceLag.code().to_string(),
+                MoveScannerTemplate::Oracle01ConfidenceLag
+                    .code()
+                    .to_string(),
                 StateChannel::Time,
                 SkryDatalogEdge::FieldTaint,
-                MovyStaticDetector::PrecisionLoss.cli_detector_name().to_string(),
+                MovyStaticDetector::PrecisionLoss
+                    .cli_detector_name()
+                    .to_string(),
                 false,
             )
         } else if has_orderbook || lower.contains("scallop") {
@@ -841,12 +977,16 @@ impl SearchPlanner {
                 MoveScannerTemplate::Cap01AdminBypass.code().to_string(),
                 StateChannel::Permission,
                 SkryDatalogEdge::PauseBypass,
-                MoveScannerTemplate::State02SharedObjMutation.code().to_string(),
+                MoveScannerTemplate::State02SharedObjMutation
+                    .code()
+                    .to_string(),
                 true,
             )
         } else if has_oracle || lower.contains("typus") || lower.contains("bucket") {
             (
-                MovyStaticDetector::UncheckedReturn.cli_detector_name().to_string(),
+                MovyStaticDetector::UncheckedReturn
+                    .cli_detector_name()
+                    .to_string(),
                 StateChannel::Object,
                 SkryDatalogEdge::MutatesShared,
                 MoveScannerTemplate::Math04DustTruncation.code().to_string(),
@@ -854,10 +994,14 @@ impl SearchPlanner {
             )
         } else {
             (
-                MoveScannerTemplate::Math02PrecisionLossDiv.code().to_string(),
+                MoveScannerTemplate::Math02PrecisionLossDiv
+                    .code()
+                    .to_string(),
                 StateChannel::Amount,
                 SkryDatalogEdge::MutatesShared,
-                MoveScannerTemplate::State02SharedObjMutation.code().to_string(),
+                MoveScannerTemplate::State02SharedObjMutation
+                    .code()
+                    .to_string(),
                 false,
             )
         }
@@ -1062,10 +1206,7 @@ mod tests {
         dg.add_protocol_edge("e1", "cetus::pool::swap", "cetus::pool::Pool", "MUTATES");
         let (proj, ordered) = SearchPlanner::prioritize_from_dual_graph(
             &dg,
-            &[
-                "unlinked::fn".to_string(),
-                "cetus::pool::swap".to_string(),
-            ],
+            &["unlinked::fn".to_string(), "cetus::pool::swap".to_string()],
         );
         assert_eq!(proj.edge_count, 1);
         assert_eq!(ordered[0], "cetus::pool::swap");
@@ -1081,9 +1222,117 @@ mod tests {
         assert!(bundle.sui_prover_spec.code_or_payload.contains("spec"));
 
         let plan = SearchPlanner::compute_4layer_search_plan();
-        assert_eq!(plan.layer4_multi_defect_485, CANONICAL_MULTI_DEFECT_COMBOS_489);
+        assert_eq!(
+            plan.layer4_multi_defect_485,
+            CANONICAL_MULTI_DEFECT_COMBOS_489
+        );
         assert_eq!(plan.layer4_multi_defect_485, 489);
     }
+
+    #[test]
+    fn test_evaluate_atlas_leontief_mission_prior_applies_hedge_weights() {
+        let (prior, eff, pareto10) = SearchPlanner::evaluate_atlas_leontief_mission_prior(
+            "MISSION-4D-001",
+            "NAVI_Prime",
+            "0xd899cf7d",
+            0.85,
+            0.90,
+            0.15,
+            1,
+            0,
+        );
+        let raw_eff = prior.effective_prior(0.25, 0);
+        // Hedge weights must be populated in dimensions[6..10] (sum == 1.0, each >= 0.05 floor)
+        let w_sum: f64 = pareto10.dimensions[6..10].iter().sum();
+        assert!(
+            (w_sum - 1.0).abs() < 1e-9,
+            "hedge weights must sum to 1.0, got {w_sum}"
+        );
+        for &w in &pareto10.dimensions[6..10] {
+            assert!(w >= 0.05 - 1e-9, "hedge weight below w_min floor: {w}");
+        }
+        assert!(pareto10.dimensions[5] > 0.0, "hedge_score must be > 0");
+        assert!(
+            eff > 0.0 && eff <= 0.20,
+            "calibrated prior must stay bounded in (0, 0.20]: {eff}"
+        );
+        assert!(
+            (eff - raw_eff).abs() > 1e-9,
+            "eff must reflect hedge calibration, not raw_eff={raw_eff}"
+        );
+
+        // Fail-closed on zero/invalid bounded_e1_prior
+        let (_, eff_zero, _) = SearchPlanner::evaluate_atlas_leontief_mission_prior(
+            "MISSION-4D-002",
+            "Unknown",
+            "0x0",
+            0.9,
+            0.9,
+            0.0,
+            0,
+            0,
+        );
+        assert_eq!(eff_zero, 0.0);
+    }
+
+    #[test]
+    fn test_search_planner_woodbury_rank1_and_max_plus_critical_path() {
+        // 2x2 identity resolvent L = I, rank-1 Leontief update with u=[0.5, 0.0], v=[0.0, 0.5]
+        // (I - u v^T)^(-1) = [[1, 0.25], [0, 1]]
+        let resolvent = vec![1.0, 0.0, 0.0, 1.0];
+        let updated = SearchPlanner::update_leontief_resolvent_rank1(
+            &resolvent,
+            2,
+            &[0.5, 0.0],
+            &[0.0, 0.5],
+            1e-9,
+        )
+        .expect("rank-1 Leontief update must succeed");
+        assert!((updated[0] - 1.0).abs() < 1e-9);
+        assert!((updated[1] - 0.25).abs() < 1e-9);
+        assert!((updated[2] - 0.0).abs() < 1e-9);
+        assert!((updated[3] - 1.0).abs() < 1e-9);
+
+        // Max-Plus tropical critical path on 4-node DAG: 0 -> 1 (1.5) -> 3 (2.5) = 4.0 vs 0 -> 2 (1.0) -> 3 (1.0) = 2.0
+        let edges = vec![(0, 1, 1.5), (1, 3, 2.5), (0, 2, 1.0), (2, 3, 1.0)];
+        let res = SearchPlanner::compute_tropical_critical_path(4, &edges, 0, 3)
+            .expect("DAG critical path must succeed");
+        assert!((res.critical_length - 4.0).abs() < 1e-9);
+        assert_eq!(res.path, vec![0, 1, 3]);
+    }
+
+    #[test]
+    fn test_search_planner_eisenberg_noe_and_supra_diim() {
+        let clearing = SearchPlanner::compute_eisenberg_noe_clearing(
+            2,
+            &[0.0, 1.0, 0.5, 0.0],
+            &[2.0, 1.0],
+            &[10.0, 10.0],
+            1e-12,
+            500,
+        )
+        .expect("Eisenberg-Noe clearing must succeed");
+        assert!(clearing.converged);
+        assert!((clearing.clearing_vector[0] - 5.0).abs() < 1e-9);
+        assert!((clearing.clearing_vector[1] - 6.0).abs() < 1e-9);
+
+        let a = shadow_graph_projection::CsrMatrixF64 {
+            nrows: 2,
+            ncols: 2,
+            indptr: vec![0, 1, 2],
+            indices: vec![1, 0],
+            data: vec![0.2, 0.1],
+        };
+        let diim = SearchPlanner::compute_supra_diim(
+            &a,
+            &[0.5, 0.5],
+            &[0.5, 0.2],
+            &[0.0, 0.0],
+            500,
+            1e-12,
+        )
+        .expect("Supra-DIIM must succeed");
+        assert!(diim.converged);
+        assert!((diim.state[0] - 0.54 / 0.98).abs() < 1e-9);
+    }
 }
-
-

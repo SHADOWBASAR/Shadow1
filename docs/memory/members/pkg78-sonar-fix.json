@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg78-sonar-fix",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 152.6,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg78-sonar-fix.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 146,
+      "time": "2026-12-06 14:59:58",
+      "report": "@coordinator [done] Fixed all 11 SonarQube PR #3 findings across the 6 owned files (zero other files touched):\n1. `scripts/ops/run_jetson_29k_cpg_warp_leontief.py` (S1244, 2x S8707): replaced `sink_dists == 0.0` with `np.isclose(sink_dists, 0.0, atol=1e-12)`; added `_resolve_allowed_path()` rejecting `\\x00`/`..` and enforcing `is_relative_to` against `(REPO_ROOT, /home/or/shadow1, /srv/shadow, /opt/shadow, tempfile.gettempdir())` in both `main()` and `solve_cpg_gpu_leontief()`.\n2. `scripts/ops/shadow_ops_auto_error_watchdog.py` (S5443): removed `/dev/shm` literals; `resolve_shm_ipc_dir()` validates `SHADOW_IPC_DIR`/`SHADOW_SHM_IPC` against `\\x00`/`..` and falls back to validated `XDG_RUNTIME_DIR/shadow_ipc` or `REPO_ROOT/data/memory/shadow_ipc`.\n3. `scripts/indexing/build_editor_python_catalog.py` (S8707): added `_resolve_within_root()` rejecting `\\x00`/`..` and enforcing `is_relative_to(REPO_ROOT.resolve())` on `--out`.\n4. `research/quality_atlas/jetson_review_snapshot.py` (S8705 + output S8707 guard): validated `repo` via `_validate_repo_dir()`, `revision` via strict regex/no-leading-`-`, allowlisted git subcommands (`rev-parse`, `show`), flags, and positional args, verified hex SHA output before `git show`, and validated `args.output` via `_resolve_within_allowed_roots()`.\n5. `research/quality_atlas/jetson_review_warp.py` (S8707): added `_resolve_within_allowed_roots()` against `(REPO_ROOT, /home/or, tempfile.gettempdir())` in `check()` and `__main__`.\n6. `research/quality_atlas/compare_review_delivery.py` (3x S8707): added `_resolve_within_allowed_roots()` + `_resolve_child()` (`is_relative_to(base)`) guarding all three `read_bytes()` calls and CLI args.\nVerification: `pytest tests/test_pkg78_8op_proactive_leontief.py tests/test_pkg78_mcp_guard_and_overwatch.py tests/test_editor_python_catalog.py research/quality_atlas/ -q` -> `52 passed, 31 subtests passed in 54.04s`, plus `py_compile` + positive/negative traversal & git-option-injection smoke tests passed."
+    }
+  ]
+}

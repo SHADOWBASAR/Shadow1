@@ -1,0 +1,425 @@
+{
+  "schema_version": "pkg146-runtime-todo-v1",
+  "task_id": "PKG-146",
+  "created_at": "2026-12-23T14:03:01.197Z",
+  "updated_at": "2026-12-23T16:21:00.271Z",
+  "status": "BLOCKED_PRIMARY_SSH_VM2_VERIFIED",
+  "source": {
+    "head": "46516c41cee976540ef05b02de40d55647d071d9",
+    "branch": "feat/movy-01-06-integration",
+    "integration_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "source_integration": "COMPLETE_COMMIT_46516C41",
+    "runtime_acceptance": "NOT_COMPLETE",
+    "source_commit": "46516c41cee976540ef05b02de40d55647d071d9"
+  },
+  "active_topology": {
+    "provider": "azure_only",
+    "primary": {
+      "name": "shadow-azure-primary",
+      "ip": "20.91.202.61",
+      "region": "swedencentral",
+      "user": "azureuser",
+      "subscription": "0783ba1b-973f-4a99-aede-3fb021c85285",
+      "resource_group": "shadow2222"
+    },
+    "vm2": {
+      "name": "shadow-vm2-replacement",
+      "ip": "20.83.33.78",
+      "region": "centralus",
+      "user": "azureuser",
+      "subscription": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
+      "resource_group": "shads",
+      "sku": "Standard_E8ds_v6",
+      "data_disk_gb": 256
+    },
+    "historical": [
+      "gcp-spot-recovery/48.217.232.252",
+      "20.55.83.42",
+      "40.90.237.97",
+      "all GCP runtime"
+    ]
+  },
+  "runtime": {
+    "primary": {
+      "staging": "/srv/shadow/staging/pkg146_deploy_c4d958c3/Shadow1_c4d958c3",
+      "verify_sync": "55/55",
+      "function_map": "7/7",
+      "gcc13b_build": "PASS_EXIT_0",
+      "cutover": "BLOCKED_SSH_BANNER_NOT_EXECUTED",
+      "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828",
+      "build_diagnosis": "movy-sui-stds git sparse-checkout failed because .git/index.lock existed; later readback found no lock and no git process; cargo/Z3 still running; no cutover",
+      "movy_sha256": "c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90",
+      "movy_binary": "/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy",
+      "movy_source_base": "7be3c1416ecbd45cb9f05f3931775a422313dc95 (no Movy source change in 29aae95b)",
+      "ssh": "Connection timed out during banner exchange on repeated controlled attempts and via VM2; no primary cutover"
+    },
+    "vm2": {
+      "deployment": "CUTOVER_OK_SOURCE_46516C41",
+      "guest_agent": "Ready",
+      "services": "observed active in prior readback",
+      "graph_loop_telemetry": {
+        "kuzu_l2_rows": 54964,
+        "graphnosis_nodes": 450,
+        "helixdb_nodes": 551,
+        "skry_edges_count": 92,
+        "static_facts_count": 109,
+        "puma_rules": 64,
+        "arrow_blend": "VERIFIED_ARROW_IPC_V2",
+        "duckpgq_status": "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY"
+      },
+      "direct_db_counts": "NOT_INFERRED_FROM_TELEMETRY",
+      "skry_effect": "PRODUCTIVE_SCAN_CONFIRMED_E1_ONLY",
+      "writer_reader_effect": "PARTIAL_PRODUCTIVE_SKRY_E1_CONFIRMED_CROSS_NODE_ACCEPTANCE_OPEN",
+      "own_readback": {
+        "at": "2026-12-23T14:13:39.720Z",
+        "head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+        "units": [
+          "shadow-rust-controller",
+          "shadow-movy-orchestrator",
+          "shadow-leontief-ucb-loop",
+          "shadow-static-decompile-loop",
+          "neo4j"
+        ],
+        "listeners": [
+          "0.0.0.0:9101",
+          "127.0.0.1:9002",
+          "127.0.0.1:9006",
+          "127.0.0.1:7474",
+          "127.0.0.1:7687"
+        ],
+        "arcadedb_listener": "ABSENT",
+        "static_loop": {
+          "cycle": 252,
+          "target": "typus",
+          "skry_rc": 1,
+          "skry_rule_count_reported": 37,
+          "skry_findings": 0,
+          "move_scanner_detector_rc": 0,
+          "move_scanner_graph_nodes": 233,
+          "move_scanner_graph_edges": 1242
+        },
+        "skry_list_rules_exit": 1,
+        "skry_error": "Hy rules: too many values to unpack (expected 1); No rules found",
+        "domain_effect": "DomainKnowledge + TriggerEngine + Sophia/Cognee/Neo4j episode logs observed",
+        "ladybug_effect": "KuzuCache FreshIndex source=shm_arrow_lbug observed"
+      },
+      "guest_head": "46516c41cee976540ef05b02de40d55647d071d9",
+      "controller_sha256": "cc03a45bded1d793ac894457f0b7e30e0e9db6241823718b99437355e9cf0ff3",
+      "movy_sha256": "ee7427f68862c2a11427db098de72ff5b2b291aebb48a06af2f844b85aa2b31a",
+      "hy": "1.0.0",
+      "units": [
+        "shadow-rust-controller",
+        "shadow-movy-orchestrator",
+        "shadow-prometheus-exporter",
+        "shadow-leontief-ucb-loop",
+        "shadow-static-decompile-loop"
+      ],
+      "listeners": [
+        "0.0.0.0:9101",
+        "127.0.0.1:9002",
+        "127.0.0.1:9006",
+        "127.0.0.1:7474",
+        "127.0.0.1:7687"
+      ],
+      "skry_live": {
+        "cycle": 1,
+        "target": "aftermath",
+        "rules_status": "OK",
+        "rule_count": 45,
+        "list_rules_rc": 0,
+        "scanned_dirs": [
+          "sources",
+          "revela_decompiled"
+        ],
+        "rc": 1,
+        "findings_count": 14,
+        "error": null,
+        "grammar": "move.so built",
+        "submodule": "1a27af4bf7ea29b0058c4d5b19ccc98f963f9b2e",
+        "wrapper": "SKRY_LLM_MODE default manual"
+      },
+      "pending_source_sync": null,
+      "dirty_files": "5 untracked runtime telemetry/graph artifacts only; no modified source files"
+    },
+    "native_canary": {
+      "status": "PASS_LIMITED_CANARY",
+      "detail": "math::max(1u64,2u64) -> 2u64; not a protocol or bounty proof"
+    },
+    "protocol_replay": {
+      "status": "OPEN",
+      "seed_1": "VMVerificationOrDeserializationError",
+      "seed_2": "FunctionNotFound",
+      "trace_tx": "not found by GraphQL"
+    },
+    "evidence": {
+      "E1": "hints_only",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    }
+  },
+  "knowledge_stores": {
+    "ladybug": {
+      "writer_standard": "Movy/Skry/Revela source integration",
+      "runtime_effect": "VM2_LIMITED_PASS: FreshIndex shm_arrow_lbug in own journal readback"
+    },
+    "kuzu": {
+      "role": "historical/read-only; preserved",
+      "reset": false
+    },
+    "helix": {
+      "runtime_effect": "VM2_LIMITED_PASS: 551 nodes in daemon telemetry; direct DB count not inferred"
+    },
+    "arcadedb": {
+      "runtime_effect": "NOT_ACTIVE_ON_VM2: no :2480 listener or unit configuration observed"
+    },
+    "neo4j": {
+      "vm2_loopback": "127.0.0.1:7474/7687 observed",
+      "runtime_effect": "VM2_LIMITED_PASS: loopback service and episode neo4j_updated=true; CogneeFeedbackNode materialization open"
+    },
+    "cognee_ecl": {
+      "runtime_effect": "VM2_PARTIAL: feedback JSON and 101 patterns/25 demotions; no active penalty observed; Neo4j label gap"
+    },
+    "sophia_iii": {
+      "runtime_effect": "VM2_LIMITED_PASS: WAL-active and episode records; exporter count is not direct DB count"
+    },
+    "corpus_domain_knowledge": {
+      "runtime_effect": "VM2_LIMITED_PASS: DomainKnowledge/TriggerEngine effects observed in own journal readback"
+    },
+    "cross_node_sync": {
+      "status": "OPEN",
+      "reason": "new VM2 IP not yet proven in active zero-overwrite sync cycle"
+    }
+  },
+  "agent_runs": [
+    {
+      "task_id": "PKG-146-SKRY-LIVE-READONLY-20261223",
+      "agent": "shadow-fw-skyr",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "21bc0446-255a-4bea-a7e7-8fe533d42f34",
+      "write_scope": "none",
+      "status": "DONE_READ_ONLY_COLLECTED"
+    },
+    {
+      "task_id": "PKG-146-KNOWLEDGE-STORES-READONLY-20261223",
+      "agent": "shadow-knowledge-engineer",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "9f5ee377-dc74-477f-b0ab-5ea84268fa31",
+      "write_scope": "none",
+      "status": "DONE_READ_ONLY_COLLECTED"
+    },
+    {
+      "task_id": "PKG-146-AST-MAP-GAP-READONLY-20261223",
+      "agent": "shadow-indexer",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "4c4f060d-2d92-4e15-a49f-a467a929b874",
+      "write_scope": "none",
+      "status": "DONE_READ_ONLY_COLLECTED"
+    },
+    {
+      "task_id": "PKG-146-LADYBUG-ARCHITECTURE-REVIEW-20261223",
+      "agent": "shadow-lead-research",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "abdb70d4-148a-4ff5-9f68-3e840ec44193",
+      "write_scope": "none",
+      "status": "DONE_READ_ONLY_COLLECTED"
+    },
+    {
+      "task_id": "PKG-146-BACKUP-STARTABILITY-READONLY-20261223",
+      "agent": "shadow-lead-deploy",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "45194095-261e-413f-99bc-d3affb382724",
+      "write_scope": "none",
+      "status": "DONE_READ_ONLY_COLLECTED"
+    },
+    {
+      "task_id": "PKG-146-SKRY-TELEMETRY-FIX-20261223",
+      "agent": "shadow-fw-skyr",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "ad4e0efa-329e-423c-8ec6-7035089da69c",
+      "write_scope": "scripts/ops/vm2_static_decompile_loop.py + new focused test only",
+      "status": "FAILED_BEFORE_EDITS_COORDINATOR_IMPLEMENTED"
+    },
+    {
+      "task_id": "PKG-146-AZURE-VM2-TOPOLOGY-SYNC-20261223",
+      "agent": "shadow-lead-dev",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "a30d3feb-b681-463c-8f15-5719d7fe0289",
+      "status": "DONE_PARTIAL_STALE_FIXTURES",
+      "write_scope": "8 topology files"
+    },
+    {
+      "task_id": "PKG-146-RUST-AZURE-VM2-HOST-COMPAT-20261223",
+      "agent": "shadow-worker-rust-py",
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "run_id": "80cdc7b8-4103-46ad-8e3c-dad864c4ad3b",
+      "status": "DONE_PASS",
+      "write_scope": "4 Rust/sync files"
+    }
+  ],
+  "todo": [
+    {
+      "id": "PKG146-01",
+      "task": "GCC-13b-Movy-Build auf echten Exitcode warten; bei 0 Cutover und Primary-Readback",
+      "status": "VM2_CUTOVER_PASS_PRIMARY_SSH_BLOCKED",
+      "acceptance": "binary hash, guest HEAD, units, listeners, reader effect, rollback path"
+    },
+    {
+      "id": "PKG146-02",
+      "task": "Skry und Static-Loop mit realem Writer→Reader→Effect-Beleg abnehmen",
+      "status": "PRODUCTIVE_E1_SCAN_PASS_E2_E3_NOT_PROMOTED",
+      "acceptance": "pin/fix Hy compatibility after evidence; --list-rules exit 0 with real rules; wrapper must report 0/LOAD_FAILED on failure; then live loop effect"
+    },
+    {
+      "id": "PKG146-03",
+      "task": "Ladybug/Helix/ArcadeDB/Neo4j/Cognee-ECL/Sophia-III/Corpus/Domänenwissen getrennt prüfen",
+      "status": "PARTIAL_VM2_CONFIRMED_CROSS_NODE_OPEN",
+      "acceptance": "safe RO evidence per store; no counts inferred from file size"
+    },
+    {
+      "id": "PKG146-04",
+      "task": "AST-/Mermaid-/JSON-Karten auf finalen HEAD erneuern und Tests ausführen",
+      "status": "INDEX_AND_MAP_COMPLETE_STALE_TEST_ASSERTION_DOCUMENTED",
+      "acceptance": "index source_revision=29aae95b; function-map tests exit 0"
+    },
+    {
+      "id": "PKG146-05",
+      "task": "Protokoll-Replay mit projekteigener Route und bestätigtem Digest fortsetzen",
+      "status": "OPEN",
+      "acceptance": "real replay and trace; no E2/E3 promotion from canary"
+    },
+    {
+      "id": "PKG146-06",
+      "task": "Backup-/Rollback-/Startfähigkeit beider VMs belegen",
+      "status": "VM2_BACKUP_PRESENT_RESTORE_NOT_PROVEN_PRIMARY_BLOCKED",
+      "acceptance": "revisioned artifacts plus tested restore/start procedure; file presence alone insufficient"
+    },
+    {
+      "id": "PKG146-07",
+      "task": "Nach Integration CodeRabbit, gitops_guard, Tests, Commit und erlaubte Remote-Pushes",
+      "status": "SOURCE_AND_VM2_DONE_PRIMARY_RECOVERY_OPEN",
+      "acceptance": "clean scoped diff, honest CI status, no foreign dirty files"
+    }
+  ],
+  "backup": {
+    "primary": {
+      "path": "/srv/shadow/staging/backups/pkg146_20261223T111828",
+      "integrity": "HASH_VERIFIED_PRE_CUTOVER_BASELINE",
+      "full_restore": "NOT_PROVEN",
+      "missing": [
+        "sui-fork actual binary (symlink only)",
+        "consistent graph/IPC snapshot",
+        "venv",
+        "complete source tree",
+        "neo4j and timer/static units"
+      ]
+    },
+    "vm2": {
+      "path": "/srv/shadow/staging/backups/pkg146_46516c41_pre",
+      "rollback": "Movy --version failure rollback verified; full restore not tested",
+      "hy_original": "1.3.1"
+    }
+  },
+  "ast_map": {
+    "index_rebuild_exit": 0,
+    "index_source_head": "46516c41cee976540ef05b02de40d55647d071d9",
+    "function_map_generator_exit": 0,
+    "function_map_tests": "19/20 exit 1: one pre-existing hardcoded assertion expects 7112; actual 7115 from two Skry helpers + one monitor regression test; test unchanged",
+    "ast_query_tests": "13/13 exit 0",
+    "tree_sitter": "STRUCTURAL_ONLY_NOT_TREE_SITTER",
+    "package_diff_base": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+    "parity": "PENDING_CLEAN_COMMIT",
+    "index_worktree_dirty": false,
+    "index_parity": "PASS exit 0 in clean detached worktree",
+    "symbols_catalog_entries": 7115
+  },
+  "skry_fix": {
+    "status": "LOCAL_IMPLEMENTED_NOT_DEPLOYED",
+    "wrapper": "scripts/ops/vm2_static_decompile_loop.py",
+    "new_tests": "tests/test_vm2_static_decompile_loop_skry.py",
+    "tests": "39/39 exit 0 including native Available rules (45) output",
+    "hy_fix": "NOT_DEPLOYED; historical member evidence points to hy==1.0.0, requires controlled VM2 verification",
+    "native_inventory": "Available rules (45): with indented rule names parsed as OK; no EMPTY fallback"
+  },
+  "topology_sync": {
+    "status": "SOURCE_DEFAULTS_UPDATED_SYNC_NOT_EXECUTED",
+    "files": [
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "scripts/ops/shadow_vm_bridge_sync.sh",
+      "scripts/ops/sync_jetson_leontief_cross_node.py",
+      "scripts/ops/lanpc_graph_mirror_sync.sh",
+      "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh",
+      "scripts/ops/shadow_overwatch_status.py",
+      "config/grafana_cloud_free_scrape.yaml",
+      "config/shadow1_capabilities_mcp_skills_registry.json"
+    ],
+    "coordinator_tests": "32 passed, 2 failed (stale pkg78/pkg85 host fixtures); no test files changed"
+  },
+  "rust_compat": {
+    "status": "SOURCE_UPDATED",
+    "files": [
+      "rust_controller/src/monitor.rs",
+      "scripts/ops/monotonic_bus_and_lbug_sync.py",
+      "scripts/ops/movy_full_subcommand_pipeline.py"
+    ],
+    "cargo_check": "exit 0",
+    "crate_monitor_tests": "2 passed; bound_local_crates_count=28; pub mod monitor preserved",
+    "direct_python_tests": "14 passed",
+    "cluster_default": "UNCHANGED; deployment must use SHADOW_HEAVY_VM_HOST=20.83.33.78 explicitly",
+    "monitor_validation": "active host 20.83.33.78, VM name shadow-vm2-replacement and resource groups shadow2222/shads/AZURE-SIGNUP-RG added; historical values retained; dedicated regression test added"
+  },
+  "known_test_failures": [
+    {
+      "test": "tests/test_pkg78_mcp_guard_and_overwatch.py::test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection",
+      "reason": "mock whitelist still lacks 20.83.33.78; test unchanged"
+    },
+    {
+      "test": "tests/test_pkg85_jetson_cross_node_receipt.py::test_pkg85_rejects_disallowed_hosts_and_receipt_paths",
+      "reason": "pre-existing prod assertion expects historical 20.55.83.42 while source resolver returns 20.91.202.61; test unchanged"
+    }
+  ],
+  "final_tests": {
+    "skry_wrapper": "15/15 exit 0",
+    "function_map_and_ast": "19/20; only stale symbols_catalog_entries==7112 assertion; AST query tests included and pass",
+    "sync_direct": "14/14 exit 0 with project .venv",
+    "sync_bridge": "6/6 exit 0",
+    "cargo_check": "exit 0",
+    "crate_monitor": "2/2 exit 0",
+    "sync_overwatch": "32 passed, 2 stale-fixture failures unchanged",
+    "doc_integrity": "exit 0",
+    "protection": "exit 0 bound_local_crates=28",
+    "monitor_replacement": "2/2 exit 0 including new PKG-146 topology regression",
+    "cargo_fmt": "workspace-wide pre-existing formatting diffs; no foreign files reformatted",
+    "productive_skry": "cycle 1 aftermath: 45 rules, 14 E1 findings, sources+revela_decompiled, no grammar/LLM error; E2=0 E3=0",
+    "vm2_cutover": "CUTOVER_OK at 46516c41; 5 units active; controller/proc hash cc03a45...; Movy ee7427...; listeners 9002/9006/9101/7474/7687"
+  },
+  "review": {
+    "coderabbit_initial": "1 secret-filter finding addressed; 15/15 tests",
+    "coderabbit_final": "4 findings addressed directly with 39/39 targeted tests; no further full review cycle"
+  },
+  "sync_ssh": {
+    "status": "SOURCE_SUPPORTED_NOT_EXECUTED",
+    "env": "SHADOW_SSH_KEY_PATH",
+    "planned_path_on_primary": "/home/azureuser/.ssh/vm2_key.pem",
+    "command_test": "PASS isolated no-network regression"
+  },
+  "ci": {
+    "github": {
+      "head": "13fd13de68c08826e495a8bb08b2fba3161567e1",
+      "clean_index_gate": {
+        "run": 51380040577,
+        "status": "completed/success"
+      },
+      "ssot_auto_sync": {
+        "run": 51380040630,
+        "status": "completed/success"
+      }
+    },
+    "gitlab": {
+      "pipeline": 3239956286,
+      "status": "failed",
+      "failure_reason": "ci_quota_exceeded",
+      "jobs_started": false
+    }
+  }
+}

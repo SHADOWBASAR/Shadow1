@@ -39,7 +39,11 @@ fn test_all_5_knowledge_stores_dom101_and_8_couplings_loaded_from_repo() {
             "missing knowledge store: {}",
             store
         );
-        let cnt = idx.knowledge_store_record_counts.get(store).copied().unwrap_or(0);
+        let cnt = idx
+            .knowledge_store_record_counts
+            .get(store)
+            .copied()
+            .unwrap_or(0);
         assert!(cnt > 0, "knowledge store '{}' must have >0 records", store);
     }
     assert!(
@@ -55,7 +59,11 @@ fn test_all_5_knowledge_stores_dom101_and_8_couplings_loaded_from_repo() {
     );
 
     // All 8 cross-protocol couplings loaded from codex_model_router_8_couplings_specs.json
-    assert_eq!(idx.couplings.len(), 8, "all 8 canonical couplings must be loaded");
+    assert_eq!(
+        idx.couplings.len(),
+        8,
+        "all 8 canonical couplings must be loaded"
+    );
 
     // Valid DOM-001..101 patterns loaded (excluding placeholder stubs 83..94)
     assert!(
@@ -183,6 +191,15 @@ fn test_grounded_move2024_spec_prove_qf_bv256_and_stateful_movy_harness() {
     assert!(harness.contains("assert_post_swap_exact_in_solvency"));
     assert!(harness.contains("SHADOW_MAX_ROUNDING_DUST: u64 = 150000"));
     assert!(harness.contains("oracle::crash_because"));
+    // PKG161 P1-8: the stateful oracle is PROTOCOL-BOUND -- it names the
+    // target's real mutable state object (pool) and its actually accessed
+    // fields (reserve_a, fee_bps) instead of generic free parameters.
+    assert!(harness.contains("state_object=pool"));
+    assert!(harness.contains("bound_fields=[reserve_a,fee_bps]"));
+    assert!(harness.contains("classification=[reserve_a=solvency,fee_bps=fee]"));
+    assert!(harness.contains("assert_post_swap_exact_in_protocol_bound"));
+    assert!(harness.contains("pre_pool_reserve_a: u128"));
+    assert!(harness.contains("protocol-bound solvency on the real state field pool.reserve_a"));
 
     // 3. Bytecode-grounded QF_BV256 with coupling + rule + SignedU256 accumulation
     let smt_plan = synthesize_grounded_smt2_with_accumulation_and_couplings(
@@ -199,7 +216,8 @@ fn test_grounded_move2024_spec_prove_qf_bv256_and_stateful_movy_harness() {
     assert!(smt2.contains(";; [BYTECODE_GROUNDED_SMT2]"));
     assert!(smt2.contains(";; [COUPLING_BOUND] coupling_id=COUPLING-02-CETUS-DEEPBOOK"));
     assert!(smt2.contains(";; [VERIFICATION_STORE_RULE] rule_id=KNOW-SUI-DEFI-ACCOUNTING-001"));
-    assert!(smt2.contains(";; [ACCUMULATION_10D_SIGNED_U256] dominant=M6_ROUNDING_REMAINDER_MICRO_DRAIN"));
+    assert!(smt2
+        .contains(";; [ACCUMULATION_10D_SIGNED_U256] dominant=M6_ROUNDING_REMAINDER_MICRO_DRAIN"));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -207,7 +225,8 @@ fn test_grounded_move2024_spec_prove_qf_bv256_and_stateful_movy_harness() {
 #[test]
 fn test_cross_protocol_correlator_and_trigger_engine_e1_to_e2_disjoint_dispatch() {
     let mut win = RollingCrossProtocolWindow::default();
-    let shared_oracle = "0x1568865ed9a0b5edaa22f702461804f314a37f2c235774a4387ded36ddb61a33".to_string();
+    let shared_oracle =
+        "0x1568865ed9a0b5edaa22f702461804f314a37f2c235774a4387ded36ddb61a33".to_string();
     win.record_slice(CorrelationSlice {
         checkpoint: 341_905_794,
         protocol: "Cetus_CLMM".to_string(),
@@ -232,7 +251,11 @@ fn test_cross_protocol_correlator_and_trigger_engine_e1_to_e2_disjoint_dispatch(
     });
 
     let te = TriggerEngine::default();
-    for primary in [ToolArm::MovyFuzzer, ToolArm::Z3Cvc5Smt, ToolArm::SkryDatalog] {
+    for primary in [
+        ToolArm::MovyFuzzer,
+        ToolArm::Z3Cvc5Smt,
+        ToolArm::SkryDatalog,
+    ] {
         let plan = win.plan_e1_corroboration_for_anchor(
             &te,
             primary,
@@ -252,7 +275,7 @@ fn test_cross_protocol_correlator_and_trigger_engine_e1_to_e2_disjoint_dispatch(
         );
         assert_ne!(plan.primary_family, plan.secondary_family);
         assert!(plan.require_patched_negative_control);
-        assert_eq!(plan.patched_control_rpc, "http://127.0.0.1:9005");
+        assert_eq!(plan.patched_control_rpc, "http://127.0.0.1:9006");
         assert!(plan.partner_protocols.iter().any(|p| p == "Cetus_CLMM"));
 
         // Gate-B honesty regression (#101): initial E1 job MUST carry ONLY 1-bit primary family mask!

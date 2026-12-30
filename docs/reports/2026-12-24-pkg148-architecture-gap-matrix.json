@@ -1,0 +1,2996 @@
+{
+  "schema_version": "pkg148-architecture-gap-matrix-v1",
+  "generated_at_utc": "2026-12-24T22:20:43.130757+00:00",
+  "source_revision": {
+    "commit": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
+    "worktree_dirty": true
+  },
+  "active_topology": {
+    "primary": "172.191.172.47",
+    "secondary": "20.121.136.17",
+    "edge_gpu": "192.168.178.36",
+    "heavy_verifier_previous": "20.83.33.78 deallocated/disabled (historical previous heavy; not an active target)",
+    "gcp": "HISTORICAL_NO_ACTIVE_RUNTIME"
+  },
+  "evidence_boundary": {
+    "E1": "candidate",
+    "E2": "technical witness; independent signoff open",
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "historical_source_gap": {
+    "inventory_scope": "User-supplied historical GCS/BigQuery listings from 2026-11; no cloud import or live row-count claim",
+    "current_dataset": "shadow_asi_arch",
+    "current_dataset_tables_in_supplied_inventory": 72,
+    "full_historical_dataset": "shadow_asi_arch_from_513712_20261114",
+    "full_historical_tables_in_supplied_inventory": 103,
+    "current_dataset_critical_missing_tables": [
+      "function_defect_eval_space",
+      "verified_bounties"
+    ],
+    "current_dataset_row_count_discrepancy": {
+      "autonomous_bqai_discovery_findings": {
+        "current": 6,
+        "full_historical": 405312,
+        "evidence": "docs/LOCAL_STRATEGY_20261114.md:119-127"
+      }
+    },
+    "only_historical_or_unwired_tables": [
+      "autonomous_threat_hypotheses_live",
+      "shadow_docs_chunks_embedded",
+      "shadow_docs_edges",
+      "shadow_docs_entities",
+      "shadow_docs_entity_edges",
+      "verified_defensive_findings_stage"
+    ],
+    "artifact_filename_gaps": [
+      "20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md (JSON equivalent exists: data/findings/ALL_16_VERIFIED_FINDINGS.json)",
+      "02_ANTI_FP_AND_VERIFICATION_RULES.md (no exact local filename; current governance/anti-FP documents are not byte-equivalence claims)",
+      "33_EXHAUSTIVE_286_AUTONOMOUS_FINDINGS_CATALOG.md (no exact local catalog; historical 286-row references are not a current finding acceptance)"
+    ],
+    "raw_transcripts": "Not imported; transcript paths in the inventory are not a approved corpus export",
+    "live_import_accepted": false
+  },
+  "document_coverage": [
+    {
+      "path": "implementation_plan.md",
+      "bytes": 979938,
+      "lines": 5358,
+      "sha256": "e7e96931daf3a8d6688dc08010a27a75fcd72d562d829dcb48e322415360f6da",
+      "complete_read": true
+    },
+    {
+      "path": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "bytes": 724172,
+      "lines": 5483,
+      "sha256": "3f6f49d60a6a6ed7da29d94865af8cca6bb0a5cab1189991f7dfe8754b0e3a4a",
+      "complete_read": true
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "framework:revela",
+      "category": "framework",
+      "name": "revela",
+      "declared": "Decompiler and V1->V2 upgrade diffs",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Revela 1.0.0 and decompiled pipeline evidence",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 12
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 237
+        }
+      ]
+    },
+    {
+      "id": "framework:sui-move-lint",
+      "category": "framework",
+      "name": "sui-move-lint",
+      "declared": "Move 2024 compiler/lint gate",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Lint evidence block and non-benign diagnostics tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 13
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 428
+        }
+      ]
+    },
+    {
+      "id": "framework:skry",
+      "category": "framework",
+      "name": "skry",
+      "declared": "Datalog W1..W11 structural facts",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "45 rules and productive E1 scans on Azure",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 14
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 290
+        }
+      ]
+    },
+    {
+      "id": "framework:movescanner",
+      "category": "framework",
+      "name": "movescanner",
+      "declared": "Bytecode/source pattern scanner",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "MoveScanner 1.1.3 installed and static loops active",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 15
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 263
+        }
+      ]
+    },
+    {
+      "id": "framework:knowdit",
+      "category": "framework",
+      "name": "knowdit",
+      "declared": "Semantic DeFi knowledge graph",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Semantic/SMT E2 rows; full graph effect remains partial",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 15
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 321
+        }
+      ]
+    },
+    {
+      "id": "framework:movy",
+      "category": "framework",
+      "name": "movy",
+      "declared": "Sovereign execution, fuzz, trace, analysis",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Primary 7 workers/0 defunct; VM2 non-fuzz activation open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 17
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "framework:sui-prover",
+      "category": "framework",
+      "name": "sui-prover",
+      "declared": "Formal Move 2024 verification",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Discovery and async tests; verified_specs remains 0",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 12
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 108
+        }
+      ]
+    },
+    {
+      "id": "framework:boogie",
+      "category": "framework",
+      "name": "boogie",
+      "declared": "Sui-prover backend",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Boogie backend available for prover",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 18
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 135
+        }
+      ]
+    },
+    {
+      "id": "framework:z3",
+      "category": "framework",
+      "name": "z3",
+      "declared": "256-bit QF_BV solver",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Z3 4.13.4 installed and solver tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 19
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 213
+        }
+      ]
+    },
+    {
+      "id": "framework:cvc5",
+      "category": "framework",
+      "name": "cvc5",
+      "declared": "Second 256-bit solver",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "cvc5 1.4.2 installed and E2 semantic/SMT rows",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 14
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 190
+        }
+      ]
+    },
+    {
+      "id": "framework:parallax",
+      "category": "framework",
+      "name": "parallax",
+      "declared": "Fork replay and patched control",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "gRPC 200 on :9002/:9006; full protocol replay open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 20
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 402
+        }
+      ]
+    },
+    {
+      "id": "framework:certora-cvlm",
+      "category": "framework",
+      "name": "certora-cvlm",
+      "declared": "Certora Move verification",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Honest BLOCKED_BY_MISSING_CERTORA_PROVER, no fake proofs",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 21
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 159
+        }
+      ]
+    },
+    {
+      "id": "framework:rex",
+      "category": "framework",
+      "name": "rex",
+      "declared": "Hybrid analysis framework",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Unresolved/fail-closed, no runtime acceptance",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 15
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 359
+        }
+      ]
+    },
+    {
+      "id": "framework:ityfuzz",
+      "category": "framework",
+      "name": "ityfuzz",
+      "declared": "EVM/Move hybrid fuzzing",
+      "built": "Framework adapter/CLI is present in the current source tree",
+      "live_evidence": "Move version incompatibility remains fail-closed",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 15
+        },
+        {
+          "path": "config/frameworks.json",
+          "line": 375
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui fuzz",
+      "category": "movy_subcommand",
+      "name": "sui fuzz",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui static-analysis",
+      "category": "movy_subcommand",
+      "name": "sui static-analysis",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui replay-seed",
+      "category": "movy_subcommand",
+      "name": "sui replay-seed",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui fuzz-one",
+      "category": "movy_subcommand",
+      "name": "sui fuzz-one",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 28
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui trace-tx",
+      "category": "movy_subcommand",
+      "name": "sui trace-tx",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui test",
+      "category": "movy_subcommand",
+      "name": "sui test",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 30
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:sui build-deploy",
+      "category": "movy_subcommand",
+      "name": "sui build-deploy",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 31
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:analysis export-repo-info",
+      "category": "movy_subcommand",
+      "name": "analysis export-repo-info",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:analysis call-graph",
+      "category": "movy_subcommand",
+      "name": "analysis call-graph",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 33
+        }
+      ]
+    },
+    {
+      "id": "movy_subcommand:analysis type-graph",
+      "category": "movy_subcommand",
+      "name": "analysis type-graph",
+      "declared": "One of the ten canonical Movy v0.0.4 subcommands",
+      "built": "CLI builder and function-map entry are present",
+      "live_evidence": "CLI presence and contract tests; production effect is accepted separately per subcommand",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 25
+        },
+        {
+          "path": "tests/test_framework_function_map.py",
+          "line": 34
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_domain",
+      "category": "rust_crate",
+      "name": "shadow_domain",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_campaign_controller",
+      "category": "rust_crate",
+      "name": "shadow_campaign_controller",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 58
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_capability_registry",
+      "category": "rust_crate",
+      "name": "shadow_capability_registry",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 59
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_scheduler",
+      "category": "rust_crate",
+      "name": "shadow_scheduler",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 71
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_graph_model",
+      "category": "rust_crate",
+      "name": "shadow_graph_model",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 63
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_graph_store",
+      "category": "rust_crate",
+      "name": "shadow_graph_store",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 65
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_graph_projection",
+      "category": "rust_crate",
+      "name": "shadow_graph_projection",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 64
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_property_model",
+      "category": "rust_crate",
+      "name": "shadow_property_model",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 69
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_property_backends",
+      "category": "rust_crate",
+      "name": "shadow_property_backends",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 68
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_search_planner",
+      "category": "rust_crate",
+      "name": "shadow_search_planner",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 72
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_context_builder",
+      "category": "rust_crate",
+      "name": "shadow_context_builder",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 60
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_model_router",
+      "category": "rust_crate",
+      "name": "shadow_model_router",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_evidence_store",
+      "category": "rust_crate",
+      "name": "shadow_evidence_store",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 62
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_validators",
+      "category": "rust_crate",
+      "name": "shadow_validators",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 73
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_replay",
+      "category": "rust_crate",
+      "name": "shadow_replay",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 70
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_observability",
+      "category": "rust_crate",
+      "name": "shadow_observability",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 67
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_dof",
+      "category": "rust_crate",
+      "name": "movy_adapter_dof",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 46
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_flash",
+      "category": "rust_crate",
+      "name": "movy_adapter_flash",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 47
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_graph",
+      "category": "rust_crate",
+      "name": "movy_adapter_graph",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_oracles",
+      "category": "rust_crate",
+      "name": "movy_adapter_oracles",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 49
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_orchestrator",
+      "category": "rust_crate",
+      "name": "movy_adapter_orchestrator",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 50
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_sequence",
+      "category": "rust_crate",
+      "name": "movy_adapter_sequence",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 51
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:movy_adapter_smt",
+      "category": "rust_crate",
+      "name": "movy_adapter_smt",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 52
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_adapter_decompiler",
+      "category": "rust_crate",
+      "name": "shadow_adapter_decompiler",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_adapter_rust_fuzz",
+      "category": "rust_crate",
+      "name": "shadow_adapter_rust_fuzz",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_adapter_sui_compiler",
+      "category": "rust_crate",
+      "name": "shadow_adapter_sui_compiler",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_adapter_sui_prover",
+      "category": "rust_crate",
+      "name": "shadow_adapter_sui_prover",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 56
+        }
+      ]
+    },
+    {
+      "id": "rust_crate:shadow_adapter_sui_simulation",
+      "category": "rust_crate",
+      "name": "shadow_adapter_sui_simulation",
+      "declared": "One of the 28 protected local workspace/adapter crates",
+      "built": "Explicitly bound in rust_controller/src/lib.rs",
+      "live_evidence": "gitops_guard check-protection ok=true; bound_local_crates_count=28",
+      "status": "BOUND",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+          "line": 38
+        },
+        {
+          "path": "rust_controller/src/lib.rs",
+          "line": 57
+        }
+      ]
+    },
+    {
+      "id": "graph:ladybug_cpg_v27.lbug",
+      "category": "graph",
+      "name": "ladybug_cpg_v27.lbug",
+      "declared": "Ladybug standard writer",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Additive W1-W10 migration and isolated tests; full production parity open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 210
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:kuzu_cpg.db",
+      "category": "graph",
+      "name": "kuzu_cpg.db",
+      "declared": "Historical CPG store",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Read-only/historical; no deletion or reset",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 211
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:graphnosis.gai",
+      "category": "graph",
+      "name": "graphnosis.gai",
+      "declared": "Graphnosis projection",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "450-node live export evidence",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 214
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:neo4j",
+      "category": "graph",
+      "name": "neo4j",
+      "declared": "Neo4j projection and reader",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Loopback 5.26.35 active; projection/reader effect remains partial",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 168
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:dual_graph_projection_stream.arrow",
+      "category": "graph",
+      "name": "dual_graph_projection_stream.arrow",
+      "declared": "Dual graph Arrow stream",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "446/3009 live dual-graph evidence",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 218
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:leontief_atlas_priors.arrow",
+      "category": "graph",
+      "name": "leontief_atlas_priors.arrow",
+      "declared": "Sparse Leontief prior stream",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "196 Jetson priors with generation and guards verified",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 219
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:kuzu_l2_w1_w10.arrow",
+      "category": "graph",
+      "name": "kuzu_l2_w1_w10.arrow",
+      "declared": "Historical L2 W1-W10 export",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Read-only migration source; not an active writer",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 212
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:lbug_l2_w1_w10.arrow",
+      "category": "graph",
+      "name": "lbug_l2_w1_w10.arrow",
+      "declared": "Ladybug L2 W1-W10 export",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Ladybug reader/preferred Arrow path and migration tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 213
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:helix_graph_vector.sqlite3",
+      "category": "graph",
+      "name": "helix_graph_vector.sqlite3",
+      "declared": "Helix graph/vector store",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "551-node evidence; full reader effect open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 216
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:shadow_pgq.duckdb",
+      "category": "graph",
+      "name": "shadow_pgq.duckdb",
+      "declared": "DuckPGQ analytical sink",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Read-only feedback written evidence",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 217
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "graph:ucb_combination_feedback.arrow",
+      "category": "graph",
+      "name": "ucb_combination_feedback.arrow",
+      "declared": "UCB combination feedback",
+      "built": "Graph store/projection is present in the function map",
+      "live_evidence": "Real UCB/Leontief queue and receipt tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/build_framework_function_map.py",
+          "line": 220
+        },
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "knowledge_store:dokuwissen",
+      "category": "knowledge_store",
+      "name": "dokuwissen",
+      "declared": "One of the five canonical domain-knowledge stores",
+      "built": "STORE_MANIFEST.json and referenced local knowledge files are present",
+      "live_evidence": "3 manifest files: domain catalogs, multimodal synthesis and framework capabilities; manifest presence is not a writer-reader-effect acceptance",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "data/knowledge_stores/dokuwissen/STORE_MANIFEST.json",
+          "line": 2
+        },
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "knowledge_store:codewissen",
+      "category": "knowledge_store",
+      "name": "codewissen",
+      "declared": "One of the five canonical domain-knowledge stores",
+      "built": "STORE_MANIFEST.json and referenced local knowledge files are present",
+      "live_evidence": "3 manifest files: canonical function/module bulk nodes and type dependency graph; manifest presence is not a writer-reader-effect acceptance",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "data/knowledge_stores/codewissen/STORE_MANIFEST.json",
+          "line": 2
+        },
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "knowledge_store:laufzeitwissen",
+      "category": "knowledge_store",
+      "name": "laufzeitwissen",
+      "declared": "One of the five canonical domain-knowledge stores",
+      "built": "STORE_MANIFEST.json and referenced local knowledge files are present",
+      "live_evidence": "4 manifest files: live registry, normalized modules, runtime telemetry and replay evidence; manifest presence is not a writer-reader-effect acceptance",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "data/knowledge_stores/laufzeitwissen/STORE_MANIFEST.json",
+          "line": 2
+        },
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "knowledge_store:verifikationswissen",
+      "category": "knowledge_store",
+      "name": "verifikationswissen",
+      "declared": "One of the five canonical domain-knowledge stores",
+      "built": "STORE_MANIFEST.json and referenced local knowledge files are present",
+      "live_evidence": "12 manifest files: verification and defect-knowledge seeds; manifest presence is not a writer-reader-effect acceptance",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+          "line": 2
+        },
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "knowledge_store:graphwissen",
+      "category": "knowledge_store",
+      "name": "graphwissen",
+      "declared": "One of the five canonical domain-knowledge stores",
+      "built": "STORE_MANIFEST.json and referenced local knowledge files are present",
+      "live_evidence": "2 manifest files: BigQuery property graph and dual-graph/373k metadata; manifest presence is not a writer-reader-effect acceptance",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "data/knowledge_stores/graphwissen/STORE_MANIFEST.json",
+          "line": 2
+        },
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:shadow_asi_arch",
+      "category": "bigquery_dataset",
+      "name": "shadow_asi_arch",
+      "declared": "Current BigQuery projection",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "72 tables in supplied inventory; incomplete against the full historical copy; no current cloud import accepted",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json",
+          "line": 777
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:shadow_asi_arch_9cd16_from_fatma_20261114",
+      "category": "bigquery_dataset",
+      "name": "shadow_asi_arch_9cd16_from_fatma_20261114",
+      "declared": "Historical Fatma BigQuery copy",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "81 tables in supplied inventory; historical/read-only source",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "data/findings/synthesized_cross_protocol_defect_missions.json",
+          "line": 328
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:shadow_asi_arch_from_513712_20261113",
+      "category": "bigquery_dataset",
+      "name": "shadow_asi_arch_from_513712_20261113",
+      "declared": "Historical 513712 BigQuery copy from 2026-11-13",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "103 tables in supplied inventory; historical/read-only source",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "docs/recovery-evidence/cutover-2026-11-13/bq-cutover.json",
+          "line": 5
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:shadow_asi_arch_from_513712_20261114",
+      "category": "bigquery_dataset",
+      "name": "shadow_asi_arch_from_513712_20261114",
+      "declared": "Full historical 513712 BigQuery copy from 2026-11-14",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "103 tables in supplied inventory; documented as the fuller historical source, not a live Azure import",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 119
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:sui_security_graph_from_513712_20261113",
+      "category": "bigquery_dataset",
+      "name": "sui_security_graph_from_513712_20261113",
+      "declared": "Historical Sui security graph from 2026-11-13",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "graph_nodes/graph_edges tables in supplied inventory; historical/read-only source",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "docs/recovery-evidence/cutover-2026-11-13/bq-cutover.json",
+          "line": 6
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "bigquery_dataset:sui_security_graph_from_513712_20261114",
+      "category": "bigquery_dataset",
+      "name": "sui_security_graph_from_513712_20261114",
+      "declared": "Historical Sui security graph from 2026-11-14",
+      "built": "Dataset/table inventory and local export manifests are present",
+      "live_evidence": "graph_nodes/graph_edges tables in supplied inventory; historical/read-only source",
+      "status": "HISTORICAL",
+      "source_refs": [
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        },
+        {
+          "path": "docs/LOCAL_STRATEGY_20261114.md",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "math:leontief_primal_adjoint",
+      "guard_binding": "Guards 1..5 via math:five_fail_closed_guards (docs/architecture/2026-12-21-shadow-4d-math-and-guards.md:31; PKG-148D-T6 2026-12-25)",
+      "category": "math",
+      "name": "leontief_primal_adjoint",
+      "declared": "Sparse primal/adjoint L=(I-A)^-1 contagion",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "Real-edge 7/7 tests with residual and cascade assignment",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/scheduler_mmode.rs",
+          "line": 830
+        }
+      ]
+    },
+    {
+      "id": "math:discounted_ucb1",
+      "superseded_as_active_target_spec_by": "math:event_reset_contextual_ucb (PKG-148D-T6, 2026-12-25; entry retained as historical implementation evidence)",
+      "category": "math",
+      "name": "discounted_ucb1",
+      "declared": "Discounted UCB1 gamma=0.95 with 15% exploration",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "Queue priority, decay and reserve tests on real priors",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/scheduler_mmode.rs",
+          "line": 834
+        }
+      ]
+    },
+    {
+      "id": "math:markov_scheduler",
+      "category": "math",
+      "name": "markov_scheduler",
+      "declared": "Markov N=(I-Q)^-1 scheduler",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "Scheduler source and contracts are indexed; no separate live acceptance in this package",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/scheduler_mmode.rs",
+          "line": 681
+        }
+      ]
+    },
+    {
+      "id": "math:eight_operator_backend",
+      "category": "math",
+      "name": "eight_operator_backend",
+      "declared": "Eight-operator Leontief backend",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "all_8_operators_executed=true on Jetson",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "scripts/ops/run_jetson_cuda_leontief_worker.py",
+          "line": 1565
+        }
+      ]
+    },
+    {
+      "id": "math:domain_taxonomy_373740x4096",
+      "category": "math",
+      "name": "domain_taxonomy_373740x4096",
+      "declared": "373740-domain x 4096 HDC defect space",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "Canonical taxonomy and HDC schemas are indexed; not a finding count",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "data/knowledge/canonical_defect_taxonomy.json",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "math:jetson_sparse_gpu",
+      "category": "math",
+      "name": "jetson_sparse_gpu",
+      "declared": "Jetson CUDA sparse Leontief worker",
+      "built": "Math/scheduler implementation is present",
+      "live_evidence": "196 priors, 29196 nodes/112182 NNZ, dual-Azure SHA delivery",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "scripts/ops/run_jetson_cuda_leontief_worker.py",
+          "line": 1565
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-rust-controller",
+      "category": "service",
+      "name": "shadow-rust-controller",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 109
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-movy-orchestrator",
+      "category": "service",
+      "name": "shadow-movy-orchestrator",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 111
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-prometheus-exporter",
+      "category": "service",
+      "name": "shadow-prometheus-exporter",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 110
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-leontief-ucb-loop",
+      "category": "service",
+      "name": "shadow-leontief-ucb-loop",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 112
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-formal-worker",
+      "category": "service",
+      "name": "shadow-formal-worker",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 113
+        }
+      ]
+    },
+    {
+      "id": "service:shadow-static-decompile-loop",
+      "category": "service",
+      "name": "shadow-static-decompile-loop",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 114
+        }
+      ]
+    },
+    {
+      "id": "service:sui-fork-9002",
+      "category": "service",
+      "name": "sui-fork-9002",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 115
+        }
+      ]
+    },
+    {
+      "id": "service:sui-fork-9006",
+      "category": "service",
+      "name": "sui-fork-9006",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 116
+        }
+      ]
+    },
+    {
+      "id": "service:neo4j",
+      "category": "service",
+      "name": "neo4j",
+      "declared": "Productive systemd service on both Azure VMs",
+      "built": "Unit is active/running with ExecMainStatus=0",
+      "live_evidence": "Live process evidence only; not a complete writer-reader-effect acceptance",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "config/azure-targets.json",
+          "line": 117
+        }
+      ]
+    },
+    {
+      "id": "service:openclaw-node",
+      "category": "service",
+      "name": "openclaw-node",
+      "declared": "OpenClaw node integration",
+      "built": "CLI installed",
+      "live_evidence": "No authenticated node pairing",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "service:tailscale",
+      "category": "service",
+      "name": "tailscale",
+      "declared": "Tailscale connectivity",
+      "built": "Package installed",
+      "live_evidence": "No tailscale up or valid pairing",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "id": "validation:E1_candidates",
+      "category": "validation",
+      "name": "E1_candidates",
+      "declared": "Framework/static candidates",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "85 Primary and 109 VM2 fresh-live findings are candidates, not accepted bugs",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "scripts/monitoring/shadow_prometheus_exporter.py",
+          "line": 1838
+        }
+      ]
+    },
+    {
+      "id": "validation:E2_technical_witness",
+      "category": "validation",
+      "name": "E2_technical_witness",
+      "declared": "Technical witness with patched control",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "1 Primary and 7 VM2 distinct property IDs; verifier_signoff=0",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/storage_router.rs",
+          "line": 6358
+        }
+      ]
+    },
+    {
+      "id": "validation:E3_bounty",
+      "category": "validation",
+      "name": "E3_bounty",
+      "declared": "Economic bounty acceptance",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "No E3 rows and no economic extraction accepted",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/main.rs",
+          "line": 1149
+        }
+      ]
+    },
+    {
+      "id": "validation:patched_control",
+      "category": "validation",
+      "name": "patched_control",
+      "declared": "Patched negative control",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "ZERO_LOSS_PASS on current E2 queue rows",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/storage_router.rs",
+          "line": 6296
+        }
+      ]
+    },
+    {
+      "id": "validation:full_loop_accepted",
+      "category": "validation",
+      "name": "full_loop_accepted",
+      "declared": "Complete independent loop acceptance",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "full_loop_accepted=false",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md",
+          "line": 6
+        }
+      ]
+    },
+    {
+      "id": "validation:pyth_oracle",
+      "category": "validation",
+      "name": "pyth_oracle",
+      "declared": "Real Pyth Hermes/on-chain telemetry",
+      "built": "Validation/anti-FP contract is present",
+      "live_evidence": "HERMES_VERIFIED_VAA on both VMs with real publish_time",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+          "line": 6
+        },
+        {
+          "path": "rust_controller/src/storage_router.rs",
+          "line": 5843
+        }
+      ]
+    },
+    {
+      "id": "index:tree_sitter_move",
+      "category": "index",
+      "name": "tree_sitter_move",
+      "declared": "Real tree-sitter Move AST",
+      "built": "Index/CI integration is present",
+      "live_evidence": "1525 nodes, 10 functions, 22 calls, has_error=false on real Move sources",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/move_tree_sitter_probe.py",
+          "line": 1192
+        },
+        {
+          "path": "tests/test_move_tree_sitter_probe.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "index:elasticsearch",
+      "category": "index",
+      "name": "elasticsearch",
+      "declared": "Vector/search indexing",
+      "built": "Index/CI integration is present",
+      "live_evidence": "Historical/dry-run indexing only; no current full import accepted",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "scripts/indexing/index_shadow_to_elasticsearch.py",
+          "line": 771
+        },
+        {
+          "path": "scripts/indexing/elastic_development_search.py",
+          "line": 1
+        },
+        {
+          "path": "docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md",
+          "line": 113
+        }
+      ]
+    },
+    {
+      "id": "index:github_ci",
+      "category": "index",
+      "name": "github_ci",
+      "declared": "GitHub CI gates",
+      "built": "Index/CI integration is present",
+      "live_evidence": "Runs 51449000184 and 51448999843 completed/success",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": ".github/workflows/shadow-clean-index.yml",
+          "line": 1
+        },
+        {
+          "path": "docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md",
+          "line": 120
+        }
+      ]
+    },
+    {
+      "id": "index:gitlab_ci",
+      "category": "index",
+      "name": "gitlab_ci",
+      "declared": "GitLab CI gates",
+      "built": "Index/CI integration is present",
+      "live_evidence": "Final pipelines blocked only by ci_quota_exceeded",
+      "status": "BLOCKED",
+      "source_refs": [
+        {
+          "path": ".gitlab-ci.yml",
+          "line": 1
+        },
+        {
+          "path": "docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md",
+          "line": 113
+        }
+      ]
+    },
+    {
+      "id": "index:sonarqube",
+      "category": "index",
+      "name": "sonarqube",
+      "declared": "SonarQube static quality",
+      "built": "Index/CI integration is present",
+      "live_evidence": "Local CLI available; current PKG-148 scan not yet accepted",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "sonar-project.properties",
+          "line": 1
+        },
+        {
+          "path": "docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md",
+          "line": 113
+        }
+      ]
+    },
+    {
+      "id": "python_module:__init__",
+      "category": "python_module",
+      "name": "__init__",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/__init__.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/__init__.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:__main__",
+      "category": "python_module",
+      "name": "__main__",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/__main__.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/__main__.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:adk_canonical_pipeline",
+      "category": "python_module",
+      "name": "adk_canonical_pipeline",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/adk_canonical_pipeline.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/adk_canonical_pipeline.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:anti_false_positive_validator",
+      "category": "python_module",
+      "name": "anti_false_positive_validator",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/anti_false_positive_validator.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/anti_false_positive_validator.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:anti_fp_gate",
+      "category": "python_module",
+      "name": "anti_fp_gate",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/anti_fp_gate.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/anti_fp_gate.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:asi_arch_swarm",
+      "category": "python_module",
+      "name": "asi_arch_swarm",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/asi_arch_swarm.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/asi_arch_swarm.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:azure_auth_factory",
+      "category": "python_module",
+      "name": "azure_auth_factory",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/azure_auth_factory.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/azure_auth_factory.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:azure_paths",
+      "category": "python_module",
+      "name": "azure_paths",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/azure_paths.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/azure_paths.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:cartography_and_4maps",
+      "category": "python_module",
+      "name": "cartography_and_4maps",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/cartography_and_4maps.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/cartography_and_4maps.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:cli",
+      "category": "python_module",
+      "name": "cli",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/cli.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/cli.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:combinatorics_engine",
+      "category": "python_module",
+      "name": "combinatorics_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/combinatorics_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/combinatorics_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:defensive_math_and_antifp_guard",
+      "category": "python_module",
+      "name": "defensive_math_and_antifp_guard",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/defensive_math_and_antifp_guard.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/defensive_math_and_antifp_guard.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:framework_execution_matrix",
+      "category": "python_module",
+      "name": "framework_execution_matrix",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/framework_execution_matrix.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/framework_execution_matrix.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:gcp_cloud_bridge",
+      "category": "python_module",
+      "name": "gcp_cloud_bridge",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/gcp_cloud_bridge.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/gcp_cloud_bridge.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:knowledge_store",
+      "category": "python_module",
+      "name": "knowledge_store",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/knowledge_store.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/knowledge_store.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:maf_cosmos_telemetry",
+      "category": "python_module",
+      "name": "maf_cosmos_telemetry",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/maf_cosmos_telemetry.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/maf_cosmos_telemetry.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:math_models",
+      "category": "python_module",
+      "name": "math_models",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/math_models.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/math_models.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:mcp_server",
+      "category": "python_module",
+      "name": "mcp_server",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/mcp_server.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/mcp_server.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:memory_graph",
+      "category": "python_module",
+      "name": "memory_graph",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/memory_graph.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/memory_graph.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:nonlinear_graph_engine",
+      "category": "python_module",
+      "name": "nonlinear_graph_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/nonlinear_graph_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/nonlinear_graph_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:openclaw_sol_client",
+      "category": "python_module",
+      "name": "openclaw_sol_client",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/openclaw_sol_client.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/openclaw_sol_client.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:property_spec",
+      "category": "python_module",
+      "name": "property_spec",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/property_spec.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/property_spec.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:protocol_analyzers",
+      "category": "python_module",
+      "name": "protocol_analyzers",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/protocol_analyzers.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/protocol_analyzers.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:real_framework_runner",
+      "category": "python_module",
+      "name": "real_framework_runner",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/real_framework_runner.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/real_framework_runner.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:research_pilots_adapter",
+      "category": "python_module",
+      "name": "research_pilots_adapter",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/research_pilots_adapter.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/research_pilots_adapter.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:scheduler",
+      "category": "python_module",
+      "name": "scheduler",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/scheduler.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/scheduler.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:search_pipeline",
+      "category": "python_module",
+      "name": "search_pipeline",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/search_pipeline.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/search_pipeline.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:triplet_matrix_and_control",
+      "category": "python_module",
+      "name": "triplet_matrix_and_control",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/triplet_matrix_and_control.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/triplet_matrix_and_control.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "python_module:z3_formal_prover",
+      "category": "python_module",
+      "name": "z3_formal_prover",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at src/sui_audit_workflow/z3_formal_prover.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "src/sui_audit_workflow/z3_formal_prover.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:cognee_ecl_feedback",
+      "category": "edge_memory_module",
+      "name": "cognee_ecl_feedback",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/cognee_ecl_feedback.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/cognee_ecl_feedback.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:cognee_ecl_pipeline",
+      "category": "edge_memory_module",
+      "name": "cognee_ecl_pipeline",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/cognee_ecl_pipeline.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/cognee_ecl_pipeline.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:graphnosis_engine",
+      "category": "edge_memory_module",
+      "name": "graphnosis_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/graphnosis_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/graphnosis_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:init_jetson_edge",
+      "category": "edge_memory_module",
+      "name": "init_jetson_edge",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/init_jetson_edge.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/init_jetson_edge.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:jetson_shadow_daemon",
+      "category": "edge_memory_module",
+      "name": "jetson_shadow_daemon",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/jetson_shadow_daemon.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/jetson_shadow_daemon.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:kuzu_cpg_engine",
+      "category": "edge_memory_module",
+      "name": "kuzu_cpg_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/kuzu_cpg_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/kuzu_cpg_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:ladybug_graph_engine",
+      "category": "edge_memory_module",
+      "name": "ladybug_graph_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/ladybug_graph_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:live_graph_analytics_and_sheaf_mutator",
+      "category": "edge_memory_module",
+      "name": "live_graph_analytics_and_sheaf_mutator",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:offline_timeseries_parity",
+      "category": "edge_memory_module",
+      "name": "offline_timeseries_parity",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/offline_timeseries_parity.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/offline_timeseries_parity.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:puma_symbolic_engine",
+      "category": "edge_memory_module",
+      "name": "puma_symbolic_engine",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/puma_symbolic_engine.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/puma_symbolic_engine.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:recovery_loop",
+      "category": "edge_memory_module",
+      "name": "recovery_loop",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/recovery_loop.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/recovery_loop.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:sophia_episodic_memory",
+      "category": "edge_memory_module",
+      "name": "sophia_episodic_memory",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/sophia_episodic_memory.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/sophia_episodic_memory.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "edge_memory_module:sync_unified_multi_graph",
+      "category": "edge_memory_module",
+      "name": "sync_unified_multi_graph",
+      "declared": "Python source module in the canonical architecture",
+      "built": "Present at edge_memory/sync_unified_multi_graph.py",
+      "live_evidence": "Indexed source; no individual runtime acceptance inferred",
+      "status": "INDEXED",
+      "source_refs": [
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "graph:arcadedb",
+      "category": "graph",
+      "name": "arcadedb",
+      "declared": "ArcadeDB >= 26.10.1 with fail-closed CVE guard (CVE-2026-114059, 75841, 75842, 76225), loopback-only, Groovy/JS disabled, never co-resident with Neo4j, never on the 8 GB Jetson",
+      "built": "Adapter and resolution code exists (rust_controller/src/storage_router.rs:269 ArcadeDb; HTTP client edge_memory/live_graph_analytics_and_sheaf_mutator.py:8) but no ArcadeDB service is provisioned on any VM",
+      "live_evidence": "No provisioned ArcadeDB instance and no live service readback; adapter/tests are code evidence only - service-level status NOT_PROVISIONED (PKG-149-W6 correction 2026-12-25)",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+          "line": 24
+        },
+        {
+          "path": "rust_controller/src/storage_router.rs",
+          "line": 269
+        },
+        {
+          "path": "rust_controller/tests/test_azure_live_wiring_regression.rs",
+          "line": 81
+        }
+      ]
+    },
+    {
+      "id": "graph:falkordb",
+      "category": "graph",
+      "name": "falkordb",
+      "declared": "FalkorDB v6.2.1 as optional GraphBLAS matrix scratchpad",
+      "built": "Declared complementary graph role in the engineering blueprint; no adapter or wiring hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "No provisioning or runtime evidence; PKG-148D-T5 owns the multi-graph sync decision",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "id": "graph:ladybugdb_23n_25r_superset",
+      "category": "graph",
+      "name": "ladybugdb_23n_25r_superset",
+      "declared": "LadybugDB v0.24+ superset with 23+ node and 25+ relationship tables, 5 cross-layer bridges and HNSW/FTS/CSR/WCOJ capabilities exceeding Kuzu AST/CFG/CPG/L2 coverage",
+      "built": "edge_memory/ladybug_graph_engine.py currently creates 13 node and 20 relationship tables with NaviX HNSW (:1210) and WCOJ query (:1308); superset tables and 5 cross-layer bridges are the open PKG-148D-T1 build",
+      "live_evidence": "Scratch generalprobe 55.105 L2 nodes and byte-identical Arrow export; >100k production parity and superset build open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 644
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1210
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1308
+        }
+      ]
+    },
+    {
+      "id": "math:five_fail_closed_guards",
+      "category": "math",
+      "name": "five_fail_closed_guards",
+      "declared": "Guards 1..5: spectral radius rho < 1-1e-10; condition kappa <= 1e6 warn / 1e12 abort; non-negativity min(x) >= -1e-9; relative residual <= 1e-9*max(norm(d,1),1); orientation A[target, source] plus tritemporal dates",
+      "built": "Implemented in research/quality_atlas/effort_leontief.py and cited as Guards 1..5 fail-closed in research/quality_atlas/release_learning.py:1157",
+      "live_evidence": "Primary cutover receipts report primal/adjoint relative residuals at ~1e-16..1e-17 for the reported generations",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 23
+        },
+        {
+          "path": "research/quality_atlas/release_learning.py",
+          "line": 1157
+        },
+        {
+          "path": "research/quality_atlas/effort_leontief.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "math:supra_diim_3layer",
+      "category": "math",
+      "name": "supra_diim_3layer",
+      "declared": "3-Layer Supra-DIIM over liquidity, oracle and shared-object layers with corner coupling gamma and oracle lag tau",
+      "built": "Damped Leontief/Supra-DIIM propagation in rust_controller/src/dual_graph.rs:919; 3-Layer runbook in scripts/ops/run_jetson_29k_cpg_warp_leontief.py:11; coupled 7-solver path in edge_memory/sync_unified_multi_graph.py:7495",
+      "live_evidence": "Jetson 29k CPG warp Leontief runbook and Primary generation-bound receipts",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 30
+        },
+        {
+          "path": "rust_controller/src/dual_graph.rs",
+          "line": 919
+        },
+        {
+          "path": "scripts/ops/run_jetson_29k_cpg_warp_leontief.py",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "math:structural_path_analysis_spa",
+      "category": "math",
+      "name": "structural_path_analysis_spa",
+      "declared": "Structural Path Analysis for contagion path attribution under the 5 fail-closed guards",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap until an implementation with tests and reader effect exists",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "math:bilevel_stress_test_lp",
+      "category": "math",
+      "name": "bilevel_stress_test_lp",
+      "declared": "Bilevel stress-test LP coupling defense and attack objectives under the 5 fail-closed guards",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "math:eisenberg_noe_clearing",
+      "category": "math",
+      "name": "eisenberg_noe_clearing",
+      "declared": "Eisenberg-Noe fixed-point clearing with cyclic rho >= 0.95 trigger and deficit attribution",
+      "built": "solve_eisenberg_noe_clearing integrated in the 7-solver function-granular Leontief path (edge_memory/sync_unified_multi_graph.py:7687, 7800)",
+      "live_evidence": "Evaluated in the canonical SBF/Arrow solver path with deficit totals",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7800
+        }
+      ]
+    },
+    {
+      "id": "math:woodbury_rank_k_3tier_solver",
+      "category": "math",
+      "name": "woodbury_rank_k_3tier_solver",
+      "declared": "Sherman-Morrison-Woodbury rank-k updates with re-solve after M=16 plus 3-Tier solver (NumPy BLAS <= 256, NumPy CSR <= 50k, Jetson CUDA 13.2 cuSPARSE FP64 >= 100k edges)",
+      "built": "sherman_morrison_woodbury_update in edge_memory/sync_unified_multi_graph.py:7686, 7815; Jetson FP64 8-op worker boundary constants in scripts/ops/run_jetson_cuda_leontief_worker.py:889",
+      "live_evidence": "Benchmarked in the 7-solver path; Jetson tier evidenced by the CUDA worker runbook",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 33
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7815
+        }
+      ]
+    },
+    {
+      "id": "math:max_plus_tropical_algebra",
+      "category": "math",
+      "name": "max_plus_tropical_algebra",
+      "declared": "Max-Plus tropical algebra with rho >= 1 and Red-Herring d_PGQ sink damping",
+      "built": "solve_sparse_max_plus_tropical imported in edge_memory/sync_unified_multi_graph.py:7689",
+      "live_evidence": "Part of the canonical SBF/Arrow solver path",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 34
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7689
+        }
+      ]
+    },
+    {
+      "id": "math:one_hodge_laplacian_flow",
+      "category": "math",
+      "name": "one_hodge_laplacian_flow",
+      "declared": "1-Hodge-Laplacian flow decomposition isolating divergence-free cyclic flows",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "math:qf_bv256_q64_64_exact",
+      "category": "math",
+      "name": "qf_bv256_q64_64_exact",
+      "declared": "Exact QF_BV256 and Q64.64 fixed-point verification with the 7-value boundary vector on ruint::Uint<256, 4>",
+      "built": "prover_smt.rs Z3/cvc5 dual-solver racer; accumulation_engine.rs:131 q64_64_integer_and_rem; property_spec.rs and invariant_synthesizer.rs SMT2 theorem emission",
+      "live_evidence": "Bytecode-grounded SMT2 closure tests and Primary solver receipts",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 36
+        },
+        {
+          "path": "rust_controller/src/prover_smt.rs",
+          "line": 5
+        },
+        {
+          "path": "rust_controller/src/accumulation_engine.rs",
+          "line": 131
+        }
+      ]
+    },
+    {
+      "id": "math:qfhrr_conformal_hdc",
+      "category": "math",
+      "name": "qfhrr_conformal_hdc",
+      "declared": "qFHRR 4096-bit HDC POPCNT deduplication (D=2048) and ConformalHDC frontier",
+      "built": "4096-bit HDC deduplication evidenced in rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs:4; ConformalHDC has no implementation symbol hit in the tracked-source scan",
+      "live_evidence": "HDC dedup test evidence; ConformalHDC remains an honest open gap",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 17
+        },
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 36
+        },
+        {
+          "path": "rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "math:event_reset_contextual_ucb",
+      "category": "math",
+      "name": "event_reset_contextual_ucb",
+      "declared": "Event-Reset Contextual UCB: no continuous gamma=0.95 decay on grounded evidence; 80 percent soft reset (retention_gamma=0.80) strictly on real EventSoftReset/UPGRADED_FROM package-digest transitions; E1PriorWeight <= 0.20/(1+visits); zero synthetic pulls and 0.0 reward until grounded orthogonal witness evidence",
+      "built": "schemas/scheduler_event_reset_ucb.schema.json:4 (Draft 2020-12 SSOT); src/sui_audit_workflow/scheduler.py:346, 374 rank_targets_with_leontief_and_event_reset_ucb; Rust scheduler per target-architecture row 45",
+      "live_evidence": "Primary cutover generation-bound live UCB/SQLite receipts with reward_policy=zero and priors generation match; supersedes math:discounted_ucb1 as the active target specification",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 39
+        },
+        {
+          "path": "schemas/scheduler_event_reset_ucb.schema.json",
+          "line": 4
+        },
+        {
+          "path": "src/sui_audit_workflow/scheduler.py",
+          "line": 374
+        },
+        {
+          "path": "docs/architecture/2026-12-21-shadow-target-architecture.md",
+          "line": 45
+        }
+      ]
+    },
+    {
+      "id": "math:fixed_share_discounted_hedge",
+      "category": "math",
+      "name": "fixed_share_discounted_hedge",
+      "declared": "Fixed-Share Discounted Prequential Hedge with gamma=0.95, alpha_share=0.08, w_min=0.05 and strict causality label_time < t",
+      "built": "FixedShareDiscountedHedgeCalibrator in edge_memory/sync_unified_multi_graph.py:7694 and hedge weight routing :7265; research/quality_atlas/release_learning.py owner module",
+      "live_evidence": "Calibrator integrated in the canonical solver path; prequential causality asserted by the quality-atlas owner module",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 45
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7694
+        }
+      ]
+    },
+    {
+      "id": "math:map_elites_4d_pareto_10d",
+      "category": "math",
+      "name": "map_elites_4d_pareto_10d",
+      "declared": "4D MAP-Elites archive with 10D Pareto frontier preventing collapse onto single-contract trivial functions",
+      "built": "rust_controller/src/search_space_4d.rs:4; rust_controller/src/scheduler_mmode.rs:1; rust_controller/src/bandit_policy.rs:77 (10D Pareto fitness)",
+      "live_evidence": "Test evidence in pkg69, pkg72, ci_offline and math_recovery suites",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 18
+        },
+        {
+          "path": "rust_controller/src/search_space_4d.rs",
+          "line": 4
+        },
+        {
+          "path": "rust_controller/src/bandit_policy.rs",
+          "line": 77
+        }
+      ]
+    },
+    {
+      "id": "contract:tritemporal_identity_contract",
+      "category": "contract",
+      "name": "tritemporal_identity_contract",
+      "declared": "Tritemporal contract: separate imported_at, describes_code_at, modeled_effect_lag; content_digest != run_id; package_key != move_package_digest; half-open validity intervals [first_affected, first_fixed) with automatic STALE marking",
+      "built": "edge_memory/ladybug_graph_engine.py:13-16 contract header, :715/:731 table columns, :1155-1161 half-open interval filter",
+      "live_evidence": "Implemented in the LadybugDB engine; production acceptance tracked with the superset build",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 11
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 13
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1155
+        }
+      ]
+    },
+    {
+      "id": "contract:core_invariants_m1_m8",
+      "category": "contract",
+      "name": "core_invariants_m1_m8",
+      "declared": "8 core invariants M1..M8 (including M8 version-mix/upgrade skew) bound into accumulation and SMT2 emission",
+      "built": "rust_controller/src/accumulation_engine.rs:446 (M8_VERSION_MIX_UPGRADE at vector slot 8); rust_controller/src/invariant_synthesizer.rs:3808 accumulation binding",
+      "live_evidence": "Invariant dispatcher and SMT2 emission covered by generated-invariants and property-restoration tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "rust_controller/src/accumulation_engine.rs",
+          "line": 446
+        },
+        {
+          "path": "rust_controller/src/invariant_synthesizer.rs",
+          "line": 3808
+        }
+      ]
+    }
+  ],
+  "capability_count": 162,
+  "pkg149_w6_update": {
+    "updated_at_utc": "2026-12-25T16:06:54Z",
+    "typo_fix": "transposed provider prefix (nuejkk) corrected to azure-nuekjk (4 occurrences: queue L33/L59, progress knowledge_review.model, capsule pkg_148d.models)",
+    "arcadedb_status_correction": "graph:arcadedb PARTIAL -> NOT_PROVISIONED at service level (no provisioned instance, no live readback; adapter+tests remain built-evidence)",
+    "tracked_clean": {
+      "math:qfhrr_conformal_hdc": "PARTIAL",
+      "math:map_elites_4d_pareto_10d": "LIVE",
+      "graph:falkordb": "NOT_PROVISIONED"
+    },
+    "ssot_pointer": "docs/progress.json#/pkg149_w6_ssot_typo_and_gates_2026_12_25"
+  },
+  "pkg148d_t6_supplement": {
+    "updated_at_utc": "2026-12-25T14:41:39Z",
+    "added_rows": 18,
+    "previous_capability_count": 144,
+    "new_capability_count": 162,
+    "additive_only": true,
+    "superseded_as_active_target_spec": "math:discounted_ucb1 -> math:event_reset_contextual_ucb",
+    "guard_binding_amendment": "math:leontief_primal_adjoint now references math:five_fail_closed_guards",
+    "honest_status_notes": "NOT_PROVISIONED (no implementation hit in tracked-source scan 2026-12-25): math:structural_path_analysis_spa, math:bilevel_stress_test_lp, math:one_hodge_laplacian_flow, graph:falkordb; PARTIAL: graph:arcadedb (adapter+test, live readback open), math:qfhrr_conformal_hdc (HDC dedup test evidence, ConformalHDC no hit), graph:ladybugdb_23n_25r_superset (13 node/20 rel tables today, T1 open)",
+    "sources": [
+      "C:/Users/Users/.gemini/antigravity/brain/75874a49-d105-4ef7-a962-42322acb806b/scratch/openclaw_architecture_gap_supplement.md",
+      "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+      "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+      "docs/architecture/2026-12-21-shadow-target-architecture.md"
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-code-ast-indexer",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 270.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-code-ast-indexer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "latest_index_refresh": {
+    "git_head": "45198926b7089a6e486a0a721733eddf54422018",
+    "system_index": {
+      "files": 7004,
+      "source_files_hashed": 2026,
+      "symbols": 6494,
+      "python_ast": 3839,
+      "rust_lexical": 2655,
+      "local_python_import_edges": 488,
+      "missing_tracked_files": 0,
+      "python_parse_errors": 0
+    },
+    "worktree_ast_index": {
+      "symbols_catalog_entries": 4910,
+      "call_edges_entries": 88,
+      "dataflow_and_schemas_entries": 21,
+      "blast_radius_view_entries": 13,
+      "rust_controller_src_modules": 28,
+      "bound_local_crates": 36,
+      "bound_in_rust_controller_crates": 28,
+      "movy_workspace_crates": 10,
+      "movy_pub_fns": 491,
+      "sui_prover_workspace_crates": 5,
+      "sui_prover_pub_fns": 1495,
+      "python_sui_audit_workflow_modules": 26,
+      "python_edge_memory_modules": 12,
+      "python_quality_atlas_modules": 9,
+      "python_research_pilot_dirs": 4,
+      "python_research_pilot_modules": 13,
+      "active_referenced_scripts": 61,
+      "unreferenced_auxiliary_scripts_do_not_extend": 4
+    },
+    "parity_status": {
+      "indexed_symbol_files": 363,
+      "changed_since_anchor": [],
+      "missing": [],
+      "dirty_now": [
+        "scripts/ops/batch_verify_100plus_catalog.py",
+        "scripts/ops/shadow_overwatch_status.py",
+        "scripts/ops/sync_jetson_leontief_cross_node.py"
+      ]
+    }
+  },
+  "own_recent_reports": [
+    {
+      "seq": 174,
+      "time": "2026-12-11 16:00:07",
+      "report": "@coordinator [done] Full Local Codebase Indexing & Python/Rust/Framework Wiring Audit completed in `C:/Users/User/Desktop/Shadow1`. All indexers regenerated, verified with `python -m json.tool`, and parity-checked."
+    }
+  ]
+}

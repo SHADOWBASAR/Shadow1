@@ -158,7 +158,7 @@
       "layer": "Cognitive Graphs, Episodic Memory & Domain Knowledge",
       "status_tag": "NATIV-KERN",
       "paths": ["edge_memory/*", "data/knowledge_stores/*", "scripts/shadow_movy_l0_l9_engine.py"],
-      "metrics": "3 Kuzu DBs (kuzu_db L1, kuzu_l2_db Skry, kuzu_cpg.db AST/CFG/CPG + 64-d vectors), Sophia III SQLite, Cognee ECL, Graphnosis, PUMA (.metta), Neo4j (:7687), BigQuery (373740 space / 4060 pairs), 5 Knowledge Stores",
+      "metrics": "LadybugDB 0.24.0 primary (lbug_l2_w1_w10.arrow + ladybug_cpg_v27.lbug; F-28 Kuzu 0.11.3 archives preserved read-only), HelixDB (279n/101e), DuckPGQ Read-Only (122 tables), Sophia III SQLite, Cognee ECL, Graphnosis (178n/101e/17a), PUMA (64 rules), Neo4j (:7687), BigQuery cold-path, ArcadeDB >=26.10.1 guard",
       "cli_and_interfaces": [
         "kuzu_cpg_live_snapshot.json, kuzu_l2_w1_w10_index.json, verified_knowledge_store_reader.py, codewissen_selection_reader.py"
       ],
@@ -175,8 +175,8 @@
       "component_id": "CLOUD-AZURE-DEPLOY-AND-KNOWLEDGE-PORTALS",
       "layer": "Cloud Infrastructure, Swarm Memory & Direct Code Query",
       "status_tag": "NATIV-KERN",
-      "paths": ["scripts/ops/sync_swarm_and_architecture_memory.py", "scripts/indexing/build_worktree_ast_and_wiring_index.py", "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md"],
-      "metrics": "Azure VM 40.90.237.97 (Standard_E8ds_v4, eastus Zone 1), GCP shadow-control (34.159.252.178), Cosmos DB shadow-memory-cosmos (4 containers), Foundry IQ shadow-memory-search (1536-d), Azure DevOps & GitHub",
+      "paths": ["scripts/ops/sync_swarm_and_architecture_memory.py", "scripts/indexing/build_worktree_ast_and_wiring_index.py", "src/sui_audit_workflow/maf_cosmos_telemetry.py", "scripts/monitoring/shadow_otlp_acceptance_exporter.py", "bicep/telemetry.bicep", "bicep/modules/devtest-lab-sandbox.bicep", "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md"],
+      "metrics": "Dual-Azure VM1 20.91.202.61 (shadow-azure-primary) & VM2 48.217.232.252 (gcp-spot-recovery), Cosmos DB (4 containers, singleton timeout guards + MAF CosmosCheckpointStorage), Foundry IQ, OTel GenAI spans, Direct OTLP ShadowAcceptance_CL, Grafana Cloud Free 60s, DevTest Labs Auto-Shutdown Bicep (not yet provisioned live), 24h-Soak verifier",
       "cli_and_interfaces": [
         "python scripts/ops/sync_swarm_and_architecture_memory.py --all / --query <term> / --live"
       ],

@@ -1,0 +1,53 @@
+name: Movy export guard
+
+"on":
+  push:
+    paths:
+      - external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs
+      - .github/workflows/movy-export-guard.yml
+  pull_request:
+    paths:
+      - external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs
+      - .github/workflows/movy-export-guard.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exporter-sentinel:
+    runs-on: ubuntu-latest
+    # A cold Linux runner builds the full Sui/Move dependency graph before this
+    # focused test can execute; run 50088971718 was cancelled at exactly 60m.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: external_frameworks/movy
+      - name: Preflight runner capacity for vendored Z3
+        env:
+          TMPDIR: ${{ github.workspace }}/.ci-tmp
+        run: |
+          set -euo pipefail
+          mkdir -p "$TMPDIR"
+          df -h "$GITHUB_WORKSPACE" "$TMPDIR"
+          available_kib="$(df -Pk "$TMPDIR" | awk 'NR == 2 { print $4 }')"
+          if (( available_kib < 10 * 1024 * 1024 )); then
+            echo "::error::Vendored Z3 requires at least 10 GiB free on the runner build filesystem; found $((available_kib / 1024)) MiB."
+            exit 1
+          fi
+      - name: Test exporter fail-closed sentinel without production DB access
+        env:
+          # Preserve vendored Z3 while bounding native C++ peak disk pressure.
+          TMPDIR: ${{ github.workspace }}/.ci-tmp
+          CMAKE_BUILD_PARALLEL_LEVEL: 2
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path external_frameworks/movy/Cargo.toml \
+            -p movy existing_db_or_each_sidecar_fails_before_package_walk_and_preserves_neighbors \
+            -- --nocapture

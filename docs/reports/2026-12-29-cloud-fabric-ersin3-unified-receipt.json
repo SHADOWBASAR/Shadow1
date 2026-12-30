@@ -1,0 +1,70 @@
+{
+  "dry_run": false,
+  "target": {
+    "subscription_id": "198c9da7-113e-4f0e-a1b1-174e2e3184e2",
+    "resource_group": "rg-shadow-prod",
+    "index_name": "shadow1-docs-code-iq",
+    "cosmos_db": "shadow-memory"
+  },
+  "corpus_stats": {
+    "git_commit": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "indexed_at_utc": "2026-12-29T00:50:24.763570+00:00",
+    "total_documents": 953,
+    "total_content_bytes": 7048534,
+    "counts_by_kind": {
+      "doc": 440,
+      "architecture": 55,
+      "ssot_json": 20,
+      "plan_cap": 195,
+      "skill": 31,
+      "governance": 7,
+      "rust_module": 76,
+      "python_module": 102,
+      "infra_bicep": 13,
+      "domain_pattern": 10,
+      "config": 3,
+      "ast_summary": 1
+    }
+  },
+  "ai_search": {
+    "search_endpoint": "https://aisearchshadowhkobqlgs7bi4sf2.search.windows.net",
+    "index_name": "shadow1-docs-code-iq",
+    "uploaded_succeeded": 953,
+    "uploaded_failed": 0,
+    "live_document_count": 1008,
+    "sample_query_hits": [
+      {
+        "path": ".agents/skills/shadow-parallax-ptb/SKILL.md",
+        "kind": "skill",
+        "title": "shadow-parallax-ptb"
+      },
+      {
+        "path": ".agents/skills/shadow-leontief-atlas/SKILL.md",
+        "kind": "skill",
+        "title": "shadow-leontief-atlas"
+      },
+      {
+        "path": "docs/plans/stages/STAGE-16-PKG-68-71-full-6graphs-leontief-28crates-11frameworks-findings-and-advantage.md",
+        "kind": "plan_cap",
+        "title": "Stufe 16 (`PKG-68..PKG-71`): Vollständige 6-Graphen-Parität, Funktionsgranulares 8-Operator-Leontief (`.sbf`/`.arrow` in SHM), Alle 28 Rust-Kernels, 11-Framework-Voll-Audit & Unabhängige Vorteils-Gegenprüfung"
+      },
+      {
+        "path": "docs/reports/2026-12-27-sui-framework-research.md",
+        "kind": "doc",
+        "title": "PKG-157 — Sui-/Framework-Primärquellen-Recherche: Sui-CLI-Forking, Movy, PARALLAX/sui-fork-real, Sparse-Leontief/Multidim, defensive Bug-Bounty-Methoden (part 1)"
+      },
+      {
+        "path": "docs/reports/2026-12-27-pkg159-leontief-ucb-ladybug-capability-matrix.md",
+        "kind": "doc",
+        "title": "PKG-159 Faehigkeitsmatrix: Leontief / UCB / Ladybug (2026-12-27) (part 3)"
+      }
+    ]
+  },
+  "cosmos": {
+    "cosmos_endpoint": "https://cosmosshadowhkobqlgs7bi4sf2.documents.azure.com:443/",
+    "database": "shadow-memory",
+    "upserted_code_symbols": 278,
+    "live_code_symbols_count": 282,
+    "progress_doc_id": "shadow-cloud-fabric-index-latest"
+  }
+}

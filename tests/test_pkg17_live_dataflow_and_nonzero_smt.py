@@ -166,9 +166,20 @@ def test_pkg17_f38_f39_lockfree_kuzu_fastpath_supplemental_sources_and_worker_ar
     with sqlite3.connect(str(db_file)) as conn:
         conn.execute("CREATE TABLE contract (id INT, name TEXT, relative_file_path TEXT)")
         conn.execute("CREATE TABLE function (id INT, name TEXT, args TEXT, relative_file_path TEXT)")
+        conn.execute("CREATE TABLE function_call (lhs_id INT, rhs_id INT)")
+        conn.execute("CREATE TABLE move_struct (id INT, contract_id INT, name TEXT, generic_params TEXT, fields TEXT)")
+        conn.execute("CREATE TABLE contract_functions (contract_id INT, function_id INT)")
         conn.execute("INSERT INTO contract VALUES (1, 'pool', 'cetus/sources/pool.move')")
         conn.execute("INSERT INTO function VALUES (1, 'cetus::pool::flash_swap', '&mut Pool, u64', 'cetus/sources/pool.move')")
+        conn.execute("INSERT INTO function_call VALUES (1, 1)")
+        conn.execute("INSERT INTO move_struct VALUES (1, 1, 'Pool', '', 'reserve: u64')")
+        conn.execute("INSERT INTO contract_functions VALUES (1, 1)")
 
+    kuzu_dir = tmp_path / "data" / "memory" / "kuzu_db"
+    kuzu_dir.mkdir(parents=True, exist_ok=True)
+    (kuzu_dir / "data.kz").write_bytes(b"kuzu")
+    monkeypatch.setattr(orchestrator, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(orchestrator, "KUZU_DIR", str(kuzu_dir))
     monkeypatch.setattr(orchestrator, "SHM_IPC", str(ipc_dir))
     monkeypatch.setattr(orchestrator, "MOVY_ANALYSIS_SQLITE", str(db_file))
     monkeypatch.setattr(orchestrator, "SHADOW_UNIFIED_SQLITE", str(tmp_path / "missing.sqlite3"))
@@ -255,7 +266,8 @@ def test_pkg17_inject_smt_witnesses_normalizes_checkpoint_and_filters_zero_dummi
                     {
                         "target": "cetus_clmm",
                         "grounded": True,
-                        "checkpoint": 339738000,
+                        "provenance": "BYTECODE_GROUNDED_SMT2",
+                        "checkpoint": 341905794,
                         "predicate": "A1_SHLW_NONZERO",
                         "winner": "z3-4.11.2",
                         "z3": {"status": "SAT"},
@@ -293,4 +305,29 @@ def test_pkg17_inject_smt_witnesses_normalizes_checkpoint_and_filters_zero_dummi
     assert sat_wit["witness_hex"] == ["0x2a"]
     assert sat_wit["witness_u64"] == [42]
     assert sat_wit["magic_numbers"] == ["42", "0x2a"]
+
+
+def test_pkg17_inject_smt_witnesses_rejects_mismatched_checkpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ipc_dir = tmp_path / "shm_ipc"
+    runs_dir = tmp_path / "movy_runs"
+    runs_dir.mkdir()
+    metrics_file = runs_dir / "solver_racing_metrics.json"
+    metrics_file.write_text(
+        json.dumps({
+            "total_races": 1,
+            "recent_races": [{
+                "target": "cetus_clmm",
+                "grounded": True,
+                "provenance": "BYTECODE_GROUNDED_SMT2",
+                "checkpoint": 339738000,
+                "z3": {"status": "SAT"},
+                "witness_hex": ["0x2a"],
+            }],
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(orchestrator, "SHM_IPC", str(ipc_dir))
+    monkeypatch.setattr(orchestrator, "SOLVER_METRICS", str(metrics_file))
+    monkeypatch.setattr(orchestrator, "SHM_WITNESSES", str(ipc_dir / "solver_witnesses.json"))
+    assert orchestrator.inject_smt_witnesses_into_ipc_and_queues() == 0
 

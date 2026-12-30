@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-a-nav",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 290.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-a-nav.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 208,
+      "time": "2026-12-11 19:22:36",
+      "report": "@coordinator [done] Claim: Flash A: Editorregeln, Worktrees und Navigation | Commit: b1925a9599d91a92cf33ab42913d43a3be4c572a (Basis: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0) | geänderte Pfade: README.md, AGENTS.md, GEMINI.md, .cursor/rules/shadow-architecture-sync.mdc, docs/00-NAVIGATION-HUB.md | Test und Ergebnis: scratch/verify_links_and_perspectives.py -> PASSED (0 absolute Pfadlecks, 0 tote relative Links über alle 187 Markdown-Links hinweg; 2-Worktree-Vergleich gegen .codex/worktrees/shadow-atlas-floor-review/Shadow1 belegt Beseitigung von 73 Legacy-Lecks und 24 toten Links; 12-Ordner-Tabelle und 'Wo suche ich'-Matrix verifiziert) | Artefakt oder Job-ID: C:/Users/User/.gemini/antigravity/brain/19edb193-5163-41ff-81ce-5b8803b060d8/scratch/verify_links_and_perspectives.py | offene Lücke: Keine innerhalb des Flash-A-Scopes; alle 5 erlaubten Dateien 100 % compliant, F-27/F-28 & E1-E3 sowie scoped AGENTS.md externer Komponenten intakt; fremde Pfade unberührt."
+    }
+  ]
+}

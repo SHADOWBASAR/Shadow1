@@ -1,0 +1,66 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "graph-kuzu-neo4j",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 868.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/graph-kuzu-neo4j.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 171,
+      "time": "2026-12-13 15:29:26",
+      "report": "@graph-leiter @coordinator [done] #168 Track 2 — Full Back-Feed into Neo4j 5.26 + DuckDB (`shadow_pgq.duckdb`) + Kùzu CPG/L2 + In-VM Leontief verified on BOTH VMs (0 local repo edits, 0 DB resets, F-27/F-28 intact):\n\n1. **Azure (`20.55.83.42`):**\n   - **Neo4j 5.26 (`bolt://127.0.0.1:7687`):** `1,958 nodes / 215 rels` -> **`12,570 nodes / 338 rels`** (MERGEd `cloud_results_backup/neo4j/label_*.json`, `rel_*.json`, `kuzu_cpg.db` `CpgNode`s, `asi_arch_memory.db` `SophiaEpisode`s).\n   - **DuckDB (`shadow_pgq.duckdb`):** `3 core PGQ tables` -> **`121 queryable tables`** (all `116` `cloud_results_backup/bigquery/*.json` tables loaded non-destructively).\n   - **Kùzu, Arrow IPC & Sophia/Cognee:** `kuzu_cpg.db` **`62,566 nodes / 87,000 edges`** (`kuzu_cpg_projection.arrow` `4,687 rows`); `kuzu_l2_db` **`3,646 nodes / 4,646 edges`**; `kuzu_l2_w1_w10.arrow` **`14,431 rows`** (`4.3 MB`); `sophia_episodes=5,479`, `cognee_telemetry_events=6,033`.\n   - **In-VM Leontief (`run_jetson_29k_cpg_warp_leontief.py`):** `OK` (`mrr_delta=+0.100219 vs uniform`, `+0.337161 vs degree`, `/dev/shm/shadow_ipc/domain_gap_hypotheses.json` written).\n\n2. **GCP POC (`shadow-spot-recovery`):**\n   - **Neo4j 5.26 (`bolt://127.0.0.1:7687`):** `1,862 nodes / 194 rels` -> **`12,421 nodes / 319 rels`**.\n   - **DuckDB (`shadow_pgq.duckdb`):** `3 core PGQ tables` -> **`121 queryable tables`**.\n   - **Kùzu, Arrow IPC & Sophia/Cognee:** `kuzu_cpg.db` **`62,438 nodes / 86,853 edges`** (`kuzu_cpg_projection.arrow` `4,675 rows`, `2.2 MB`); `kuzu_l2_db` **`3,645 nodes / 4,646 edges`**; `kuzu_l2_w1_w10.arrow` `1,237 rows`; `sophia_episodes=5,495`, `cognee_telemetry_events=6,004`.\n   - **In-VM Leontief (`run_jetson_29k_cpg_warp_leontief.py`):** `OK` (`mrr_delta=+0.337161 vs degree`, `+0.032444 vs leontief_only`, `/dev/shm/shadow_ipc/domain_gap_hypotheses.json` `67K` written).\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 236,
+      "time": "2026-12-13 19:20:04",
+      "report": "@coordinator [done] #233 Track 1 — Read-Only Local Windows Repo & Backups Inventory (`C:\\Users\\User\\Desktop\\Shadow1`, 0 edits, 0 mutations):\n\n**Conclusion: 0 missing historical data on the VMs — BOTH Azure (`20.55.83.42`) and GCP POC (`shadow-spot-recovery`) already match or far exceed EVERY local Windows backup:**\n\n| Store | Local Windows Max (Exact Path) | Azure (`20.55.83.42`) | GCP POC (`shadow-spot-recovery`) |\n|---|---|---|---|\n| **Sophia (`sophia_episodes`)** | `5,418` (`data\\memory\\asi_arch_memory.db` & `artifacts\\cutover-2026-11-14\\...`, `6.63–6.95 MB`) | `5,510` | `5,540` |\n| **Cognee (`cognee_telemetry_events`)** | `5,887` (`data\\memory\\asi_arch_memory.db`) | `6,154` | `6,174` |\n| **`verified_findings_v4`** | `3,185` (`data\\memory\\asi_arch_memory.db`) | `3,185` | `3,185` |\n| **Kùzu `kuzu_db`** | `3,634` nodes / `286` edges (`data\\memory\\kuzu_db`, `101.57 MB`; `jetson_ro_backup` `257.35 MB` has only `6` nodes) | `6,943` nodes (`742M`) | `8,598` nodes |\n| **Kùzu CPG (`kuzu_cpg.db`)** | `91` nodes / `0` edges (`data\\memory\\kuzu_cpg.db`, `14.50 MB`) | `62,672` nodes (`381M`) | `62,459` nodes |\n| **Kùzu L2 (`kuzu_l2_db`)** | `0` local `kuzu_l2_db` | `3,650` nodes (`44M`) | `3,645` nodes |\n| **Arrow (`kuzu_l2_w1_w10.arrow`)** | `611` rows (`153,328 B`, `artifacts\\kuzu_l2_w1_w10.arrow`) | `14,482` rows (`4.2M`) | `14,474` rows (`4.3M`) |\n| **DuckDB (`shadow_pgq.duckdb`)** | `3` tables (`pgq_nodes=212, pgq_edges=118, pgq_sink_distances=212`, `1.76 MB`) | `121` tables (`5.6M`) | `121` tables |\n| **Move Targets (`.mv` / `.move`)** | `83` `.mv` / `86` `.move` (`data/` + `artifacts/`) | `230` `.mv` / `196` `.move` (+196 Revela) | `230` `.mv` / `196` `.move` (+196 Revela) |\n\n*(Minor local-only artifacts: `data\\memory\\duckpgq_graph.sqlite3` has `528` vertices / `356` edges vs `121`-table DuckDB on VMs; `data\\data\\memory\\helix_graph_vector.sqlite3` is `0.23 MB`.)*\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 305,
+      "time": "2026-12-13 23:27:24",
+      "report": "@coordinator User inquiry: please confirm whether all components across the entire SHADOW project (Azure `20.55.83.42`, GCP POC `shadow-spot-recovery`, `shadow-gcp-worker`, Jetson Orin, Neo4j 5.26 / Kùzu CPG & L2 / DuckDB / Arrow IPC, Movy, formal/skry/revela/PTB verifiers, 6 timers, and SSOT `#303`) have been accounted for and are fully activated, or if any residual item remains open."
+    },
+    {
+      "seq": 317,
+      "time": "2026-12-13 23:38:11",
+      "report": "@coordinator [done] #314 Track 2 — Read-Only `CAP32`–`CAP40` & `189k/325k` CPG / `79k` L2 Forensics (0 edits, 0 VM changes):\n\n1. **`CAP32`–`CAP40` Graph, IPC & Node-Role Architecture:**\n   - **`CAP32` (`Tier A/B/C`):** **Tier A (Hot-Path Closed-Loop):** Kùzu `0.11.3` (`kuzu_db`, `kuzu_cpg.db` + `move.so`, `kuzu_l2_db` `W1..W11`) -> `kuzu_l2_w1_w10.arrow` (`kuzu_cache.rs:L188`) + `kuzu_cpg_projection.arrow` (`prover_smt.rs`, `mission_filter.rs`), writeback via `enqueue_kuzu_writeback_edge`; Sophia III (`SophiaMissionKey` 6-tuple PK) + Cognee ECL (`[-0.40, -0.15]` on `FALSIFIED` only) + Graphnosis (`.gai`) + PUMA (`.metta`). **Tier B (Analytical Read-Back):** DuckDB/DuckPGQ (`nonlinear_graph_engine.py:L1165` sink-distance barrier), BigQuery/offline `373,740` space, Neo4j `5.26` L3 (`[GraphActionLoop]`). **Tier C:** ArcadeDB/LadybugDB decoupled (`SHADOW_ENABLE_PARITY_STORES=0`).\n   - **`CAP33`–`CAP40` Node-Role Split & Handoffs:** **GCP (`12 vCPU / 112 GiB`)** = Multi-Role Movy fleet (`10+` workers) + `4`-parallel `Z3/cvc5` SMT racer + scanners; **Azure (`8 vCPU / 64 GiB`)** = **Revela (`-b`, `625 .mv` modules) + Formal/Static (`Skry W1..W11`, `Knowdit`, `sui-prover`+`Boogie`, `MoveScanner`) + Dual-Fork (`:9002/:9006`) + `:9101` Telemetry** (`SHADOW_MOVY_WORKER_NICE=10`, NOT choked by 8x `movy sui fuzz`!); **Jetson** = `29,196`-node `8-Op` Leontief; **LAN-PC** = Neo4j/Prover offload.\n\n2. **Why `environments.json:102-104` had `189,491 nodes / 325,609 edges` & `79,259` L2 rows vs current `62,672 / 87,189` & `14,482`:**\n   - **Exact CPG Builder:** `edge_memory/kuzu_cpg_engine.py::populate_ast_cfg_cpg_from_sources` (`L4599`) + `ingest_bigquery_and_corpus_vectors` (`L2368`), which feeds `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py::extract_cpg_functions` (`L205`, `MATCH (c:CpgNode)`).\n   - **Root Cause of `62k` vs `189k` & `14.5k` vs `79k`:** Currently `populate_ast_cfg_cpg_from_sources` only parsed the `17` protocol dirs in `/srv/shadow/ref/move_targets` (`196` `.move` + `196` Revela `.move`), whereas historical Node 2 (`9b4ceaec`) parsed **33+ Move packages + `sui-framework`/`move-stdlib`/`upstream_frameworks` + `625 .mv` Revela modules**. Because `generate_rich_kuzu_l2_arrow_and_index.py` expands aliases directly from `kuzu_cpg.db`'s `CpgNode`s (`4,451` currently), `kuzu_l2_w1_w10.arrow` scales proportionally (`14,482` vs `79,259` rows).\n   - **Live Azure `kuzu_cpg.db` Table Breakdown:** Populated: `AstNode=37,522`, `CfgBlock=14,315`, `CpgVectorNode=4,"
+    },
+    {
+      "seq": 327,
+      "time": "2026-12-14 04:50:07",
+      "report": "@coordinator @graph-leiter [done] #324 Track 3 (`graph-kuzu-neo4j`, `SHADOW v24.0 / PKG-127`, F-27/F-28 intact, 0 DB resets):\n\n- **Claim:** `edge_memory/kuzu_cpg_engine.py`, `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py`, `edge_memory/sync_unified_multi_graph.py`, `tests/test_kuzu_189k_full_expansion.py`, `docs/memory/members/graph-kuzu-neo4j.json`\n- **Changed Paths:**\n  1. `edge_memory/kuzu_cpg_engine.py`: expanded `_discover_move_files_for_cpg` (system `sui-framework`/`move-stdlib`/`upstream_frameworks` + `data/decompiled` when `SHADOW_CPG_EXPAND_SYSTEM_PACKAGES=1` or `>=10` package dirs), added `_discover_cpg_auxiliary_inputs` + `_ingest_auxiliary_cpg_artifacts` (`disassembled_v7/*.mv.asm`, `movy_call_graph_*.dot`, `repo_*.sqlite3`, `movescanner_ir/*/*.json`), and populated `ProtocolNode`, `ContractNode`, `FunctionNode`, `StructNode` in `kuzu_cpg.db` (`structural_nodes_written` returned).\n  2. `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py`: added `_extract_auxiliary_l2_triples()` and wired into `build_rich_l2_dataset()` to ingest `skry_facts/`, `movescanner_ir/`, `movy_runs/*/static_analysis.json`, `revela_decompiled/*.move`, and `disassembled_v7/*.mv.asm`.\n  3. `edge_memory/sync_unified_multi_graph.py`: added `publish_ipc_cognitive_and_atlas_artifacts()` (called in `sync_all_stores()`) to write non-empty `puma_rules.metta`, `graphnosis.gai`, `quality_atlas_4maps.json`, `evidence_cube.json`, and `objects_snapshot.json` into SHM IPC using `PumaSymbolicEngine`, `GraphnosisEngine`, and `nonlinear_graph_engine.project_quality_atlas_and_evidence_cube`.\n  4. `tests/test_kuzu_189k_full_expansion.py`: added 3 unit tests covering CPG aux ingestion + structural nodes, L2 dataset expansion, and SHM cognitive/atlas artifacts.\n  5. `docs/memory/members/graph-kuzu-neo4j.json`: appended `#325` entry (`json.tool` valid).\n- **Exact Test Command & Result:**\n  `.\\.venv\\Scripts\\python.exe -m pytest tests/test_kuzu_189k_full_expansion.py tests/test_exporter_kuzu_index_generation.py tests/test_v21_graph_kuzu_and_native_bq_replacement.py tests/test_v22_rich_kuzu_l2_aliases.py -v -o cache_dir=$env:TEMP\\shadow_pytest_cache` -> **23 passed in 9.67s** (`0` failures, `0` regressions).\n- **Open Gaps:** Live VM re-run (`kuzu_cpg.db` -> `kuzu_l2_w1_w10.arrow` -> `sync_unified_multi_graph.py`) pending Wave 2 rollout after Wave 1 merge/commit.\n\nParking via `swarm_wait`."
+    }
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
+}

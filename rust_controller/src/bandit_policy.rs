@@ -2,6 +2,9 @@
 //! Adaptive Context/Phase Eligibility Gating.
 //!
 //! Enforces strict separation between:
+//! - `CrashPanic`: Rust process panic (`exit_code == 101`) -> `0.0` reward,
+//!   `should_record_pull = false`; repeated consecutive panics permanently mask the arm until
+//!   an explicit successful probe resets its health.
 //! - Class 1 (`TechnicalErrorOrTimeout`): `0.0` reward, `should_record_pull = false`
 //!   (caller MUST invoke `bandit.cancel_pending_selections(arm)`), updates `AdapterHealthRegistry`.
 //! - Class 2 (`NewRelevantCoverage`): strictly positive net-new unique edge delta against
@@ -169,6 +172,18 @@ struct LeontiefAtlasPriorWire {
     condition_number: Option<f64>,
     #[serde(default)]
     truncated: bool,
+    #[serde(default)]
+    imported_at_unix: Option<u64>,
+    #[serde(default)]
+    describes_code_at_cp: Option<u64>,
+    #[serde(default)]
+    modeled_effect_lag_ticks: Option<u32>,
+    #[serde(default)]
+    generation_id: String,
+    #[serde(default)]
+    snapshot_sha256: String,
+    #[serde(default)]
+    checkpoint_seq: Option<u64>,
 }
 
 impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
@@ -183,6 +198,12 @@ impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
             spectral_radius_hat: w.spectral_radius_hat.unwrap_or(f64::NAN),
             kappa_cond: w.kappa_cond.or(w.condition_number).unwrap_or(f64::NAN),
             truncated: w.truncated,
+            imported_at_unix: w.imported_at_unix.unwrap_or(0),
+            describes_code_at_cp: w.describes_code_at_cp.unwrap_or(0),
+            modeled_effect_lag_ticks: w.modeled_effect_lag_ticks.unwrap_or(0),
+            generation_id: w.generation_id,
+            snapshot_sha256: w.snapshot_sha256,
+            checkpoint_seq: w.checkpoint_seq.unwrap_or(0),
         }
     }
 }
@@ -201,12 +222,55 @@ pub struct LeontiefAtlasPrior {
     pub spectral_radius_hat: f64,
     pub kappa_cond: f64,
     pub truncated: bool,
+    #[serde(default)]
+    pub imported_at_unix: u64,
+    #[serde(default)]
+    pub describes_code_at_cp: u64,
+    #[serde(default)]
+    pub modeled_effect_lag_ticks: u32,
+    #[serde(default)]
+    pub generation_id: String,
+    #[serde(default)]
+    pub snapshot_sha256: String,
+    #[serde(default)]
+    pub checkpoint_seq: u64,
+}
+
+impl Default for LeontiefAtlasPrior {
+    fn default() -> Self {
+        Self {
+            doc_package_key: String::new(),
+            move_package_digest: String::new(),
+            module_fn: String::new(),
+            stage_effort_x: f64::NAN,
+            adjoint_y: f64::NAN,
+            bounded_e1_prior: f64::NAN,
+            spectral_radius_hat: f64::NAN,
+            kappa_cond: f64::NAN,
+            truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+            generation_id: String::new(),
+            snapshot_sha256: String::new(),
+            checkpoint_seq: 0,
+        }
+    }
 }
 
 /// Validates and caps a Leontief/Atlas E1 prior (`<= 0.20 / (1 + visits)`), recording `0` UCB pulls.
 /// Enforces `!move_package_digest.is_empty()`, `doc_package_key != move_package_digest`,
 /// and the numerical Leontief spectral/conditioning bounds (`rho_hat < 1 - 1e-10`, `kappa <= 1e12`).
 pub fn validate_and_cap_leontief_e1_prior(prior: &LeontiefAtlasPrior, visits: u64) -> Option<f64> {
+    validate_and_cap_leontief_e1_prior_with_cp(prior, visits, None)
+}
+
+/// Validates and caps a Leontief/Atlas E1 prior with optional checkpoint anti-lookahead check.
+pub fn validate_and_cap_leontief_e1_prior_with_cp(
+    prior: &LeontiefAtlasPrior,
+    visits: u64,
+    active_cp: Option<u64>,
+) -> Option<f64> {
     let move_dig = prior.move_package_digest.trim();
     if move_dig.is_empty() {
         return None;
@@ -214,6 +278,12 @@ pub fn validate_and_cap_leontief_e1_prior(prior: &LeontiefAtlasPrior, visits: u6
     let doc_key = prior.doc_package_key.trim();
     if !doc_key.is_empty() && doc_key.eq_ignore_ascii_case(move_dig) {
         return None;
+    }
+    // Anti-lookahead: prior describing code at CP cannot exceed active CP
+    if let Some(cp) = active_cp {
+        if prior.describes_code_at_cp > 0 && prior.describes_code_at_cp > cp {
+            return None;
+        }
     }
     if !prior.bounded_e1_prior.is_finite() || prior.bounded_e1_prior <= 0.0 {
         return None;
@@ -296,14 +366,8 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
         .get("instructions_sum")
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
-    let abort_seeds = val
-        .get("abort_seeds")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
-    let timestamp = val
-        .get("timestamp")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(0);
+    let abort_seeds = val.get("abort_seeds").and_then(|v| v.as_u64()).unwrap_or(0);
+    let timestamp = val.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0);
 
     let raw_cov_hits = val
         .get("coverage_hits")
@@ -314,38 +378,20 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
     let code_fb_edges_hit = val.get("code_fb_edges_hit").and_then(|v| v.as_u64());
     let code_fb_edges_total = val.get("code_fb_edges_total").and_then(|v| v.as_u64());
 
-    let (code_fb_valid, validated_unique_edges, coverage_ratio) =
-        if (has_code_fb_hit_key && code_fb_edges_hit.is_none())
-            || (has_code_fb_total_key && code_fb_edges_total.is_none())
-        {
-            // Explicit negative/non-u64 corrupted code_fb field -> reject without falling back.
-            (false, 0, 0.0)
-        } else {
-            match (code_fb_edges_hit, code_fb_edges_total) {
-                (Some(hit), Some(total)) => {
-                    if total > 0 && hit <= total {
-                        let ratio = (hit as f64 / total as f64).clamp(0.0, 1.0);
-                        (true, hit, ratio)
-                    } else if hit == 0 && total == 0 {
-                        // Valid empty map (e.g. cold startup before first instrumented hit); allow genuine line coverage only.
-                        let fallback = raw_cov_hits.unwrap_or(0);
-                        let ratio = if fallback > 0 {
-                            (fallback as f64 / 1000.0).min(1.0)
-                        } else {
-                            0.0
-                        };
-                        (false, fallback, ratio)
-                    } else {
-                        // Impossible/corrupted code_fb telemetry (hit > total or hit > 0 with total == 0) -> reject.
-                        (false, 0, 0.0)
-                    }
-                }
-                (Some(_hit), None) => {
-                    // Unbounded code_fb_edges_hit without code_fb_edges_total cannot be validated -> reject.
-                    (false, 0, 0.0)
-                }
-                (None, _) => {
-                    // Legacy eval records without code_fb fields: accept explicit coverage_hits/covered_lines only (never executions_total).
+    let (code_fb_valid, validated_unique_edges, coverage_ratio) = if (has_code_fb_hit_key
+        && code_fb_edges_hit.is_none())
+        || (has_code_fb_total_key && code_fb_edges_total.is_none())
+    {
+        // Explicit negative/non-u64 corrupted code_fb field -> reject without falling back.
+        (false, 0, 0.0)
+    } else {
+        match (code_fb_edges_hit, code_fb_edges_total) {
+            (Some(hit), Some(total)) => {
+                if total > 0 && hit <= total {
+                    let ratio = (hit as f64 / total as f64).clamp(0.0, 1.0);
+                    (true, hit, ratio)
+                } else if hit == 0 && total == 0 {
+                    // Valid empty map (e.g. cold startup before first instrumented hit); allow genuine line coverage only.
                     let fallback = raw_cov_hits.unwrap_or(0);
                     let ratio = if fallback > 0 {
                         (fallback as f64 / 1000.0).min(1.0)
@@ -353,9 +399,27 @@ pub fn parse_movy_eval_metrics_str(raw: &str, is_jsonl: bool) -> Option<ParsedEv
                         0.0
                     };
                     (false, fallback, ratio)
+                } else {
+                    // Impossible/corrupted code_fb telemetry (hit > total or hit > 0 with total == 0) -> reject.
+                    (false, 0, 0.0)
                 }
             }
-        };
+            (Some(_hit), None) => {
+                // Unbounded code_fb_edges_hit without code_fb_edges_total cannot be validated -> reject.
+                (false, 0, 0.0)
+            }
+            (None, _) => {
+                // Legacy eval records without code_fb fields: accept explicit coverage_hits/covered_lines only (never executions_total).
+                let fallback = raw_cov_hits.unwrap_or(0);
+                let ratio = if fallback > 0 {
+                    (fallback as f64 / 1000.0).min(1.0)
+                } else {
+                    0.0
+                };
+                (false, fallback, ratio)
+            }
+        }
+    };
 
     Some(ParsedEvalMetrics {
         executions_total,
@@ -420,14 +484,20 @@ pub fn is_calibration_or_synthetic(spec_provenance: &str, target_key: &str) -> b
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AdapterHealthEntry {
     pub consecutive_failures: u32,
+    #[serde(default)]
+    pub consecutive_panics: u32,
     pub total_failures: u64,
     pub cooldown_until_step: u64,
     pub permanently_unavailable: bool,
     pub degraded_reason: Option<String>,
 }
 
+const CRASH_PANIC_EXIT_CODE: i32 = 101;
+const CRASH_PANIC_PERMANENT_FAILURE_THRESHOLD: u32 = 3;
+
 /// Registry tracking transient failure cooldowns (`min(8, 2^consecutive_failures)` steps)
-/// and permanent unavailability (`exit_code == 127` until an explicit probe succeeds).
+/// and permanent unavailability (`exit_code == 127`, or three consecutive Rust panics) until
+/// an explicit probe succeeds.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AdapterHealthRegistry {
     #[serde(default)]
@@ -439,7 +509,7 @@ impl AdapterHealthRegistry {
         Self::default()
     }
 
-    /// Records a technical error, timeout, or missing binary (`exit_code == 127`).
+    /// Records a technical error, timeout, Rust panic, or missing binary (`exit_code == 127`).
     pub fn record_failure(
         &mut self,
         arm: ToolArm,
@@ -448,10 +518,24 @@ impl AdapterHealthRegistry {
         reason: impl Into<String>,
     ) {
         let entry = self.entries.entry(arm).or_default();
+        let is_crash_panic = exit_code == CRASH_PANIC_EXIT_CODE;
         entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
         entry.total_failures = entry.total_failures.saturating_add(1);
-        entry.degraded_reason = Some(reason.into());
-        if exit_code == 127 {
+        if is_crash_panic {
+            entry.consecutive_panics = entry.consecutive_panics.saturating_add(1);
+        } else {
+            entry.consecutive_panics = 0;
+        }
+        let reason = reason.into();
+        entry.degraded_reason = Some(if is_crash_panic {
+            format!("CrashPanic: {reason}")
+        } else {
+            reason
+        });
+        if exit_code == 127
+            || (is_crash_panic
+                && entry.consecutive_panics >= CRASH_PANIC_PERMANENT_FAILURE_THRESHOLD)
+        {
             entry.permanently_unavailable = true;
             entry.cooldown_until_step = u64::MAX;
         } else {
@@ -461,10 +545,11 @@ impl AdapterHealthRegistry {
         }
     }
 
-    /// Clears consecutive failure streak, cooldown, and permanent unavailability after a successful run/probe.
+    /// Clears failure/panic streaks, cooldown, and permanent unavailability after a successful run/probe.
     pub fn record_success(&mut self, arm: ToolArm) {
         let entry = self.entries.entry(arm).or_default();
         entry.consecutive_failures = 0;
+        entry.consecutive_panics = 0;
         entry.cooldown_until_step = 0;
         entry.permanently_unavailable = false;
         entry.degraded_reason = None;
@@ -485,7 +570,7 @@ impl AdapterHealthRegistry {
     }
 
     /// Returns true if the arm is healthy and outside any active cooldown window at `step`.
-    /// Also treats impossible future cooldowns (`cooldown_until_step > step + 64`, since real
+    /// Also treats impossible future transient cooldowns (`cooldown_until_step > step + 64`, since
     /// exponential backoff is capped at 8 steps) as expired to prevent post-restart lockouts (`F-52b`).
     pub fn is_eligible(&self, arm: ToolArm, step: u64) -> bool {
         match self.entries.get(&arm) {
@@ -513,6 +598,7 @@ impl AdapterHealthRegistry {
                 arm.name().to_string(),
                 serde_json::json!({
                     "consecutive_failures": entry.consecutive_failures,
+                    "consecutive_panics": entry.consecutive_panics,
                     "total_failures": entry.total_failures,
                     "cooldown_until_step": entry.cooldown_until_step,
                     "permanently_unavailable": entry.permanently_unavailable,
@@ -543,6 +629,10 @@ impl AdapterHealthRegistry {
                         .get("consecutive_failures")
                         .and_then(|v| v.as_u64())
                         .unwrap_or(0) as u32,
+                    consecutive_panics: eobj
+                        .get("consecutive_panics")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as u32,
                     total_failures: eobj
                         .get("total_failures")
                         .and_then(|v| v.as_u64())
@@ -566,9 +656,10 @@ impl AdapterHealthRegistry {
     }
 }
 
-/// The 6 canonical §12.6 Bandit Outcome Classes.
+/// The 6 canonical §12.6 Bandit Outcome Classes plus explicit Rust crash/panic handling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BanditOutcomeClass {
+    CrashPanic,
     TechnicalErrorOrTimeout,
     NewRelevantCoverage,
     RefutedByProofOrTrace,
@@ -580,6 +671,7 @@ pub enum BanditOutcomeClass {
 impl BanditOutcomeClass {
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::CrashPanic => "CrashPanic",
             Self::TechnicalErrorOrTimeout => "TechnicalErrorOrTimeout",
             Self::NewRelevantCoverage => "NewRelevantCoverage",
             Self::RefutedByProofOrTrace => "RefutedByProofOrTrace",
@@ -638,8 +730,8 @@ fn is_grounded_prover_counterexample_provenance(prov: &str) -> bool {
         || prov.eq_ignore_ascii_case("CERTORA_CVLM_SPEC")
 }
 
-/// Classifies an execution step into one of the 6 §12.6 `BanditOutcomeClass`es,
-/// updating `target_coverage_high_water` and `AdapterHealthRegistry` consistently.
+/// Classifies an execution step into a §12.6 outcome or `CrashPanic`, updating
+/// `target_coverage_high_water` and `AdapterHealthRegistry` consistently.
 pub fn evaluate_bandit_outcome(
     input: &BanditOutcomeInput<'_>,
     high_water: &mut HashMap<String, u64>,
@@ -662,36 +754,62 @@ pub fn evaluate_bandit_outcome(
     }
 
     let formal_prover_ce_exit = input.exit_code == 1
-        && input.formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
+        && input
+            .formal_verdict
+            .eq_ignore_ascii_case("CounterexampleFound")
         && is_grounded_prover_counterexample_provenance(input.spec_provenance);
 
     // F-53: Native `/usr/local/bin/skry` regularly exits with code 1 when reporting rule violations
     // (`Found N violation(s)`). Classify such runs as Completed + StructuralHintOnly (never TechnicalErrorOrTimeout).
     let skry_structural_hint_exit = input.exit_code == 1
         && matches!(input.arm, ToolArm::SkryDatalog | ToolArm::SkryTreeSitter)
-        && input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly");
+        && (input
+            .formal_verdict
+            .eq_ignore_ascii_case("StructuralHintOnly")
+            || input.witness_present);
 
-    let is_technical_error = !input.execution_status.eq_ignore_ascii_case("Completed")
+    // Movy exit 1 on detected bug / abort seed is a valid finding witness, not a technical error
+    let movy_finding_exit = input.exit_code == 1
+        && matches!(input.arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic)
+        && (input.witness_present || input.is_e2_technical_witness);
+
+    let is_crash_panic = input.exit_code == CRASH_PANIC_EXIT_CODE;
+    let is_technical_error = is_crash_panic
+        || !input.execution_status.eq_ignore_ascii_case("Completed")
         || input.exit_code == 124
         || input.exit_code == 127
         || input.formal_verdict.eq_ignore_ascii_case("ToolError")
-        || input.execution_status.eq_ignore_ascii_case("TargetUnavailable")
-        || input.spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
-        || (input.exit_code != 0 && !formal_prover_ce_exit && !skry_structural_hint_exit);
+        || input
+            .execution_status
+            .eq_ignore_ascii_case("TargetUnavailable")
+        || input
+            .spec_provenance
+            .eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
+        || (input.exit_code != 0
+            && !formal_prover_ce_exit
+            && !skry_structural_hint_exit
+            && !movy_finding_exit);
 
-    // Class 1: TechnicalErrorOrTimeout -> 0.0 reward, DO NOT record pull (caller cancels pending selection!)
+    // CrashPanic / Class 1 -> 0.0 reward, DO NOT record pull (caller cancels pending selection!).
     if is_technical_error {
         let reason = if !input.error_reason.trim().is_empty() {
             input.error_reason.trim().to_string()
         } else {
             format!(
                 "status={} exit={} verdict={} provenance={}",
-                input.execution_status, input.exit_code, input.formal_verdict, input.spec_provenance
+                input.execution_status,
+                input.exit_code,
+                input.formal_verdict,
+                input.spec_provenance
             )
         };
         health.record_failure(input.arm, input.step, input.exit_code, reason);
         return BanditOutcomeDecision {
-            outcome_class: BanditOutcomeClass::TechnicalErrorOrTimeout,
+            outcome_class: if is_crash_panic {
+                BanditOutcomeClass::CrashPanic
+            } else {
+                BanditOutcomeClass::TechnicalErrorOrTimeout
+            },
             reward: 0.0,
             should_record_pull: false,
             counts_as_witness: false,
@@ -724,11 +842,28 @@ pub fn evaluate_bandit_outcome(
         };
     }
 
-    // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.75)
-    if (input.is_e3_bounty || input.is_e2_technical_witness || input.witness_present)
+    // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.85)
+    // StructuralHintOnly is a static analysis hint, never an execution witness.
+    // PKG-162-P0-3 (Coordinator-Triage 2026-12-29): a bare `witness_present` without
+    // an explicit E2/E3 qualification flag must NEVER classify as ConfirmedWitness or
+    // earn the 0.75 witness reward. Qualification is proven upstream (validation gate /
+    // two disjoint family readbacks); this classifier trusts only the explicit flags.
+    // Unqualified witnesses stay recorded (pull) and fall through to the honest
+    // coverage/stagnation classes with zero witness reward.
+    let is_structural_hint_only = input
+        .formal_verdict
+        .eq_ignore_ascii_case("StructuralHintOnly");
+    if (input.is_e3_bounty || input.is_e2_technical_witness)
+        && !is_structural_hint_only
         && !is_not_applicable
     {
-        let reward = if input.is_e3_bounty { 1.00 } else { 0.75 };
+        let reward = if input.is_e3_bounty {
+            1.00
+        } else if input.is_e2_technical_witness {
+            0.85
+        } else {
+            0.75
+        };
         return BanditOutcomeDecision {
             outcome_class: BanditOutcomeClass::ConfirmedWitness,
             reward,
@@ -810,9 +945,12 @@ pub fn evaluate_bandit_outcome(
 }
 
 /// Applies a §12.6 `BanditOutcomeDecision` to `Ucb1Bandit` consistently:
-/// - Class 1 (`!should_record_pull`): cancels pending selections without incrementing pulls;
-///   if permanently unavailable (`exit == 127`), masks the arm.
-/// - Classes 2..=6 (`should_record_pull`): records `reward` (and Cognee FP penalty for Class 6).
+/// - CrashPanic / Class 1 (`!should_record_pull`): cancels pending selections without incrementing
+///   pulls; if permanently unavailable (`exit == 127` or repeated panic), masks the arm.
+/// - Classes 2..=5 (`should_record_pull`): records `reward` and synchronizes the independent
+///   selection mask after the successful execution already reset adapter health.
+/// - Class 6 (`should_record_pull`): records `reward` and the Cognee FP penalty without treating
+///   retroactive feedback as a successful probe that could reopen an unavailable arm.
 pub fn apply_bandit_outcome_decision(
     bandit: &mut Ucb1Bandit,
     arm: ToolArm,
@@ -831,6 +969,11 @@ pub fn apply_bandit_outcome_decision(
         return;
     }
 
+    if decision.outcome_class != BanditOutcomeClass::RetroactiveFpRejection
+        && bandit.adapter_health.is_eligible(arm, bandit.total_steps)
+    {
+        bandit.mark_arm_available(arm);
+    }
     if decision.outcome_class == BanditOutcomeClass::RetroactiveFpRejection && fp_count > 0 {
         bandit.apply_cognee_fp_penalty(arm, fp_count);
     }
@@ -962,7 +1105,8 @@ pub fn enforce_ucb1_invariant_guardrails(
     has_verified_witness: bool,
     decision: &mut BanditOutcomeDecision,
 ) -> bool {
-    let unverified_without_grounding = !has_verified_witness && (!has_grounded_invariant || is_admin_or_setup);
+    let unverified_without_grounding =
+        !has_verified_witness && (!has_grounded_invariant || is_admin_or_setup);
     let spurious_witness_claim = decision.counts_as_witness && !has_verified_witness;
     if (unverified_without_grounding || spurious_witness_claim)
         && decision.outcome_class != BanditOutcomeClass::RetroactiveFpRejection
@@ -976,4 +1120,140 @@ pub fn enforce_ucb1_invariant_guardrails(
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod pkg162_pret8_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn input<'a>(
+        arm: ToolArm,
+        execution_status: &'a str,
+        exit_code: i32,
+        formal_verdict: &'a str,
+        spec_provenance: &'a str,
+        witness_present: bool,
+        is_e3: bool,
+        is_e2: bool,
+    ) -> BanditOutcomeInput<'a> {
+        BanditOutcomeInput {
+            arm,
+            execution_status,
+            exit_code,
+            formal_verdict,
+            spec_provenance,
+            witness_present,
+            is_e3_bounty: is_e3,
+            is_e2_technical_witness: is_e2,
+            non_vacuous_proof_verified: false,
+            is_first_refutation_for_mission_key: false,
+            current_unique_edges: 0,
+            target_key: "cetus_clmm::pool",
+            retroactive_fp_rejected: false,
+            fp_count: 0,
+            step: 1,
+            error_reason: "",
+        }
+    }
+
+    #[test]
+    fn pkg162_p03_bare_witness_without_e2_is_never_confirmed_witness() {
+        // The reward hole: exit-1 Movy finding with witness_present but NO E2/E3
+        // flag used to classify as ConfirmedWitness (0.75). It must not anymore.
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+        assert!(decision.reward < 0.75);
+        assert!(decision.should_record_pull);
+    }
+
+    #[test]
+    fn pkg162_p03_exit_zero_bare_witness_also_not_confirmed() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::SkryDatalog,
+            "Completed",
+            0,
+            "StructuralHintOnly",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+    }
+
+    #[test]
+    fn pkg162_p03_e2_flag_earns_confirmed_witness_085() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            true,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(decision.counts_as_witness);
+        assert!((decision.reward - 0.85).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pkg162_p03_e3_flag_earns_confirmed_witness_100() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::MovyFuzzer,
+            "Completed",
+            1,
+            "WitnessFound",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            true,
+            false,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!((decision.reward - 1.00).abs() < 1e-9);
+    }
+
+    #[test]
+    fn pkg162_p03_structural_hint_verdict_never_confirmed_even_with_e2() {
+        let mut high_water = HashMap::new();
+        let mut health = AdapterHealthRegistry::new();
+        let inp = input(
+            ToolArm::SkryDatalog,
+            "Completed",
+            0,
+            "StructuralHintOnly",
+            "TARGET_BOUND_COMPANION_SPEC",
+            true,
+            false,
+            true,
+        );
+        let decision = evaluate_bandit_outcome(&inp, &mut high_water, &mut health);
+        assert_ne!(decision.outcome_class, BanditOutcomeClass::ConfirmedWitness);
+        assert!(!decision.counts_as_witness);
+    }
 }

@@ -1,7 +1,10 @@
 # Credentials and local configuration
+/elastic-github.env*
 .env
 .env.*
 !.env.example
+!/.env.neo4j.example
+/neo4j-persistent/
 *.pem
 *.key
 *.p12
@@ -9,6 +12,7 @@
 
 # Local toolchains and generated output
 target/
+out/
 .venv/
 venv/
 __pycache__/
@@ -87,6 +91,10 @@ scripts/launch_belobog_onchain.py
 
 # Untangled >100MB / forbidden runtime & chat-dump blobs (preserved 100% on disk per F-28)
 *.bundle
+*.tar
+*.duckdb
+*.out
+*.err
 data/memory/*.legacy_*
 data/memory/shadow_pgq_csr.sqlite3
 data/memory/*.sqlite3*
@@ -94,5 +102,37 @@ data/memory/*.arrow
 data/memory/*.sbf
 docs/memory/members/openclaw.json
 artifacts/ref-run-2026-11-18/
+artifacts/pkg90_95_receipts/
+artifacts/kuzu_l2_w1_w10.arrow
+artifacts/inventory_checks/system_aa332260/
+artifacts/inventory_checks/*.out
+artifacts/inventory_checks/*.tar
+artifacts/inventory_checks/*.arrow
+artifacts/inventory_checks/*.err
 archive/legacy_pre_pkg70/clutter_20261130/*
 !archive/legacy_pre_pkg70/clutter_20261130/ARCHIVE_MANIFEST_20261130.json
+.openclaw/
+data/data/
+.github/schemas/chat.json
+
+# Local migration scripts with potential storage keys / SAS URLs & large binary staging dumps
+scripts/*_to_azure.ps1
+scripts/create_disk_from_sas.ps1
+scripts/*9cd16*.ps1
+scripts/sync_*.ps1
+scripts/*_scan.ps1
+scripts/audit_project_7d.ps1
+scripts/backup_videosd232.py
+scripts/export_all_bigquery_9cd16.py
+scripts/deep_scan_output.txt
+scripts/org_all_assets.json
+scripts/target_assets.json
+gate_a_linux_isolation_20261218.patch
+artifacts/gcp_deep_scan_*/
+artifacts/spanner_export_9cd16/
+artifacts/spot_recovery_backup/
+artifacts/staging/
+artifacts/memory_staging/
+*.zst
+*.sas
+*_storage_key*

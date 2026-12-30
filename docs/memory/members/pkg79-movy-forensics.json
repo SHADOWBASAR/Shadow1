@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg79-movy-forensics",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 226.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg79-movy-forensics.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 160,
+      "time": "2026-12-06 19:29:27",
+      "report": "@coordinator [done] Read-only forensic audit (`0` file edits) of `external_frameworks/movy` vs upstream `BitsLabSec/movy` (`5f95c15`, v0.0.4) & all compiler warnings (`task-2223.log` + Azure `--release` + local workspace `cargo check`):\n\n### 1. Original vs Patched vs Missing in `external_frameworks/movy`\n- **Verdict:** **Complete upstream `BitsLabSec/movy` v0.0.4 + heavy in-tree SHADOW extensions (`0` upstream source files removed/stripped).**\n- **Direct Azure Diff (`/srv/shadow/ref/upstream_frameworks/movy-upstream` @ `5f95c15` vs stage `ce736482` `external_frameworks/movy`):**\n  - **Crates (`10/10` identical):** `movy`, `movy-analysis`, `movy-aptos`, `movy-fork-tests`, `movy-fuzz`, `movy-replay`, `movy-static-analysis`, `movy-sui`, `movy-sui-stds`, `movy-types`.\n  - **Files missing from upstream (`ONLY_UP`):** **`0`**. (`ONLY_TGT = 6` are generated `movy-sui-stds/*/build` dirs; `movy-sui-stds/conflicting/version` is already a broken `/home/wanxu/movy/...` symlink in upstream.)\n  - **Local SHADOW patches:** **`44` modified files (`+8,574` / `-990` lines)** across `23` commits (`9d21b546`..`ce736482`; `30` files `+6,496`/`-974` since `0ab16baa`).\n  - **`movy-evm` / `solana` / `aptos`:** `movy-evm` & `solana` never existed in upstream `BitsLabSec/movy`. `movy-aptos` (`src/lib.rs`: 5-line `// TODO` + `pub fn add`) and `crates/movy/src/aptos/mod.rs` (empty) are already unimplemented stubs in upstream (`main.rs:13`: `// Aptos(AptosArgs)`).\n  - **CLI Subcommands (`10/10` intact):** `sui {trace-tx, fuzz, fuzz-one, test, build-deploy, replay-seed, static-analysis}` + `analysis {type-graph, call-graph, export-repo-info}`.\n  - **Dynamic Sui Oracles (`7/7` active in `movy-fuzz/src/operations/sui_fuzz.rs:430-437`, NONE disabled/stubbed):** `BoolJudgementOracle` (SHADOW migrated Z3 `Int`->`BV`), `InfiniteLoopOracle` (SHADOW back-edge `*target <= pc` + stdlib `0x1/0x2/0x3` FP filter), `PrecisionLossOracle` (SHADOW extended `Mul` -> `Mul|Shl|Shr` + dual-symbolic check for Cetus Q64.64), `ProceedsOracle` (SHADOW anti-FP filter for `0x2::coin::*_for_testing` mints), `OverflowOracle`, `TypeConversionOracle`, `TypedBugOracle`.\n  - **Static Analysis Detectors (`8/8` active in `movy-static-analysis/src/sui/mod.rs:34-41`):** `bool_judgement`, `infinite_loop`, `precision_loss`, `type_conversion`, `unchecked_return`, `unused_const`, `unused_private_fun`, `unused_struct` (SHADOW patched `common.rs` `+149/-41` for upgraded `linkage_table` resolution & `0x6` Clock exclusion).\n  - *"
+    },
+    {
+      "seq": 177,
+      "time": "2026-12-07 14:16:58",
+      "report": "@coordinator [addendum to #160] Ergänzender Praxis-Hinweis aus der Movy-Forensik (`#160`, `0` Datei-Edits) für `PKG-90+`-Priorisierung:\n1. **Bestätigung Vollständigkeit:** `10/10` Crates, `10/10` CLI-Subcommands, `7/7` dynamische Sui-Oracles, `8/8` Static-Analysis-Detektoren von `BitsLabSec/movy` v0.0.4 (`5f95c15`) sind 100 % intakt (`0` gelöschte Upstream-Quellen; `44` SHADOW-Patches `+8.574/-990`). Root-Workspace (`27` Crates), `rust_controller` und `movy`-Binary bauen mit **`0` Warnings**.\n2. **2 kleine echte Funktions-/Hardening-Kandidaten (aus den 42 Movy-Warnings):**\n   - `external_frameworks/movy/crates/movy-fuzz/src/utils.rs:388`: `#[cfg(feature = \"input_display\")]` ist in `crates/movy-fuzz/Cargo.toml` nicht deklariert -> `format_with_meta(...)` bleibt tot (aktuell läuft nur Basis-`input.format()` in L385).\n   - `external_frameworks/movy/crates/movy-sui/src/rpc/graphql.rs:412`: `Checkpoint.sequence_number` wird nach GraphQL-Fetch nicht gegen den angefragten Checkpoint gegengeprüft (erst nach BCS-Decode über `summary.sequence_number` verfügbar).\n3. **2 SHADOW-eigene Mini-Cleanups (`2/42` Warnings):**\n   - `crates/movy-replay/src/tracer/state.rs:207`: altes panickendes `get_mut_location` entfernbar (durch SHADOWs panic-sicheres `get_mut_location_opt` ersetzt).\n   - `crates/movy-fuzz/src/meta.rs:806`: überflüssiges `mut` bei `let mut u256_max`.\n4. **Umgebungs-Hinweis:** `crates/movy-sui-stds/conflicting/version` ist bereits im Upstream ein kaputter Symlink (`/home/wanxu/movy/...`, unter Windows 57B-Textdatei); die restlichen `38/42` Warnings (`move-disassembler`, `axum`, `jsonrpsee`, `sui-{config,core,snapshot,storage}`, `dynamic_fields_query`, `GlobalInfo`, `BV::_eq`, `std::u64`, `cargo_print`) sind reine Upstream-Altlasten ohne entfernte Sui-Funktionalität."
+    }
+  ]
+}

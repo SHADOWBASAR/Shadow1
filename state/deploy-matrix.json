@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "git_snapshot": {
+    "commit_sha": "49050e6515dfc4ed152e79637166235316bfe24f",
+    "tracked_paths": 7017,
+    "rust_source_files": 530,
+    "python_source_files": 585,
+    "move_source_files": 1557,
+    "cargo_manifests": 66,
+    "move_manifests": 91
+  },
+  "environments": [
+    {
+      "name": "dev",
+      "desired_commit_sha": null,
+      "deployed_commit_sha": null,
+      "version_drift": [],
+      "canary_checks": []
+    },
+    {
+      "name": "staging",
+      "desired_commit_sha": null,
+      "deployed_commit_sha": null,
+      "version_drift": [],
+      "canary_checks": []
+    },
+    {
+      "name": "prod",
+      "desired_commit_sha": null,
+      "deployed_commit_sha": null,
+      "version_drift": [],
+      "canary_checks": []
+    }
+  ]
+}

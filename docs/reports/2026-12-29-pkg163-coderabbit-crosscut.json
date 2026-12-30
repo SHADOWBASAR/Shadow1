@@ -1,0 +1,108 @@
+{
+  "schema_version": "pkg163-coderabbit-crosscut-report-v1",
+  "task_id": "PKG163-CODERABBIT-CROSSCUT-R2",
+  "completed_at": "2026-12-29T19:29:32.0816637+01:00",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3",
+  "status": "IMPLEMENTED_AND_PYTHON_RUST_VERIFIED",
+  "findings": {
+    "13": {
+      "file": "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+      "result": "Structural JSON/header/type/range/reference-length failures return valid=false with parse_error and no reconstructed matrix instead of escaping as exceptions."
+    },
+    "16": {
+      "file": "rust_controller/src/framework_adapters.rs",
+      "result": "Legacy object_mappings+test_types no longer reaches expect/panic; it returns an empty fail-closed command vector with a diagnostic, while the typed R4 API preserves the explicit --test-ty error."
+    },
+    "17": {
+      "file": "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+      "result": "Expected-digest mismatch returns before CSR parsing/construction and never runs matvec; authenticated CSR input is checked with check_format(full_check=True) before arithmetic."
+    },
+    "19": {
+      "file": "rust_controller/src/storage_router/sqlite_bus.rs",
+      "result": "Mutex backpressure, worker spawn, pipe write, response waits and retry share one RPC deadline. Remaining time is recomputed before recv and forwarded as SQLite busy_timeout_ms; the worker also rewrites the canonical standalone 5000ms schema default for RPC execution."
+    },
+    "24": {
+      "file": "schemas/scheduler_event_reset_ucb.schema.json",
+      "result": "Removed non-Rust persistent_reward_contract/thompson_posterior/pkg162_math_fixes_status additions; checked-in schema is byte-clean against the HEAD Schemars export, with exact JSON parity also covered by the new Rust integration test."
+    },
+    "36": {
+      "file": "scripts/ops/sync_jetson_leontief_cross_node.py",
+      "result": "Generation read uses canonical source_priors_sha256 AS snapshot_sha256, verifies checkpoint_seq too, detects malformed generation schemas and retains explicit legacy snapshot_sha256 read compatibility."
+    },
+    "37": {
+      "file": "scripts/ops/sync_jetson_leontief_cross_node.py",
+      "result": "BOUND, GENERATION_MISMATCH and GENERATION_SCHEMA_MISMATCH are canonicalized into the lane digest so source-status transitions create additive files. Absent-table UNBOUND retains the legacy identity+rows digest because no source identity exists to bind."
+    }
+  },
+  "verification": [
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_coderabbit_crosscut.py -q",
+      "status": "PASS",
+      "passed": 13,
+      "failed": 0,
+      "includes": "Real malformed-header, digest-mismatch/no-matvec, CSR-order, real-generation-schema/digest and locked-SQLite-100ms negative tests."
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_coderabbit_crosscut.py tests/test_pkg162_sparse_sheaf_laplacian.py tests/test_pkg161_cross_node_evidence_lanes.py tests/test_pkg161_ipc_bus_schema_contract.py -q",
+      "status": "PASS",
+      "passed": 35,
+      "failed": 0,
+      "duration_seconds": 4.8
+    },
+    {
+      "command": "rustfmt --edition 2021 --check rust_controller/src/framework_adapters.rs rust_controller/src/storage_router/sqlite_bus.rs rust_controller/tests/pkg163_coderabbit_crosscut.rs",
+      "status": "PASS"
+    },
+    {
+      "command": ".venv/Scripts/python.exe scripts/release/gitops_guard.py check-protection",
+      "status": "PASS",
+      "ok": true,
+      "expected_bound_local_crates": 28,
+      "errors": []
+    },
+    {
+      "command": "git diff --check -- <all PKG163-CODERABBIT-CROSSCUT-R2 scope files>",
+      "status": "PASS"
+    },
+    {
+      "command": "git diff --exit-code HEAD -- schemas/scheduler_event_reset_ucb.schema.json",
+      "status": "PASS",
+      "result": "scheduler_schema_matches_HEAD_schemars_export"
+    }
+  ],
+  "cargo_coordinator_slot_handoff": {
+    "required": false,
+    "executed": true,
+    "rc": 0,
+    "passed": 3,
+    "failed": 0,
+    "command": "cargo test --manifest-path rust_controller/Cargo.toml --test pkg163_coderabbit_crosscut --locked -j2",
+    "environment": "CARGO_INCREMENTAL=0, RUSTFLAGS=-C debuginfo=0, absolute SQLITE3_LIB_DIR and PATH including rust_controller/target/openclaw-sqlite-lib; libsqlite3.a generated from the existing sqlite3.dll with 299 exports",
+    "covers": "Non-panicking Movy legacy combination, exact Schemars/disk parity and SQLite total-budget static Rust contract."
+  },
+  "scope_files": [
+    "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+    "scripts/ops/sync_jetson_leontief_cross_node.py",
+    "rust_controller/src/framework_adapters.rs",
+    "rust_controller/src/storage_router/sqlite_bus.rs",
+    "schemas/scheduler_event_reset_ucb.schema.json",
+    "tests/test_pkg163_coderabbit_crosscut.py",
+    "rust_controller/tests/pkg163_coderabbit_crosscut.rs",
+    "docs/reports/2026-12-29-pkg163-coderabbit-crosscut.json"
+  ],
+  "protections": {
+    "bound_local_crates_count": 28,
+    "monitor_module_preserved": true,
+    "verifier_weakened": false,
+    "generation_or_reward_synthesis": false,
+    "productive_activation": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "agent_kills": 0,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  }
+}

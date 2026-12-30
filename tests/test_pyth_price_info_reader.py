@@ -60,7 +60,14 @@ def _onchain_response(object_id, feed_id):
 
 
 def _clean_environment(monkeypatch):
-    for name in ("SHADOW_PYTH_VAA_HEX", "SHADOW_PYTH_HERMES_HTTP_STATUS", "PYTH_API_KEY"):
+    for name in (
+        "SHADOW_PYTH_VAA_HEX",
+        "SHADOW_PYTH_HERMES_HTTP_STATUS",
+        "PYTH_API_KEY",
+        "HERMES_API_KEY",
+        "SHADOW_PYTH_HERMES_URL",
+        "SHADOW_HERMES_ENDPOINT",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -86,6 +93,60 @@ def test_hermes_200_signed_vaa_with_explicit_user_agent(tmp_path, monkeypatch):
     assert telemetry["http_status"] == 200
     assert telemetry["vaa_hex"] == vaa_hex
     assert json.loads((tmp_path / "pyth_vaa_cache.json").read_text())["vaa_hex"] == vaa_hex
+
+
+def test_hermes_api_key_and_custom_url_authenticated_fetch(tmp_path, monkeypatch):
+    _clean_environment(monkeypatch)
+    monkeypatch.setenv("HERMES_API_KEY", "secret-hermes-token")
+    monkeypatch.setenv("SHADOW_PYTH_HERMES_URL", "https://custom.hermes.pyth.network")
+
+    vaa_hex = "cd" * 96
+    recorded = []
+
+    def auth_urlopen(request, timeout):
+        recorded.append((request.full_url, request.get_header("Authorization")))
+        payload = {
+            "binary": {"data": [vaa_hex]},
+            "parsed": [{"price": {"price": "325000000", "expo": -8}}],
+        }
+        return io.BytesIO(json.dumps(payload).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", auth_urlopen)
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa == vaa_hex
+    assert len(recorded) == 1
+    assert recorded[0][0].startswith("https://custom.hermes.pyth.network/v2/updates/price/latest")
+    assert recorded[0][1] == "Bearer secret-hermes-token"
+    assert telemetry["status"] == "HERMES_VERIFIED_VAA"
+    assert telemetry["observed_price_usd"] == pytest.approx(3.25)
+
+
+def test_hermes_publish_time_is_preserved_in_telemetry_and_cache(tmp_path, monkeypatch):
+    _clean_environment(monkeypatch)
+    vaa_hex = "ef" * 96
+    publish_time = 1798062707
+
+    def fake_urlopen(request, timeout):
+        payload = {
+            "binary": {"data": [vaa_hex]},
+            "parsed": [{"price": {"price": "56767862", "expo": -8, "publish_time": publish_time}}],
+        }
+        return io.BytesIO(json.dumps(payload).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa == vaa_hex
+    assert telemetry["freshness_epoch_ms"] == publish_time * 1000
+    assert telemetry["freshness_epoch_ms"] != telemetry["epoch_ms"]
+    cached = json.loads((tmp_path / "pyth_vaa_cache.json").read_text())
+    assert cached["freshness_epoch_ms"] == publish_time * 1000
+
+    def no_network(_request, _timeout):
+        raise AssertionError("cached VAA must not trigger another Hermes request")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    _, cached_telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert cached_telemetry["freshness_epoch_ms"] == publish_time * 1000
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -313,4 +374,113 @@ def test_local_env_bin_149b_bcs_fallback_recovers_12_feeds_without_401(tmp_path:
     assert tel["price_valid"] is True
     assert tel["hermes_ready_only"] is False
     assert exporter._is_pyth_telemetry_usable(tel) is True
+
+
+def test_get_price_info_object_grpc_multi_port_support(monkeypatch):
+    """Verify get_price_info_object_grpc accepts :9002, :9005, :9006 with and without scheme prefixes."""
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    response = _onchain_response(object_id, feed_id)
+    seen_endpoints = []
+
+    class FakeChannel:
+        def __init__(self, ep):
+            self.ep = ep
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def unary_unary(self, method):
+            def invoke(request, timeout):
+                return response
+            return invoke
+
+    def fake_insecure_channel(endpoint):
+        seen_endpoints.append(endpoint)
+        return FakeChannel(endpoint)
+
+    monkeypatch.setitem(sys.modules, "grpc", types.SimpleNamespace(insecure_channel=fake_insecure_channel))
+
+    test_endpoints = [
+        "127.0.0.1:9002",
+        "http://127.0.0.1:9002/",
+        "localhost:9002",
+        "127.0.0.1:9005",
+        "https://127.0.0.1:9005",
+        "127.0.0.1:9006",
+        "localhost:9006",
+    ]
+
+    for ep in test_endpoints:
+        res = reader.get_price_info_object_grpc(object_id, endpoint=ep)
+        assert res is not None
+
+    assert "127.0.0.1:9002" in seen_endpoints
+    assert "localhost:9002" in seen_endpoints
+    assert "127.0.0.1:9005" in seen_endpoints
+    assert "127.0.0.1:9006" in seen_endpoints
+    assert "localhost:9006" in seen_endpoints
+
+    for ep in seen_endpoints:
+        assert not ep.startswith("http")
+        assert not ep.endswith("/")
+
+    with pytest.raises(ValueError, match="only local PARALLAX"):
+        reader.get_price_info_object_grpc(object_id, endpoint="127.0.0.1:8080")
+
+
+def test_get_sui_reference_gas_price_and_epoch_telemetry(monkeypatch):
+    """Verify live GraphQL parsing and graceful fallback for Sui reference gas price and epoch telemetry."""
+    import io
+    import urllib.request
+
+    # 1. Successful GraphQL response
+    sample_payload = json.dumps({
+        "data": {
+            "epoch": {
+                "epochId": 1338,
+                "referenceGasPrice": "100",
+                "totalCheckpoints": 349400,
+            }
+        }
+    }).encode("utf-8")
+
+    class FakeResponse:
+        def __init__(self, data):
+            self.data = data
+        def __enter__(self):
+            return io.BytesIO(self.data)
+        def __exit__(self, *args):
+            pass
+
+    def fake_urlopen_ok(req, timeout=5.0, context=None):
+        return FakeResponse(sample_payload)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen_ok)
+    price = reader.get_sui_reference_gas_price()
+    assert price == 100
+
+    telemetry = reader.get_sui_epoch_telemetry()
+    assert telemetry["epoch_id"] == 1338
+    assert telemetry["reference_gas_price"] == 100
+    assert telemetry["total_checkpoints"] == 349400
+    assert telemetry["status"] == "LIVE_SUI_EPOCH_OK"
+
+    # 2. Failure fallback to standard 1000 MIST
+    def fake_urlopen_fail(req, timeout=5.0, context=None):
+        raise urllib.error.URLError("Network unreachable")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen_fail)
+    price_fb = reader.get_sui_reference_gas_price()
+    assert price_fb == 1000
+
+    tel_fb = reader.get_sui_epoch_telemetry()
+    assert tel_fb["epoch_id"] == 0
+    assert tel_fb["reference_gas_price"] == 1000
+    assert "FALLBACK_UNAVAILABLE" in tel_fb["status"]
+
+
 

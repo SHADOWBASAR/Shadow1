@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-pc-forensik",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 348.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-pc-forensik.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 25,
+      "time": "2026-12-09 18:48:04",
+      "report": "@coordinator [done] Historical Forensics, Corpus/Seeds Inventory & Node-Decoupling Topology Analysis (STRICT READ-ONLY):\n\n### 1. Historical PC / Cluster Forensics (2026-10-30 – 2026-11-19) & Movy ~40 GB RAM Root Cause\n- **Ubuntu PC (`ff@192.168.178.41`, 14–16 GB RAM, 168 GB SSD, GTX 1060 3 GB):**\n  - Historically (`7377af71:scripts/verify_all_systems_comprehensive.py`, `scripts/shadow_pc_node.py`) ran **Neo4j 5.26+ (`:7474/:7687`, ~10 GB RAM budget)** as central L3 graph + reverse SSH tunnels (`ssh -N -R 127.0.0.1:7687:...`) into GCP VM 1 (`35.242.243.240`, fuzzer/Belobog `:9000/:9001`) and GCP VM 2 (`35.246.204.23`, isolated prover: `z3`, `cvc5`, `sui-prover`, `revela_sui`, 0 Belobog).\n  - `scripts/shadow_pc_node.py` handles fail-closed Bolt auth, read-only capability probes, the 5-stage/7-rule Anti-FP Cypher gate, 6-field MinimalAiContextPackets, and local `~/shadow_kuzu_db`.\n  - Latest LAN readback (`2026-12-07`): Neo4j 5.26 Bolt readable (`3,126` nodes, `659` edges), but isolated from Azure/GCP (WAN `195.14.216.165` ports `22/7474/7687` closed; PC SSH key for `ff` pending owner).\n- **2026-11-10 -> 2026-11-19 Working Runs (`314e7a4d`, `v11-8-...-2026-11-15.json`, `all-8-frameworks-...-2026-11-15.json`):**\n  - Zero-Belobog cutover to **Movy v0.0.4** on `shadow-control` (`shadow-511912`, `96.5 GiB` RAM, `32 GiB /dev/shm`): 18 Movy worker processes (`~1.23–1.24 GiB` RSS each for hydrated workers, `4.51 GiB` at 50m uptime; host RAM `52.7 GiB` used, `/dev/shm` `29/32 GiB` = 91%), dual `sui-fork-real` (`:9002` CP `339738000`, `:9005` CP `341905794`), `real_dual_solver_smt_racer.py` (`18,624` races, `13,968` SAT), Neo4j live (`796/796` `MissionTripletNode` visited, `1,824` `MoveFunction`, `1,223` `MovyFunction`, `542` `VerifiedFinding`), Skry (`cetus_clmm` 15 facts files / `1.33s`; `deepbook` 22 facts files / `40.94s`), Knowdit (`0.58s`), `sui-prover` (`0.55–2.39s`).\n- **Why Movy (and earlier Belobog) historically used ~32–40 GB RAM:**\n  1. **Unbounded in-process Z3 C++ context/thread pile-up (`05c3a014` in `external_frameworks/movy/crates/movy-fuzz/src/solver.rs`):** Concolic branches spawned unlimited Z3 threads with no `memory_max_size`/`rlimit`; timed-out threads leaked `Z3_context` heap. Fixed via `MAX_CONCURRENT_IN_PROCESS_Z3`, `Z3_MAX_MEMORY_MB=1536`, `Z3_HIGH_WATERMARK_MB=1024`, `Z3_DETERMINISTIC_RLIMIT=12_000_000`, `+750ms` drop grace.\n  2. **Duplicated hydrated `CachedStore` + `/dev/shm` snapshot fan-out (`af85fb7c`, `v11-8-...json`):** `12–18` worke"
+    }
+  ]
+}

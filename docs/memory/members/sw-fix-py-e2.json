@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-fix-py-e2",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 466.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-fix-py-e2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 216,
+      "time": "2026-12-11 21:05:47",
+      "report": "@coordinator [done] Claim: Phase 2A: Fix Python E2_TECHNICAL & Sophia-Poisoning Bugs | Commit: 84aee3947deff2e6c3765571b1f51b65a7d3e9b0 | geänderte Pfade: src/sui_audit_workflow/anti_fp_gate.py, scripts/ops/verify_e2_ptb_on_parallax_9005.py, tests/test_anti_fp_gate_non_monetary_e2.py, tests/test_verify_e2_ptb_non_monetary_abort.py | Test und Ergebnis: pytest (5 Suiten, 71/71 Tests 100 % PASS in 5.01s: test_anti_fp_gate_non_monetary_e2 9/9, test_verify_e2_ptb_non_monetary_abort 4/4, test_egm_verifier_gates_and_evidence 21/21, test_v21_antifp_leontief_atlas_e2_tech 19/19, test_pkg59_e2_parallax_ptb_verifier 18/18 inkl. SonarQube-Hygiene) | Artefakt oder Job-ID: Commit 84aee3947deff2e6c3765571b1f51b65a7d3e9b0 auf Branch feat/movy-01-06-integration | offene Lücke: Keine im Phase-2A-Scope (Phase 2B Rust-Controller Gate wird parallel durch @sw-fix-rust-e2 bearbeitet)"
+    }
+  ]
+}

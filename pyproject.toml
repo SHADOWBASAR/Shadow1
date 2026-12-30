@@ -17,11 +17,16 @@ dependencies = [
     "azure-search-documents>=11.6,<12",
     "jsonschema>=4.10,<5",
     "python-dotenv>=1,<2",
+    "orjson>=3.10,<4",
+    "msgspec>=0.19,<1",
+    "opentelemetry-api>=1.30,<2",
+    "opentelemetry-sdk>=1.30,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+    "paramiko>=3.5,<4",
 ]
 
 [project.optional-dependencies]
 debug = [
-    "agent-dev-cli>=0.0.1b260427",
     "debugpy>=1.8,<2",
 ]
 mcp = [
@@ -29,7 +34,7 @@ mcp = [
     "typing-extensions>=4.15.0,<5",
 ]
 graph = [
-    "kuzu>=0.11,<1",
+    "ladybug>=0.24.0,<1",
     "pandas>=2.2,<4",
     "pyarrow>=18,<30",
     "networkx>=3.4,<4",
@@ -50,7 +55,7 @@ test = [
     "fastapi>=0.110.0",
     "mcp>=1.28.1,<2",
     "typing-extensions>=4.15.0,<5",
-    "kuzu>=0.11,<1",
+    "ladybug>=0.24.0,<1",
     "pandas>=2.2,<4",
     "pyarrow>=18,<30",
     "networkx>=3.4,<4",
@@ -62,6 +67,25 @@ test = [
     "polars>=1.0,<2",
     "google-cloud-bigquery>=3.25,<4",
     "google-auth>=2.30,<3",
+]
+torch = [
+    "torch>=2.5,<3",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-jetson-cu132"
+url = "https://pypi.jetson-ai-lab.io/jp6/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'win32' or (sys_platform == 'linux' and platform_machine == 'x86_64')" },
+    { index = "pytorch-jetson-cu132", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
 ]
 
 [project.scripts]

@@ -1,8 +1,8 @@
-# Terraform Deployment Guide — Hybrid Azure Compute & GCP Zero-Token Data Layer
+# Terraform Deployment Guide — Sovereign Dual-GCP Frankfurt Compute & Zero-Token Data Layer [Stand `2026-12-10`, `v22.1`]
 
 > **Single Source of Truth (SSOT) für deklaratives Infrastruktur-Deployment in Projekt SHADOW**  
 > **Workspace**: `C:\Users\User\Desktop\Shadow1\terraform`  
-> **Ziel**: Höchste Rechenleistung (32 GB RAM / 8 vCPU) auf Azure bei **0 € Datenbank- und Storage-Kosten auf Azure** durch strikte Delegierung von Telemetrie, Graph und Memory an Google Cloud (`shadow-511912`) und lokalen Speicher (`Kùzu` / `Graphnosis` `.gai`).
+> **Topologie (`v22.1`)**: Primärer 12-vCPU Spot Fuzzing-Knoten (`shadow-spot-control`, `europe-west3-a`) + Sekundärer 8-vCPU Heavy Formal & Graph-Knoten (`instance-20261210-151437`, `europe-west3-b`) in Frankfurt (< 1ms Inter-VM). Azure (`40.90.237.97`) ist deallokiert / historisches Archiv. Telemetrie, Graph und Memory laufen über lokale SSD/SHM (`Kùzu`, `DuckPGQ`, `Neo4j 5.26`) und GCP-Speicher (`shadow_asi_arch`).
 
 ---
 
@@ -10,31 +10,32 @@
 
 ```mermaid
 flowchart LR
-    subgraph AzureCompute ["Azure Compute Layer (Rechenpower pur)"]
-        VM1["VM 1: Move Prover, Z3/cvc5, Certora<br>(Standard_D8s_v5: 8 vCPU / 32 GB RAM)<br>IP: 10.0.1.4"]
-        VM2["VM 2: PARALLAX sui-fork, Revela, Rust Controller<br>(Standard_D8s_v5: 8 vCPU / 32 GB RAM)<br>IP: 10.0.1.5"]
-        VM3["VM 3: Optional Spot Burst Worker<br>(Standard_D16s_v5: 16 vCPU / 32 GB RAM)<br>IP: 10.0.1.6"]
+    subgraph GCPFrankfurtCluster ["GCP Frankfurt Cluster (europe-west3, latency < 1ms)"]
+        VM1["Node 1: shadow-spot-control (12 vCPU / 112 GiB RAM)\nFuzzing Core + 10x Movy nice 5 + PARALLAX 9002"]
+        VM2["Node 2: instance-20261210-151437 (8 vCPU / 64 GiB RAM)\nsui-prover + z3/cvc5 + Neo4j 5.26 + Patched Fork 9006"]
     end
 
-    subgraph TunnelMesh ["Private VPC / VNet Tunnel"]
-        Mesh["Direct VPC Egress / WireGuard / SSH"]
+    subgraph InterVMLink ["Frankfurt High-Speed VPC Mesh"]
+        Mesh["Direct VPC / Inter-VM Tunnel (< 1ms latency)"]
     end
 
-    subgraph GCPDataLayer ["Google Cloud Layer (shadow-511912)"]
-        CR1["Cloud Run: shadow-adk-research-swarm"]
-        CR2["Cloud Run: shadow-adk-rust-coder"]
-        BQ["BigQuery Property Graph (shadow_asi_arch)"]
-        GCS["GCS Context Cache (shadow-511912-asi-arch-artifacts)"]
-        VAI["Vertex AI / Gemini Enterprise / Code Assist"]
+    subgraph DataAndOracles ["Storage & Memory Layer"]
+        KUZU["Kùzu CPG (78k) + L2 W1..W10 + DuckPGQ"]
+        NEO["Neo4j 5.26 Community (Port 7687)"]
+        SHM["SHM IPC (/dev/shm/shadow_ipc 32 GiB)"]
     end
 
-    subgraph LocalCache ["Lokaler Entwickler-Host (16 GB)"]
-        Local["FastMCP + Kùzu Graph + Sophia III SQLite (.gai)"]
+    subgraph LocalEdge ["Edge & Local Workstations"]
+        Jetson["Jetson Orin Nano (CUDA 13.2 29k Leontief)"]
+        PC["LAN Heavy Prover / Boogie PC"]
     end
 
-    AzureCompute -->|"Raw Run Telemetry / Crash Dumps"| Mesh
-    Mesh --> GCPDataLayer
-    GCPDataLayer -->|"Episodic Cache Sync"| LocalCache
+    VM1 <--> InterVMLink
+    InterVMLink <--> VM2
+    VM2 --> NEO
+    VM1 --> SHM
+    VM1 --> KUZU
+    LocalEdge -.->|"Async Laptop Bridge"| VM1
 ```
 
 ### Warum 0 € Datenbankkosten auf Azure?
