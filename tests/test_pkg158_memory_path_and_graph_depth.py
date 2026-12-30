@@ -170,6 +170,7 @@ def test_resolve_dedicated_cpg_store_path_priority(tmp_path, monkeypatch):
 def test_resolve_default_cpg_db_path_priority(tmp_path, monkeypatch):
     monkeypatch.delenv("SHADOW_LADYBUG_CPG_DB_PATH", raising=False)
     monkeypatch.setattr(rich_l2, "REPO_MEMORY_DIR", tmp_path / "repo-mem")
+    monkeypatch.setattr(rich_l2, "CANONICAL_VM_MEMORY_DIR", tmp_path / "missing-vm-mem")
     # nothing present -> honest None (not-opened), same as the old default
     monkeypatch.setattr(rich_l2, "CANONICAL_VM_CPG_STORE", tmp_path / "missing.lbug")
     assert rich_l2.resolve_default_cpg_db_path() is None
@@ -184,6 +185,7 @@ def test_resolve_default_cpg_db_path_priority(tmp_path, monkeypatch):
     canonical_dir.mkdir()
     canonical_store = canonical_dir / "ladybug_cpg_v27.lbug"
     canonical_store.write_bytes(b"canonical-store")
+    monkeypatch.setattr(rich_l2, "CANONICAL_VM_MEMORY_DIR", canonical_dir)
     monkeypatch.setattr(rich_l2, "CANONICAL_VM_CPG_STORE", canonical_store)
     assert rich_l2.resolve_default_cpg_db_path() == canonical_store
     # env override beats both

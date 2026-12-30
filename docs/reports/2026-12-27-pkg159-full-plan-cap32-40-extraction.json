@@ -1731,5 +1731,80 @@
         "after": 790
       }
     ]
+  },
+  "post_pkg163_main_merge": {
+    "task_id": "PKG163-MAIN-MERGE-REANCHOR",
+    "reanchor_task_id": "PKG163-MAIN-MERGE-REANCHOR",
+    "date": "2026-12-30",
+    "source_commit": "2b736b31d9ceb0940aed649bc82d95a4e99938b4",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Isolated PKG163 main merge and CI fixes; re-pin only current changed files while preserving every historical anchor.",
+    "changed_files_current_state": {
+      "config/grafana_cloud_free_scrape.yaml": {
+        "sha256": "6498CC24117DFB4FB867BEDE5D3A28F49E2289F89CB2A93DF5440E9B56E09FB1",
+        "bytes": 909,
+        "lines": 34
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "8C9BC14624750E353ADEB95FE4CDA919399B23611D47DA0CA5A510BAAAED4444",
+        "bytes": 1933474,
+        "lines": 60,
+        "reason": "additive pkg162_ersin5_ssot_sync reanchor block with versioned reanchor_data; index NOT regenerated, historical fingerprint/manifests preserved (written by this task)"
+      },
+      "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md": {
+        "sha256": "346995F0E2AC774E08A05D36941E5D4CD2B23E8BE0EF0AB31B17A0C9439D4A22",
+        "bytes": 18738,
+        "lines": 118
+      },
+      "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md": {
+        "sha256": "0019416766AE0482EB91A1515660BE85DBC91BAB70525D4B27CB1E8676105B37",
+        "bytes": 13247,
+        "lines": 84
+      },
+      "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md": {
+        "sha256": "9760E2B85912621416E7EF7DAF7A8AC27357ACFAA3784673E326A078B5736172",
+        "bytes": 14451,
+        "lines": 95
+      },
+      "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md": {
+        "sha256": "F2F591691B0A8AAA344FD1C682F8B5185EDBCB76CF39785DCC9DE6B19949CD54",
+        "bytes": 17502,
+        "lines": 104
+      },
+      "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md": {
+        "sha256": "08F488B2EF1A3B5B43D2A08A24F7E0325507F410DE8B4C167807838E3C1A1CA5",
+        "bytes": 14144,
+        "lines": 101
+      },
+      "docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md": {
+        "sha256": "6C270CEB3298789677B76CACDE531D531D260A435FFEF5450CC8FBAB1116A884",
+        "bytes": 29460,
+        "lines": 149
+      },
+      "docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md": {
+        "sha256": "51BB7C40862CA544D8FCA33730F1928AC1331D67715AADC6EFAC0BE5733F7AB7",
+        "bytes": 34520,
+        "lines": 232
+      },
+      "docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md": {
+        "sha256": "84543ECE4C3C84A4D06D28E4D8CD455FB04F9E84097261DB051B8FAB86E9A96D",
+        "bytes": 13825,
+        "lines": 130
+      },
+      "docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md": {
+        "sha256": "039D850FBF3F528F456D79117E719A2FC78F10BB1E96609AC3AFB7E3A32308F2",
+        "bytes": 13519,
+        "lines": 134
+      },
+      "docs/plans/sections/README.md": {
+        "sha256": "128EA90DEA109840FD8E2CD7BF9D436726BF84F545318685AC471C6FC81B8812",
+        "bytes": 11110,
+        "lines": 32
+      }
+    }
   }
 }

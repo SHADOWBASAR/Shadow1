@@ -118,10 +118,12 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
                                             -> post_pkg162_ersin5_active_config_sync.changed_files_current_state
     - 2026-12-29 PKG162-ERSIN5-TELEMETRY-STATUS-SYNC (writer) + PKG162-ERSIN5-TELEMETRY-REANCHOR-FINAL (pins)
                                             -> post_pkg162_ersin5_telemetry_status_sync.changed_files_current_state
+    - 2026-12-30 PKG163-MAIN-MERGE-REANCHOR -> post_pkg163_main_merge.changed_files_current_state
     Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
     ERSIN3-era), so every original hash remains verifiable.
     """
     for round_key in (
+        "post_pkg163_main_merge",
         "post_pkg162_ersin5_telemetry_status_sync",
         "post_pkg162_ersin5_active_config_sync",
         "post_pkg162_ersin5_ssot_sync",

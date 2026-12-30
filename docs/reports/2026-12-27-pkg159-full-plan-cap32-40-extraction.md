@@ -344,3 +344,22 @@ Additiver Nachtrag (Original-Manifeste unverändert): Der JSON-Zwilling trägt j
 **Hash-Neuverankerung:** Das Original-Lesemanifest (`source_sha256`) und alle `pre_integration`/`post_integration`-Hashes bleiben unverändert auf den Extraktionsstand `2026-12-27` verankert. Die aktuellen SHA-256/Bytes/Zeilen der tatsächlich geänderten Quellen sind additiv im JSON-Zwilling unter `post_ersin3_topology_sync.changed_files_current_state` neu verankert (11 Dateien, Worktree dirty, HEAD `de3307f63c5d376ec8a4f048bd967a17903d1f5a`).
 
 **Anker-Korrektur:** Die zwei aktiven Topologie-Anker auf `config/azure-targets.json` wurden von den prae-migrations-IPs auf `57.162.26.130`/`135.222.208.253` umverankert (keine Assertion gelöscht oder abgeschwächt; historische Alt-IP-Zitate bleiben nur in datierten historischen Abschnitten).
+
+## Additiver PKG163-Main-Merge-Reanchor (2026-12-30)
+
+Quellcommit: `2b736b31d9ceb0940aed649bc82d95a4e99938b4`. Historische Manifest-Eintraege bleiben unveraendert; der neue Round `post_pkg163_main_merge` pinnt nur die aktuell abweichenden Dateien. E2=0, E3=0, full_loop_accepted=false.
+
+| Datei | SHA-256 | Bytes | Zeilen |
+|---|---:|---:|---:|
+| `config/grafana_cloud_free_scrape.yaml` | `6498CC24117DFB4FB867BEDE5D3A28F49E2289F89CB2A93DF5440E9B56E09FB1` | 909 | 34 |
+| `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` | `8C9BC14624750E353ADEB95FE4CDA919399B23611D47DA0CA5A510BAAAED4444` | 1933474 | 60 |
+| `docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md` | `346995F0E2AC774E08A05D36941E5D4CD2B23E8BE0EF0AB31B17A0C9439D4A22` | 18738 | 118 |
+| `docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md` | `0019416766AE0482EB91A1515660BE85DBC91BAB70525D4B27CB1E8676105B37` | 13247 | 84 |
+| `docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md` | `9760E2B85912621416E7EF7DAF7A8AC27357ACFAA3784673E326A078B5736172` | 14451 | 95 |
+| `docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md` | `F2F591691B0A8AAA344FD1C682F8B5185EDBCB76CF39785DCC9DE6B19949CD54` | 17502 | 104 |
+| `docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md` | `08F488B2EF1A3B5B43D2A08A24F7E0325507F410DE8B4C167807838E3C1A1CA5` | 14144 | 101 |
+| `docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md` | `6C270CEB3298789677B76CACDE531D531D260A435FFEF5450CC8FBAB1116A884` | 29460 | 149 |
+| `docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md` | `51BB7C40862CA544D8FCA33730F1928AC1331D67715AADC6EFAC0BE5733F7AB7` | 34520 | 232 |
+| `docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md` | `84543ECE4C3C84A4D06D28E4D8CD455FB04F9E84097261DB051B8FAB86E9A96D` | 13825 | 130 |
+| `docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md` | `039D850FBF3F528F456D79117E719A2FC78F10BB1E96609AC3AFB7E3A32308F2` | 13519 | 134 |
+| `docs/plans/sections/README.md` | `128EA90DEA109840FD8E2CD7BF9D436726BF84F545318685AC471C6FC81B8812` | 11110 | 32 |
