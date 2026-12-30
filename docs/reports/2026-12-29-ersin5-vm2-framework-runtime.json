@@ -1,0 +1,133 @@
+{
+  "schema": "shadow.ersin5.vm2-framework-runtime-report.v1",
+  "task_id": "PKG162-ERSIN5-VM2-FRAMEWORK-RUNTIME",
+  "created_utc": "2026-12-29T18:35:00Z",
+  "agent": "agent:shadow-framework-engineer:subagent:da4b94ce-da3d-44a4-aa7e-087d8ed2df44",
+  "requester": "agent:shadow-coordinator:main",
+  "environment": {
+    "host": "shadow-vm2 (azureuser@20.84.49.17, 10.40.1.4, eastus, Standard_E8nds_v6, 8 vCPU/62 GiB, 478G frei)",
+    "repo": "/srv/shadow/staging/pkg162-ersin5-20261229/repo (Manifest-gebunden: HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + verifiziertes Ersin5-Overlay, Base 52459499…, Overlay 657d57c5…, Manifest bf191c16…)",
+    "runs_root": "/srv/shadow/runs/ersin5-vm2-framework-20261229",
+    "staging_parallax_root": "/srv/shadow/staging/pkg162-ersin5-20261229/parallax",
+    "evidence_tier": "E1 = Live-Ausfuehrungen/Readbacks dieser Session (SSH, gRPC, GraphQL read-only, Move-Builds). E2=0, E3=0, full_loop_accepted=false"
+  },
+  "parallax_sui_fork_real": {
+    "provenance": {
+      "source": "https://github.com/MystenLabs/sui.git @ mainnet-v1.85.2",
+      "commit": "e36218779b8cae73cd5cd3bb07d7eef899385fa1 (git ls-remote verifiziert, identisch mit historischem Produktionssui-fork 1.85.2)",
+      "checkout": "/srv/shadow/upstream_frameworks/sui-mainnet-v1.85.2 (depth-1 Clone)",
+      "first_build_on_ersin5_vm2": "kein Binary vorhanden (alte ersin3-VMs gestoppt/read-only); Wiederverwendung der vorhandenen Toolchain (rustup/venv/grpcurl-Releases), kein Rebuild installierter Frameworks",
+      "build": "rustup-auto-toolchain 1.98.1 (Repo-Pin), cargo build --locked -p sui-fork -p sui -j8, CARGO_INCREMENTAL=0, RUSTFLAGS='-C debuginfo=0', BUILD_RC=0 (8m31s), Log logs/sui-fork-build.log, build.rc=0"
+    },
+    "binaries": {
+      "sui_fork_real": "/usr/local/bin/sui-fork-real (vm_binary-Pfad gemaess config/frameworks.json), Version 'sui-fork 1.85.2-e36218779b8c', SHA256 f9f8dac68c5a53f3ddfa6f23299acb3e28c6e0d3a619201872316674305f6b47",
+      "sui_client_1852": "/srv/shadow/runs/ersin5-vm2-framework-20261229/tools/sui-1.85.2 (isoliert; /usr/local/bin/sui bleibt Katalog-Pin 1.69.2), SHA256 e900b58a1d66c2026f1a1ddcdbda3eca794bf90b4f1a66b037cdf6f1453f2fcd"
+    },
+    "running_staging_processes": [
+      {
+        "port": 9002,
+        "role": "unpatched primary",
+        "pid": 125724,
+        "checkpoint_start": 341905794,
+        "data_dir": "parallax/9002c",
+        "current_checkpoint": 341905797,
+        "note": "eigene TXs+advance-checkpoint"
+      },
+      {
+        "port": 9006,
+        "role": "patched differential control",
+        "pid": 125725,
+        "checkpoint_start": 341905796,
+        "data_dir": "parallax/9006c",
+        "current_checkpoint": 341905798,
+        "note": "lokales UpgradeCap-Upgrade v7->v8"
+      },
+      {
+        "port": 9005,
+        "role": "cross endpoint (Vertrag: Sekundaer/Cross; Movy-fuzz-Rolle entfaellt auf VM2)",
+        "pid": 80495,
+        "checkpoint_start": 341905794,
+        "data_dir": "parallax/9005"
+      }
+    ],
+    "process_port_chain_readback": {
+      "ps_argv": "pgrep -af sui-fork-real: 3 Prozesse mit vollem argv (--network mainnet --checkpoint … --data-dir … --rpc-addr 127.0.0.1:900x, Objekt-Seeds: Clock 0x6, DeepBook 0xaf16199a…, Cetus-Config 0xdaa46292…, Pyth-PriceInfo 0x801dbc2f…, UpgradeCap 0x8b5a4ead…, Gas-Coin 0xfffff9e7…)",
+      "ports": "ss -tln: LISTEN 127.0.0.1:9002/:9005/:9006 (sui-fork-real)",
+      "status_json_9002": "epoch 1302, checkpoint_sequence_number 341905794->341905797, timestamp 2026-11-05 11:58:51 UTC, forked_at 341905794",
+      "status_json_9006": "epoch 1302, CP 341905796->341905798, timestamp 2026-11-05 11:58:52 UTC",
+      "status_json_9005": "epoch 1302, CP 341905794",
+      "store_format": "rpc_store/ RocksDB je Data-Dir (fork_metadata.json, seed_manifest.json); State-Hydrierung read-only via https://graphql.mainnet.sui.io/graphql",
+      "graphql_cross_check": "Mainnet-GraphQL: CP 341905794 digest GbsmkGwaJFBfaqzNr71cDke2bXRGLqM7UgfRQeGS5MUU epoch 1302 (GetCheckpoint am Fork identisch); chainIdentifier 4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S = GetServiceInfo chainId"
+    },
+    "sui_rpc_v2_methods_verified": {
+      "reflection": "grpcurl -plaintext list: grpc.health.v1.Health, grpc.reflection.v1.ServerReflection, sui.forking.v1alpha.ForkingService, sui.rpc.v2.{LedgerService,MovePackageService,NameService,SignatureVerificationService,StateService,SubscriptionService,TransactionExecutionService}, sui.rpc.v2alpha.ProofService",
+      "GetServiceInfo": "RC0: chain mainnet, chainId 4btiuiMP…, epoch 1302, checkpointHeight 341905794 (9002) / 341905798 (9006), server sui-fork/1.85.2-e36218779b8c",
+      "GetObject": "RC0 Clock 0x6 (v1019403352, FuMyXVJP…), Cetus-GlobalConfig 0xdaa46292… (Bo7qz7yi…), DeepBook 0xaf16199a… (BGvxwTmr…), Pyth-PriceInfoObject 0x801dbc2f… (CxxEPC8f…), Cetus-CLMM-Paket 0x1eabed72… (v1, HANmuBtg…), integer-mate-Paket 0xdfaadf86…, eigenes UpgradeCap 0x3e4df17a… (v1731369, 13aXZJ1j…)",
+      "BatchGetObjects": "RC0 (Clock + SystemState 0x5: 8zSnKbT5…)",
+      "GetCheckpoint": "RC0 CP 341905794 digest GbsmkGwa… (identisch zum GraphQL-Mainnet-Readback)",
+      "ListPackageVersions": "RC0 integer-mate: packageId 0xdfaadf86…, version 7, originalId 0x714a63a0…",
+      "StateService": "ListOwnedObjects/GetBalance verfuegbar (Owner-Format-Befund dokumentiert)",
+      "TransactionExecutionService": "ExecuteTransaction: Own-Publish RC0 Success (TX CYw6Zfb6vLHeWMgHPEydRTaLALjQEGYeGWbTvW9DwRdm), Patched-Upgrade RC0 Success (TX HEnK3KzaN6u12Ny7bUnGAjviPDVEbFgipTARRBDpGRXE, Gas -58103462 MIST), gekoppelte checked_shlw-Calls: :9002 RC0 Success (TX DaQiXi16Pm7hua7pt6tQtMz5AZoN1dX4rAxPANyMp7NV, Gas netto -100099 MIST) und :9006 executed success=true mit Client-Checkpoint-Wait-Timeout RC1 (Effekte/BCS vollstaendig im Log, Gas -100099 MIST)",
+      "ForkingService": "AdvanceCheckpoint RC0 -> eigener Checkpoint 341905797 auf :9002; GetStatus = status --json",
+      "get_latest_checkpoint_gap": "GEMESSEN: Methode existiert NICHT in der offiziellen LedgerService-Oberflaeche von mainnet-v1.85.2 (grpcurl: 'does not include a method named GetLatestCheckpoint'); deckt sich mit VM1-Beobachtung grpc-status 12 (UNIMPLEMENTED). Vertragliche Abgrenzung: 'latest checkpoint' wird ueber GetServiceInfo.checkpointHeight + ListCheckpoints + ForkingService.GetStatus geliefert; kein Implementierungsbedarf im Track2-Server (Upstream-Protokolloberflaeche)"
+    }
+  },
+  "patched_control_9006": {
+    "coordinator_requirement": "echte patched Move-Module per sui move build + seed_and_attest_parallax_control_9006.py, Source-/Bytecode-/Checkpoint-Digest attestiert, gekoppelter :9002 unpatched vs :9006 patched Readback",
+    "target": "integer-mate (Mainnet-Paket 0xdfaadf86be9af246900d1e3f3b996cf549e7948e662a9977bdd7646d8fa3a778, v7, UpgradeCap 0x8b5a4ead8a5c539ba830662131193d39f0596e5b2230314af2dff5ab85a67449, Owner 0x2891c6b8…, Policy 0 kompatibel)",
+    "patched_module": "sources/math_u256.move, Funktion checked_shlw: Original bound=1<<192 -> Kontroll-Patch maske 0xffff…ffff (2^128-1) gemaess PKG90/stage_patched_control_package-Kalibrierungsmuster; Source-SHA256 aa28747319b5b094f1a113cec789d4fe393c25f7eb11053389f1157af1fc5268",
+    "bytecode_digests": "original math_u256.mv 8e7ce93d0dd84076fa643473b1b36a7f5af6b3413d5649a9264d194e1d276415 vs patched 3bef31417ea07ea230a5d0e274675e9fa02431316b3514cb3a46a8d096a4da01 (sui move build 1.85.2, RC0)",
+    "execution": "sui client upgrade --skip-signing --sender <Cap-Owner> --upgrade-capability <Cap> --gas <Coin> --gas-sponsor <Coin-Owner> auf :9006: RC0, neue Paket-ID 0xd5ff90918b09961fc353b1af4b99000c1fff9e7f2858f3b54cacf4d3d2bb7062 (v8)",
+    "attestation": "scripts/ops/seed_and_attest_parallax_control_9006.py (PYTHONPATH=repo, --no-compile): ATTEST_RC=0, Status PROVEN_DISTINCT_BYTECODE, Grund LIVE_GRPC_UPGRADE_FAMILY_DIVERGENT, upgrade_family_verified=true, package_bytecode_verified=true, Versionen 7->8, Cap-Objektversion 634079783->634079784, digest_9002 7d74f25aed1703276869ac3cd2145ea94aab9b025499fb77b68f4aa63dd35c31 vs digest_9006 176e91fb5db329c29cfa148242c4d4ffd92b31c8bbc9a1687b3d52fe13d54baf, magic_0xa11ceb0b_ok=true, checkpoint_delta 2 (LOCAL_UPGRADE_CHECKPOINT_ADVANCE_VERIFIED, Epochen 1302/1302), mainnet_transaction_count=0, e2_gate_eligible=false, Seeding 9/9 beidseitig vorhanden; Attest-JSON smoke/parallax-9006-attestation.json",
+    "coupled_readback": "gleicher PTB (package 0xdfaadf86::math_u256::checked_shlw, Arg 2^128 = 0x100000000000000000000000000000000) auf beiden Forks ausgefuehrt: :9002 unpatched Success RC0, :9006 patched executed success (Effekte-BCS: Status success, Gas -100099) — Verhalten-Differenzial durch unterschiedliche Bytecode-Digests + Upgrade-Familie belegt; Return-Values in smoke/call-900{2,6}-shlw2.log"
+  },
+  "own_package_object_checkpoint_data": {
+    "own_package": "OwnSmoke (own_smoke::counter, edition 2024.beta, Sui-Framework e36218779b8cae73cd5cd3bb07d7eef899385fa1) sui move build RC0; publish --skip-signing auf :9002 RC0 (TX CYw6Zfb6…, Status Success, erstellt: Paket, UpgradeCap 0x3e4df17ae606c707c3c5fb8a4c5cb3aa89a6b8a3d9e23a145ddf2f6f8a6aedc6 v1731369, Counter-Objekt, Coin-Mutation); GetObject aufs eigene UpgradeCap RC0 (v1731369, digest 13aXZJ1j…)",
+    "own_checkpoints": "advance-checkpoint RC0: eigener Checkpoint 341905797 (status --json 341905794->341905797); :9006 eigener Fortschritt bis 341905798",
+    "gas_identity": "Coin 0xfffff9e7d033f150750426289882376dcb7bc12ff0beb4548b821df7985b424f (1,987691680 MIST, Owner 0x8d382675…) per --object gezielt in beide Fork-Stores geseedet; Sponsored-Gas (--gas/--gas-sponsor) fuer Cap-Owner-Upgrade; keine Mainnet-Broadcasts"
+  },
+  "orthogonal_frameworks": {
+    "skry": {
+      "binary": "/usr/local/bin/skry (Wrapper, SKRY_NO_LLM=1)",
+      "fix": "hy 1.3.1->1.0.0 (Regel-Parsing 'too many values to unpack' behoben, dokumentiert) + setuptools fuer tree-sitter-Build (Python 3.12 distutils)",
+      "result": "RC0, 45 Regeln aktiv, 8 integer-mate-Quellmodule verarbeitet, Output {'violations':[],'total':0} (skry-run5.json), LLM-Regeln ehrlich uebersprungen (DeepSeek nicht konfiguriert)"
+    },
+    "knowdit_movescanner": {
+      "binary": "knowdit-parser (MoveScanner 1.1.3)",
+      "result": "kd-test-project (wallet_staking): eingebetteter Build RC0 + echte Graph-Extraktion (knowdit-test2_graph.json, 3893 B: Module/Function/Struct-Knoten mit Quellen/Faehigkeiten); Grenze: sui-1.69.2-v7-Bytecode-Module werden mit 'Fail to deserialize' uebersprungen (Bytecode-Versions-Skew, ehrlich dokumentiert; v6-Fixtures funktionieren)"
+    },
+    "revela": {
+      "binary": "revela 1.0.0",
+      "result": "RC101 UNKNOWN_VERSION auf v7-Bytecode (integer-mate .mv) — ehrliche Grenze; Katalog-Quell-Pin 8332be6f8a1f37e2ceff9b7a57fc6be7cf913215 (1.0.1-alpha) geclont (HEAD verifiziert), cargo-install 3x fehlgeschlagen: Upstream-Git-Objekt af0dcea7144225a709e4f595e58f8026b99e901c (aptos-tontine-Submodul) NotFound — Upstream-Datenverlust, offene Abhaengigkeit (deckt Katalog-Blocker 'Sui compatibility unverified')"
+    },
+    "sui_prover_triple_smt": {
+      "runner": "scripts/ops/run_sui_prover_verified_specs.py (Default-Roots sui-prover/prover-core-libs/specs + packages; Ziel ONLY real Move-2024 spec(prove), quarantine/model_specs_quarantine NIEMALS angefasst — keine Quarantine-Verzeichnisse im Staging-Tree vorhanden, Runner-Ausschluss-Guards aktiv)",
+      "package": "prover-core-libs/specs/move-stdlib (REAL_MOVE2024_SPEC, edition 2024.beta, 179 spec(prove)-Annotationen, SHA im Runner-JSON)",
+      "z3_run": "RC-Ende COUNTEREXAMPLE (ehrlich): boogie_vc_count 179, 178 verifiziert (✅), 1 echter Counterexample (failed_targets=1, counterexample_detected=true), 514832 ms, exit 1 — sui-prover 1.5.3 + Boogie 3.5.8 + Z3 4.13.4 (prover-runner2.json)",
+      "cvc5_run": "vollstaendiger Lauf mit -b /proverOpt:SOLVER=cvc5 (env BOOGIE_EXE+Z3_EXE): 536 ✅-Checks, ❌ address_spec::length_spec_Check reproduziert, 'exiting with verification errors' — cvc5 1.4.2",
+      "bitwuzla_run": "vollstaendiger Lauf mit -b '/proverDll:SMTLib /proverOpt:PROVER_PATH=/usr/local/bin/bitwuzla': 535 ✅-Checks, Lauf abgeschlossen — Bitwuzla 0.11.1 ueber Boogie-SMTLib-Schnittstelle",
+      "conclusion": "Triple-SMT (Z3+cvc5+Bitwuzla) hat reelle Beweislaeufe auf demselben 179-Spec-Paket ausgefuehrt; kein fake 'verified' — der genuine Counterexample bleibt unter allen drei Solvern bestehen"
+    }
+  },
+  "graphql_readonly_usage": "Alle Mainnet-Zugriffe read-only via graphql.mainnet.sui.io/graphql (chainIdentifier, checkpoint-Readbacks CP 341905794/341905796 + Digest/Epoch, neuester CP 361299187/Epoche 1356 als Frische-Beleg, Objekt-/Cap-/Coin-Discovery inkl. UpgradeCap- und Gas-Coin-Suche); 0 Mainnet-Transaktionen",
+  "honest_limits_and_open_dependencies": [
+    "sui-fork --address-Seeding lieferte keine Objekte in den Store (ListOwnedObjects leer, GetBalance 0) — robuste Alternative: gezieltes --object <Objekt-ID> (funktioniert, fuer Cap+Gas-Coin verwendet)",
+    "seed_manifest.json ist pro Data-Dir unveranderlich (Aenderung der Seeds erfordert neuen Data-Dir) — alte Dirs 9002/9006/9002b/9006b bleiben als Artefakte, aktive Dirs 9002c/9006c/9005",
+    "GetLatestCheckpoint fehlt in der offiziellen LedgerService-Oberflaeche (gemessen; Abgrenzung siehe parallax.sui_rpc_v2_methods_verified.get_latest_checkpoint_gap)",
+    "Revela 1.0.1-alpha-Quell-Build blockiert (Upstream-Git-Objekt verloren); Revela 1.0.0 kann v7-Bytecode nicht deserialisieren — v7-Dekompile-PfadWaehler: sui client publish --disassemble / Move-v7-Disassembly verfuegbar via 1.85.2-Client",
+    "knowdit-parser kennt kein v7-Bytecode-Format (nur v6-aehnliche Fixtures) — Versionsskew dokumentiert",
+    "sui move disassemble-CLI: module_path-Argument erwartet .mv-Pfad-Form, drei Versuche RC101 'Bad path to .mv file' (Bedienflaeche dokumentiert; Alternative --disassemble bei publish)",
+    "Attest-Skript expected_patch_digest-Semantik: Standalone-Ein-Modul-Kompilat vs. Full-Package-Live-Digest ist bei Mehrmodul-Paketen nicht identisch — Lauf daher bewusst mit --no-compile; Source-/Bytecode-Digests stattdessen direkt attestiert (siehe patched_control_9006)",
+    "GraphQL-Schema-Drift (Dez 2026): object(address:), BalanceKey[address,coinType], asMoveObject.contents.json statt alter Feldnamen — alle Abfragen live introspektiert",
+    "Boogie-Solver-Umschaltung benoetigt env BOOGIE_EXE und Z3_EXE auch fuer SOLVER=cvc5 (sui-prover-Internercheck) — dokumentiert"
+  ],
+  "contracts": {
+    "movy_zero": "0 Movy-Binary/-Aufruf auf VM2 (auch keine der 9 Non-Fuzz-Subcommands); movy nicht installiert (Bestaetigung des Setup-Reports)",
+    "mainnet": "0 Mainnet-Transaktionen (alle Schreib-Operationen lokal auf Forks; Mainnet nur read-only GraphQL)",
+    "production": "kein Produktivstart, kein systemd, keine Rollenaktivierung — nur STAGING-Prozesse (nohup, azureuser, Data unter staging/runs)",
+    "f27_f28": "unveraendert (keine Repo-Crate-Aenderung, kein Swarm-Kill, keine DB-/Graph-Resets, keine Credential-/Gateway-/ACL-/Modellaenderungen, keine Secrets in Logs)",
+    "repo_edits": "einzige Repo-Datei-Aenderung: docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json (dieser Report; lokale Worktree-Kopie + byte-identische VM2-Staging-Kopie per scp); Scratch-Skripte nur unter /srv/shadow/runs/… und als lokale .pkg162_ersin5_*.sh-Werkskripte",
+    "e_levels": "E1=Live-Ausfuehrungen; E2=0; E3=0; full_loop_accepted=false; e2_gate_eligible=false in der Attestation"
+  },
+  "artifacts_inventory": "/srv/shadow/runs/ersin5-vm2-framework-20261229/{logs/*.log,*.sha256,build.rc,build-head.txt}, smoke/ (prover-runner2.json, prover-cvc5.log, prover-bitwuzla.log, skry-run5.json, knowdit-test2_graph.json, revela-*.txt, own-package*, integer-mate-control*, publish-9002g.log, upgrade-9006.log, call-900{2,6}-shlw2.log, control-final.json, parallax-9006-attestation.json), /srv/shadow/upstream_frameworks/{sui-mainnet-v1.85.2, sui-revela-101alpha}, /srv/shadow/staging/pkg162-ersin5-20261229/parallax/{9002c,9005,9006c}"
+}

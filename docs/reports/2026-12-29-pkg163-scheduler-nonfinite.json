@@ -1,0 +1,100 @@
+{
+  "schema_version": "shadow.pkg163.scheduler-nonfinite.v1",
+  "task_id": "PKG163-SCHEDULER-NONFINITE",
+  "status": "COMPLETED_PYTHON_VERIFIED",
+  "completed_at": "2026-12-29T22:35:00+01:00",
+  "parent_task": "PKG163-PARALLAX-REVIEW-FIX (Rust side completed in docs/reports/2026-12-29-pkg163-parallax-review-fix.json)",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "commit": false,
+    "push": false,
+    "deploy": false
+  },
+  "scope": {
+    "written_files": [
+      "src/sui_audit_workflow/scheduler.py (only the two non-finite aggregate guards in UniversalEconomicConservationOracle.verify)",
+      "tests/test_pkg163_scheduler_nonfinite.py (NEW)",
+      "docs/reports/2026-12-29-pkg163-scheduler-nonfinite.json (NEW)"
+    ],
+    "not_touched_again": [
+      "rust_controller/src/parallax_fork.rs",
+      "rust_controller/tests/pkg163_parallax_review_fixes.rs"
+    ],
+    "authorization": "Follow-up assignment from shadow-coordinator (single writer of scheduler.py) in the same writer scope; bounded to the proven non-finite aggregate guards only.",
+    "cargo_not_run": true
+  },
+  "source_hashes_sha256": {
+    "src/sui_audit_workflow/scheduler.py": "ba83a425e10dbc45ebba0b2eb4442c85ebd52a265819aac66202696896e18c85",
+    "tests/test_pkg163_scheduler_nonfinite.py": "027cc2fe3eef7acbb87590e480b00800cb1374d781cc4344d8b0c1557f0a4810"
+  },
+  "change": {
+    "finding": "Python mirror of the Rust-side non-finite aggregate gap: entries are individually validated finite, but y[k]*C[k][t] products and reservoir balance sums can still overflow to +/-inf or cancel to NaN; max() can silently skip a NaN column (order-dependent) and every NaN comparison is false, which let a non-conserved column and unauthorized reservoir value creation pass as conserved.",
+    "guards": [
+      "yt_c_columns: every column value is checked with math.isfinite BEFORE invariant_value = max(yt_c_columns); violation raises ValueError 'P-invariant column {t} value must be finite before the invariant max (non-finite y^T C aggregate: ...)' (mirrors the Rust message).",
+      "total_before/total_after: both checked with math.isfinite BEFORE the drawdown; violation raises 'reservoir totals must be finite before the drawdown comparison (before=..., after=...)'.",
+      "drawdown: re-checked with math.isfinite before the accounting comparisons (defense-in-depth, mirrors Rust)."
+    ],
+    "unchanged": "Entry-level finite validation, reservoir parity/duplicate checks, endpoint/0-mainnet gating, Gate-B activation gating, receipt validation and all verdict keys are untouched; the guards fire only after observation.validate() on aggregates."
+  },
+  "tests": {
+    "new_suite": {
+      "file": "tests/test_pkg163_scheduler_nonfinite.py",
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_scheduler_nonfinite.py -q",
+      "rc": 0,
+      "result": "6 passed in 1.05s",
+      "coverage": [
+        "test_nan_yt_c_column_aggregate_fails_closed_before_the_max (1e308*1e308 - 1e308*1e308 = NaN; entries asserted finite)",
+        "test_inf_yt_c_column_aggregate_fails_closed_before_the_max (sys.float_info.max^2 = +inf)",
+        "test_overflowing_reservoir_totals_fail_closed_before_the_drawdown (symmetric MAX+MAX = +inf; clean 0.0 column so the reservoir guard fires)",
+        "test_asymmetric_overflowing_after_total_fails_closed (finite before total, overflowing after total)",
+        "test_finite_conserved_observation_still_verifies (positive control, finite invariant_yt_c_max and reservoir_drawdown)",
+        "test_finite_aggregates_still_verify_on_both_controls (metamorphic positive control: unpatched :9002 NOT conserved, patched :9006 conserved)"
+      ],
+      "network_access": "none; UniversalEconomicConservationOracle(test_fixture_mode=True) stays offline"
+    },
+    "regressions": [
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_linucb_economic_oracle.py -q",
+        "rc": 0,
+        "result": "42 passed in 2.38s"
+      },
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_algebra_d_live_wiring.py -q",
+        "rc": 0,
+        "result": "5 passed in 1.33s"
+      }
+    ]
+  },
+  "verification": [
+    {
+      "command": "git diff --check -- src/sui_audit_workflow/scheduler.py tests/test_pkg163_scheduler_nonfinite.py",
+      "status": "PASS",
+      "note": "Only the pre-existing repo-wide LF/CRLF warning; no whitespace errors."
+    },
+    {
+      "command": "cargo",
+      "status": "NOT_RUN_BY_POLICY",
+      "note": "No Cargo in this follow-up; the Rust side remains statically verified per the parent report and awaits the coordinator's cargo slot."
+    }
+  ],
+  "protections": {
+    "mainnet_transactions": 0,
+    "endpoints_touched": "none (test_fixture_mode only)",
+    "patched_control_pair_preserved": ":9002 unpatched vs :9006 patched-control hard binding unchanged and positively re-tested",
+    "database_or_graph_resets": 0,
+    "swarm_kills": 0,
+    "secrets_or_credential_changes": 0,
+    "reward_fields_emitted": false,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor_preserved": true,
+    "evidence": {
+      "E1": "Local scheduler.py guards plus real pytest runs (new suite 6/6, pkg162 42/42, pkg163 wiring 5/5) with .venv/Scripts/python.exe.",
+      "E2": [],
+      "E3": 0,
+      "full_loop_accepted": false
+    }
+  }
+}

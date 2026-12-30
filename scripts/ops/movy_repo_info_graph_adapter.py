@@ -64,6 +64,68 @@ class RepoInfoSchemaError(ValueError):
     """Incomplete, incompatible, or inconsistent exporter snapshot."""
 
 
+def graph_facts_to_ladybug_movy_projection(facts: "GraphFacts", *, package_id: str = "") -> dict[str, Any]:
+    """Project verified repo-info facts into the Ladybug MovyFunctionNode writer input.
+
+    PKG-160 P1-A2: purely derived from the read-only snapshot rows (contract /
+    function / function_call / contract_functions); no invented names or edges.
+    Every function keeps its stable exporter repo id so MovyFunctionNode ids and
+    MovyCallsEdge endpoints stay deterministic and idempotent across re-runs.
+    """
+    contract_rows = facts.rows.get("contract", ())
+    function_rows = facts.rows.get("function", ())
+    call_rows = facts.rows.get("function_call", ())
+    contract_functions_rows = facts.rows.get("contract_functions", ())
+
+    name_by_contract = {int(row[0]): str(row[1] or "") for row in contract_rows}
+    name_by_function = {int(row[0]): str(row[1] or "") for row in function_rows}
+    # contract_functions rows are positional (contract_id, function_id) per
+    # SELECT_COLUMNS (the exporter id is not part of the reader projection).
+    module_by_function = {
+        int(row[1]): name_by_contract.get(int(row[0]), "")
+        for row in contract_functions_rows
+    }
+
+    functions: list[dict[str, Any]] = []
+    for row in function_rows:
+        repo_id = int(row[0])
+        function_name = name_by_function.get(repo_id, "")
+        module_id = module_by_function.get(repo_id, "")
+        if not function_name or not module_id:
+            continue
+        functions.append({
+            "repo_id": str(repo_id),
+            "node_id": f"MOVYFN-{module_id}::{function_name}#{repo_id}",
+            "module_id": module_id,
+            "package_id": str(package_id or ""),
+            "function_name": function_name,
+            "visibility": "",
+            "is_entry": False,
+            "takes_mut_state": False,
+        })
+
+    calls: list[dict[str, Any]] = []
+    # function_call rows are positional (lhs_id, rhs_id) per SELECT_COLUMNS.
+    for call_id, row in enumerate(call_rows, start=1):
+        lhs_id, rhs_id = int(row[0]), int(row[1])
+        calls.append({
+            "call_id": str(call_id),
+            "caller_repo_id": str(lhs_id),
+            "callee_repo_id": str(rhs_id),
+            "call_site": f"repo-info:function_call#{lhs_id}->{rhs_id}",
+        })
+
+    return {
+        "functions": functions,
+        "calls": calls,
+        "source_generation": facts.source_generation,
+        "source_sha256": facts.source_sha256,
+        "source_schema": facts.source_schema,
+        "provenance": f"movy-repo-info:{facts.source_schema}",
+        "counts": dict(facts.counts),
+    }
+
+
 @dataclass(frozen=True)
 class GraphFacts:
     source_path: str

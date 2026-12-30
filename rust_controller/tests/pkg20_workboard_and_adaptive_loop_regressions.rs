@@ -49,9 +49,14 @@ fn test_pkg20_kuzu_fail_closed_withdrawn_and_missing_index() {
     std::fs::write(&summary_path, r#"{"total_nodes": 1234}"#).unwrap();
     let mut cache = KuzuHintCache::new(idx_path.clone());
     let missing_res = cache.lookup_index_strict_fail_closed("pool", "swap");
-    assert_eq!(missing_res.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
+    assert_eq!(
+        missing_res.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
     assert!(!missing_res.outcome.is_complete_index());
-    assert!(missing_res.source_detail.contains("kuzu_full_index_missing"));
+    assert!(missing_res
+        .source_detail
+        .contains("kuzu_full_index_missing"));
 
     // Status explicitly declares WITHDRAWN_FAIL_CLOSED -> lookup_w1_w10_hints MUST fail closed immediately
     std::fs::write(
@@ -69,8 +74,13 @@ fn test_pkg20_kuzu_fail_closed_withdrawn_and_missing_index() {
         ..StorageRouterConfig::default()
     });
     let withdrawn_res = cache.lookup_w1_w10_hints(&router, "pool", "swap");
-    assert_eq!(withdrawn_res.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
-    assert!(withdrawn_res.source_detail.contains("kuzu_index_withdrawn_fail_closed"));
+    assert_eq!(
+        withdrawn_res.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
+    assert!(withdrawn_res
+        .source_detail
+        .contains("kuzu_index_withdrawn_fail_closed"));
 
     // Complete index with COMPLETE status succeeds cleanly
     std::fs::write(
@@ -96,8 +106,12 @@ fn test_pkg20_kuzu_fail_closed_withdrawn_and_missing_index() {
 
 #[test]
 fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
-    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex("504e415501000000"));
-    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(&"0".repeat(128)));
+    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(
+        "504e415501000000"
+    ));
+    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(
+        &"0".repeat(128)
+    ));
     // Wormhole v1: version, guardian-set index, one 66-byte guardian signature,
     // then the 51-byte signed body (timestamp..consistency level).
     let mut wormhole = vec![0u8; 6 + 66 + 51];
@@ -109,7 +123,9 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
 
     let auth_401 = PythFeedTelemetry {
         status: PythFeedTelemetry::STATUS_AUTH_REQUIRED_401.to_string(),
-        feed_ids: vec!["0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string()],
+        feed_ids: vec![
+            "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string(),
+        ],
         freshness_epoch_ms: 0,
         checkpoint: 341_905_794,
         vaa_verified: false,
@@ -125,14 +141,18 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
 
     let onchain_ok = PythFeedTelemetry {
         status: PythFeedTelemetry::STATUS_ONCHAIN_CP_341905794.to_string(),
-        feed_ids: vec!["0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string()],
+        feed_ids: vec![
+            "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string(),
+        ],
         freshness_epoch_ms: 1_793_923_544_000,
         checkpoint: 341_905_794,
         vaa_verified: false,
         hermes_ready_only: false,
         vaa_hex: None,
         observed_price_usd: Some(1.0), // observed checkpoint-price fixture, never inferred from the VAA
-        onchain_object_id: Some("0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string()),
+        onchain_object_id: Some(
+            "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string(),
+        ),
     };
     assert!(onchain_ok.is_price_usable());
 
@@ -192,9 +212,18 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
         merged.get("pyth_vaa_prefix").is_none(),
         "Banned 8-byte dummy VAA 504e415501000000 must be stripped from movy_control"
     );
-    assert_eq!(merged["pyth_feed_status"].as_str(), Some("AUTH_REQUIRED_401"));
-    assert_eq!(merged["pyth_freshness_epoch_ms"].as_u64(), Some(1_793_923_544_000));
-    assert_eq!(merged["pyth_feed_telemetry"]["vaa_verified"].as_bool(), Some(false));
+    assert_eq!(
+        merged["pyth_feed_status"].as_str(),
+        Some("AUTH_REQUIRED_401")
+    );
+    assert_eq!(
+        merged["pyth_freshness_epoch_ms"].as_u64(),
+        Some(1_793_923_544_000)
+    );
+    assert_eq!(
+        merged["pyth_feed_telemetry"]["vaa_verified"].as_bool(),
+        Some(false)
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -206,7 +235,11 @@ fn test_pkg20_grpc_hydration_receipt_verification_and_drift_detection() {
     // 1. Missing receipt -> explicit drift warning
     let miss = verify_grpc_hydration_receipt(&tmp, 341_905_794);
     assert!(!miss.present);
-    assert!(miss.drift_warning.as_deref().unwrap_or("").contains("MISSING_GRPC_HYDRATION_RECEIPT"));
+    assert!(miss
+        .drift_warning
+        .as_deref()
+        .unwrap_or("")
+        .contains("MISSING_GRPC_HYDRATION_RECEIPT"));
 
     // 2. Clean matching receipt at cp=341905794 with verified hydrated_objects preimage
     let good_objs = vec![HydratedObjectDigestEntry {
@@ -269,7 +302,10 @@ fn test_pkg20_adaptive_zero_crash_invariant_mutation_ladder_and_ipc_writeback() 
     let s1 = synth.observe_target_crash_cycle_and_mutate("cetus_clmm", 0);
     assert_eq!(s1.zero_crash_cycles, 1);
     assert_eq!(s1.oracle_mutation_generation, 0);
-    assert_eq!(s1.active_family, AdaptiveInvariantFamily::ArithmeticRounding);
+    assert_eq!(
+        s1.active_family,
+        AdaptiveInvariantFamily::ArithmeticRounding
+    );
 
     // Cycle 2 with 0 crashes -> escalates to Oracle-Staleness (gen=1)
     let s2 = synth.observe_target_crash_cycle_and_mutate("cetus_clmm", 0);
@@ -287,7 +323,10 @@ fn test_pkg20_adaptive_zero_crash_invariant_mutation_ladder_and_ipc_writeback() 
     let _ = synth.observe_target_crash_cycle_and_mutate("cetus_clmm", 0);
     let s6 = synth.observe_target_crash_cycle_and_mutate("cetus_clmm", 0);
     assert_eq!(s6.oracle_mutation_generation, 3);
-    assert_eq!(s6.active_family, AdaptiveInvariantFamily::SharedObjectVersionSkew);
+    assert_eq!(
+        s6.active_family,
+        AdaptiveInvariantFamily::SharedObjectVersionSkew
+    );
 
     // Persist into movy_control_cetus_clmm.json
     let tmp = unique_tmp_dir("adaptive_mutation");
@@ -310,14 +349,17 @@ fn test_pkg20_adaptive_zero_crash_invariant_mutation_ladder_and_ipc_writeback() 
         ctrl_doc["mutated_invariant_family"].as_str(),
         Some("Shared-Object-Version-Skew")
     );
-    assert!(ctrl_doc["invariants"]
-        .as_array()
-        .is_some_and(|arr| arr.iter().any(|x| x["id"] == "M8_SHARED_OBJECT_VERSION_SKEW_UPGRADE")));
+    assert!(ctrl_doc["invariants"].as_array().is_some_and(|arr| arr
+        .iter()
+        .any(|x| x["id"] == "M8_SHARED_OBJECT_VERSION_SKEW_UPGRADE")));
 
     // Real crash resets zero_crash_cycles without erasing productive family
     let s_hit = synth.observe_target_crash_cycle_and_mutate("cetus_clmm", 1);
     assert_eq!(s_hit.zero_crash_cycles, 0);
-    assert_eq!(s_hit.active_family, AdaptiveInvariantFamily::SharedObjectVersionSkew);
+    assert_eq!(
+        s_hit.active_family,
+        AdaptiveInvariantFamily::SharedObjectVersionSkew
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -370,25 +412,47 @@ fn test_pkg20_cross_protocol_ptb_synthesis_and_continuous_falsification_fsm_fail
     let seed_raw = std::fs::read_to_string(&emitted[0].file_path).unwrap();
     let seed_json: serde_json::Value = serde_json::from_str(&seed_raw).unwrap();
     assert_eq!(seed_json["fail_closed_e3"].as_bool(), Some(true));
-    let bcs_hex = seed_json["tx_bcs_hex"].as_str().expect("tx_bcs_hex embedded");
+    let bcs_hex = seed_json["tx_bcs_hex"]
+        .as_str()
+        .expect("tx_bcs_hex embedded");
     let bcs_bytes = ParallaxForkRunner::decode_hex_bytes(bcs_hex).expect("valid hex");
-    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs_bytes));
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(
+        &bcs_bytes
+    ));
 
     // 3. ContinuousFalsificationEngine FSM S0..S8 transitions (strictly fail-closed)
     let no_wit = MultiProtocolAggregator::evaluate_continuous_falsification_fsm(
-        "JOB-1", "cetus", "pool::swap", false, false, false, false,
+        "JOB-1",
+        "cetus",
+        "pool::swap",
+        false,
+        false,
+        false,
+        false,
     );
     assert_eq!(no_wit.final_state, "S7_State_Cleaned_Negative_Cache");
     assert!(!no_wit.is_accepted_bounty);
 
     let e2_only = MultiProtocolAggregator::evaluate_continuous_falsification_fsm(
-        "JOB-2", "cetus", "pool::swap", true, true, true, false,
+        "JOB-2",
+        "cetus",
+        "pool::swap",
+        true,
+        true,
+        true,
+        false,
     );
     assert_eq!(e2_only.final_state, "S6_Independent_Check_Scope_Gate");
     assert!(!e2_only.is_accepted_bounty);
 
     let e3_confirmed = MultiProtocolAggregator::evaluate_continuous_falsification_fsm(
-        "JOB-3", "cetus", "pool::swap", true, true, true, true,
+        "JOB-3",
+        "cetus",
+        "pool::swap",
+        true,
+        true,
+        true,
+        true,
     );
     assert_eq!(e3_confirmed.final_state, "S8_Accepted_Bounty_Payout");
     assert!(e3_confirmed.is_accepted_bounty);

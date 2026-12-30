@@ -1,15 +1,20 @@
-use shadow_rust_controller::accumulation_engine::{AccumulationTracker, HiddenAttackPattern, TemporalZoomLevel};
+use shadow_rust_controller::accumulation_engine::{
+    AccumulationTracker, HiddenAttackPattern, TemporalZoomLevel,
+};
 use shadow_rust_controller::dual_graph::{AssertionStatus, DualGraphNode, DualGraphState};
 use shadow_rust_controller::generated_invariants::{
     evaluate_multi_bug_combination, verify_a1_cetus_checked_shlw, verify_d1_hot_potato_receipt,
-    CetusShlwState, FlashLoanState, HotPotatoReceiptState, LiquidationState, OraclePriceObservation,
+    CetusShlwState, FlashLoanState, HotPotatoReceiptState, LiquidationState,
+    OraclePriceObservation,
 };
 use shadow_rust_controller::multi_protocol_aggregator::MultiProtocolAggregator;
 use shadow_rust_controller::property_spec::{CompilerStatus, PropertySpec};
 use shadow_rust_controller::result_schema::{
     apply_phi_anti_fp_filter, ExecutionStatus, NormalizedResult, PropertyStatus,
 };
-use shadow_rust_controller::scheduler::{AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit};
+use shadow_rust_controller::scheduler::{
+    AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit,
+};
 
 #[test]
 fn test_property_spec_4_artifact_compiler() {
@@ -25,7 +30,9 @@ fn test_property_spec_4_artifact_compiler() {
     assert!(compiled.sui_prover_msl_spec.contains("#[ext(spec(prove"));
     assert!(compiled.certora_cvlm_rule.contains("cvlm_assert!"));
     assert!(compiled.move_regression_test.contains("#[test]"));
-    assert!(compiled.parallax_replay_payload.contains("PROP_CETUS_CHECKED_SHLW_001"));
+    assert!(compiled
+        .parallax_replay_payload
+        .contains("PROP_CETUS_CHECKED_SHLW_001"));
 }
 
 #[test]
@@ -48,15 +55,21 @@ fn test_dual_graph_assertion_status_and_upgrade_delta() {
     // Upgrade delta
     let stales = graph.apply_package_upgrade("pkg_0xnavi_v1", "pkg_0xnavi_v2");
     assert_eq!(stales, 1);
-    assert_eq!(graph.protocol_edges[0].assertion_status, AssertionStatus::Stale);
+    assert_eq!(
+        graph.protocol_edges[0].assertion_status,
+        AssertionStatus::Stale
+    );
 }
 
 #[test]
 fn test_accumulation_tracker_net_extraction_and_micro_drain() {
-    let mut tracker = AccumulationTracker::new(TemporalZoomLevel::ShortTermCheckpoints, "WINDOW_001");
+    let mut tracker =
+        AccumulationTracker::new(TemporalZoomLevel::ShortTermCheckpoints, "WINDOW_001");
     tracker.record_step(500_000, 20_000, 10_000, 150_000);
     assert_eq!(tracker.net_accumulated_extraction_mist(), 470_000);
-    assert!(tracker.detected_patterns.contains(&HiddenAttackPattern::MicroDrain));
+    assert!(tracker
+        .detected_patterns
+        .contains(&HiddenAttackPattern::MicroDrain));
 }
 
 #[test]
@@ -277,9 +290,18 @@ fn test_anti_fp_phi_filter_and_7_rules() {
 
     // 6. Circuit Breaker Loop-Stall -> MUST BE REJECTED by \Phi_{filter}
     let mut cb = AntiLoopCircuitBreaker::new(3, 1e-5);
-    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Normal);
-    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Warning);
-    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Tripped);
+    assert_eq!(
+        cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())),
+        CircuitBreakerStatus::Normal
+    );
+    assert_eq!(
+        cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())),
+        CircuitBreakerStatus::Warning
+    );
+    assert_eq!(
+        cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())),
+        CircuitBreakerStatus::Tripped
+    );
     assert!(!cb.can_proceed());
 
     let stalled_candidate = NormalizedResult {
@@ -397,7 +419,7 @@ fn test_multi_bug_domain_combinations_a1_d1_e1_f2_f1() {
 fn test_trigger_engine_and_near_violation() {
     use shadow_rust_controller::trigger_engine::{TriggerEngine, TriggerType};
     let mut engine = TriggerEngine::default();
-    
+
     // Deployment trigger
     let ev = engine.check_deployment("0xnew_defi_pkg", &["0xcetus_clmm".to_string()]);
     assert!(ev.is_some());
@@ -406,7 +428,10 @@ fn test_trigger_engine_and_near_violation() {
     // Near violation trigger (I_drift = 0.94 >= 0.90)
     let ev2 = engine.check_near_violation("0xnavi_prime", 0.94);
     assert!(ev2.is_some());
-    assert_eq!(ev2.unwrap().trigger_type, TriggerType::InvariantNearViolation);
+    assert_eq!(
+        ev2.unwrap().trigger_type,
+        TriggerType::InvariantNearViolation
+    );
 
     // Stagnation trigger (#8) & SearchGap trigger (#9)
     let ev8 = engine.check_stagnation("0xnavi_prime", 3, 3);
@@ -483,10 +508,13 @@ async fn test_live_prover_smt_and_revela() {
     use std::path::Path;
 
     let runner = ProverSmtRunner::new(ProverSmtConfig::default());
-    
+
     // 1. Test SMT2 direct solving
     let smt_formula = "(set-logic QF_BV)\n(declare-fun x () (_ BitVec 64))\n(assert (bvult x (_ bv10 64)))\n(check-sat)\n";
-    let res = runner.verify_spec("0xnavi_prime::math", smt_formula).await.unwrap();
+    let res = runner
+        .verify_spec("0xnavi_prime::math", smt_formula)
+        .await
+        .unwrap();
     assert!(!res.verification_passed); // sat means counterexample found!
     assert!(res.counterexample_trace.is_some());
 
@@ -513,9 +541,15 @@ async fn test_live_prover_smt_and_revela() {
         Path::new("packages/navi_prime_mock")
     };
     if target_mock.exists() {
-        let decomp = runner.decompile_package(target_mock.to_str().unwrap()).await.unwrap();
+        let decomp = runner
+            .decompile_package(target_mock.to_str().unwrap())
+            .await
+            .unwrap();
         assert!(!decomp.extracted_structs.is_empty());
-        assert!(decomp.extracted_structs.iter().any(|s| s.contains("PoolState") || s.contains("FlashLoanReceipt")));
+        assert!(decomp
+            .extracted_structs
+            .iter()
+            .any(|s| s.contains("PoolState") || s.contains("FlashLoanReceipt")));
     }
 }
 
@@ -531,12 +565,21 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
 
     assert_eq!(report.search_space_reduction, (96, 300, 400, 796));
     assert_eq!(report.markov_final_state, "S8_Accepted_Bounty");
-    assert_eq!(report.multi_bug_combination.active_combination_signature, "A1xD1xE1xF2xF1");
+    assert_eq!(
+        report.multi_bug_combination.active_combination_signature,
+        "A1xD1xE1xF2xF1"
+    );
     assert_eq!(report.synthesis_report.novel_exploits_discovered.len(), 6);
     assert!(report.circuit_breaker_tripped_on_stagnant_job);
     assert_eq!(report.anti_fp_filter_report.total_candidates_evaluated, 16);
-    assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
-    assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
+    assert_eq!(
+        report.anti_fp_filter_report.passed_verified_findings.len(),
+        10
+    );
+    assert_eq!(
+        report.anti_fp_filter_report.rejected_false_positives.len(),
+        6
+    );
     assert_eq!(report.dual_graph_confirmed_nodes, 10);
     // Gate rejection is not a disproved hypothesis: without patched-control
     // evidence the six blocked fixture rows must not become Contradicted.
@@ -552,8 +595,12 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
 fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
     use shadow_rust_controller::accumulation_engine::TemporalAccumulationStoreCluster;
     use shadow_rust_controller::dual_graph::DualGraphState;
-    use shadow_rust_controller::framework_adapters::{CertoraCvlmAdapterHook, ItyFuzzSuiAdapterHook};
-    use shadow_rust_controller::scheduler_mmode::{MapElitesArchive, MapElitesFitness10D, ParetoTrace10D};
+    use shadow_rust_controller::framework_adapters::{
+        CertoraCvlmAdapterHook, ItyFuzzSuiAdapterHook,
+    };
+    use shadow_rust_controller::scheduler_mmode::{
+        MapElitesArchive, MapElitesFitness10D, ParetoTrace10D,
+    };
     use shadow_rust_controller::search_planner::SearchPlanner;
 
     // 1. Certora CVLM (cvl-move-proto) & ItyFuzz / Sui-Fuzzer adapter hooks
@@ -563,11 +610,17 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
         "cvlm_assert!(post_val >= pre_val);",
     );
     assert!(cvlm.cli_invocation.contains("cvl-move-proto prove"));
-    assert!(cvlm.parametric_rule_manifest.contains("#[cvlm::manifest::rule"));
+    assert!(cvlm
+        .parametric_rule_manifest
+        .contains("#[cvlm::manifest::rule"));
 
     let ityfuzz = ItyFuzzSuiAdapterHook::new(
         "PROP-ARITH-03-70b711f0",
-        vec!["Cetus_CLMM".to_string(), "NAVI_Prime".to_string(), "DeepBook_v3".to_string()],
+        vec![
+            "Cetus_CLMM".to_string(),
+            "NAVI_Prime".to_string(),
+            "DeepBook_v3".to_string(),
+        ],
         "Betrag",
         "A1xD1xE1xF2xF1",
     );
@@ -583,7 +636,10 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
         "sha256_v1",
         "sha256_v2",
         &["liquidate_without_version_guard".to_string()],
-        &["liquidate_without_version_guard".to_string(), "new_public_pkg_helper".to_string()],
+        &[
+            "liquidate_without_version_guard".to_string(),
+            "new_public_pkg_helper".to_string(),
+        ],
         &["0xshared_reserve_pool".to_string()],
         &["0xcetus_router".to_string()],
     );
@@ -607,7 +663,10 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
         trace_id: "T10D-1".to_string(),
         mission_id: "MISSION-4D-MD-MEGA-01".to_string(),
         cross_protocol_chain: "Cetus_CLMM + NAVI_Prime + DeepBook_v3 + Pyth/Supra".to_string(),
-        ptb_commands: vec!["cetus::flash_swap".to_string(), "navi::liquidate".to_string()],
+        ptb_commands: vec![
+            "cetus::flash_swap".to_string(),
+            "navi::liquidate".to_string(),
+        ],
         fitness_10d: MapElitesFitness10D {
             d1_edge_coverage: 42.0,
             d2_novel_states: 15.0,
@@ -633,7 +692,9 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
 #[tokio::test]
 async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
     use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
-    use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
+    use shadow_rust_controller::storage_router::{
+        DataPlaneMode, StorageRouter, StorageRouterConfig,
+    };
 
     let cfg = StorageRouterConfig {
         active_mode: DataPlaneMode::Neo4jFailover,
@@ -647,13 +708,21 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
             .query_kuzu_cypher("MATCH (n:DomainPatternNode) RETURN count(n)")
             .expect("KùzuDB query should succeed");
         let count = kuzu_res["rows"][0][0].as_i64().unwrap_or(0);
-        assert!(count >= 68, "KùzuDB must contain at least 68 DomainPatternNodes (found {})", count);
+        assert!(
+            count >= 68,
+            "KùzuDB must contain at least 68 DomainPatternNodes (found {})",
+            count
+        );
 
         let combo_res = router
             .query_kuzu_cypher("MATCH (c:MultiDefectComboNode) RETURN count(c)")
             .expect("KùzuDB combo query should succeed");
         let combo_count = combo_res["rows"][0][0].as_i64().unwrap_or(0);
-        assert!(combo_count >= 485, "KùzuDB must contain at least 485 MultiDefectComboNodes (found {})", combo_count);
+        assert!(
+            combo_count >= 485,
+            "KùzuDB must contain at least 485 MultiDefectComboNodes (found {})",
+            combo_count
+        );
     }
 
     // 2. Verify Neo4j real Cypher query (:7474 HTTP transactional API)
@@ -664,7 +733,9 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         )
         .await
     {
-        let c = neo_res["results"][0]["data"][0]["row"][0].as_i64().unwrap_or(0);
+        let c = neo_res["results"][0]["data"][0]["row"][0]
+            .as_i64()
+            .unwrap_or(0);
         assert!(
             c >= 75,
             "Neo4j must contain at least 75 canonical DomainPatternNodes (found {})",
@@ -788,7 +859,9 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
 
 #[tokio::test]
 async fn test_isolated_restart_selection_shift_and_upgrade_invalidation() {
-    use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
+    use shadow_rust_controller::storage_router::{
+        DataPlaneMode, StorageRouter, StorageRouterConfig,
+    };
 
     let unique_nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -857,13 +930,13 @@ async fn test_isolated_restart_selection_shift_and_upgrade_invalidation() {
     let fb_after_restart = router_run2.load_persisted_feedback_state();
     assert!(fb_after_restart.sophia_episodes_loaded >= 1);
     assert_eq!(fb_after_restart.refuted_topologies.len(), 1);
-    assert!(
-        fb_after_restart
-            .refuted_topology_digests
-            .values()
-            .any(|d| d == "0xdigest_v1")
-    );
-    assert!(fb_after_restart.arm_penalty_offsets.contains_key("Z3_cvc5_SMT"));
+    assert!(fb_after_restart
+        .refuted_topology_digests
+        .values()
+        .any(|d| d == "0xdigest_v1"));
+    assert!(fb_after_restart
+        .arm_penalty_offsets
+        .contains_key("Z3_cvc5_SMT"));
 
     // Upgrade invalidation: record new digest "0xdigest_v2" with non-FP verdict -> clears negative cache
     let _ = router_run2
@@ -913,10 +986,8 @@ async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() 
         101,
     );
 
-    let missing_dir = std::env::temp_dir().join(format!(
-        "shadow_missing_movy_runs_{}",
-        std::process::id()
-    ));
+    let missing_dir =
+        std::env::temp_dir().join(format!("shadow_missing_movy_runs_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&missing_dir);
 
     let (report, summary) = MultiProtocolAggregator::execute_multi_strategy_audit_with_context(
@@ -935,11 +1006,20 @@ async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() 
     assert_eq!(summary.target_function, "vulnerable_update_reserve_limit");
     assert_eq!(summary.defect_triple_id, 19);
     assert!(report.dynamic_cascade_report.is_none());
-    assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
+    assert!(report
+        .anti_fp_filter_report
+        .passed_verified_findings
+        .is_empty());
     assert_eq!(report.dual_graph_confirmed_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 0);
-    assert_eq!(summary.measured_reward, 0.0, "an unverified audit cannot earn coverage reward");
-    assert_eq!(bandit.total_steps, 0, "unverified E1 must not record a UCB pull");
+    assert_eq!(
+        summary.measured_reward, 0.0,
+        "an unverified audit cannot earn coverage reward"
+    );
+    assert_eq!(
+        bandit.total_steps, 0,
+        "unverified E1 must not record a UCB pull"
+    );
     assert!(bandit.arms.values().all(|stats| stats.pulls == 0));
     assert_eq!(
         report.bigquery_sync_result.status,
@@ -972,14 +1052,18 @@ async fn test_live_multi_strategy_audit_scopes_and_deduplicates_crashes() {
     use shadow_rust_controller::scheduler::Ucb1Bandit;
     use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
 
-    let tmp_root = std::env::temp_dir().join(format!(
-        "shadow_scoped_crashes_{}",
-        std::process::id()
-    ));
+    let tmp_root =
+        std::env::temp_dir().join(format!("shadow_scoped_crashes_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp_root);
 
-    let suilend_crashes = tmp_root.join("suilend_campaign").join("output_latest").join("crashes");
-    let cetus_crashes = tmp_root.join("cetus_campaign").join("output_latest").join("crashes");
+    let suilend_crashes = tmp_root
+        .join("suilend_campaign")
+        .join("output_latest")
+        .join("crashes");
+    let cetus_crashes = tmp_root
+        .join("cetus_campaign")
+        .join("output_latest")
+        .join("crashes");
     std::fs::create_dir_all(&suilend_crashes).unwrap();
     std::fs::create_dir_all(&cetus_crashes).unwrap();
 
@@ -1050,5 +1134,8 @@ async fn test_live_multi_strategy_audit_scopes_and_deduplicates_crashes() {
             .all(|(id, _)| !id.contains("cetus")),
         "expected no Cetus crash candidates when seed targets Suilend"
     );
-    assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
+    assert!(report
+        .anti_fp_filter_report
+        .passed_verified_findings
+        .is_empty());
 }

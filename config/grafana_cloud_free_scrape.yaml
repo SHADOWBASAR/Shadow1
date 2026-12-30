@@ -15,15 +15,17 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - 172.191.172.47:9101
+          - 57.162.26.130:9101
         labels:
-          node_name: shadow-azure-primary
+          node_name: shadow-vm1
           node_role: azure_primary_multirole
+          region: eastus2
       - targets:
-          - 20.121.136.17:9101
+          - 135.222.208.253:9101
         labels:
-          node_name: shadowvm2
+          node_name: shadow-vm2
           node_role: azure_heavy_verifier
+          region: eastus
 
 remote_write:
   - url: ${GRAFANA_CLOUD_PROM_URL}

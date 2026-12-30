@@ -62,13 +62,7 @@ fn test_non_monetary_technical_witness_with_verified_patched_control_sql_e2_read
     );
 
     // Verify effective patched profit is Some(0.0) so patched_ok is true in FrameworkValidationEvidence
-    let effective = compute_effective_patched_profit_usd(
-        None,
-        true,
-        "ZERO_LOSS_PASS",
-        true,
-        false,
-    );
+    let effective = compute_effective_patched_profit_usd(None, true, "ZERO_LOSS_PASS", true, false);
     assert_eq!(
         effective,
         Some(0.0),
@@ -182,10 +176,7 @@ fn test_timeout_and_error_witness_fails_closed() {
 
     input.is_timeout_or_error = false;
     input.patched_control_status = "TIMEOUT".to_string();
-    assert!(
-        !is_sql_e2_ready(&input),
-        "TIMEOUT status must fail closed"
-    );
+    assert!(!is_sql_e2_ready(&input), "TIMEOUT status must fail closed");
 }
 
 #[test]
@@ -278,10 +269,7 @@ fn test_vacuous_witness_fails_closed() {
         gate_d_tripped: false,
     };
 
-    assert!(
-        !is_sql_e2_ready(&input),
-        "Vacuous witness must fail closed"
-    );
+    assert!(!is_sql_e2_ready(&input), "Vacuous witness must fail closed");
 }
 
 #[test]
@@ -317,7 +305,10 @@ fn test_full_pipeline_non_monetary_defect_abort_not_downgraded() {
         "A1",
         "",
     );
-    assert!(is_defect, "MoveAbort must be confirmed as targeted defect abort");
+    assert!(
+        is_defect,
+        "MoveAbort must be confirmed as targeted defect abort"
+    );
 
     // 2. StrictGateVerdict for non-monetary finding ($0.0 extraction, Bayes 0.95, Gates A, B, D pass)
     let strict_verdict = StrictGateVerdict::evaluate(
@@ -327,8 +318,14 @@ fn test_full_pipeline_non_monetary_defect_abort_not_downgraded() {
         0.0,    // Gate C net extraction = $0.0
         0.0,    // attacker equity = $0.0
     );
-    assert!(strict_verdict.technical_verified, "technical_verified must be true");
-    assert!(!strict_verdict.economic_bounty_eligible, "economic_bounty_eligible must be false");
+    assert!(
+        strict_verdict.technical_verified,
+        "technical_verified must be true"
+    );
+    assert!(
+        !strict_verdict.economic_bounty_eligible,
+        "economic_bounty_eligible must be false"
+    );
     assert_eq!(strict_verdict.classification, "TECHNICAL_WITNESS_CONFIRMED");
 
     // 3. Patched control passed with zero loss, but patched_profit is None (non-monetary)
@@ -361,7 +358,10 @@ fn test_full_pipeline_non_monetary_defect_abort_not_downgraded() {
             synthetic: false,
         },
     );
-    assert_eq!(real_gate.tier, "E2", "Evidence tier must be E2 (not downgraded to E1)");
+    assert_eq!(
+        real_gate.tier, "E2",
+        "Evidence tier must be E2 (not downgraded to E1)"
+    );
 
     // 5. Gate disposition classification: must be VerifiedE2, NOT Unproven
     let disposition = classify_gate_disposition(&strict_verdict, Some(&real_gate), false);
@@ -387,13 +387,14 @@ fn test_full_pipeline_non_monetary_defect_abort_not_downgraded() {
         gate_d_tripped: false,
     };
     let sql_ready = is_sql_e2_ready(&readiness_input);
-    assert!(sql_ready, "sql_e2_ready must be true for verified non-monetary defect");
+    assert!(
+        sql_ready,
+        "sql_e2_ready must be true for verified non-monetary defect"
+    );
 
     // 7. Verify match outcome for SQL IPC queue insertion
     let (bus_status, bus_tier, bus_pc, bus_pc_exec, non_vac) = match disposition {
-        CandidateGateDisposition::VerifiedE3
-            if sql_ready && 0.0 > 100.0 =>
-        {
+        CandidateGateDisposition::VerifiedE3 if sql_ready && 0.0 > 100.0 => {
             ("VERIFIED_E3", "E3", "ZERO_LOSS_PASS", true, true)
         }
         CandidateGateDisposition::VerifiedE2 | CandidateGateDisposition::VerifiedE3

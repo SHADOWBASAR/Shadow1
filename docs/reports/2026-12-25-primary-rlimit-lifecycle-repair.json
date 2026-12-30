@@ -1,0 +1,39 @@
+{
+  "task_id": "PKG-148B-PRIMARY-RLIMIT-REPAIR-20261225",
+  "source_backport_base": "a70949ac",
+  "backport_sha256": "231035a14f208c3ecde5d9a85b16bec8a59535405a253fc59d90736f94b60e5a",
+  "commits": [
+    "8154cdfe22767fb48392ecec50cf88bf160315ee",
+    "f92079d81b787ad406a5daf3fde916bf8dc198c2"
+  ],
+  "config": {
+    "rlimit_as_gb": 24,
+    "worker_max_rss_gb": 8,
+    "worker_hard_max_rss_gb": 10,
+    "kill_mode": "control-group",
+    "timeout_stop_secs": 30
+  },
+  "readback": {
+    "active": true,
+    "nrestarts": 0,
+    "workers": 4,
+    "worker_address_space_bytes": 25769803776,
+    "short_observation_seconds": 90,
+    "new_sigabrt": 0
+  },
+  "tests": {
+    "supervisor_passed": 9,
+    "bootstrap_syntax": "PASS_GIT_BASH"
+  },
+  "backups": [
+    "/srv/shadow/staging/backups/pkg148b_primary_safe_limits_pre_20261225T185223Z",
+    "/srv/shadow/staging/backups/pkg148b_primary_lifecycle_pre_20261225T185435Z",
+    "/srv/shadow/staging/backups/pkg148b_primary_rlimit_backport_pre_20261225T185844Z"
+  ],
+  "long_term_stability_proven": false,
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "db_resets": 0,
+  "mainnet_transactions": 0
+}

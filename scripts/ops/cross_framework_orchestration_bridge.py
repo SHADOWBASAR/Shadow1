@@ -45,6 +45,7 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src"
 
 from scripts.ops.monotonic_bus_and_lbug_sync import private_flock
 from src.sui_audit_workflow.scheduler import EventResetUcbBandit, compute_defensive_leontief_prior
+from src.sui_audit_workflow.memory_graph import graph_sources_to_json, resolve_ladybug_first_sources
 
 
 def _utc_now_iso() -> str:
@@ -247,6 +248,78 @@ def _load_jetson_leontief_priors(ipc_dir: Path) -> Tuple[str, Dict[str, float]]:
     return "UNAVAILABLE", priors
 
 
+def _run_petri_closure_queue_step(
+    ipc_dir: Path,
+    signature_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Publish only explicit, generation-bound Petri inputs to the IPC bus;
+    invalid inputs fail closed without publication or bridge abort (PKG163-CR)."""
+    candidate = signature_path or Path(
+        os.environ.get("SHADOW_PETRI_CLOSURE_SIGNATURES", "").strip()
+        or str(Path(ipc_dir) / "petri_closure_signatures.json")
+    )
+    if not candidate.is_file():
+        return {
+            "status": "MISSING_INPUT", "input_path": str(candidate), "enqueued": 0,
+            "evidence_tier": "E1", "productive_activation": False, "mainnet_tx_count": 0,
+        }
+    bus_path = Path(ipc_dir) / "shadow_ipc_bus.sqlite3"
+    if not bus_path.is_file():
+        return {
+            "status": "MISSING_BUS", "input_path": str(candidate),
+            "bus_path": str(bus_path), "enqueued": 0, "evidence_tier": "E1",
+            "productive_activation": False, "mainnet_tx_count": 0,
+        }
+    try:
+        from src.sui_audit_workflow.petri_closure_engine import (
+            load_petri_closure_document,
+            publish_petri_closure_document,
+        )
+    except ImportError as exc:
+        # Honest unavailable state (engine module missing in the checkout):
+        # nothing is published and the bridge run continues.
+        return {
+            "status": "ENGINE_UNAVAILABLE", "input_path": str(candidate),
+            "bus_path": str(bus_path), "enqueued": 0,
+            "error": f"{type(exc).__name__}: {exc}",
+            "evidence_tier": "E1", "productive_activation": False,
+            "mainnet_tx_count": 0,
+        }
+
+    # PKG163-CR: invalid Petri inputs fail CLOSED inside this step. The
+    # engine contract (src/sui_audit_workflow/petri_closure_engine.py)
+    # raises ValueError for invalid JSON/schema/signature inputs (incl.
+    # json.JSONDecodeError) and RuntimeError on fail-closed solver paths
+    # (z3 unavailable / model replay mismatch); its publish transaction
+    # rolls back, so nothing is published. The step reports an
+    # INVALID_INPUT-style status with enqueued 0 -- like MISSING_INPUT and
+    # MISSING_BUS -- instead of aborting the whole bridge run; bus-side
+    # OSError/sqlite3.Error likewise fail closed without publication.
+    try:
+        published = publish_petri_closure_document(
+            load_petri_closure_document(candidate), bus_path, source="cross_framework_bridge"
+        )
+    except (ValueError, RuntimeError) as exc:
+        return {
+            "status": "INVALID_INPUT", "input_path": str(candidate),
+            "bus_path": str(bus_path), "enqueued": 0,
+            "error": f"{type(exc).__name__}: {exc}",
+            "evidence_tier": "E1", "productive_activation": False,
+            "mainnet_tx_count": 0,
+        }
+    except (OSError, sqlite3.Error) as exc:
+        return {
+            "status": "BUS_ERROR", "input_path": str(candidate),
+            "bus_path": str(bus_path), "enqueued": 0,
+            "error": f"{type(exc).__name__}: {exc}",
+            "evidence_tier": "E1", "productive_activation": False,
+            "mainnet_tx_count": 0,
+        }
+    published["input_path"] = str(candidate)
+    published["bus_path"] = str(bus_path)
+    return published
+
+
 def run_cross_framework_bridge(
     *,
     node_id: str,
@@ -256,6 +329,7 @@ def run_cross_framework_bridge(
     prover_specs_dir: Optional[Path] = None,
     max_enqueue: int = 12,
     checkpoint: int = 341905794,
+    petri_signatures: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Synthesize all orthogonal frameworks + domain knowledge into LadybugDB & IPC queue."""
     ipc_dir = Path(ipc_dir)
@@ -275,6 +349,7 @@ def run_cross_framework_bridge(
         movy_bus = _collect_movy_and_bus(ipc_dir, memory_dir)
         domain_info = _collect_domain_knowledge(memory_dir, repo_root)
         leontief_src, leontief_priors = _load_jetson_leontief_priors(ipc_dir)
+        petri_closure = _run_petri_closure_queue_step(ipc_dir, petri_signatures)
 
         specs_path = prover_specs_dir or (ipc_dir.parent / "prover_specs")
         prover_specs_count = (
@@ -343,7 +418,8 @@ def run_cross_framework_bridge(
 
         lbug_status = "SKIPPED_NO_LBUG"
         lbug_merged = 0
-        lbug_path = memory_dir / "ladybug_cpg_v27.lbug"
+        graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+        lbug_path = Path(graph_sources["ladybug_db_path"])
         if lbug_path.exists() and delta_records and "kuzu" not in sys.modules:
             try:
                 with private_flock(ipc_dir, "ladybug_writer.lock", blocking=False) as got_lb:
@@ -457,8 +533,12 @@ def run_cross_framework_bridge(
             },
             "domain_knowledge": domain_info,
             "leontief_source": leontief_src,
+            "petri_closure": petri_closure,
             "ladybug_status": lbug_status,
             "ladybug_merged_nodes": lbug_merged,
+            "source_backend": graph_sources["source_backend"],
+            "graph_sources": graph_sources_to_json(graph_sources),
+            "graph_hint_policy": graph_sources["graph_hint_policy"],
             "delta_jsonl_path": str(delta_path),
             "candidates_ranked": len(ranked),
             "candidates_enqueued_pending": enqueued,
@@ -500,6 +580,7 @@ def main() -> int:
     parser.add_argument("--memory-dir", type=Path, default=Path("/srv/shadow/prod/data/memory"))
     parser.add_argument("--prover-specs-dir", type=Path, default=None)
     parser.add_argument("--max-enqueue", type=int, default=12)
+    parser.add_argument("--petri-signatures", default="", help="Digest/checkpoint-bound PKG163 Petri input JSON")
     args = parser.parse_args()
 
     res = run_cross_framework_bridge(
@@ -508,6 +589,7 @@ def main() -> int:
         memory_dir=args.memory_dir,
         prover_specs_dir=args.prover_specs_dir,
         max_enqueue=args.max_enqueue,
+        petri_signatures=Path(args.petri_signatures) if args.petri_signatures else None,
     )
     print(json.dumps(res, indent=2))
     return 0 if res.get("status") in ("OK", "SKIPPED_LOCKED") else 1

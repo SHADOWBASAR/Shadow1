@@ -2,17 +2,20 @@ use super::*;
 
 #[test]
 fn test_kuzu_hint_cache_reads_arrow_ipc_stream_primary_before_json_fallback() {
-    let tmp = std::env::temp_dir().join(format!(
-        "shadow_kuzu_arrow_unit_{}",
-        std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("shadow_kuzu_arrow_unit_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
 
     let arrow_path = tmp.join("kuzu_l2_w1_w10.arrow");
     let json_path = tmp.join("kuzu_l2_w1_w10_index.json");
     let stream_bytes = encode_arrow_ipc_utf8_stream(
-        &["target", "module", "protocol", "defect_class", "w_predicate"],
+        &[
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+        ],
         &[
             vec![
                 "pool::flash_swap",
@@ -32,13 +35,12 @@ fn test_kuzu_hint_cache_reads_arrow_ipc_stream_primary_before_json_fallback() {
     );
     std::fs::write(&arrow_path, &stream_bytes).unwrap();
 
-    let router = crate::storage_router::StorageRouter::new(
-        crate::storage_router::StorageRouterConfig {
+    let router =
+        crate::storage_router::StorageRouter::new(crate::storage_router::StorageRouterConfig {
             isolated_mode: true,
             ipc_dir: Some(tmp.clone()),
             ..Default::default()
-        },
-    );
+        });
     let mut cache = KuzuHintCache::new(json_path.clone()).with_arrow_path(arrow_path.clone());
     let first = cache.lookup_w1_w10_hints(&router, "pool", "flash_swap");
     assert_eq!(first.outcome, KuzuReadOutcome::FreshIndex);
@@ -78,10 +80,7 @@ fn test_kuzu_hint_cache_reads_arrow_ipc_stream_primary_before_json_fallback() {
 
 #[test]
 fn test_kuzu_hint_cache_prefers_ladybug_sibling_even_when_legacy_path_set() {
-    let tmp = std::env::temp_dir().join(format!(
-        "shadow_lbug_arrow_unit_{}",
-        std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("shadow_lbug_arrow_unit_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
 
@@ -89,7 +88,13 @@ fn test_kuzu_hint_cache_prefers_ladybug_sibling_even_when_legacy_path_set() {
     let kuzu_arrow = tmp.join("kuzu_l2_w1_w10.arrow");
     let json_path = tmp.join("kuzu_l2_w1_w10_index.json");
     let stream_lbug = encode_arrow_ipc_utf8_stream(
-        &["target", "module", "protocol", "defect_class", "w_predicate"],
+        &[
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+        ],
         &[vec![
             "pool::flash_swap",
             "cetus_clmm::pool",
@@ -99,7 +104,13 @@ fn test_kuzu_hint_cache_prefers_ladybug_sibling_even_when_legacy_path_set() {
         ]],
     );
     let stream_kuzu = encode_arrow_ipc_utf8_stream(
-        &["target", "module", "protocol", "defect_class", "w_predicate"],
+        &[
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+        ],
         &[vec![
             "pool::flash_swap",
             "cetus_clmm::pool",

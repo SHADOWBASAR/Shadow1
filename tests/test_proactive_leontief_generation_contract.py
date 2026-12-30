@@ -1,8 +1,9 @@
 """Synthetic, offline Leontief generation contract; no production graph/DB/VM access.
 
-The xfails are deliberate missing API contracts, not claimed integration evidence.
-Writer: research/quality_atlas/release_learning.py; reader/selection:
-rust_controller/src/{mission_filter,main}.rs; receipt: storage_router.rs.
+Writer: research/quality_atlas/release_learning.py (PKG-148D-T3: strict generation
+binding implemented and enforced here). PKG-149 closes the Rust reader/selection/receipt
+identity chain in rust_controller/src/{mission_filter,main,storage_router}.rs; these are
+now mandatory non-xfail regression contracts.
 """
 
 from __future__ import annotations
@@ -14,19 +15,24 @@ import struct
 import pyarrow as pa
 import pytest
 
-from research.quality_atlas.release_learning import write_canonical_leontief_sbf_and_arrow
+from research.quality_atlas.release_learning import (
+    compute_leontief_generation_id,
+    write_canonical_leontief_sbf_and_arrow,
+)
 
 
 CHECKPOINT = 341_905_794
 SNAPSHOT = hashlib.sha256(b"synthetic-leontief-generation").hexdigest()
+GENERATION = compute_leontief_generation_id(SNAPSHOT, CHECKPOINT)
 GAP_OWNER = (
     "Owner: shadow-framework-engineer (Rust controller mission_filter.rs/main.rs/storage_router.rs); "
     "LeontiefAtlasPrior and ClosedLoopCycleReceipt have no generation_id, snapshot_sha256, "
     "checkpoint_seq identity; main.rs loads unbound priors and receipt stores only a scalar prior"
 )
 WRITER_OWNER = (
-    "Owner: shadow-knowledge-engineer (research/quality_atlas/release_learning.py); "
-    "canonical SBF/Arrow/JSON writer has no generation_id and must reject missing generation"
+    "Owner: shadow-fw-leontief-atlas (research/quality_atlas/release_learning.py, PKG-148D-T3); "
+    "strict generation binding implemented: an explicit envelope generation_id enforces "
+    "per-row generation_id and checkpoint_seq equality, fail-closed, never silently re-stamped"
 )
 
 
@@ -42,6 +48,7 @@ def _prior() -> dict[str, object]:
         "spectral_radius_hat": 0.4,
         "kappa_cond": 12.0,
         "checkpoint_seq": CHECKPOINT,
+        "generation_id": GENERATION,
     }
 
 
@@ -54,6 +61,7 @@ def _publish(tmp_path, *, prior=None, checkpoint=CHECKPOINT, snapshot=SNAPSHOT):
         snapshot_sha256=snapshot,
         imported_at="2026-11-30T00:00:00+00:00",
         describes_code_at=f"checkpoint:{checkpoint}",
+        generation_id=compute_leontief_generation_id(snapshot, checkpoint),
     )
 
 
@@ -75,9 +83,10 @@ def test_writer_preserves_snapshot_hash_and_checkpoint_in_binary_and_json(tmp_pa
     compat = json.loads((tmp_path / "leontief_atlas_priors.json").read_text(encoding="utf-8"))
     assert compat["snapshot_sha256"] == SNAPSHOT
     assert compat["checkpoint_seq"] == CHECKPOINT
+    assert compat["generation_id"] == GENERATION
+    assert compat["priors"][0]["generation_id"] == GENERATION
 
 
-@pytest.mark.xfail(strict=True, reason=WRITER_OWNER)
 def test_writer_rejects_missing_generation_id(tmp_path):
     # An explicit prior generation must not be silently replaced by a new hash.
     prior = _prior()
@@ -86,7 +95,6 @@ def test_writer_rejects_missing_generation_id(tmp_path):
         _publish(tmp_path, prior=prior)
 
 
-@pytest.mark.xfail(strict=True, reason=WRITER_OWNER)
 def test_writer_rejects_mismatched_prior_and_envelope_generation(tmp_path):
     prior = _prior()
     prior["generation_id"] = "generation-old"
@@ -94,7 +102,6 @@ def test_writer_rejects_mismatched_prior_and_envelope_generation(tmp_path):
         _publish(tmp_path, prior=prior)
 
 
-@pytest.mark.xfail(strict=True, reason=WRITER_OWNER)
 def test_writer_rejects_mismatched_row_checkpoint(tmp_path):
     prior = _prior()
     prior["checkpoint_seq"] = CHECKPOINT - 1
@@ -102,7 +109,6 @@ def test_writer_rejects_mismatched_row_checkpoint(tmp_path):
         _publish(tmp_path, prior=prior)
 
 
-@pytest.mark.xfail(strict=True, reason=GAP_OWNER)
 def test_reader_selection_receipt_preserve_prior_generation_identity(tmp_path):
     # These assertions deliberately inspect the real Rust boundaries, not a Python
     # stand-in that would manufacture a passing selection or receipt.
@@ -112,7 +118,7 @@ def test_reader_selection_receipt_preserve_prior_generation_identity(tmp_path):
     repo = Path(__file__).resolve().parents[1]
     bandit = (repo / "rust_controller/src/bandit_policy.rs").read_text(encoding="utf-8")
     main = (repo / "rust_controller/src/main.rs").read_text(encoding="utf-8")
-    receipt = (repo / "rust_controller/src/storage_router.rs").read_text(encoding="utf-8")
+    receipt = (repo / "rust_controller/src/storage_router/provenance.rs").read_text(encoding="utf-8")
     prior_struct = bandit.split("pub struct LeontiefAtlasPrior {", 1)[1].split("\n}", 1)[0]
     receipt_struct = receipt.split("pub struct ClosedLoopCycleReceipt {", 1)[1].split("\n}", 1)[0]
     for field in ("generation_id", "snapshot_sha256", "checkpoint_seq"):
@@ -122,7 +128,6 @@ def test_reader_selection_receipt_preserve_prior_generation_identity(tmp_path):
     assert "generation_id" in main.split("ClosedLoopCycleReceipt::new(", 1)[1].split(");", 1)[0]
 
 
-@pytest.mark.xfail(strict=True, reason=GAP_OWNER)
 def test_reader_fails_closed_on_missing_or_mismatched_generation_in_selection(tmp_path):
     # The loader's optional SHA/CP checks alone cannot reject a missing generation
     # when main.rs uses load_leontief_atlas_priors(...), nor carry it into selection.
@@ -130,7 +135,7 @@ def test_reader_fails_closed_on_missing_or_mismatched_generation_in_selection(tm
     from pathlib import Path
 
     repo = Path(__file__).resolve().parents[1]
-    mission = (repo / "rust_controller/src/mission_filter.rs").read_text(encoding="utf-8")
+    mission = (repo / "rust_controller/src/mission_filter/mod.rs").read_text(encoding="utf-8")
     main = (repo / "rust_controller/src/main.rs").read_text(encoding="utf-8")
     loader = mission.split("pub fn load_leontief_atlas_priors_with_generation(", 1)[1].split(
         "pub fn lookup_bounded_leontief_e1_prior(", 1

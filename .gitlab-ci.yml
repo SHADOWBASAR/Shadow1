@@ -46,12 +46,13 @@ multi-graph-and-leontief-parity:
   image: python:3.12-slim
   timeout: 12m
   script:
-    - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 real-ladybug==0.15.3 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema z3-solver'
+    - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+    - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 ladybug==0.24.0 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 scipy duckdb PyYAML tree-sitter pytest==9.0.2 jsonschema z3-solver'
     - mkdir -p artifacts/gitlab-graph-parity
     - python research/quality_atlas/graph_engine_parity_smoke.py kuzu > artifacts/gitlab-graph-parity/kuzu.json
-    - python research/quality_atlas/graph_engine_parity_smoke.py real-ladybug > artifacts/gitlab-graph-parity/ladybug.json
+    - python research/quality_atlas/graph_engine_parity_smoke.py ladybug > artifacts/gitlab-graph-parity/ladybug.json
     - python research/quality_atlas/graph_engine_parity_smoke.py arcadedb > artifacts/gitlab-graph-parity/arcadedb.json
-    - python -m pytest -q -p no:cacheprovider tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_arcadedb_ladybug_leontief_closed_loop.py tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py research/quality_atlas/test_effort_leontief.py
+    - python -m pytest -q -p no:cacheprovider tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_arcadedb_ladybug_leontief_closed_loop.py tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py research/quality_atlas/test_effort_leontief.py tests/test_pkg163_algebra_ac_live_wiring.py tests/test_pkg163_algebra_d_live_wiring.py tests/test_pkg163_ci_security.py tests/test_pkg163_coderabbit_crosscut.py tests/test_pkg163_daemon_durable_state.py tests/test_pkg163_daemon_realignment_fix.py tests/test_pkg163_edge_review_fixes.py tests/test_pkg163_neo4j_l3_readiness.py tests/test_pkg163_outbox_coderabbit.py tests/test_pkg163_r2_edge_math_hardening.py tests/test_pkg163_registry_repair.py tests/test_pkg163_scheduler_nonfinite.py tests/test_pkg163_scheduler_state_review_fixes.py tests/test_pkg163_scripts_config_review_fixes.py tests/test_pkg163_single_ssd_paths.py tests/test_pkg163_tree_sitter_batch.py
   artifacts:
     when: always
     expire_in: 7 days
@@ -71,6 +72,7 @@ rust-controller-and-crates-verify:
     - cargo check --locked --workspace
     - cargo check --locked --manifest-path rust_controller/Cargo.toml --tests
     - cargo test --locked --manifest-path rust_controller/Cargo.toml --lib
+    - cargo test --locked --manifest-path rust_controller/Cargo.toml --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes
 
 telemetry-ipc-and-atlas-contracts:
   stage: verify

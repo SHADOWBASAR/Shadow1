@@ -1,0 +1,351 @@
+{
+  "schema_version": "shadow.pkg163.sdoa-deepseek-framework-review.v1",
+  "task_id": "PKG163-SDOA-DEEPSEEK-FRAMEWORK",
+  "agent": "shadow-framework-engineer",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "created_utc": "2026-12-29T22:45:00Z",
+  "mode": "READ_ONLY (kein Commit/Push/Deploy/systemd; nur dieser neue Report geschrieben)",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": {
+      "modified_files": 97,
+      "untracked_files": 321
+    },
+    "note": "HEAD + dirty PKG162/163; nichts committed/gepusht; Pipelines sehen den Stand nicht."
+  },
+  "reviewed_inputs": [
+    "docs/reports/2026-12-29-pkg163-rust-controller-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-parallax-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-scripts-config-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-edge-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-track5-coderabbit-followup.json",
+    "docs/reports/2026-12-29-pkg163-daemon-state-fix.json",
+    "docs/reports/2026-12-29-pkg163-scheduler-nonfinite.json",
+    "docs/reports/2026-12-29-pkg163-coderabbit-crosscut.json",
+    "docs/reports/2026-12-29-pkg163-main-helix-closure.json",
+    "docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json",
+    "docs/reports/2026-12-29-pkg163-track1-single-ssd.json",
+    "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+    "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json",
+    "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json",
+    "docs/reports/2026-12-29-pkg163-track5-ci-sonar.json",
+    "docs/reports/2026-12-29-pkg163-platform-readback.json",
+    "docs/reports/2026-12-29-pkg163-live-platform-final.json",
+    "docs/reports/2026-12-29-pkg163-track4-algebra-ac.json",
+    "docs/reports/2026-12-29-pkg163-track4-algebra-bd.json",
+    "docs/reports/2026-12-29-ersin5-r123-native-rerun.json",
+    "docs/reports/2026-12-29-ersin5-vm1-runtime-readiness.json",
+    "docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json",
+    "_pkg163_coderabbit_us_fresh.json (UTF-16 JSONL, 44 findings, review_completed)"
+  ],
+  "findings_summary": "Die 9 vom Coordinator gelisteten Major-Findings der Fresh-Review sind adressiert (8 im Code, 1 gated). Die Fresh-Datei enthaelt jedoch 17 Major-Findings; 7 weitere Major-Findings in src/sui_audit_workflow/scheduler.py sind in KEINEM der 5 Fix-Reports abgedeckt und im aktuellen Code nachweislich noch offen. Daher NO-GO fuer finalen Commit/Push/Cutover.",
+  "branch_unification": {
+    "question": "Branch-Vereinigung feat/movy-01-06-integration + main",
+    "measured": {
+      "head": "56d5a0b3 (feat/openclaw-sync), 535 Commits",
+      "local_main": "0ab16baa (84 Commits) = Vorfahre von HEAD; HEAD ist 451 voraus (rev-list --left-right --count main...HEAD = 0 451)",
+      "origin_main": "315 Commits; Merge-Base zu HEAD = 969f06cb; origin/main ist 4 voraus, HEAD 224 voraus (origin/main...HEAD = 4 224)",
+      "origin_feat_movy_01_06_integration": "483 Commits; Merge-Base zu HEAD = e454759a; Branch ist 3 voraus, HEAD 55 voraus (e454759a..HEAD = 55; e454759a..branch = 3)",
+      "origin_feat_openclaw_sync": "vollstaendig in HEAD enthalten; HEAD ist 6 voraus"
+    },
+    "unique_commits": {
+      "movy_branch_only": [
+        "abaed15d fix(ci+azure): isolate MoveScanner Rust test from VM2 host path and pin indexer to basar.ersin2 sub",
+        "8c3fc611 feat(azure+ci): add basar.ersin2 cloud fabric Bicep + Foundry IQ/Cosmos indexer and fix Clippy & VM2 pytest isolation",
+        "6a4faa1f fix(ci): format shadow-graph-projection, default Azure pipeline to shadowvm2-ci, and sync skills"
+      ],
+      "origin_main_only": [
+        "33ef0ff5 Set up CI with Azure Pipelines",
+        "5dc3cdfc Add shadow-ci-cd-gates skill",
+        "d3d1c113 Add shadow-elastic-knowledge skill",
+        "0b7f0784 Add elastic/README.md"
+      ]
+    },
+    "assessment": "feat/openclaw-sync (HEAD) und feat/movy-01-06-integration teilen e454759a; die 3 movy-only-Commits sind reine CI/Azure/Bicep/Skills-Aenderungen, die der Release-Linie fehlen. origin/main ist eine dritte Linie (CI + Skills). local main ist eine veraltete 84-Commit-Linie und NICHT origin/main.",
+    "recommendation": "Vereinigung als Merge (nicht Rebase) in feat/openclaw-sync: (1) origin/feat/movy-01-06-integration mergen (3 CI/Infra-Commits; Konflikte nur in azure-pipelines.yml/.github/workflows/ci.yml/bicep/skills erwartet), (2) origin/main mergen (4 CI/Skills-Commits), (3) fuer den PKG154-163 Quellbaum (rust_controller/, edge_memory/, src/, scripts/) den openclaw-sync-Inhalt bevorzugen, (4) local main nachziehen oder verwerfen. Erst NACH gruenem Gate (siehe safe_order) pushen.",
+    "risk": "Der Merge bringt die historische Azure-Pipeline/Indexer-Linie (abaed15d) mit dem PKG163-Quellstand zusammen; ohne Konfliktauflösung an CI-YAML/Bicep ist kein sauberes Gate moeglich."
+  },
+  "vm1_vs_vm2": {
+    "question": "VM1 Direct-Movy-Hydration vs VM2 PARALLAX-SMT",
+    "vm1": {
+      "host": "20.7.147.218 (azure_primary_multirole, Movy-only)",
+      "mechanism": "Direct-Movy-Hydration: Movy hydratisiert Live-Objekte direkt aus dem EIGENEN lokalen sui-fork gRPC (127.0.0.1:9002, sui-fork 1.85.2, CP 341905794, epoch 1302) in den Movy CachedStore (source_mode LOCAL_GRPC_HYDRATED)",
+      "evidence": [
+        "Track3: grpc_hydration_receipt 63/63 verifiziert, 34 Onchain-Pakete + 27/29 Objekte, 12/12 Pyth 149B ONCHAIN_PYTH_PRICE_INFO; movy fuzz rc=0, 0 Crashes (docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json)",
+        "Registry-Repair: bounded Re-Run 21/21 hydratisiert (Haedal/Nemo/0x5/0x6/Pyth), rc=0 (docs/reports/2026-12-29-pkg163-vm1-registry-repair.json)",
+        "Writer->Reader->Effect: movy replay-seed TreeTracer 17/17 PASS rc=0 (docs/reports/2026-12-29-ersin5-vm1-runtime-readiness.json)",
+        "Alle 10 Movy-Subcommands rc=0; kein non-Movy-Arm auf VM1"
+      ],
+      "caveats": [
+        "sui-fork :9002 ist STAGING (nohup, kein systemd); :9005/:9006 auf VM1 bewusst nicht gestartet",
+        "Quell-/Binary-Provenance nur ueber Bundle-SHA + movy-Cargo.lock, kein .git im Staging-Repo",
+        "transitive Linkage-WARN 0xecf47609/0xc3c7e6eb (nicht fatal); 0x5-Padded-Normalisierung noetig"
+      ]
+    },
+    "vm2": {
+      "host": "20.84.49.17 (azure_heavy_verifier, 0x Movy)",
+      "mechanism": "PARALLAX/sui-fork-real: :9002 unpatched primary, :9006 patched differential control, :9005 cross; plus orthogonale Frameworks (skry, knowdit/movescanner, revela, sui-prover+Boogie) und Triple-SMT (Z3 4.13.4 + cvc5 1.4.2 + Bitwuzla 0.11.1)",
+      "evidence": [
+        "Patched-Control-Attestation PROVEN_DISTINCT_BYTECODE, upgrade_family_verified=true, 0 Mainnet-TX; gekoppelter :9002/:9006 Readback (docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json)",
+        "Triple-SMT auf 179 Move-2024-Specs: echter Counterexample bleibt unter allen drei Solvern (kein fake verified)",
+        "Ladybug-CPG-Cutover: 478.7 MiB DB atomar promoviert, 12/12 Metriken identisch VM2-prod vs LAN-Mirror (docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json)"
+      ],
+      "caveats": [
+        "GetLatestCheckpoint UNIMPLEMENTED (GetServiceInfo/GetCheckpoint nutzen)",
+        "Revela 1.0.1-alpha Build blockiert (Upstream-Git-Objekt verloren)",
+        "W11/TaintFlow/CFG_NEXT ehrlich 0/OPEN"
+      ]
+    },
+    "assessment": "Komplementaer und rollenkonform (VM1 Movy-only, VM2 orthogonal). Die Direct-Movy-Hydration auf VM1 ist in sich schluessig und receipt-verifiziert; sie benoetigt VM2 nicht. VM2s PARALLAX-SMT ist die Verifikations-/Differentialseite. Der rust-controller-Fix main.rs:7021 ist genau das, was VM1 den erlaubten Movy-Export innerhalb Slice D wieder ermoeglicht. Kein Widerspruch zwischen beiden Mechanismen; die Trennung ist korrekt.",
+    "design_note": "Direct-Hydration (VM1) vs PARALLAX-SMT (VM2) sind keine Alternativen, sondern die zwei Seiten des Writer->Reader->Verifier-Vertrags. Die gemeinsame Klammer ist die zentrale Role x Tool/Subcommand-Matrix in vm_execution_bridge.rs (unveraendert)."
+  },
+  "coderabbit_major_findings": {
+    "source": "_pkg163_coderabbit_us_fresh.json (44 findings, baseBranch origin/feat/movy-01-06-integration, uncommitted)",
+    "coordinator_list_of_9": [
+      {
+        "n": 1,
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "line": 13698,
+        "title": "Serialisiere den Rangvergleich mit dem Ledger-Append.",
+        "status": "ADDRESSED",
+        "evidence": "_verified_findings_ledger_lock :13771, serialisierte Entscheidung :13895",
+        "fix_report": "edge-review-fix Fix 1"
+      },
+      {
+        "n": 2,
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "line": 8629,
+        "title": "Ausgeschoepfte Retry-Zeilen belegen nicht das ganze Auswahlbudget.",
+        "status": "ADDRESSED",
+        "evidence": "_pkg161_drain_retry_capped_rowids :7427, genutzt :8716 (hybride Auswahl)",
+        "fix_report": "edge-review-fix Fix 2"
+      },
+      {
+        "n": 3,
+        "file": "edge_memory/sync_unified_multi_graph.py",
+        "line": 6528,
+        "title": "Pruefung und Append in derselben Schreibtransaktion.",
+        "status": "ADDRESSED",
+        "evidence": "BEGIN IMMEDIATE :6526/:6594/:6601, _pkg161_outbox_begin_immediate_with_retry :6520",
+        "fix_report": "edge-review-fix Fix 3"
+      },
+      {
+        "n": 4,
+        "file": "rust_controller/src/parallax_fork.rs",
+        "line": 6141,
+        "title": "Wirtschaftliche Beobachtungen an das Live-Receipt binden.",
+        "status": "ADDRESSED",
+        "evidence": "economic_observation_sha256 :6195, validate_case_for_control :6296, Wiring :6458/:6624/:6625",
+        "fix_report": "parallax-review-fix Finding 2"
+      },
+      {
+        "n": 5,
+        "file": "rust_controller/src/main.rs",
+        "line": 7021,
+        "title": "Rollensperre blockiert auf VM1 den erlaubten Movy-Export.",
+        "status": "ADDRESSED",
+        "evidence": "controller_slice_d_export_role_decision :215, run_slice_d_movy_export_only :235, Nutzung :7240/:7288",
+        "fix_report": "rust-controller-review-fix Finding 1"
+      },
+      {
+        "n": 6,
+        "file": "rust_controller/src/main.rs",
+        "line": 4935,
+        "title": "Daemon kann ohne Dispatch stehen bleiben (beide Movy-Arme im Cooldown).",
+        "status": "ADDRESSED",
+        "evidence": "tick_closed_round_transient_cooldowns :333, Nutzung :5127",
+        "fix_report": "rust-controller-review-fix Finding 2"
+      },
+      {
+        "n": 7,
+        "file": "rust_controller/src/storage_router/mod.rs",
+        "line": 357,
+        "title": "Staging/Produktion trennen.",
+        "status": "ADDRESSED",
+        "evidence": "Fix in is_default_workspace_sophia/is_canonical_prod_data_root (:344/:777/:782 laut Report)",
+        "fix_report": "rust-controller-review-fix Finding 5"
+      },
+      {
+        "n": 8,
+        "file": "scripts/ops/cross_framework_orchestration_bridge.py",
+        "line": 277,
+        "title": "Ungueltige Petri-Eingaben brechen den Bridge-Lauf ab.",
+        "status": "ADDRESSED",
+        "evidence": "Fail-closed-Status ENGINE_UNAVAILABLE :282, INVALID_INPUT :304, BUS_ERROR :312",
+        "fix_report": "scripts-config-review-fix F3"
+      },
+      {
+        "n": 9,
+        "file": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+        "line": 2594,
+        "title": "Zwei Tabellen nicht mit einem execute initialisieren.",
+        "status": "ADDRESSED",
+        "evidence": "DAEMON_DURABLE_STATE_DDL_STATEMENTS :2552, _daemon_durable_state_init :2603, per-Statement :2610",
+        "fix_report": "daemon-state-fix Fix 1"
+      }
+    ],
+    "additional_majors_in_same_file_not_in_coordinator_list": [
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 2475,
+        "title": "Verwendete Belohnung an das Live-Zielpaket binden.",
+        "status": "NOT_COVERED_BY_ANY_PKG163_FIX_REPORT",
+        "severity": "major"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 1613,
+        "title": "Fehlgeschlagenen Verzeichnis-Sync nicht als dauerhaft bestaetigen.",
+        "status": "OPEN_CONFIRMED",
+        "severity": "major",
+        "evidence": "save_state faengt os.fsync(dir_fd) mit 'except (OSError, AttributeError): pass' (scheduler.py ~1613) -> Persistenzfehler wird verschluckt, Commit liefert trotzdem durable"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 1298,
+        "title": "Generationswechsel innerhalb der dauerhaften Transaktion.",
+        "status": "OPEN_CONFIRMED",
+        "severity": "major",
+        "evidence": "apply_generation_reset :1215 ist rein in-memory; der durable Wrapper ruft self._load_state_file(target) :1297-1298 und verwirft den Reset"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 1555,
+        "title": "Sperre nicht allein aufgrund ihres Alters entfernen.",
+        "status": "OPEN_CONFIRMED",
+        "severity": "major",
+        "evidence": "_acquire_state_lock stale_s=30.0 + lock_path.unlink(missing_ok=True) (scheduler.py :1543-1556); _release_state_lock unlinkt unbedingt (:1573)"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 1588,
+        "title": "Speichern eines veralteten Snapshots verhindern.",
+        "status": "OPEN_CONFIRMED",
+        "severity": "major",
+        "evidence": "save_state :1577 erzeugt payload=self.state_payload() VOR dem Lock-Erwerb und prueft keine erwartete Zustandsversion unter dem Lock"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 2679,
+        "title": "Versionspruefung und Veroeffentlichung pro Ziel serialisieren.",
+        "status": "PARTIAL_NEEDS_VERIFICATION",
+        "severity": "major",
+        "evidence": "updated_at_ms-Fencing existiert (:2674-2737), aber die Lesen->Pruefen->Publish-Serialisierung pro Ziel ist nicht bestaetigt"
+      },
+      {
+        "file": "src/sui_audit_workflow/scheduler.py",
+        "line": 1958,
+        "title": "Gate-B-Receipts aktivieren ohne Generation/Revision-Pruefung.",
+        "status": "OPEN_CONFIRMED",
+        "severity": "major",
+        "evidence": "validate_gate_b_receipt_observation_scope vergleicht nur package_id (scheduler.py ~1963-1994); generation/revision nur auf nichtleeren String geprueft"
+      },
+      {
+        "file": "scripts/ops/sync_jetson_leontief_cross_node.py",
+        "line": 40,
+        "title": "Azure-Defaults zeigen auf gestoppte Hosts; aktive VMs nicht waehlbar.",
+        "status": "GATED_NO_EDIT",
+        "severity": "major",
+        "evidence": "SSOT config/azure-targets.json runtime_health.edge_jetson/pending_readbacks gated; Operator-Aktion nach Runbook Abschnitt 6 (scripts-config F6)"
+      }
+    ],
+    "conclusion": "Von 17 Major-Findings der Fresh-Datei: 9 adressiert (Coordinator-Liste), 1 gated (sync_jetson), 7 in scheduler.py offen/teilweise offen und in keinem Fix-Report behandelt. Die 7 scheduler.py-Majors sind echte, verifizierte Restblocker (State-Lock/Save/Gate-B/Generationsreset/Verzeichnis-Fsync)."
+  },
+  "native_vm_test_matrix": {
+    "note": "Owner-Auftrag: verbindliche Tests/Builds auf VMs statt Windows. Ist-Stand: gemischt.",
+    "windows_worktree": {
+      "rust_controller_main_helix": "cargo test --lib 163 passed; Batch 227 passed; pkg163_main_helix_closure 40 passed; Summe 430 native Executions (mit target/openclaw-sqlite-lib)",
+      "rust_controller_weitere": "pkg162_economic_conservation 14 passed; pkg162_ring_resonance 16 passed; pkg163_algebra_b_live_wiring 38 passed; --lib 163 passed",
+      "blocker": "cargo test --lib storage_router::... scheitert am Windows-Linker '-lsqlite3' (nur mit target/openclaw-sqlite-lib); movy ring consumer (movy-fuzz pkg162_ring_resonance_pool) BLOCKED_HOST_TOOLCHAIN (kein gcc/cc1 auf Windows)"
+    },
+    "vm2": {
+      "python_native": "r123-native-rerun: 57 passed / 0 failed (5 Suiten) auf 20.84.49.17, log sha256 d75c3696... (docs/reports/2026-12-29-ersin5-r123-native-rerun.json)",
+      "rust_native": "cognitive-ring cognee integration 1 passed (+2 Hydration +1 Loader) auf VM2 target-fresh (docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json)",
+      "parallax_smt": "Triple-SMT (Z3+cvc5+Bitwuzla) 179 Specs mit echtem Counterexample; :9002/:9006 Differential-Readback (docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json)"
+    },
+    "vm1": {
+      "movy_native": "Movy-Hydration 63/63, Registry-Repair 21/21, Pyth 12/12, TreeTracer 17/17 (rc=0); kein Rust-cargo-Lauf",
+      "note": "VM1 ist die Movy-Rolle; die rust_controller-cargo-Suite wurde auf VM1 nicht ausgefuehrt"
+    },
+    "gaps": [
+      "Die rust_controller-cargo-Akzeptanz (pkg163_* + pkg16x Regressionen + lib) ist NICHT nativ auf VM1/VM2 gelaufen (nur Windows-Worktree + isolierte VM2-Einzeltests).",
+      "Movy-Ring-Test auf VM1 steht aus (docs/reports/2026-12-29-pkg163-track5-coderabbit-followup.json remaining_gates).",
+      "Windows-Linker (-lsqlite3) und fehlende C-Toolchain verhindern Windows-Laeufe; die VM-Linie ist die richtige, aber noch nicht vollstaendig."
+    ],
+    "recommendation": "Die vollstaendige rust_controller-Akzeptanz (--lib, pkg163_rust_controller_review_fixes, pkg163_parallax_review_fixes, pkg163_main_helix_closure, pkg163_coderabbit_crosscut, pkg162_* ) nativ auf VM2 (und Movy-Ring auf VM1) ausfuehren, bevor committed wird."
+  },
+  "remaining_real_blockers": [
+    "7 offene scheduler.py-Majors (siehe additional_majors_in_same_file_not_in_coordinator_list): State-Lock-Alter, stale-snapshot save_state, Generationsreset-Durability, Verzeichnis-Fsync, Gate-B generation/revision, Reward-Paketbindung, Publish-Serialisierung.",
+    "CodeRabbit-Fresh-Review wurde NICHT auf dem finalen Fix-Stand wiederholt; Sonar-Secrets-Preflight auth-blockiert -> CodeRabbit review --agent nicht gelaufen (docs/reports/2026-12-29-pkg163-track5-ci-sonar.json).",
+    "SonarCloud EU Org shadowbasar-1 hat 0 Projekte; SHADOWBASAR_Shadow1 fehlt; sonar-project.properties zeigt auf alten US-Host (401) -> paralleler Quality-Loop nicht schliessbar (docs/reports/2026-12-29-pkg163-live-platform-final.json B3).",
+    "GitLab HEAD-Pipeline 3261692105 ROT (release_learning.py sys.path-Fix nur im dirty Baum, unpushed) (B1).",
+    "Azure DevOps: kein Run fuer HEAD 56d5a0b3 (Agent shadow-vm2-ersin5-ci online) -> HEAD-ADO-Status UNKNOWN (B2).",
+    "rust_controller-cargo-Akzeptanz nicht nativ auf VMs; Movy-Ring-Test auf VM1 offen.",
+    "Die 9 Majors sind im dirty Worktree behoben, aber NICHT cargo-getestet (Coordinator besitzt den Single-Cargo-Slot)."
+  ],
+  "safe_order_to_cutover": [
+    "1) FREEZE: 7 scheduler.py-Majors (Single-Writer Coordinator) + sync_jetson-Gate-Entscheidung schliessen; daemon :302-Minor und die dokumentierten C1/B1-Konflikte (tests/test_pkg163_coderabbit_crosscut.py) sind bereits adressiert.",
+    "2) CARGO-ACCEPTANCE auf dem Single-Slot: pkg163_rust_controller_review_fixes, pkg163_parallax_review_fixes, pkg163_main_helix_closure, pkg163_coderabbit_crosscut, pkg162_economic_conservation, pkg162_ring_resonance, --lib (rustfmt/static bereits gruen).",
+    "3) NATIVE VM-MATRIX: rust_controller-Suiten auf VM2 (und Movy-Ring auf VM1) statt Windows; Windows-Linker-Problem umgehen.",
+    "4) BRANCH-VEREINIGUNG: origin/feat/movy-01-06-integration (abaed15d/8c3fc611/6a4faa1f) + origin/main (33ef0ff5/...) in feat/openclaw-sync mergen; CI-YAML/Bicep/Skills-Konflikte loesen; PKG154-163-Quellinhalt bevorzugen.",
+    "5) QUALITY-LOOP: SonarCloud-EU-Onboarding (Owner) + sonar-project.properties Re-Anchor; CodeRabbit --fresh auf dem finalen Stand; GitLab release_learning-Fix committen.",
+    "6) EINHEITLICHER COMMIT + PUSH auf origin/gitlab/azure; Pipelines gruen; Gate schliessen.",
+    "7) CUTOVER: Neo4j-L3-Import erst nach Coordinator-GO (aktuell 0 Nodes/0 Edges, RC=4 erwartet); dann VM1 Movy persistierend/systemd + :9005-Wechsel, VM2 PARALLAX, gem. Runbook Abschnitt 6.",
+    "Reihenfolge-Begruendung: Code-Restblocker -> Cargo/VM-Test -> Branch-Merge -> Quality-Gates -> Commit/Push -> Cutover. Kein Schritt ueberspringen."
+  ],
+  "go_no_go": {
+    "decision": "NO-GO",
+    "scope": "finaler Commit/Push und Cutover (PKG163)",
+    "reasons": [
+      "7 scheduler.py-Majors offen (State/Lock/Save/Gate-B) - in keinem Fix-Report behandelt.",
+      "CodeRabbit/Sonar-Gates nicht auf finalem Stand geschlossen; SonarCloud-EU-Projekt fehlt; GitLab-HEAD-Pipeline rot.",
+      "Cargo-Akzeptanz der 9 Fixes ausstehend; rust_controller-Tests nicht nativ auf VMs.",
+      "E2=0, E3=0, full_loop_accepted=false."
+    ],
+    "what_is_go": [
+      "Die 9 Coordinator-Majors + 5 Fix-Reports sind E1-verifiziert (rustfmt/static + Python-pytest gruen) und im dirty Worktree implementiert.",
+      "VM1 Direct-Movy-Hydration und VM2 PARALLAX-SMT sind E1-belegt und rollenkonform.",
+      "Branch-Verhaeltnisse sind eindeutig gemessen (Merge-Plan steht)."
+    ],
+    "conditions_for_go": [
+      "scheduler.py-Majors (mind. 1613, 1298, 1555, 1588, 1958, 2475, 2679) geschlossen oder per Ratsentscheid bewusst ausgenommen.",
+      "cargo-Akzeptanz der pkg163_*-Suiten gruen; native VM-Matrix vollstaendig.",
+      "Branch-Merge movy+main in openclaw-sync konfliktfrei.",
+      "GitLab-HEAD-Pipeline gruen; ADO-Run fuer HEAD; CodeRabbit/Sonar auf finalem Stand (oder Ratsausnahme)."
+    ],
+    "note": "Keine finalen Commits/Pushes vor gemeinsamer Rat-Empfehlung (Owner-Auftrag)."
+  },
+  "open_points": [
+    "7 scheduler.py-Majors (Single-Writer Coordinator).",
+    "sync_jetson Azure-Default-Gate (F6, Operator).",
+    "0x5/0x6 Padded-Normalisierung in Katalog-/Coverage-Skripten (VM1-Registry-Repair).",
+    "Linkage-WARN 0xecf47609/0xc3c7e6eb (transitive Pakete, nicht fatal).",
+    "Neo4j-L3-Import (0 Nodes/0 Edges) wartet auf Coordinator-GO.",
+    "Revela 1.0.1-alpha Upstream-Git-Objekt verloren (Build blockiert).",
+    "SonarCloud-EU-Onboarding/Repo-Visibility + GitHub-App-Autorisierung (Owner).",
+    "8 weitere scheduler.py-Minors und weitere Minor-Findings der Fresh-Review sind nicht systematisch abgearbeitet."
+  ],
+  "protections": {
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "swarm_kills": 0,
+    "commits_pushes_deploys": 0,
+    "systemd_or_service_changes": 0,
+    "credential_gateway_acl_changes": 0,
+    "secrets_in_report": 0,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor_preserved": true,
+    "f28_preserved": true,
+    "files_written": [
+      "docs/reports/2026-12-29-pkg163-sdoa-deepseek-framework.json"
+    ],
+    "evidence": {
+      "E1": "Read-only Code-/Git-/Report-Nachweise mit Datei:Zeile; dieser Report.",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    }
+  }
+}

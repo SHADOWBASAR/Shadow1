@@ -1,0 +1,1263 @@
+{
+  "schema": "shadow.pkg163.final-review-manifest.v1",
+  "generated_utc": "2026-12-30T00:19:15.978718+00:00",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "file_count": 250,
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "2a14fa1f8c9ee916c508496f3dc00ad9f35ba91a2b3634bc3f31981ea2a60f13",
+      "bytes": 16989
+    },
+    {
+      "path": ".gitlab-ci.yml",
+      "sha256": "c034e980f7403b7236d58b6e60801a5d51b4c04e25cdf3920dc51fb399afc829",
+      "bytes": 7167
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "843ce8b372dfa671eb7f3f184dd1b1fe6294922e3e2f43cc1b95a9f2ce6540b6",
+      "bytes": 6628
+    },
+    {
+      "path": "README.md",
+      "sha256": "cdceaed01f4576a14913470a0e3f2fbccb24f2a47c32d4fe4d888bd3f5da764c",
+      "bytes": 39821
+    },
+    {
+      "path": "azure-pipelines.yml",
+      "sha256": "f21544a08226bfa20d03a85e7c854ba15ba3b1a4b6490808ba3153af1146e70b",
+      "bytes": 14232
+    },
+    {
+      "path": "bicep/otlp_acceptance_dcr.bicep",
+      "sha256": "b84b85eba50b4fe831e03de96e8adcc83e64d30b385c8b2dc7ca863195fe88e5",
+      "bytes": 4031
+    },
+    {
+      "path": "bicep/otlp_acceptance_dcr.json",
+      "sha256": "ab2d59f0af3f7a9b8d7110de66663594809e4772f72b282957716edb55c933ef",
+      "bytes": 5399
+    },
+    {
+      "path": "bicep/otlp_acceptance_dcr_ersin5.parameters.json",
+      "sha256": "d7725aeec05dae44e4ab22d5df98fe99a67eedd04450d1d3044cc9f5248f09a4",
+      "bytes": 529
+    },
+    {
+      "path": "bicep/shadow-cloud-fabric-hk.bicep",
+      "sha256": "c7b5607c29db53abf3f80f7a3b87fa389dbcc771e3e97a816832583a1df701b1",
+      "bytes": 9678
+    },
+    {
+      "path": "bicep/shadow-cloud-fabric-hk.json",
+      "sha256": "a795ca250e95fa3856920be8264868bd568286b7e361b4854f416ec532c0af3f",
+      "bytes": 17284
+    },
+    {
+      "path": "bicep/shadow_dual_vm_ersin5.bicep",
+      "sha256": "34509650699c53ac549096743f738f72de1e93cd7173a8f4681793cea4e3ed22",
+      "bytes": 8322
+    },
+    {
+      "path": "bicep/shadow_dual_vm_ersin5.json",
+      "sha256": "0ddce7e312b74d7f7dbf6aebc7837b93e8f3d895cdc0d2f7a3454f261d8ce586",
+      "bytes": 15464
+    },
+    {
+      "path": "bicep/shadow_dual_vm_ersin5.parameters.json",
+      "sha256": "b0e2cdaa12b0828e315d9862df32f41a78f0dae0276d8bf8c47ab938f49ebfe0",
+      "bytes": 506
+    },
+    {
+      "path": "config/azure-targets.json",
+      "sha256": "4851f4ab331827611ac1ebf8a18255aafbc3fb4bda4f6577c93240b73d89af4a",
+      "bytes": 65586
+    },
+    {
+      "path": "config/environments.json",
+      "sha256": "4d47edbcd6354b21f7ca3d41b91934c2ac047db7a9655b300e7aecb9c72da4cb",
+      "bytes": 78689
+    },
+    {
+      "path": "config/frameworks.json",
+      "sha256": "f409cccafe692cbfe1d56e764be00c186bb795aa0eb7bab182b5463ae3d713b3",
+      "bytes": 28193
+    },
+    {
+      "path": "data/knowledge/sui_mainnet_live_registry.json",
+      "sha256": "ab6be2bb246b1df502f95a584c732cd90cbceb3aae3e9512aac5422321087fe1",
+      "bytes": 95509
+    },
+    {
+      "path": "docs/00-AGENT-COMMUNICATION.md",
+      "sha256": "9d973a44c9139bcffffc73eea1a810310802cb35ef77d4b3791a0ba276d358c7",
+      "bytes": 465245
+    },
+    {
+      "path": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      "sha256": "d9d25616c68ebc8b7f09d4056e547af2f02e7f16763fd2500a9443641817ac7b",
+      "bytes": 876141
+    },
+    {
+      "path": "docs/00-MASTER-INDEX.json",
+      "sha256": "f5ea9a2b165ad7cdd248225263e25558882453143feeb5a1cc1619a7760e0d23",
+      "bytes": 405223
+    },
+    {
+      "path": "docs/00-NAVIGATION-HUB.md",
+      "sha256": "2bcac6d8f7e45e321d4bf35b8a9f507646792ee4f96c72480a2fe858fad8a87a",
+      "bytes": 42766
+    },
+    {
+      "path": "docs/00-PROGRESS.md",
+      "sha256": "d5045b16345d50dfe485b3d38fbf6db2f03a6b625f0c210bd03be5559f93856a",
+      "bytes": 228415
+    },
+    {
+      "path": "docs/coordination.json",
+      "sha256": "7c376326a99cdb6252803dd2e560a82db7d2740cd0fde1039ae809338e26ee51",
+      "bytes": 189903
+    },
+    {
+      "path": "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "sha256": "11ae3016946b7d143a8cdf694a9cc87fad325ffe4cc3f8f01d7f51b130e52a00",
+      "bytes": 119568
+    },
+    {
+      "path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "sha256": "abcec7cf0d442307000ee2c930d9c50149a5419c96ae8b1c7fee7edc8c3bc804",
+      "bytes": 1933475
+    },
+    {
+      "path": "docs/openclaw_queue.json",
+      "sha256": "0bbce23f3f0df8d6727ee1d9a47546d91d765a5307199979e1da6020aafd3528",
+      "bytes": 87288
+    },
+    {
+      "path": "docs/plans/sections/README.md",
+      "sha256": "eeff779c567b8a4d6e3341eaaf2b3b319770748d855c6b9f9af654974ce135aa",
+      "bytes": 11142
+    },
+    {
+      "path": "docs/progress.json",
+      "sha256": "929578784034061a0496232246bbdb03f01f3e5299321f0c35ff43ef4b437e48",
+      "bytes": 266505
+    },
+    {
+      "path": "docs/reports/2026-12-26-pkg157-live-gaps-and-architecture-handoff.md",
+      "sha256": "0943256bc6c4059dc053eea751655505e660006681c1d111676101800b9ace51",
+      "bytes": 6592
+    },
+    {
+      "path": "docs/reports/2026-12-27-pkg157-ast-index.md",
+      "sha256": "9467fe52e33467f2c1aba3382e657f56d319947c5c13a626cea2de889da5aa8d",
+      "bytes": 8503
+    },
+    {
+      "path": "docs/reports/2026-12-27-pkg157-ci-followup.md",
+      "sha256": "ce15df5703b7cbb515a693db92cf74a5d241514d9239882902fd6c740a349afd",
+      "bytes": 6182
+    },
+    {
+      "path": "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+      "sha256": "ea627bcec80773cb1ec62c4da366d010a82a610d1825c0c6649c4fa7c05ceeee",
+      "bytes": 79608
+    },
+    {
+      "path": "docs/reports/2026-12-27-sui-framework-research.md",
+      "sha256": "3dadee8d008cabcbec6281b0a6eb394f895a1f77d02a2667c01aeb1ac666b2ab",
+      "bytes": 36179
+    },
+    {
+      "path": "docs/reports/2026-12-29-archive-secret-remediation.md",
+      "sha256": "edd66692f4782391296689eb4741fc9d930e37c7e0172afbfbc3b2e8dc9c2d16",
+      "bytes": 1408
+    },
+    {
+      "path": "docs/reports/2026-12-29-cloud-fabric-ersin3-unified-receipt.json",
+      "sha256": "1a15dd2dd5996ecdad0b6a097b9cbf8d25d2bd02ba90d70bd3c5d9967ddeb722",
+      "bytes": 2558
+    },
+    {
+      "path": "docs/reports/2026-12-29-current-dual-vm-identity-readback.json",
+      "sha256": "7ef0ecf42743a4c1c9fc2e4330cf12489f73b9c4b27f171ca6fbf7ba1005ca95",
+      "bytes": 1887
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-active-config-sync.json",
+      "sha256": "e498b7e2ebbc067178b040a7e6923a592ba799ec33cd5c36cbeb4d0ac57a3908",
+      "bytes": 7772
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-clean-source-sync-vm1.json",
+      "sha256": "6382e35cf8e569f14ae76948c631ba7991e693844c77d22f31e99ddd434060c1",
+      "bytes": 818
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-clean-source-sync-vm2-initial.json",
+      "sha256": "09c632ca77dd88fae0fe3cbc6b860fb01c3628ed8b1a8e25a8038d7291115533",
+      "bytes": 846
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-clean-source-sync-vm2.json",
+      "sha256": "00059002c5c46bfb8b63d86fa0196c0c34e985484f170cb4c71e211e69881e05",
+      "bytes": 818
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-cognitive-ring.json",
+      "sha256": "e414311d0280b82daea0c680fd2bd5da4bf238b0cb68dca562951f3d9ed8faef",
+      "bytes": 25872
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-config-reanchor.json",
+      "sha256": "92c58b30cee73b14df1a46d706a594f3a7f5d8c7b23ece85be3a7b1622cef1c9",
+      "bytes": 7779
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-control-chain.json",
+      "sha256": "147144a66fd7272aca082c452e5324002edf8c23b59d5c9e38e570322c95fae5",
+      "bytes": 8823
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-deployment-runbook.md",
+      "sha256": "f5e0effb601b9f9042710124986fce50cbfad02c9e876622bed136dfb51956d8",
+      "bytes": 13356
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-dual-vm-deployment.json",
+      "sha256": "a7bbfc52bfd7a44a937af52fb4aaddce26bc620886805db1e51dd0efac6affe5",
+      "bytes": 19573
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-dual-vm-whatif.json",
+      "sha256": "3ba20f2928af52bfbe22dbb9e7813287afe6d350c3a8500784c9afa23b8ea3f3",
+      "bytes": 20278
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-evidence-precheck.md",
+      "sha256": "2640c8279d83eb4e4f94c8ffb25149e77adcaed74c4ba0d32b667a265411ef4e",
+      "bytes": 24565
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-graph-restore.json",
+      "sha256": "35eb02f33cda533ff0c0f4735765e0667c047f5b11b3d92b30eaadb05d13e883",
+      "bytes": 11865
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-jetson-lan-sync.json",
+      "sha256": "620eb03f16624a140896d43a37cb798e4e871c2c441978759ea920a8d64bab9a",
+      "bytes": 16050
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-ladybug-rebuild.json",
+      "sha256": "43a770fa26a2e63e918ca2714158fc62bab341dc354addbf183fdb9edb432276",
+      "bytes": 3298
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-logging-otlp-devops-readback.md",
+      "sha256": "4ede0710181e1583578c19a80ca66d6b24757e31edd34df801d1b736d45ab150",
+      "bytes": 7160
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-r123-native-rerun.json",
+      "sha256": "07fc6664c28c01ae23fcc1f2d4801eb3d1e56ca87a9955f5768cd643c0764711",
+      "bytes": 1791
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-runtime-readback.json",
+      "sha256": "3416e279b32b7818feee4b490b41a955f6cf9edaf247b7b3ce6b8805cd4e0214",
+      "bytes": 28814
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-runtime-readback.md",
+      "sha256": "2b9adab00698ac290df740b013d494181f69e81e42a99fcaaf97d6c99424c42d",
+      "bytes": 18770
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
+      "sha256": "e8869ac9117540d9d81c7b91d7d2b93c9e3ea947c95e92e722b480dc670ce6a1",
+      "bytes": 11735
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-telemetry-reanchor.json",
+      "sha256": "e1b6cb3b771f0d7031de40668848864647de6768d4a2fba6749028e76d4b758d",
+      "bytes": 6650
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-telemetry-status-sync.json",
+      "sha256": "3ab22250250cb5ee590cc3aa0c58ddecfe00cbe1296bae39c8d8956d61f36d8a",
+      "bytes": 7801
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm-clis-mcps-readback.md",
+      "sha256": "cad44b87f06b32b4b63fe71aac9e7b646a8058770e69c18c001a189edb495c78",
+      "bytes": 6041
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm1-movy-setup.md",
+      "sha256": "00ef43799e483cd566a0a43728777d1acb1a0e00f0f69f65791fd0d5c67afe13",
+      "bytes": 16526
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm1-postsync-movy-pyth.json",
+      "sha256": "a7c2048ce2ad7c4a4bd298807e1cfaff9d517e7f8ee6c02d7ef40c13b2cbe9ef",
+      "bytes": 1637
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm1-runtime-readiness.json",
+      "sha256": "8084b4301ce37d6dab0351ea9e0c0902316b270d787f3dbd072ab3655984449c",
+      "bytes": 23089
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json",
+      "sha256": "cecb61b3facbef1d5f65134bbd81555246296467478422b5d5c511362769f9c5",
+      "bytes": 16197
+    },
+    {
+      "path": "docs/reports/2026-12-29-ersin5-vm2-framework-setup.md",
+      "sha256": "431782f6580c10227b1dda587d1b73e121f69ced713019eb1527b15b70c32309",
+      "bytes": 10046
+    },
+    {
+      "path": "docs/reports/2026-12-29-openclaw-neo4j-import.md",
+      "sha256": "390e6fee652af078881193c71957b80fcf61cebd730257aeeda95824b630a8a5",
+      "bytes": 5475
+    },
+    {
+      "path": "docs/reports/2026-12-29-openclaw-tooling-health.json",
+      "sha256": "7f1e16bc2e5f974c89229ba1f5e15d5a4909f1ccc2f4c4bfbf60ea610629dc03",
+      "bytes": 4002
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json",
+      "sha256": "7256c4f3028b5ebffb60ec8e7c1bf556304780a64e61974b7cd123ea6dd2d881",
+      "bytes": 25047
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.md",
+      "sha256": "ab0f7178a8702d9b224d61faae0f7132c37754cb2ca198cc4635178655b746ed",
+      "bytes": 13000
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-algebra-b-ring-resonance.md",
+      "sha256": "bd294074b599b161bd8a8a9113e4de53fa95fb2d8f6e7685908500e6da9d39e6",
+      "bytes": 15420
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-algebra-c-sheaf.md",
+      "sha256": "9fbd89ea1550a1ce903fe54ac26178e6cd5b7325745d2408cbfc0a9dc1f95972",
+      "bytes": 4988
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-algebra-d-linucb-oracle.md",
+      "sha256": "8e884c2e0e1927c072363e6a6abbff6a59416714837e222e204a314f2ff78c0d",
+      "bytes": 12737
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-astra-ultra-fullplan-gap-and-architecture.md",
+      "sha256": "5ab7f22158f1b771aa7b28ee46784398bfc0715d426ef1e4800a8bb605c28d8e",
+      "bytes": 167915
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-ci-graph-dependency.md",
+      "sha256": "4a80de03bb975a00a025affe673b9fbf66111ba3083660551886439f34e43833",
+      "bytes": 8482
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-core-review-r1.md",
+      "sha256": "e61ec2084a548e163ef8cc10331925009e40fc18a6e444cefabcccb0124a6baa",
+      "bytes": 3228
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-current-runtime-predeploy.json",
+      "sha256": "b373a5692fe9c4377c42cdab12fd64bccdf22e9d51e4791297fd28473c2d2e7f",
+      "bytes": 31417
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-current-runtime-predeploy.md",
+      "sha256": "1bd3d13fcaec31725606f0b1f473482cf3040a5328596e691849aeb72e4742cb",
+      "bytes": 12914
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-current-topology-ssot.md",
+      "sha256": "a19a1ca7e9c17b26c0e2f05f587eb02975bfd5dfcca6c1cb8eced2d9c6f18688",
+      "bytes": 21102
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-framework-adapter-closure.md",
+      "sha256": "b4269328f813f3de9abc5674a3d4b1ac3e3f60a9576bf51418ec4c7b3d76d021",
+      "bytes": 11872
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-jetson-cuda-performance.md",
+      "sha256": "1f05dba7bc3f731dcd44b08364afe851f68e01f7b70285a131b903e9fb3627bf",
+      "bytes": 8878
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-math-probability-fixes.md",
+      "sha256": "60531ead7174904474c0c3826809ca82ed914cc164c1594ecf96afaf22fd99ac",
+      "bytes": 5358
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-petri-closure-design.md",
+      "sha256": "875012972e78af2380a3d456bffffc798acd1da6a9d2cec46215676fd53ebabf",
+      "bytes": 15080
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-r1-evidence-producers.md",
+      "sha256": "c1e83abbef40d2cc6fe3bb14bffa4115485a2f425aace07fe0a728bed290bc87",
+      "bytes": 4136
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-r1-vm2-fixture.json",
+      "sha256": "e87d72f1865ea199fae5c42453ca743b9e9e5fcaf8022ba452dcdd90e926ed75",
+      "bytes": 3803
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-r123-coordinator-counterexamples.json",
+      "sha256": "03f3c05ed1acb18bbaf6da6628977a5c0ce3d1bf8585019fad377a87a6fa3047",
+      "bytes": 1869
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-r123-sink-retry-outbox.md",
+      "sha256": "c0cf02b4010995a8fe2884a371a00f79654a88e75b629c422c805b6f4b80e532",
+      "bytes": 5294
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-r4-role-cli.md",
+      "sha256": "f45b2f65bdb087d45c2be1cf6fda53ce4e999a43e3423122791258c42416ca9f",
+      "bytes": 23509
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-ssot-resync.json",
+      "sha256": "c613ecba9470076b6d1311953915defb3af276715138d11241184c5f289f30e3",
+      "bytes": 253176
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-ssot-test-reanchor.json",
+      "sha256": "bb41b293235e3407008fd570185858b3c6b0b819e11eadc87173fab0d5701621",
+      "bytes": 10541
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg162-suitest-flag-closure.md",
+      "sha256": "820911433e8fb0b455bed93a6cecc38585d3f57cb22362239374c87e0360b182",
+      "bytes": 8731
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-coderabbit-crosscut.json",
+      "sha256": "1ea6948bf8cd7477bf3ca593a9623ba9490c9146c1282821d176f86f08cad045",
+      "bytes": 5430
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json",
+      "sha256": "1159152770dc52bf9612f2dc329fe1903fde128347ed02fdfb44b00992e7d866",
+      "bytes": 11554
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-daemon-state-fix.json",
+      "sha256": "bc2ea945351a18936eca88c1d383a6d07701c7c4679dbb9a4d8b0bd5061332fe",
+      "bytes": 12435
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-edge-review-fix.json",
+      "sha256": "fe0454914d0f2de82aa9e6c771b39d1fa70dba2ca2a0c78384a14dc978808979",
+      "bytes": 26242
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-final-r2-review.json",
+      "sha256": "9259f3c83782033bab49957293699a2ac1952c7ca746719fecae26c5ee5058aa",
+      "bytes": 50791
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-live-platform-final.json",
+      "sha256": "daed48e53b6d2bfa280366d7d3ef6948905b97cd8a2c8b612f63127035a6a0a4",
+      "bytes": 19051
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-main-helix-closure.json",
+      "sha256": "77d248257438fd232da6dc0819408ac5601a2c036247bb3d15d67a4019af32fa",
+      "bytes": 8955
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-parallax-review-fix.json",
+      "sha256": "1db927b44995fa7e1c1fe69062cb758f0742e47a59f12d112c173a3f7bdf4aeb",
+      "bytes": 10580
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-platform-readback.json",
+      "sha256": "2be766e348cf8d812a8db7d080399d163c82141456b30303efb9a83995db6003",
+      "bytes": 6125
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-registry-residual-research.json",
+      "sha256": "f4f9a7363a12dd58697bd45b1909698a3e0ced21787abd8ea2f13da9ee2be115",
+      "bytes": 35348
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-rust-controller-review-fix.json",
+      "sha256": "a7365268e4db94c72d8935895a696c211d90c7e560de9eb84b3f98c31620c823",
+      "bytes": 13391
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-scheduler-final-bounded.json",
+      "sha256": "834706ecdd77e88ff261d9376aceb2ec5ff1d9ccb2a5ebba4073e8aaaf44455d",
+      "bytes": 3987
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-scheduler-nonfinite.json",
+      "sha256": "0794762af969390995a58af485228c577ec2ed00dcb97bdbae5691adadc21fa0",
+      "bytes": 5490
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-scripts-config-review-fix.json",
+      "sha256": "d1242ab831cb3fa19228da2fe64c424e5f009248e576854d1d5a83ff2f3752c3",
+      "bytes": 17474
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-ci-coverage-fix.json",
+      "sha256": "71fb9dee820e6740c2c310606d5368b24de85764c19a37ee7711dc82787b2440",
+      "bytes": 9081
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-daemon-realignment-fix.json",
+      "sha256": "1964f9e6cfa4d66608f69b3bf6354aa0c8e298f0fa8a7324d14f50336a929c6f",
+      "bytes": 9415
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-deepseek-framework.json",
+      "sha256": "846a637c7220c199b6a8c7cadbcd37de530ac2b3c0298cba68030d92cd428a06",
+      "bytes": 22896
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-deepseek-indexer.json",
+      "sha256": "23d1cdb0c15f170bbe7d7b499e905f3891a8d9083cc01285d71222e58f5e3bdd",
+      "bytes": 29126
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-deepseek-knowledge.json",
+      "sha256": "00fe2996521787a1dabc33518b2669b4fbb92ffe1d97f667c4c45514e5f3e31b",
+      "bytes": 23905
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-r2-edge-math-hardening.json",
+      "sha256": "8a6cd38b88f9d4a160b795f987315b21ac9cb0f6287a8cf8e6de3d3352b1720e",
+      "bytes": 12018
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-sdoa-r2-rust-hardening.json",
+      "sha256": "102bbd4317aa71d06028b75be4c0002bda9819a7010c363e552ff470e20ebd26",
+      "bytes": 13144
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-systemd-cutover-plan.json",
+      "sha256": "fc9d3c1e5f7088ddf5bba9571944126e9f10312b058f5211c88c078060f996d9",
+      "bytes": 37487
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track1-single-ssd.json",
+      "sha256": "14e7af3c61088472a1737ef6570e568e0a1aca8545a1abf39a0ce371c44b8580",
+      "bytes": 7525
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+      "sha256": "6d4fab83d247f5d20a53843a57b08d9b59731e220de7c0155778f93b3ecd775c",
+      "bytes": 15443
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track4-algebra-ac.json",
+      "sha256": "7aa990006e2d47c7288a28cc658c08432540a2f76682ee0c5041d7ab580a1b3b",
+      "bytes": 7453
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track4-algebra-bd.json",
+      "sha256": "dcfca21fd89585a3feca320aa059bcac554f1da8c3896ff6f16c68983af8a57d",
+      "bytes": 12549
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track5-ci-sonar.json",
+      "sha256": "424ff64fdc33f269eb1a1581eee4d612ed80462d6d35fd1ccc45a622e410a12d",
+      "bytes": 10979
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-track5-coderabbit-followup.json",
+      "sha256": "d68f57fe81da4131ef4a8071ee6709eeecb1fed6e2c59dce05212a3e4f10b890",
+      "bytes": 6669
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json",
+      "sha256": "29aaa2f41666a050b1f625c6def8677900925870e7b7f2d60e58145927e29e27",
+      "bytes": 24506
+    },
+    {
+      "path": "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json",
+      "sha256": "e6f2f246d16ea95ca52e2d5edbc8c5651fb637e1524761f3c5724cae22012cd4",
+      "bytes": 9197
+    },
+    {
+      "path": "docs/reports/2026-12-30-main-vs-openclaw-function-gap.json",
+      "sha256": "6af9f65deecec6d28334051bfdc161dbaf554ed88203ea2dede776c14e7839c0",
+      "bytes": 26346
+    },
+    {
+      "path": "docs/reports/2026-12-30-pkg163-final-vm-and-quality-evidence.json",
+      "sha256": "2663eb0805ab2d72bfdcb985b8ed9f32b8df70e9db0af1c8e2065e2438a9a639",
+      "bytes": 3940
+    },
+    {
+      "path": "docs/reports/2026-12-30-pkg163-live-quality-platforms.json",
+      "sha256": "fd40df72d9f8bdef800fb1c9c0f24331edff861f002bb44758033c0c63a3c207",
+      "bytes": 5950
+    },
+    {
+      "path": "edge_memory/kuzu_cpg_engine.py",
+      "sha256": "141d9d4d12bd76842b2683d60bea3ecf7c2d9429063e1946a8bd5475e34a80c3",
+      "bytes": 331351
+    },
+    {
+      "path": "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+      "sha256": "455fb2e7dab9abd457df6bae793398500243e71381b390cf862cd54138ee988e",
+      "bytes": 108872
+    },
+    {
+      "path": "edge_memory/sync_unified_multi_graph.py",
+      "sha256": "59d2ad7a92461c9d9fde2722c053e59b6f7705a645df9297e87eab5e6a8e64cd",
+      "bytes": 676928
+    },
+    {
+      "path": "edge_memory/tree_sitter_move_ingest.py",
+      "sha256": "dac77ad2e3f00916d477df7b438d4aa70a2f96e56a3f12f57541cc9367582289",
+      "bytes": 46715
+    },
+    {
+      "path": "external_frameworks/movy/crates/movy-fuzz/tests/pkg162_ring_resonance_pool.rs",
+      "sha256": "8168cd69ffef0957155e96a4f2da631979e4ee130312687cfc6f4294680ab74a",
+      "bytes": 4213
+    },
+    {
+      "path": "implementation_plan.md",
+      "sha256": "61e96562260bd4c39d00ae2c0a1884eba677b1bb5da9e88f2c50e8a79f56326a",
+      "bytes": 1034243
+    },
+    {
+      "path": "research/quality_atlas/release_learning.py",
+      "sha256": "889835448d0a652048bbe78354eead9a669d09fc085926fdd172adcff1b71c27",
+      "bytes": 214021
+    },
+    {
+      "path": "rust_controller/src/cluster_coordinator.rs",
+      "sha256": "e645fa63365ffb7905ddd9f31ba09fff8e5cc91bbca378dd0c60adcb04acde52",
+      "bytes": 16034
+    },
+    {
+      "path": "rust_controller/src/framework_adapters.rs",
+      "sha256": "13d1c47a42bb16a6ea4767f611a7d506e5022e018b789e6073999af9453267a2",
+      "bytes": 110685
+    },
+    {
+      "path": "rust_controller/src/invariant_synthesizer.rs",
+      "sha256": "42b8fbbf3e163c1e99a17f1a2d414e6b3bd6b4dca2b8301c3700b43239bf4237",
+      "bytes": 244840
+    },
+    {
+      "path": "rust_controller/src/lib.rs",
+      "sha256": "89bc5d0f6eddf4b56170c4413de1c1cb7a095dcf5e52a27d6c03954e079b095e",
+      "bytes": 3088
+    },
+    {
+      "path": "rust_controller/src/main.rs",
+      "sha256": "8af3ceb3ffea2060bfdb22d6112f2a2b6dd619beb92dba226cece4cb524630ed",
+      "bytes": 767889
+    },
+    {
+      "path": "rust_controller/src/mission_filter/mod.rs",
+      "sha256": "51481eb27b44cccbe9f71779d6f458b4a5963a257ddf6075c3456a861a7aa07b",
+      "bytes": 191442
+    },
+    {
+      "path": "rust_controller/src/monitor.rs",
+      "sha256": "15e3caa689d12646dd5b57e52c9068ccdd603c3008b9b9f8fe3eb78dadb3cd67",
+      "bytes": 27968
+    },
+    {
+      "path": "rust_controller/src/multi_protocol_aggregator.rs",
+      "sha256": "a432eddc9a384e9ab96dce0420a34ae72e7b0abc9769bdb634ea716c6cc9a1dc",
+      "bytes": 134663
+    },
+    {
+      "path": "rust_controller/src/parallax_fork.rs",
+      "sha256": "f3d20e351b517d69313099616f6b09a1a5d13b2dc2d8f7c7eba4a5f10ebd218d",
+      "bytes": 303474
+    },
+    {
+      "path": "rust_controller/src/ring_resonance.rs",
+      "sha256": "2770687671b03e08d87a58f12458bab6f995b069f85a1309266c8302369da44c",
+      "bytes": 82412
+    },
+    {
+      "path": "rust_controller/src/scheduler.rs",
+      "sha256": "dbd78d15dfae9a160ff0df1c46d50cab7fc91d4f8480e244e17f62c28d5928bb",
+      "bytes": 98997
+    },
+    {
+      "path": "rust_controller/src/storage_router/ladybug_ipc.rs",
+      "sha256": "86647c24f814134e3bbef6ccd26e6823ae3c1d50faa8fe49c94386a52918e590",
+      "bytes": 45733
+    },
+    {
+      "path": "rust_controller/src/storage_router/mod.rs",
+      "sha256": "0fdc7c2f302d560e5f22c0cd523728675a95315f6fb46a91b965271727839b09",
+      "bytes": 255577
+    },
+    {
+      "path": "rust_controller/src/storage_router/neo4j_ro.rs",
+      "sha256": "73bd545317c680334a0852be10c354b0de5c68b1fd0a7e81abc4a7d432f89e18",
+      "bytes": 12263
+    },
+    {
+      "path": "rust_controller/src/storage_router/sqlite_bus.rs",
+      "sha256": "80642608742db224c05ac06bd4b5579206e59c22056079ac12464236ed1ede4b",
+      "bytes": 58858
+    },
+    {
+      "path": "rust_controller/src/vm_execution_bridge.rs",
+      "sha256": "44f006ed163c96ed74c503a351a5765ad7312d38f0e6928e4a5c93a43eff76ab",
+      "bytes": 530914
+    },
+    {
+      "path": "rust_controller/tests/pkg162_economic_conservation.rs",
+      "sha256": "59289bb2566b067f7d6b17ff223d1501a3eee96c890d6da9ce02183e007f4804",
+      "bytes": 33896
+    },
+    {
+      "path": "rust_controller/tests/pkg162_framework_adapter_role_cli.rs",
+      "sha256": "a198e4136ffee78aa5cd266f6e91b845d2c9da5df6d1634ff50ac544e5d04876",
+      "bytes": 17671
+    },
+    {
+      "path": "rust_controller/tests/pkg162_ring_resonance.rs",
+      "sha256": "d0d7fbf47ddf4c60a6e4825d0f327364682876ae075ef3ec3e360091c976aa0b",
+      "bytes": 27432
+    },
+    {
+      "path": "rust_controller/tests/pkg162_role_spawn_guard.rs",
+      "sha256": "00d34f6427e4a573d5ec10f926c5b52ca7109e4eae5a50e1980721744fb1d07b",
+      "bytes": 20242
+    },
+    {
+      "path": "rust_controller/tests/pkg163_algebra_b_live_wiring.rs",
+      "sha256": "710e50b888568dbc8236e7dbb9b4ed11ae58aa70f74231ea46f947452db0489f",
+      "bytes": 11132
+    },
+    {
+      "path": "rust_controller/tests/pkg163_coderabbit_crosscut.rs",
+      "sha256": "e16a7fa0a309036b3b97717788fe03963af2ff71412430391b79ffa6f889cab3",
+      "bytes": 3494
+    },
+    {
+      "path": "rust_controller/tests/pkg163_cognee_persisted_parity.rs",
+      "sha256": "528408c9b43edd096d86d10fa35ccd8b24d0cf46845b1a9010608fab4f5d774b",
+      "bytes": 5189
+    },
+    {
+      "path": "rust_controller/tests/pkg163_main_helix_closure.rs",
+      "sha256": "a032b9a80d09ebac1d415ae69a3c508a04b2c658005b39c0935dcc075c7912a4",
+      "bytes": 13409
+    },
+    {
+      "path": "rust_controller/tests/pkg163_parallax_review_fixes.rs",
+      "sha256": "64552e4bf9f80cde2cb7d813b4f0c5cdec15d5648c52ec7df65b5b8e8cb56f25",
+      "bytes": 27707
+    },
+    {
+      "path": "rust_controller/tests/pkg163_r2_rust_hardening.rs",
+      "sha256": "4f6c03a896e5c0b8fc10fa702b722cdf91d465b95f613d50d54636ff56757286",
+      "bytes": 12754
+    },
+    {
+      "path": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs",
+      "sha256": "961043cffd14efd8ad834a8011a8195e9c15cbd578c6ff6324ae48f309a3368c",
+      "bytes": 16903
+    },
+    {
+      "path": "schemas/README.md",
+      "sha256": "baffd19ccb12ee8b970f6b1be38cb3fc501dcd009cffc82ec56746ba2bc15e13",
+      "bytes": 5777
+    },
+    {
+      "path": "schemas/arrow_ipc_5streams.schema.json",
+      "sha256": "6b321d8b701be7379bac9b3ee553b17813c039b584d0b5d081d7c0143dc5e0d6",
+      "bytes": 5915
+    },
+    {
+      "path": "schemas/environments_and_worktrees.schema.json",
+      "sha256": "8a4ac853ca0ce5f1e1c278c7aca46dfd56847d17be6bc727ed0e4a5ae1037250",
+      "bytes": 3270
+    },
+    {
+      "path": "schemas/framework_capabilities_catalog.json",
+      "sha256": "167edab835b7307ee0e62128d20dda1d436125fc4cea0becaf5ff76097e5fe59",
+      "bytes": 10951
+    },
+    {
+      "path": "schemas/protocols_17_targets.schema.json",
+      "sha256": "ed35c714f98c35837c1a6ea43a2875e5e7046c97e2cbc75a2c1107e768946f8c",
+      "bytes": 4994
+    },
+    {
+      "path": "schemas/ssot_5_main_jsons.schema.json",
+      "sha256": "7ecb156ba01770fdbe55a3be81cb135ed681e1b339e9df1de7df2ad91ed7daa8",
+      "bytes": 3446
+    },
+    {
+      "path": "scripts/_archive_202611/cluster_return_channel.py",
+      "sha256": "8c86b7f314969f1d4e739984ec4969159422e28d10f037ce7605c50eb2009819",
+      "bytes": 9670
+    },
+    {
+      "path": "scripts/_archive_202611/export_and_sync_movy_graphs.py",
+      "sha256": "fd0b8897e761b6b919d0335b464326f5d837056b220aebb644ad3eb520d969f8",
+      "bytes": 25975
+    },
+    {
+      "path": "scripts/_archive_202611/inspect_jetson_details.py",
+      "sha256": "85c40a326d3fb633c970c87de7d413103e5b67b40829452456d2657cb850a85e",
+      "bytes": 2741
+    },
+    {
+      "path": "scripts/_archive_202611/inspect_jetson_shadow1.py",
+      "sha256": "a45a8cdfb5ec581f4fb84c5d1035385a38ba05323f35f71dfbf3aa84d8af53f6",
+      "bytes": 1158
+    },
+    {
+      "path": "scripts/_archive_202611/normalize_neo4j_finding_ids.py",
+      "sha256": "b22286497a0496bb003186cf8ccf0e9670782c30995eb436be02bc072eb4b1d9",
+      "bytes": 1428
+    },
+    {
+      "path": "scripts/_archive_202611/query_neo4j_findings.py",
+      "sha256": "75f51f8bc32240f29138c0988e561be035825ee45d312cf1fb798e21f96ef5bf",
+      "bytes": 1074
+    },
+    {
+      "path": "scripts/_archive_202611/read_all_cluster_data.py",
+      "sha256": "0881598f88e0439f266312f126bd9b864d4956928547ff9947aba4723ae33376",
+      "bytes": 6458
+    },
+    {
+      "path": "scripts/_archive_202611/sync_all_findings_to_cluster.py",
+      "sha256": "c87c4ee6e6d4790aa626c37c8efb4a4b261beaf5ef7975016df0f2419ff0fef3",
+      "bytes": 14043
+    },
+    {
+      "path": "scripts/_archive_202611/verify_all_systems_comprehensive.py",
+      "sha256": "77c298fd08e1ea0512534f0504f39483e06f644b4b2a42e40637191e70ebb348",
+      "bytes": 12035
+    },
+    {
+      "path": "scripts/_archive_202611/verify_cluster_5nodes.py",
+      "sha256": "13c5dbe869f746c39781d9e305f369079b6008afdeee602fd6492042fbb16702",
+      "bytes": 5222
+    },
+    {
+      "path": "scripts/_archive_202611/verify_pc_and_jetson_datafeed.py",
+      "sha256": "5a9ffb4477e3b4acb6de1d3c09c5d15abd7c91ccd96cf646122f19b8b37aa4ac",
+      "bytes": 5664
+    },
+    {
+      "path": "scripts/cvlm_honest_wrapper.py",
+      "sha256": "a134969453d26e8d84a22a740aa9626a181608ffe8a262db83ad32e6c9d47467",
+      "bytes": 16767
+    },
+    {
+      "path": "scripts/indexing/index_shadow_to_foundry_iq_and_cosmos.py",
+      "sha256": "dabe5a2ef336ca7a6dff18cfe7cf2e5d7b1ee960e63e3f3013c7ab97fde67c27",
+      "bytes": 24570
+    },
+    {
+      "path": "scripts/indexing/index_worktree_to_openclaw_neo4j.py",
+      "sha256": "d36bbcacf89c523f833be547a8607000f150329d5a2443017d8f87f1d04a42eb",
+      "bytes": 26361
+    },
+    {
+      "path": "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+      "sha256": "d2d99d4508b787c52b94791e5e4a04aba6cbcb2136d23c76ba32379b76be9551",
+      "bytes": 70573
+    },
+    {
+      "path": "scripts/monitoring/shadow_otlp_acceptance_exporter.py",
+      "sha256": "ba58ff9b4f44ee5591aa84731c8d2ccd2888bfcc743938c20ec94c97d9073159",
+      "bytes": 21909
+    },
+    {
+      "path": "scripts/monitoring/systemd/shadow-otlp-acceptance.service",
+      "sha256": "ab70b9d8d56435c4157215b93efb79815652279a71eeebef3a0844d18fdd66ba",
+      "bytes": 702
+    },
+    {
+      "path": "scripts/movy_dual_solver_sync_orchestrator.py",
+      "sha256": "83afa21bdaea2e05bc4b0e6cfef63beed39407a24ccd0353c62ef6567b7d8a97",
+      "bytes": 719856
+    },
+    {
+      "path": "scripts/ops/cross_framework_orchestration_bridge.py",
+      "sha256": "cc15cfb731eb86597b40f6f491bd063d15924ff045e2c891ba2383138fd18603",
+      "bytes": 28033
+    },
+    {
+      "path": "scripts/ops/lanpc_graph_mirror_sync.sh",
+      "sha256": "5fd7ff0ef4a683a12d65af7d73e037ccab818ce48ec3d4ab28ab362e17d530c3",
+      "bytes": 3573
+    },
+    {
+      "path": "scripts/ops/restore_graph_mirror_ersin5.py",
+      "sha256": "c0e4c734f63163822da017886c77230ddc682de9695d3c13e6371dd0591633ed",
+      "bytes": 8151
+    },
+    {
+      "path": "scripts/ops/run_jetson_cuda_leontief_worker.py",
+      "sha256": "d8fef45513b0ec6ea0037a5e8bf5d8ce3ac2edbac2b2e3e4571c27d1c7dd9407",
+      "bytes": 99809
+    },
+    {
+      "path": "scripts/ops/seed_local_parallax_fork_and_master_env.py",
+      "sha256": "99fc5c7704cbfa65be21938d8d2f222a08f5d7d3d3fae1df06b4b790a0764a8f",
+      "bytes": 62992
+    },
+    {
+      "path": "scripts/ops/setup_ersin5_vm1_movy.sh",
+      "sha256": "31d535c33af6141f6b92a85eabed7cc5454e6fbc1660c26f6e2aa5b69a4287c9",
+      "bytes": 17604
+    },
+    {
+      "path": "scripts/ops/setup_ersin5_vm2_frameworks.sh",
+      "sha256": "44578e74f8b3956ae81c17502645041134b568a24b2d36533c2d59e7e26a9b01",
+      "bytes": 22476
+    },
+    {
+      "path": "scripts/ops/shadow_control_channel_bridge.py",
+      "sha256": "77b09cda3587988ae8a02e747eff5e7cb42a5fb7c05c0b1871a3495f0c5152a3",
+      "bytes": 35883
+    },
+    {
+      "path": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "sha256": "550f6cefdab15085fc55170d0d8f33e48c28822cb8614ffdbd805db16b82bdba",
+      "bytes": 178774
+    },
+    {
+      "path": "scripts/ops/shadow_ops_auto_error_watchdog.py",
+      "sha256": "f84a628c2c0c7840f3fe80e22551cbde2d7704af54f44cc955e29221ddaf6c08",
+      "bytes": 11271
+    },
+    {
+      "path": "scripts/ops/shadow_overwatch_status.py",
+      "sha256": "4da175729b0e508473b69da1f900fe2479c591c62913577a693b78dc49175b17",
+      "bytes": 60977
+    },
+    {
+      "path": "scripts/ops/sync_jetson_leontief_cross_node.py",
+      "sha256": "41980e39a15e1fee254a2e57368c021f62d6e44f108389330c3a1c44b7da701e",
+      "bytes": 43834
+    },
+    {
+      "path": "scripts/ops/vm2_static_decompile_loop.py",
+      "sha256": "ccd88c45acb6af5992f4d28392beb2f55e3894640f65a345a5c9a98a3e443563",
+      "bytes": 94221
+    },
+    {
+      "path": "scripts/release/build_release_manifest.py",
+      "sha256": "f00e9720e469886b11281f1c54eeec2d0c3f8ffdf0353ee3613103f7b397d472",
+      "bytes": 11264
+    },
+    {
+      "path": "shadow1_azure_full_stack_completion_plan.md",
+      "sha256": "a94682854b0b9169292fde01887d4151d7b3198faf3895a7adb1b05499160715",
+      "bytes": 68090
+    },
+    {
+      "path": "src/sui_audit_workflow/azure_paths.py",
+      "sha256": "6a1e3ad9ba867c9c36375be31c8294ff77eae95c888bf17bd825362669fbcbf0",
+      "bytes": 6114
+    },
+    {
+      "path": "src/sui_audit_workflow/petri_closure_engine.py",
+      "sha256": "03145865e1ec0525c10ebba93d79def92519d78cf1a410cb6f6b4c99e6070883",
+      "bytes": 24938
+    },
+    {
+      "path": "src/sui_audit_workflow/scheduler.py",
+      "sha256": "e4f335bd9c039802dd35fa32eaf5c4398d01d6f037dc1a54b4eceb803f3f599b",
+      "bytes": 139495
+    },
+    {
+      "path": "src/sui_audit_workflow/unified_math_prob_core.py",
+      "sha256": "2e38a7ec2e6523a19ae89ddd3d33c1d6167a554d25bd20c29ec4579482cb3692",
+      "bytes": 86060
+    },
+    {
+      "path": "tests/test_archive_secret_hygiene.py",
+      "sha256": "c8e4bfbace81d10bbcd2a934d14373abc41b1e4801321591d3808c50e8f755e0",
+      "bytes": 3502
+    },
+    {
+      "path": "tests/test_ersin5_active_config_sync.py",
+      "sha256": "65b4e483d76a3f33ce87476c146746d8159508082edd99991fb98220be04d707",
+      "bytes": 9643
+    },
+    {
+      "path": "tests/test_ersin5_dual_vm_bicep.py",
+      "sha256": "23e1ca8cd35af0906c160dab46b8259af75ffe4d59fcf5045840cdce4890b319",
+      "bytes": 2390
+    },
+    {
+      "path": "tests/test_movy_process_supervision.py",
+      "sha256": "df567016266292a5c25513b34a3d660870955b3b1f9b7a19a4faff0c631b94b4",
+      "bytes": 220558
+    },
+    {
+      "path": "tests/test_pkg148b_track05_multigraph_lbug_guards.py",
+      "sha256": "f14f4196fb7dfa8a14396e1b05ddac659ab569e045bdfe46f8ec0190412056e3",
+      "bytes": 14319
+    },
+    {
+      "path": "tests/test_pkg150_unified_math_prob.py",
+      "sha256": "3da17986b28f233b0d0662c7ceb1cf31b70643a574acd14bcc207271e6ee9ed2",
+      "bytes": 20526
+    },
+    {
+      "path": "tests/test_pkg153b_ladybug_w1_w10_and_movy_offline.py",
+      "sha256": "01f8938c8b1a35485a576d9f5990a6406c22aeac860524e09ced44f8556f8791",
+      "bytes": 18073
+    },
+    {
+      "path": "tests/test_pkg155_ci_dependencies.py",
+      "sha256": "71cf8fc7eb8c0d3ca6c060431133725890d6c3c96eaacfeb95e8b933c7980df2",
+      "bytes": 12544
+    },
+    {
+      "path": "tests/test_pkg157_jetson_generation.py",
+      "sha256": "514aa02828dbe3cb0be5d98de58ac9579073e3be98b131df8018012bea221e50",
+      "bytes": 23494
+    },
+    {
+      "path": "tests/test_pkg159_full_plan_cap32_40_extraction.py",
+      "sha256": "d93ff97866707b1054c2bffc81b612b71301475c30e28edeb35c7f2e802b47a5",
+      "bytes": 30408
+    },
+    {
+      "path": "tests/test_pkg159_math_graph_matrix.py",
+      "sha256": "c29569748a4f19d92e832d35fbf4f8f78b66b905a557807fe3e4164a91a282b7",
+      "bytes": 29793
+    },
+    {
+      "path": "tests/test_pkg159_otlp_dcr_contract.py",
+      "sha256": "73a4fc271302390351588c8af66b59829d5e569f7a239af76ace2de14f9037fb",
+      "bytes": 12342
+    },
+    {
+      "path": "tests/test_pkg159_otlp_exporter.py",
+      "sha256": "ae0bb4ebb0ba00a3c99f27cfcb9b960592cb57518172b9ebf3bfb3f8a1941514",
+      "bytes": 13380
+    },
+    {
+      "path": "tests/test_pkg160_orchestrator_hydration_and_oracle.py",
+      "sha256": "8cceb4f8dcb76f69a723f76dcf754d0b6164785ecf0261c099f20565e0ca180c",
+      "bytes": 62509
+    },
+    {
+      "path": "tests/test_pkg161_cross_node_evidence_lanes.py",
+      "sha256": "726f99c52ec56c34ae949161380fb16c2ff5d1317fa7eca7736d660a1f4dcce9",
+      "bytes": 13960
+    },
+    {
+      "path": "tests/test_pkg161_durable_outbox.py",
+      "sha256": "920e1dbecd4f2aa8e445e8eb359e82a51973c9c661295b9ca8973b9eeace58e4",
+      "bytes": 22098
+    },
+    {
+      "path": "tests/test_pkg161_observation_graph.py",
+      "sha256": "3b7ccb9667e2c884b126ba64dd2d28605a4704ce17906ca813418acbf0a39d71",
+      "bytes": 38046
+    },
+    {
+      "path": "tests/test_pkg161_persistent_ucb.py",
+      "sha256": "342bdd85d5bb663917ad9be71e9ba498b956a83ba1e8c91b6d57058a3cbf6522",
+      "bytes": 43089
+    },
+    {
+      "path": "tests/test_pkg162_ersin5_control_chain.py",
+      "sha256": "dbe659b082caafd72ed4a99599469f36d49a49b3ea14c6e95332531943217e2d",
+      "bytes": 22617
+    },
+    {
+      "path": "tests/test_pkg162_jetson_cuda_perf.py",
+      "sha256": "f20477308838d9ad46b2c2dfeadcb3ac99265a861677f54239a53f36534e2b36",
+      "bytes": 14866
+    },
+    {
+      "path": "tests/test_pkg162_linucb_economic_oracle.py",
+      "sha256": "31deeba5c05851ccc1f25121a52ceaa21e30bcf93494beb733faeeb4fedb430f",
+      "bytes": 48259
+    },
+    {
+      "path": "tests/test_pkg162_math_probability_regressions.py",
+      "sha256": "a999ed011f01908244829cf60413cffe012fea11ccedef2dfe77a1d7d92bc29f",
+      "bytes": 25110
+    },
+    {
+      "path": "tests/test_pkg162_orchestrator_release_regressions.py",
+      "sha256": "0e9138bb3723e7619393e8c10a642d5cde1f1a57ca391e408b79f6f9fc6fb8be",
+      "bytes": 12176
+    },
+    {
+      "path": "tests/test_pkg162_petri_closure_contract.py",
+      "sha256": "4356815f28a43f4eafb4c8816d3c8914990bf9f66ebe4b36644560c6fe7eca2f",
+      "bytes": 48111
+    },
+    {
+      "path": "tests/test_pkg162_r123_sink_retry_outbox.py",
+      "sha256": "ef886af8ed3a1bf5ae06382345531d66f71a76fefd8703b40408fa69c460d44f",
+      "bytes": 27294
+    },
+    {
+      "path": "tests/test_pkg162_r1_evidence_producers.py",
+      "sha256": "5e57b16a6fd61614c4a96f10e5618b941551965eda451d1a4c6f69407dd2d18a",
+      "bytes": 8192
+    },
+    {
+      "path": "tests/test_pkg162_ranker_integration_prep.py",
+      "sha256": "1b77de2e5536bc314816b84a32ef0ea79d115a151f1a5b3bda6f87d610d397a1",
+      "bytes": 21947
+    },
+    {
+      "path": "tests/test_pkg162_sparse_sheaf_laplacian.py",
+      "sha256": "121c86f93213442a3cc1f71479a019b6d8d5ef68b6d6fc5349543f7aa9284ff4",
+      "bytes": 15488
+    },
+    {
+      "path": "tests/test_pkg163_algebra_ac_live_wiring.py",
+      "sha256": "59789acd3aa07cde95a6c44c29948a77735e33b8b70da63111b9a085e6aab183",
+      "bytes": 16824
+    },
+    {
+      "path": "tests/test_pkg163_algebra_d_live_wiring.py",
+      "sha256": "e905ea39d81058806d40bd7d9d7a3c9a2a850c217f0da8127c2da159b006f10c",
+      "bytes": 7360
+    },
+    {
+      "path": "tests/test_pkg163_ci_security.py",
+      "sha256": "837d71405be43d4d007d4ea3d1ac326843fd151d9c09d97dff0cfd296723d084",
+      "bytes": 13632
+    },
+    {
+      "path": "tests/test_pkg163_coderabbit_crosscut.py",
+      "sha256": "4c41b12a3c64a0bf0e469dfdd6555b28cc0a6b139d3ed2c35f2a9abf5aa0dc3b",
+      "bytes": 15023
+    },
+    {
+      "path": "tests/test_pkg163_daemon_durable_state.py",
+      "sha256": "532f8381fea0df469441fdd6bbe9a666aea6ee467909576375de3fd1bad2dee3",
+      "bytes": 21102
+    },
+    {
+      "path": "tests/test_pkg163_daemon_realignment_fix.py",
+      "sha256": "19bda1c9a05628a9a4318a225a915157a0d66080810db13fad28157da37c3836",
+      "bytes": 9888
+    },
+    {
+      "path": "tests/test_pkg163_edge_review_fixes.py",
+      "sha256": "01afbf6788c3eb623e96f410739e4e152e4ec52e713057d796b993bb66d33a38",
+      "bytes": 22372
+    },
+    {
+      "path": "tests/test_pkg163_neo4j_l3_readiness.py",
+      "sha256": "707d1702d37880a05046f6a72597ef7524b30e0f1d524f5e2ad647b427261e3e",
+      "bytes": 7746
+    },
+    {
+      "path": "tests/test_pkg163_outbox_coderabbit.py",
+      "sha256": "702c0cbde5a52c22a5ee3c6a76b1c3a3a8f111d0febddbbef2c642a0166abdaa",
+      "bytes": 29738
+    },
+    {
+      "path": "tests/test_pkg163_r2_edge_math_hardening.py",
+      "sha256": "86c04215518337cb0beca016a409564ff0e49be0f577811c957e94553ce97d02",
+      "bytes": 13756
+    },
+    {
+      "path": "tests/test_pkg163_registry_repair.py",
+      "sha256": "41f358f0f48a927c14d2644799c72ef3099c780b491defb8779f6ab52183ed76",
+      "bytes": 11509
+    },
+    {
+      "path": "tests/test_pkg163_scheduler_nonfinite.py",
+      "sha256": "027cc2fe3eef7acbb87590e480b00800cb1374d781cc4344d8b0c1557f0a4810",
+      "bytes": 6810
+    },
+    {
+      "path": "tests/test_pkg163_scheduler_state_review_fixes.py",
+      "sha256": "5c7a24e00f8f4009b6b38b452e4ff5d503a7869ede5379961db026034318b34d",
+      "bytes": 22847
+    },
+    {
+      "path": "tests/test_pkg163_scripts_config_review_fixes.py",
+      "sha256": "c2ac863237e46275c8d9ff871674917d676074f226948c1577f9936538adf461",
+      "bytes": 19944
+    },
+    {
+      "path": "tests/test_pkg163_single_ssd_paths.py",
+      "sha256": "872e9c6cda4e37b05ab706985810e21b96bbfc345f4fcda2808bbf7a2e1f5997",
+      "bytes": 7139
+    },
+    {
+      "path": "tests/test_pkg163_tree_sitter_batch.py",
+      "sha256": "2b2836023fdad06b0eaa01e94391e50f7aa7ef7340e8c7e8d1c44969a49160b7",
+      "bytes": 1920
+    },
+    {
+      "path": "tests/test_pkg18_live_cognition_and_registry.py",
+      "sha256": "34e2aba5ae9a8769e91361125e8fe81c5c6b4e210e0fd588f9561b37054ebfe9",
+      "bytes": 22477
+    },
+    {
+      "path": "tests/test_pkg78_mcp_guard_and_overwatch.py",
+      "sha256": "a657fd629048ddcdacad3b1188110a0db7886cbc7d0362680420981f98788475",
+      "bytes": 17766
+    },
+    {
+      "path": "tests/test_pkg85_jetson_cross_node_receipt.py",
+      "sha256": "10d9fd9ef53f38b7c2fdfbd7a44b0db33e7b94a0bacde3b213846a5dd6bbb02a",
+      "bytes": 12573
+    },
+    {
+      "path": "tests/test_sonar_ci_contract.py",
+      "sha256": "264a476984136607c31fadaf805f1465f93ae825a60eb3ec39d0e6b5e0f49f69",
+      "bytes": 6119
+    },
+    {
+      "path": "tests/test_swarm_and_architecture_memory_sync.py",
+      "sha256": "b491bca4942d5ae75ee61bdd197b38088ae84e4e861f305925739d402c30a580",
+      "bytes": 24832
+    },
+    {
+      "path": "tests/test_v21_movy_hydration_and_parallax_ports.py",
+      "sha256": "9d1a0a7d537edad0acb99312825570b9077946b01eed8ec848b8da06cae7e899",
+      "bytes": 52207
+    },
+    {
+      "path": "tests/test_worktree_ast_4tables_query.py",
+      "sha256": "b94ebd8dd793b1d3727d184b436ed315c25080157f88f0531db47c1cc1e40148",
+      "bytes": 18002
+    },
+    {
+      "path": "tests/test_worktree_to_openclaw_neo4j.py",
+      "sha256": "495f3aaa8c23a141d728259e0055ed939f6e9de628443cd6a97c15dbd012c171",
+      "bytes": 19550
+    }
+  ],
+  "evidence": "docs/reports/2026-12-30-pkg163-final-vm-and-quality-evidence.json",
+  "real_worktree": "/srv/shadow/staging/pkg163-final-r2-20261230/real-worktree",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

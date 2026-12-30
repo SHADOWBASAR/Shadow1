@@ -216,12 +216,66 @@ def check_seeding_coverage(
     }
 
 
+def _fork_version_guard(
+    info_9002: Mapping[str, Any], info_9006: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Require both live attestations to describe the same checkpoint/epoch."""
+    def _positive_checkpoint(value: Any) -> int | None:
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value if value > 0 else None
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned and cleaned.isascii() and cleaned.isdigit():
+                parsed = int(cleaned, 10)
+                return parsed if parsed > 0 else None
+        return None
+
+    checkpoint_9002 = _positive_checkpoint(info_9002.get("checkpoint_height"))
+    checkpoint_9006 = _positive_checkpoint(info_9006.get("checkpoint_height"))
+    epoch_9002 = info_9002.get("epoch")
+    epoch_9006 = info_9006.get("epoch")
+
+    checkpoint_match = (
+        checkpoint_9002 is not None
+        and checkpoint_9006 is not None
+        and checkpoint_9002 == checkpoint_9006
+    )
+    epoch_match = (
+        epoch_9002 == epoch_9006
+        if epoch_9002 is not None and epoch_9006 is not None
+        else True
+    )
+    compatible = bool(checkpoint_match and epoch_match)
+    if compatible:
+        reason = "FORK_VERSION_CHECKED"
+    elif not checkpoint_match:
+        reason = "CHECKPOINT_MISMATCH_OR_MISSING"
+    else:
+        reason = "EPOCH_MISMATCH"
+    return {
+        "compatible": compatible,
+        "checkpoint_match": bool(checkpoint_match),
+        "epoch_match": bool(epoch_match),
+        "checkpoint_9002": checkpoint_9002,
+        "checkpoint_9006": checkpoint_9006,
+        "epoch_9002": epoch_9002,
+        "epoch_9006": epoch_9006,
+        "reason": reason,
+    }
+
+
 def attest_parallax_control_pair(
     unpatched_client: Any,
     patched_client: Any,
     *,
     target_pkg_id: str,
     expected_patch_digest: str | None = None,
+    patched_pkg_id: str | None = None,
+    upgrade_cap_id: str | None = None,
+    allow_local_checkpoint_advance: bool = False,
+    max_local_checkpoint_delta: int = 16,
     object_ids: Sequence[str] = (),
     compiled_patch_info: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -231,15 +285,17 @@ def attest_parallax_control_pair(
         patched_client,
         target_pkg_id,
         expected_patch_digest=expected_patch_digest,
+        patched_pkg_id=patched_pkg_id,
+        upgrade_cap_id=upgrade_cap_id,
+        allow_local_checkpoint_advance=allow_local_checkpoint_advance,
+        max_local_checkpoint_delta=max_local_checkpoint_delta,
     )
-    try:
-        info_9002 = unpatched_client.get_service_info()
-    except Exception as exc:
-        info_9002 = {"error": f"{type(exc).__name__}: {exc}"}
-    try:
-        info_9006 = patched_client.get_service_info()
-    except Exception as exc:
-        info_9006 = {"error": f"{type(exc).__name__}: {exc}"}
+    version_guard = proof.get("version_guard") or _fork_version_guard(
+        unpatched_client.get_service_info(), patched_client.get_service_info()
+    )
+    distinct_patched_state = bool(
+        proof.get("distinct_patched_state") and version_guard["compatible"]
+    )
 
     seeding = (
         check_seeding_coverage(unpatched_client, patched_client, object_ids)
@@ -252,16 +308,43 @@ def attest_parallax_control_pair(
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "endpoint_9002": proof.get("endpoint_9002"),
         "endpoint_9006": proof.get("endpoint_9006"),
-        "checkpoint_9002": info_9002.get("checkpoint_height"),
-        "checkpoint_9006": info_9006.get("checkpoint_height"),
+        "checkpoint_9002": version_guard["checkpoint_9002"],
+        "checkpoint_9006": version_guard["checkpoint_9006"],
         "target_pkg_id": proof.get("target_pkg_id"),
+        "patched_pkg_id": proof.get("patched_pkg_id"),
+        "upgrade_cap_id": proof.get("upgrade_cap_id"),
+        "upgrade_family_verified": bool(proof.get("upgrade_family_verified")),
+        "package_bytecode_verified": bool(proof.get("package_bytecode_verified")),
+        "package_version_9002": proof.get("package_version_9002"),
+        "package_version_9006": proof.get("package_version_9006"),
+        "cap_version_9002": proof.get("cap_version_9002"),
+        "cap_version_9006": proof.get("cap_version_9006"),
         "digest_9002": proof.get("digest_9002"),
         "digest_9006": proof.get("digest_9006"),
         "expected_patch_digest": expected_patch_digest,
         "magic_0xa11ceb0b_ok": bool(proof.get("magic_0xa11ceb0b_ok")),
-        "distinct_patched_state": bool(proof.get("distinct_patched_state")),
-        "status": "PROVEN_DISTINCT_BYTECODE" if proof.get("distinct_patched_state") else "UNPROVEN_NO_DISTINCT_STATE",
-        "reason": proof.get("reason"),
+        "distinct_patched_state": distinct_patched_state,
+        "e2_gate_eligible": bool(
+            distinct_patched_state
+            and version_guard.get("checkpoint_match")
+            and version_guard.get("epoch_match")
+        ),
+        "checkpoint_delta": version_guard.get("checkpoint_delta"),
+        "status": (
+            "PROVEN_DISTINCT_BYTECODE"
+            if distinct_patched_state
+            else "UNPROVEN_VERSION_MISMATCH"
+            if not version_guard["compatible"]
+            else "UNPROVEN_NO_DISTINCT_STATE"
+        ),
+        "reason": (
+            proof.get("reason")
+            if distinct_patched_state or not proof.get("distinct_patched_state")
+            else version_guard["reason"]
+        ),
+        "version_guard": version_guard,
+        "execution_scope": "local_grpc_get_object_only",
+        "mainnet_transaction_count": 0,
         "compiled_patch": dict(compiled_patch_info) if compiled_patch_info is not None else None,
         "seeding_coverage": seeding,
     }
@@ -284,6 +367,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Target Move package/object ID to compare via live gRPC GetObject on :9002 vs :9006",
     )
     parser.add_argument("--expected-patch-digest", default=None)
+    parser.add_argument("--patched-pkg-id", default=None, help="Optional upgraded package ID on :9006; requires --upgrade-cap-id when different")
+    parser.add_argument("--upgrade-cap-id", default=None, help="UpgradeCap object binding original and upgraded package IDs")
+    parser.add_argument("--allow-local-checkpoint-advance", action="store_true", help="Allow only a bounded forward checkpoint delta after a verified local UpgradeCap upgrade")
+    parser.add_argument("--max-local-checkpoint-delta", type=int, default=16, help="Maximum allowed local upgrade checkpoint delta (default: 16)")
     parser.add_argument("--patched-move-source", type=Path, default=DEFAULT_PATCHED_MOVE_SOURCE)
     parser.add_argument("--catalog", type=Path, action="append", default=[])
     parser.add_argument("--json-out", type=Path, default=DEFAULT_ATTESTATION_OUT)
@@ -312,6 +399,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         c_9006,
         target_pkg_id=args.target_pkg_id,
         expected_patch_digest=args.expected_patch_digest,
+        patched_pkg_id=args.patched_pkg_id,
+        upgrade_cap_id=args.upgrade_cap_id,
+        allow_local_checkpoint_advance=bool(args.allow_local_checkpoint_advance),
+        max_local_checkpoint_delta=int(args.max_local_checkpoint_delta),
         object_ids=obj_ids,
         compiled_patch_info=compiled_info,
     )

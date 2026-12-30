@@ -18,13 +18,16 @@ pub enum CampaignState {
     S4AnomalyFlagged,
     S5ForkSimulation,
     S6IndependentCheck,
-    S7NegativeCache, // Absorbing fail
+    S7NegativeCache,  // Absorbing fail
     S8AcceptedBounty, // Absorbing success
 }
 
 impl CampaignState {
     pub fn is_absorbing(&self) -> bool {
-        matches!(self, CampaignState::S7NegativeCache | CampaignState::S8AcceptedBounty)
+        matches!(
+            self,
+            CampaignState::S7NegativeCache | CampaignState::S8AcceptedBounty
+        )
     }
 
     pub fn state_name(&self) -> &'static str {
@@ -178,11 +181,7 @@ impl MapElitesGrid4D {
         key.get_in(&self.0)
     }
 
-    pub fn insert<K: IntoGridCell4D>(
-        &mut self,
-        key: K,
-        trace: ParetoTrace,
-    ) -> Option<ParetoTrace> {
+    pub fn insert<K: IntoGridCell4D>(&mut self, key: K, trace: ParetoTrace) -> Option<ParetoTrace> {
         self.0.insert(key.into_grid_cell_4d(), trace)
     }
 
@@ -217,11 +216,11 @@ pub struct BehaviorDescriptor {
 /// 5D Fitness Vector for MAP-Elites Pareto-Optimized Superposition Search.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MapElitesFitness {
-    pub edge_coverage: usize,     // C_edge
-    pub novel_states: usize,      // S_novel
-    pub invariant_drift: f64,     // I_drift
-    pub reproducibility_rate: f64,// R_repro
-    pub gas_cost_inverted: f64,   // -K_cost
+    pub edge_coverage: usize,      // C_edge
+    pub novel_states: usize,       // S_novel
+    pub invariant_drift: f64,      // I_drift
+    pub reproducibility_rate: f64, // R_repro
+    pub gas_cost_inverted: f64,    // -K_cost
 }
 
 impl MapElitesFitness {
@@ -375,7 +374,8 @@ impl MapElitesArchive {
         // Discretize into 4D behavioral cell: (drift_bin, coverage_bin, gas_bin, novelty_bin)
         let drift_bin = (trace.fitness.invariant_drift * 10.0).clamp(0.0, 9.0) as usize;
         let cov_bin = (trace.fitness.edge_coverage / 10).min(9);
-        let gas_bin = ((trace.fitness.gas_cost_inverted + 1_000_000.0) / 100_000.0).clamp(0.0, 9.0) as usize;
+        let gas_bin =
+            ((trace.fitness.gas_cost_inverted + 1_000_000.0) / 100_000.0).clamp(0.0, 9.0) as usize;
         let novelty_bin = (trace.fitness.novel_states / 10).min(9);
 
         let cell: GridCell4D = (drift_bin, cov_bin, gas_bin, novelty_bin);
@@ -396,7 +396,11 @@ impl MapElitesArchive {
     }
 
     pub fn best_trace(&self) -> Option<&ParetoTrace> {
-        self.grid.values().max_by(|a, b| a.scalar_score.partial_cmp(&b.scalar_score).unwrap_or(std::cmp::Ordering::Equal))
+        self.grid.values().max_by(|a, b| {
+            a.scalar_score
+                .partial_cmp(&b.scalar_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     }
 
     /// Inserts a 10D candidate into the non-dominated 10D M-Mode Pareto Archive:
@@ -446,7 +450,10 @@ impl MapElitesArchive {
         };
 
         let frontier = self.missions_4d.entry(dims).or_default();
-        if frontier.iter().any(|existing| existing.fitness.dominates_5d(&trace.fitness)) {
+        if frontier
+            .iter()
+            .any(|existing| existing.fitness.dominates_5d(&trace.fitness))
+        {
             return grid_improved;
         }
         frontier.retain(|existing| !trace.fitness.dominates_5d(&existing.fitness));
@@ -456,7 +463,10 @@ impl MapElitesArchive {
 
     /// Returns the non-dominated Pareto frontier for a 4D mission bin.
     pub fn pareto_frontier_for_mission(&self, dims: &MissionDimensions) -> &[ParetoTrace] {
-        self.missions_4d.get(dims).map(|v| v.as_slice()).unwrap_or(&[])
+        self.missions_4d
+            .get(dims)
+            .map(|v| v.as_slice())
+            .unwrap_or(&[])
     }
 
     /// Serializes top-K 4D elites and summary counters for SQLite persistence.
@@ -780,14 +790,20 @@ impl MarkovCampaignMachine {
             current_state: CampaignState::S0Idle,
             step_count: 0,
             max_step_limit: 12, // E[Steps] = 4.12; 12 is ~3x expected steps
-            state_history: vec![(CampaignState::S0Idle, chrono::Utc::now().timestamp_millis() as u64)],
+            state_history: vec![(
+                CampaignState::S0Idle,
+                chrono::Utc::now().timestamp_millis() as u64,
+            )],
         }
     }
 
     /// Transitions to the next campaign state according to transition probabilities.
     pub fn transition(&mut self, next: CampaignState) -> Result<CampaignState, String> {
         if self.current_state.is_absorbing() {
-            return Err(format!("Cannot transition from absorbing state {:?}", self.current_state));
+            return Err(format!(
+                "Cannot transition from absorbing state {:?}",
+                self.current_state
+            ));
         }
 
         use CampaignState::*;
@@ -795,7 +811,8 @@ impl MarkovCampaignMachine {
             (S0Idle, S1Mapped) => true,
             (S0Idle, _) => false, // Reject illegal jumps like S0 -> S7 or S0 -> S8!
             (S1Mapped, S2PropertySynthesized) | (S1Mapped, S7NegativeCache) => true,
-            (S2PropertySynthesized, S3MultiToolRunning) | (S2PropertySynthesized, S7NegativeCache) => true,
+            (S2PropertySynthesized, S3MultiToolRunning)
+            | (S2PropertySynthesized, S7NegativeCache) => true,
             (S3MultiToolRunning, S4AnomalyFlagged) | (S3MultiToolRunning, S7NegativeCache) => true,
             (S4AnomalyFlagged, S5ForkSimulation) | (S4AnomalyFlagged, S7NegativeCache) => true,
             (S5ForkSimulation, S6IndependentCheck) | (S5ForkSimulation, S7NegativeCache) => true,
@@ -803,18 +820,27 @@ impl MarkovCampaignMachine {
             _ => false,
         };
         if !allowed {
-            return Err(format!("Illegal campaign transition {:?} -> {:?}", self.current_state, next));
+            return Err(format!(
+                "Illegal campaign transition {:?} -> {:?}",
+                self.current_state, next
+            ));
         }
         self.step_count += 1;
         if self.step_count > self.max_step_limit && !next.is_absorbing() {
             // Force transition to S7 (Negative Cache) if fundamental matrix step bound exceeded
             self.current_state = CampaignState::S7NegativeCache;
-            self.state_history.push((self.current_state, chrono::Utc::now().timestamp_millis() as u64));
+            self.state_history.push((
+                self.current_state,
+                chrono::Utc::now().timestamp_millis() as u64,
+            ));
             return Ok(self.current_state);
         }
 
         self.current_state = next;
-        self.state_history.push((self.current_state, chrono::Utc::now().timestamp_millis() as u64));
+        self.state_history.push((
+            self.current_state,
+            chrono::Utc::now().timestamp_millis() as u64,
+        ));
         Ok(self.current_state)
     }
 }
@@ -948,7 +974,11 @@ pub fn execution_target_key(doc_package_key: &str, module_fn: &str) -> String {
         }
     }
     if overlap > 0 {
-        let func_parts: Vec<&str> = func.split("::").map(str::trim).filter(|s| !s.is_empty()).collect();
+        let func_parts: Vec<&str> = func
+            .split("::")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
         if func_parts.len() >= overlap {
             let mut merged = doc.to_string();
             for part in &func_parts[overlap..] {
@@ -1007,6 +1037,16 @@ impl QueueGeneration {
     pub fn is_complete(&self) -> bool {
         !self.snapshot_sha256.trim().is_empty() && self.checkpoint_seq > 0
     }
+
+    /// Canonical writer/reader generation identity (`gen-<checkpoint>-<snapshot16>`).
+    pub fn generation_id(&self) -> String {
+        let snapshot = self.snapshot_sha256.trim().to_ascii_lowercase();
+        format!(
+            "gen-{}-{}",
+            self.checkpoint_seq,
+            &snapshot[..snapshot.len().min(16)]
+        )
+    }
 }
 
 /// One prioritizable audit target with its real Leontief prior fields and its
@@ -1028,6 +1068,9 @@ pub struct LeontiefQueueEntry {
     /// Real-edge Leontief contagion cascade boost in [0, 1] (the protocol of
     /// this target appears in the Top-K cascade of the current export).
     pub leontief_cascade_boost: f64,
+    /// Contextual 4D MAP-Elites bonus, reset on every generation event.
+    #[serde(default)]
+    pub contextual_prior_bonus: f64,
     pub raw_pulls: u64,
     pub discounted_pulls: f64,
     pub discounted_reward: f64,
@@ -1058,10 +1101,16 @@ impl std::fmt::Display for ReaderReceiptError {
                 write!(f, "missing_receipt_coverage: {}", missing.join(","))
             }
             ReaderReceiptError::GenerationShaMismatch { receipt, expected } => {
-                write!(f, "generation_sha_mismatch: receipt={receipt} expected={expected}")
+                write!(
+                    f,
+                    "generation_sha_mismatch: receipt={receipt} expected={expected}"
+                )
             }
             ReaderReceiptError::GenerationCheckpointMismatch { receipt, expected } => {
-                write!(f, "generation_checkpoint_mismatch: receipt={receipt} expected={expected}")
+                write!(
+                    f,
+                    "generation_checkpoint_mismatch: receipt={receipt} expected={expected}"
+                )
             }
             ReaderReceiptError::UnknownConsumedTarget(target) => {
                 write!(f, "unknown_consumed_target: {target}")
@@ -1281,7 +1330,9 @@ pub fn solve_sparse_leontief_contagion(
         return Err(format!("alpha must be in (0, 1], got {alpha}"));
     }
     if max_iters < 49 {
-        return Err("max_iters must be >= 49 to satisfy the Neumann convergence budget".to_string());
+        return Err(
+            "max_iters must be >= 49 to satisfy the Neumann convergence budget".to_string(),
+        );
     }
     if !(tol.is_finite() && 0.0 < tol && tol <= 1e-6) {
         return Err(format!("tol must be in (0, 1e-6], got {tol}"));
@@ -1540,7 +1591,9 @@ impl LeontiefSparseUcb1Queue {
                     reason: QueueDropReason::GuardValidationFailed,
                     detail: format!(
                         "guards failed (rho={}, kappa={}, prior={}, truncated={})",
-                        prior.spectral_radius_hat, prior.kappa_cond, prior.bounded_e1_prior,
+                        prior.spectral_radius_hat,
+                        prior.kappa_cond,
+                        prior.bounded_e1_prior,
                         prior.truncated
                     ),
                 });
@@ -1580,6 +1633,7 @@ impl LeontiefSparseUcb1Queue {
                 spectral_radius_hat: prior.spectral_radius_hat,
                 kappa_cond: prior.kappa_cond,
                 leontief_cascade_boost: cascade_boost,
+                contextual_prior_bonus: 0.0,
                 raw_pulls: 0,
                 discounted_pulls: 0.0,
                 discounted_reward: 0.0,
@@ -1671,7 +1725,63 @@ impl LeontiefSparseUcb1Queue {
             entry.bounded_e1_prior,
             entry.leontief_cascade_boost,
         );
-        mean + exploration_term + prior_bonus
+        mean + exploration_term + prior_bonus + entry.contextual_prior_bonus
+    }
+
+    /// Applies the current 4D MAP-Elites frontier as a bounded contextual UCB bonus.
+    pub fn apply_map_elites_context(
+        &mut self,
+        archive: &MapElitesArchive,
+        dimensions_by_target: &HashMap<String, MissionDimensions>,
+    ) {
+        for entry in &mut self.entries {
+            entry.contextual_prior_bonus = dimensions_by_target
+                .get(&entry.target_key)
+                .map(|dims| archive.pareto_frontier_for_mission(dims))
+                .and_then(|frontier| {
+                    frontier
+                        .iter()
+                        .map(|trace| trace.scalar_score)
+                        .filter(|score| score.is_finite())
+                        .fold(None, |best: Option<f64>, score| {
+                            Some(best.map_or(score, |current| current.max(score)))
+                        })
+                })
+                .map(|best| (best * 0.15).clamp(0.0, 0.15))
+                .unwrap_or(0.0);
+        }
+    }
+
+    /// Event-Reset UCB: a new snapshot/checkpoint generation starts a fresh learning regime.
+    /// Target identities and the 10D archive remain intact, while all pulls/rewards and the
+    /// contextual 4D bonus are reset before `apply_map_elites_context` is reapplied.
+    pub fn reset_for_generation_event(
+        &mut self,
+        generation: QueueGeneration,
+    ) -> Result<bool, String> {
+        Self::new(
+            generation.clone(),
+            self.gamma,
+            self.exploration_reserve_ratio,
+            self.exploration_c,
+        )?;
+        if self.generation == generation {
+            return Ok(false);
+        }
+        self.generation = generation;
+        for entry in &mut self.entries {
+            entry.raw_pulls = 0;
+            entry.discounted_pulls = 0.0;
+            entry.discounted_reward = 0.0;
+            entry.last_selected_step = 0;
+            entry.last_reward_step = 0;
+            entry.contextual_prior_bonus = 0.0;
+        }
+        self.total_steps = 0;
+        self.reserve_pulls = 0;
+        self.consumed_order.clear();
+        self.exploration_history.clear();
+        Ok(true)
     }
 
     /// Selects the next audit assignment, applying the Discounted-UCB1 rule
@@ -1722,7 +1832,8 @@ impl LeontiefSparseUcb1Queue {
                             entry.bounded_e1_prior,
                             entry.leontief_cascade_boost,
                         );
-                        let score = mean + exploration_term + prior_bonus;
+                        let score =
+                            mean + exploration_term + prior_bonus + entry.contextual_prior_bonus;
                         if score > best_score {
                             best_score = score;
                             best_idx = idx;
@@ -1756,7 +1867,12 @@ impl LeontiefSparseUcb1Queue {
     /// Records a grounded execution reward for the target's latest open selection.
     /// Fail-closed on unknown targets, non-[0, 1] rewards, future steps,
     /// selections that never occurred or were superseded, and duplicate rewards.
-    pub fn record_reward(&mut self, target_key: &str, reward: f64, step: u64) -> Result<(), String> {
+    pub fn record_reward(
+        &mut self,
+        target_key: &str,
+        reward: f64,
+        step: u64,
+    ) -> Result<(), String> {
         if !reward.is_finite() || !(0.0..=1.0).contains(&reward) {
             return Err(format!("reward must be finite in [0, 1], got {reward}"));
         }
@@ -1931,7 +2047,9 @@ impl LeontiefSparseUcb1Queue {
         let mut reported_exploration = 0u64;
         for receipt in receipts {
             if receipt.reader_id.trim().is_empty() {
-                return Err(ReaderReceiptError::InvalidReceipt("empty reader_id".to_string()));
+                return Err(ReaderReceiptError::InvalidReceipt(
+                    "empty reader_id".to_string(),
+                ));
             }
             if !receipt
                 .snapshot_sha256
@@ -1972,7 +2090,9 @@ impl LeontiefSparseUcb1Queue {
                 .checked_sub(consumed_len)
                 .and_then(|value| value.checked_add(1))
                 .ok_or_else(|| {
-                    ReaderReceiptError::InvalidReceipt("total_steps_mismatch: invalid range".to_string())
+                    ReaderReceiptError::InvalidReceipt(
+                        "total_steps_mismatch: invalid range".to_string(),
+                    )
                 })?;
             for (offset, key) in receipt.consumed_target_keys.iter().enumerate() {
                 let step = start_step + offset as u64;
@@ -2087,7 +2207,10 @@ mod tests {
         assert!(archive.insert_candidate_4d((1, 2, 3, 5), trace("second", 2.0, 4)));
         assert_eq!(archive.grid.len(), 2);
         assert_eq!(archive.get_4d_cell((1, 2, 3, 4)).unwrap().trace_id, "first");
-        assert_eq!(archive.get_4d_cell((1, 2, 3, 5)).unwrap().trace_id, "second");
+        assert_eq!(
+            archive.get_4d_cell((1, 2, 3, 5)).unwrap().trace_id,
+            "second"
+        );
         assert!(archive.get_4d_cell((1, 2, 3, 6)).is_none());
         let restored = MapElitesArchive::from_json(&archive.to_top_k_json(2)).unwrap();
         assert_eq!(restored.grid.len(), 2);
@@ -2101,25 +2224,123 @@ mod tests {
         archive.grid.insert((1, 2, 3, 7), trace("modern", 2.0, 4));
         assert!(archive.grid.contains_key(&(1, 2, 3)));
         assert_eq!(archive.grid.get(&(1, 2, 3)).unwrap().trace_id, "modern");
-        assert_eq!(archive.get_4d_cell((1, 2, 3, 0)).unwrap().trace_id, "legacy");
+        assert_eq!(
+            archive.get_4d_cell((1, 2, 3, 0)).unwrap().trace_id,
+            "legacy"
+        );
 
         let snapshot = serde_json::json!({
             "schema_version": 1,
             "top_grid_elites": [{"cell": [1, 2, 3], "trace": trace("legacy", 1.0, 3)}]
         });
         let restored = MapElitesArchive::from_json(&snapshot).unwrap();
-        assert_eq!(restored.get_4d_cell((1, 2, 3, 0)).unwrap().trace_id, "legacy");
+        assert_eq!(
+            restored.get_4d_cell((1, 2, 3, 0)).unwrap().trace_id,
+            "legacy"
+        );
+    }
+
+    #[test]
+    fn map_elites_4d_context_event_reset_and_10d_pareto_stay_coupled() {
+        let generation = QueueGeneration {
+            snapshot_sha256: "a".repeat(64),
+            checkpoint_seq: 100,
+        };
+        let prior = crate::bandit_policy::LeontiefAtlasPrior {
+            doc_package_key: "cetus".into(),
+            move_package_digest: "0xabc".into(),
+            module_fn: "pool::swap".into(),
+            stage_effort_x: 1.0,
+            adjoint_y: 1.0,
+            bounded_e1_prior: 0.10,
+            spectral_radius_hat: 0.2,
+            kappa_cond: 2.0,
+            ..Default::default()
+        };
+        let mut queue = LeontiefSparseUcb1Queue::from_leontief_priors(
+            &[prior],
+            generation,
+            &HashMap::new(),
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+        let dims = MissionDimensions::new(
+            "v1",
+            ["a".into(), "b".into(), "c".into()],
+            "objects",
+            "types",
+        );
+        let descriptor = BehaviorDescriptor {
+            state_channel: 1,
+            object_depth: 2,
+            temporal_window: 3,
+        };
+        let mut archive = MapElitesArchive::default();
+        assert!(archive.insert_4d_mission(dims.clone(), descriptor, trace("elite", 1.0, 8)));
+        let dimensions = HashMap::from([("cetus::pool::swap".to_string(), dims)]);
+        queue.apply_map_elites_context(&archive, &dimensions);
+        assert!((queue.entries[0].contextual_prior_bonus - 0.15).abs() < 1e-12);
+        assert!(queue.select_next_with_reason().is_some());
+        assert_eq!(queue.entries[0].raw_pulls, 1);
+
+        let candidate_10d = ParetoTrace10D {
+            trace_id: "elite-10d".into(),
+            mission_id: "mission-4d".into(),
+            cross_protocol_chain: "cetus".into(),
+            ptb_commands: vec![],
+            fitness_10d: MapElitesFitness10D {
+                d1_edge_coverage: 1.0,
+                d2_novel_states: 1.0,
+                d3_invariant_drift: 1.0,
+                d4_reproducibility_rate: 1.0,
+                d5_gas_efficiency_inverted: 1.0,
+                d6_causal_graph_reach: 1.0,
+                d7_cross_protocol_hops: 1.0,
+                d8_oracle_lag_deviation: 1.0,
+                d9_rounding_remainder_bias: 1.0,
+                d10_anti_fp_independence_score: 1.0,
+            },
+            hypervolume_score: 1.0,
+        };
+        assert!(archive.insert_10d_pareto_candidate(candidate_10d));
+        assert_eq!(archive.pareto_front_10d.len(), 1);
+
+        let next_generation = QueueGeneration {
+            snapshot_sha256: "b".repeat(64),
+            checkpoint_seq: 101,
+        };
+        assert!(queue
+            .reset_for_generation_event(next_generation.clone())
+            .unwrap());
+        assert_eq!(queue.generation, next_generation);
+        assert_eq!(queue.total_steps, 0);
+        assert_eq!(queue.entries[0].raw_pulls, 0);
+        assert_eq!(queue.entries[0].contextual_prior_bonus, 0.0);
+        assert!(!queue.reset_for_generation_event(next_generation).unwrap());
     }
 
     #[test]
     fn pareto_dominance_rejects_weaker_and_retains_tradeoffs() {
         let mut archive = MapElitesArchive::default();
-        let dims = MissionDimensions::new("v1", ["a".into(), "b".into(), "c".into()], "objects", "types");
-        let descriptor = BehaviorDescriptor { state_channel: 1, object_depth: 2, temporal_window: 3 };
+        let dims = MissionDimensions::new(
+            "v1",
+            ["a".into(), "b".into(), "c".into()],
+            "objects",
+            "types",
+        );
+        let descriptor = BehaviorDescriptor {
+            state_channel: 1,
+            object_depth: 2,
+            temporal_window: 3,
+        };
         assert!(archive.insert_4d_mission(dims.clone(), descriptor, trace("baseline", 1.0, 3)));
         assert!(archive.insert_4d_mission(dims.clone(), descriptor, trace("dominant", 2.0, 4)));
         assert_eq!(archive.pareto_frontier_for_mission(&dims).len(), 1);
-        assert_eq!(archive.pareto_frontier_for_mission(&dims)[0].trace_id, "dominant");
+        assert_eq!(
+            archive.pareto_frontier_for_mission(&dims)[0].trace_id,
+            "dominant"
+        );
         archive.insert_4d_mission(dims.clone(), descriptor, trace("weaker", 0.5, 2));
         assert_eq!(archive.pareto_frontier_for_mission(&dims).len(), 1);
 
@@ -2129,4 +2350,3 @@ mod tests {
         assert_eq!(archive.pareto_frontier_for_mission(&dims).len(), 2);
     }
 }
-

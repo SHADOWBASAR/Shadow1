@@ -9,6 +9,14 @@ Persists and synchronizes all verified findings across:
 import json
 import paramiko
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
 
 ALL_VERIFIED_FINDINGS = [
     {
@@ -216,7 +224,7 @@ ALL_VERIFIED_FINDINGS = [
 def sync_to_ubuntu_pc_neo4j():
     uri = "bolt://192.168.178.41:7687"
     print(f"[*] Syncing to Neo4j on Ubuntu PC ({uri})...")
-    driver = GraphDatabase.driver(uri, auth=("neo4j", "shadow2026!"), connection_timeout=5)
+    driver = GraphDatabase.driver(uri, auth=("neo4j", _shadow_required_env('SHADOW_LAN_PASSWORD')), connection_timeout=5)
     with driver.session() as s:
         for f in ALL_VERIFIED_FINDINGS:
             f_copy = dict(f)
@@ -249,7 +257,7 @@ def sync_to_jetson_orin():
     print(f"[*] Syncing to Jetson Orin Nano (192.168.178.36)...")
     ssh = paramiko.SSHClient()
     ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect("192.168.178.36", port=22, username="or", password="Sila2018", timeout=10)
+    ssh.connect("192.168.178.36", port=22, username="or", password=_shadow_required_env('SHADOW_JETSON_PASSWORD'), timeout=10)
     
     # Format bounties payload for latest_verified_bounties.json
     bounties_list = []

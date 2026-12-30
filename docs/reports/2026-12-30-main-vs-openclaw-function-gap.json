@@ -1,0 +1,463 @@
+{
+  "schema": "shadow.pkg163.main-vs-current-function-gap.v1",
+  "task_id": "PKG163-MAIN-VS-CURRENT-FUNCTION-GAP",
+  "generated_utc": "2026-12-29T23:00:00Z",
+  "generated_local": "2026-12-30T00:00:00+01:00",
+  "mode": "READ-ONLY Analyse: keine Source-Edits, keine Tests, kein Commit/Push/Deploy. Einziges geschriebenes Artefakt ist diese Reportdatei (NEW, uncommitted).",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "head_subject": "chore(backup): preserve pre-PKG162 worktree state",
+    "head_date": "2026-12-29 01:37:41 +0100",
+    "dirty": {
+      "modified": 97,
+      "untracked": 321,
+      "note": "dirty PKG162/PKG163-Quellen auf HEAD; uncommitted und unpushed auf allen Remotes (Quelle: docs/reports/2026-12-29-pkg163-live-platform-final.json)"
+    },
+    "remotes": {
+      "origin": "github.com/SHADOWBASAR/Shadow1",
+      "gitlab": "gitlab.com/shadow7780953/Shadow1",
+      "azure": "dev.azure.com/basarersin5/shadow"
+    }
+  },
+  "refs": {
+    "local_main": {
+      "sha": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
+      "short": "0ab16baa",
+      "date": "2026-11-17 22:43:23 +0100",
+      "subject": "fix: align agent contracts and validate release and telemetry provenance"
+    },
+    "origin_main": {
+      "sha": "33ef0ff5263297a537c347fb787b3cb9e5068f83",
+      "short": "33ef0ff5",
+      "date": "2026-12-18 13:13:45 +0100",
+      "subject": "Set up CI with Azure Pipelines"
+    },
+    "head": {
+      "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "short": "56d5a0b3"
+    },
+    "merge_base_local_main_head": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098 (local main ist direkter Vorfahre von HEAD)",
+    "merge_base_origin_main_head": "969f06cb4d1bf697c189b885678c05ba3d34666b",
+    "commit_counts": {
+      "0ab16baa..56d5a0b3": 451,
+      "56d5a0b3..0ab16baa": 0,
+      "33ef0ff5..56d5a0b3": 224,
+      "56d5a0b3..33ef0ff5": 4,
+      "origin_only_commits": [
+        "33ef0ff5 Set up CI with Azure Pipelines",
+        "5dc3cdfc Add shadow-ci-cd-gates skill",
+        "d3d1c113 Add shadow-elastic-knowledge skill",
+        "0b7f0784 Add elastic/README.md"
+      ]
+    },
+    "diff_shortstat": {
+      "0ab16baa->56d5a0b3": "2134 files changed, 507666 insertions(+), 128455 deletions(-)",
+      "33ef0ff5->56d5a0b3": "833 files changed, 276820 insertions(+), 18932 deletions(-)"
+    }
+  },
+  "comparison_method": [
+    "git log/show/merge-base/rev-list fuer Ref-Identitaet und Vorfahrenschaft",
+    "git diff --name-status/--diff-filter=D/A/--shortstat gegen beide Basen",
+    "git diff -U0 gegen beide Basen, gefiltert auf entfernte def/fn/class-Zeilen (Funktionsebene)",
+    "git ls-tree -r --name-only fuer Datei-Inventare der Zieldirs auf allen drei Refs",
+    "git grep auf HEAD und Working-Tree fuer Wiring (lib.rs-Module, ring_resonance, petri_closure)",
+    "Gezielte Report-Reads: LATEST_STATUS_AND_NEXT_STEP.md, PKG148-Framework-Funktionslandkarte, PKG162-R4-Role-CLI, PKG163-Track3-VM1-Hydration, PKG163-VM2-Ladybug-Cutover, PKG163-Track5-CI-Sonar, PKG163-Parallax-Review-Fix, PKG162-Ersin5-VM2-Framework-Runtime, PKG162-Astra-Ultra-Fullplan-Gap, PKG163-Live-Platform-Final"
+  ],
+  "removed_or_reduced": {
+    "vs_local_main_0ab16baa": {
+      "summary": "Nahezu keine echte Funktionsentfernung. Ueberwiegend Backup-/Doku-Baeume entfernt, Root-Dokus verschoben, Skripte archiviert (nicht geloescht).",
+      "deleted_files_top_level": [
+        "docs/FULL_CHAT_AND_BRAIN_BACKUP/** (kompletter Backup-Baum: .system_generated logs/messages/steps/tasks, agents)",
+        "00-MASTER-ARCHITECTURE-PLAN.md (Root; jetzt docs/00-MASTER-ARCHITECTURE-PLAN.md)",
+        "00-NAVIGATION-HUB.md (Root; jetzt docs/00-NAVIGATION-HUB.md)",
+        ".github/schemas/chat.json",
+        "artifacts/c06-operational-acceptance-2026-11-17/rust-c06.log",
+        "artifacts/ref-run-2026-11-17/{accepted-plan-release-inputs.json,accepted-plan-release-manifest.json,release-provenance-local-probe.json}",
+        "fix_gemini_enterprise_and_adc.ps1",
+        "um Cross-Package erweitern.ini",
+        "rust_controller/src/storage_router.rs (→ Modulverzeichnis storage_router/)"
+      ],
+      "archived_not_deleted": {
+        "note": "Zahlreiche Root-Skripte wurden nach scripts/_archive_202611/ verschoben (relokiert, Inhalt erhalten).",
+        "examples": [
+          "scripts/cluster_return_channel.py → scripts/_archive_202611/cluster_return_channel.py",
+          "scripts/export_and_sync_movy_graphs.py → scripts/_archive_202611/export_and_sync_movy_graphs.py",
+          "scripts/verify_all_systems_comprehensive.py → scripts/_archive_202611/verify_all_systems_comprehensive.py"
+        ]
+      },
+      "function_level_removed_defs_in_target_dirs": [
+        {
+          "file": "src/sui_audit_workflow/property_spec.py",
+          "removed": "def compile_belobog_oracle(self)",
+          "classification": "ECHTE ENTFERNUNG",
+          "evidence": "git grep 'belobog' in property_spec.py @HEAD liefert 0 Treffer; konsistent mit Zero-Belobog-Politik (Astra-Gap-Report: Belobog=EXCLUDED)"
+        },
+        {
+          "file": "src/sui_audit_workflow/openclaw_sol_client.py",
+          "removed": "def query_sol_gpt61( (alte Signatur)",
+          "classification": "REFACTOR, NICHT entfernt",
+          "evidence": "query_sol_gpt61 existiert @HEAD Z.475 (+ Alias query_gpt61_sol Z.494-506)"
+        },
+        {
+          "file": "src/sui_audit_workflow/scheduler.py",
+          "removed": "def __init__(self, exploration_c ...)",
+          "classification": "REFACTOR",
+          "evidence": "__init__ @HEAD Z.156 jetzt mit zusaetzlichem gamma-Parameter"
+        },
+        {
+          "file": "src/sui_audit_workflow/scheduler.py",
+          "removed": "def penalize_arm(self, arm, penalty: float = 1.0) -> None",
+          "classification": "REFACTOR",
+          "evidence": "penalize_arm @HEAD Z.212 mit geaenderter Signatur/Rueckgabetyp float"
+        },
+        {
+          "file": "src/sui_audit_workflow/real_framework_runner.py",
+          "removed": "def to_dict(self)",
+          "classification": "REFACTOR",
+          "evidence": "to_dict @HEAD Z.112 mit zusaetzlichem include_provenance-Parameter"
+        }
+      ],
+      "module_inventory_preservation": {
+        "src_sui_audit_workflow": "Alle 27 Module aus 0ab16baa weiterhin vorhanden; nur Additionen (azure_auth_factory, azure_paths, framework_observation_ranker, maf_cosmos_telemetry, neo4j_auth, research_pilots_adapter, unified_math_prob_core) + untracked petri_closure_engine.py",
+        "edge_memory": "Alle 11 Module aus 0ab16baa vorhanden; Additionen ladybug_graph_engine.py, live_graph_analytics_and_sheaf_mutator.py, offline_timeseries_parity.py, tree_sitter_move_ingest.py",
+        "rust_controller_src": "Alle 22 .rs-Dateien aus 0ab16baa vorhanden; storage_router.rs → Modul; Additionen bandit_policy, cross_protocol_correlator, invariant_synthesizer, ipc_validation_queue, kuzu_cache/*, mission_filter/*, offline_poc_bundle",
+        "tests": "Alle 0ab16baa-Tests vorhanden; nur Additionen (hunderte pkg*-Tests)"
+      }
+    },
+    "vs_origin_main_33ef0ff5": {
+      "summary": "Praktisch keine Quell-Entfernung. Nur 6 geloeschte Dateien; zwei davon sind Modul-Splits (Refactor), Rest Doku/CI-Artefakte.",
+      "deleted_files": [
+        "azure-pipelines-1.yml",
+        "docs/plans/antigravity-20261124/DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE - Kopie.md",
+        "docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP - Kopie.md",
+        "docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS - Kopie.md",
+        "elastic/README.md",
+        "rust_controller/src/kuzu_cache.rs (→ Modulverzeichnis kuzu_cache/{mod,arrow_ipc,tests}.rs)"
+      ],
+      "renames_or_module_splits": [
+        "rust_controller/src/kuzu_cache.rs → rust_controller/src/kuzu_cache/{mod.rs,arrow_ipc.rs,tests.rs}",
+        "rust_controller/src/mission_filter.rs → rust_controller/src/mission_filter/{mod.rs,cpg_boost.rs,hotspots.rs,leontief_match.rs}"
+      ],
+      "function_level_removed_defs_in_target_dirs": "keine echten Funktionsentfernungen festgestellt (Diff gefiltert auf entfernte def/fn/class-Zeilen ergab nur Signatur-/Formatrefactors)"
+    }
+  },
+  "added_or_unwired": {
+    "committed_new_modules_present_in_HEAD": [
+      "rust_controller/src: bandit_policy.rs, cross_protocol_correlator.rs, invariant_synthesizer.rs, ipc_validation_queue.rs, offline_poc_bundle.rs, kuzu_cache/*, mission_filter/*, storage_router/*",
+      "src/sui_audit_workflow: azure_auth_factory.py, azure_paths.py, framework_observation_ranker.py, maf_cosmos_telemetry.py, neo4j_auth.py, research_pilots_adapter.py, unified_math_prob_core.py",
+      "edge_memory: ladybug_graph_engine.py, live_graph_analytics_and_sheaf_mutator.py, offline_timeseries_parity.py, tree_sitter_move_ingest.py",
+      "scripts/indexing/*, scripts/ops/*, scripts/monitoring/*, foundry/*, bicep/*, state/*, skills-catalog/*, .agents/*, schemas/*"
+    ],
+    "unwired_or_untracked": [
+      {
+        "file": "rust_controller/src/ring_resonance.rs",
+        "status": "UNTRACKED (??); NICHT in HEAD 56d5a0b3",
+        "wiring": "nur im dirty Worktree verdrahtet: lib.rs:28 'pub mod ring_resonance;', main.rs:24 use, invariant_synthesizer.rs:5531-5532 pub use crate::ring_resonance",
+        "assessment": "Source-Wiring vorhanden, aber uncommitted und ohne belegten Writer→Reader→Effect"
+      },
+      {
+        "file": "src/sui_audit_workflow/petri_closure_engine.py",
+        "status": "UNTRACKED (??); NICHT in HEAD",
+        "assessment": "Petri-Closure-Engine als Quelle vorhanden; Produktivcaller/Nachweis laut Astra-Report noch IN_PROGRESS"
+      }
+    ],
+    "lib_rs_module_declarations_head": [
+      "accumulation_engine, bandit_policy, cloud_sync, cluster_coordinator, cross_protocol_correlator, dual_graph, framework_adapters, invariant_synthesizer, ipc_validation_queue, kuzu_cache, mission_filter, monitor, multi_protocol_aggregator, offline_poc_bundle, parallax_fork, property_spec, prover_smt, result_schema, scheduler, scheduler_mmode, search_planner, search_space_4d, storage_router, trigger_engine, validation_gate, vm_execution_bridge (+ generated_invariants, + _bound_crates)"
+    ],
+    "f27_f28_guard": "pub mod monitor; in lib.rs:21 erhalten; 28 gebundene lokale Crates (_bound_crates) erhalten (F-27/F-28 eingehalten)"
+  },
+  "module_inventory_documented": {
+    "note": "Inventar wie im Repo dokumentiert (Astra-Ultra-Vollplan-Gap 2026-12-29 + PKG148-Framework-Funktionslandkarte + OC16-Topologie). Vorhandensein ist strukturell; es ist KEIN Caller-/Wirkungsbeweis.",
+    "ast_declared_21_components": [
+      "sui",
+      "parallax",
+      "movy",
+      "movy_static_analysis",
+      "movy_fuzz",
+      "movy_adapters",
+      "revela",
+      "skry",
+      "move-scanner",
+      "knowdit",
+      "boogie",
+      "sui-prover",
+      "certora-cvlm",
+      "z3",
+      "cvc5",
+      "bitwuzla",
+      "rust_controller",
+      "python_feedback",
+      "ladybug",
+      "leontief_ucb",
+      "jetson_edge"
+    ],
+    "movy_subcommands_10": [
+      "fuzz",
+      "fuzz-one",
+      "replay-seed",
+      "static-analysis",
+      "trace-tx",
+      "test",
+      "build-deploy",
+      "call-graph",
+      "type-graph",
+      "export-repo-info"
+    ],
+    "target_universe": {
+      "packages": 42,
+      "shared_objects": 22,
+      "registry": "data/knowledge/sui_mainnet_live_registry.json",
+      "note": "17 kanonische Slugs + 4 Zero-Mock-Oracles + 28 VM-Targets sind getrennte Mengen"
+    },
+    "schemas": [
+      "README.md",
+      "adx_project_index.schema.json",
+      "arrow_ipc_5streams.schema.json",
+      "environments_and_worktrees.schema.json",
+      "framework_capabilities_catalog.json",
+      "kuzu_l2_shm_index.schema.json",
+      "protocols_17_targets.schema.json",
+      "sbf_v1_priors.schema.json",
+      "scheduler_event_reset_ucb.schema.json",
+      "sqlite_ipc_bus_8tables.sql",
+      "ssot_5_main_jsons.schema.json"
+    ],
+    "graph_stack": [
+      "LadybugDB v0.24 (CPG/Depth, W1..W11)",
+      "Sophia III",
+      "Cognee ECL",
+      "HelixDB 4096-Bit-HDC",
+      "PUMA (move_rules.metta)",
+      "Graphnosis (.gai)",
+      "Neo4j L3",
+      "DuckPGQ",
+      "ArcadeDB",
+      "FalkorDB"
+    ],
+    "math_tracks": [
+      "Hodge",
+      "Eckhardt-Lee",
+      "Gauss-Copula",
+      "Thompson/Fractional-Beta",
+      "Petri v3",
+      "Conservation P/T-Invarianten",
+      "Algebra A (Petri+Version-Skew)",
+      "Algebra B (QF_BV256-vs-Z, Stern-Brocot)",
+      "Algebra C (Sparse-Sheaf-Laplacian)",
+      "Algebra D (16-D LinUCB/Ridge-Thompson + Economic Oracle)"
+    ],
+    "status_of_inventory": "Strukturell vorhanden; kein Restore-/Hydrierungs-/Runtime-/28-Crate-Nachweis allein aus Existenz (Astra-Gap-Report)."
+  },
+  "architecture_presence_vs_effect": {
+    "presence": "Sehr hohe Architekturbreite vorhanden (Module, Schemas, Tests, Reports, Configs).",
+    "caller_writer_reader_effect": "Nicht durchgaengig belegt. Reports belegen Writer→Reader→Effect nur fuer einzelne, generationsgebundene Faelle, ausdruecklich NICHT als E2-/E3-/Full-Loop-Abnahme.",
+    "gate_requirements_for_effect": "E2 mit Zwei-Witness-Nachweis, Patch-Control und Bayes >= 0.9346; E3 mit Mainnet-PARALLAX-Replay > 100 USD und Zero-Loss-Control (Quelle: LATEST_STATUS_AND_NEXT_STEP.md)."
+  },
+  "evidence_state": {
+    "E1": "vorhanden (native Entwicklungs-/Integrationstests und hashgebundene Live-Readbacks)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "note": "Alle gelesenen PKG163-Reports fuehren identisch E2=0, E3=0, full_loop_accepted=false."
+  },
+  "concrete_evidence_from_reports": {
+    "vm1_hydration": {
+      "source": "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+      "host": "VM1 azureuser@20.7.147.218 (Ersin5, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6)",
+      "fork": "http://127.0.0.1:9002 (Loopback), sui-fork SHA 8cd44c19..., CP 341905794, epoch 1302, PID 85550 (STAGING, kein systemd)",
+      "movy": "movy sui fuzz gegen :9002; rc=0, natuerlicher Exit nach --time-limit 5",
+      "hydration_receipt": "63/63 live objects hydratisiert, 97 Store-Eintraege; verifier valid=true",
+      "eval": {
+        "executions_total": 84,
+        "cycle": 13,
+        "seeds_counts": 4,
+        "crashes_count": 0,
+        "coverage_hits": 55,
+        "code_fb_edges_hit": 55,
+        "code_fb_edges_total": 16384,
+        "instructions_sum": 4643
+      },
+      "pyth": "12/12 ONCHAIN_PYTH_PRICE_INFO verifiziert (keyless, CP-gepinnt)",
+      "open_points": [
+        "10 NOT_FOUND-Katalog-Diskrepanzen",
+        "0x5 SuiSystemState nicht im Receipt",
+        "Linkage-WARN 0xecf47609...",
+        "persistenter Movy/systemd erst nach Coordinator-GO",
+        ":9005-Wechsel nach Track2",
+        "Source-/Binary-Provenance offen"
+      ],
+      "evidence_class": "E1 (native VM1-Ausfuehrungen/Readbacks); E2=0, E3=0"
+    },
+    "vm2_parallax": {
+      "source": "docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json (+ docs/reports/2026-12-29-pkg162-r4-role-cli.md)",
+      "host": "VM2 azureuser@20.84.49.17 (eastus, 8 vCPU/62 GiB)",
+      "processes": [
+        {
+          "port": 9002,
+          "role": "unpatched primary",
+          "pid": 125724,
+          "cp_start": 341905794,
+          "cp_current": 341905797
+        },
+        {
+          "port": 9006,
+          "role": "patched differential control",
+          "pid": 125725,
+          "cp_start": 341905796,
+          "cp_current": 341905798
+        },
+        {
+          "port": 9005,
+          "role": "cross endpoint",
+          "pid": 80495,
+          "cp_start": 341905794
+        }
+      ],
+      "binaries": "sui-fork-real 1.85.2-e36218779b8c (SHA f9f8dac6...), Build RC0 (8m31s)",
+      "live_checks": "GetServiceInfo/GetObject/BatchGetObjects/GetCheckpoint/ListPackageVersions RC0; ExecuteTransaction own-publish + patched-upgrade + gekoppelte checked_shlw-Calls (:9002 RC0, :9006 executed success=true)",
+      "role_contract": "VM1 azure_primary_multirole = alle 10 Movy erlaubt, 0 orthogonale Arme; VM2 azure_heavy_verifier = ZERO Movy, orthogonale Arme (SuiMoveProver, Z3Cvc5Smt, RevelaDecompile, MoveScanner, SkryDatalog, SkryTreeSitter, Knowdit, ParallaxForkReplay)",
+      "evidence_class": "E1 (Live-SSH/gRPC/GraphQL/Move-Builds); E2=0, E3=0"
+    },
+    "ladybug_cutover": {
+      "source": "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json",
+      "host": "VM2 20.84.49.17; prod /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+      "artifact": "501796864 bytes, SHA256 a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4 (atomare Promotion, Backup-Stub erhalten, Rollback-Pfad definiert)",
+      "reader_counts_vm2_and_lan_identical": {
+        "AstNode": 1511064,
+        "CfgBlock": 2771,
+        "TaintFlow": 0,
+        "FunctionNode": 2992,
+        "AST_CHILD": 1510925,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 2771,
+        "CFG_OF_FUNCTION": 2771,
+        "L2WTargetNode": 79460,
+        "MigrationReceiptNode": 3
+      },
+      "match_result": "alle 12 Metriken identisch auf VM2-prod, VM2-staging und LAN-Mirror; kein Drift nach Promotion",
+      "evidence_class": "E1 (direkte read-only Reader-Readbacks + sha256 + manifest 8/8 OK); E2=0, E3=0"
+    },
+    "open_semantic_edges": {
+      "source": "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json (semantic_gaps_honest)",
+      "measured_zero_or_missing": {
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "TaintFlow": 0
+      },
+      "W11": "OPEN (fehlend, nicht null): lbug_l2_w1_w11.arrow auf VM2-prod ipc, VM2-prod memory, staging ipc und LAN-Mirror abwesend; keine W11-Werte erfunden",
+      "reason": "Rebuild-Vertrag: keine geerdete Compiler/IR/Skry/MoveScanner/Revela-Evidenz gestaged; Syntax-Fakten duerfen keine Control-/Dataflow-/Taint-Kanten behaupten; kuzu_cpg.db-Fixture auf VM2 nicht lesbar (kein kuzu-Modul, pybind11-Isolation)",
+      "impact": "Der Graph traegt Struktur-/Syntaxfakten, aber KEINE semantischen Kanten (CFG/Datenfluss/Taint). Das ist ein zentraler Grund fuer fehlende verifizierte Findings."
+    },
+    "edge_memory_missing_functions": {
+      "source": "tests/test_edge_memory_missing_functions.py (bereits in origin/main 33ef0ff5 vorhanden)",
+      "documented_as_added": [
+        "Sophia III STALE-Provenance-Enforcement (lookup/should_skip_mission/invalidate_upgrade/get_statistics)",
+        "EdgeRecoveryLoop Provenance-Propagation + Sophia-STALE-Kaskade",
+        "GraphnosisEngine atomares save_engram(), BFS reconcile_verdict(), export_feedback_priorities()",
+        "CogneeEclFeedbackEngine Synthetik-/Test-Arm-Hygiene + SQLite cognee_fp_penalties-Sync"
+      ],
+      "assessment": "Diese Funktionen waren fehlend und wurden additiv nachgezogen (PKG-22E). Kein Entfernungs-, sondern ein Nachtragsfall."
+    },
+    "ci_status": {
+      "source": "docs/reports/2026-12-29-pkg163-live-platform-final.json + docs/reports/2026-12-29-pkg163-track5-ci-sonar.json",
+      "gitlab": {
+        "head_56d5a0b3": "Pipeline 3261692105 FAILED",
+        "old_revision_abaed15d": "Pipeline 3261692092 SUCCESS",
+        "main_33ef0ff5": "Pipeline 3261692069 skipped (CI rules skip main)"
+      },
+      "azure_devops": "kein ADO-Run existiert fuer SHA 56d5a0b3; alte Revisionen 1/3/4/5 FAILED (Alt-Revisions-Status)",
+      "sonar": {
+        "project": "SHADOWBASAR_Shadow1",
+        "open_high_or_blocker_total": 23,
+        "global_rule_counts": {
+          "python:S5443": 11,
+          "pythonsecurity:S8707": 6,
+          "pythonsecurity:S8705": 1,
+          "rust:S7493": 1,
+          "shell:S7688": 3,
+          "python:S4790": 1
+        },
+        "live_recheck": "blocked: SonarQube-Auth nach Restart nicht verfuegbar; keine Live-Closure behauptet"
+      },
+      "coderabbit": "Paid-Review aktiv; Findings in Reports adressiert (u. a. 38 CodeRabbit- / 23 Sonar-Findings parallel zu beheben laut Projektvorgabe)",
+      "pipeline_visibility": "Der gesamte dirty PKG163-Stand (97 modified + 321 untracked) ist uncommitted/unpushed und fuer keine Pipeline sichtbar"
+    }
+  },
+  "why_validated_findings_are_scarce": [
+    "Beweisgrenze: Alle Reports fuehren E1 (Quelle/Wiring/Live-Readback), aber E2=0 und E3=0; full_loop_accepted=false. Es gibt keinen akzeptierten Writer→Reader→Effect-Gesamtnachweis.",
+    "Semantische Graphkanten fehlen: CFG_NEXT/DATA_DEP/UPGRADED_FROM/TaintFlow = 0 und W11 OPEN; ohne Control-/Dataflow-/Taint-Fakten lassen sich keine belegten Schwachstellen-Ketten ableiten.",
+    "Geringe Fuzz-Coverage: VM1-Track3 erreichte code_fb_edges_hit 55/16384 (0.34%) bei 84 Ausfuehrungen/0 Crashes; keine Trefferbasis fuer Findings.",
+    "Framework-Gates geschlossen: Certora=BLOCKED_BY_MISSING_CERTORA_PROVER, ItyFuzz=UNSUPPORTED_MOVE_V6_V7_BYTECODE, ReX=READ_ONLY_STATIC_DB_WRITE_DISABLED, Belobog=EXCLUDED -> keine positiven Rewards aus diesen Quellen.",
+    "Gate-Anforderungen offen: E2 braucht Zwei-Witness, Patch-Control und Bayes >= 0.9346; E3 braucht Mainnet-PARALLAX-Replay > 100 USD mit Zero-Loss-Control; beide nicht erbracht.",
+    "Math-/Petri-Kerne teils IN_PROGRESS: Hodge-Status=missing, Eckhardt-Lee-Fehlerfaelle, Copula-Kalibrierung, Petri-greedy-Gegenfall (attack_paths_v3 meldet BOUNDED_NO_SOLUTION trotz loesbarer Fire-Sequenz) - Produktivstatus OFFEN/IN_PROGRESS.",
+    "Registry-/Provenance-Luecken: 10 NOT_FOUND-Katalog-IDs (inkl. Tippfehler-Verdacht), 0x5 SuiSystemState nicht im Receipt, Linkage-WARN; Source-/Binary-Provenance bis .git//srv/shadow/prod/repo offen.",
+    "CI rot auf HEAD: GitLab-Pipeline FAILED fuer 56d5a0b3; Sonar 23 offene High/Blocker; ADO ohne Run fuer HEAD; dirty Stand unsichtbar fuer Pipelines."
+  ],
+  "highest_priority_real_gaps": [
+    {
+      "priority": 1,
+      "gap": "Semantische Graphkanten erzeugen (CFG_NEXT/DATA_DEP/UPGRADED_FROM/TaintFlow > 0) und W11 liefern; ohne sie keine belegbaren Findings.",
+      "evidence": "VM2-Ladybug-Cutover: alle vier Kanten = 0, W11 OPEN"
+    },
+    {
+      "priority": 2,
+      "gap": "Writer→Reader→Effect fuer den Full Loop korreliert nachweisen (inkl. Restart/Dedup/Generation und tatsaechlich konsumierte Movy-Control-/Seed-Aenderungen).",
+      "evidence": "Astra-Gap P1; alle Reports E2=0"
+    },
+    {
+      "priority": 3,
+      "gap": "E2-/E3-Signoffs getrennt einholen (Gate A-D, zwei unabhaengige Zeugenfamilien, Nichtvakuositaet, Patch-Control, Move-Test, oekonomischer Replay).",
+      "evidence": "LATEST_STATUS_AND_NEXT_STEP.md; R4-Report E2=0"
+    },
+    {
+      "priority": 4,
+      "gap": "CI auf HEAD gruen bekommen: dirty PKG163-Stand committen/pushen, GitLab-Pipeline 3261692105 fixen, Sonar-23-Findings schliessen, ADO-Run fuer HEAD erzeugen.",
+      "evidence": "live-platform-final.json + track5-ci-sonar.json"
+    },
+    {
+      "priority": 5,
+      "gap": "Registry-/Hydrations-Diskrepanzen schliessen (10 NOT_FOUND-IDs, 0x5 SuiSystemState, Linkage-WARN, Source-/Binary-Provenance).",
+      "evidence": "VM1-Track3 open_points"
+    },
+    {
+      "priority": 6,
+      "gap": "Math-/Petri-Kerne von IN_PROGRESS zu terminalem, nachgeprueftem Zustand fuehren (Hodge/Eckhardt-Lee/Copula/Petri).",
+      "evidence": "Astra-Gap Abschnitt 'Sieben mathematische Punkte'"
+    },
+    {
+      "priority": 7,
+      "gap": "Neue/ungetrackte Module (ring_resonance.rs, petri_closure_engine.py) verdrahten, committen und mit Caller/Test/Wirkung belegen.",
+      "evidence": "lib.rs:28 nur im dirty Worktree; HEAD ohne Modul"
+    }
+  ],
+  "verdict_de": "Zwischen alter main (lokal 0ab16baa vom 2026-11-17 bzw. origin/main 33ef0ff5 vom 2026-12-18) und dem aktuellen Worktree (HEAD 56d5a0b3 + dirty) wurde fast nichts Funktionales entfernt: gegen origin/main nur 6 Dateien (davon zwei Modul-Splits) und gegen die lokale main ueberwiegend Backup-/Doku-Baeume plus Skript-Archivierung. Die einzige echte Funktionsentfernung in den Zieldirs ist PropertySpec.compile_belobog_oracle in src/sui_audit_workflow/property_spec.py (Zero-Belobog). Alle 27 sui_audit_workflow-, 11 edge_memory- und 22 rust_controller-Module der alten main existieren weiter; es dominieren Additionen (u. a. bandit_policy, invariant_synthesizer, ipc_validation_queue, kuzu_cache/, mission_filter/, storage_router/*, unified_math_prob_core, ladybug_graph_engine) und nur im dirty Worktree verdrahtete Neu-Module (ring_resonance.rs, petri_closure_engine.py). Die eigentliche Luecke ist NICHT Entfernung, sondern Beweis: E2=0, E3=0, full_loop_accepted=false. Es gibt reichlich Architektur-Praesenz und E1-Evidenz (VM1-Hydration 63/63, 0 Crashes, 55/16384 Coverage; VM2-PARALLAX :9002/:9005/:9006 live; Ladybug-Cutover byte-identisch mit 1,51 Mio AST-Knoten), aber keine semantischen Kanten (CFG/DATA_DEP/UPGRADED_FROM/TaintFlow=0, W11 OPEN), keine akzeptierte Writer→Reader→Effect-Kette und eine rote CI auf HEAD. Deshalb bleiben real validierte Findings selten - nicht weil Funktionen fehlen, sondern weil die Beweis- und Gate-Kette (semantische Kanten, E2/E3-Signoffs, Coverage) noch offen ist.",
+  "sources": [
+    "git (log/show/merge-base/rev-list/diff/ls-tree/grep) im Worktree C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
+    "docs/reports/2026-12-24-pkg148-framework-function-map.md",
+    "docs/reports/2026-12-29-pkg162-astra-ultra-fullplan-gap-and-architecture.md",
+    "docs/reports/2026-12-29-pkg162-r4-role-cli.md",
+    "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+    "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json",
+    "docs/reports/2026-12-29-pkg163-track5-ci-sonar.json",
+    "docs/reports/2026-12-29-pkg163-parallax-review-fix.json",
+    "docs/reports/2026-12-29-ersin5-vm2-framework-runtime.json",
+    "docs/reports/2026-12-29-pkg163-live-platform-final.json",
+    "tests/test_edge_memory_missing_functions.py"
+  ],
+  "guards": {
+    "read_only": true,
+    "source_edits": false,
+    "tests_run": false,
+    "commit_push_deploy": false,
+    "board_jsonl_written": false,
+    "db_graph_resets": false,
+    "mainnet_tx": false,
+    "only_new_artifact": "docs/reports/2026-12-30-main-vs-openclaw-function-gap.json"
+  }
+}

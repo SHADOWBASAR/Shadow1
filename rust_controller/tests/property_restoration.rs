@@ -1,5 +1,7 @@
-use shadow_rust_controller::property_spec::{ArtifactContext, CompilerStatus, PropertySpec, TypedPredicateAst};
 use shadow_rust_controller::dual_graph::DualGraphState;
+use shadow_rust_controller::property_spec::{
+    ArtifactContext, CompilerStatus, PropertySpec, TypedPredicateAst,
+};
 
 fn context() -> ArtifactContext {
     ArtifactContext {
@@ -14,29 +16,56 @@ fn context() -> ArtifactContext {
 
 #[test]
 fn typed_artifacts_preserve_direction_and_do_not_claim_execution() {
-    let spec = PropertySpec::new("PROP_1", "reserve bound", "free text ignored by typed compiler");
-    let ge = spec.compile_typed(TypedPredicateAst::PostAtLeastPre, &context()).unwrap();
-    let le = spec.compile_typed(TypedPredicateAst::PostAtMostPre, &context()).unwrap();
-    assert!(ge.smtlib2_qf_bv256_theorem.contains("(bvult post_val pre_val)"));
-    assert!(le.smtlib2_qf_bv256_theorem.contains("(bvugt post_val pre_val)"));
-    assert!(le.movy_autonomous_oracle_code.contains("post_val <= pre_val"));
+    let spec = PropertySpec::new(
+        "PROP_1",
+        "reserve bound",
+        "free text ignored by typed compiler",
+    );
+    let ge = spec
+        .compile_typed(TypedPredicateAst::PostAtLeastPre, &context())
+        .unwrap();
+    let le = spec
+        .compile_typed(TypedPredicateAst::PostAtMostPre, &context())
+        .unwrap();
+    assert!(ge
+        .smtlib2_qf_bv256_theorem
+        .contains("(bvult post_val pre_val)"));
+    assert!(le
+        .smtlib2_qf_bv256_theorem
+        .contains("(bvugt post_val pre_val)"));
+    assert!(le
+        .movy_autonomous_oracle_code
+        .contains("post_val <= pre_val"));
     assert_eq!(ge.compiler_status, CompilerStatus::RequiresAssumptions);
     assert!(!ge.move_regression_test.contains("assert!(true"));
-    assert!(ge.parallax_replay_payload.contains("REQUIRES_EXECUTABLE_PTB"));
+    assert!(ge
+        .parallax_replay_payload
+        .contains("REQUIRES_EXECUTABLE_PTB"));
     assert!(ge.movy_cartesian_cli_matrix[0].contains(&"fixture with spaces".to_string()));
-    assert!(!ge.movy_cartesian_cli_matrix.iter().flatten().any(|a| a == "-f"));
+    assert!(!ge
+        .movy_cartesian_cli_matrix
+        .iter()
+        .flatten()
+        .any(|a| a == "-f"));
 }
 
 #[test]
 fn free_text_constraints_cannot_be_silently_ignored() {
     let mut spec = PropertySpec::new("PROP_1", "bound", "post_val >= pre_val");
     spec.preconditions.push("amount > 0".into());
-    assert!(spec.compile_typed(TypedPredicateAst::PostAtLeastPre, &context()).is_err());
+    assert!(spec
+        .compile_typed(TypedPredicateAst::PostAtLeastPre, &context())
+        .is_err());
     spec.preconditions.clear();
     let mut bad = context();
     bad.target_function = "pool::withdraw".into();
-    assert!(spec.compile_typed(TypedPredicateAst::PostAtLeastPre, &bad).is_err());
-    assert_eq!(spec.compile_all().compiler_status, CompilerStatus::PartiallySupported);
+    assert!(spec
+        .compile_typed(TypedPredicateAst::PostAtLeastPre, &bad)
+        .is_err());
+    assert_eq!(
+        spec.compile_all().compiler_status,
+        CompilerStatus::PartiallySupported
+    );
 }
 
 #[test]
@@ -78,8 +107,13 @@ fn test_all_m1_through_m8_typed_compilation() {
     ];
 
     for model in models {
-        let compiled = spec.compile_typed(model, &ctx).expect("compilation of M1..M8 model must succeed");
-        assert_eq!(compiled.compiler_status, CompilerStatus::RequiresAssumptions);
+        let compiled = spec
+            .compile_typed(model, &ctx)
+            .expect("compilation of M1..M8 model must succeed");
+        assert_eq!(
+            compiled.compiler_status,
+            CompilerStatus::RequiresAssumptions
+        );
         assert!(!compiled.movy_autonomous_oracle_code.is_empty());
         assert!(!compiled.smtlib2_qf_bv256_theorem.is_empty());
         assert!(!compiled.sui_prover_msl_spec.is_empty());
@@ -89,7 +123,10 @@ fn test_all_m1_through_m8_typed_compilation() {
 
         // Verify Cartesian CLI matrix has no bare "-f" flag, only "--flash" or other flags
         for args in &compiled.movy_cartesian_cli_matrix {
-            assert!(!args.iter().any(|arg| arg == "-f"), "cli arguments must not contain bare -f flag");
+            assert!(
+                !args.iter().any(|arg| arg == "-f"),
+                "cli arguments must not contain bare -f flag"
+            );
         }
     }
 }

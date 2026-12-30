@@ -6,9 +6,9 @@
 use shadow_rust_controller::kuzu_cache::{KuzuHintCache, KuzuReadOutcome};
 use shadow_rust_controller::scheduler::{
     canonical_two_witness_posterior, Ucb1Bandit, CANONICAL_BAYES_FPR, CANONICAL_BAYES_PRIOR,
-    CANONICAL_BAYES_TPR, CANONICAL_GATE_B_POSTERIOR_THRESHOLD, CANONICAL_REWARD_WEIGHT_COST_PENALTY,
-    CANONICAL_REWARD_WEIGHT_COVERAGE, CANONICAL_REWARD_WEIGHT_NOVELTY,
-    CANONICAL_REWARD_WEIGHT_WITNESS, CANONICAL_UCB_GAMMA,
+    CANONICAL_BAYES_TPR, CANONICAL_GATE_B_POSTERIOR_THRESHOLD,
+    CANONICAL_REWARD_WEIGHT_COST_PENALTY, CANONICAL_REWARD_WEIGHT_COVERAGE,
+    CANONICAL_REWARD_WEIGHT_NOVELTY, CANONICAL_REWARD_WEIGHT_WITNESS, CANONICAL_UCB_GAMMA,
 };
 use shadow_rust_controller::storage_router::{
     compute_grpc_hydration_digest_sha256, verify_grpc_hydration_receipt, GrpcHydrationReceipt,
@@ -71,21 +71,35 @@ fn test_pkg22_fa_index_projection_removed_or_missing_while_status_complete_fails
     )
     .unwrap();
     let stripped = cache.lookup_index_strict_fail_closed("pool", "swap");
-    assert_eq!(stripped.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
+    assert_eq!(
+        stripped.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
     assert!(stripped.hints.is_empty());
     let stripped_w = cache.lookup_w1_w10_hints(&router, "pool", "swap");
-    assert_eq!(stripped_w.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
+    assert_eq!(
+        stripped_w.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
 
     // Negative fixture 2 (F-A): status says kuzu_index_complete=true, but full index is removed
     std::fs::remove_file(&idx_path).unwrap();
     let split_brain = cache.lookup_w1_w10_hints(&router, "pool", "swap");
-    assert_eq!(split_brain.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
-    assert!(split_brain.source_detail.contains("kuzu_index_status_split_brain_missing"));
+    assert_eq!(
+        split_brain.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
+    assert!(split_brain
+        .source_detail
+        .contains("kuzu_index_status_split_brain_missing"));
 
     // Negative fixture 3 (F-A): full index truncated to 0 bytes
     std::fs::write(&idx_path, "").unwrap();
     let empty_file = cache.lookup_w1_w10_hints(&router, "pool", "swap");
-    assert_eq!(empty_file.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
+    assert_eq!(
+        empty_file.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -118,11 +132,15 @@ fn test_pkg22_fb_summary_index_corpus_sha256_coherence_enforced_before_cache_hit
     .unwrap();
     let mut cache = KuzuHintCache::new(idx_path.clone());
     assert_eq!(
-        cache.lookup_index_strict_fail_closed("pool", "swap").outcome,
+        cache
+            .lookup_index_strict_fail_closed("pool", "swap")
+            .outcome,
         KuzuReadOutcome::FreshIndex
     );
     assert_eq!(
-        cache.lookup_index_strict_fail_closed("pool", "swap").outcome,
+        cache
+            .lookup_index_strict_fail_closed("pool", "swap")
+            .outcome,
         KuzuReadOutcome::CachedL2
     );
 
@@ -151,18 +169,19 @@ fn test_pkg22_fc_hydration_receipt_digest_bound_to_checkpoint_rpc_and_sorted_obj
     let tmp = unique_tmp_dir("fc");
     let objs = vec![
         HydratedObjectDigestEntry {
-            object_id: "0x0000000000000000000000000000000000000000000000000000000000000006".to_string(),
+            object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                .to_string(),
             version: 100,
             digest: "DigClock111".to_string(),
         },
         HydratedObjectDigestEntry {
-            object_id: "0x0000000000000000000000000000000000000000000000000000000000000002".to_string(),
+            object_id: "0x0000000000000000000000000000000000000000000000000000000000000002"
+                .to_string(),
             version: 1,
             digest: "DigSui222".to_string(),
         },
     ];
-    let digest_71231 =
-        compute_grpc_hydration_digest_sha256(71_231, "http://127.0.0.1:9005", &objs);
+    let digest_71231 = compute_grpc_hydration_digest_sha256(71_231, "http://127.0.0.1:9005", &objs);
 
     // Determinism & order-independence check matching prepare.rs:248-269
     let mut reversed = objs.clone();
@@ -201,7 +220,10 @@ fn test_pkg22_fc_hydration_receipt_digest_bound_to_checkpoint_rpc_and_sorted_obj
     )
     .unwrap();
     let bad_relabel = verify_grpc_hydration_receipt(&tmp, 71_232);
-    assert!(!bad_relabel.digest_valid, "Relabeled checkpoint must fail digest verification");
+    assert!(
+        !bad_relabel.digest_valid,
+        "Relabeled checkpoint must fail digest verification"
+    );
     assert!(!bad_relabel.matched_checkpoint);
     assert!(bad_relabel
         .drift_warning
@@ -270,11 +292,16 @@ fn test_pkg22_fd_pyth_hermes_without_signed_vaa_or_feeds_is_unusable() {
     let dummy_vaa = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
     assert!(!dummy_vaa.is_price_usable());
 
-    std::fs::write(tmp.join("pyth_feed_telemetry.json"), serde_json::json!({
-        "status": "HERMES_VERIFIED_VAA", "vaa_verified": true,
-        "observed_price_usd": 2.5,
-        "feed_ids": {"SUI/USD": "0xsui"}, "freshness_epoch_ms": 123u64
-    }).to_string()).unwrap();
+    std::fs::write(
+        tmp.join("pyth_feed_telemetry.json"),
+        serde_json::json!({
+            "status": "HERMES_VERIFIED_VAA", "vaa_verified": true,
+            "observed_price_usd": 2.5,
+            "feed_ids": {"SUI/USD": "0xsui"}, "freshness_epoch_ms": 123u64
+        })
+        .to_string(),
+    )
+    .unwrap();
     assert!(!PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794).is_price_usable());
 
     // Negative fixture 3 (F-D): AUTH_REQUIRED_401 stays unusable
@@ -308,17 +335,24 @@ fn test_pkg22_fd_pyth_hermes_without_signed_vaa_or_feeds_is_unusable() {
     let full_vaa = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
     assert!(full_vaa.vaa_verified);
     assert!(full_vaa.is_price_usable());
-    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(&"ab".repeat(64)));
+    assert!(!PythFeedTelemetry::is_valid_signed_vaa_hex(
+        &"ab".repeat(64)
+    ));
     let mut pnau = b"PNAU".to_vec();
     pnau.extend_from_slice(&[1, 0, 0]);
     pnau.extend_from_slice(&wormhole);
     let pnau_hex: String = pnau.iter().map(|b| format!("{b:02x}")).collect();
     assert!(PythFeedTelemetry::is_valid_signed_vaa_hex(&pnau_hex));
-    std::fs::write(tmp.join("pyth_feed_telemetry.json"), serde_json::json!({
-        "status": "HERMES_VERIFIED_VAA", "vaa_verified": true,
-        "vaa_hex": pnau_hex, "feed_ids": {"SUI/USD": "0xsui"},
-        "freshness_epoch_ms": 123u64
-    }).to_string()).unwrap();
+    std::fs::write(
+        tmp.join("pyth_feed_telemetry.json"),
+        serde_json::json!({
+            "status": "HERMES_VERIFIED_VAA", "vaa_verified": true,
+            "vaa_hex": pnau_hex, "feed_ids": {"SUI/USD": "0xsui"},
+            "freshness_epoch_ms": 123u64
+        })
+        .to_string(),
+    )
+    .unwrap();
     assert!(PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794).is_price_usable());
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -351,7 +385,10 @@ fn test_pkg22_fd_pyth_dict_feed_ids_epoch_ms_fallback_and_fail_closed() {
     let positive = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
     assert_eq!(positive.feed_ids, ["0xsui", "0xusdc"]);
     assert_eq!(positive.freshness_epoch_ms, 1_793_923_544_000);
-    assert!(!positive.is_price_usable(), "missing object ID and observed price");
+    assert!(
+        !positive.is_price_usable(),
+        "missing object ID and observed price"
+    );
 
     // A dict containing no non-empty string values must not fabricate feed IDs.
     std::fs::write(
@@ -400,11 +437,16 @@ fn test_pkg22_fd_pyth_dict_feed_ids_epoch_ms_fallback_and_fail_closed() {
     let array = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
     assert_eq!(array.feed_ids, positive.feed_ids);
     assert!(!array.is_price_usable());
-    std::fs::write(&path, serde_json::json!({
-        "status": "ONCHAIN_PYTH_PRICE_INFO", "checkpoint": 341_905_794u64,
-        "feed_ids": {"SUI/USD": "0xsui"}, "freshness_epoch_ms": 123u64,
-        "price_info_object_id": "0x123", "observed_price_usd": 2.5
-    }).to_string()).unwrap();
+    std::fs::write(
+        &path,
+        serde_json::json!({
+            "status": "ONCHAIN_PYTH_PRICE_INFO", "checkpoint": 341_905_794u64,
+            "feed_ids": {"SUI/USD": "0xsui"}, "freshness_epoch_ms": 123u64,
+            "price_info_object_id": "0x123", "observed_price_usd": 2.5
+        })
+        .to_string(),
+    )
+    .unwrap();
     assert!(PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794).is_price_usable());
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -459,7 +501,9 @@ fn test_pkg54_pyth_telemetry_onchain_object_id_roundtrip_preservation() {
     // 2. Serialize into movy_control payload (like storage_router::write_movy_control_json)
     let serialized_json = serde_json::to_value(&resolved).expect("must serialize");
     assert_eq!(
-        serialized_json.get("onchain_object_id").and_then(|v| v.as_str()),
+        serialized_json
+            .get("onchain_object_id")
+            .and_then(|v| v.as_str()),
         Some("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab")
     );
 
@@ -470,7 +514,8 @@ fn test_pkg54_pyth_telemetry_onchain_object_id_roundtrip_preservation() {
     // Remove the original pyth_feed_telemetry.json to force resolution exclusively from existing_control!
     let _ = std::fs::remove_file(&path);
 
-    let roundtripped = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, Some(&control_doc), 341_905_794);
+    let roundtripped =
+        PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, Some(&control_doc), 341_905_794);
     assert!(
         roundtripped.is_price_usable(),
         "Must remain usable across daemon iterations without falling back to PYTH_TELEMETRY_MISSING"

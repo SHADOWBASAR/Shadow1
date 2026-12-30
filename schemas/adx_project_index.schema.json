@@ -1,0 +1,107 @@
+{
+  "schema_version": "2026-12-26",
+  "database": "shadow_project_index",
+  "description": "Typed ADX contract for SHADOW documents, symbols, call edges, dataflows, blast radius and index runs. JSONL rows use the exact column names.",
+  "common_columns": [
+    {"name": "RunId", "type": "string"},
+    {"name": "CommitSha", "type": "string"},
+    {"name": "SourceDirty", "type": "bool"},
+    {"name": "Repository", "type": "string"},
+    {"name": "ContentDigest", "type": "string"},
+    {"name": "IngestedUtc", "type": "datetime"}
+  ],
+  "tables": {
+    "ProjectDocuments": {
+      "mapping": "ProjectDocumentsJson",
+      "columns": [
+        {"name": "DocumentId", "type": "string"},
+        {"name": "DocType", "type": "string"},
+        {"name": "Path", "type": "string"},
+        {"name": "SourceUri", "type": "string"},
+        {"name": "Anchor", "type": "string"},
+        {"name": "Title", "type": "string"},
+        {"name": "Heading", "type": "string"},
+        {"name": "HeadingLevel", "type": "int"},
+        {"name": "ChunkIndex", "type": "int"},
+        {"name": "CharCount", "type": "int"},
+        {"name": "CrateName", "type": "string"},
+        {"name": "CrateVersion", "type": "string"},
+        {"name": "ModulePath", "type": "string"},
+        {"name": "SymbolName", "type": "string"},
+        {"name": "SymbolKind", "type": "string"},
+        {"name": "Visibility", "type": "string"},
+        {"name": "Line", "type": "int"},
+        {"name": "Signature", "type": "string"},
+        {"name": "SymbolCount", "type": "int"},
+        {"name": "SymbolNames", "type": "dynamic"},
+        {"name": "Protocol", "type": "string"},
+        {"name": "EvidenceTier", "type": "string"},
+        {"name": "Text", "type": "string"},
+        {"name": "Embedding", "type": "dynamic"},
+        {"name": "Extra", "type": "dynamic"}
+      ]
+    },
+    "ProjectSymbols": {
+      "mapping": "ProjectSymbolsJson",
+      "columns": [
+        {"name": "SymbolId", "type": "string"},
+        {"name": "Symbol", "type": "string"},
+        {"name": "Kind", "type": "string"},
+        {"name": "Layer", "type": "string"},
+        {"name": "CrateOrPackage", "type": "string"},
+        {"name": "Path", "type": "string"},
+        {"name": "Line", "type": "int"},
+        {"name": "Status", "type": "string"}
+      ]
+    },
+    "ProjectCallEdges": {
+      "mapping": "ProjectCallEdgesJson",
+      "columns": [
+        {"name": "EdgeId", "type": "string"},
+        {"name": "Caller", "type": "string"},
+        {"name": "Callee", "type": "string"},
+        {"name": "EdgeType", "type": "string"},
+        {"name": "Mechanism", "type": "string"},
+        {"name": "Status", "type": "string"},
+        {"name": "Notes", "type": "string"}
+      ]
+    },
+    "ProjectDataflows": {
+      "mapping": "ProjectDataflowsJson",
+      "columns": [
+        {"name": "ChannelId", "type": "string"},
+        {"name": "Kind", "type": "string"},
+        {"name": "PathOrEndpoint", "type": "string"},
+        {"name": "Writer", "type": "string"},
+        {"name": "Readers", "type": "dynamic"},
+        {"name": "SchemaContract", "type": "string"},
+        {"name": "Status", "type": "string"},
+        {"name": "ProtectionRule", "type": "string"}
+      ]
+    },
+    "ProjectBlastRadius": {
+      "mapping": "ProjectBlastRadiusJson",
+      "columns": [
+        {"name": "Target", "type": "string"},
+        {"name": "Layer", "type": "string"},
+        {"name": "DirectCallers", "type": "dynamic"},
+        {"name": "DownstreamConsumers", "type": "dynamic"},
+        {"name": "ProtectedInvariants", "type": "dynamic"},
+        {"name": "AcceptanceTests", "type": "dynamic"},
+        {"name": "Status", "type": "string"}
+      ]
+    },
+    "IndexRuns": {
+      "mapping": "IndexRunsJson",
+      "columns": [
+        {"name": "Status", "type": "string"},
+        {"name": "DryRun", "type": "bool"},
+        {"name": "StartedUtc", "type": "datetime"},
+        {"name": "CompletedUtc", "type": "datetime"},
+        {"name": "DocumentCount", "type": "int"},
+        {"name": "CountsByTable", "type": "dynamic"},
+        {"name": "Error", "type": "string"}
+      ]
+    }
+  }
+}

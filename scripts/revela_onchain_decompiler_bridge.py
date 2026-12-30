@@ -3,7 +3,7 @@
 
 Project SHADOW Zero-Belobog Sui Move Multi-Tier Pipeline:
 1. Validates canonical Move bytecode magic `0xa11ceb0b` with zero panic (exit 101).
-2. Decompiles `.mv` bytecode modules via Verichains `revela -b <file>` or deterministic
+2. Decompiles `.mv` bytecode modules via Verichains `revela --bytecode <file>` or deterministic
    structural Move AST/CFG fallback.
 3. Decompiles and structures sources across all 17 canonical Sui DeFi & Oracle protocols
    (`PROTOCOLS_17`) into `data/decompiled/17_protocols/<protocol_slug>/<module>.move`.
@@ -234,7 +234,7 @@ def decompile_bytecode_file(
 ) -> Dict[str, Any]:
     """Decompile a Move bytecode file into valid Move source code.
 
-    Uses Verichains `revela -b <bytecode_path>` if binary is available, otherwise
+    Uses Verichains `revela --bytecode <bytecode_path>` if binary is available, otherwise
     falls back cleanly to deterministic structural disassembler.
     Rejects files with bad magic gracefully with exit_code=2 without panicking.
     """
@@ -280,7 +280,7 @@ def decompile_bytecode_file(
 
     if revela_bin and revela_bin.is_file():
         try:
-            cmd = [str(revela_bin), "-b", str(p)]
+            cmd = [str(revela_bin), "--bytecode", str(p)]
             proc = subprocess.run(
                 cmd,
                 capture_output=True,

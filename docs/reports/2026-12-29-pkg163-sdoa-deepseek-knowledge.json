@@ -1,0 +1,299 @@
+{
+  "schema": "shadow.pkg163.sdoa-deepseek-knowledge.v1",
+  "task_id": "PKG163-SDOA-DEEPSEEK-KNOWLEDGE",
+  "agent": "shadow-knowledge-engineer",
+  "model": "azure-sdao/FW-DeepSeek-V4.1-Flash",
+  "requester": "agent:shadow-coordinator:main",
+  "created_utc": "2026-12-29T22:40:00Z",
+  "created_local": "2026-12-29 ~23:40 GMT+1 (Europe/Berlin)",
+  "mode": "READ-ONLY knowledge review of the repo + existing E1 reports. ONLY this new JSON report was written. No commit, no push, no deploy, no systemd, no VM/DB/graph mutation, no secrets. No pytest/cargo/py_compile executed by this task (no __pycache__/cache writes).",
+  "source_revision": {
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "worktree_state": "dirty PKG162/PKG163 (97 modified / 321 untracked per docs/reports/2026-12-29-pkg163-live-platform-final.json); origin/main historically 224 commits ahead",
+    "active_vms_only": [
+      "20.7.147.218 (VM1, all 10 Movy)",
+      "20.84.49.17 (VM2, ZERO ALL Movy / PARALLAX / frameworks / graphs)",
+      "Jetson 192.168.178.36",
+      "LAN 192.168.178.61"
+    ],
+    "note": "Old ersin3 IPs 57.162.26.130/135.222.208.253 are dated history only."
+  },
+  "scope_reviewed": [
+    "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json",
+    "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json",
+    "docs/reports/2026-12-29-pkg163-edge-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-live-platform-final.json",
+    "docs/reports/2026-12-29-pkg163-cognitive-ring-closure.json",
+    "docs/reports/2026-12-29-pkg163-main-helix-closure.json",
+    "docs/reports/2026-12-29-pkg163-track3-vm1-full-hydration.json",
+    "docs/reports/2026-12-29-pkg163-track4-algebra-ac.json",
+    "docs/reports/2026-12-29-pkg163-track4-algebra-bd.json",
+    "docs/reports/2026-12-29-pkg163-rust-controller-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-parallax-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-scheduler-nonfinite.json",
+    "docs/reports/2026-12-29-pkg163-daemon-state-fix.json",
+    "docs/reports/2026-12-29-pkg163-scripts-config-review-fix.json",
+    "docs/reports/2026-12-29-pkg163-coderabbit-crosscut.json",
+    "docs/reports/2026-12-29-pkg163-platform-readback.json",
+    "docs/reports/2026-12-29-pkg163-track5-coderabbit-followup.json",
+    "docs/reports/2026-12-29-pkg163-track1-single-ssd.json",
+    "docs/reports/2026-12-29-ersin5-jetson-lan-sync.json",
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md#49.12.2 (8-link contract)"
+  ],
+  "method": {
+    "reads_only": "Read existing PKG163 reports plus direct repo source reads via offset/limit; greps for edge producers and stale registry IDs.",
+    "not_re_measured": "No VM/SSH/Jetson/LAN access and no pipeline/cargo/pytest execution by this task; VM/runtime facts are quoted from the cited E1 reports, not re-measured here.",
+    "honesty": "Only source-verified facts and quoted report values are stated; nothing upgraded to E2/E3."
+  },
+  "ladybug_production_promotion_review": {
+    "source_report": "docs/reports/2026-12-29-pkg163-vm2-ladybug-cutover.json (task PKG163-CUTOVER-VM2-LADYBUG-PREP, status COMPLETED, created 2026-12-29T21:39:40Z)",
+    "promotion": {
+      "staging_source": "/srv/shadow/staging/graph-restore-20261229/rebuild-ladybug-cpg-v27/ladybug_cpg_v27.lbug",
+      "bytes": 501796864,
+      "sha256": "a73fc16e112b41f647d9dff7b0500dc77cc9ed456d957800b7539000252a5ba4",
+      "target": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+      "method": "cp -> same-dir hidden temp -> chmod 644 -> sync -> sha256 temp verified == a73fc16e... -> atomic mv -f (rename(2)) -> sync; inode 534811",
+      "pre_state_backup": "45056-byte stub backed up to ladybug_cpg_v27.lbug.pre_pkg163_cutover_20261229T2136Z.bak (sha256 bd7d9baa53d2c65de083409de0dda804a0937a336781d53620d5a3efbe2a89be)",
+      "rollback": "cp stub-backup -> hidden temp -> atomic mv back; staging original never modified",
+      "rebuild_provenance": "PKG162-ERSIN5-LADYBUG-REBUILD-STAGING Run 2, finished 2026-12-29T18:51:33Z, generation ersin5-rebuild-20261229T185133Z, repo overlay HEAD 56d5a0b3"
+    },
+    "direct_reader_readback": {
+      "method": "dedicated Python subprocess importing only ladybug (pybind11 kuzu-isolation honored), Database(path, read_only=True)",
+      "vm2_prod_and_lan_mirror_identical_counts": {
+        "AstNode": 1511064,
+        "CfgBlock": 2771,
+        "TaintFlow": 0,
+        "FunctionNode": 2992,
+        "AST_CHILD": 1510925,
+        "CFG_NEXT": 0,
+        "DATA_DEP": 0,
+        "UPGRADED_FROM": 0,
+        "AST_OF_FUNCTION": 2771,
+        "CFG_OF_FUNCTION": 2771,
+        "L2WTargetNode": 79460,
+        "MigrationReceiptNode": 3
+      },
+      "match_result": "all 12 metrics identical on VM2 prod, VM2 staging and LAN mirror; no drift after promotion",
+      "reader_rcs": "all 0; backend ladybug 0.24.1"
+    },
+    "honest_semantic_gaps": {
+      "CFG_NEXT": 0,
+      "DATA_DEP": 0,
+      "UPGRADED_FROM": 0,
+      "TaintFlow": 0,
+      "W11": "OPEN (missing, not zero): lbug_l2_w1_w11.arrow absent on VM2 prod ipc, VM2 prod memory, staging ipc and LAN mirror",
+      "reason": "rebuild contract: no grounded compiler/IR/Skry/MoveScanner/Revela evidence staged; syntax facts must not claim control/dataflow/taint edges; kuzu_cpg.db fixture unreadable on VM2 (pybind11 isolation)"
+    },
+    "writer_reader_effect": {
+      "link6_writer": "PKG162 rebuild s9 reader + this atomic prod promotion (hash-verified, reversible)",
+      "link7_reader": "direct read-only ladybug reader on VM2 prod + independent LAN-mirror reader (rc 0)",
+      "link8_effect": "NOT DEMONSTRATED: the report shows a populated, drift-free CPG artifact but no downstream consumer/next-decision effect (no W11, no taint/dataflow, no L3/Neo4j readback)",
+      "verdict": "promotion is defensible as an E1 staging cutover of a syntax-fact CPG; it does NOT close the cognitive ring and carries no E2/E3"
+    }
+  },
+  "registry_repair_review": {
+    "source_report": "docs/reports/2026-12-29-pkg163-vm1-registry-repair.json (task PKG163-CUTOVER-VM1-REGISTRY-PREP)",
+    "registry_file_repair_confirmed": {
+      "path": "data/knowledge/sui_mainnet_live_registry.json",
+      "sha256_before": "36c0b3271636b625503c0de01b78d2e57e24c04c752193b0d8221cb74b4d32f9",
+      "sha256_after": "3d023f6ce7cf6fdd0b4ff7c583fc96d9a0a918cc3be284e1a931766933df2e6b",
+      "git_diff_numstat": "10 insertions / 7 deletions (independently re-read via git diff --numstat by this task)",
+      "source_verified": "registry line 218/723 carry corrected Haedal 0xbde4ba4c...; line 810 carries corrected Nemo 0x454ae856..."
+    },
+    "fixed_entries": [
+      "packages.Haedal: 0xbfd4f1d4... -> 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d (grounded by live Mainnet GraphQL + fork-gRPC object type + VERIFIED_ONCHAINS/HAEDAL_LST_PACKAGE_ID + Rust usage)",
+      "shared_objects.Haedal Staking Pool type_tag prefix: 0xbfd4f1d4... -> 0xbde4ba4c... (object_id 0x47b22476... unchanged)",
+      "packages.Nemo: 0xbde4ba4c... -> 0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a; modules [market,sy,py] -> live [current_version,mmt_adapter,price_source,pyth_adapter,registry,version]"
+    ],
+    "unresolved_honest": {
+      "count": "8 package IDs + 2 object IDs (9 unique) remain unresolved with no source-based replacement (Aftermath_Router, Turbos_CLMM, Supra, Supra_Dora, Switchboard_Oracle, Haedal_LST, Volo_Pool, Pyth_Oracle, Bucket Protocol Core)",
+      "principle": "no invented IDs; documented unchanged"
+    },
+    "resolved_false_alarm": {
+      "issue": "Track-3 claimed 0x5/0x6 not in the hydration receipt",
+      "resolution": "short-vs-padded system-ID normalization error, NOT a hydration gap; 0x5 SuiSystemState (v1073020382, digest 8zSnKbT5...) and 0x6 Clock are receipt-covered; bounded re-run verified 21/21",
+      "new_test": "test_seeder_normalizes_short_system_ids"
+    },
+    "open_points_source_verified_by_this_task": [
+      {
+        "id": "REG-1",
+        "finding": "tests/test_pkg18_live_cognition_and_registry.py:62 still pins the STALE Haedal ID 0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 -> that single required-package assertion is RED",
+        "evidence": "direct source read of test file lines 52-70",
+        "owner": "shadow-coordinator (test file outside the repair task's write scope)"
+      },
+      {
+        "id": "REG-2",
+        "finding": "scripts/movy_dual_solver_sync_orchestrator.py catalog still corrupted: lines 9035/9036 use the STALE Haedal ID 0xbfd4f1d4...; lines 9054-9058 use 0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7 as 'Nemo Yield Market State' (that ID is the Kiosk-Card package, not the Nemo registry object)",
+        "evidence": "direct source read of orchestrator lines 9020-9060; grep shows the corrected Haedal ID present elsewhere at lines 399/483/13455 and the wrong Nemo ID at 387/9054/9057/9058",
+        "owner": "shadow-coordinator (single writer of the orchestrator)"
+      }
+    ],
+    "verdict": "The registry FILE is correctly and minimally repaired (hash-pinned, count 42/22/221 unchanged) and the false drift suspicion is refuted. Two dependent consumers (one test, one orchestrator catalog) remain stale and are the concrete follow-ups."
+  },
+  "semantic_edges_review": {
+    "producers_exist_in_source": {
+      "CFG_NEXT": "edge_memory/kuzu_cpg_engine.py (e.g. lines 78, 2322, 4854, 5210, 6245-6249, 6474)",
+      "DATA_DEP": "edge_memory/kuzu_cpg_engine.py (e.g. lines 77, 2327, 4854, 5214, 6251-6255, 6551)",
+      "UPGRADED_FROM": "edge_memory/kuzu_cpg_engine.py (lines 88, 2184, 3196, 3528-3592, 7065) and edge_memory/ladybug_graph_engine.py",
+      "TaintFlow": "edge_memory/kuzu_cpg_engine.py (lines 75, 112, 2257, 2337-2353, 2768, 4853-4909)",
+      "W11": "edge_memory/ladybug_graph_engine.py (lines 189, 210, 733, 4690-4710, 5220-5275)"
+    },
+    "observed_in_rebuild": "CFG_NEXT=0, DATA_DEP=0, UPGRADED_FROM=0, TaintFlow=0, W11 OPEN (arrow absent)",
+    "interpretation": "The producers are wired in the engines but the VM2 rebuild staged no grounded compiler/IR/Skry/MoveScanner/Revela evidence, so the rebuild honestly emits only syntax facts (AST/CFG-block structure). Per the rebuild contract, syntax facts must NOT claim control/dataflow/taint edges. This is a contract-conform, honest gap, not a silent defect.",
+    "verdict": "The zero values are HONEST and must remain until grounded evidence is staged; they block any claim of a full L2 control/dataflow/taint graph but do not by themselves block a commit if documented as open."
+  },
+  "jetson_lan_generation_review": {
+    "source_report": "docs/reports/2026-12-29-ersin5-jetson-lan-sync.json (task PKG162-ERSIN5-JETSON-LAN-SYNC)",
+    "generation_blend": {
+      "generation_id": "gen-341905794-4ad89b169657e710",
+      "snapshot_sha256": "4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
+      "checkpoint_seq": 341905794,
+      "canonical_generation_bound": true,
+      "anchor_equality": "all 4 pushed files (incl. Arrow schema metadata) carry identical generation_id/snapshot_sha256; VM1-staged jetson-live trio (graph-restore-20261229, 14:54Z) carries the same anchor -> runbook 6.2 anchor condition met"
+    },
+    "switch_state": "Jetson push-azure.conf and LAN lanpc_graph_mirror_sync.sh switched to Ersin5 STAGING IPs with timestamp/SHA backups; a new jetson_push_generation_guard.sh enforces blend equality as first ExecStartPost instance (direct run + systemd-run rc 0).",
+    "blocker": {
+      "id": "EDGE-SSH-AUTH",
+      "finding": "Jetson (or@192.168.178.36, id_ed25519) and LAN (ff@192.168.178.61, id_ed25519) keys are NOT authorized on the new VMs (Permission denied, rc 255/12). Unattended Jetson timer + LAN cron rsync layers still fail harmlessly.",
+      "owner_action": "authorized_keys change (ACL) - deliberately NOT done by any task; owner decision required",
+      "note": "All manual evidence was workstation-mediated with identical SHA chains; the mirror baseline exists."
+    },
+    "ladybug_generation_consistency": "The LAN ladybug mirror (cutover report) is generation-consistent (same sha256 a73fc16e... and identical counts) -> Jetson/LAN and VM2 CPG share the same rebuild generation.",
+    "verdict": "Generation anchors are consistent and enforced; the only open item is the edge-SSH authorization (owner-gated ACL), which is an honest open item, not a hidden defect."
+  },
+  "algebra_leontief_ucb_links_6_8": {
+    "contract_reference": "docs/00-MASTER-ARCHITECTURE-PLAN.md#49.12.2 (line 4348): 1 Source -> 2 actual caller -> 3 input -> 4 processing -> 5 output -> 6 authoritative writer -> 7 actual reader -> 8 effect on next decision",
+    "chains": [
+      {
+        "chain": "Algebra A - Petri/QF_LIA P-invariant (src/sui_audit_workflow/petri_closure_engine.py; z3 5.5.0)",
+        "link6_writer": "publish_petri_closure_document",
+        "link7_reader": "scripts/ops/shadow_multi_graph_feedback_daemon.py::_wait_for_validation_queue_change",
+        "link8_effect": "next_decision = RUN_CANONICAL_PTB_VERIFIER (via _prepare_ptb_verifier_trigger)",
+        "status": "wired in the isolated fixture test (tests/test_pkg163_algebra_ac_live_wiring.py); ptb_executed_by_test=false, evidence_promoted_by_producer=false",
+        "verdict": "links 6-7 wired; link 8 fixture-only, no production effect yet"
+      },
+      {
+        "chain": "Algebra B - Ring resonance -> ipc_movy_control (rust_controller/src/main.rs, ring_resonance.rs)",
+        "link6_writer": "stage_ipc_movy_control_json (owned RingControlStageInput)",
+        "link7_reader": "external_frameworks/movy/.../movy-fuzz/src/input.rs parse_targeted_solver_witnesses_str -> executor.rs register_cognition_control_witness -> FuzzMetadata/MagicNumberPool",
+        "link8_effect": "Movy mutation (magic-number pool / targeted witnesses)",
+        "status": "source wiring verified (pkg163_algebra_b_live_wiring 38 passed); the real Movy consumer test is BLOCKED_HOST_TOOLCHAIN (rc 101, missing cc1); production_activation=false",
+        "verdict": "links 6-7 statically wired; link 8 UNPROVEN at runtime (host C toolchain + no VM run)"
+      },
+      {
+        "chain": "Algebra C - Sparse sheaf / Leontief (edge_memory/live_graph_analytics_and_sheaf_mutator.py)",
+        "link6_writer": "sheaf_laplacian.bin + sheaf_laplacian_receipt.json (generation-bound)",
+        "link7_reader": "CPU reference verified; Jetson CUDA readback",
+        "link8_effect": "downstream graph/solver influence",
+        "status": "cpu_reference_verified=true; cuda_sheaf_readback=NOT_RUN; activation_status=blocked_pending_gate_b",
+        "verdict": "links 6-7 verified offline; link 8 open (Jetson CUDA + gate_b)"
+      },
+      {
+        "chain": "Algebra D - LinUCB economic oracle / coupled-live (rust_controller/src/parallax_fork.rs; src/sui_audit_workflow/scheduler.py)",
+        "link6_writer": "prepare_economic_live_binding (binding_sha256 over package/target/source/bytecode/checkpoint/PTB/patch/replay + both observation digests)",
+        "link7_reader": "verify_coupled_economic_conservation_live (unpatched :9002 vs patched-control :9006)",
+        "link8_effect": "bandit reward/next-decision update",
+        "status": "activation requires explicit env flag AND gate_b_economic_live_v3; reward_fields_emitted=false; non-finite aggregate guards added (Rust + Python mirror)",
+        "verdict": "links 6-7 verified by tests; link 8 gated and NOT active in production"
+      },
+      {
+        "chain": "UCB bandit (ContextualLinUCB / EventResetUCB; src/sui_audit_workflow/scheduler.py + scripts/movy_dual_solver_sync_orchestrator.py)",
+        "link6_writer": "bandit.commit_observation / commit_execution_reward",
+        "link7_reader": "bandit.select_arm / select_persistent_worker_arms",
+        "link8_effect": "closed score loop (worker/target selection changes from real rewards)",
+        "status": "classes/APIs exist and are pinned by tests, but the PRODUCTION CALLER IS MISSING: orchestrator needs _record_worker_child_exit placement (after launch_argv/target_outcome/_WORKER_LAST_EXIT); scheduler needs pre-dispatch select + post commit_observation placement",
+        "verdict": "link 8 NOT wired in production (no production caller) - this is the clearest open link-8 gap"
+      }
+    ]
+  },
+  "writer_reader_effect_assessment": {
+    "summary": "Across the reviewed PKG163 scope, writers and readers are generally real and hash/test-verified, but link 8 (effect on the next decision) is the consistently weak link: it is either fixture-only (Algebra A), gated (Algebra C/D), runtime-unproven (Algebra B), or not yet called in production (UCB).",
+    "strongest_evidence": [
+      "Ladybug promotion: writer+reader real and drift-free, but no demonstrated next-decision effect (syntax-fact CPG only).",
+      "Registry repair: real minimal file repair with a red dependent test and a corrupted orchestrator catalog as concrete follow-ups.",
+      "Rust review fixes: role guard, cooldown recovery, spawn_blocking SQLite, receipt errors, staging/prod separation, cumulative-state load, adapter Result - all statically verified; Cargo acceptance pending."
+    ]
+  },
+  "blocking_vs_honest_open": {
+    "blocking_before_clean_commit_or_cutover": [
+      "B1 GitLab HEAD pipeline 3261692105 RED: 5 release_learning CLI tests fail with ModuleNotFoundError 'edge_memory'; the sys.path fix exists only in the dirty tree (research/quality_atlas/release_learning.py, +8/-0) and is not committed -> the fix must be committed to turn the pipeline green.",
+      "B2 test_pkg18_live_cognition_and_registry.py:62 pins the stale Haedal ID -> that one test is RED and must be re-anchored (coordinator scope).",
+      "B3 scripts/movy_dual_solver_sync_orchestrator.py catalog corruption (lines 9035/9036 Haedal stale ID; lines 9054-9058 wrong Nemo object 0x0a1a2add...): the source disagrees with the repaired registry -> coordinator single-writer follow-up.",
+      "B4 Coordinator single Cargo slot still pending for several Rust fixes (rust-controller-review-fix, parallax-review-fix; main-helix 430 native tests, coderabbit-crosscut 3, algebra-b 38 and lib 163 already passed) -> compilation/acceptance of the final Rust state not yet run.",
+      "B5 SonarCloud EU org shadowbasar-1 holds 0 projects; SHADOWBASAR_Shadow1 absent; repo still points at the old https://sonarqube.us / org shadowbasar -> the mandatory parallel quality loop is not closed (owner decision + re-anchor).",
+      "B6 ADO pipeline #1 has no run for current HEAD 56d5a0b3 (agent shadow-vm2-ersin5-ci online) -> current-HEAD CI status UNKNOWN.",
+      "B7 UCB/EventReset production caller missing (link 8) -> the closed score loop is not wired in production.",
+      "B8 Neo4j L3 import awaiting coordinator GO (LAN readback 0 nodes / 0 edges) -> the cognitive ring effect cannot occur yet."
+    ],
+    "honest_open_not_blocking_if_documented": [
+      "CFG_NEXT=0/DATA_DEP=0/UPGRADED_FROM=0/TaintFlow=0 and W11 OPEN: contract-conform honest gap; must not be fabricated and must not be read as a defect.",
+      "8 unresolved registry IDs (no source-based replacement) - documented, unchanged.",
+      "Linkage-WARN 0xecf47609 transitive dependency (non-fatal; bounded re-run rc 0).",
+      "Edge SSH auth for Jetson/LAN pending owner ACL decision (configs are correct and staged).",
+      "Algebra B/C/D production activation gated by gate_b (source/tests present).",
+      "0x5 SuiSystemState receipt coverage - already resolved as a normalization issue."
+    ]
+  },
+  "residual_research_cross_reference": {
+    "note": "Per the dispatch, this review considers the coordinator's ongoing residual research WITHOUT duplicating it. No 'residual' report/entry was found in docs/00-AGENT-COMMUNICATION.md, docs/openclaw_queue.json or docs/progress.json at review time, so the running residual research is treated as a coordinator-side activity.",
+    "referenced_not_duplicated": [
+      "docs/reports/2026-12-29-pkg163-edge-review-fix.json#/triage_residuals (coalescing docstring; SHADOW_IPC_DIR/ROOT precedence -> no concrete defect)",
+      "The six edge-review fixes + lock-init refinement (13/13, 25/25, 15/15, 14/14 etc.) are accepted as the residual triage outcome and are NOT re-analysed here."
+    ],
+    "boundary": "This report adds only the knowledge-side cross-check (promotion, registry, semantic edges, generation anchors, links 6-8) and the blocking-vs-open classification."
+  },
+  "recommendation": {
+    "headline": "Do not perform a FINAL commit/push/cutover yet: the owner's rule (no final commits/pushes before a joint council recommendation) binds, and several blockers above are real. Prepare a commit-ready subset and keep the rest honestly open.",
+    "commit_ready_subset_candidate": [
+      "The already-tested Python fixes (edge-review fixes, daemon durable state, scheduler non-finite mirror, scripts/config review fixes, registry repair) with their green suites.",
+      "The release_learning.py sys.path fix (turns GitLab HEAD pipeline green).",
+      "Re-anchor test_pkg18_live_cognition_and_registry.py:62 to 0xbde4ba4c... and fix the orchestrator catalog IDs (coordinator single-writer)."
+    ],
+    "must_resolve_before_final_release": [
+      "Run the coordinator Cargo acceptance for the pending Rust fixes on the final state.",
+      "Commit-bound CI: GitLab green + a current-HEAD ADO run + SonarCloud EU project/ALM closure (owner).",
+      "UCB/EventReset production caller (link 8) or explicitly defer it as a documented open item.",
+      "Neo4j L3 import (separate GO) to enable a real ring effect."
+    ],
+    "keep_open_and_label_E1": [
+      "Semantic edges CFG_NEXT/DATA_DEP/UPGRADED_FROM/TaintFlow=0 and W11 OPEN until grounded compiler/IR/Skry/MoveScanner/Revela evidence is staged.",
+      "Algebra B/C/D production activation (gate_b), edge SSH auth, 8 unresolved registry IDs."
+    ],
+    "ladybug_cutover_opinion": "The VM2 Ladybug promotion is a clean, reversible, hash-verified atomic operation with a backup and rollback path; it is defensible as an E1 STAGING cutover of a syntax-fact CPG. It must NOT be presented as closing the cognitive ring (no W11, no dataflow/taint, Neo4j L3 empty) and carries no E2/E3.",
+    "evidence_tier": "E1 (local source reads + cross-check of hash-bound E1 reports); E2=0, E3=0, full_loop_accepted=false."
+  },
+  "protections": {
+    "commits": 0,
+    "pushes": 0,
+    "deploys": 0,
+    "systemd_or_service_changes": 0,
+    "vm_db_graph_mutation": 0,
+    "database_or_graph_resets": 0,
+    "mainnet_transactions": 0,
+    "swarm_kills": 0,
+    "credential_gateway_acl_changes": 0,
+    "secrets_in_report": 0,
+    "pytest_cargo_pycompile_run_by_this_task": false,
+    "files_written": [
+      "docs/reports/2026-12-29-pkg163-sdoa-deepseek-knowledge.json (this new file ONLY)"
+    ],
+    "f27_f28": "unchanged (no crate/module/config change by this read-only task)",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "evidence": {
+    "E1": [
+      "Direct repo source reads: scripts/movy_dual_solver_sync_orchestrator.py:9020-9060 (Haedal stale ID, wrong Nemo object), tests/test_pkg18_live_cognition_and_registry.py:52-70 (stale Haedal ID), scripts/ops/shadow_multi_graph_feedback_daemon.py:3806-3825 (durable ACK block; syntax valid).",
+      "Grep-confirmed edge producers (kuzu_cpg_engine.py / ladybug_graph_engine.py) and stale/corrected registry IDs.",
+      "git diff --numstat data/knowledge/sui_mainnet_live_registry.json = 10/7 (registry repaired).",
+      "Cross-checked the hash-bound PKG163 E1 reports listed under scope_reviewed.",
+      "docs/00-MASTER-ARCHITECTURE-PLAN.md#49.12.2 (8-link contract) read directly."
+    ],
+    "E2": [],
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

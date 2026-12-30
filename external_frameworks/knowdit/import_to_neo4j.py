@@ -4,8 +4,16 @@ import subprocess
 import json
 import logging
 import re
+import sys
 from pathlib import Path
 from typing import Sequence
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_SRC_ROOT = _REPO_ROOT / "src"
+if _SRC_ROOT.is_dir() and str(_SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(_SRC_ROOT))
+
+from sui_audit_workflow.neo4j_auth import neo4j_driver_auth  # noqa: E402
 from neo4j import GraphDatabase
 
 # Configure logging
@@ -137,7 +145,7 @@ def find_bytecode_dir(project_path):
 
 def import_to_neo4j(uri, user, password, project_name, graph_data):
     """Imports graph data into Neo4j."""
-    driver = GraphDatabase.driver(uri, auth=(user, password))
+    driver = GraphDatabase.driver(uri, auth=neo4j_driver_auth(uri, (user, password)))
     
     def create_nodes_and_edges(tx, data):
         # 1. Project Namespace handling

@@ -1,8 +1,13 @@
 """PKG-148 regression: real Leontief contagion + Sparse UCB1 audit-queue prioritization.
 
-Strictly read-only against the current static export:
+Strictly read-only against the versioned static JSON exports:
 - data/memory/leontief_atlas_priors.json/.sbf/.arrow (real prior generation)
 - data/cloud_results_backup/neo4j/rel_DUAL_GRAPH_EDGE.json (real DualGraph edges)
+
+The ignored Arrow sibling is materialized below pytest's temporary directory
+with the canonical encoder and the unchanged JSON generation.  This keeps clean
+CI checkouts independent of a developer's local generated Arrow file without
+writing into the repository or changing the real prior oracle.
 
 No production DB/VM access, no synthetic graph topology, no altered oracle: the
 Primal/Adjoint contagion systems are solved with the unmodified
@@ -16,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
 import struct
 from pathlib import Path
 
@@ -39,23 +45,52 @@ from research.quality_atlas.release_learning import (
     plan_next_audit_assignments,
     protocol_tokens_match,
     solve_real_edge_leontief_contagion,
+    write_canonical_leontief_sbf_and_arrow,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIORS_JSON = ROOT / REAL_LEONTIEF_PRIORS_REL_PATH
-PRIORS_SBF = PRIORS_JSON.with_suffix(".sbf")
-PRIORS_ARROW = PRIORS_JSON.with_suffix(".arrow")
-EDGES_JSON = ROOT / REAL_DUAL_GRAPH_RELS_REL_PATH
 
 
 @pytest.fixture(scope="module")
-def envelope():
-    return load_real_leontief_atlas_priors(ROOT)
+def export_root(tmp_path_factory):
+    """Create an isolated complete export from the versioned real JSON inputs."""
+    root = tmp_path_factory.mktemp("pkg148_real_export")
+    priors_json = root / REAL_LEONTIEF_PRIORS_REL_PATH
+    priors_sbf = priors_json.with_suffix(".sbf")
+    edges_json = root / REAL_DUAL_GRAPH_RELS_REL_PATH
+    priors_json.parent.mkdir(parents=True, exist_ok=True)
+    edges_json.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / REAL_LEONTIEF_PRIORS_REL_PATH, priors_json)
+    shutil.copyfile((ROOT / REAL_LEONTIEF_PRIORS_REL_PATH).with_suffix(".sbf"), priors_sbf)
+    shutil.copyfile(ROOT / REAL_DUAL_GRAPH_RELS_REL_PATH, edges_json)
+
+    source = load_real_leontief_atlas_priors(ROOT)
+    # Keep the source JSON/SBF byte-identical.  Only the missing, git-ignored
+    # Arrow sibling is rebuilt; the writer derives the same deterministic
+    # generation from the source snapshot/checkpoint and preserves all guards.
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setenv("SHADOW_LEONTIEF_WRITER_LOCK_ROOT", str(root))
+        write_canonical_leontief_sbf_and_arrow(
+            source["priors"],
+            arrow_path=priors_json.with_suffix(".arrow"),
+            checkpoint_seq=source["checkpoint_seq"],
+            snapshot_sha256=source["snapshot_sha256"],
+            imported_at=source.get("imported_at"),
+            describes_code_at=source.get("describes_code_at"),
+            modeled_effect_lag=source.get("modeled_effect_lag", "1_tick"),
+            metadata=source.get("metadata"),
+        )
+    return root
 
 
 @pytest.fixture(scope="module")
-def edge_records():
-    return load_real_dual_graph_edges(ROOT)
+def envelope(export_root):
+    return load_real_leontief_atlas_priors(export_root)
+
+
+@pytest.fixture(scope="module")
+def edge_records(export_root):
+    return load_real_dual_graph_edges(export_root)
 
 
 @pytest.fixture(scope="module")
@@ -70,11 +105,17 @@ def _generation(envelope):
     }
 
 
-def test_real_export_generation_identity_across_json_sbf_arrow(envelope):
-    for path in (PRIORS_JSON, PRIORS_SBF, PRIORS_ARROW, EDGES_JSON):
+def test_real_export_generation_identity_across_json_sbf_arrow(envelope, export_root):
+    priors_json = export_root / REAL_LEONTIEF_PRIORS_REL_PATH
+    priors_sbf = priors_json.with_suffix(".sbf")
+    priors_arrow = priors_json.with_suffix(".arrow")
+    edges_json = export_root / REAL_DUAL_GRAPH_RELS_REL_PATH
+    for path in (priors_json, priors_sbf, priors_arrow, edges_json):
         assert path.is_file(), f"current export artifact missing: {path}"
+    assert priors_json.read_bytes() == (ROOT / REAL_LEONTIEF_PRIORS_REL_PATH).read_bytes()
+    assert priors_sbf.read_bytes() == (ROOT / REAL_LEONTIEF_PRIORS_REL_PATH).with_suffix(".sbf").read_bytes()
 
-    sbf = PRIORS_SBF.read_bytes()
+    sbf = priors_sbf.read_bytes()
     assert sbf[:16] == b"SHADOW_SBF_V1\x00\x00\x00"
     assert sbf[16:48].hex() == envelope["snapshot_sha256"]
     checkpoint, _published_ns, record_count = struct.unpack_from("<QQI", sbf, 48)
@@ -83,7 +124,7 @@ def test_real_export_generation_identity_across_json_sbf_arrow(envelope):
     assert sbf[-40:-32] == b"SBF_END1"
     assert sbf[-32:] == hashlib.sha256(sbf[:-40] + b"SBF_END1").digest()
 
-    with pa.memory_map(str(PRIORS_ARROW), "r") as source:
+    with pa.memory_map(str(priors_arrow), "r") as source:
         table = ipc.open_file(source).read_all()
     assert table.schema.metadata[b"snapshot_sha256"].decode() == envelope["snapshot_sha256"]
     assert table.schema.metadata[b"checkpoint_seq"] == str(envelope["checkpoint_seq"]).encode()
@@ -370,10 +411,10 @@ def test_reader_receipts_cover_every_selection_index_not_only_target_set(envelop
         queue.verify_reader_receipts([first, first])
 
 
-def test_plan_fails_closed_when_quarantine_leaves_no_queue(envelope):
+def test_plan_fails_closed_when_quarantine_leaves_no_queue(envelope, export_root):
     verdicts = {row["module_fn"]: "dead_end_refuted" for row in envelope["priors"]}
     with pytest.raises(InputError, match="queue_empty_after_quarantine"):
-        plan_next_audit_assignments(ROOT, steps=1, sophia_verdicts=verdicts)
+        plan_next_audit_assignments(export_root, steps=1, sophia_verdicts=verdicts)
 
 
 def test_protocol_join_is_deterministic():
@@ -385,7 +426,7 @@ def test_protocol_join_is_deterministic():
     assert normalized_protocol_token("DeepBook_v3") == "deepbookv3"
 
 
-def test_demo_top_cascade_rewards_baseline_and_boosted_queue_equally(monkeypatch, envelope):
+def test_demo_top_cascade_rewards_baseline_and_boosted_queue_equally(monkeypatch, envelope, export_root):
     created = []
 
     class TrackingQueue(DiscountedUcb1AuditQueue):
@@ -398,7 +439,7 @@ def test_demo_top_cascade_rewards_baseline_and_boosted_queue_equally(monkeypatch
         TrackingQueue,
     )
     report = plan_next_audit_assignments(
-        ROOT,
+        export_root,
         steps=len(envelope["priors"]),
         reward_policy="demo_top_cascade",
     )
@@ -416,8 +457,8 @@ def test_demo_top_cascade_rewards_baseline_and_boosted_queue_equally(monkeypatch
         )
 
 
-def test_plan_next_audit_assignments_real_report():
-    report = plan_next_audit_assignments()
+def test_plan_next_audit_assignments_real_report(export_root):
+    report = plan_next_audit_assignments(export_root)
     assert report["status"] == "SUCCESS"
     contagion = report["contagion"]
     queue = report["queue"]

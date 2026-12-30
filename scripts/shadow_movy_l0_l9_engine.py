@@ -42,6 +42,11 @@ from sui_audit_workflow.azure_paths import (  # noqa: E402
     resolve_move_targets_dir,
     resolve_movy_runs_dir,
 )
+from sui_audit_workflow.memory_graph import (  # noqa: E402
+    graph_sources_to_json,
+    mirror_validated_arrow_to_ladybug,
+    resolve_ladybug_first_sources,
+)
 
 _DEFAULT_DATA_ROOT = resolve_data_root(_REPO_ROOT_ENGINE)
 ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", os.path.join(_DEFAULT_DATA_ROOT, "movy_engine"))
@@ -809,6 +814,7 @@ class KuzuL2Graph:
         self.schema_errors: List[str] = []
         self.last_populate_errors: List[str] = []
         self.last_query_errors: Dict[str, str] = {}
+        self.last_close_error: Optional[str] = None
         self.graphnosis_engine: Optional[Any] = graphnosis_engine
         self.last_upgrade_cascades: List[Dict[str, Any]] = []
         if kuzu is not None and open_on_init:
@@ -822,10 +828,28 @@ class KuzuL2Graph:
         self._init_db(read_only=read_only)
         return self.is_ready
 
+    def checkpoint(self) -> None:
+        """Flush a writable graph before its native handles are released."""
+        if self.conn is None or self.read_only:
+            return
+        result = self.conn.execute("CHECKPOINT;")
+        if result is not None and hasattr(result, "close"):
+            result.close()
+
     def close(self) -> None:
         conn = getattr(self, "conn", None)
         db = getattr(self, "db", None)
         lock_cm = getattr(self, "_writer_lock_cm", None)
+        read_only = bool(getattr(self, "read_only", False))
+        self.last_close_error = None
+        if conn is not None and not read_only:
+            try:
+                self.checkpoint()
+            except Exception as exc:
+                # Closing must still release the native handles and writer
+                # lock.  Staging publication checks this error and refuses
+                # to replace the last known-good database.
+                self.last_close_error = str(exc)
         self.conn = None
         self.db = None
         self._writer_lock_cm = None
@@ -2237,6 +2261,7 @@ class MovyOfflineEngine:
         cognee_feedback_path: Optional[str] = None,
         movy_runs_dir: Optional[str] = None,
         memory_dir: Optional[str] = None,
+        ladybug_db_path: Optional[str] = None,
     ):
         self.workdir = workdir or ENGINE_WORKDIR
         self.kuzu_db_path = kuzu_db_path or (
@@ -2265,6 +2290,12 @@ class MovyOfflineEngine:
         configured_analysis_dir = str(os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip()
         self.memory_dir = os.path.abspath(configured_memory_dir) if configured_memory_dir else None
         self.movy_analysis_dir = os.path.abspath(configured_analysis_dir) if configured_analysis_dir else None
+        graph_memory_dir = self.memory_dir or os.path.join(_DEFAULT_DATA_ROOT, "memory")
+        self.graph_sources = resolve_ladybug_first_sources(graph_memory_dir, self.shm_dir)
+        self.ladybug_db_path = ladybug_db_path or str(self.graph_sources["ladybug_db_path"])
+        self.source_backend = self.graph_sources["source_backend"]
+        self.ladybug_cpg_projection_arrow = os.path.join(self.shm_dir, "lbug_cpg_projection.arrow")
+        self.ladybug_l2_arrow = os.path.join(self.shm_dir, "lbug_l2_w1_w10.arrow")
         self.max_campaign_targets = max(1, int(max_campaign_targets))
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.repo_root = repo_root
@@ -2575,6 +2606,10 @@ class MovyOfflineEngine:
         """Invoke `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources`, persist `CpgVectorNode` 64-dim
         embeddings, and query `query_similar_cpg_functions` for live defect-pattern boosts (`PKG-20B`)."""
         cpg_info: Dict[str, Any] = {
+            "source_backend": self.source_backend,
+            "cpg_write_backend": "kuzu_legacy_fallback",
+            "ladybug_db_path": self.ladybug_db_path,
+            "graph_sources": graph_sources_to_json(self.graph_sources),
             "method_available": False,
             "populated": False,
             "taint_flows": [],
@@ -2885,6 +2920,13 @@ class MovyOfflineEngine:
                             vector_boost_by_target=cpg_info["vector_boosts_by_target"],
                             bus_db_path=self.ipc_bus_db_path,
                         )
+                        legacy_projection = os.path.join(self.shm_dir, "kuzu_cpg_projection.arrow")
+                        if os.path.isfile(legacy_projection):
+                            cpg_info["ladybug_cpg_projection_arrow"] = mirror_validated_arrow_to_ladybug(
+                                legacy_projection,
+                                self.ladybug_cpg_projection_arrow,
+                                origin_backend="kuzu_legacy_fallback",
+                            )
                     except Exception as arrow_exc:
                         cpg_info["cpg_projection_arrow_error"] = str(arrow_exc)
 
@@ -2930,6 +2972,13 @@ class MovyOfflineEngine:
                                 "source": f"OracleRead({fn.reads_feed[0].get('feed_id', 'feed')})",
                                 "sink": f"FunctionBody({fn.name})",
                             })
+        self.graph_sources = resolve_ladybug_first_sources(
+            self.memory_dir or os.path.join(_DEFAULT_DATA_ROOT, "memory"),
+            self.shm_dir,
+        )
+        self.source_backend = self.graph_sources["source_backend"]
+        cpg_info["source_backend"] = self.source_backend
+        cpg_info["graph_sources"] = graph_sources_to_json(self.graph_sources)
         return cpg_info
 
     def validate_invariants_with_puma(self, synthesis_result: Dict[str, Any]) -> Dict[str, Any]:
@@ -5037,9 +5086,9 @@ class MovyOfflineEngine:
 
         staging_graph = KuzuL2Graph(db_path=staging_path, graphnosis_engine=graphnosis_engine)
         try:
-            if staging_graph.ensure_open(read_only=False):
-                if not getattr(staging_graph, "read_only", False):
-                    staging_graph.populate(packages)
+            staging_open = staging_graph.ensure_open(read_only=False)
+            if staging_open and not getattr(staging_graph, "read_only", False):
+                staging_graph.populate(packages)
                 staging_graph.validate_schema()
                 k_nodes, k_edges = staging_graph.get_counts()
                 k_edge_breakdown = staging_graph.get_edge_breakdown()
@@ -5047,8 +5096,55 @@ class MovyOfflineEngine:
                 k_schema_errors = list(staging_graph.schema_errors)
                 k_populate_errors = list(staging_graph.last_populate_errors)
                 w_queries_results = staging_graph.run_queries_w1_w10()
+                if k_schema_valid:
+                    try:
+                        # Kuzu normally checkpoints on close, but the staging
+                        # contract must not depend on that implementation
+                        # detail before removing the WAL and swapping files.
+                        staging_graph.checkpoint()
+                    except Exception as exc:
+                        k_schema_valid = False
+                        k_schema_errors.append(f"Staging checkpoint failed: {exc}")
+            else:
+                fallback_ro = bool(getattr(staging_graph, "read_only", False))
+                k_schema_errors = list(staging_graph.schema_errors) or [
+                    (
+                        "Staging writer unavailable: read-only fallback is not publishable"
+                        if fallback_ro
+                        else "Staging graph unavailable during writable open"
+                    )
+                ]
+                w_queries_results = {
+                    "query_errors": {
+                        "_database": (
+                            "staging writer read-only fallback"
+                            if fallback_ro
+                            else "staging graph unavailable"
+                        )
+                    }
+                }
         finally:
             staging_graph.close()
+
+        close_error = getattr(staging_graph, "last_close_error", None)
+        if close_error and k_schema_valid:
+            k_schema_valid = False
+            k_schema_errors.append(f"Staging close/checkpoint failed: {close_error}")
+
+        if not k_schema_valid:
+            if not w_queries_results.get("query_errors"):
+                w_queries_results["query_errors"] = {
+                    "_database": "staging schema/checkpoint unavailable"
+                }
+            return (
+                k_nodes,
+                k_edges,
+                k_edge_breakdown,
+                False,
+                k_schema_errors,
+                k_populate_errors,
+                w_queries_results,
+            )
 
         # Remove any stale staging/target .wal cleanly ONLY while closed, then atomically swap
         if k_schema_valid and os.path.exists(staging_path):
@@ -5540,6 +5636,11 @@ class MovyOfflineEngine:
         self.kuzu_graph.close()
 
         query_errors = dict(w_queries_results.get("query_errors", {}))
+        if not k_schema_valid or query_errors:
+            details = list(k_schema_errors) + list(k_populate_errors)
+            details.extend(f"{key}: {value}" for key, value in query_errors.items())
+            reason = "; ".join(str(item) for item in details if str(item)) or "unknown staging failure"
+            raise ValueError(f"Kuzu staging publication unavailable: {reason}")
         w_query_items = {
             k: v
             for k, v in w_queries_results.items()
@@ -5560,8 +5661,15 @@ class MovyOfflineEngine:
 
         # Gate B: Cross-reference filter (explicitly flagged same_source_echo=True, independent_witnesses=False)
         with KuzuL2Graph(db_path=self.kuzu_db_path) as gate_graph:
-            if not gate_graph.ensure_open(read_only=True):
-                raise ValueError("Gate B graph unavailable after staging swap")
+            if not gate_graph.ensure_open(read_only=True) or not gate_graph.schema_valid:
+                detail = "; ".join(gate_graph.schema_errors) or "read-only open/schema validation failed"
+                raise ValueError(f"Gate B graph unavailable after staging swap: {detail}")
+            published_counts = gate_graph.get_counts()
+            if published_counts != (k_nodes, k_edges):
+                raise ValueError(
+                    "Gate B graph changed during staging swap: "
+                    f"staged={(k_nodes, k_edges)} published={published_counts}"
+                )
             gate_b_candidates = DualWitnessBayesFilter.filter_candidates(
                 w_queries_results,
                 all_arithmetic_findings,

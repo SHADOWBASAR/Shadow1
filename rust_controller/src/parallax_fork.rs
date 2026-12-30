@@ -682,13 +682,27 @@ impl CapabilityGuard {
             return true;
         }
         // If it starts with an uppercase ASCII char, it's a Move Struct or Type name (e.g., SUI, Pool, GlobalConfig, AdminCap)
-        if trimmed.chars().next().map_or(false, |c| c.is_ascii_uppercase()) {
+        if trimmed
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_ascii_uppercase())
+        {
             return true;
         }
         // Check for common primitive or reserved type names
         matches!(
             trimmed,
-            "u8" | "u16" | "u32" | "u64" | "u128" | "u256" | "bool" | "address" | "signer" | "vector" | "string" | "ascii"
+            "u8" | "u16"
+                | "u32"
+                | "u64"
+                | "u128"
+                | "u256"
+                | "bool"
+                | "address"
+                | "signer"
+                | "vector"
+                | "string"
+                | "ascii"
         )
     }
 
@@ -730,7 +744,10 @@ impl CapabilityGuard {
         }
         // Reference to non-primitive (struct / object)
         if trimmed.starts_with('&') {
-            let inner = trimmed.trim_start_matches('&').trim_start_matches("mut").trim();
+            let inner = trimmed
+                .trim_start_matches('&')
+                .trim_start_matches("mut")
+                .trim();
             // If inner is not a primitive scalar, it's an object reference
             !matches!(
                 inner,
@@ -743,12 +760,17 @@ impl CapabilityGuard {
 
     /// Validates whether an input argument type can accept a `CallArg::Pure` argument.
     /// Returns Err if a pure argument is used where an object reference or capability is required.
-    pub fn validate_argument_pure_compatibility(param_type: &str, is_pure_arg: bool) -> Result<(), &'static str> {
+    pub fn validate_argument_pure_compatibility(
+        param_type: &str,
+        is_pure_arg: bool,
+    ) -> Result<(), &'static str> {
         if !is_pure_arg {
             return Ok(());
         }
         if Self::is_capability_type(param_type) {
-            return Err("Capability parameter requires CallArg::Object, cannot accept CallArg::Pure");
+            return Err(
+                "Capability parameter requires CallArg::Object, cannot accept CallArg::Pure",
+            );
         }
         if Self::is_non_primitive_ref_type(param_type) {
             return Err("Non-primitive object reference requires CallArg::Object, cannot accept CallArg::Pure");
@@ -830,6 +852,22 @@ impl ParallaxReplayReport {
     pub fn technical_dos_abort_observed(&self) -> bool {
         self.status.contains("technical_e2_dos_abort_observed=true")
     }
+
+    /// Returns the exact SHA-256 (lowercase hex) over the concrete binary BCS
+    /// `TransactionData` bytes this replay actually submitted to a fork
+    /// execution/simulation/inspection call, when recorded via the
+    /// `;candidate_ptb_sha256=<hex>` status key (`None` for delegated
+    /// seed/trace encodings, rejected payloads, fixtures or malformed digest
+    /// claims). This is a cryptographic binding to the exact verified PTB
+    /// bytes, NOT a semantic status label: coupled-live validation compares it
+    /// against the digest of the supplied PTB bytes (PKG163-PARALLAX-REVIEW-FIX).
+    pub fn candidate_ptb_sha256(&self) -> Option<&str> {
+        self.status_kv("candidate_ptb_sha256").filter(|v| {
+            v.len() == 64
+                && v.chars()
+                    .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        })
+    }
 }
 
 impl ParallaxForkRunner {
@@ -839,10 +877,7 @@ impl ParallaxForkRunner {
 
     /// Standard RFC-4648 base64 decoder (zero external crate dependency) for BCS transaction payloads.
     pub fn decode_base64_bcs(input: &str) -> Option<Vec<u8>> {
-        let cleaned: Vec<u8> = input
-            .bytes()
-            .filter(|b| !b.is_ascii_whitespace())
-            .collect();
+        let cleaned: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
         if cleaned.is_empty() || cleaned.len() % 4 != 0 {
             return None;
         }
@@ -904,7 +939,9 @@ impl ParallaxForkRunner {
             if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
                 if let Some(bytes) = Self::decode_base64_bcs(s) {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -915,7 +952,9 @@ impl ParallaxForkRunner {
             if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
                 if let Some(bytes) = Self::decode_hex_bytes(s) {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -936,9 +975,13 @@ impl ParallaxForkRunner {
                     }
                 }
             } else if let Some(s) = val.get(key).and_then(|v| v.as_str()) {
-                if let Some(bytes) = Self::decode_hex_bytes(s).or_else(|| Self::decode_base64_bcs(s)) {
+                if let Some(bytes) =
+                    Self::decode_hex_bytes(s).or_else(|| Self::decode_base64_bcs(s))
+                {
                     if !bytes.is_empty()
-                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(&bytes)
+                        && !crate::vm_execution_bridge::VmExecutionBridge::is_raw_json_payload(
+                            &bytes,
+                        )
                     {
                         return Some(bytes);
                     }
@@ -1070,7 +1113,9 @@ impl ParallaxForkRunner {
     /// `MovyJsonSeed`, `MovyTraceText`, or `RawScalarOrMalformedBcs` so raw JSON crash text,
     /// human-readable Movy traces (`Inputs:`/`Commands:`), `"candidate_ptb_*"` labels, and
     /// 16B/32B raw SMT scalar witnesses are NEVER sent as binary BCS to Tonic gRPC `:9002`/`:9005`.
-    pub fn classify_candidate_ptb(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, CandidatePtbEncoding) {
+    pub fn classify_candidate_ptb(
+        candidate_ptb_bcs: Option<&[u8]>,
+    ) -> (Vec<u8>, CandidatePtbEncoding) {
         if Self::is_noop_or_empty_candidate_ptb(candidate_ptb_bcs) {
             return (Vec::new(), CandidatePtbEncoding::EmptyOrNoop);
         }
@@ -1095,7 +1140,10 @@ impl ParallaxForkRunner {
             || bytes.len() == 32
             || (bytes.len() >= 50 && !(bytes[0] == 0x00 && bytes[1] == 0x00))
         {
-            return (bytes.to_vec(), CandidatePtbEncoding::RawScalarOrMalformedBcs);
+            return (
+                bytes.to_vec(),
+                CandidatePtbEncoding::RawScalarOrMalformedBcs,
+            );
         }
         (bytes.to_vec(), CandidatePtbEncoding::ValidBcsTransaction)
     }
@@ -1121,8 +1169,9 @@ impl ParallaxForkRunner {
     pub fn build_candidate_ptb_bcs(candidate_ptb_bcs: Option<&[u8]>) -> (Vec<u8>, bool) {
         let (bytes, kind) = Self::classify_candidate_ptb(candidate_ptb_bcs);
         match kind {
-            CandidatePtbEncoding::EmptyOrNoop
-            | CandidatePtbEncoding::RawScalarOrMalformedBcs => (Vec::new(), false),
+            CandidatePtbEncoding::EmptyOrNoop | CandidatePtbEncoding::RawScalarOrMalformedBcs => {
+                (Vec::new(), false)
+            }
             CandidatePtbEncoding::ValidBcsTransaction
             | CandidatePtbEncoding::MovyJsonSeed
             | CandidatePtbEncoding::MovyTraceText => (bytes, true),
@@ -1165,14 +1214,20 @@ impl ParallaxForkRunner {
 
         if let Ok(mut addrs) = host_port.to_socket_addrs() {
             if let Some(addr) = addrs.next() {
-                return std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(timeout_ms)).is_ok();
+                return std::net::TcpStream::connect_timeout(
+                    &addr,
+                    std::time::Duration::from_millis(timeout_ms),
+                )
+                .is_ok();
             }
         }
         false
     }
 
     /// Extracts oracle pull states from observation set.
-    pub fn extract_oracle_pull_states(observations: &[ProtocolReplayObservation]) -> Vec<OracleProviderState> {
+    pub fn extract_oracle_pull_states(
+        observations: &[ProtocolReplayObservation],
+    ) -> Vec<OracleProviderState> {
         let mut states = Vec::new();
         for obs in observations {
             states.extend(obs.oracle_states.clone());
@@ -1190,18 +1245,26 @@ impl ParallaxForkRunner {
             return Ok(fixtures.clone());
         }
 
-        let start_seq = request.start_checkpoint_seq.unwrap_or(self.config.checkpoint_start);
+        let start_seq = request
+            .start_checkpoint_seq
+            .unwrap_or(self.config.checkpoint_start);
         let end_seq = request.end_checkpoint_seq.unwrap_or(start_seq + 10);
         let count = (end_seq.saturating_sub(start_seq) + 1) as usize;
 
         // Native Tonic HTTP/2 streaming call against PARALLAX :9002 / :9005
-        let events = crate::vm_execution_bridge::VmExecutionBridge::subscribe_checkpoints_grpc_stream(
-            &self.config.grpc_endpoint,
-            start_seq,
-            count,
-        )
-        .await
-        .map_err(|e| format!("Offline: PARALLAX gRPC endpoint {} failed: {}", self.config.grpc_endpoint, e))?;
+        let events =
+            crate::vm_execution_bridge::VmExecutionBridge::subscribe_checkpoints_grpc_stream(
+                &self.config.grpc_endpoint,
+                start_seq,
+                count,
+            )
+            .await
+            .map_err(|e| {
+                format!(
+                    "Offline: PARALLAX gRPC endpoint {} failed: {}",
+                    self.config.grpc_endpoint, e
+                )
+            })?;
 
         let streamed_checkpoints = events
             .into_iter()
@@ -1224,7 +1287,9 @@ impl ParallaxForkRunner {
     pub fn resolve_protocol_shared_objects(protocol: &str) -> Vec<(&'static str, &'static str)> {
         const CLOCK_ID: &str = "0x0000000000000000000000000000000000000000000000000000000000000006";
         let norm = protocol.trim().to_ascii_lowercase();
-        let catalog = crate::framework_adapters::UnifiedFrameworkController::verified_mainnet_shared_objects();
+        let catalog =
+            crate::framework_adapters::UnifiedFrameworkController::verified_mainnet_shared_objects(
+            );
         let prefix = if norm.contains("cetus") {
             Some("cetus_")
         } else if norm.contains("deepbook") {
@@ -1353,7 +1418,11 @@ impl ParallaxForkRunner {
             return None;
         }
         let exp_i32 = exponent as i32;
-        let scale = 10_f64.powi(if expo_negative == 1 { -exp_i32 } else { exp_i32 });
+        let scale = 10_f64.powi(if expo_negative == 1 {
+            -exp_i32
+        } else {
+            exp_i32
+        });
         let price = (magnitude as f64) * scale;
         let conf = (conf_mag as f64) * scale;
         if !price.is_finite() || price <= 0.0 {
@@ -1405,7 +1474,11 @@ impl ParallaxForkRunner {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true);
             let scale = 10_f64.powi(if expo_neg { -expo_mag } else { expo_mag });
-            let price = if mag.is_finite() && mag > 0.0 { mag * scale } else { 0.0 };
+            let price = if mag.is_finite() && mag > 0.0 {
+                mag * scale
+            } else {
+                0.0
+            };
             let conf_raw = pyth_price
                 .get("conf")
                 .and_then(Self::parse_f64_json)
@@ -1418,7 +1491,13 @@ impl ParallaxForkRunner {
             let pub_ms = pyth_price
                 .get("timestamp")
                 .and_then(Self::parse_u64_json)
-                .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+                .map(|t| {
+                    if t < 10_000_000_000 {
+                        t.saturating_mul(1000)
+                    } else {
+                        t
+                    }
+                });
             if price > 0.0 || pub_ms.is_some() {
                 return (price, conf, pub_ms);
             }
@@ -1440,7 +1519,13 @@ impl ParallaxForkRunner {
             .or_else(|| f.get("timestamp_ms"))
             .or_else(|| f.get("publish_time"))
             .and_then(Self::parse_u64_json)
-            .map(|t| if t < 10_000_000_000 { t.saturating_mul(1000) } else { t });
+            .map(|t| {
+                if t < 10_000_000_000 {
+                    t.saturating_mul(1000)
+                } else {
+                    t
+                }
+            });
         (price, conf, pub_ms)
     }
 
@@ -1654,7 +1739,11 @@ impl ParallaxForkRunner {
                 }
                 continue;
             }
-            for key in ["anomalous_extraction_usd", "net_profit_usd", "extracted_usd"] {
+            for key in [
+                "anomalous_extraction_usd",
+                "net_profit_usd",
+                "extracted_usd",
+            ] {
                 if let Some(val) = evt.get(key).and_then(Self::parse_f64_json) {
                     if val.is_finite() && val > 0.0 {
                         total += val;
@@ -1766,7 +1855,8 @@ impl ParallaxForkRunner {
                     .or_else(|| cmd.get("Call"))
                     .or_else(|| cmd.get("call"))
                     .unwrap_or(cmd);
-                let (pkg, module_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
+                let (pkg, module_from_id) = match mc.get("package").or_else(|| mc.get("module_id"))
+                {
                     Some(serde_json::Value::String(s)) => {
                         let trimmed = s.trim();
                         if let Some((addr, mod_part)) = trimmed.split_once("::") {
@@ -1826,8 +1916,12 @@ impl ParallaxForkRunner {
                 || l.contains("wit_table")
                 || l.starts_with("0x1::")
                 || l.starts_with("0x2::")
-                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000001::")
-                || l.contains("0x0000000000000000000000000000000000000000000000000000000000000002::")
+                || l.contains(
+                    "0x0000000000000000000000000000000000000000000000000000000000000001::",
+                )
+                || l.contains(
+                    "0x0000000000000000000000000000000000000000000000000000000000000002::",
+                )
         };
 
         let mut events: Vec<serde_json::Value> = Vec::new();
@@ -1844,11 +1938,14 @@ impl ParallaxForkRunner {
                 total_findings += 1;
                 let f_str = f.to_string();
                 let f_lc = f_str.to_ascii_lowercase();
-                let is_inf_loop = f_lc.contains("infinitelooporacle")
-                    || f_lc.contains("infinite_loop");
+                let is_inf_loop =
+                    f_lc.contains("infinitelooporacle") || f_lc.contains("infinite_loop");
                 let hits_stdlib = is_benign_stdlib_target(&f_lc)
                     || (!eval.move_call_targets.is_empty()
-                        && eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t)));
+                        && eval
+                            .move_call_targets
+                            .iter()
+                            .all(|t| is_benign_stdlib_target(t)));
                 if is_inf_loop && hits_stdlib {
                     stdlib_inf_loop_findings += 1;
                     continue;
@@ -1856,7 +1953,10 @@ impl ParallaxForkRunner {
                 if let Some(ev_arr) = f.pointer("/extra/events").and_then(|v| v.as_array()) {
                     events.extend(ev_arr.iter().cloned());
                 }
-                if let Some(bcs) = f.pointer("/extra/balance_changes").and_then(|v| v.as_array()) {
+                if let Some(bcs) = f
+                    .pointer("/extra/balance_changes")
+                    .and_then(|v| v.as_array())
+                {
                     for bc in bcs {
                         let amt = bc
                             .get("amount")
@@ -1880,7 +1980,10 @@ impl ParallaxForkRunner {
             eval.rejected_reason = Some("STDLIB_INFINITE_LOOP_FP".to_string());
             return eval;
         }
-        if eval.move_call_targets.iter().all(|t| is_benign_stdlib_target(t))
+        if eval
+            .move_call_targets
+            .iter()
+            .all(|t| is_benign_stdlib_target(t))
             && !eval.move_call_targets.is_empty()
             && lower_raw.contains("infiniteloop")
         {
@@ -1919,7 +2022,10 @@ impl ParallaxForkRunner {
             .strip_prefix("0x")
             .or_else(|| raw.trim().strip_prefix("0X"))
             .unwrap_or(raw.trim());
-        if trimmed.is_empty() || trimmed.len() > 64 || !trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        if trimmed.is_empty()
+            || trimmed.len() > 64
+            || !trimmed.chars().all(|c| c.is_ascii_hexdigit())
+        {
             return None;
         }
         let padded = format!("{:0>64}", trimmed);
@@ -2126,7 +2232,9 @@ impl ParallaxForkRunner {
             .or_else(|| cmd.get("call"))
             .unwrap_or(cmd);
         let pkg_str = match mc.get("package").or_else(|| mc.get("module_id")) {
-            Some(serde_json::Value::String(s)) => s.split("::").next().unwrap_or(s).trim().to_string(),
+            Some(serde_json::Value::String(s)) => {
+                s.split("::").next().unwrap_or(s).trim().to_string()
+            }
             Some(serde_json::Value::Object(mobj)) => mobj
                 .get("address")
                 .or_else(|| mobj.get("package"))
@@ -2423,7 +2531,11 @@ impl ParallaxForkRunner {
         if base.is_empty() {
             return false;
         }
-        let segs: Vec<&str> = base.split("::").map(str::trim).filter(|p| !p.is_empty()).collect();
+        let segs: Vec<&str> = base
+            .split("::")
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .collect();
         if segs.last().copied() != Some("TxContext") {
             return false;
         }
@@ -2494,7 +2606,12 @@ impl ParallaxForkRunner {
             .collect()
     }
 
-    fn find_matching_delim_bytes(bytes: &[u8], open_idx: usize, open_b: u8, close_b: u8) -> Option<usize> {
+    fn find_matching_delim_bytes(
+        bytes: &[u8],
+        open_idx: usize,
+        open_b: u8,
+        close_b: u8,
+    ) -> Option<usize> {
         let mut depth = 0usize;
         for (idx, &b) in bytes.iter().enumerate().skip(open_idx) {
             if b == open_b {
@@ -2594,12 +2711,8 @@ impl ParallaxForkRunner {
                             i += 1;
                         }
                         let full = &clean[mstart..i];
-                        current_module = full
-                            .rsplit("::")
-                            .next()
-                            .unwrap_or(full)
-                            .trim()
-                            .to_string();
+                        current_module =
+                            full.rsplit("::").next().unwrap_or(full).trim().to_string();
                         pending_public = false;
                         pending_entry = false;
                         pending_pkg = false;
@@ -2611,7 +2724,9 @@ impl ParallaxForkRunner {
                             k += 1;
                         }
                         if k < n && bytes[k] == b'(' {
-                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, k, b'(', b')') {
+                            if let Some(end_p) =
+                                Self::find_matching_delim_bytes(bytes, k, b'(', b')')
+                            {
                                 let scope = clean[k + 1..end_p].trim();
                                 if scope == "package" {
                                     pending_pkg = true;
@@ -2646,7 +2761,9 @@ impl ParallaxForkRunner {
                         }
                         let mut type_params = Vec::new();
                         if i < n && bytes[i] == b'<' {
-                            if let Some(end_tp) = Self::find_matching_delim_bytes(bytes, i, b'<', b'>') {
+                            if let Some(end_tp) =
+                                Self::find_matching_delim_bytes(bytes, i, b'<', b'>')
+                            {
                                 for tp in Self::split_top_level_type_args(&clean[i + 1..end_tp]) {
                                     let name = tp.split(':').next().unwrap_or(tp).trim();
                                     if !name.is_empty() {
@@ -2661,12 +2778,20 @@ impl ParallaxForkRunner {
                         }
                         let mut params = Vec::new();
                         if i < n && bytes[i] == b'(' {
-                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, i, b'(', b')') {
+                            if let Some(end_p) =
+                                Self::find_matching_delim_bytes(bytes, i, b'(', b')')
+                            {
                                 for item in Self::split_top_level_type_args(&clean[i + 1..end_p]) {
                                     if let Some((raw_n, raw_t)) = item.split_once(':') {
-                                        let pname = raw_n.trim().trim_start_matches("mut ").trim().to_string();
-                                        let ptype = raw_t.split_whitespace().collect::<Vec<_>>().join(" ");
-                                        let is_mut = ptype.starts_with("&mut") || ptype.starts_with("& mut");
+                                        let pname = raw_n
+                                            .trim()
+                                            .trim_start_matches("mut ")
+                                            .trim()
+                                            .to_string();
+                                        let ptype =
+                                            raw_t.split_whitespace().collect::<Vec<_>>().join(" ");
+                                        let is_mut =
+                                            ptype.starts_with("&mut") || ptype.starts_with("& mut");
                                         let is_tx = Self::is_tx_context_param_type(&ptype);
                                         if !pname.is_empty() && !ptype.is_empty() {
                                             params.push(MoveParamAbi {
@@ -2701,9 +2826,14 @@ impl ParallaxForkRunner {
                                 }
                                 scan += 1;
                             }
-                            let raw_ret = clean[rstart..scan].split_whitespace().collect::<Vec<_>>().join(" ");
+                            let raw_ret = clean[rstart..scan]
+                                .split_whitespace()
+                                .collect::<Vec<_>>()
+                                .join(" ");
                             if raw_ret.starts_with('(') && raw_ret.ends_with(')') {
-                                for r in Self::split_top_level_type_args(&raw_ret[1..raw_ret.len() - 1]) {
+                                for r in
+                                    Self::split_top_level_type_args(&raw_ret[1..raw_ret.len() - 1])
+                                {
                                     if !r.is_empty() {
                                         return_types.push(r.to_string());
                                     }
@@ -2714,7 +2844,9 @@ impl ParallaxForkRunner {
                             i = scan;
                         }
                         if i < n && bytes[i] == b'{' {
-                            if let Some(end_b) = Self::find_matching_delim_bytes(bytes, i, b'{', b'}') {
+                            if let Some(end_b) =
+                                Self::find_matching_delim_bytes(bytes, i, b'{', b'}')
+                            {
                                 i = end_b + 1;
                             }
                         }
@@ -2732,8 +2864,11 @@ impl ParallaxForkRunner {
                         } else {
                             MoveFunctionVisibility::Private
                         };
-                        let explicit_ptb_params: Vec<MoveParamAbi> =
-                            params.iter().filter(|p| !p.is_tx_context).cloned().collect();
+                        let explicit_ptb_params: Vec<MoveParamAbi> = params
+                            .iter()
+                            .filter(|p| !p.is_tx_context)
+                            .cloned()
+                            .collect();
                         out.push(MoveFunctionAbi {
                             module_name: current_module.clone(),
                             function_name: fn_name,
@@ -2787,10 +2922,20 @@ impl ParallaxForkRunner {
                 return None;
             }
             for (arg_desc, param_type) in step.arguments.iter().zip(step.param_types.iter()) {
-                if let Some(idx) = arg_desc.get("Input").and_then(|v| v.as_u64()).map(|n| n as usize) {
+                if let Some(idx) = arg_desc
+                    .get("Input")
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize)
+                {
                     if let Some(inp) = inputs.get(idx) {
-                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
-                        if is_pure && CapabilityGuard::validate_argument_pure_compatibility(param_type, true).is_err() {
+                        let is_pure = inp.get("Pure").is_some()
+                            || Self::extract_object_input_variant(inp).is_none();
+                        if is_pure
+                            && CapabilityGuard::validate_argument_pure_compatibility(
+                                param_type, true,
+                            )
+                            .is_err()
+                        {
                             return None;
                         }
                     }
@@ -2868,17 +3013,15 @@ impl ParallaxForkRunner {
         } else if let Some(arr) = val.as_array() {
             if arr.len() == 32 {
                 let mut out = [0u8; 32];
-                if arr
-                    .iter()
-                    .enumerate()
-                    .all(|(i, v)| match v.as_u64().and_then(|n| u8::try_from(n).ok()) {
+                if arr.iter().enumerate().all(|(i, v)| {
+                    match v.as_u64().and_then(|n| u8::try_from(n).ok()) {
                         Some(b) => {
                             out[i] = b;
                             true
                         }
                         None => false,
-                    })
-                {
+                    }
+                }) {
                     return out;
                 }
             }
@@ -2947,18 +3090,19 @@ impl ParallaxForkRunner {
     pub fn extract_object_input_variant<'a>(
         inp: &'a serde_json::Value,
     ) -> Option<(&'static str, &'a serde_json::Value)> {
-        let match_obj_map = |v: &'a serde_json::Value| -> Option<(&'static str, &'a serde_json::Value)> {
-            if let Some(shared) = v.get("SharedObject").or_else(|| v.get("shared_object")) {
-                return Some(("SharedObject", shared));
-            }
-            if let Some(owned) = v.get("ImmOrOwnedObject") {
-                return Some(("ImmOrOwnedObject", owned));
-            }
-            if let Some(recv) = v.get("Receiving") {
-                return Some(("Receiving", recv));
-            }
-            None
-        };
+        let match_obj_map =
+            |v: &'a serde_json::Value| -> Option<(&'static str, &'a serde_json::Value)> {
+                if let Some(shared) = v.get("SharedObject").or_else(|| v.get("shared_object")) {
+                    return Some(("SharedObject", shared));
+                }
+                if let Some(owned) = v.get("ImmOrOwnedObject") {
+                    return Some(("ImmOrOwnedObject", owned));
+                }
+                if let Some(recv) = v.get("Receiving") {
+                    return Some(("Receiving", recv));
+                }
+                None
+            };
         if let Some(found) = match_obj_map(inp) {
             return Some(found);
         }
@@ -3116,9 +3260,9 @@ impl ParallaxForkRunner {
                             return None;
                         }
                         let id_bytes = arr[0].as_str().and_then(Self::decode_sui_address_32)?;
-                        let ver = arr[1].as_u64().or_else(|| {
-                            arr[1].as_str().and_then(|s| s.parse::<u64>().ok())
-                        })?;
+                        let ver = arr[1]
+                            .as_u64()
+                            .or_else(|| arr[1].as_str().and_then(|s| s.parse::<u64>().ok()))?;
                         let digest_bytes = Self::decode_object_digest_32(&arr[2]);
                         (id_bytes, ver, digest_bytes)
                     } else if let Some(obj) = payload.as_object() {
@@ -3127,12 +3271,10 @@ impl ParallaxForkRunner {
                             .or_else(|| obj.get("id"))
                             .and_then(|v| v.as_str())
                             .and_then(Self::decode_sui_address_32)?;
-                        let ver = obj
-                            .get("version")
-                            .and_then(|v| {
-                                v.as_u64()
-                                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
-                            })?;
+                        let ver = obj.get("version").and_then(|v| {
+                            v.as_u64()
+                                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                        })?;
                         let digest_bytes = obj
                             .get("digest")
                             .map(Self::decode_object_digest_32)
@@ -3184,27 +3326,53 @@ impl ParallaxForkRunner {
         }
         let norm = pkg_or_slug.trim().to_ascii_lowercase();
         let canonical_hex = match norm.as_str() {
-            "cetus" | "cetus_clmm" | "cetusclmm" => "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
-            "deepbook" | "deepbook_v3" | "deepbookv3" => "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
-            "scallop" | "scallop_protocol" | "scallop_lending" => "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
-            "navi" | "navi_prime" | "lending_core" => "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            "cetus" | "cetus_clmm" | "cetusclmm" => {
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+            }
+            "deepbook" | "deepbook_v3" | "deepbookv3" => {
+                "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+            }
+            "scallop" | "scallop_protocol" | "scallop_lending" => {
+                "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+            }
+            "navi" | "navi_prime" | "lending_core" => {
+                "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"
+            }
             "suilend" => "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
             "aftermath" => "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
             "turbos" => "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
-            "kriya" | "kriya_dex" => "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "kriya" | "kriya_dex" => {
+                "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"
+            }
             "flowx" => "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
             "flowx_clmm" => "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d",
-            "bluefin" | "bluefin_spot" => "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
-            "bucket" | "bucket_protocol" => "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
-            "pyth" | "pyth_oracle" => "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
-            "wormhole" | "wormhole_bridge" => "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
-            "haedal" | "haedal_staking" => "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
-            "volo" | "volo_lst" => "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
-            "typus" | "typus_finance" => "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+            "bluefin" | "bluefin_spot" => {
+                "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267"
+            }
+            "bucket" | "bucket_protocol" => {
+                "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"
+            }
+            "pyth" | "pyth_oracle" => {
+                "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"
+            }
+            "wormhole" | "wormhole_bridge" => {
+                "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"
+            }
+            "haedal" | "haedal_staking" => {
+                "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"
+            }
+            "volo" | "volo_lst" => {
+                "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"
+            }
+            "typus" | "typus_finance" => {
+                "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a"
+            }
             "nemo" => "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
             "nemo_protocol" => "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e",
             "x_oracle" => "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee",
-            "sui_x_oracle" | "sui_x_oracle_rules" | "x_oracle_rules" => "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            "sui_x_oracle" | "sui_x_oracle_rules" | "x_oracle_rules" => {
+                "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3"
+            }
             _ => return None,
         };
         Self::decode_sui_address_32(canonical_hex)
@@ -3273,7 +3441,10 @@ impl ParallaxForkRunner {
                 .or_else(|| cmd.get("call"))
             {
                 m
-            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+            } else if cmd.get("package").is_some()
+                || cmd.get("module").is_some()
+                || cmd.get("module_id").is_some()
+            {
                 cmd
             } else {
                 return "unsupported_command_variant";
@@ -3364,7 +3535,9 @@ impl ParallaxForkRunner {
     /// seed bytes (either pre-serialized BCS or Movy/AutoCombo JSON) paired with a static
     /// rejection reason tag (`"ok"`, `"no_candidate_seed_file"`, `"invalid_seed_json"`, or
     /// `classify_seed_bcs_rejection_reason`). Never emits raw PTB payloads, keys, or object IDs.
-    pub fn classify_candidate_bcs_or_reason(raw_opt: Option<&[u8]>) -> (Option<Vec<u8>>, &'static str) {
+    pub fn classify_candidate_bcs_or_reason(
+        raw_opt: Option<&[u8]>,
+    ) -> (Option<Vec<u8>>, &'static str) {
         let Some(raw) = raw_opt else {
             return (None, "no_candidate_seed_file");
         };
@@ -3386,7 +3559,9 @@ impl ParallaxForkRunner {
     /// Applies `strip_hooks_only` (`0xdeadbeef::*`), recursively encodes `TypeTag`/`StructTag`
     /// `type_arguments`, preserves `Argument::GasCoin`/`Input`/`Result`/`NestedResult`, and uses
     /// a funded local-fork sender (never `0x0`).
-    pub fn build_unsigned_bcs_transaction_data_v1_from_seed_json(raw_bytes: &[u8]) -> Option<Vec<u8>> {
+    pub fn build_unsigned_bcs_transaction_data_v1_from_seed_json(
+        raw_bytes: &[u8],
+    ) -> Option<Vec<u8>> {
         let doc: serde_json::Value = serde_json::from_slice(raw_bytes).ok()?;
         if let Some(explicit) = Self::extract_explicit_bcs_from_json(&doc) {
             if Self::is_structural_transaction_data_v1(&explicit) {
@@ -3430,7 +3605,8 @@ impl ParallaxForkRunner {
         }
 
         let parse_ptb_arg = |a: &serde_json::Value| -> Option<PtbArg> {
-            if a.as_str().is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
+            if a.as_str()
+                .is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
                 || a.get("GasCoin").is_some()
             {
                 return Some(PtbArg::GasCoin);
@@ -3531,10 +3707,16 @@ impl ParallaxForkRunner {
                 if sources.is_empty() {
                     return None;
                 }
-                parsed_cmds.push(PtbCmd::MergeCoins { destination, sources });
+                parsed_cmds.push(PtbCmd::MergeCoins {
+                    destination,
+                    sources,
+                });
                 continue;
             }
-            if let Some(tr) = cmd.get("TransferObjects").or_else(|| cmd.get("transfer_objects")) {
+            if let Some(tr) = cmd
+                .get("TransferObjects")
+                .or_else(|| cmd.get("transfer_objects"))
+            {
                 let (objs_arr, addr_val) = if let Some(arr) = tr.as_array() {
                     if arr.len() < 2 {
                         return None;
@@ -3563,7 +3745,10 @@ impl ParallaxForkRunner {
                 .or_else(|| cmd.get("call"))
             {
                 m
-            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+            } else if cmd.get("package").is_some()
+                || cmd.get("module").is_some()
+                || cmd.get("module_id").is_some()
+            {
                 cmd
             } else {
                 return None;
@@ -3652,9 +3837,12 @@ impl ParallaxForkRunner {
                     if let PtbArg::Input(in_idx) = pa {
                         if let Some(pts) = &param_types {
                             if let Some(pt) = pts.get(arg_idx) {
-                                if let Some(seq_inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+                                if let Some(seq_inputs) =
+                                    doc.pointer("/sequence/inputs").and_then(|v| v.as_array())
+                                {
                                     if let Some(inp) = seq_inputs.get(in_idx as usize) {
-                                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
+                                        let is_pure = inp.get("Pure").is_some()
+                                            || Self::extract_object_input_variant(inp).is_none();
                                         if is_pure && CapabilityGuard::validate_argument_pure_compatibility(pt, true).is_err() {
                                             return None;
                                         }
@@ -3747,7 +3935,10 @@ impl ParallaxForkRunner {
                     }
 
                     // arguments: Vec<Argument> (fail-closed if any argument index is invalid/out of bounds)
-                    if !args.iter().all(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len())) {
+                    if !args
+                        .iter()
+                        .all(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len()))
+                    {
                         return None;
                     }
                     Self::encode_bcs_uleb128(args.len() as u64, &mut bcs);
@@ -3807,9 +3998,11 @@ impl ParallaxForkRunner {
         }
 
         // sender: SuiAddress (32 bytes, funded local-fork sender; never 0x0)
-        let sender_str = Self::resolve_funded_fork_sender(doc.get("sender").and_then(|v| v.as_str()));
-        let sender = Self::decode_sui_address_32(&sender_str)
-            .unwrap_or_else(|| Self::decode_sui_address_32(DEFAULT_LOCAL_FORK_FUNDED_SENDER).unwrap());
+        let sender_str =
+            Self::resolve_funded_fork_sender(doc.get("sender").and_then(|v| v.as_str()));
+        let sender = Self::decode_sui_address_32(&sender_str).unwrap_or_else(|| {
+            Self::decode_sui_address_32(DEFAULT_LOCAL_FORK_FUNDED_SENDER).unwrap()
+        });
         bcs.extend_from_slice(&sender);
 
         // gas_data: GasData { payment: Vec<ObjectRef>, owner: SuiAddress, price: u64, budget: u64 }
@@ -3856,7 +4049,11 @@ impl ParallaxForkRunner {
         };
         let mut active_protocols: Vec<String> = Vec::new();
         for p in raw_protocols {
-            if !p.is_empty() && !active_protocols.iter().any(|existing| existing.eq_ignore_ascii_case(&p)) {
+            if !p.is_empty()
+                && !active_protocols
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(&p))
+            {
                 active_protocols.push(p);
             }
         }
@@ -3932,7 +4129,8 @@ impl ParallaxForkRunner {
                     dynamic_field_check: DynamicFieldIsolationState {
                         parent_object_id: format!("0xshared_{}_obj", proto.to_lowercase()),
                         dynamic_field_count: 14,
-                        has_orphaned_keys: (proto == "Suilend" || proto == "Bucket") && divergence > 1.0,
+                        has_orphaned_keys: (proto == "Suilend" || proto == "Bucket")
+                            && divergence > 1.0,
                         has_type_collision: false,
                     },
                     oracle_states,
@@ -3999,13 +4197,23 @@ impl ParallaxForkRunner {
             // Self::classify_candidate_ptb(candidate_ptb_bytes) strictly enforced
             Self::classify_candidate_ptb_strict(candidate_ptb_bytes)
         };
+        // PKG163-PARALLAX-REVIEW-FIX: cryptographically bind the live replay
+        // report to the EXACT binary BCS PTB bytes actually submitted to a fork
+        // call (`;candidate_ptb_sha256=<hex>` in the report status), so
+        // coupled-live validation compares the exact verified PTB digest
+        // instead of trusting status labels. Only encodings that really submit
+        // binary BCS to a fork execution/simulation/inspection call record a
+        // digest; delegated seed/trace handling and rejected payloads stay
+        // unbound (fail-closed for the coupled-live path).
+        let mut replayed_ptb_sha256: Option<String> = None;
         let mut has_concrete_candidate_ptb = matches!(
             ptb_encoding,
             CandidatePtbEncoding::ValidBcsTransaction
                 | CandidatePtbEncoding::MovyJsonSeed
                 | CandidatePtbEncoding::MovyTraceText
         );
-        let mut status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+        let mut status_label =
+            "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
         let mut grpc_status_recorded: Option<String> = None;
         let mut grpc_message_recorded: Option<String> = None;
         let mut gross_extraction_usd = 0.0_f64;
@@ -4019,6 +4227,8 @@ impl ParallaxForkRunner {
         );
 
         if ptb_encoding == CandidatePtbEncoding::ValidBcsTransaction {
+            // These exact bytes are submitted to SimulateTransaction below.
+            replayed_ptb_sha256 = Some(economic_sha256_hex(&built_ptb_bytes));
             let ptb_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                 transaction_bytes: built_ptb_bytes,
                 sender: default_sender.clone(),
@@ -4031,8 +4241,7 @@ impl ParallaxForkRunner {
             for sim_ep in &sim_endpoints {
                 let is_primary = sim_ep == &self.config.grpc_endpoint;
                 match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                    sim_ep,
-                    &ptb_req,
+                    sim_ep, &ptb_req,
                 )
                 .await
                 {
@@ -4048,16 +4257,21 @@ impl ParallaxForkRunner {
                             gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
                             if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
                                 observed_sim_events = sim_resp.events.clone();
-                                let real_extracted = Self::extract_net_balance_change_usd_from_events(
-                                    &sim_resp.events,
-                                    Some(&default_sender),
-                                    2.15,
-                                );
+                                let real_extracted =
+                                    Self::extract_net_balance_change_usd_from_events(
+                                        &sim_resp.events,
+                                        Some(&default_sender),
+                                        2.15,
+                                    );
                                 if real_extracted > 0.0 {
                                     gross_extraction_usd = real_extracted;
-                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                                    status_label =
+                                        "replayed_candidate_ptb_via_tonic_grpc_extraction_observed"
+                                            .to_string();
                                 } else {
-                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                                    status_label =
+                                        "replayed_candidate_ptb_via_tonic_grpc_no_extraction"
+                                            .to_string();
                                 }
                             } else if Self::classify_dos_or_abort_divergence(
                                 &sim_resp.execution_status,
@@ -4071,7 +4285,10 @@ impl ParallaxForkRunner {
                                     sim_resp.execution_status
                                 );
                             } else if !sim_resp.execution_status.is_empty() {
-                                status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                                status_label = format!(
+                                    "replayed_candidate_ptb_status_{}",
+                                    sim_resp.execution_status
+                                );
                             }
                         } else {
                             // Secondary endpoint (e.g. patched control): track differential divergence without corrupting primary gas/events
@@ -4115,7 +4332,10 @@ impl ParallaxForkRunner {
                 gross_extraction_usd = 0.0;
                 grpc_status_recorded = Some("REJECTED_FP".to_string());
                 grpc_message_recorded = Some(rej_reason.clone());
-                status_label = format!("rejected_movy_json_seed_{}", rej_reason.to_ascii_lowercase());
+                status_label = format!(
+                    "rejected_movy_json_seed_{}",
+                    rej_reason.to_ascii_lowercase()
+                );
             } else {
                 let mut verified_seed_objs = 0usize;
                 for obj_id in eval.shared_object_ids.iter().take(12) {
@@ -4130,7 +4350,13 @@ impl ParallaxForkRunner {
                     .unwrap_or_else(|| "movy_json_seed".to_string());
                 // F-42: Build genuine unsigned BCS TransactionData::V1 from parsed seed/AutoCombo
                 // (or embedded tx_bcs_base64/tx_bcs_hex/bcs_tx_bytes) and pass Some(&bcs) — never None!
-                let seed_bcs_opt = Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
+                let seed_bcs_opt =
+                    Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
+                // Bind to the exact BCS bytes handed to the fork verifier; a
+                // seed without buildable BCS stays unbound (fail-closed).
+                if let Some(seed_bcs) = seed_bcs_opt.as_ref() {
+                    replayed_ptb_sha256 = Some(economic_sha256_hex(seed_bcs));
+                }
                 let bcs_reject_reason = if seed_bcs_opt.is_none() {
                     let reason = serde_json::from_slice::<serde_json::Value>(&built_ptb_bytes)
                         .ok()
@@ -4176,7 +4402,8 @@ impl ParallaxForkRunner {
                             res.endpoint,
                             res.served_from_cache
                         ));
-                        let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
+                        let all_objs_checked =
+                            eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
                         // F-43: E3 fail-closed! Never adopt `eval.extracted_usd` without genuine
                         // live `SimulateTransaction` confirmation from `FullForkPtbVerifier`.
                         if all_objs_checked
@@ -4184,13 +4411,17 @@ impl ParallaxForkRunner {
                             && full_fork_rec.net_balance_delta_usd > 0.0
                         {
                             gross_extraction_usd = full_fork_rec.net_balance_delta_usd;
-                            status_label = "replayed_movy_json_seed_fork_verified_extraction_observed".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_fork_verified_extraction_observed"
+                                    .to_string();
                         } else if all_objs_checked && full_fork_rec.technical_verified {
                             gross_extraction_usd = 0.0;
-                            status_label = "replayed_movy_json_seed_fork_verified_no_extraction".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_fork_verified_no_extraction".to_string();
                         } else {
                             gross_extraction_usd = 0.0;
-                            status_label = "replayed_movy_json_seed_unconfirmed_no_simulate_tx".to_string();
+                            status_label =
+                                "replayed_movy_json_seed_unconfirmed_no_simulate_tx".to_string();
                         }
                     }
                     Err(e) => {
@@ -4220,9 +4451,11 @@ impl ParallaxForkRunner {
                         res.info.checkpoint_height, res.info.chain, res.endpoint, res.served_from_cache
                     ));
                     status_label = if res.served_from_cache {
-                        "replayed_movy_trace_text_delegated_cached_metadata_no_extraction".to_string()
+                        "replayed_movy_trace_text_delegated_cached_metadata_no_extraction"
+                            .to_string()
                     } else {
-                        "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string()
+                        "replayed_movy_trace_text_delegated_state_verified_no_extraction"
+                            .to_string()
                     };
                 }
                 Err(e) => {
@@ -4240,7 +4473,13 @@ impl ParallaxForkRunner {
             // Raw SMT scalar or malformed binary bytes: fail closed without sending to Tonic SimulateTransaction.
             has_concrete_candidate_ptb = false;
             status_label = "rejected_raw_scalar_or_malformed_bcs_not_sent_to_grpc".to_string();
-        } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        } else if let Some(ptb_b64) = self
+            .config
+            .candidate_ptb_b64
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let decoded_opt = Self::decode_base64_bcs(ptb_b64);
             let (_, b64_encoding) = Self::classify_candidate_ptb_strict(
                 decoded_opt.as_deref().or(Some(ptb_b64.as_bytes())),
@@ -4248,6 +4487,9 @@ impl ParallaxForkRunner {
             if b64_encoding == CandidatePtbEncoding::ValidBcsTransaction {
                 has_concrete_candidate_ptb = true;
                 ptb_encoding = CandidatePtbEncoding::ValidBcsTransaction;
+                if let Some(decoded_ptb) = decoded_opt.as_ref() {
+                    replayed_ptb_sha256 = Some(economic_sha256_hex(decoded_ptb));
+                }
                 match self.dev_inspect_ptb(&default_sender, ptb_b64).await {
                     Ok(inspect_json) => {
                         grpc_status_recorded = Some("OK".to_string());
@@ -4267,9 +4509,7 @@ impl ParallaxForkRunner {
                             .get("execution_status")
                             .and_then(|v| v.as_str())
                             .unwrap_or("");
-                        let err_msg = inspect_json
-                            .get("error_message")
-                            .and_then(|v| v.as_str());
+                        let err_msg = inspect_json.get("error_message").and_then(|v| v.as_str());
                         let events = inspect_json
                             .get("events")
                             .and_then(|v| v.as_array())
@@ -4284,13 +4524,23 @@ impl ParallaxForkRunner {
                             );
                             if real_extracted > 0.0 {
                                 gross_extraction_usd = real_extracted;
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                                status_label =
+                                    "replayed_candidate_ptb_via_tonic_grpc_extraction_observed"
+                                        .to_string();
                             } else {
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                                status_label =
+                                    "replayed_candidate_ptb_via_tonic_grpc_no_extraction"
+                                        .to_string();
                             }
-                        } else if Self::classify_dos_or_abort_divergence(exec_status, err_msg, None, None) {
+                        } else if Self::classify_dos_or_abort_divergence(
+                            exec_status,
+                            err_msg,
+                            None,
+                            None,
+                        ) {
                             dos_abort_observed = true;
-                            status_label = format!("replayed_candidate_ptb_dos_abort_{}", exec_status);
+                            status_label =
+                                format!("replayed_candidate_ptb_dos_abort_{}", exec_status);
                         } else if !exec_status.is_empty() {
                             status_label = format!("replayed_candidate_ptb_status_{}", exec_status);
                         }
@@ -4335,7 +4585,10 @@ impl ParallaxForkRunner {
                     });
                     grpc_message_recorded = Some(format!(
                         "service_info_cp={}_epoch={}_service_info_ep={}_service_info_cached={}",
-                        res.info.checkpoint_height, res.info.epoch, res.endpoint, res.served_from_cache
+                        res.info.checkpoint_height,
+                        res.info.epoch,
+                        res.endpoint,
+                        res.served_from_cache
                     ));
                     status_label = if res.served_from_cache {
                         "replayed_in_parallel_forks_cached_service_info_no_extraction".to_string()
@@ -4368,7 +4621,9 @@ impl ParallaxForkRunner {
 
         let mut oracle_states = Vec::with_capacity(self.config.oracles.len());
         for prov in &self.config.oracles {
-            let obj_entry = Self::resolve_protocol_shared_objects(prov).into_iter().next();
+            let obj_entry = Self::resolve_protocol_shared_objects(prov)
+                .into_iter()
+                .next();
             let fetched_oracle = if let Some((_, obj_id)) = obj_entry {
                 if let Some(cached) = obj_cache.get(obj_id) {
                     cached.clone()
@@ -4506,7 +4761,9 @@ impl ParallaxForkRunner {
         if accessible_objects_count > 0
             && status_label == "replayed_in_parallel_forks_via_tonic_grpc_no_extraction"
         {
-            status_label = "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction".to_string();
+            status_label =
+                "replayed_in_parallel_forks_via_tonic_grpc_objects_verified_no_extraction"
+                    .to_string();
         }
         let exec_cross_ptb = has_concrete_candidate_ptb && active_protocols.len() >= 2;
         status_label = format!(
@@ -4516,6 +4773,9 @@ impl ParallaxForkRunner {
             exec_cross_ptb,
             ptb_encoding.as_str()
         );
+        if let Some(ref ptb_sha) = replayed_ptb_sha256 {
+            status_label.push_str(&format!(";candidate_ptb_sha256={}", ptb_sha));
+        }
         if let Some(ref gs) = grpc_status_recorded {
             status_label.push_str(&format!(";grpc_status={}", gs));
         }
@@ -4579,7 +4839,10 @@ impl ParallaxForkRunner {
     /// FIRST, and only falls back to Read-Only local `checkpoint_full/shared_objects/` snapshot files.
     /// Dead legacy JSON-RPC `http://127.0.0.1:9000` is permanently removed.
     pub async fn fetch_fork_object(&self, object_id: &str) -> Result<serde_json::Value, String> {
-        let clean_id = object_id.trim().trim_start_matches("0x").to_ascii_lowercase();
+        let clean_id = object_id
+            .trim()
+            .trim_start_matches("0x")
+            .to_ascii_lowercase();
         let target_0x = format!("0x{}", clean_id);
 
         let mut grpc_endpoints: Vec<String> = Vec::new();
@@ -4601,7 +4864,11 @@ impl ParallaxForkRunner {
             if idx > 0 && !Self::probe_endpoint_reachability(ep, 80) {
                 continue;
             }
-            match crate::vm_execution_bridge::VmExecutionBridge::get_object_grpc(ep, &target_0x, None).await {
+            match crate::vm_execution_bridge::VmExecutionBridge::get_object_grpc(
+                ep, &target_0x, None,
+            )
+            .await
+            {
                 Ok(json) => return Ok(json),
                 Err(e) => {
                     last_grpc_err = format!("{}: {}", ep, e);
@@ -4609,9 +4876,8 @@ impl ParallaxForkRunner {
             }
         }
 
-        let mut checkpoint_base_dirs: Vec<std::path::PathBuf> = vec![
-            std::path::PathBuf::from("/dev/shm/shadow/checkpoint_full"),
-        ];
+        let mut checkpoint_base_dirs: Vec<std::path::PathBuf> =
+            vec![std::path::PathBuf::from("/dev/shm/shadow/checkpoint_full")];
         if let Ok(data_root) = std::env::var("SHADOW_DATA_ROOT") {
             let trimmed = data_root.trim();
             if !trimmed.is_empty() {
@@ -4681,7 +4947,10 @@ impl ParallaxForkRunner {
 
     /// Fetches the real Clock 0x6 timestamp_ms via live `sui.rpc.v2.LedgerService/GetObject` or `checkpoint_full`.
     pub async fn fetch_live_clock_timestamp_ms(&self) -> Option<u64> {
-        let res = self.fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006").await.ok()?;
+        let res = self
+            .fetch_fork_object("0x0000000000000000000000000000000000000000000000000000000000000006")
+            .await
+            .ok()?;
         Self::extract_clock_timestamp_ms_from_json(&res)
     }
 
@@ -4692,7 +4961,8 @@ impl ParallaxForkRunner {
         sender_address: &str,
         tx_bytes_b64: &str,
     ) -> Result<serde_json::Value, String> {
-        let decoded = Self::decode_base64_bcs(tx_bytes_b64).unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
+        let decoded = Self::decode_base64_bcs(tx_bytes_b64)
+            .unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
         let (tx_bytes, encoding) = Self::classify_candidate_ptb_strict(Some(&decoded));
         if encoding != CandidatePtbEncoding::ValidBcsTransaction || tx_bytes.is_empty() {
             return Err(format!(
@@ -4720,7 +4990,11 @@ impl ParallaxForkRunner {
         };
         let mut last_err = String::new();
         for endpoint in endpoints {
-            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(endpoint, &req).await {
+            match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                endpoint, &req,
+            )
+            .await
+            {
                 Ok(resp) => {
                     return Ok(serde_json::json!({
                         "grpc_path": "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
@@ -4740,7 +5014,10 @@ impl ParallaxForkRunner {
                 }
             }
         }
-        Err(format!("Failed Tonic gRPC SimulateTransaction: {}", last_err))
+        Err(format!(
+            "Failed Tonic gRPC SimulateTransaction: {}",
+            last_err
+        ))
     }
 }
 
@@ -4754,10 +5031,13 @@ mod tests {
         assert!(cetus_objs.iter().any(|(k, _)| *k == "cetus_global_config"));
         assert!(cetus_objs
             .iter()
-            .any(|(_, id)| *id == "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"));
+            .any(|(_, id)| *id
+                == "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"));
 
         let scallop_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Scallop");
-        assert!(scallop_objs.iter().any(|(k, _)| *k == "scallop_market_core"));
+        assert!(scallop_objs
+            .iter()
+            .any(|(k, _)| *k == "scallop_market_core"));
 
         let unknown_objs = ParallaxForkRunner::resolve_protocol_shared_objects("Typus");
         assert_eq!(unknown_objs[0].0, "sui_clock");
@@ -4846,12 +5126,18 @@ mod tests {
             CandidatePtbEncoding::MovyTraceText
         );
         assert_eq!(report.observations.len(), 1);
-        let allowed_cetus_ids: Vec<&str> = ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
-            .into_iter()
-            .map(|(_, id)| id)
-            .collect();
+        let allowed_cetus_ids: Vec<&str> =
+            ParallaxForkRunner::resolve_protocol_shared_objects("Cetus_CLMM")
+                .into_iter()
+                .map(|(_, id)| id)
+                .collect();
         assert!(
-            allowed_cetus_ids.contains(&report.observations[0].dynamic_field_check.parent_object_id.as_str()),
+            allowed_cetus_ids.contains(
+                &report.observations[0]
+                    .dynamic_field_check
+                    .parent_object_id
+                    .as_str()
+            ),
             "unexpected Cetus parent_object_id: {}",
             report.observations[0].dynamic_field_check.parent_object_id
         );
@@ -4878,12 +5164,19 @@ mod tests {
             ParallaxForkRunner::compute_net_extracted_value_usd(0.005, 0, 0, 0, 2.15),
             0.0
         );
-        let net = ParallaxForkRunner::compute_net_extracted_value_usd(100.0, 2_000_000, 8_000_000, 1_000_000, 2.0);
+        let net = ParallaxForkRunner::compute_net_extracted_value_usd(
+            100.0, 2_000_000, 8_000_000, 1_000_000, 2.0,
+        );
         assert!((net - 99.982).abs() < 1e-6);
 
-        assert_eq!(ParallaxForkRunner::build_candidate_ptb_bcs(None), (Vec::new(), false));
         assert_eq!(
-            ParallaxForkRunner::build_candidate_ptb_bcs(Some(b"{\"sequence\":{\"inputs\":[],\"commands\":[]}}")),
+            ParallaxForkRunner::build_candidate_ptb_bcs(None),
+            (Vec::new(), false)
+        );
+        assert_eq!(
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(
+                b"{\"sequence\":{\"inputs\":[],\"commands\":[]}}"
+            )),
             (Vec::new(), false)
         );
         assert_eq!(
@@ -4892,18 +5185,24 @@ mod tests {
         );
 
         let concrete_seed = r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#;
-        let (built, is_concrete) = ParallaxForkRunner::build_candidate_ptb_bcs(Some(concrete_seed.as_bytes()));
+        let (built, is_concrete) =
+            ParallaxForkRunner::build_candidate_ptb_bcs(Some(concrete_seed.as_bytes()));
         assert!(is_concrete);
         assert!(!built.is_empty());
 
-        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"sequence":{"commands":[]}}"#).is_none());
+        assert!(
+            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"sequence":{"commands":[]}}"#)
+                .is_none()
+        );
         assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(concrete_seed).is_some());
-        assert!(
-            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveSequence { commands: [] }"}"#).is_none()
-        );
-        assert!(
-            ParallaxForkRunner::extract_movy_crash_ptb_bcs(r#"{"trigger":"new_crash","sequence":"MoveCall(0x1eab::pool::swap)"}"#).is_some()
-        );
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(
+            r#"{"trigger":"new_crash","sequence":"MoveSequence { commands: [] }"}"#
+        )
+        .is_none());
+        assert!(ParallaxForkRunner::extract_movy_crash_ptb_bcs(
+            r#"{"trigger":"new_crash","sequence":"MoveCall(0x1eab::pool::swap)"}"#
+        )
+        .is_some());
     }
 
     #[tokio::test]
@@ -5013,7 +5312,10 @@ mod tests {
             "outcome": {"findings": [{"oracle": "TypedBugOracle"}]}
         }"#;
         let ev_mock = ParallaxForkRunner::evaluate_movy_json_seed_payload(mock_seed);
-        assert_eq!(ev_mock.rejected_reason.as_deref(), Some("MOCK_OR_CALIBRATION_SEED"));
+        assert_eq!(
+            ev_mock.rejected_reason.as_deref(),
+            Some("MOCK_OR_CALIBRATION_SEED")
+        );
         assert_eq!(ev_mock.extracted_usd, 0.0);
 
         // 2. Benign stdlib InfiniteLoopOracle must be rejected hard
@@ -5025,7 +5327,10 @@ mod tests {
             "outcome": {"findings": [{"oracle": "InfiniteLoopOracle", "location": "0x2::vec_map::get_idx_opt"}]}
         }"#;
         let ev_loop = ParallaxForkRunner::evaluate_movy_json_seed_payload(stdlib_loop_seed);
-        assert_eq!(ev_loop.rejected_reason.as_deref(), Some("STDLIB_INFINITE_LOOP_FP"));
+        assert_eq!(
+            ev_loop.rejected_reason.as_deref(),
+            Some("STDLIB_INFINITE_LOOP_FP")
+        );
 
         // 3. Real Mainnet Cetus/NAVI MovyJsonSeed extracts SharedObjects, MoveCalls, and event/balance USD
         let real_seed = br#"{
@@ -5069,9 +5374,13 @@ mod tests {
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("kriya_dex").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("nemo_protocol").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("x_oracle").is_some());
-        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("sui_x_oracle_rules").is_some());
+        assert!(
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("sui_x_oracle_rules").is_some()
+        );
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bluefin_spot").is_some());
-        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bucket_protocol").is_some());
+        assert!(
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bucket_protocol").is_some()
+        );
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("haedal_staking").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("volo_lst").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("typus_finance").is_some());
@@ -5082,22 +5391,34 @@ mod tests {
         // 1. Struct/Type identification vs function identification
         assert!(CapabilityGuard::is_struct_or_type_identifier("SUI"));
         assert!(CapabilityGuard::is_struct_or_type_identifier("Pool"));
-        assert!(CapabilityGuard::is_struct_or_type_identifier("GlobalConfig"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier(
+            "GlobalConfig"
+        ));
         assert!(CapabilityGuard::is_struct_or_type_identifier("AdminCap"));
-        assert!(CapabilityGuard::is_struct_or_type_identifier("Balance<0x2::sui::SUI>"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier(
+            "Balance<0x2::sui::SUI>"
+        ));
         assert!(CapabilityGuard::is_struct_or_type_identifier("u64"));
         assert!(CapabilityGuard::is_struct_or_type_identifier("address"));
 
         assert!(!CapabilityGuard::is_struct_or_type_identifier("flash_swap"));
         assert!(!CapabilityGuard::is_struct_or_type_identifier("deposit"));
         assert!(!CapabilityGuard::is_struct_or_type_identifier("borrow"));
-        assert!(!CapabilityGuard::is_struct_or_type_identifier("_internal_mint"));
+        assert!(!CapabilityGuard::is_struct_or_type_identifier(
+            "_internal_mint"
+        ));
 
-        assert!(CapabilityGuard::is_valid_callable_function_name("flash_swap"));
-        assert!(CapabilityGuard::is_valid_callable_function_name("deposit_entry"));
+        assert!(CapabilityGuard::is_valid_callable_function_name(
+            "flash_swap"
+        ));
+        assert!(CapabilityGuard::is_valid_callable_function_name(
+            "deposit_entry"
+        ));
         assert!(!CapabilityGuard::is_valid_callable_function_name("SUI"));
         assert!(!CapabilityGuard::is_valid_callable_function_name("Pool"));
-        assert!(!CapabilityGuard::is_valid_callable_function_name("GlobalConfig"));
+        assert!(!CapabilityGuard::is_valid_callable_function_name(
+            "GlobalConfig"
+        ));
 
         // 2. Capability & non-primitive ref checks
         assert!(CapabilityGuard::is_capability_type("&AdminCap"));
@@ -5113,7 +5434,9 @@ mod tests {
 
         // 3. Pure argument validation: Pure arg into capability or struct ref is rejected
         assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", true).is_err());
-        assert!(CapabilityGuard::validate_argument_pure_compatibility("&mut Market", true).is_err());
+        assert!(
+            CapabilityGuard::validate_argument_pure_compatibility("&mut Market", true).is_err()
+        );
         assert!(CapabilityGuard::validate_argument_pure_compatibility("u64", true).is_ok());
         assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", false).is_ok());
 
@@ -5124,7 +5447,12 @@ mod tests {
                 "commands": [{"MoveCall": {"package": "cetus", "module": "sui", "function": "SUI"}}]
             }
         }"#;
-        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(struct_call_seed).is_none());
+        assert!(
+            ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+                struct_call_seed
+            )
+            .is_none()
+        );
 
         // 5. Test PTB seed passing Pure arg to capability parameter is rejected fail-closed
         let capability_pure_seed = br#"{
@@ -5141,6 +5469,1646 @@ mod tests {
                 }]
             }
         }"#;
-        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(capability_pure_seed).is_none());
+        assert!(
+            ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+                capability_pure_seed
+            )
+            .is_none()
+        );
+    }
+}
+
+// ============================================================================
+// PKG-162 ALGEBRA-D: Universal Metamorphic Economic Conservation Oracle
+// ============================================================================
+//
+// Mirrors the Python contract in `src/sui_audit_workflow/scheduler.py` 1:1:
+// - Explicit Caller/Reservoir accounting: every reservoir referenced by the
+//   'after' state must have been explicitly declared in the 'before' state
+//   (the oracle NEVER fabricates reservoirs).
+// - P-invariant y^T C <= 0: the flow matrix C holds one row per priced
+//   economic component and one column per transaction; every priced column
+//   (net value change per component) must be non-positive, so value may move
+//   between components but is never created.
+// - Reservoir accounting: the caller's extracted_usd must be covered by the
+//   reservoir drawdown (sum(before) - sum(after)) and no reservoir balance may
+//   increase without a declared inflow.
+// - Metamorphic control: the UNPATCHED PARALLAX local fork (:9002) is compared
+//   against the PATCHED control fork (:9006). Zero mainnet: only the two
+//   local-fork endpoints are ever accepted; mainnet/testnet endpoints are
+//   rejected outright.
+// - Fail-closed activation: without explicit test fixtures, verification is
+//   refused while production activation is OFF before Gate-B
+//   (`SHADOW_ENABLE_ECONOMIC_ORACLE_GATE_B`, default unset = OFF).
+
+/// Environment flag that activates the economic conservation oracle in
+/// production AFTER Gate-B (default unset = OFF before Gate-B).
+pub const ECONOMIC_ORACLE_ACTIVATION_ENV: &str = "SHADOW_ENABLE_ECONOMIC_ORACLE_GATE_B";
+
+/// Conservation tolerance for the P-invariant y^T C <= 0 (matches Python).
+pub const ECONOMIC_ORACLE_CONSERVATION_TOLERANCE: f64 = 1e-9;
+
+/// Environment variable pointing at the Gate-B receipt file that binds
+/// production activation (PKG162-NOGO-HARDENING: the env flag alone is no
+/// longer sufficient; default is OFF without a valid receipt).
+pub const ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV: &str = "SHADOW_ECONOMIC_ORACLE_GATE_B_RECEIPT";
+
+/// Default Gate-B receipt path (relative to the controller working directory).
+pub const DEFAULT_GATE_B_RECEIPT_PATH: &str = "state/gate_b_economic_oracle.json";
+
+/// Gate-B receipt schema version (v2: full binding + provenance required).
+pub const GATE_B_RECEIPT_SCHEMA_VERSION: &str = "gate_b_v2";
+
+/// The exact control pair a Gate-B receipt must bind (PKG162-NACHREVIEW-D).
+pub const GATE_B_CONTROL_BINDING: &str = "unpatched_9002_vs_patched_control_9006";
+
+/// Real provenance digest: SHA-256 over the canonical binding content
+/// (identical canonicalization in scheduler.py and parallax_fork.rs).
+pub fn gate_b_receipt_provenance_sha256(
+    package_id: &str,
+    generation: &str,
+    revision: &str,
+    witness: &str,
+    issuer: &str,
+    issued_at: &str,
+) -> String {
+    let canonical = format!(
+        "{}|B|{}|{}|{}|{}|{}|{}|{}",
+        GATE_B_RECEIPT_SCHEMA_VERSION,
+        package_id,
+        generation,
+        revision,
+        witness,
+        GATE_B_CONTROL_BINDING,
+        issuer,
+        issued_at
+    );
+    let digest = Sha256::digest(canonical.as_bytes());
+    digest.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+/// The only endpoints the economic conservation oracle may ever touch
+/// (unpatched PARALLAX fork :9002 and patched control fork :9006; 0 mainnet).
+pub fn economic_oracle_allowed_endpoints() -> Vec<String> {
+    vec![
+        PARALLAX_VM2_GRPC_ENDPOINT.to_string(),
+        PARALLAX_SERVICE_INFO_FALLBACK_9006.to_string(),
+    ]
+}
+
+/// Which local-fork control a conservation verdict was computed against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EconomicControlKind {
+    Unpatched9002,
+    PatchedControl9006,
+}
+
+impl EconomicControlKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EconomicControlKind::Unpatched9002 => "unpatched_9002",
+            EconomicControlKind::PatchedControl9006 => "patched_control_9006",
+        }
+    }
+
+    fn required_endpoint(self) -> &'static str {
+        match self {
+            EconomicControlKind::Unpatched9002 => PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::PatchedControl9006 => PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        }
+    }
+}
+
+/// Loads and strictly validates the Gate-B receipt (PKG162-NACHREVIEW-D,
+/// fail-closed). The receipt must carry EXACTLY the required keys with full
+/// binding: schema 'gate_b_v2', gate 'B', strict bool passed=true, a parseable
+/// RFC-3339 issued_at, non-empty package_id/generation/revision/witness/
+/// issuer, the exact control binding, and a provenance_sha256 (64 lowercase
+/// hex) matching the SHA-256 over the canonical binding content. A bare
+/// four-field JSON is explicitly rejected; anything invalid keeps production
+/// activation OFF.
+pub fn load_gate_b_receipt(path: &str) -> Result<serde_json::Value, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("unreadable Gate-B receipt {path:?}: {e}"))?;
+    let payload: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("malformed Gate-B receipt {path:?}: {e}"))?;
+    let obj = payload
+        .as_object()
+        .ok_or_else(|| "Gate-B receipt must be a JSON object".to_string())?;
+    const REQUIRED: &[&str] = &[
+        "schema_version",
+        "gate",
+        "passed",
+        "issued_at",
+        "package_id",
+        "generation",
+        "revision",
+        "witness",
+        "control",
+        "issuer",
+        "provenance_sha256",
+    ];
+    for key in obj.keys() {
+        if !REQUIRED.contains(&key.as_str()) {
+            return Err(format!("unknown Gate-B receipt key: {key}"));
+        }
+    }
+    let missing: Vec<&str> = REQUIRED
+        .iter()
+        .copied()
+        .filter(|k| !obj.contains_key(*k))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Gate-B receipt is missing mandatory binding keys (a bare four-field JSON is not acceptable): {missing:?}"
+        ));
+    }
+    if obj.get("schema_version").and_then(|v| v.as_str()) != Some(GATE_B_RECEIPT_SCHEMA_VERSION) {
+        return Err("unsupported Gate-B receipt schema_version".to_string());
+    }
+    if obj.get("gate").and_then(|v| v.as_str()) != Some("B") {
+        return Err("Gate-B receipt must carry gate 'B'".to_string());
+    }
+    if obj.get("passed") != Some(&serde_json::Value::Bool(true)) {
+        return Err("Gate-B receipt must carry the strict bool passed=true".to_string());
+    }
+    let issued_at = obj
+        .get("issued_at")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Gate-B receipt must carry a string issued_at".to_string())?;
+    if issued_at.trim().is_empty() {
+        return Err("Gate-B receipt must carry a non-empty issued_at timestamp".to_string());
+    }
+    chrono::DateTime::parse_from_rfc3339(issued_at)
+        .map_err(|e| format!("Gate-B receipt issued_at must be a valid RFC-3339 timestamp: {e}"))?;
+    for key in ["package_id", "generation", "revision", "witness", "issuer"] {
+        let value = obj
+            .get(key)
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| format!("Gate-B receipt binding key {key} must be a string"))?;
+        if value.trim().is_empty() {
+            return Err(format!(
+                "Gate-B receipt binding key {key} must be a non-empty string"
+            ));
+        }
+    }
+    if obj.get("control").and_then(|v| v.as_str()) != Some(GATE_B_CONTROL_BINDING) {
+        return Err(format!(
+            "Gate-B receipt must bind the exact control pair {GATE_B_CONTROL_BINDING:?}"
+        ));
+    }
+    let provenance = obj
+        .get("provenance_sha256")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "Gate-B receipt provenance_sha256 must be a string".to_string())?;
+    if provenance.len() != 64
+        || !provenance
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    {
+        return Err(
+            "Gate-B receipt provenance_sha256 must be a 64-char lowercase hex digest".to_string(),
+        );
+    }
+    let expected = gate_b_receipt_provenance_sha256(
+        obj.get("package_id").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("generation").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("revision").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("witness").and_then(|v| v.as_str()).unwrap_or(""),
+        obj.get("issuer").and_then(|v| v.as_str()).unwrap_or(""),
+        issued_at,
+    );
+    if provenance != expected {
+        return Err(
+            "Gate-B receipt provenance_sha256 mismatch: the receipt content does not match its provenance digest"
+                .to_string(),
+        );
+    }
+    Ok(payload)
+}
+
+/// Production activation is OFF before Gate-B (default OFF). Requires BOTH the
+/// explicit env flag AND a valid Gate-B receipt (path from
+/// SHADOW_ECONOMIC_ORACLE_GATE_B_RECEIPT, default state/gate_b_economic_oracle.json).
+pub fn economic_oracle_production_active() -> bool {
+    let flag = std::env::var(ECONOMIC_ORACLE_ACTIVATION_ENV)
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
+    if !flag {
+        return false;
+    }
+    let receipt_path = std::env::var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV)
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_GATE_B_RECEIPT_PATH.to_string());
+    load_gate_b_receipt(&receipt_path).is_ok()
+}
+
+/// One explicit Caller/Reservoir economic conservation case (fixture or replay).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicConservationCase {
+    pub case_id: String,
+    pub caller_id: String,
+    /// Explicitly declared reservoir ids (the 'before' state).
+    pub declared_reservoir_ids: Vec<String>,
+    /// Reservoir ids observed in the 'after' state; must be exactly the
+    /// declared set (the oracle never fabricates reservoirs).
+    pub after_reservoir_ids: Vec<String>,
+    /// Balances aligned with `declared_reservoir_ids` (finite, >= 0).
+    pub reservoir_balances_before: Vec<f64>,
+    /// Balances aligned with `after_reservoir_ids` (finite, >= 0).
+    pub reservoir_balances_after: Vec<f64>,
+    /// Price vector y: one entry per priced economic component.
+    pub price_vector: Vec<f64>,
+    /// Flow matrix C: one row per priced component, one column per transaction;
+    /// C[k][t] is the net change of component k in transaction t.
+    pub flow_matrix: Vec<Vec<f64>>,
+    /// Gross USD value the caller extracted (must be covered by the drawdown).
+    pub extracted_usd: f64,
+    /// PKG162-NOGO-HARDENING (4): full observation binding identity. Two
+    /// verdicts are only comparable control-vs-control when caller, audited
+    /// package, checkpoint, PTB input digest AND the patched-control digest
+    /// all match.
+    #[serde(default)]
+    pub package_id: String,
+    #[serde(default)]
+    pub checkpoint_seq: u64,
+    #[serde(default)]
+    pub ptb_input_digest: String,
+    #[serde(default)]
+    pub patch_control_digest: String,
+}
+
+/// Verdict for one case on one control fork.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicConservationVerdict {
+    pub case_id: String,
+    pub caller_id: String,
+    pub endpoint: String,
+    pub control_kind: String,
+    pub invariant_yt_c_max: f64,
+    pub invariant_holds: bool,
+    pub reservoir_drawdown: f64,
+    pub extracted_usd: f64,
+    pub reservoir_violations: Vec<String>,
+    pub reservoir_accounting_holds: bool,
+    pub conserved: bool,
+    pub reason: String,
+    pub mainnet_touched: bool,
+    pub package_id: String,
+    pub checkpoint_seq: u64,
+    pub ptb_input_digest: String,
+    pub patch_control_digest: String,
+}
+
+/// Metamorphic unpatched (:9002) vs patched-control (:9006) comparison.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EconomicControlComparison {
+    pub case_id: String,
+    pub caller_id: String,
+    pub unpatched_conserved: bool,
+    pub patched_control_conserved: bool,
+    pub divergence_on_unpatched_only: bool,
+    pub outcome: String,
+    pub mainnet_touched: bool,
+}
+
+/// Validates the endpoint for a control kind: 0 mainnet, allowed local-fork
+/// endpoints only, and the control kind is hard-bound to its canonical fork.
+pub fn economic_oracle_check_endpoint(
+    endpoint: &str,
+    control_kind: EconomicControlKind,
+) -> Result<(), String> {
+    let ep = endpoint.trim();
+    if ep.contains("mainnet.sui.io") || ep.contains("testnet.sui.io") {
+        return Err(format!(
+            "0 mainnet: the economic conservation oracle never touches Sui mainnet/testnet endpoints (rejected {ep:?})"
+        ));
+    }
+    let allowed = economic_oracle_allowed_endpoints();
+    if !allowed.iter().any(|a| a == ep) {
+        return Err(format!(
+            "endpoint not allowed for the economic conservation oracle (allowed: {allowed:?}, got {ep:?})"
+        ));
+    }
+    let required = control_kind.required_endpoint();
+    if ep != required {
+        return Err(format!(
+            "control kind {} requires endpoint {required:?}, got {ep:?}",
+            control_kind.as_str()
+        ));
+    }
+    Ok(())
+}
+
+/// Validates and verifies one economic conservation case against one control
+/// fork. `test_fixture_mode` permits offline verification of explicitly
+/// recorded fixtures; otherwise the Gate-B activation gate applies.
+pub fn verify_economic_conservation(
+    case: &EconomicConservationCase,
+    endpoint: &str,
+    control_kind: EconomicControlKind,
+    test_fixture_mode: bool,
+) -> Result<EconomicConservationVerdict, String> {
+    economic_oracle_check_endpoint(endpoint, control_kind)?;
+    if !test_fixture_mode && !economic_oracle_production_active() {
+        return Err(format!(
+            "economic conservation oracle production activation is OFF before Gate-B (set {}=1 only after Gate-B; use explicit recorded fixtures for offline verification)",
+            ECONOMIC_ORACLE_ACTIVATION_ENV
+        ));
+    }
+
+    // --- Explicit Caller/Reservoir validation (fail-closed) ---
+    if case.case_id.trim().is_empty() {
+        return Err("case_id must be a non-empty string".to_string());
+    }
+    if case.caller_id.trim().is_empty() {
+        return Err("caller_id must be a non-empty string".to_string());
+    }
+    // PKG162-NOGO-HARDENING (4): full observation binding identity.
+    if case.package_id.trim().is_empty() {
+        return Err(
+            "package_id must be a non-empty string (full observation identity)".to_string(),
+        );
+    }
+    if case.checkpoint_seq == 0 {
+        return Err("checkpoint_seq must be >= 1 (full observation identity)".to_string());
+    }
+    if case.ptb_input_digest.trim().is_empty() {
+        return Err(
+            "ptb_input_digest must be a non-empty string (full observation identity)".to_string(),
+        );
+    }
+    if case.patch_control_digest.trim().is_empty() {
+        return Err(
+            "patch_control_digest must be a non-empty string (full observation identity)"
+                .to_string(),
+        );
+    }
+    if case.declared_reservoir_ids.is_empty() {
+        return Err(
+            "declared_reservoir_ids must be non-empty (explicit reservoirs only)".to_string(),
+        );
+    }
+    if case
+        .declared_reservoir_ids
+        .iter()
+        .any(|id| id.trim().is_empty())
+        || case
+            .after_reservoir_ids
+            .iter()
+            .any(|id| id.trim().is_empty())
+    {
+        return Err("reservoir ids must be non-empty strings".to_string());
+    }
+    if case.reservoir_balances_before.len() != case.declared_reservoir_ids.len()
+        || case.reservoir_balances_after.len() != case.after_reservoir_ids.len()
+    {
+        return Err("reservoir balances must align with their reservoir id vectors".to_string());
+    }
+    for (label, balances) in [
+        ("before", &case.reservoir_balances_before),
+        ("after", &case.reservoir_balances_after),
+    ] {
+        for (idx, bal) in balances.iter().enumerate() {
+            if !bal.is_finite() || *bal < 0.0 {
+                return Err(format!(
+                    "reservoir balance [{label}][{idx}] must be finite and >= 0"
+                ));
+            }
+        }
+    }
+    // PKG162-NOGO-HARDENING (3): duplicate reservoir ids are rejected (they
+    // would alias balances and let value vanish or double-count).
+    {
+        let mut declared_set = case.declared_reservoir_ids.clone();
+        declared_set.sort();
+        declared_set.dedup();
+        if declared_set.len() != case.declared_reservoir_ids.len() {
+            return Err("duplicate declared reservoir ids are rejected".to_string());
+        }
+        let mut after_set = case.after_reservoir_ids.clone();
+        after_set.sort();
+        after_set.dedup();
+        if after_set.len() != case.after_reservoir_ids.len() {
+            return Err("duplicate 'after' reservoir ids are rejected".to_string());
+        }
+    }
+    // Exact before/after ID-set parity: a fabricated reservoir AND a vanished
+    // reservoir are BOTH rejected (a vanished reservoir would silently inflate
+    // the drawdown: before A100 B100 / after A100 must NOT count drawdown 100).
+    let mut declared_sorted = case.declared_reservoir_ids.clone();
+    declared_sorted.sort();
+    let mut after_sorted = case.after_reservoir_ids.clone();
+    after_sorted.sort();
+    if declared_sorted != after_sorted {
+        let undeclared: Vec<String> = case
+            .after_reservoir_ids
+            .iter()
+            .filter(|id| !case.declared_reservoir_ids.contains(id))
+            .cloned()
+            .collect();
+        if !undeclared.is_empty() {
+            return Err(format!(
+                "reservoir creation forbidden: the oracle never fabricates reservoirs; undeclared reservoir(s) appeared only in 'after': {undeclared:?}"
+            ));
+        }
+        let missing: Vec<String> = case
+            .declared_reservoir_ids
+            .iter()
+            .filter(|id| !case.after_reservoir_ids.contains(id))
+            .cloned()
+            .collect();
+        return Err(format!(
+            "reservoir parity violated: reservoir(s) declared in 'before' are missing from 'after' (a vanished reservoir would silently inflate the drawdown): {missing:?}"
+        ));
+    }
+
+    // --- Price vector / flow matrix validation ---
+    if case.price_vector.is_empty() {
+        return Err("price_vector must be non-empty".to_string());
+    }
+    for (idx, p) in case.price_vector.iter().enumerate() {
+        if !p.is_finite() {
+            return Err(format!("price_vector[{idx}] must be finite"));
+        }
+    }
+    let dim = case.price_vector.len();
+    if case.flow_matrix.len() != dim {
+        return Err(format!(
+            "flow_matrix must have one row per price_vector component ({dim}), got {}",
+            case.flow_matrix.len()
+        ));
+    }
+    let row_len = case.flow_matrix.first().map(|r| r.len()).unwrap_or(0);
+    if row_len == 0 || case.flow_matrix.iter().any(|r| r.len() != row_len) {
+        return Err(
+            "flow_matrix rows must be non-empty lists of identical length (columns = transactions)"
+                .to_string(),
+        );
+    }
+    for (i, row) in case.flow_matrix.iter().enumerate() {
+        for (j, v) in row.iter().enumerate() {
+            if !v.is_finite() {
+                return Err(format!("flow_matrix[{i}][{j}] must be finite"));
+            }
+        }
+    }
+    if !case.extracted_usd.is_finite() || case.extracted_usd < 0.0 {
+        return Err("extracted_usd must be finite and >= 0".to_string());
+    }
+
+    // --- P-invariant y^T C <= 0 (per transaction column) ---
+    let num_transactions = row_len;
+    let mut invariant_yt_c_max = f64::NEG_INFINITY;
+    for t in 0..num_transactions {
+        let mut column_value = 0.0_f64;
+        for k in 0..dim {
+            column_value += case.price_vector[k] * case.flow_matrix[k][t];
+        }
+        // PKG163-PARALLAX-REVIEW-FIX: reject non-finite y^T C column aggregates
+        // BEFORE the invariant max. Every entry is finite, but products/sums
+        // can still overflow to +/-inf or cancel to NaN, and f64::max silently
+        // ignores NaN, which would hide a non-conserved column behind the
+        // tolerance (a NaN column must never be skipped).
+        if !column_value.is_finite() {
+            return Err(format!(
+                "P-invariant column {t} value must be finite before the invariant max (non-finite y^T C aggregate: {column_value})"
+            ));
+        }
+        invariant_yt_c_max = invariant_yt_c_max.max(column_value);
+    }
+    let invariant_holds = invariant_yt_c_max <= ECONOMIC_ORACLE_CONSERVATION_TOLERANCE;
+
+    // --- Reservoir accounting (aggregate; PKG162-D8) ---
+    // Legitimate internal transfers BETWEEN declared reservoirs are
+    // conservation-neutral and MUST be accepted. Only unauthorized value
+    // CREATION (the declared reservoirs grow beyond covering the caller's
+    // extraction) and unauthorized value LOSS (value vanishes outside the
+    // declared reservoirs and the caller's extraction) are violations.
+    let mut total_before = 0.0_f64;
+    let mut total_after = 0.0_f64;
+    for (idx, rid) in case.declared_reservoir_ids.iter().enumerate() {
+        total_before += case.reservoir_balances_before[idx];
+        let after_pos = case
+            .after_reservoir_ids
+            .iter()
+            .position(|id| id == rid)
+            .expect("after ids are exactly the declared set (validated above)");
+        total_after += case.reservoir_balances_after[after_pos];
+    }
+    // PKG163-PARALLAX-REVIEW-FIX: reject non-finite reservoir totals BEFORE the
+    // accounting comparisons. Individually finite balances can overflow their
+    // sums to +inf, making drawdown = inf - inf = NaN; every NaN comparison is
+    // false, which would silently mark unauthorized value creation as
+    // conserved. The drawdown itself is re-checked for the same reason
+    // (defense-in-depth before the comparisons below).
+    if !total_before.is_finite() || !total_after.is_finite() {
+        return Err(format!(
+            "reservoir totals must be finite before the drawdown comparison (before={total_before}, after={total_after})"
+        ));
+    }
+    let drawdown = total_before - total_after;
+    if !drawdown.is_finite() {
+        return Err(format!(
+            "reservoir drawdown must be finite before the accounting comparisons (drawdown={drawdown})"
+        ));
+    }
+    let mut reservoir_violations: Vec<String> = Vec::new();
+    if case.extracted_usd > drawdown + ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        reservoir_violations.push("unauthorized_reservoir_value_creation".to_string());
+    }
+    if drawdown > case.extracted_usd + ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        reservoir_violations.push("unauthorized_reservoir_value_loss".to_string());
+    }
+    let reservoir_accounting_holds = reservoir_violations.is_empty();
+    let conserved = invariant_holds && reservoir_accounting_holds;
+    let reason = if conserved {
+        "conserved".to_string()
+    } else if !invariant_holds {
+        "p_invariant_violated_yt_c_positive".to_string()
+    } else {
+        "reservoir_accounting_violated".to_string()
+    };
+
+    Ok(EconomicConservationVerdict {
+        case_id: case.case_id.clone(),
+        caller_id: case.caller_id.clone(),
+        endpoint: endpoint.trim().to_string(),
+        control_kind: control_kind.as_str().to_string(),
+        invariant_yt_c_max,
+        invariant_holds,
+        reservoir_drawdown: drawdown,
+        extracted_usd: case.extracted_usd,
+        reservoir_violations,
+        reservoir_accounting_holds,
+        conserved,
+        reason,
+        mainnet_touched: false,
+        package_id: case.package_id.clone(),
+        checkpoint_seq: case.checkpoint_seq,
+        ptb_input_digest: case.ptb_input_digest.clone(),
+        patch_control_digest: case.patch_control_digest.clone(),
+    })
+}
+
+/// Metamorphic control comparison: unpatched :9002 vs patched control :9006.
+pub fn compare_economic_control(
+    unpatched: &EconomicConservationVerdict,
+    patched: &EconomicConservationVerdict,
+) -> Result<EconomicControlComparison, String> {
+    if unpatched.control_kind != EconomicControlKind::Unpatched9002.as_str() {
+        return Err(
+            "compare_economic_control requires an unpatched_9002 verdict first".to_string(),
+        );
+    }
+    if patched.control_kind != EconomicControlKind::PatchedControl9006.as_str() {
+        return Err(
+            "compare_economic_control requires a patched_control_9006 verdict second".to_string(),
+        );
+    }
+    if unpatched.case_id != patched.case_id {
+        return Err("compare_economic_control requires verdicts for the same case_id".to_string());
+    }
+    // PKG162-NOGO-HARDENING (4): bind the metamorphic comparison to the FULL
+    // observation identity so an alice-vs-bob pair sharing a case_id can never
+    // be compared.
+    if unpatched.caller_id != patched.caller_id
+        || unpatched.package_id != patched.package_id
+        || unpatched.checkpoint_seq != patched.checkpoint_seq
+        || unpatched.ptb_input_digest != patched.ptb_input_digest
+        || unpatched.patch_control_digest != patched.patch_control_digest
+    {
+        return Err(format!(
+            "compare_economic_control requires identical observation binding (caller/package/checkpoint/ptb_input_digest/patch_control_digest): {} vs {}",
+            unpatched.caller_id, patched.caller_id
+        ));
+    }
+    let u = unpatched.conserved;
+    let p = patched.conserved;
+    let outcome = if !p {
+        "systemic_violation_control_not_conserved"
+    } else if !u {
+        "anomaly_reproduced_on_unpatched_only"
+    } else {
+        "conserved_on_both_forks"
+    };
+    Ok(EconomicControlComparison {
+        case_id: unpatched.case_id.clone(),
+        caller_id: unpatched.caller_id.clone(),
+        unpatched_conserved: u,
+        patched_control_conserved: p,
+        divergence_on_unpatched_only: !u && p,
+        outcome: outcome.to_string(),
+        mainnet_touched: false,
+    })
+}
+
+// ============================================================================
+// PKG-163 ALGEBRA-D: source/bytecode/checkpoint-bound coupled live activation
+// ============================================================================
+//
+// The PKG162 functions above remain a pure offline/fixture calculator. This
+// separate path is the ONLY coupled-live entry point. It consumes real artifact
+// bytes and successful live PARALLAX reports, then requires a Gate-B v3 receipt
+// bound to the hash of that complete observation identity. No reward is emitted
+// here: reward/UCB commits belong to the Python single-writer integration and
+// require their own verified execution outcome.
+//
+// PKG163-PARALLAX-REVIEW-FIX hardening of this path:
+// - Replay reports bind to the EXACT verified PTB bytes/digest
+//   (`candidate_ptb_sha256`), never to status labels alone.
+// - Both controls' economic observations (reservoir ids/balances, price
+//   vector, flow matrix, extracted USD) are hashed into the binding and
+//   thereby into the v3 receipt identity.
+// - Non-finite y^T C column aggregates and reservoir totals/drawdown are
+//   rejected before the invariant max / accounting comparisons.
+
+pub const ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION: &str = "gate_b_economic_live_v3";
+
+/// Complete coupled-live identity. Every digest is SHA-256 over real bytes or
+/// serialized gRPC/replay observations; no package/checkpoint aliases are used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EconomicLiveBinding {
+    pub package_id: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub source_sha256: String,
+    pub bytecode_sha256: String,
+    pub checkpoint_seq: u64,
+    pub unpatched_checkpoint_sha256: String,
+    pub patched_checkpoint_sha256: String,
+    pub ptb_input_digest: String,
+    pub patch_control_digest: String,
+    pub unpatched_replay_sha256: String,
+    pub patched_replay_sha256: String,
+    /// PKG163-PARALLAX-REVIEW-FIX: SHA-256 over the EXACT economic observation
+    /// content (caller, reservoir ids + before/after balances, price vector,
+    /// flow matrix, extracted USD) of the unpatched-control case. Locks the
+    /// observations themselves into the receipt-bound identity: identity
+    /// fields alone (package/checkpoint/PTB/control digests) are NOT
+    /// sufficient, because they do not determine the conservation verdict.
+    pub unpatched_observation_sha256: String,
+    /// Same receipt-bound observation digest for the patched-control case.
+    pub patched_observation_sha256: String,
+}
+
+/// Successful coupled verification plus the exact activation provenance.
+/// Deliberately contains no reward/observed_delta field.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CoupledEconomicConservationOutcome {
+    pub comparison: EconomicControlComparison,
+    pub binding: EconomicLiveBinding,
+    pub activation_provenance_sha256: String,
+}
+
+pub fn economic_sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn economic_json_sha256<T: Serialize>(value: &T, label: &str) -> Result<String, String> {
+    let bytes = serde_json::to_vec(value)
+        .map_err(|error| format!("serialize {label} for live binding: {error}"))?;
+    Ok(economic_sha256_hex(&bytes))
+}
+
+fn economic_is_lower_hex64(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+/// Canonical SHA-256 over the EXACT economic observation content of a case
+/// (caller, reservoir ids + before/after balances, price vector, flow matrix,
+/// extracted USD and the full observation identity). Non-finite numbers are
+/// rejected BEFORE hashing because serde_json aliases NaN/Infinity to `null`,
+/// which would let two different non-finite cases share one digest
+/// (PKG163-PARALLAX-REVIEW-FIX: economic observations are bound to the live
+/// receipt identity through this digest).
+pub fn economic_observation_sha256(case: &EconomicConservationCase) -> Result<String, String> {
+    for (label, balances) in [
+        ("reservoir_balances_before", &case.reservoir_balances_before),
+        ("reservoir_balances_after", &case.reservoir_balances_after),
+    ] {
+        for (idx, balance) in balances.iter().enumerate() {
+            if !balance.is_finite() {
+                return Err(format!(
+                    "{label}[{idx}] must be finite for the observation digest"
+                ));
+            }
+        }
+    }
+    for (idx, price) in case.price_vector.iter().enumerate() {
+        if !price.is_finite() {
+            return Err(format!(
+                "price_vector[{idx}] must be finite for the observation digest"
+            ));
+        }
+    }
+    for (i, row) in case.flow_matrix.iter().enumerate() {
+        for (j, value) in row.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(format!(
+                    "flow_matrix[{i}][{j}] must be finite for the observation digest"
+                ));
+            }
+        }
+    }
+    if !case.extracted_usd.is_finite() {
+        return Err("extracted_usd must be finite for the observation digest".to_string());
+    }
+    economic_json_sha256(case, "economic observation")
+}
+
+impl EconomicLiveBinding {
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, value) in [
+            ("package_id", &self.package_id),
+            ("target_module", &self.target_module),
+            ("target_function", &self.target_function),
+        ] {
+            if value.trim().is_empty() {
+                return Err(format!("economic live binding {name} must be non-empty"));
+            }
+        }
+        if self.checkpoint_seq == 0 {
+            return Err("economic live binding checkpoint_seq must be >= 1".to_string());
+        }
+        for (name, value) in [
+            ("source_sha256", &self.source_sha256),
+            ("bytecode_sha256", &self.bytecode_sha256),
+            (
+                "unpatched_checkpoint_sha256",
+                &self.unpatched_checkpoint_sha256,
+            ),
+            ("patched_checkpoint_sha256", &self.patched_checkpoint_sha256),
+            ("ptb_input_digest", &self.ptb_input_digest),
+            ("patch_control_digest", &self.patch_control_digest),
+            ("unpatched_replay_sha256", &self.unpatched_replay_sha256),
+            ("patched_replay_sha256", &self.patched_replay_sha256),
+            (
+                "unpatched_observation_sha256",
+                &self.unpatched_observation_sha256,
+            ),
+            (
+                "patched_observation_sha256",
+                &self.patched_observation_sha256,
+            ),
+        ] {
+            if !economic_is_lower_hex64(value) {
+                return Err(format!(
+                    "economic live binding {name} must be a lowercase SHA-256 hex digest"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn validate_case(&self, case: &EconomicConservationCase) -> Result<(), String> {
+        self.validate()?;
+        if case.package_id != self.package_id
+            || case.checkpoint_seq != self.checkpoint_seq
+            || case.ptb_input_digest != self.ptb_input_digest
+            || case.patch_control_digest != self.patch_control_digest
+        {
+            return Err(
+                "economic case identity does not match the real source/bytecode/checkpoint/PTB/control binding"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+
+    /// PKG163-PARALLAX-REVIEW-FIX: binds one control's economic observations
+    /// (reservoir balances, price vector, flow matrix, extracted USD) to the
+    /// exact observation digest locked into this live binding (and thereby
+    /// into the v3 receipt's binding_sha256). Identity fields alone are NOT
+    /// sufficient: swapping the observation content after receipt issuance
+    /// must fail closed, because the observations alone determine the
+    /// conservation verdict.
+    pub fn validate_case_for_control(
+        &self,
+        case: &EconomicConservationCase,
+        control_kind: EconomicControlKind,
+    ) -> Result<(), String> {
+        self.validate_case(case)?;
+        let expected = match control_kind {
+            EconomicControlKind::Unpatched9002 => &self.unpatched_observation_sha256,
+            EconomicControlKind::PatchedControl9006 => &self.patched_observation_sha256,
+        };
+        if &economic_observation_sha256(case)? != expected {
+            return Err(format!(
+                "economic observations for control {} do not match the receipt-bound observation identity (reservoir/price/flow/extracted content changed after receipt issuance)",
+                control_kind.as_str()
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub fn economic_live_binding_sha256(binding: &EconomicLiveBinding) -> Result<String, String> {
+    binding.validate()?;
+    economic_json_sha256(binding, "economic live binding")
+}
+
+fn validate_coupled_live_report(
+    report: &ParallaxReplayReport,
+    endpoint: &str,
+    checkpoint_seq: u64,
+    expected_ptb_sha256: &str,
+) -> Result<(), String> {
+    if report.grpc_endpoint_used.trim() != endpoint {
+        return Err(format!(
+            "coupled live replay endpoint mismatch: expected {endpoint}, got {}",
+            report.grpc_endpoint_used
+        ));
+    }
+    if report.temporal_window != "live_grpc_window"
+        || report.checkpoints_replayed == 0
+        || report.status.contains("test_fixture")
+        || report.status.contains("synthetic")
+        || !report.status.contains("has_concrete_candidate_ptb=true")
+        || !report.status.starts_with("replayed_")
+    {
+        return Err(
+            "coupled activation requires a successful non-fixture live PTB replay with real checkpoints"
+                .to_string(),
+        );
+    }
+    if report.observations.is_empty()
+        || report
+            .observations
+            .iter()
+            .any(|observation| observation.checkpoint_seq != checkpoint_seq)
+    {
+        return Err(format!(
+            "coupled live replay is not bound to checkpoint {checkpoint_seq}"
+        ));
+    }
+    // PKG163-PARALLAX-REVIEW-FIX: bind the replay report to the EXACT verified
+    // PTB bytes/digest. Status labels ("has_concrete_candidate_ptb=true",
+    // "replayed_candidate_ptb_*") are claims, not identity: a report produced
+    // by a DIFFERENT PTB on the same endpoint/checkpoint must fail closed
+    // here instead of activating a binding for other bytes.
+    if report.candidate_ptb_sha256() != Some(expected_ptb_sha256) {
+        return Err(format!(
+            "coupled live replay report is not bound to the exact verified PTB bytes: candidate_ptb_sha256={:?} does not match the supplied PTB digest {expected_ptb_sha256} (status labels are not PTB identity)",
+            report.candidate_ptb_sha256()
+        ));
+    }
+    Ok(())
+}
+
+fn validate_coupled_checkpoint(
+    checkpoint: &GrpcCheckpointData,
+    checkpoint_seq: u64,
+) -> Result<(), String> {
+    if checkpoint.sequence_number != checkpoint_seq
+        || checkpoint.checkpoint_digest.trim().is_empty()
+    {
+        return Err(format!(
+            "coupled gRPC checkpoint identity mismatch at sequence {checkpoint_seq}"
+        ));
+    }
+    Ok(())
+}
+
+/// PKG163-R2-REVIEW-FIX (#12): binds one control's economic case to the replay
+/// measurement it claims to describe. The v3 receipt binds observation
+/// *content* to the receipt identity, but identity binding alone does not prove
+/// the case is a measurement-derived observation: a case can carry arbitrary
+/// reservoir/price/flow/extraction numbers as long as its digest is locked in.
+/// This validates the reservoir/price/flow/extraction chain against the
+/// report's measured extraction BEFORE the binding is prepared:
+///   1. the report's own total measured extraction equals the sum of its
+///      per-observation measured extraction (measurement integrity),
+///   2. the case's claimed `extracted_usd` equals the report's measured
+///      extraction (extraction consistency),
+///   3. the case's priced flow equals its reservoir drawdown, i.e. the price,
+///      flow and reservoir views describe the same value movement.
+/// A case whose extraction is fabricated relative to the replay (e.g.
+/// `extracted_usd = 10` while both reports measured `0`) is rejected.
+pub fn validate_economic_case_against_replay_measurement(
+    case: &EconomicConservationCase,
+    report: &ParallaxReplayReport,
+    label: &str,
+) -> Result<(), String> {
+    if !report.total_anomalous_extraction_usd.is_finite()
+        || report.total_anomalous_extraction_usd < 0.0
+    {
+        return Err(format!(
+            "{label} replay total measured extraction must be finite and >= 0 (got {})",
+            report.total_anomalous_extraction_usd
+        ));
+    }
+    let mut measured_sum = 0.0_f64;
+    for (idx, observation) in report.observations.iter().enumerate() {
+        if !observation.anomalous_dust_extracted.is_finite()
+            || observation.anomalous_dust_extracted < 0.0
+        {
+            return Err(format!(
+                "{label} replay observation {idx} measured extraction must be finite and >= 0 (got {})",
+                observation.anomalous_dust_extracted
+            ));
+        }
+        measured_sum += observation.anomalous_dust_extracted;
+    }
+    if !measured_sum.is_finite()
+        || (measured_sum - report.total_anomalous_extraction_usd).abs()
+            > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE
+    {
+        return Err(format!(
+            "{label} replay measurement is internally inconsistent: total {} != sum of per-observation measured extraction {}",
+            report.total_anomalous_extraction_usd, measured_sum
+        ));
+    }
+    if !case.extracted_usd.is_finite()
+        || (case.extracted_usd - report.total_anomalous_extraction_usd).abs()
+            > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE
+    {
+        return Err(format!(
+            "{label} economic case extracted_usd {} does not match the replay-measured extraction {} (a case must be derived from the replay measurement, not merely receipt-hashed)",
+            case.extracted_usd, report.total_anomalous_extraction_usd
+        ));
+    }
+    // Price/flow/reservoir consistency. Full shape validation is performed by
+    // verify_economic_conservation; when the shape is not yet indexable we defer
+    // to that function instead of guessing here.
+    if case.declared_reservoir_ids.len() != case.reservoir_balances_before.len()
+        || case.after_reservoir_ids.len() != case.reservoir_balances_after.len()
+        || case.price_vector.is_empty()
+        || case.flow_matrix.len() != case.price_vector.len()
+    {
+        return Ok(());
+    }
+    let row_len = case.flow_matrix.first().map(|row| row.len()).unwrap_or(0);
+    if row_len == 0 || case.flow_matrix.iter().any(|row| row.len() != row_len) {
+        return Ok(());
+    }
+    let mut total_before = 0.0_f64;
+    let mut total_after = 0.0_f64;
+    for (idx, reservoir_id) in case.declared_reservoir_ids.iter().enumerate() {
+        total_before += case.reservoir_balances_before[idx];
+        let after_position = match case
+            .after_reservoir_ids
+            .iter()
+            .position(|id| id == reservoir_id)
+        {
+            Some(position) => position,
+            None => return Ok(()),
+        };
+        total_after += case.reservoir_balances_after[after_position];
+    }
+    if !total_before.is_finite() || !total_after.is_finite() {
+        return Ok(());
+    }
+    let drawdown = total_before - total_after;
+    let mut priced_flow = 0.0_f64;
+    for column in 0..row_len {
+        let mut column_value = 0.0_f64;
+        for (row, price) in case.price_vector.iter().enumerate() {
+            column_value += price * case.flow_matrix[row][column];
+        }
+        priced_flow += column_value;
+    }
+    if !drawdown.is_finite() || !priced_flow.is_finite() {
+        return Err(format!(
+            "{label} economic case flow/reservoir consistency requires finite values (drawdown={drawdown}, priced_flow={priced_flow})"
+        ));
+    }
+    if (-priced_flow - drawdown).abs() > ECONOMIC_ORACLE_CONSERVATION_TOLERANCE {
+        return Err(format!(
+            "{label} economic case price/flow does not match its reservoir drawdown: -sum(y^T C) = {} vs drawdown {} (price, flow and reservoir views must describe the same extraction)",
+            -priced_flow, drawdown
+        ));
+    }
+    Ok(())
+}
+
+/// Prepares the complete binding from real source/bytecode/PTB/control bytes,
+/// BOTH control cases' economic observations and the two coupled live
+/// reports/checkpoints. This function performs no network call and never
+/// manufactures a replay or economic observation. PKG163-PARALLAX-REVIEW-FIX:
+/// the replay reports must carry the exact verified PTB digest
+/// (`candidate_ptb_sha256`), and both controls' economic observations are
+/// hashed into the binding so the v3 receipt identity covers the observation
+/// content itself, not just the caller/package/checkpoint/PTB identity.
+#[allow(clippy::too_many_arguments)]
+pub fn prepare_economic_live_binding(
+    unpatched_case: &EconomicConservationCase,
+    patched_case: &EconomicConservationCase,
+    target_module: &str,
+    target_function: &str,
+    source_bytes: &[u8],
+    bytecode_bytes: &[u8],
+    ptb_bytes: &[u8],
+    patch_control_bytes: &[u8],
+    unpatched_report: &ParallaxReplayReport,
+    patched_report: &ParallaxReplayReport,
+    unpatched_checkpoint: &GrpcCheckpointData,
+    patched_checkpoint: &GrpcCheckpointData,
+) -> Result<EconomicLiveBinding, String> {
+    if target_module.trim().is_empty() || target_function.trim().is_empty() {
+        return Err("economic live target module/function must be non-empty".to_string());
+    }
+    let source_text = std::str::from_utf8(source_bytes)
+        .map_err(|error| format!("economic live Move source is not UTF-8: {error}"))?;
+    if !source_text.contains("module ")
+        || !source_text.contains(target_module)
+        || !source_text.contains(&format!("fun {target_function}"))
+    {
+        return Err("economic live source does not contain the bound module/function".to_string());
+    }
+    if bytecode_bytes.len() < 8 || bytecode_bytes[..4] != [0xa1, 0x1c, 0xeb, 0x0b] {
+        return Err(
+            "economic live bytecode must start with real 0xa11ceb0b Move magic and a version"
+                .to_string(),
+        );
+    }
+    if ptb_bytes.is_empty() || patch_control_bytes.is_empty() {
+        return Err("economic live PTB and patched-control bytes must be non-empty".to_string());
+    }
+    if unpatched_case.case_id != patched_case.case_id
+        || unpatched_case.caller_id != patched_case.caller_id
+    {
+        return Err("coupled live cases must share case_id and caller_id".to_string());
+    }
+    let ptb_input_digest = economic_sha256_hex(ptb_bytes);
+    let patch_control_digest = economic_sha256_hex(patch_control_bytes);
+    for (label, case) in [("unpatched", unpatched_case), ("patched", patched_case)] {
+        if case.ptb_input_digest != ptb_input_digest
+            || case.patch_control_digest != patch_control_digest
+        {
+            return Err(format!(
+                "economic case ({label}) PTB/control digests do not match the supplied real bytes"
+            ));
+        }
+    }
+    validate_coupled_live_report(
+        unpatched_report,
+        PARALLAX_VM2_GRPC_ENDPOINT,
+        unpatched_case.checkpoint_seq,
+        &ptb_input_digest,
+    )?;
+    validate_coupled_live_report(
+        patched_report,
+        PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        patched_case.checkpoint_seq,
+        &ptb_input_digest,
+    )?;
+    validate_coupled_checkpoint(unpatched_checkpoint, unpatched_case.checkpoint_seq)?;
+    validate_coupled_checkpoint(patched_checkpoint, patched_case.checkpoint_seq)?;
+    // PKG163-R2-REVIEW-FIX (#12): the case must be a measurement-derived
+    // observation, not merely receipt-hashed. Reject cases whose reservoir /
+    // price / flow / extraction content contradicts the replay measurement.
+    validate_economic_case_against_replay_measurement(unpatched_case, unpatched_report, "unpatched")?;
+    validate_economic_case_against_replay_measurement(patched_case, patched_report, "patched")?;
+    // PKG163-PARALLAX-REVIEW-FIX: lock both controls' exact economic
+    // observations into the receipt-bound binding identity.
+    let unpatched_observation_sha256 = economic_observation_sha256(unpatched_case)?;
+    let patched_observation_sha256 = economic_observation_sha256(patched_case)?;
+    let binding = EconomicLiveBinding {
+        package_id: unpatched_case.package_id.clone(),
+        target_module: target_module.to_string(),
+        target_function: target_function.to_string(),
+        source_sha256: economic_sha256_hex(source_bytes),
+        bytecode_sha256: economic_sha256_hex(bytecode_bytes),
+        checkpoint_seq: unpatched_case.checkpoint_seq,
+        unpatched_checkpoint_sha256: economic_json_sha256(
+            unpatched_checkpoint,
+            "unpatched checkpoint",
+        )?,
+        patched_checkpoint_sha256: economic_json_sha256(patched_checkpoint, "patched checkpoint")?,
+        ptb_input_digest,
+        patch_control_digest,
+        unpatched_replay_sha256: economic_json_sha256(unpatched_report, "unpatched replay")?,
+        patched_replay_sha256: economic_json_sha256(patched_report, "patched replay")?,
+        unpatched_observation_sha256,
+        patched_observation_sha256,
+    };
+    binding.validate_case(unpatched_case)?;
+    binding.validate_case(patched_case)?;
+    Ok(binding)
+}
+
+pub fn economic_live_gate_b_provenance_sha256(
+    binding: &EconomicLiveBinding,
+    revision: &str,
+    witness: &str,
+    issuer: &str,
+    issued_at: &str,
+) -> Result<String, String> {
+    let binding_sha256 = economic_live_binding_sha256(binding)?;
+    let canonical = format!(
+        "{}|B|{}|{}|{}|{}|{}|{}",
+        ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION,
+        binding_sha256,
+        GATE_B_CONTROL_BINDING,
+        revision,
+        witness,
+        issuer,
+        issued_at
+    );
+    Ok(economic_sha256_hex(canonical.as_bytes()))
+}
+
+/// Strict v3 receipt validation against the freshly computed real binding.
+pub fn load_economic_live_gate_b_receipt(
+    path: &str,
+    binding: &EconomicLiveBinding,
+) -> Result<serde_json::Value, String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|error| format!("unreadable economic live Gate-B receipt {path:?}: {error}"))?;
+    let payload: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|error| format!("malformed economic live Gate-B receipt: {error}"))?;
+    let object = payload
+        .as_object()
+        .ok_or_else(|| "economic live Gate-B receipt must be an object".to_string())?;
+    const REQUIRED: &[&str] = &[
+        "schema_version",
+        "gate",
+        "passed",
+        "issued_at",
+        "binding_sha256",
+        "control",
+        "revision",
+        "witness",
+        "issuer",
+        "provenance_sha256",
+    ];
+    if object.keys().any(|key| !REQUIRED.contains(&key.as_str()))
+        || REQUIRED.iter().any(|key| !object.contains_key(*key))
+    {
+        return Err(
+            "economic live Gate-B receipt requires exactly the v3 binding keys".to_string(),
+        );
+    }
+    if object.get("schema_version").and_then(|v| v.as_str())
+        != Some(ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION)
+        || object.get("gate").and_then(|v| v.as_str()) != Some("B")
+        || object.get("passed") != Some(&serde_json::Value::Bool(true))
+        || object.get("control").and_then(|v| v.as_str()) != Some(GATE_B_CONTROL_BINDING)
+    {
+        return Err("economic live Gate-B receipt schema/gate/passed/control mismatch".to_string());
+    }
+    let issued_at = object
+        .get("issued_at")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "economic live Gate-B issued_at must be a string".to_string())?;
+    chrono::DateTime::parse_from_rfc3339(issued_at)
+        .map_err(|error| format!("economic live Gate-B issued_at is invalid: {error}"))?;
+    for key in ["revision", "witness", "issuer"] {
+        if object
+            .get(key)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_none()
+        {
+            return Err(format!("economic live Gate-B {key} must be non-empty"));
+        }
+    }
+    let expected_binding = economic_live_binding_sha256(binding)?;
+    if object.get("binding_sha256").and_then(|v| v.as_str()) != Some(expected_binding.as_str()) {
+        return Err(
+            "economic live Gate-B binding mismatch: source/bytecode/checkpoint/replay identity changed"
+                .to_string(),
+        );
+    }
+    let expected_provenance = economic_live_gate_b_provenance_sha256(
+        binding,
+        object
+            .get("revision")
+            .and_then(|v| v.as_str())
+            .unwrap_or(""),
+        object.get("witness").and_then(|v| v.as_str()).unwrap_or(""),
+        object.get("issuer").and_then(|v| v.as_str()).unwrap_or(""),
+        issued_at,
+    )?;
+    if object.get("provenance_sha256").and_then(|v| v.as_str())
+        != Some(expected_provenance.as_str())
+    {
+        return Err("economic live Gate-B provenance_sha256 mismatch".to_string());
+    }
+    Ok(payload)
+}
+
+/// Coupled-live activation requires BOTH the existing explicit env flag and a
+/// valid v3 receipt bound to the exact real artifacts and both live controls.
+pub fn economic_oracle_coupled_live_activation(
+    binding: &EconomicLiveBinding,
+) -> Result<String, String> {
+    let enabled = std::env::var(ECONOMIC_ORACLE_ACTIVATION_ENV)
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
+        .unwrap_or(false);
+    if !enabled {
+        return Err(
+            "economic coupled-live activation is OFF: explicit env flag is unset".to_string(),
+        );
+    }
+    let receipt_path = std::env::var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV)
+        .ok()
+        .filter(|path| !path.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_GATE_B_RECEIPT_PATH.to_string());
+    let receipt = load_economic_live_gate_b_receipt(&receipt_path, binding)?;
+    receipt
+        .get("provenance_sha256")
+        .and_then(|value| value.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| "economic live activation provenance is missing".to_string())
+}
+
+/// The only coupled-live oracle entry point. The pure calculator is invoked
+/// in fixture mode ONLY after this stricter live activation has succeeded;
+/// no network call or reward emission occurs inside this function.
+pub fn verify_coupled_economic_conservation_live(
+    unpatched_case: &EconomicConservationCase,
+    patched_case: &EconomicConservationCase,
+    binding: &EconomicLiveBinding,
+) -> Result<CoupledEconomicConservationOutcome, String> {
+    binding.validate_case_for_control(unpatched_case, EconomicControlKind::Unpatched9002)?;
+    binding.validate_case_for_control(patched_case, EconomicControlKind::PatchedControl9006)?;
+    if unpatched_case.case_id != patched_case.case_id
+        || unpatched_case.caller_id != patched_case.caller_id
+    {
+        return Err("coupled live cases must share case_id and caller_id".to_string());
+    }
+    let activation_provenance_sha256 = economic_oracle_coupled_live_activation(binding)?;
+    let unpatched = verify_economic_conservation(
+        unpatched_case,
+        PARALLAX_VM2_GRPC_ENDPOINT,
+        EconomicControlKind::Unpatched9002,
+        true,
+    )?;
+    let patched = verify_economic_conservation(
+        patched_case,
+        PARALLAX_SERVICE_INFO_FALLBACK_9006,
+        EconomicControlKind::PatchedControl9006,
+        true,
+    )?;
+    let comparison = compare_economic_control(&unpatched, &patched)?;
+    Ok(CoupledEconomicConservationOutcome {
+        comparison,
+        binding: binding.clone(),
+        activation_provenance_sha256,
+    })
+}
+
+#[cfg(test)]
+mod pkg163_algebra_d_live_tests {
+    use super::*;
+
+    const CKPT: u64 = 341_905_794;
+
+    fn checkpoint(endpoint: &str) -> GrpcCheckpointData {
+        GrpcCheckpointData {
+            sequence_number: CKPT,
+            epoch: 99,
+            checkpoint_digest: format!("native-checkpoint-digest-{endpoint}"),
+            timestamp_ms: 1_767_000_000_000,
+            network_total_transactions: 7,
+            transaction_digests: vec!["real-transaction-digest".to_string()],
+            end_of_epoch_data: None,
+        }
+    }
+
+    fn report(endpoint: &str, fixture: bool, ptb_sha256: Option<&str>) -> ParallaxReplayReport {
+        let mut live_status = "replayed_candidate_ptb_via_tonic_grpc_no_net_extraction;has_concrete_candidate_ptb=true;grpc_status=OK".to_string();
+        if let Some(digest) = ptb_sha256 {
+            live_status.push_str(&format!(";candidate_ptb_sha256={digest}"));
+        }
+        ParallaxReplayReport {
+            mission_id: "real-coupled-economic-case".to_string(),
+            fork_snapshot_sha256: "ab".repeat(32),
+            checkpoints_replayed: 1,
+            protocols_evaluated: vec!["NAVI_Prime".to_string()],
+            oracles_evaluated: vec!["Pyth".to_string()],
+            simulated_oracle_lag_ms: 0,
+            total_anomalous_extraction_usd: 10.0,
+            observations: vec![ProtocolReplayObservation {
+                protocol: "NAVI_Prime".to_string(),
+                checkpoint_seq: CKPT,
+                oracle_price_usd: 1.0,
+                spot_price_usd: 1.0,
+                price_divergence_pct: 0.0,
+                share_ratio_delta: 0.0,
+                anomalous_dust_extracted: 10.0,
+                dynamic_field_check: DynamicFieldIsolationState {
+                    parent_object_id: "0xreal".to_string(),
+                    dynamic_field_count: 1,
+                    has_orphaned_keys: false,
+                    has_type_collision: false,
+                },
+                oracle_states: Vec::new(),
+                invariant_passed: true,
+            }],
+            reproduced_on_fork: false,
+            temporal_window: if fixture {
+                "test_fixture_window"
+            } else {
+                "live_grpc_window"
+            }
+            .to_string(),
+            status: if fixture {
+                "replayed_deterministic_test_fixtures;has_concrete_candidate_ptb=true".to_string()
+            } else {
+                live_status
+            },
+            grpc_streaming_active: true,
+            grpc_endpoint_used: endpoint.to_string(),
+            timestamp: "2026-12-29T00:00:00+00:00".to_string(),
+        }
+    }
+
+    fn case(ptb_digest: String, patch_digest: String, conserved: bool) -> EconomicConservationCase {
+        let drawdown = if conserved { 10.0 } else { 4.0 };
+        EconomicConservationCase {
+            case_id: "PKG163-LIVE-CASE".to_string(),
+            caller_id: "0xreal-caller".to_string(),
+            declared_reservoir_ids: vec!["reservoir".to_string()],
+            after_reservoir_ids: vec!["reservoir".to_string()],
+            reservoir_balances_before: vec![100.0],
+            reservoir_balances_after: vec![100.0 - drawdown],
+            price_vector: vec![1.0],
+            flow_matrix: vec![vec![-drawdown]],
+            extracted_usd: 10.0,
+            package_id: "0xreal-package".to_string(),
+            checkpoint_seq: CKPT,
+            ptb_input_digest: ptb_digest,
+            patch_control_digest: patch_digest,
+        }
+    }
+
+    fn prepared_binding() -> (
+        EconomicLiveBinding,
+        EconomicConservationCase,
+        EconomicConservationCase,
+    ) {
+        let source = br#"module 0xreal::pool {
+    public fun withdraw(amount: u64): u64 { amount }
+}"#;
+        let bytecode = [0xa1, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00];
+        let ptb = b"real-unsigned-transaction-data-v1";
+        let patch = b"real-patched-control-artifact";
+        let ptb_digest = economic_sha256_hex(ptb);
+        let unpatched_case = case(ptb_digest.clone(), economic_sha256_hex(patch), false);
+        let patched_case = case(ptb_digest.clone(), economic_sha256_hex(patch), true);
+        let binding = prepare_economic_live_binding(
+            &unpatched_case,
+            &patched_case,
+            "pool",
+            "withdraw",
+            source,
+            &bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect("prepare real coupled binding");
+        (binding, unpatched_case, patched_case)
+    }
+
+    fn write_receipt(binding: &EconomicLiveBinding, root: &std::path::Path) -> std::path::PathBuf {
+        let issued_at = "2026-12-29T00:00:00+00:00";
+        let provenance = economic_live_gate_b_provenance_sha256(
+            binding,
+            "56d5a0b3",
+            &"77".repeat(32),
+            "shadow-gate-b-issuer",
+            issued_at,
+        )
+        .expect("receipt provenance");
+        let receipt = serde_json::json!({
+            "schema_version": ECONOMIC_LIVE_GATE_B_RECEIPT_SCHEMA_VERSION,
+            "gate": "B",
+            "passed": true,
+            "issued_at": issued_at,
+            "binding_sha256": economic_live_binding_sha256(binding).expect("binding hash"),
+            "control": GATE_B_CONTROL_BINDING,
+            "revision": "56d5a0b3",
+            "witness": "77".repeat(32),
+            "issuer": "shadow-gate-b-issuer",
+            "provenance_sha256": provenance,
+        });
+        let path = root.join("gate_b_economic_live_v3.json");
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&receipt).expect("receipt json"),
+        )
+        .expect("write receipt");
+        path
+    }
+
+    #[test]
+    fn coupled_live_requires_real_binding_and_v3_receipt_without_reward() {
+        let root = std::env::temp_dir().join(format!(
+            "pkg163_economic_live_{}_{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir_all(&root).expect("temp receipt dir");
+        let (binding, unpatched, patched) = prepared_binding();
+        let receipt = write_receipt(&binding, &root);
+
+        std::env::remove_var(ECONOMIC_ORACLE_ACTIVATION_ENV);
+        std::env::set_var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV, &receipt);
+        assert!(economic_oracle_coupled_live_activation(&binding).is_err());
+        std::env::set_var(ECONOMIC_ORACLE_ACTIVATION_ENV, "1");
+        let outcome = verify_coupled_economic_conservation_live(&unpatched, &patched, &binding)
+            .expect("strictly activated coupled verification");
+        assert!(outcome.comparison.divergence_on_unpatched_only);
+        assert_eq!(outcome.activation_provenance_sha256.len(), 64);
+        let serialized = serde_json::to_value(&outcome).expect("serialize outcome");
+        assert!(serialized.get("reward").is_none());
+        assert!(serialized.get("observed_delta").is_none());
+
+        let mut changed = binding.clone();
+        changed.source_sha256 = economic_sha256_hex(b"changed source");
+        assert!(economic_oracle_coupled_live_activation(&changed).is_err());
+        std::env::remove_var(ECONOMIC_ORACLE_ACTIVATION_ENV);
+        std::env::remove_var(ECONOMIC_ORACLE_GATE_B_RECEIPT_ENV);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn fixture_report_and_bad_bytecode_cannot_prepare_live_binding() {
+        let source = br#"module 0xreal::pool { public fun withdraw(amount: u64): u64 { amount } }"#;
+        let ptb = b"real-unsigned-transaction-data-v1";
+        let patch = b"real-patched-control-artifact";
+        let ptb_digest = economic_sha256_hex(ptb);
+        let unpatched = case(ptb_digest.clone(), economic_sha256_hex(patch), false);
+        let patched = case(ptb_digest.clone(), economic_sha256_hex(patch), true);
+        let good_bytecode = [0xa1, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00];
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, true, None),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("fixture report must not activate live path");
+        assert!(error.contains("non-fixture live PTB replay"), "{error}");
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &[0xde, 0xad, 0xc0, 0xde, 0x06, 0x00, 0x00, 0x00],
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("bad bytecode magic must fail closed");
+        assert!(error.contains("0xa11ceb0b"), "{error}");
+        // PKG163-PARALLAX-REVIEW-FIX: a live report replayed with DIFFERENT PTB
+        // bytes (or no PTB digest at all) must never prepare the binding.
+        let other_ptb_digest = economic_sha256_hex(b"other-unsigned-transaction-data-v1");
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, Some(&other_ptb_digest)),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("report bound to different PTB bytes must fail closed");
+        assert!(
+            error.contains("not bound to the exact verified PTB bytes"),
+            "{error}"
+        );
+        let error = prepare_economic_live_binding(
+            &unpatched,
+            &patched,
+            "pool",
+            "withdraw",
+            source,
+            &good_bytecode,
+            ptb,
+            patch,
+            &report(PARALLAX_VM2_GRPC_ENDPOINT, false, None),
+            &report(
+                PARALLAX_SERVICE_INFO_FALLBACK_9006,
+                false,
+                Some(&ptb_digest),
+            ),
+            &checkpoint("9002"),
+            &checkpoint("9006"),
+        )
+        .expect_err("label-only live report must fail closed");
+        assert!(
+            error.contains("not bound to the exact verified PTB bytes"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn non_finite_column_and_reservoir_aggregates_fail_closed() {
+        // Individually finite entries whose y^T C column aggregate cancels to
+        // NaN (inf - inf): f64::max ignores NaN, so without the review fix the
+        // invariant would silently hold at -inf.
+        let mut nan_column = case("aa".repeat(32), "bb".repeat(32), true);
+        nan_column.price_vector = vec![1e308, 1e308];
+        nan_column.flow_matrix = vec![vec![1e308], vec![-1e308]];
+        let error = verify_economic_conservation(
+            &nan_column,
+            PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::Unpatched9002,
+            true,
+        )
+        .expect_err("NaN y^T C column aggregate must fail closed");
+        assert!(error.contains("P-invariant column 0"), "{error}");
+        // Individually finite balances whose totals overflow to +inf make the
+        // drawdown inf - inf = NaN; every NaN comparison is false, which would
+        // silently accept unauthorized value creation.
+        let mut inf_totals = case("aa".repeat(32), "bb".repeat(32), true);
+        inf_totals.declared_reservoir_ids = vec!["r1".to_string(), "r2".to_string()];
+        inf_totals.after_reservoir_ids = vec!["r1".to_string(), "r2".to_string()];
+        inf_totals.reservoir_balances_before = vec![f64::MAX, f64::MAX];
+        inf_totals.reservoir_balances_after = vec![f64::MAX, f64::MAX];
+        inf_totals.price_vector = vec![1.0];
+        inf_totals.flow_matrix = vec![vec![0.0]];
+        let error = verify_economic_conservation(
+            &inf_totals,
+            PARALLAX_VM2_GRPC_ENDPOINT,
+            EconomicControlKind::Unpatched9002,
+            true,
+        )
+        .expect_err("non-finite reservoir totals must fail closed");
+        assert!(error.contains("reservoir totals must be finite"), "{error}");
+    }
+
+    #[test]
+    fn swapped_observations_fail_closed_against_the_receipt_bound_binding() {
+        let (binding, unpatched, patched) = prepared_binding();
+        // Swap ONLY the observation content; every identity field stays equal.
+        let mut swapped = unpatched.clone();
+        swapped.reservoir_balances_after = vec![50.0];
+        swapped.flow_matrix = vec![vec![-50.0]];
+        assert_eq!(swapped.ptb_input_digest, unpatched.ptb_input_digest);
+        let error = binding
+            .validate_case_for_control(&swapped, EconomicControlKind::Unpatched9002)
+            .expect_err("swapped observations must not validate");
+        assert!(
+            error.contains("receipt-bound observation identity"),
+            "{error}"
+        );
+        assert!(binding
+            .validate_case_for_control(&unpatched, EconomicControlKind::Unpatched9002)
+            .is_ok());
+        assert!(binding
+            .validate_case_for_control(&patched, EconomicControlKind::PatchedControl9006)
+            .is_ok());
+        assert_ne!(
+            economic_observation_sha256(&unpatched).unwrap(),
+            economic_observation_sha256(&swapped).unwrap()
+        );
     }
 }

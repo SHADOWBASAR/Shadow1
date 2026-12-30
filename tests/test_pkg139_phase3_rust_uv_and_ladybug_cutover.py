@@ -23,7 +23,14 @@ def test_kuzu_cache_strangler_fig_decomposition():
 
 
 def test_storage_router_prefers_ladybug_and_shadow_venv():
-    sr_txt = (REPO_ROOT / "rust_controller" / "src" / "storage_router.rs").read_text(encoding="utf-8")
+    # PKG-149 (3d6f3bb6) refactored the flat storage_router.rs into the
+    # rust_controller/src/storage_router/ module folder.  The router contract
+    # markers now live in mod.rs and ladybug_ipc.rs; every assertion below is
+    # unchanged and still pins the same ladybug-first + shadow-venv policy.
+    sr_txt = "\n".join(
+        (REPO_ROOT / "rust_controller" / "src" / "storage_router" / name).read_text(encoding="utf-8")
+        for name in ("mod.rs", "ladybug_ipc.rs")
+    )
     assert "/srv/shadow/venvs/shadow/bin/python3" in sr_txt
     assert "ladybug_cpg_v27.lbug" in sr_txt
     assert '_candidates = ("ladybug", "real_ladybug") if payload.get("backend") == "ladybug" else ("kuzu",)' in sr_txt

@@ -410,22 +410,70 @@ class CogneeEclFeedbackEngine:
             "production_penalties": self.get_production_penalties(),
         }
 
+    def export_state_snapshot(self) -> Dict[str, Any]:
+        """Return a JSON-safe snapshot of this explicit ECL store only."""
+        return {
+            "format": "Cognee-ECL-v1",
+            "timestamp": time.time(),
+            "strategy_penalties": dict(self.strategy_penalties),
+            "consecutive_contradictions": dict(self.consecutive_contradiction_counts),
+            "harness_repair_rules": list(self.harness_repair_rules),
+            "processed_event_ids": sorted(self.processed_event_ids)[-500:],
+            "total_insights_count": len(self.insights),
+            "insights": [asdict(i) for i in self.insights[-50:]],
+        }
+
+    @staticmethod
+    def state_digest(snapshot: Dict[str, Any]) -> str:
+        """Digest semantic state, excluding the snapshot wall-clock timestamp."""
+        import hashlib
+
+        semantic = {key: value for key, value in snapshot.items() if key != "timestamp"}
+        return hashlib.sha256(
+            json.dumps(semantic, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        ).hexdigest()
+
+    def restore_state_snapshot(
+        self, snapshot: Dict[str, Any], *, persist: bool = True
+    ) -> Dict[str, Any]:
+        """Restore a previously exported isolated ECL snapshot atomically."""
+        if not isinstance(snapshot, dict) or snapshot.get("format") != "Cognee-ECL-v1":
+            raise ValueError("invalid Cognee ECL snapshot")
+        allowed = set(CognifiedFeedbackInsight.__dataclass_fields__.keys())
+        insights = [
+            CognifiedFeedbackInsight(**{k: v for k, v in item.items() if k in allowed})
+            for item in snapshot.get("insights", [])
+            if isinstance(item, dict)
+        ]
+        self.strategy_penalties = {
+            str(key): float(value) for key, value in snapshot.get("strategy_penalties", {}).items()
+        }
+        self.consecutive_contradiction_counts = {
+            str(key): int(value)
+            for key, value in snapshot.get("consecutive_contradictions", {}).items()
+        }
+        self.harness_repair_rules = [str(v) for v in snapshot.get("harness_repair_rules", [])]
+        self.processed_event_ids = {
+            str(v) for v in snapshot.get("processed_event_ids", []) if str(v).strip()
+        }
+        self.insights = insights
+        if persist and not self.save_feedback():
+            raise RuntimeError("Cognee ECL snapshot restore could not be persisted")
+        restored = self.export_state_snapshot()
+        return {
+            "status": "RESTORED",
+            "state_digest": self.state_digest(restored),
+            "insights": len(self.insights),
+            "arms": len(self.strategy_penalties),
+        }
+
     def save_feedback(self) -> bool:
         """Persist feedback state atomically to disk under dedicated writer lock."""
         lock_path = Path(self.storage_path).parent / "cognee_feedback.writer.lock"
         Path(self.storage_path).parent.mkdir(parents=True, exist_ok=True)
         try:
             with acquire_edge_writer_lock(lock_path):
-                data = {
-                    "format": "Cognee-ECL-v1",
-                    "timestamp": time.time(),
-                    "strategy_penalties": self.strategy_penalties,
-                    "consecutive_contradictions": self.consecutive_contradiction_counts,
-                    "harness_repair_rules": self.harness_repair_rules,
-                    "processed_event_ids": sorted(self.processed_event_ids)[-500:],
-                    "total_insights_count": len(self.insights),
-                    "insights": [asdict(i) for i in self.insights[-50:]],  # Keep last 50
-                }
+                data = self.export_state_snapshot()
                 tmp_path = f"{self.storage_path}.{os.getpid()}.tmp"
                 with open(tmp_path, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2)

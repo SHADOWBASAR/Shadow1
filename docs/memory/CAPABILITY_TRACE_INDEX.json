@@ -87,9 +87,9 @@
         "eingabe": "rust_controller/src/vm_execution_bridge.rs:7248",
         "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7293",
         "ausgabe": "rust_controller/src/main.rs:3629",
-        "writer": "rust_controller/src/storage_router.rs:1447",
-        "leser": "rust_controller/src/storage_router.rs:1654",
-        "naechste_entscheidung": "rust_controller/src/mission_filter.rs:1653"
+        "writer": "rust_controller/src/storage_router/mod.rs:1447",
+        "leser": "rust_controller/src/storage_router/mod.rs:1654",
+        "naechste_entscheidung": "rust_controller/src/mission_filter/mod.rs:1653"
       },
       "status": "verdrahtet_lokal_getestet",
       "evidence_level": "E1",
@@ -158,7 +158,7 @@
         "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:6203",
         "ausgabe": "rust_controller/src/main.rs:3754",
         "writer": "rust_controller/src/main.rs:5495",
-        "leser": "rust_controller/src/mission_filter.rs:1608",
+        "leser": "rust_controller/src/mission_filter/mod.rs:1608",
         "naechste_entscheidung": "rust_controller/src/scheduler.rs:1490"
       },
       "status": "verdrahtet",
@@ -175,10 +175,10 @@
       "name": "mission_filter / search_space_4d drop path",
       "layer": "Rust/Movy",
       "chain_8_links": {
-        "quelle": "rust_controller/src/mission_filter.rs:37",
+        "quelle": "rust_controller/src/mission_filter/mod.rs:37",
         "caller": "rust_controller/src/search_space_4d.rs:1453",
         "eingabe": "rust_controller/src/search_space_4d.rs:1451",
-        "verarbeitung": "rust_controller/src/mission_filter.rs:386",
+        "verarbeitung": "rust_controller/src/mission_filter/mod.rs:386",
         "ausgabe": "rust_controller/src/search_space_4d.rs:1461",
         "writer": "FEHLT: Stummer continue-Drop verwirft echte DeFi-Module (acl, constants, utils, factory) ohne Log und ohne Zähler",
         "leser": "FEHLT: Kein Leser vorhanden, da gedroppte Targets spurlos aus der Pipeline verschwinden",
@@ -220,11 +220,11 @@
       "layer": "Graph",
       "chain_8_links": {
         "quelle": "data/memory/kuzu_db",
-        "caller": "rust_controller/src/storage_router.rs:4408",
-        "eingabe": "rust_controller/src/storage_router.rs:4413",
+        "caller": "rust_controller/src/storage_router/mod.rs:4408",
+        "eingabe": "rust_controller/src/storage_router/mod.rs:4413",
         "verarbeitung": "rust_controller/src/dual_graph.rs:178",
-        "ausgabe": "rust_controller/src/storage_router.rs:4821",
-        "writer": "rust_controller/src/storage_router.rs:3019",
+        "ausgabe": "rust_controller/src/storage_router/mod.rs:4821",
+        "writer": "rust_controller/src/storage_router/mod.rs:3019",
         "leser": "rust_controller/src/main.rs:2498",
         "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
@@ -265,10 +265,10 @@
       "chain_8_links": {
         "quelle": "src/sui_audit_workflow/nonlinear_graph_engine.py:276",
         "caller": "rust_controller/src/main.rs:1804",
-        "eingabe": "rust_controller/src/mission_filter.rs:1982",
+        "eingabe": "rust_controller/src/mission_filter/mod.rs:1982",
         "verarbeitung": "rust_controller/src/bandit_policy.rs:187",
-        "ausgabe": "rust_controller/src/mission_filter.rs:2506",
-        "writer": "rust_controller/src/storage_router.rs:6337",
+        "ausgabe": "rust_controller/src/mission_filter/mod.rs:2506",
+        "writer": "rust_controller/src/storage_router/mod.rs:2444",
         "leser": "rust_controller/src/main.rs:2519",
         "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
@@ -380,7 +380,7 @@
         "verarbeitung": "scripts/ops/run_jetson_cuda_leontief_worker.py:581",
         "ausgabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:956",
         "writer": "scripts/sync_to_jetson.py:227",
-        "leser": "rust_controller/src/mission_filter.rs:1982",
+        "leser": "rust_controller/src/mission_filter/mod.rs:1982",
         "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",

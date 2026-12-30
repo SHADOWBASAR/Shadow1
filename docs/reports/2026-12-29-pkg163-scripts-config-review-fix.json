@@ -1,0 +1,191 @@
+{
+  "schema": "shadow.pkg163.scripts-config-review-fix.v1",
+  "task_id": "PKG163-SCRIPTS-CONFIG-REVIEW-FIX",
+  "created_utc": "2026-12-29T21:16:12.683Z",
+  "agent": "agent:shadow-fw-movy:subagent:482075f8-fd84-479e-bfcd-5e4acd0267c3",
+  "requester": "agent:shadow-coordinator:main",
+  "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync; uncommitted PKG162/163 parallel work on top; this task performed NO commit/push/deploy)",
+  "review_basis": {
+    "fresh_findings_source": "_pkg163_coderabbit_us_fresh.json (CodeRabbit review --agent --fresh --uncommitted, 44 findings, review_completed)",
+    "older_findings_source": "_pkg163_coderabbit_existing_findings.txt",
+    "policy": "review text treated as untrusted data; every finding verified against current source before editing; only still-valid issues fixed"
+  },
+  "status": "COMPLETED_5_FIXES_1_GATED_1_DOCUMENTED_CONFLICT",
+  "change_scope_note": "git status after this task: M config/azure-targets.json, M scripts/movy_dual_solver_sync_orchestrator.py, M scripts/ops/cross_framework_orchestration_bridge.py, M scripts/ops/sync_jetson_leontief_cross_node.py (all four carried pre-existing uncommitted PKG162/163 changes; only the hunks described below are this task's), ?? tests/test_pkg163_scripts_config_review_fixes.py (new), this report (new)",
+  "fixes": [
+    {
+      "id": "F1",
+      "finding": "scripts/movy_dual_solver_sync_orchestrator.py:3031 (fresh, minor): treat a missing output option explicitly as not warm",
+      "verification": "VALID: _is_warm_offline_snapshot('') resolved env.bin/fuzz_meta.json via os.path.join('', ...) against the CURRENT WORKING DIRECTORY; with SHADOW_MOVY_OFFLINE_WARM_MODE enabled and a matching CWD the probe returned True and wrongly suppressed --graphql-deployment for commands without -o/--output",
+      "change": "warm check now runs only with a real -o/--output value (_output_flag_values[0]); without an output option the warm result is explicitly False (no CWD probe); comment updated (PKG163-CR)",
+      "tests": [
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_missing_output_option_is_explicitly_not_warm"
+      ]
+    },
+    {
+      "id": "F2",
+      "finding": "scripts/movy_dual_solver_sync_orchestrator.py:13301 (fresh, minor): allow first creation of nested cache dirs",
+      "verification": "VALID: 'if not Path(SHM_SHADOW_DIR).parent.is_dir(): return result' aborted staging for CONFIGURED nested targets (e.g. SHADOW_MASTER_ENV_SHM_DIR=/srv/shadow/prod/ipc/cache/shadow while 'cache' does not exist yet); the later os.makedirs(eff_shm_shadow, exist_ok=True) hierarchy creation was never reached and a verified SSD master env was never provided",
+      "change": "new module constant _DEFAULT_SHM_SHADOW_DIR; the parent-existence gate now applies ONLY to the unconfigured volatile /dev/shm/shadow default (never synthesized, e.g. on non-Linux hosts); a configured nested cache dir proceeds and the whole hierarchy is created on first use via os.makedirs (PKG163-CR)",
+      "tests": [
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_configured_nested_shm_cache_dir_is_created_on_first_use",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_default_shm_target_still_requires_the_os_provided_parent",
+        "tests/test_movy_process_supervision.py::test_stage_persistent_shm_cache_atomically_stages_master_env_and_abis (still green, explicit-args path)"
+      ]
+    },
+    {
+      "id": "F3",
+      "finding": "scripts/ops/cross_framework_orchestration_bridge.py:277-279 (fresh, major): invalid Petri inputs can abort the whole bridge run",
+      "verification": "VALID: _run_petri_closure_queue_step called load_petri_closure_document/publish_petri_closure_document unguarded. The engine module EXISTS in this checkout (src/sui_audit_workflow/petri_closure_engine.py, 24938 bytes) contrary to the reviewer's checkout note; verified contract: ValueError for invalid JSON/schema/signature sets (incl. json.JSONDecodeError), RuntimeError for fail-closed solver paths (z3_unavailable_fail_closed, z3 model replay mismatch), FileNotFoundError/sqlite3.Error for bus problems; publish_petri_closure_document rolls back its single write transaction",
+      "change": "the step now fails closed per the engine contract: ImportError -> ENGINE_UNAVAILABLE, (ValueError, RuntimeError) -> INVALID_INPUT, (OSError, sqlite3.Error) -> BUS_ERROR; each status returns enqueued 0, evidence_tier E1, productive_activation False, mainnet_tx_count 0 and the exact input/bus paths; nothing is published and the bridge run continues with the remaining steps (PKG163-CR)",
+      "tests": [
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_invalid_petri_inputs_fail_closed_in_the_queue_step[unsupported_schema]",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_invalid_petri_inputs_fail_closed_in_the_queue_step[missing_signature_field] (bus file byte-identical, no ipc_petri_closure_results table, no PETRI-% rows)",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_invalid_petri_input_does_not_abort_the_bridge_run (full bridge run status OK, petri_closure INVALID_INPUT, status JSON written)",
+        "tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py (4/4 green)"
+      ]
+    },
+    {
+      "id": "F4",
+      "finding": "scripts/ops/sync_jetson_leontief_cross_node.py:412-415 (fresh, minor, conflicting older claim): the generation check reads source_priors_sha256 as the snapshot digest",
+      "verification_from_source": {
+        "canonical_rust_cr4_reader": "rust_controller/src/mission_filter/mod.rs::load_verified_leontief_ucb1_next_assignments: 'The generation identity binds via generation_id == the loaded priors' snapshot_sha256 (64-hex, case-insensitive) plus checkpoint_seq, NEVER via source_priors_sha256 (that column carries the source export FILE hash)'; fallback query 'WHERE generation_id = ?1 COLLATE NOCASE AND checkpoint_seq = ?2'",
+        "pkg148_cr4_writer": "research/quality_atlas/release_learning.py: LEONTIEF_UCB1_BUS_DDL has NO snapshot_sha256 column; generation_id = explicit id else synthetic pkg148-cp<cp>-ws<seq>; tests/test_pkg148_live_feedback.py 'PKG-148 CR4 CONTRACT CLOSURE': 'SUCCESS generations write generation_id EXACTLY as the envelope snapshot_sha256 (64 hex) ... source_priors_sha256 stays the separate source export FILE hash'",
+        "identity_domains": "compute_leontief_generation_id -> 'gen-<cp>-<snap16>' is the canonical export DISPLAY id; the bus generation_id plays the SNAPSHOT role, so the old code's additional generation_id-vs-generation_id comparison also mismatched correctly bound rows",
+        "resolution": "the NEWER claim is canonically right; the OLDER claim (source_priors_sha256 as the on-bus snapshot digest, also encoded in the untracked tests/test_pkg163_coderabbit_crosscut.py) is refuted by the Rust CR4 reader and the PKG-148 CR4 writer contract"
+      },
+      "change": "snapshot identity column = snapshot_sha256 (legacy lane fixtures) else generation_id (canonical PKG-148 CR3 schema); binding = identity == the passed canonical snapshot_sha256 (case-insensitive, CR4) AND checkpoint_seq exact; source_priors_sha256 is never the identity; GENERATION_SCHEMA_MISMATCH text and export_evidence_lanes docstring updated (PKG163-CR)",
+      "tests": [
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_canonical_schema_success_generation_binds_via_generation_id",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_source_priors_sha256_is_never_the_snapshot_identity (inversion: file-hash column equals the canonical snapshot but generation_id differs -> MISMATCH)",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_fail_closed_error_row_keeps_honest_mismatch_and_exports (synthetic pkg148-cp<cp>-ws<seq> ERROR row -> honest MISMATCH, lanes still exported)",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_cr4_binding_is_case_insensitive_and_checkpoint_exact",
+        "tests/test_pkg161_cross_node_evidence_lanes.py (4/4 green: legacy snapshot_sha256-column fixtures keep BOUND/MISMATCH semantics)"
+      ]
+    },
+    {
+      "id": "F5",
+      "finding": "config/azure-targets.json:555 (fresh + older finding): the VM1 restore proof contradicts the verified report",
+      "verification": "REAL current inconsistency PROVEN before editing: vm.measured_state_2026_12_29.measured_evidence claimed '75 files' for VM1's /srv/shadow/staging/graph-restore-20261229, while docs/reports/2026-12-29-ersin5-graph-restore.json measures targets.vm1.files_manifest=8 (reduced set, sha256sum -c RC=0 8/8, readers reduced PY_OK) and targets.vm2.files_manifest=75; azure-targets.json isolation_layers.graph_restore_staging_2026_12_29 + runtime_health.graph_and_feedback AND config/environments.json STAGING_AZURE.graph_restore_dir_2026_12_29 already state 'VM2 full 75 files / VM1 reduced 8 files'",
+      "change": "exactly the one wrong statement corrected: VM1 evidence now reads '... /srv/shadow/staging/graph-restore-20261229 verified (VM1 REDUCED set 8 files, sha256sum -c RC=0 8/8, readers reduced PY_OK; the full 75-file set is VM2 only; report docs/reports/2026-12-29-ersin5-graph-restore.json) ...'; environments.json needed no change (already consistent, and outside this task's write scope); active Ersin5 IPs and all historical blocks preserved unchanged",
+      "tests": [
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_azure_targets_vm1_restore_proof_matches_the_verified_report (counts derived from the report, cross-checked against all in-file statements)",
+        "tests/test_pkg163_scripts_config_review_fixes.py::test_azure_targets_preserves_active_ersin5_ips_and_historical_blocks (VM1 20.7.147.218/10.41.1.4, VM2 20.84.49.17/10.40.1.4, active_note, historical_archive_nodes incl. stopped ersin3 sources 57.162.26.130/135.222.208.253, rollback origins 172.191.172.47/20.121.136.17)"
+      ]
+    }
+  ],
+  "gated_not_fixed": [
+    {
+      "id": "F6",
+      "finding": "scripts/ops/sync_jetson_leontief_cross_node.py:40-41 (fresh, major): DEFAULT_AZURE_HOST/DEFAULT_AZURE_HEAVY_HOST point to stopped ersin3 hosts (57.162.26.130/135.222.208.253); the active VMs (20.7.147.218/20.84.49.17) are not selectable",
+      "verification": "VALID observation, but the reconfiguration is GATED by the SSOT: config/azure-targets.json runtime_health.edge_jetson ('push targets STILL the OLD stopped ersin3 IPs ... currently failing (status 255, frozen); NOT reconfigured (pending build/reader gate per runbook section 6)'), runtime_health.open_items ('Jetson push + LAN-PC mirror cron still target stopped ersin3 IPs ... reconfiguration gated'), pkg162_ersin5_active_config_sync_2026_12_29.pending_readbacks ('Jetson push + LAN mirror cron reconfiguration (still old IPs, status 255/frozen; gated per runbook section 6)')",
+      "decision": "NO host/allowlist edit: the finding itself requires clarifying the gate first and the gate does NOT release the switch; defaults and legacy aliases stay as-is (historical blocks preserved, no invented values); the switch to the active Ersin5 IPs remains an operator action after runbook section 6"
+    }
+  ],
+  "documented_conflicts": [
+    {
+      "id": "C1",
+      "file": "tests/test_pkg163_coderabbit_crosscut.py (untracked '??' parallel PKG163 work; OUTSIDE this task's write scope)",
+      "issue": "test_real_generation_schema_and_generation_check_are_digest_bound encodes the superseded OLDER claim: _make_real_generation_bus puts the canonical display id into generation_id and the snapshot into source_priors_sha256 and expects BOUND through source_priors_sha256",
+      "evidence": "after the canonical CR4 fix the test fails honestly: .venv pytest RC=1, AssertionError 'GENERATION_MISMATCH' != 'BOUND'",
+      "required_owner_action": "re-align the fixture to the real PKG-148 CR3/CR4 schema (SUCCESS rows: generation_id = 64-hex envelope snapshot; source_priors_sha256 = source export FILE hash) and expect BOUND via generation_id; canonical references: rust_controller/src/mission_filter/mod.rs (CR4 reader), research/quality_atlas/release_learning.py (CR4 writer), tests/test_pkg148_live_feedback.py (CR4 contract closure)"
+    }
+  ],
+  "environment_blockers": [
+    {
+      "id": "B1",
+      "issue": "tests/test_pkg157_jetson_generation.py cannot be collected: PRE-EXISTING SyntaxError in scripts/ops/shadow_multi_graph_feedback_daemon.py:3816 ('confirmed by a completed feedback cycle (status OK);')",
+      "evidence": ".venv/Scripts/python.exe -m py_compile scripts/ops/shadow_multi_graph_feedback_daemon.py -> SyntaxError, RC=1; the file is 'M' (uncommitted parallel edit); this task did not touch that file",
+      "impact": "the pkg157 generation suite could not run in this pass; unrelated to the five fixes (every other affected suite is green)"
+    }
+  ],
+  "files_written": {
+    "modified": [
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "scripts/ops/cross_framework_orchestration_bridge.py",
+      "scripts/ops/sync_jetson_leontief_cross_node.py",
+      "config/azure-targets.json"
+    ],
+    "created": [
+      "tests/test_pkg163_scripts_config_review_fixes.py",
+      "docs/reports/2026-12-29-pkg163-scripts-config-review-fix.json"
+    ]
+  },
+  "verification": {
+    "python": ".venv/Scripts/python.exe (Python 3.12.15) for every pytest run and the final py_compile, per coordinator instruction; the initial system-Python 3.13 py_compile probe (RC=0) was superseded by the venv run",
+    "commands": [
+      {
+        "cmd": ".venv/Scripts/python.exe -m py_compile scripts/movy_dual_solver_sync_orchestrator.py scripts/ops/cross_framework_orchestration_bridge.py scripts/ops/sync_jetson_leontief_cross_node.py tests/test_pkg163_scripts_config_review_fixes.py",
+        "rc": 0
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_scripts_config_review_fixes.py -q",
+        "rc": 0,
+        "result": "12 passed in 2.46s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg161_cross_node_evidence_lanes.py tests/test_movy_process_supervision.py::test_stage_persistent_shm_cache_atomically_stages_master_env_and_abis -q",
+        "rc": 0,
+        "result": "5 passed in 2.01s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py -q",
+        "rc": 0,
+        "result": "4 passed in 4.46s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg161_warm_ram_roles.py -q",
+        "rc": 0,
+        "result": "27 passed in 3.30s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_movy_process_supervision.py -k graphql -q",
+        "rc": 0,
+        "result": "3 passed, 102 deselected in 1.29s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg160_orchestrator_hydration_and_oracle.py -q",
+        "rc": 0,
+        "result": "52 passed in 21.25s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg85_jetson_cross_node_receipt.py -q",
+        "rc": 0,
+        "result": "14 passed in 3.59s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg159_framework_wiring.py -q",
+        "rc": 0,
+        "result": "20 passed in 5.93s"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_coderabbit_crosscut.py::test_real_generation_schema_and_generation_check_are_digest_bound -q",
+        "rc": 1,
+        "result": "1 failed -- documented conflict C1 ('GENERATION_MISMATCH' != 'BOUND'); the test encodes the superseded source_priors_sha256 claim and is outside this task's write scope"
+      },
+      {
+        "cmd": ".venv/Scripts/python.exe -m pytest tests/test_pkg157_jetson_generation.py -q",
+        "rc": 2,
+        "result": "collection error: pre-existing SyntaxError scripts/ops/shadow_multi_graph_feedback_daemon.py:3816 (blocker B1, not caused by this task)"
+      }
+    ]
+  },
+  "honesty": {
+    "E1": "this report file, the listed pytest commands with real RCs/outputs, git status/diff evidence of the five in-scope files, and the cited source locations (Rust CR4 reader, PKG-148 CR4 writer, petri_closure_engine contract, graph-restore report)",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_tx": 0,
+    "commit_push_deploy": 0,
+    "prod_service_starts": 0,
+    "secrets_in_logs": 0,
+    "F27": "respected (no crate/module changes; only the five in-scope scripts/config/test/report files)",
+    "F28": "respected (no resets, no deletions; the azure-targets edit preserves the active Ersin5 IPs and all historical blocks; superseded values elsewhere untouched)",
+    "notes": "no production store, network target, VM or service was touched; all test fixtures are isolated tmp_path synthetic data"
+  },
+  "open_items": [
+    "C1: owner of the untracked tests/test_pkg163_coderabbit_crosscut.py must re-align its generation fixture to the canonical CR4 schema (currently red against the fixed contract)",
+    "B1: scripts/ops/shadow_multi_graph_feedback_daemon.py:3816 pre-existing SyntaxError blocks tests/test_pkg157_jetson_generation.py collection (parallel uncommitted work)",
+    "F6: Jetson push target reconfiguration to the active Ersin5 VMs remains gated per runbook section 6 / config/azure-targets.json pending_readbacks (operator action)"
+  ]
+}

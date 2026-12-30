@@ -338,7 +338,10 @@ fn pkg147_prover_scan_truncation_is_explicit_not_false_absence() {
 
     let (candidates, truncated) =
         VmExecutionBridge::sui_prover_candidates_from_toolchain_root_with_status(&tmp);
-    assert!(truncated, "the >4096-entry directory must be reported as incomplete");
+    assert!(
+        truncated,
+        "the >4096-entry directory must be reported as incomplete"
+    );
     assert!(
         candidates.is_empty(),
         "no prover was present in the bounded subset; this is not proof of absence"
@@ -372,7 +375,10 @@ fn pkg147_prover_depth_cutoff_is_reported_as_incomplete() {
 
     let (candidates, truncated) =
         VmExecutionBridge::sui_prover_candidates_from_toolchain_root_with_status(&tmp);
-    assert!(truncated, "depth-limited branches must not be called fully scanned");
+    assert!(
+        truncated,
+        "depth-limited branches must not be called fully scanned"
+    );
     assert!(
         !candidates.contains(&deep),
         "the depth-5 binary is outside the bounded scan and must stay unconfirmed"

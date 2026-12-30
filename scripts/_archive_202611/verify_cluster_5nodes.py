@@ -14,6 +14,14 @@ import time
 import socket
 import paramiko
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
+
 
 def test_tcp_port(host, port, timeout=3.0):
     start = time.time()
@@ -25,7 +33,7 @@ def test_tcp_port(host, port, timeout=3.0):
     except Exception as e:
         return False, str(e)
 
-def test_neo4j_direct(host="192.168.178.41", port=7687, password="shadow2026!"):
+def test_neo4j_direct(host="192.168.178.41", port=7687, password=_shadow_required_env('SHADOW_LAN_PASSWORD')):
     uri = f"bolt://{host}:{port}"
     try:
         driver = GraphDatabase.driver(uri, auth=("neo4j", password))
@@ -58,7 +66,7 @@ def test_vm_via_ssh(vm_ip, gcp_key_path, name):
     except Exception as e:
         return False, False, str(e)
 
-def test_ubuntu_pc_ssh(host="192.168.178.41", user="ff", password="123"):
+def test_ubuntu_pc_ssh(host="192.168.178.41", user="ff", password=_shadow_required_env('SHADOW_LAN_PASSWORD')):
     try:
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())

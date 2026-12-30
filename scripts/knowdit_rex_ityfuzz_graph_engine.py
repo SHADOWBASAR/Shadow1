@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,9 +43,17 @@ from sui_audit_workflow.azure_paths import resolve_bin_dir, resolve_data_root, r
 
 DATA_ROOT = resolve_data_root(ROOT_DIR)
 
-NEO4J_URI = os.getenv("SHADOW_NEO4J_URI", "bolt://127.0.0.1:7687")
-NEO4J_USER = os.getenv("SHADOW_NEO4J_USER", "neo4j")
-NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", os.getenv("NEO4J_PASSWORD", ""))
+# Neo4j auth comes strictly from environment variables (systemd injects them via
+# EnvironmentFile, e.g. /srv/shadow/prod/shadow-env). No hardcoded credentials and no
+# bypass: without NEO4J_PASSWORD/SHADOW_NEO4J_PASS the Neo4j step fails honestly.
+NEO4J_URI = (
+    os.getenv("SHADOW_NEO4J_URI")
+    or os.getenv("NEO4J_URI")
+    or os.getenv("SHADOW_NEO4J_BOLT_URL")
+    or "bolt://127.0.0.1:7687"
+)
+NEO4J_USER = os.getenv("SHADOW_NEO4J_USER") or os.getenv("NEO4J_USER") or "neo4j"
+NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS") or os.getenv("NEO4J_PASSWORD") or ""
 SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB") or str(resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR))
 _SHM_BASE = "/" + "/".join(("dev", "shm"))
 _SSD_IPC_DEFAULT = "/srv/shadow/prod/ipc"
@@ -86,15 +95,44 @@ DEFECT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+def _resolve_cli_output_path(raw: str | Path) -> Path:
+    """Resolve CLI output inside explicit local roots and reject traversal (S8707)."""
+    candidate = Path(raw).expanduser().resolve()
+    roots = {
+        ROOT_DIR.resolve(),
+        Path.cwd().resolve(),
+        Path(DATA_ROOT).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path(SHM_IPC).resolve(),
+        Path(SHM_SNAPSHOTS).resolve(),
+    }
+    for key in ("SHADOW_ALLOWED_LOCAL_ROOTS", "SHADOW_DATA_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            roots.update(Path(item).expanduser().resolve() for item in value.split(os.pathsep) if item.strip())
+    if not any(candidate == root or candidate.is_relative_to(root) for root in roots):
+        raise ValueError(f"Output path outside allowed SHADOW roots rejected: {candidate}")
+    return candidate
+
+
 def _atomic_write_json(target_path: str | Path, payload: object) -> None:
-    target = Path(target_path)
+    target = _resolve_cli_output_path(target_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}")
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp_path, target)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent,
+            prefix=f".{target.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 
 def _strip_comments(src: str) -> str:
@@ -505,12 +543,32 @@ def analyze_package(package_dir: Path, explicit_protocol: str | None = None) -> 
     }
 
 
+def _is_loopback_bolt_uri(uri: str) -> bool:
+    """Allow auth-less Neo4j only on an exact local bolt endpoint."""
+    try:
+        parsed = urlsplit(uri)
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() == "bolt"
+        and (parsed.hostname or "").lower() in {"127.0.0.1", "localhost"}
+        and parsed.username is None
+        and parsed.password is None
+    )
+
+
 def step_neo4j_sync(analysis: dict[str, Any]) -> bool:
     """Sync extracted package protocol, shared objects, and call edges to Neo4j."""
+    auth_none = os.environ.get("NEO4J_AUTH_NONE") == "1"
+    if auth_none and not _is_loopback_bolt_uri(NEO4J_URI):
+        logger.warning("Refusing NEO4J_AUTH_NONE for a non-loopback or non-bolt Neo4j URI.")
+        return False
     try:
         from neo4j import GraphDatabase
 
-        driver = GraphDatabase.driver(NEO4J_URI, auth=(NEO4J_USER, NEO4J_PASS))
+        auth = None if auth_none else (NEO4J_USER, NEO4J_PASS)
+        driver = GraphDatabase.driver(NEO4J_URI, auth=auth)
         with driver.session() as session:
             protocol = analysis["protocol"]
             for obj in analysis["defi_shared_objects"]:
@@ -621,6 +679,118 @@ def _normalize_skry_violations(violations: list[Any]) -> tuple[dict[str, int], l
     return sev, normalized_viols
 
 
+_MOVESCANNER_MAX_BYTECODE_VERSION = 6
+_MOVE_BYTECODE_MAGIC = b"\xa1\x1c\xeb\x0b"
+
+
+def _unsupported_movescanner_bytecode(package_dir: Path) -> list[dict[str, Any]]:
+    """Return bytecode modules that MoveScanner's native deserializer cannot consume."""
+    _move_files, bytecode_dirs, _sources_dir = discover_package_artifacts(package_dir)
+    unsupported: list[dict[str, Any]] = []
+    for bytecode_dir in bytecode_dirs:
+        for mv_path in sorted(bytecode_dir.glob("*.mv")):
+            try:
+                with open(mv_path, "rb") as handle:
+                    header = handle.read(8)
+            except OSError:
+                continue
+            if len(header) < 8 or header[:4] != _MOVE_BYTECODE_MAGIC:
+                continue
+            version = int(header[4])
+            if version > _MOVESCANNER_MAX_BYTECODE_VERSION:
+                unsupported.append({"file": str(mv_path), "version": version})
+    return unsupported
+
+
+def _run_knowdit_source_fallback(package_dir: Path) -> dict[str, Any]:
+    """Run Knowdit's real source analysis when native MoveScanner cannot read v7+."""
+    move_files, _bytecode_dirs, _sources_dir = discover_package_artifacts(package_dir)
+    if not move_files:
+        return {
+            "status": "UNAVAILABLE",
+            "mode": "knowdit_move_ast",
+            "source_files": 0,
+            "modules": 0,
+            "functions": 0,
+        }
+    try:
+        protocol, addresses = resolve_package_metadata(package_dir, None)
+        parsed = analyze_move_sources(package_dir, move_files, protocol, addresses)
+    except (OSError, ValueError, re.error) as exc:
+        return {
+            "status": "ERROR",
+            "mode": "knowdit_move_ast",
+            "source_files": len(move_files),
+            "modules": 0,
+            "functions": 0,
+            "error": f"{exc.__class__.__name__}: {exc}"[:240],
+        }
+    return {
+        "status": "OK",
+        "mode": "knowdit_move_ast",
+        "source_files": len(move_files),
+        "modules": len(parsed.get("modules") or []),
+        "functions": len(parsed.get("functions") or []),
+    }
+
+
+def _movescanner_findings_document(raw: Any) -> tuple[list[dict[str, Any]], int]:
+    """Validate and normalize a detector document; an empty valid array is a measured zero."""
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        items = None
+        for key in ("findings", "results", "vulnerabilities", "violations"):
+            if key in raw:
+                items = raw[key]
+                break
+        if items is None:
+            raise ValueError("MoveScanner detector JSON has no findings array")
+    else:
+        raise ValueError("MoveScanner detector JSON must be an object or array")
+    if not isinstance(items, list):
+        raise ValueError("MoveScanner detector findings must be an array")
+    if any(not isinstance(item, dict) for item in items):
+        raise ValueError("MoveScanner detector findings must contain only objects")
+    normalized = [
+        {
+            "rule_id": str(
+                item.get("rule_id") or item.get("detector") or item.get("kind") or "MOVESCANNER_FINDING"
+            ).strip(),
+            "severity": str(item.get("severity") or "MEDIUM").strip().upper(),
+            "module": str(item.get("module") or item.get("target_module") or "").strip(),
+            "file": str(item.get("file") or "").strip(),
+        }
+        for item in items[:50]
+    ]
+    return normalized, len(items)
+
+
+def _gate_status_for_targets(gate_targets: dict[str, dict[str, Any]], run_live_skry: bool) -> str:
+    """Aggregate live gate outcomes without turning skipped/failed scans into success."""
+    if not run_live_skry:
+        return "OK"
+    for target in gate_targets.values():
+        findings_count = target.get("move_scanner_findings")
+        valid_count = isinstance(findings_count, int) and not isinstance(findings_count, bool) and findings_count >= 0
+        if target.get("skry_status") != "OK" or target.get("move_scanner_status") != "OK" or not valid_count:
+            return "DEGRADED"
+    return "OK"
+
+
+def _valid_movescanner_findings_count(movescanner: dict[str, Any]) -> int | None:
+    """Return a native count only for a validated successful detector document."""
+    count = movescanner.get("findings_count")
+    if (
+        movescanner.get("status") == "OK"
+        and isinstance(count, int)
+        and not isinstance(count, bool)
+        and count >= 0
+    ):
+        return count
+    return None
+
+
 def run_skry_and_movescanner_gate(
     package_dir: Path,
     skry_bin: str | None = None,
@@ -690,48 +860,84 @@ def run_skry_and_movescanner_gate(
 
     ms_res: dict[str, Any] = {
         "invoked": False,
+        "detector_attempted": False,
+        "detector_rc": None,
         "binary": ms_path,
         "status": "UNAVAILABLE",
-        "findings_count": 0,
+        "native_status": "NOT_RUN_UNAVAILABLE",
+        "mode": "unavailable",
+        "findings_count": None,
         "findings": [],
+        "fallback": {"status": "NOT_REQUESTED"},
     }
-    if ms_path and os.access(ms_path, os.X_OK):
+    unsupported_bytecode = _unsupported_movescanner_bytecode(package_dir)
+    if unsupported_bytecode:
+        first_version = int(unsupported_bytecode[0]["version"])
+        ms_res.update({
+            "status": f"UNSUPPORTED_BYTECODE_V{first_version}",
+            "native_status": f"NOT_RUN_UNSUPPORTED_BYTECODE_V{first_version}",
+            "mode": "knowdit_source_fallback",
+            "bytecode": {
+                "native_max_version": _MOVESCANNER_MAX_BYTECODE_VERSION,
+                "unsupported": unsupported_bytecode,
+            },
+            "fallback": _run_knowdit_source_fallback(package_dir),
+            "error": "Native MoveScanner findings are unknown for unsupported bytecode; no zero-findings success inferred.",
+        })
+    elif ms_path and os.access(ms_path, os.X_OK):
         ms_res["invoked"] = True
+        ms_res["detector_attempted"] = True
+        ms_res["mode"] = "movescanner_native"
         try:
-            proc = subprocess.run(
-                [ms_path, "--scan", "--package", str(package_dir)],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-            combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
-            if proc.returncode == 0:
-                ms_res["status"] = "OK"
-                if combined.strip().startswith("{"):
-                    parsed = json.loads(combined.strip())
-                    findings = parsed.get("findings") or parsed.get("violations") or []
-                    if isinstance(findings, list):
-                        ms_res["findings_count"] = len(findings)
-                        ms_res["findings"] = [
-                            {
-                                "rule_id": str(f.get("rule_id") or f.get("detector") or f.get("kind") or "MOVESCANNER_FINDING").strip(),
-                                "severity": str(f.get("severity") or "MEDIUM").strip().upper(),
-                                "module": str(f.get("module") or f.get("target_module") or "").strip(),
-                                "file": str(f.get("file") or "").strip(),
-                            }
-                            for f in findings[:50]
-                            if isinstance(f, dict)
-                        ]
-            elif "PermissionError" in combined:
-                ms_res["status"] = "PERMISSION_DENIED"
-                ms_res["error"] = combined.strip().splitlines()[-1][:240]
-            else:
-                ms_res["status"] = f"EXIT_{proc.returncode}"
-                ms_res["error"] = combined.strip()[:240]
-        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            with tempfile.TemporaryDirectory(prefix="shadow_knowdit_ms_") as tmp_out:
+                detector_out = Path(tmp_out) / "detector.json"
+                command = [
+                    ms_path,
+                    "-p",
+                    str(package_dir.resolve()),
+                    "-o",
+                    str(detector_out),
+                    "--skip-build",
+                    "-n",
+                    "detector",
+                ]
+                ms_res["detector_command"] = command
+                proc = subprocess.run(
+                    command,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                )
+                ms_res["detector_rc"] = proc.returncode
+                combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+                if proc.returncode != 0:
+                    if "PermissionError" in combined:
+                        ms_res["status"] = "PERMISSION_DENIED"
+                        ms_res["error"] = combined.strip().splitlines()[-1][:240]
+                    else:
+                        ms_res["status"] = f"EXIT_{proc.returncode}"
+                        ms_res["error"] = combined.strip()[:240]
+                else:
+                    try:
+                        if detector_out.is_file():
+                            raw = json.loads(detector_out.read_text(encoding="utf-8", errors="strict"))
+                        elif (proc.stdout or "").strip():
+                            raw = json.loads(proc.stdout)
+                        else:
+                            raise ValueError("MoveScanner detector produced no JSON output")
+                        findings, findings_count = _movescanner_findings_document(raw)
+                    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+                        ms_res["status"] = "DETECTOR_PARSE_ERROR"
+                        ms_res["error"] = f"{exc.__class__.__name__}: {exc}"[:240]
+                    else:
+                        ms_res["status"] = "OK"
+                        ms_res["findings_count"] = findings_count
+                        ms_res["findings"] = findings
+        except (OSError, subprocess.TimeoutExpired) as exc:
             ms_res["status"] = f"ERROR_{exc.__class__.__name__}"
             ms_res["error"] = str(exc)[:240]
+        ms_res["native_status"] = str(ms_res["status"])
 
     return {"skry": skry_res, "movescanner": ms_res}
 
@@ -1231,6 +1437,7 @@ def scan_all_move_targets_to_ipc(
     skry_executed = 0
     skry_violations_total = 0
     ms_findings_total = 0
+    ms_findings_total_known = True
 
     for pkg_meta in packages:
         pkg_dir: Path = pkg_meta["package_dir"]
@@ -1256,7 +1463,12 @@ def scan_all_move_targets_to_ipc(
             gate_facts = _collect_live_gate_facts(protocol, default_mod_key, gate_res)
             pkg_facts.extend(gate_facts)
             skry_violations_total += int((gate_res.get("skry") or {}).get("violations_count") or 0)
-            ms_findings_total += int((gate_res.get("movescanner") or {}).get("findings_count") or 0)
+            ms_info = gate_res.get("movescanner") or {}
+            ms_count = _valid_movescanner_findings_count(ms_info)
+            if ms_count is not None:
+                ms_findings_total += ms_count
+            else:
+                ms_findings_total_known = False
             for gf in gate_facts:
                 if gf["tool"] == "skry":
                     skry_violations_facts.append(gf)
@@ -1273,6 +1485,19 @@ def scan_all_move_targets_to_ipc(
         skry_sub = (gate_res or {}).get("skry") or {}
         ms_sub = (gate_res or {}).get("movescanner") or {}
         target_entry_key = pkg_meta["rel_path"]
+        skry_status = str(skry_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED"))
+        move_scanner_status = str(
+            ms_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED")
+        )
+        ms_count = _valid_movescanner_findings_count(ms_sub)
+        if move_scanner_status == "OK" and ms_count is not None:
+            target_ms_count: int | None = ms_count
+        elif move_scanner_status == "SKIPPED_DISABLED":
+            target_ms_count = 0
+        else:
+            target_ms_count = None
+            if run_live_skry:
+                ms_findings_total_known = False
         gate_targets[target_entry_key] = {
             "protocol": protocol,
             "package_dir": str(pkg_dir),
@@ -1280,10 +1505,10 @@ def scan_all_move_targets_to_ipc(
             "move_files_analyzed": int(analysis.get("move_files_analyzed") or 0),
             "mv_files_found": int(analysis.get("mv_files_found") or 0),
             "knowdit_facts_emitted": added_for_pkg,
-            "skry_status": str(skry_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED")),
+            "skry_status": skry_status,
             "skry_violations": int(skry_sub.get("violations_count") or 0),
-            "move_scanner_status": str(ms_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED")),
-            "move_scanner_findings": int(ms_sub.get("findings_count") or 0),
+            "move_scanner_status": move_scanner_status,
+            "move_scanner_findings": target_ms_count,
         }
         package_summaries.append({
             "protocol": protocol,
@@ -1301,30 +1526,33 @@ def scan_all_move_targets_to_ipc(
         cat = str(fact.get("category") or "unknown")
         category_counts[cat] = category_counts.get(cat, 0) + 1
 
+    overall_status = _gate_status_for_targets(gate_targets, run_live_skry)
+    ms_findings_total_out: int | None = ms_findings_total if ms_findings_total_known else None
+
     knowdit_payload = {
         "schema_version": "pkg66-knowdit-facts-v1",
         "generated_at": generated_at,
-        "status": "OK",
+        "status": overall_status,
         "move_targets_dir": str(targets_root),
         "packages_scanned": len(packages),
         "protocols_scanned": sorted(protocols_seen),
         "facts_count": len(all_facts),
         "category_counts": category_counts,
         "skry_violations_total": skry_violations_total,
-        "movescanner_findings_total": ms_findings_total,
+        "movescanner_findings_total": ms_findings_total_out,
         "facts": all_facts,
         "packages": package_summaries,
     }
     skry_gate_payload = {
         "schema_version": "pkg66-skry-movescanner-gate-v1",
         "generated_at": generated_at,
-        "status": "OK",
+        "status": overall_status,
         "move_targets_dir": str(targets_root),
         "run_live_skry": bool(run_live_skry),
         "max_skry_targets": eff_max_skry,
         "skry_targets_executed": skry_executed,
         "skry_violations_total": skry_violations_total,
-        "movescanner_findings_total": ms_findings_total,
+        "movescanner_findings_total": ms_findings_total_out,
         "violations": skry_violations_facts,
         "move_scanner_findings": ms_findings_facts,
         "targets": gate_targets,
@@ -1334,8 +1562,8 @@ def scan_all_move_targets_to_ipc(
     _atomic_write_json_tempfile(skry_gate_path, skry_gate_payload)
 
     return {
-        "ok": True,
-        "status": "OK",
+        "ok": overall_status == "OK",
+        "status": overall_status,
         "move_targets_dir": str(targets_root),
         "ipc_dir": str(ipc_root),
         "knowdit_facts_path": str(knowdit_path),
@@ -1345,7 +1573,7 @@ def scan_all_move_targets_to_ipc(
         "facts_count": len(all_facts),
         "skry_targets_executed": skry_executed,
         "skry_violations_total": skry_violations_total,
-        "movescanner_findings_total": ms_findings_total,
+        "movescanner_findings_total": ms_findings_total_out,
         "category_counts": category_counts,
     }
 
@@ -1386,12 +1614,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    output_json = _resolve_cli_output_path(args.output_json) if args.output_json else None
     pkg_raw = args.package or os.getcwd()
     pkg_dir = Path(pkg_raw)
     if not pkg_dir.exists():
         err_payload = {"status": "PACKAGE_NOT_FOUND", "package": str(pkg_dir)}
-        if args.output_json:
-            _atomic_write_json(args.output_json, err_payload)
+        if output_json:
+            _atomic_write_json(output_json, err_payload)
         print(json.dumps(err_payload, indent=2))
         return 2
 
@@ -1403,6 +1632,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.run_live_gate:
         analysis["live_gate"] = run_skry_and_movescanner_gate(pkg_dir.resolve())
+        live_gate = analysis["live_gate"]
+        skry_status = str((live_gate.get("skry") or {}).get("status") or "UNKNOWN")
+        movescanner_info = live_gate.get("movescanner") or {}
+        valid_ms_count = _valid_movescanner_findings_count(movescanner_info)
+        analysis["live_gate_status"] = "OK" if skry_status == "OK" and valid_ms_count is not None else "DEGRADED"
+        if analysis["live_gate_status"] != "OK":
+            analysis["status"] = "DEGRADED"
 
     if not args.no_neo4j:
         analysis["neo4j_synced"] = step_neo4j_sync(analysis)
@@ -1412,8 +1648,8 @@ def main(argv: list[str] | None = None) -> int:
         analysis["neo4j_synced"] = False
         analysis["sophia_synced"] = False
 
-    if args.output_json:
-        _atomic_write_json(args.output_json, analysis)
+    if output_json:
+        _atomic_write_json(output_json, analysis)
     print(json.dumps(analysis, indent=2))
     return 0 if analysis["status"] == "OK" else 2
 

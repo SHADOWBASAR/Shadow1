@@ -1,0 +1,4 @@
+# Optional live ADX ingestion/readback dependencies; dry-run and schema rendering do not import them.
+azure-kusto-data>=4.0.0
+azure-kusto-ingest>=4.0.0
+azure-identity>=1.23.0

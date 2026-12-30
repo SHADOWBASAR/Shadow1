@@ -8,9 +8,9 @@
 //! - Target-Isolation-Rule 3: Non-security compiler lints (such as discarded `balance::join` returns)
 //!   are rejected as `RejectedBenignLint` and downgraded to `PropertyStatus::InformationalLint`.
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
-use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TargetIsolationVerdict {
@@ -28,7 +28,10 @@ pub fn normalize_sui_address(raw: &str) -> Option<String> {
     let hex_body = trimmed
         .strip_prefix("0x")
         .or_else(|| trimmed.strip_prefix("0X"))?;
-    if hex_body.is_empty() || hex_body.len() > 64 || !hex_body.chars().all(|c| c.is_ascii_hexdigit()) {
+    if hex_body.is_empty()
+        || hex_body.len() > 64
+        || !hex_body.chars().all(|c| c.is_ascii_hexdigit())
+    {
         return None;
     }
     Some(format!("0x{:0>64}", hex_body.to_ascii_lowercase()))
@@ -87,10 +90,20 @@ pub fn verify_resolved_target_package_match(
     // Also verify the resolved path matches at least one canonical token of mission_protocol
     let mut expected_tokens: Vec<String> = proto_lc
         .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|tok| tok.len() >= 3 && *tok != "prime" && *tok != "protocol" && *tok != "sui" && *tok != "clmm")
+        .filter(|tok| {
+            tok.len() >= 3
+                && *tok != "prime"
+                && *tok != "protocol"
+                && *tok != "sui"
+                && *tok != "clmm"
+        })
         .map(|s| s.to_string())
         .collect();
-    if proto_lc.contains("pyth") || proto_lc.contains("supra") || proto_lc.contains("switchboard") || proto_lc.contains("oracle") {
+    if proto_lc.contains("pyth")
+        || proto_lc.contains("supra")
+        || proto_lc.contains("switchboard")
+        || proto_lc.contains("oracle")
+    {
         expected_tokens.push("oracle".to_string());
     }
     if proto_lc.contains("navi") || proto_lc.contains("scallop") || proto_lc.contains("suilend") {
@@ -167,7 +180,10 @@ impl ValidationGate {
             || sp.contains("_defensive_audit")
         {
             return TargetIsolationVerdict::CalibrationOnly {
-                reason: format!("Target '{}' is an internal test/calibration harness or mock package", source_path),
+                reason: format!(
+                    "Target '{}' is an internal test/calibration harness or mock package",
+                    source_path
+                ),
             };
         }
 
@@ -203,7 +219,9 @@ impl ValidationGate {
         let pid = property_id.to_lowercase();
         assumptions.iter().any(|a| {
             let al = a.to_lowercase();
-            al.contains("balance::join") || al.contains("staticuncheckedreturn") || al.contains("unused_value")
+            al.contains("balance::join")
+                || al.contains("staticuncheckedreturn")
+                || al.contains("unused_value")
         }) || pid.contains("unchecked_return")
     }
 
@@ -273,7 +291,9 @@ impl ValidationGate {
             || (is_precision_loss && is_string_format_util)
             || Self::is_benign_lint(input.property_id, input.assumptions)
         {
-            failed_rules.push("R2_GATE_A_TEST_HELPER_OR_WIT_TABLE_OR_STRING_PRECISION_OR_BENIGN_LINT".to_string());
+            failed_rules.push(
+                "R2_GATE_A_TEST_HELPER_OR_WIT_TABLE_OR_STRING_PRECISION_OR_BENIGN_LINT".to_string(),
+            );
             is_fp_rejection = true;
         }
 
@@ -334,7 +354,10 @@ impl ValidationGate {
                 || input.trace_text.to_ascii_lowercase().contains("misbound")
                 || input.trace_text.to_ascii_lowercase().contains("acl")
                 || input.trace_text.to_ascii_lowercase().contains("admincap")
-                || input.trace_text.to_ascii_lowercase().contains("authorization"))
+                || input
+                    .trace_text
+                    .to_ascii_lowercase()
+                    .contains("authorization"))
             && unique_families.len() >= 2
             && formula_valid;
 

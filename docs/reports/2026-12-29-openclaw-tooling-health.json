@@ -1,0 +1,96 @@
+{
+  "task_id": "PKG162-OPENCLAW-TOOLING-READBACK",
+  "date": "2026-12-29",
+  "mode": "read_only_no_configuration_changes",
+  "coordinator": {
+    "model": "azure-basarersin2-0756/gpt-6-astra",
+    "thinking": "ultra",
+    "configured_specialist_agents": 25,
+    "workspace_directories": 29,
+    "capability_claim": "Development/file/shell/delegation and listed MCP tools admitted in this session; not a claim of unrestricted platform permissions"
+  },
+  "memory": {
+    "enabled_plugins": [
+      "memory-core",
+      "active-memory",
+      "memory-wiki",
+      "cognee-openclaw"
+    ],
+    "disabled_optional_plugins": [
+      "memory-lancedb"
+    ],
+    "status_rpc": {
+      "version": 2,
+      "agentId": "shadow-coordinator",
+      "providerId": "memory-core",
+      "status": "ready",
+      "files": 153,
+      "chunks": 7547,
+      "dirty": false,
+      "fts_available": true,
+      "vector_enabled": false,
+      "requestedProvider": "none"
+    },
+    "search_probe": {
+      "matched_current_memory_line": 98,
+      "returned_current_r123_fact": true,
+      "stale": true,
+      "warning": "Session transcript changed during a sliced export; search results may be incomplete",
+      "interpretation": "Current facts searchable; keyword-only. Earlier search reported incomplete session coverage despite later ready/clean RPC status."
+    },
+    "wiki": {
+      "ready": true,
+      "mode": "isolated",
+      "sources": 2,
+      "concepts": 3,
+      "syntheses": 7,
+      "reports": 10
+    }
+  },
+  "live_mcp_reads": {
+    "github": "SUCCESS authenticated SHADOWBASAR",
+    "coderabbit": "SUCCESS cr_admin region us",
+    "foundry": "SUCCESS active subscription 198c9da7, index shadow1-docs-code-iq, source commit 56d5a0b3 at 00:50:24 UTC",
+    "ci_overview": "SUCCESS query; no current unified commit gates"
+  },
+  "unavailable_integrations": {
+    "neo4j_local_mcp": "127.0.0.1:17687 connection refused; laptop Docker off, not proof LAN graph is down",
+    "sonarqube_local_mcp": "Laptop Docker daemon unavailable; independent from SonarCloud CLI",
+    "grafana": "OAuth authorization pending",
+    "klaviyo": "OAuth pending; not necessary for SHADOW"
+  },
+  "ci_not_accepted": {
+    "github_overview_revision": "main 33ef0ff5263297a537c347fb787b3cb9e5068f83",
+    "gitlab": "failed 5de426429a2cf01a5038c45b68b723a86cd098f9",
+    "azure_devops": "build 7 failed abaed15d4620fa095aede4ca034e8726b61e8c2f",
+    "sonar": "Composite tool current-login read error; SONAR_TOKEN user handoff unconfirmed",
+    "coderabbit": "Latest composite-tool review is historical PR3 on 2f6d3d7641e178193b8b862370c95b6647e45839"
+  },
+  "runtime_health": {
+    "rpc_exit_code": 0,
+    "loaded_verified": ["active-memory", "memory-core", "memory-wiki", "workboard", "mcp-relay", "github", "parallel"],
+    "plugin_errors": [],
+    "configured_unavailable": {"id": "google-antigravity-cli", "reason": "missing-openclaw-peer-link", "in_current_project_execution_chain": false},
+    "cognee_note": "Enabled inventory entry, not proven loaded/working by this health response; LAN/API effect remains separate."
+  },
+  "skills": {
+    "specific_search": "SUCCESS: shadow-frameworks-grpc-bus-master and role routing skill",
+    "body_indexed": 254,
+    "truncated_bodies": 33,
+    "full_readiness_rpc": "TIMEOUT after 15000 ms; no complete eligibility claim",
+    "cli_doctor": "Terminated before final diagnostic report; advisory a2a registration delay only observed, not proof of plugin failure"
+  },
+  "pending": [
+    "Full skill eligibility inventory remains unverified; specific SHADOW skill search works",
+    "Local Neo4j/Sonar MCP route versus LAN/Cloud integration; no configuration changed",
+    "Final source-bound platform CI/review after unified commit"
+  ],
+  "runtime_warning": {
+    "observed_node": "26.15.0",
+    "cli_recommended": "26.15.1+ or 24.24.0+",
+    "action": "No unrequested runtime upgrade or Gateway restart during active builds"
+  },
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

@@ -654,6 +654,71 @@ class CogneeEclPipeline:
 
         return directives
 
+    def prove_isolated_roundtrip_rollback(self, work_dir: Path | str) -> Dict[str, Any]:
+        """Prove ECL persistence and rollback in a fresh isolated directory.
+
+        The probe never uses the default/native OpenClaw memory path and never
+        exports its synthetic roundtrip arm into a production UCB snapshot.
+        """
+        base = Path(work_dir)
+        base.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="cognee-ecl-proof-", dir=str(base)) as tmp:
+            storage = Path(tmp) / "cognee_feedback.json"
+            probe = CogneeEclPipeline(storage_path=str(storage))
+            if not probe.engine.save_feedback():
+                raise RuntimeError("could not initialize isolated Cognee baseline")
+            baseline = probe.engine.export_state_snapshot()
+            baseline_digest = probe.engine.state_digest(baseline)
+            raw = {
+                "run_id": "ROUNDTRIP-ROLLBACK-PROBE",
+                "target_package": "isolated_package",
+                "target_module": "isolated_module",
+                "target_function": "isolated_function",
+                "tool_name": "sui_prover",
+                "execution_status": "SUCCESS",
+                "property_status": "CONTRADICTED",
+                "error_message": "oracle staleness boundary contradiction",
+            }
+            _, insight, load_summary = probe.execute_ecl_cycle(
+                raw, strategy_arm="isolated_roundtrip_probe"
+            )
+            reloaded = CogneeEclPipeline(storage_path=str(storage))
+            roundtrip_snapshot = reloaded.engine.export_state_snapshot()
+            roundtrip_ok = (
+                len(reloaded.engine.insights) == 1
+                and reloaded.engine.insights[0].insight_id == insight.insight_id
+                and reloaded.get_strategy_penalty("isolated_roundtrip_probe")
+                == load_summary["updated_cumulative_penalty"]
+            )
+            roundtrip_digest = reloaded.engine.state_digest(roundtrip_snapshot)
+            reloaded.engine.restore_state_snapshot(baseline, persist=True)
+            verified = CogneeEclPipeline(storage_path=str(storage))
+            rollback_snapshot = verified.engine.export_state_snapshot()
+            rollback_digest = verified.engine.state_digest(rollback_snapshot)
+            rollback_ok = (
+                rollback_digest == baseline_digest
+                and not verified.engine.insights
+                and not verified.engine.strategy_penalties
+            )
+            return {
+                "status": "ROUNDTRIP_ROLLBACK_VERIFIED" if roundtrip_ok and rollback_ok else "ROUNDTRIP_ROLLBACK_FAILED",
+                "roundtrip_ok": roundtrip_ok,
+                "rollback_ok": rollback_ok,
+                "baseline_digest": baseline_digest,
+                "roundtrip_digest": roundtrip_digest,
+                "rollback_digest": rollback_digest,
+                "content_digest": hashlib.sha256(
+                    json.dumps(asdict(insight), sort_keys=True, separators=(",", ":")).encode("utf-8")
+                ).hexdigest(),
+                "run_id": raw["run_id"],
+                "load_summary": load_summary,
+                "native_openclaw_memory_touched": False,
+                "production_ucb_exported": False,
+                "evidence_grade": "E1",
+                "e3": 0,
+                "full_loop_accepted": False,
+            }
+
     def verify_persistence(self) -> bool:
         """Verify that cognee_feedback.json is correctly persisted on disk and non-empty."""
         p = Path(self.storage_path)

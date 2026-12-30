@@ -192,10 +192,10 @@
     {
       "name": "Bucket Protocol Core",
       "protocol": "Bucket_Protocol",
-      "object_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+      "object_id": "0x9e3dab13212b27f5434416939db5dec6a319d15b89a84fd074d03ece6350d3df",
       "type_tag": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2::buck::BucketProtocol",
       "version": 1058482377,
-      "initial_shared_version": 25000001,
+      "initial_shared_version": 6365975,
       "is_consensus_shared": true,
       "channel": "Position",
       "econ_type": "CDP_PROTOCOL"
@@ -215,7 +215,7 @@
       "name": "Haedal Staking Pool",
       "protocol": "Haedal",
       "object_id": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
-      "type_tag": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+      "type_tag": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d::staking::Staking",
       "version": 1058482377,
       "initial_shared_version": 31000001,
       "is_consensus_shared": true,
@@ -225,10 +225,10 @@
     {
       "name": "Volo Native Staking Pool",
       "protocol": "Volo",
-      "object_id": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "object_id": "0x7fa2faa111b8c65bea48a23049bfd81ca8f971a262d981dcd9a17c3825cb5baf",
       "type_tag": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55::native_pool::NativePool",
       "version": 1058482377,
-      "initial_shared_version": 12000001,
+      "initial_shared_version": 34377055,
       "is_consensus_shared": true,
       "channel": "Position",
       "econ_type": "LST_STAKING"
@@ -586,7 +586,7 @@
     },
     {
       "protocol": "Turbos_CLMM",
-      "package_id": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+      "package_id": "0xae5f1ee07d2cf253935276a89be47d3965786174e1241b3419e7fb44f118acab",
       "version": 2,
       "channel": "Betrag",
       "modules_count": 2,
@@ -632,7 +632,7 @@
     },
     {
       "protocol": "Supra",
-      "package_id": "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+      "package_id": "0x5d8fbbf6f908a4af8c6d072669a462d53e03eb3c1d863bd0359dc818c69ea706",
       "version": 1,
       "channel": "Zeit",
       "modules_count": 1,
@@ -642,12 +642,13 @@
     },
     {
       "protocol": "Supra_Dora",
-      "package_id": "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705",
+      "package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
       "version": 2,
       "channel": "Zeit",
-      "modules_count": 1,
+      "modules_count": 2,
       "module_names": [
-        "SupraSValueFeed"
+        "SupraSValueFeed",
+        "price_data_pull"
       ]
     },
     {
@@ -674,7 +675,7 @@
     },
     {
       "protocol": "Switchboard_Oracle",
-      "package_id": "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73",
+      "package_id": "0x846e4d912db89d9db299db0cc7f56f281846ce058fb336ba76e39927836da0ac",
       "version": 3,
       "channel": "Zeit",
       "modules_count": 2,
@@ -720,7 +721,7 @@
     },
     {
       "protocol": "Haedal",
-      "package_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+      "package_id": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
       "version": 1,
       "channel": "Position",
       "modules_count": 2,
@@ -731,7 +732,7 @@
     },
     {
       "protocol": "Haedal_LST",
-      "package_id": "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038",
+      "package_id": "0x0a47803bb2865251debb87b43f4b224073f318416926cde00b872279b180237e",
       "version": 2,
       "channel": "Position",
       "modules_count": 2,
@@ -754,7 +755,7 @@
     },
     {
       "protocol": "Volo_Pool",
-      "package_id": "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135",
+      "package_id": "0x68d22cf8bdbcd11ecba1e094922873e4080d4d11133e2443fddda0bfd11dae20",
       "version": 2,
       "channel": "Position",
       "modules_count": 2,
@@ -796,25 +797,33 @@
     },
     {
       "protocol": "Typus",
-      "package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+      "package_id": "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
       "version": 1,
       "channel": "Position",
-      "modules_count": 2,
+      "modules_count": 7,
       "module_names": [
-        "typus",
-        "vault"
+        "tails_staking",
+        "tds_authorized_entry",
+        "tds_fee_pool_entry",
+        "tds_registry_authorized_entry",
+        "tds_user_entry",
+        "tds_view_function",
+        "typus_dov_single"
       ]
     },
     {
       "protocol": "Nemo",
-      "package_id": "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922",
+      "package_id": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
       "version": 1,
       "channel": "Position",
-      "modules_count": 3,
+      "modules_count": 6,
       "module_names": [
-        "market",
-        "sy",
-        "py"
+        "current_version",
+        "mmt_adapter",
+        "price_source",
+        "pyth_adapter",
+        "registry",
+        "version"
       ]
     },
     {

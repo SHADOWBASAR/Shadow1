@@ -1,0 +1,155 @@
+{
+  "schema_version": "pkg163-daemon-state-fix-report-v1",
+  "task_id": "PKG163-DAEMON-STATE-FIX",
+  "completed_at": "2026-12-29T22:16:57+01:00",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3 (dirty worktree; no commit performed)",
+  "status": "IMPLEMENTED_AND_TESTED",
+  "scope_files": [
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+    "tests/test_pkg163_daemon_durable_state.py",
+    "docs/reports/2026-12-29-pkg163-daemon-state-fix.json"
+  ],
+  "changed_files_git_status": {
+    "scripts/ops/shadow_multi_graph_feedback_daemon.py": "M (pre-existing uncommitted PKG159-163 changes included; this task's hunks start at the durable-state block, old worktree line 2542+)",
+    "tests/test_pkg163_daemon_durable_state.py": "?? (new)",
+    "docs/reports/2026-12-29-pkg163-daemon-state-fix.json": "?? (new)"
+  },
+  "input_evidence": {
+    "fresh_review": "_pkg163_coderabbit_us_fresh.json (44 findings total, 2 daemon findings)",
+    "stored_existing_review": "_pkg163_coderabbit_existing_findings.txt (38 stored findings, 4 further daemon findings)",
+    "triage": "coordinator dispatch PKG163-DAEMON-STATE-FIX: fix only the still-valid coupled daemon defects (six fix areas below)"
+  },
+  "fixes": {
+    "1_ddl_split_and_wal": {
+      "findings": [
+        "fresh major @2594 (also 2647)",
+        "stored major @2531/2584 including the promised WAL mode"
+      ],
+      "still_valid_verification": "probe on this venv (Python 3.12.15): execute() of the previous two-statement DDL raised sqlite3.ProgrammingError 'You can only execute one statement at a time.'; _daemon_cursor_save swallowed it (state DB stayed 0 bytes, no tables created); _daemon_inbox_ack_mark propagated the error to the outer handler",
+      "implementation": "DAEMON_DURABLE_STATE_DDL_STATEMENTS (line 2552) = 3 single-statement CREATE TABLE IF NOT EXISTS strings (cursor+bus_epoch, inbox_ack, ptb_retry_state), each executed separately by _daemon_durable_state_init (line 2603) which also sets PRAGMA busy_timeout=5000 and PRAGMA journal_mode=WAL on writer connections; pre-PKG163 state DBs are migrated in place via ALTER TABLE ADD COLUMN bus_epoch",
+      "tests": "test_ddl_split_single_statements_and_wal_readback: negative multi-statement execute proof (>=3.12), per-statement execution proof, WAL readback on a second connection, table inventory, legacy-schema migration and no-suppression legacy read"
+    },
+    "2_bus_epoch_realignment": {
+      "findings": [
+        "stored major @2695-2698: bind the durable cursor to the bus DB lifetime; a rebuilt /dev/shm bus restarts the rowid sequence and a stale cursor suppresses the new rows 1..cursor"
+      ],
+      "implementation": "_bus_epoch (line 2584) = 'ino:{st_dev}:{st_ino}' stable file identity, stored with every cursor write; _wait_for_validation_queue_change realigns the cursor to 0 on epoch mismatch at restart init (current_epoch check at line 3003) AND mid-run after reconnection, plus a persisted-cursor > MAX(rowid) sanity reset for same-epoch inode-reuse edge cases; legacy rows without an epoch realign to 0 (never suppress); already-acked job ids keep preventing duplicates across rebuilds",
+      "tests": "test_rebuilt_bus_epoch_realignment_never_suppresses: rebuilt bus + restart reports all new rows, replayed acked ids are deduped, mid-run realignment through the same RAM cursor state reports the replacement bus rows"
+    },
+    "3_cursor_only_after_confirmed_ack": {
+      "findings": [
+        "stored major @2768: persisting the completed cursor before processing loses unprocessed rows after a restart (the SQL only reads rowid > persisted cursor)"
+      ],
+      "implementation": "the report branch advances ONLY the RAM cursor; the durable cursor advances exclusively (a) in the all-acked fast path and (b) via _daemon_inbox_ack_mark(advance_cursor_rowid=...) in the SAME commit as the confirmed ACK when the whole reported batch is confirmed (at-least-once)",
+      "tests": "test_cursor_persists_only_with_confirmed_ack_at_least_once: crash between report and ACK re-reports the whole batch after restart; partial confirmation keeps the durable cursor stalled and re-reports only the unconfirmed id; full confirmation advances ACK+cursor atomically; drained restart reports nothing"
+    },
+    "4_ack_only_actually_confirmed": {
+      "findings": [
+        "stored major @3437-3440: main acked ALL new_job_ids without checking res['status'] or ptb_feedback['confirmed_job_ids']"
+      ],
+      "implementation": "_daemon_select_confirmed_ack_ids (line 2772) + main ack block (line 3829): non-PTB ids require cycle_status == 'OK' (a fail-closed ERROR cycle acks nothing); PTB ids require explicit canonical-verifier confirmation (confirmed_job_ids) -- never all new_job_ids; the two confirmations are deliberately independent (a confirmed PTB retry id is acked even after a failed cycle)",
+      "tests": "test_no_wrong_ack_error_cycle_and_unconfirmed_ptb (decision layer, 7 cases); test_no_wrong_ack_unconfirmed_ptb_durable_restart_behavior (real _run_ptb_verifier_feedback TOOL_UNAVAILABLE: plain id acked, PTB id NOT acked, cursor not advanced); test_main_once_error_cycle_never_acks_and_writes_wal_state (real main --once fail-closed cycle: zero ACKs, WAL state DB, baseline cursor, rc 1)"
+    },
+    "5_durable_ptb_retry_state": {
+      "findings": [
+        "stored major @3437-3440 alternative branch: store open PTB retries durably so a restart neither loses retries nor blindly re-runs blocked ids"
+      ],
+      "implementation": "new daemon_ptb_retry_state table + _daemon_ptb_retry_load/_daemon_ptb_retry_save (lines 2812/2855, atomic DELETE+INSERT swap, wall-clock next_retry conversion); main loads the map at startup (line 3703) and persists it after every _record_ptb_verifier_outcome (line 3759); save errors propagate (losing the blocked-for-reconciliation flag could blindly re-run potentially committed verifier effects)",
+      "tests": "test_no_wrong_ack_unconfirmed_ptb_durable_restart_behavior: attempt_count and backoff survive the restart and gate re-dispatch; the TIMEOUT-not-retry-safe blocked flag survives the restart and is never re-run on re-report"
+    },
+    "6_all_acked_pages_schedule_next_query": {
+      "findings": [
+        "stored minor @2740-2747: needs_query stayed False after a fully-acked page, so new jobs behind it stayed unreported until the next bus commit"
+      ],
+      "implementation": "the all-acked branch sets needs_query=True and continues WITHOUT the wakeup sleep, so the next page is queried immediately",
+      "tests": "test_all_acked_page_schedules_next_query_immediately: a bounded all-acked page followed by a fresh row is reported within the same wait call (elapsed < 1.5s of a 2.0s budget) and the durable cursor advances only past the acked page"
+    }
+  },
+  "deliberately_unaddressed_findings": [
+    {
+      "id": "fresh-minor-302",
+      "severity": "minor",
+      "file": "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "lines": "290-306",
+      "title": "Berechne measurement_sha256 aus denselben Bytes wie die geladene Konfiguration.",
+      "still_valid": true,
+      "verification": "_load_unified_math_measured_config still loads the file via _read_json_safe(path) and separately re-reads path.read_bytes() for the digest; an atomic writer replace between the two reads would mismatch config and provenance digest",
+      "reason": "Outside the coordinator-scoped coupled durable-state defect list of PKG163-DAEMON-STATE-FIX ('Fix only still-valid coupled daemon defects: ...' -- the six areas implemented above); fixing it here would exceed the scoped minimal change set. Recommended follow-up: read the bytes once and use them for both json.loads and hashlib.sha256.",
+      "note": "tests/test_pkg163_algebra_ac_live_wiring.py::test_daemon_math_adapter_requires_explicit_measurement_artifact pins the current digest semantics (unchanged by this task)"
+    }
+  ],
+  "verification": [
+    {
+      "command": ".venv/Scripts/python.exe -m py_compile scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "rc": 0,
+      "result": "COMPILE_RC=0"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m py_compile tests/test_pkg163_daemon_durable_state.py",
+      "rc": 0,
+      "result": "COMPILE_RC=0"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_daemon_durable_state.py -q --tb=short",
+      "rc": 0,
+      "result": "7 passed in 12.91s"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg132_multi_graph_feedback_daemon.py tests/test_pkg155_event_feedback.py tests/test_pkg155_feedback_review_hardening.py tests/test_pkg162_pret8_fixes.py tests/test_pkg163_algebra_ac_live_wiring.py -q --tb=short",
+      "rc": 1,
+      "result": "33 passed, 1 failed in 18.37s",
+      "failed_test": "tests/test_pkg132_multi_graph_feedback_daemon.py::test_run_feedback_cycle_writes_all_real_stores"
+    },
+    {
+      "command": "git diff --check -- scripts/ops/shadow_multi_graph_feedback_daemon.py tests/test_pkg163_daemon_durable_state.py docs/reports/2026-12-29-pkg163-daemon-state-fix.json",
+      "rc": 0,
+      "result": "DIFFCHECK_RC=0 (no whitespace errors)"
+    }
+  ],
+  "pre_existing_failure_classification": {
+    "test": "tests/test_pkg132_multi_graph_feedback_daemon.py::test_run_feedback_cycle_writes_all_real_stores",
+    "assertion": "assert res['status'] == 'OK' received 'ERROR'",
+    "classification": "pre-existing stale-contract failure of the earlier uncommitted PKG163/track4 change set; NOT caused by this patch; NOT hidden",
+    "evidence": [
+      "probe (2026-12-29, this venv): run_feedback_cycle with the test's seeds returns status=ERROR with pre_writer_error={'error_type': 'ValueError', 'error': 'missing_measured_input_file:<ipc_dir>/unified_math_prob_inputs.json'}",
+      "the strict measured-input call sits in _run_feedback_cycle_pre_writer_steps (worktree line 2389 -> _load_unified_math_measured_config at lines 290-306) and predates this task; the old test fixture does not seed unified_math_prob_inputs.json",
+      "this task's hunks begin at the durable-state block (old worktree line 2542+); run_feedback_cycle and all pre-writer steps are untouched",
+      "same documented failure class as docs/reports/2026-12-29-pkg163-track4-algebra-ac.json#/legacy_full_math_run ('expected stale-contract failures, not hidden')"
+    ],
+    "not_fixed_because": "the fix requires either seeding the old fixture (test file outside this task's allowed write set) or weakening the fail-closed measured-input contract (out of scope)"
+  },
+  "regression_coverage_note": "all existing tests that exercise the changed code paths passed: pkg132 arrow/blend tests, pkg155 event feedback (WAL trigger + PTB verifier dispatch and exit-code classification), pkg155 review hardening, pkg162 pret8 wakeup contracts (baseline/new_entries/interval/trigger_generation), pkg163 algebra-ac live wiring (writer->reader->next_decision)",
+  "protections": {
+    "files_written": [
+      "scripts/ops/shadow_multi_graph_feedback_daemon.py",
+      "tests/test_pkg163_daemon_durable_state.py",
+      "docs/reports/2026-12-29-pkg163-daemon-state-fix.json"
+    ],
+    "other_repo_files_touched": false,
+    "rust_files_touched": 0,
+    "bound_local_crates": "not modified (no Rust changes; the 28-crate bound and pub mod monitor untouched by construction)",
+    "commit_performed": false,
+    "push_performed": false,
+    "deploy_performed": false,
+    "database_or_graph_resets": 0,
+    "project_databases_touched": false,
+    "swarm_kills": 0,
+    "mainnet_transactions": 0,
+    "credential_or_gateway_changes": 0,
+    "productive_activation": false,
+    "test_stores": "isolated tmp_path SQLite/files only (bus + durable state DB per test); temporary probe artifacts outside the repo were removed"
+  },
+  "evidence": {
+    "E1": [
+      "tests/test_pkg163_daemon_durable_state.py: 7 passed, RC 0 (2026-12-29)",
+      "existing daemon test files: 33 passed, 1 pre-existing stale-contract failure (classified above), RC 1",
+      "py_compile RC 0 for both changed Python files",
+      "git diff --check RC 0"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false
+}

@@ -25,6 +25,7 @@ pub mod parallax_fork;
 pub mod property_spec;
 pub mod prover_smt;
 pub mod result_schema;
+pub mod ring_resonance;
 pub mod scheduler;
 pub mod scheduler_mmode;
 pub mod search_planner;

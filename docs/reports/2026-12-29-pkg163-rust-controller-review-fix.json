@@ -1,0 +1,126 @@
+{
+  "schema_version": "pkg163-rust-controller-review-fix-report-v1",
+  "task_id": "PKG163-RUST-CONTROLLER-REVIEW-FIX",
+  "completed_at": "2026-12-29T21:19:01.241Z",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "status": "IMPLEMENTED_STATICALLY_VERIFIED_NO_CARGO_NO_COMMIT_NO_PRODUCTION_ACTIVATION",
+  "scope_files": [
+    "rust_controller/src/main.rs",
+    "rust_controller/src/storage_router/mod.rs",
+    "rust_controller/src/framework_adapters.rs",
+    "rust_controller/tests/pkg163_rust_controller_review_fixes.rs",
+    "docs/reports/2026-12-29-pkg163-rust-controller-review-fix.json"
+  ],
+  "source_sha256": {
+    "rust_controller/src/main.rs": "5E1FC830F8E3D0B21B21C42F661F6EDB65891CAE9ECFAFF509479502A51EEFB3",
+    "rust_controller/src/storage_router/mod.rs": "02D0C4C6010F861EC3F856F8C32E3A7BE99F53C1BD18127AA043950202DAE452",
+    "rust_controller/src/framework_adapters.rs": "13D1C47A42BB16A6EA4767F611A7D506E5022E018B789E6073999AF9453267A2",
+    "rust_controller/tests/pkg163_rust_controller_review_fixes.rs": "961043CFFD14EFD8AD834A8011A8195E9C15CBD578C6FF6324AE48F309A3368C"
+  },
+  "verification": {
+    "rustfmt": "rustfmt 1.10.0-stable, --edition 2021 --check: storage_router/mod.rs, framework_adapters.rs and the new test file are CLEAN. main.rs has 8 PRE-EXISTING deviations (lines 84, 752, 779, 813, 5698, 8826, 9653, 10500) that all lie OUTSIDE the PKG-163 edited regions and were deliberately left untouched to keep the review diff minimal; every PKG-163-inserted region is rustfmt-conform.",
+    "static_review": "Full read-through of every edited region (helpers, daemon side paths, loaders, builders) against the surrounding code; call-graph and signature compatibility re-verified against all existing callers in src/ and tests/ (pkg162_framework_adapter_role_cli.rs, pkg163_coderabbit_crosscut.rs, pkg163_cognee_persisted_parity.rs, pkg163_main_helix_closure.rs, v21_e2_tech_and_loop_regressions.rs) plus all 28-crate dependency edges (no external caller of the four converted builders; no other crate depends on shadow-rust-controller).",
+    "cargo": "NOT RUN - the coordinator owns the single Cargo slot; only rustfmt/static checks were executed per the task contract. cargo test remains the coordinator's acceptance step.",
+    "guards_preserved": "Central Role x Tool/Subcommand matrix in vm_execution_bridge.rs is untouched (read-only). No role guard was weakened: VM1 still denies every non-Movy arm and keeps all 10 Movy subcommands; VM2 still denies every Movy subcommand and arm. F-27/F-28 untouched: no crate or module added/removed, bound_local_crates_count() source unchanged, pub mod monitor; untouched. No DB/graph/corpus resets, no credentials, no Mainnet, no deploy."
+  },
+  "findings": {
+    "1_vm1_role_guard_blocks_intended_movy_export": {
+      "verified_still_valid": true,
+      "root_cause": "The Parallel Slice D future gated the WHOLE slice (movy analysis export-repo-info + Revela fallback) on ToolArm::RevelaDecompile. That arm is RoleBlocked on VM1 (azure_primary_multirole), so the dedicated Movy engine VM1 skipped its intended Movy export (mode 'role_blocked_movy_only_primary'); conversely VM2 (azure_heavy_verifier) has RevelaDecompile allowed and could reach the Movy export path through the fallback arm.",
+      "fix": "New typed decision controller_slice_d_export_role_decision gates the export by its own central Role x Subcommand contract (MovySubcommand::AnalysisExportRepoInfo) and the Revela fallback separately by the Role x ToolArm contract. VM1 now runs run_slice_d_movy_export_only (export-only slice with structured skips carrying the exact denial; cadence iter_count % 5 == 0 and manifest-root resolution mirrored 1:1, Revela never spawned). VM2 skips the whole slice fail-closed (mode 'role_blocked_movy_export', exit 126). Unmanaged nodes keep the historical combined path.",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:201",
+        "rust_controller/src/main.rs:215",
+        "rust_controller/src/main.rs:235",
+        "rust_controller/src/main.rs:7240",
+        "rust_controller/src/main.rs:7247",
+        "rust_controller/src/main.rs:7281"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:69 (vm1_slice_d_role_keeps_the_intended_movy_export)"
+    },
+    "2_permanent_no_dispatch_when_both_movy_arms_cool_down": {
+      "verified_still_valid": true,
+      "root_cause": "AdapterHealth cooldown windows are counted in bandit steps and total_steps only advances on real dispatches. A closed-eligibility round performs no dispatch, so with both Movy arms in transient cooldown on the Movy-only VM1 role the daemon looped SkippedClosedEligibility forever - a permanent no-dispatch wedge with pacing but no recovery.",
+      "fix": "Every closed round now ticks each non-permanent transient cooldown exactly one step toward expiry (tick_closed_round_transient_cooldowns; bounded <= 8 closed rounds to recover). Permanently unavailable arms (exit 127 / three crash panics) stay fail-closed until an explicit successful probe; no base_available reopen, no fabricated pull/reward/step.",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:323",
+        "rust_controller/src/main.rs:333",
+        "rust_controller/src/main.rs:5120",
+        "rust_controller/src/main.rs:5126"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:157 (closed_rounds_tick_transient_cooldowns_but_never_permanent_lockouts)"
+    },
+    "3_extra_sqlite_binding_runs_on_async_worker": {
+      "verified_still_valid": true,
+      "root_cause": "bind_closed_loop_receipt_target_package_digest (IMMEDIATE rusqlite transaction: PRAGMA table_info + ALTER TABLE + UPDATE + readback on the IPC bus) was called directly inside async fn main's daemon loop, i.e. blocking SQLite on the async worker thread.",
+      "fix": "The binding now runs in tokio::task::spawn_blocking (moved owned copies of bus path, receipt and package digest); the fail-closed error contract and the honest TARGET_BINDING_ERROR report are unchanged, and a join failure is also reported.",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:10519",
+        "rust_controller/src/main.rs:10533"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:226 (closed_loop_target_binding_runs_on_the_blocking_pool)"
+    },
+    "4_failed_routing_receipts_silently_dropped": {
+      "verified_still_valid": true,
+      "root_cause": "The Helix storage-routing receipt append to helix_storage_routing.jsonl swallowed every failure silently: serialization via .ok(), create_dir_all gated by .is_ok(), OpenOptions via if-let Ok, writeln! via let _ - a failed routing receipt left no trace at all.",
+      "fix": "New append_helix_storage_routing_receipt returns a String error for serialize/create/open/append failures; the daemon appends on the blocking pool and reports every failure through '[HelixStorageRouting][RECEIPT_ERROR] trace=.. route=.. error=..' (join failures included).",
+      "evidence_lines": [
+        "rust_controller/src/main.rs:352",
+        "rust_controller/src/main.rs:9723",
+        "rust_controller/src/main.rs:9740"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:237 (helix_routing_receipt_appends_real_lines_and_reports_failures)"
+    },
+    "5_staging_prod_separation": {
+      "verified_still_valid": true,
+      "root_cause": "is_canonical_prod_data_root listed /srv/shadow/staging and /srv/shadow/staging/data as canonical PRODUCTION roots, and is_default_workspace_sophia accepted staging-rooted Sophia paths via the data/memory/asi_arch_memory.db suffix (and an explicit staging branch). A staging-configured router was therefore classified as the default production workspace and resolve_sophia_db_paths fanned Sophia reads/writes out into the hardcoded PRODUCTION stores - staging mixed into prod.",
+      "fix": "Staging roots are no longer canonical prod roots; a staging-rooted Sophia path is explicitly never the default production workspace. Staging deployments now resolve to their own explicit paths only (explicit_sophia_override semantics), prod defaults are unchanged.",
+      "evidence_lines": [
+        "rust_controller/src/storage_router/mod.rs:344",
+        "rust_controller/src/storage_router/mod.rs:777",
+        "rust_controller/src/storage_router/mod.rs:782"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:270 (staging_roots_are_not_canonical_prod_data_roots)"
+    },
+    "6_cumulative_state_load_reapplies_historical_deltas": {
+      "verified_still_valid": true,
+      "root_cause": "load_persisted_feedback_state re-merged historical per-insight ucb1_penalty_delta values (and telemetry-event-derived arm/target penalties) on top of the cumulative strategy_penalties/target_penalties writer state. Because the writer decays cumulative penalties (gamma 0.95), min-merging old deeper deltas re-deepened the decayed state on every restart - history double-applied and decay undone.",
+      "fix": "The cumulative writer state is now authoritative: per-insight deltas and telemetry-derived penalties only seed keys the cumulative maps do not cover (legacy files without strategy_penalties); covered keys keep their decayed cumulative value. Episode counts still count every insight. The existing deepest-value semantics for uncovered keys and the pkg163_cognee_persisted_parity fixture (-0.40 cumulative) are preserved.",
+      "evidence_lines": [
+        "rust_controller/src/storage_router/mod.rs:3982",
+        "rust_controller/src/storage_router/mod.rs:4193",
+        "rust_controller/src/storage_router/mod.rs:4244"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:298 (cognee_load_keeps_cumulative_state_without_reapplying_insight_deltas)"
+    },
+    "7_adapter_validation_panics_instead_of_result": {
+      "verified_still_valid": true,
+      "root_cause": "framework_adapters.rs validated Movy snapshot-safety with .expect() panics in four standalone builders (build_movy_cli_args, build_sui_prover_cli_args, build_cvl_move_proto_cli_args, build_ityfuzz_sui_cli_args), twice in the legacy build_movy_autonomous_cli_args (sui-test object-mapping path and the autonomous fuzz tail), and once in build_movy_autonomous_cli_args_r4 - a forbidden -f/--force-removal flag killed the controller process. The R4 empty-mappings branch additionally delegated to the legacy Vec API, so a legacy fail-closed empty sentinel would have been masked as Ok(empty).",
+      "fix": "The four standalone builders now return Result<Vec<String>, String> (no callers existed in src/, tests/ or any other workspace crate - verified). The legacy Vec API keeps its frozen signature but reports the validation error and fails closed to its established empty 'no spawnable command' sentinel (both paths). A shared checked constructor build_autonomous_movy_fuzz_args_checked serves the legacy tail and the R4 empty-mappings branch, so the typed API now surfaces the real diagnostic instead of masking it; the R4 sui-test tail uses ?. No snapshot-safety expect() remains in the builders.",
+      "evidence_lines": [
+        "rust_controller/src/framework_adapters.rs:425",
+        "rust_controller/src/framework_adapters.rs:445",
+        "rust_controller/src/framework_adapters.rs:462",
+        "rust_controller/src/framework_adapters.rs:487",
+        "rust_controller/src/framework_adapters.rs:779",
+        "rust_controller/src/framework_adapters.rs:793",
+        "rust_controller/src/framework_adapters.rs:893"
+      ],
+      "regression_test": "rust_controller/tests/pkg163_rust_controller_review_fixes.rs:347 (adapter_validation_errors_return_result_instead_of_panic)"
+    }
+  },
+  "protection_assertions": {
+    "role_x_tool_matrix": "Untouched in vm_execution_bridge.rs; regression test role_tool_guards_remain_fail_closed_for_both_vm_contracts (tests file line 115) asserts VM1 denies every non-Movy arm, VM2 denies every Movy arm/subcommand, VM1 keeps all 10 Movy subcommands.",
+    "f27_f28": "No crate or module added/removed; bound_local_crates_count() and pub mod monitor; untouched; no swarm/DB/graph/corpus resets; no credentials; no Mainnet; no commit/push/deploy.",
+    "evidence_contracts": "No numbers or tests were invented; the report lists only code-verified facts and the rustfmt/static checks actually executed."
+  },
+  "out_of_scope_untouched": [
+    "rust_controller/src/vm_execution_bridge.rs (central Role x Subcommand / Role x ToolArm matrix; export runner; read-only reference)",
+    "rust_controller/src/scheduler.rs and bandit_policy.rs (cooldown/eligibility semantics; read-only reference)",
+    "All other rust_controller files, schemas, configs and worktree state",
+    "The 8 pre-existing rustfmt deviations in main.rs (documented under verification.rustfmt)"
+  ],
+  "next_step_for_coordinator": "Run the single-slot acceptance: cargo test --manifest-path rust_controller/Cargo.toml --test pkg163_rust_controller_review_fixes plus the sibling pkg16x regressions (framework_adapter_role_cli, coderabbit_crosscut, cognee_persisted_parity, main_helix_closure), then commit per the verified-change policy."
+}

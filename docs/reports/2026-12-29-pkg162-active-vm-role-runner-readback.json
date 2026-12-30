@@ -1,0 +1,266 @@
+{
+  "task_id": "PKG162-ACTIVE-VM-ROLE-RUNNER-RECONCILIATION",
+  "report_type": "actual-runtime-prerequisite-readback (no feature/audit restart)",
+  "observed_window_utc": "2026-12-29T02:49:54Z..2026-12-29T02:54:30Z",
+  "written_at_utc": "2026-12-29T02:54:41.779Z",
+  "evidence_class": "E1 = live SSH readback by this session (shadow-gcp-operator subagent); items marked external are unverified third-party claims",
+  "prior_liveproof_reused": "docs/reports/2026-12-29-current-dual-vm-identity-readback.json (observed_at_utc 2026-12-29T02:45:26.503Z; Azure list + IMDS identity/IP/key verification reused, not re-copied)",
+  "classification_correction_2026_12_29": "Coordinator correction applied 2026-12-29: ACTIVE VM2 contract = 0x ALL Movy; the deployed pkg157 profile (7d2d77b1) production non-fuzz Movy one-shot fleet on VM2 IS a role violation (old profile, not target architecture). Reports corrected using the EXISTING PID/cgroup/hash evidence only - no new SSH audit, no service/token/registration step performed.",
+  "mutations_performed": "none: no service enable/disable/start/restart, no process kills, no DB/graph/corpus/evidence writes, no priors changed, no runner registration, no tokens, no ACL/Gateway changes",
+  "ssh_access_verified_e1": {
+    "vm1": "azureuser@57.162.26.130 key Downloads/vm2_key.pem (IdentitiesOnly+BatchMode)",
+    "vm2": "azureuser@135.222.208.253 key Downloads/shadowvm2_key.pem (IdentitiesOnly+BatchMode)",
+    "jetson": "or@192.168.178.36 (default key, BatchMode)",
+    "quoting_hazard_e1": "double AND single quotes are stripped in the Windows->ssh->remote-bash chain; remote commands must be quote-free (verified by probe: echo \"A B\" | wc -w == 2, echo 'A B' | wc -w == 2)"
+  },
+  "vm1": {
+    "identity_ref": "shadow-vm1, private 10.41.1.4, public 57.162.26.130 (prior liveproof)",
+    "services_e1": {
+      "shadow-rust-controller": "disabled/inactive (PKG161 quarantine, pending role-guard code fix)",
+      "shadow-movy-orchestrator": "enabled/inactive, MainPID=0 (expected pending fix; no cgroup dir)",
+      "shadow-formal-worker": "inactive",
+      "shadow-static-decompile-loop": "inactive",
+      "shadow-leontief-ucb-loop": "active",
+      "shadow-prometheus-exporter": "active (0.0.0.0:9101, pid 4682)",
+      "sui-fork-9002.service": "active (127.0.0.1:9002, pid 4676, exe /usr/local/bin/sui-fork-real)",
+      "sui-fork-9006.service": "active (127.0.0.1:9006, pid 4680, exe /usr/local/bin/sui-fork-real)",
+      "timers": "shadow-cross-node-bridge.timer, shadow-ptb-verifier.timer, shadow-otlp-acceptance.timer all active"
+    },
+    "unit_whitelist_e1": {
+      "movy_orchestrator": "identical base unit to VM2 plus VM1-only drop-in /etc/systemd/system/shadow-movy-orchestrator.service.d/99-lifecycle.conf (KillMode=control-group, TimeoutStopSec=30)",
+      "rust_controller": "ExecStart=/usr/local/bin/shadow-rust-controller daemon --mode cloud --data-dir /srv/shadow/prod/data --ipc-dir /srv/shadow/prod/ipc --disable-bq; Restart=on-failure; RestartSec=10; User=azureuser; EnvironmentFile=-/srv/shadow/prod/shadow-env"
+    },
+    "role_env_whitelist_e1": {
+      "SHADOW_NODE_ROLE": "azure_primary_multirole",
+      "MOVY_FUZZ_PROCS": "6"
+    },
+    "canonical_target_env_e1": {
+      "SHADOW_PRIMARY_HOST": "10.41.1.4",
+      "SHADOW_HEAVY_VERIFIER_HOST": "10.40.1.4",
+      "SHADOW_JETSON_HOST": "or@192.168.178.36",
+      "SHADOW_LAN_PC_HOST": "ff@192.168.178.61",
+      "SHADOW_MEMORY_DIR": "/srv/shadow/prod/data/memory",
+      "SHADOW_IPC_DIR": "/srv/shadow/prod/ipc",
+      "SHADOW_MOVY_RUNS_DIR": "/srv/shadow/prod/data/movy_runs"
+    },
+    "deployed_release_e1": {
+      "opt_current_symlink": "/opt/shadow/current -> /srv/shadow/staging/pkg157_7d2d77b1/Shadow1",
+      "deployed_commit": "7d2d77b1 fix(pkg157): normalize hermes pyth control status and feed ids",
+      "orchestrator_script_sha256": "ff2d57e727440ea0f7d0304db274ef75bbfffffb7c759bd7746740082ad20559 (/opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py; identical VM1=VM2)"
+    },
+    "load_e1": {
+      "loadavg": "0.83/0.92/0.99 on 8 vCPU (idle, real capacity free)",
+      "ram": "8769 MB used, ~55.5 GB available",
+      "disk": "/ 19G/123G, /srv/shadow on nvme0n1 512G (31G used), nvme1n1 440G at /mnt/shadow-expansion"
+    },
+    "processes_e1": "no movy processes, no cargo/rustc, no dawn/dune processes",
+    "github_runner_search_e1": "negative: no .runner file under /home,/opt,/srv (maxdepth 4), no runner/actions/github/vsts/azp system units, no Runner.Listener process, user units only dbus.service"
+  },
+  "vm2": {
+    "identity_ref": "shadow-vm2, private 10.40.1.4, public 135.222.208.253 (prior liveproof)",
+    "services_e1": {
+      "shadow-rust-controller": "disabled/inactive (PKG161 quarantine)",
+      "shadow-movy-orchestrator": "enabled/active since 2026-12-28 14:22:02 UTC, NRestarts=5, MainPID=3839",
+      "shadow-formal-worker": "active",
+      "shadow-static-decompile-loop": "active",
+      "shadow-leontief-ucb-loop": "active",
+      "shadow-prometheus-exporter": "active (0.0.0.0:9101, pid 3831)",
+      "sui-fork-9002.service": "active (127.0.0.1:9002, pid 3825, exe /usr/local/bin/sui-fork-real)",
+      "sui-fork-9006.service": "active (127.0.0.1:9006, pid 3829, exe /usr/local/bin/sui-fork-real)",
+      "timers": "cross-node-bridge, ptb-verifier, otlp-acceptance all active"
+    },
+    "movy_orchestrator_e1": {
+      "unit_whitelist": {
+        "Description": "SHADOW Heavy Non-Fuzz Movy Orchestrator",
+        "ExecStart": "/srv/shadow/venvs/shadow/bin/python3 -u /opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py --daemon",
+        "User": "azureuser",
+        "WorkingDirectory": "/opt/shadow/current",
+        "EnvironmentFile": "-/srv/shadow/prod/shadow-env",
+        "Environment_whitelisted": "PATH=/usr/local/bin:/home/azureuser/.cargo/bin:/usr/bin:/bin",
+        "Restart": "always (RestartSec=15); no drop-in on VM2"
+      },
+      "main_process": {
+        "pid": 3839,
+        "cgroup": "0::/system.slice/shadow-movy-orchestrator.service",
+        "exe": "/usr/bin/python3.12",
+        "exe_sha256": "665275d9e92ca17f6d04903b20c235ff1071d121c0a920ce1e08b6f234c7091a",
+        "args": "/srv/shadow/venvs/shadow/bin/python3 -u /opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py --daemon",
+        "script_sha256": "ff2d57e727440ea0f7d0304db274ef75bbfffffb7c759bd7746740082ad20559",
+        "started": "2026-12-28 14:22:02 UTC"
+      },
+      "status_json_2026_12_29T02_51_46Z": {
+        "node_role": "azure_heavy_verifier",
+        "non_fuzz_fleet": "pool_size 8; subcommands [analysis, build-deploy, fuzz-one, replay-seed, static-analysis, test]; 8 active targets: treetracer_concolic_slot1, movy_static_analysis, sui_fuzz_one, sui_test, sui_build_deploy, analysis_call_graph, analysis_type_graph, analysis_export_repo_info; rotation_slots 9; native_fuzz_process_limit 0",
+        "real_dual_solver_smt_racer": "pid 3841 RUNNING (etime 12:28:37)",
+        "resource_budget": "8 vCPU, RAM 16.54% used, 52.4 GB avail, within_budget true",
+        "compliance": "zero_belobog Active (Movy v0.0.4 Sovereign Core canonical), zero_fake_fallback Active",
+        "stale_binding_finding": "gcp_target_binding still 'cs-poc-ztew0bop6s0tpsplajemt7d.shadow_asi_arch' (retired-historical GCP project per config/gcp-targets.json) - config-level stale pointer, no process effect proven",
+        "profile_note": "the non-fuzz fleet described here is the deployed pkg157 (7d2d77b1) profile; under the ACTIVE VM2 target contract (0x ALL Movy) these production Movy one-shots are a ROLE VIOLATION (see classification_correction_2026_12_29)"
+      },
+      "observed_effects_e1": "Neo4j Bolt L3 sync: 9328 nodes / 6355 relationships; Kùzu L2 SKIPPED (Ladybug primary, legacy Kùzu read-only, writes_enabled False, sync_hash a4c029ca03f8dcab0543dee299b236cde1a472259091725eab8014d860239fa7, skry_edges_count 680); movy_analysis sqlite read: 88 contracts, 676 functions, 1370 calls, 133 structs",
+      "movy_children_e1": {
+        "sample_02_53_26Z": "PIDs 3481636, 3481650 (comm=movy, etime 39s, PPID=3839)",
+        "sample_02_53_41Z": "both [movy] <defunct> (zombies), cgroup 0::/system.slice/shadow-movy-orchestrator.service, exe gone (zombie)",
+        "journal": "02:50:40Z 'Started Movy instance for sui_fuzz_one with PID 3467853 (RESTARTED)' - exited before 02:52:07Z; treetracer_concolic_slot1 last_exit CLEAN_EXIT exit_code 0 runtime 67.3s",
+        "fleet_binary": "/usr/local/bin/movy sha256 2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3 (137439024 bytes, mtime 2026-12-26 11:42); backup /usr/local/bin/movy.bak.39103c34 sha256 39103c34915410093f3b1d1d2f5a10ae0eec075aafc3dcbbc5075d31b3d3659f",
+        "verdict": "ROLE VIOLATION vs ACTIVE VM2 target contract 0x ALL Movy (coordinator classification correction 2026-12-29): the deployed pkg157 profile (commit 7d2d77b1) runs PRODUCTION non-fuzz Movy one-shots on VM2 - transient children (PPID 3839) INSIDE system.slice/shadow-movy-orchestrator.service with CLEAN_EXIT rotation. The earlier reading (sanctioned non-fuzz fleet / no wrong process) describes the OLD 7d2d77b1 profile, NOT the target architecture. Existing evidence: PIDs 3481636/3481650 (alive 02:53:26Z, defunct 02:53:41Z, same service cgroup), sui_fuzz_one PID 3467853 (spawned 02:50:40Z, exited before 02:52:07Z), fleet binary /usr/local/bin/movy 2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3. NOT killed (read-only task); productive Movy one-shots on VM2 are to be switched OFF in the cutover step after the exact fix commit. Zombie reaping lag >= 15s observed (lifecycle detail for pending fix)."
+      }
+    },
+    "staging_cargo_e1": {
+      "pid": 3411060,
+      "argv": "cargo test --locked --manifest-path external_frameworks/movy/Cargo.toml -p movy-fuzz --test pkg162_ring_resonance_pool -j2",
+      "ppid": 3411058,
+      "cgroup": "0::/user.slice/user-1000.slice/session-36147.scope (user SSH session scope - clearly NOT the production service cgroup)",
+      "out_dir": "/srv/shadow/staging/pkg162-unified-20261229/repo/external_frameworks/movy/target/debug",
+      "alive_probes": "02:49:54Z (rustc regex-syntax), 02:53:03Z (etime 11:59, rustc sui-sdk-types opt-level=3), 02:53:26Z (2 rustc children)",
+      "prior_watched_run": "PID 3200050 finished_at 1798511957 (02:39:17Z), process_finished true, exit_code_observable false, source hashes unchanged (pkg162_ring_resonance_pool.rs cd8c67f265b9038150dec0ebf51f9d952a3dd4ea8a362035f15ab701d29859ef, input.rs 87f05d20d1dfd09161866665f34c7e0349e909e3e64882fc0c27a04d6553175e, Cargo.lock c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92)",
+      "staging_dir": "/srv/shadow/staging/pkg162-unified-20261229 (cargo-single-writer.lock, desktop-pre162.bundle, openclaw-pre162.bundle, movy-parser-resume-20261229.log, p0-a978505b-incoming, pkg162-algebra-*.tar.gz)",
+      "distinction": "staging test run in user session scope vs production orchestrator in system.slice - unambiguous cgroup separation (E1)"
+    },
+    "role_env_whitelist_e1": {
+      "SHADOW_NODE_ROLE": "azure_heavy_verifier",
+      "MOVY_FUZZ_PROCS": "0",
+      "SHADOW_MOVY_ENV_BIN": "/srv/shadow/prod/data/movy_runs/suilend/output_latest/env.bin",
+      "SHADOW_MOVY_LOCAL_TARGET": "scallop_protocol"
+    },
+    "canonical_target_env_e1": "identical to VM1 (SHADOW_PRIMARY_HOST=10.41.1.4, SHADOW_HEAVY_VERIFIER_HOST=10.40.1.4, SHADOW_JETSON_HOST=or@192.168.178.36, SHADOW_LAN_PC_HOST=ff@192.168.178.61, memory/ipc/runs dirs as VM1)",
+    "deployed_release_e1": "identical to VM1: /opt/shadow/current -> /srv/shadow/staging/pkg157_7d2d77b1/Shadow1, commit 7d2d77b1; controller binary /usr/local/bin/shadow-rust-controller sha256 41c6e4373f440cf1af0b347ba8e6c6cbac1b1fe54b36fbad49acbb6a7011ec58",
+    "load_e1": {
+      "loadavg": "8.16/6.23/5.59 on 8 vCPU (real compile work: cargo+rustc, not RAM filling)",
+      "ram": "10576 MB used, 53.7 GB available",
+      "disk": "/ 31G/123G, /srv/shadow on nvme0n1 512G (65G used, 414G avail), nvme1n1 440G at /mnt/shadow-expansion"
+    },
+    "runners_e1": {
+      "github_actions_runner": "negative (same probes as VM1)",
+      "azure_devops_agents": [
+        {
+          "unit": "vsts.agent.basarersin3.Default.shadowvm2\\x2dci.service",
+          "agent_name": "shadowvm2-ci",
+          "agent_id": 17,
+          "install_dir": "/opt/azp-agent",
+          "pool": "Default",
+          "server": "https://dev.azure.com/basarersin3/",
+          "state": "loaded/active/running",
+          "journal": "2026-12-28 17:31:58Z Job pytest Succeeded; 17:32:16Z Job report Succeeded"
+        },
+        {
+          "unit": "vsts.agent.basarers.Default.shadow\\x2dvm2\\x2dnew\\x2dci.service",
+          "agent_name": "shadow-vm2-new-ci",
+          "agent_id": 18,
+          "install_dir": "/opt/azp-agent-basarers",
+          "pool": "Default",
+          "server": "https://dev.azure.com/basarers/",
+          "state": "loaded/active/running",
+          "journal": "2026-12-28 18:45:41Z Listening for Jobs"
+        }
+      ]
+    }
+  },
+  "jetson": {
+    "access_e1": "or@192.168.178.36 reachable via default key (BatchMode); uptime 5d12h, load 0.01, RAM 1683/7421 MB",
+    "timer_e1": "shadow-jetson-leontief.timer active, 5-min cadence (last 2026-12-29 03:48:15 CET, next 03:53:15 CET)",
+    "delivery_lane_hashes_e1": {
+      "shadow_ipc/leontief_atlas_priors.arrow": "2e7488e1a0777d8b9b0e17c21492b38927bec5eaba194e36b775cbaa42aaacdd",
+      "shadow_ipc/leontief_atlas_priors.json": "99a2a0bca3b0ba7d09224fd6d4f45ca99efb848bb8ca24972f4dce9e7c4c7a29",
+      "shadow_ipc/leontief_atlas_priors.sbf": "073e15745f3c4dc127588b6d9f8d3d079bd3e4213be2e07a6260917b55832f7d",
+      "shadow_ipc/domain_gap_hypotheses.json": "6415c53f31b09031b02f24d4bf6af1191cfd5c889c5de7c6a7af3630ecfd95d2",
+      "note_root_copies_differ": "/home/or/shadow1/data/memory/leontief_atlas_priors.arrow 1268838a..., .json d8addb55... (older local root copies, not the delivery lane)"
+    },
+    "github_runner_search_e1": "negative (no runner units, no .runner, no Runner.Listener)"
+  },
+  "canonical_generation_readback_e1": {
+    "generation_id": "gen-341905794-4ad89b169657e710",
+    "checkpoint_seq": 341905794,
+    "snapshot_sha256": "4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
+    "canonical_generation_bound": true,
+    "imported_at": "2026-12-29T02:48:19.276042Z (identical header on VM1, VM2, Jetson)",
+    "canonical_vm_leontief_atlas_priors_arrow_sha256": "f071bbe77b3ba606946a3f9f6b0279edcd67f4e413f917d17a7cd8eb176440f1 (identical VM1 = VM2 = receipt.canonical_export_sha256; canonical prior UNCHANGED)",
+    "lane_files_parity": "leontief_atlas_priors.{arrow,json,sbf} + domain_gap_hypotheses.json byte-identical across VM1 jetson_latest = VM2 jetson_latest = Jetson shadow_ipc (hashes above)",
+    "receipt_note": "jetson_delivery_receipt.json (delivered_at_utc 2026-12-26T21:03:05Z, schema pkg157-jetson-delivery-receipt-v2, mrr_combined_8op 0.986957, 196 rows, all guards passed) records older lane hashes (arrow b6e070cc..., priors_json 0c2708d1..., sbf 4c91c21f..., hypotheses cb36c6da...) while canonical_export f071bbe7... matches current files; lane files were re-synced 2026-12-29T02:48Z under the SAME generation identity - receipt-file lane hashes are stale relative to current lane files, canonical export unchanged. Read-only; priors NOT modified."
+  },
+  "cross_node_e1": {
+    "vm1_to_vm2": "curl http://10.40.1.4:9101/metrics OK (shadow_ram_used_bytes 10893545472)",
+    "vm2_to_vm1": "curl http://10.41.1.4:9101/metrics OK (shadow_ram_used_bytes 9033043968)",
+    "canonical_targets": "both VMs' prod env points to the NEW private IPs 10.41.1.4/10.40.1.4 + Jetson/LAN identities (no legacy IPs in canonical target env)",
+    "listeners": ":9101 binds 0.0.0.0 (cross-node reachable); :9002/:9006 bind 127.0.0.1 (sui-fork-real, local-only); Neo4j 7687/7474 localhost-only"
+  },
+  "runners": {
+    "github_actions": {
+      "external_claim_kimi_unverified": "registered runners shadow-azure-heavy-runner + shadow-azure-primary OFFLINE in GitHub; Sonar job (ci.yml job 'sonar', runs-on [self-hosted, linux, azure-shadow]) waits for such a runner",
+      "e1_negative_on_active_hosts": "no GitHub runner service/config/.runner/Runner.Listener on VM1, VM2, Jetson, or local Gateway host (192.168.178.69; note: this host is NOT the LAN-PC 192.168.178.61)",
+      "assessment": "runner names match LEGACY Azure VM names (shadow-azure-primary = 172.191.172.47-era naming); offline registrations are legacy-hosted; legacy hosts are forbidden rollback targets. No existing GitHub runner on ACTIVE VMs. Repair is therefore a NEW REGISTRATION as a SEPARATE next step under owner approval + platform integration (coordinator 2026-12-29) - not an existing-service repair and not part of this remediation; registration credentials must never appear in chat.",
+      "queue": "not read (would require GitHub API/token - out of readback scope, no new tokens)",
+      "load": "VM1 idle (0.83/8 vCPU, 105G disk free) = suitable runner host; VM2 saturated by staging cargo (8.16/8 vCPU) = unsuitable now"
+    },
+    "azure_devops": "both self-hosted agents ONLINE on VM2 (E1, see vm2.runners_e1); ADO pipeline #1 SHADOWBASAR.Shadow1 served; no repair needed; queue depths not read (no API call)"
+  },
+  "native_cargo_guard": {
+    "dawn_dune_literal": "no process named dawn/dune exists on VM1/VM2 (repo grep hits only unrelated CVE/corpus text)",
+    "running_native_cargo": "VM2 PID 3411060 cargo test -p movy-fuzz --test pkg162_ring_resonance_pool -j2 (user session scope), alive through all probes until 02:53:41Z",
+    "consequence": "NO service enable/disable/restart executed or commanded; the native staging cargo stays PRESERVED (never killed by any later cutover); guard stays until this cargo family finishes (re-check: pgrep -af cargo on VM2)"
+  },
+  "movy_process_verdict_e1": "PROCESS-BASED ROLE VIOLATION, E1-verified (coordinator classification correction 2026-12-29): ACTIVE VM2 contract = 0x ALL Movy. The deployed pkg157 profile (7d2d77b1) violates it: production non-fuzz Movy one-shots run on VM2 as transient children of MainPID 3839 inside system.slice/shadow-movy-orchestrator.service (samples 02:49:54Z, 02:52:07Z, 02:53:26/41Z; CLEAN_EXIT rotation; native_fuzz_process_limit=0 / MOVY_FUZZ_PROCS=0 describe the OLD profile, not compliance). Evidence: PIDs 3481636/3481650 (service cgroup, defunct at recheck), sui_fuzz_one PID 3467853 (02:50:40Z, exited before 02:52:07Z), binary /usr/local/bin/movy 2591bf1d324a625323087c36c43e6da065c66a814e2730eb3edd138c44d8ece3. Read-only task: nothing killed; switch-off scheduled for the cutover after the exact fix commit.",
+  "activation_and_remediation_commands_next_execution": {
+    "gate_order_per_coordinator_2026_12_29": "VM1 E1 research operation may start AFTER correctly-built+source-committed quarantine-/role-fix + G0 + backup/readback; no E2-before-E1 requirement (GateB blocks only E2 promotion and new algebra activation). No production cutover and no controller/runtime start before the EXACT corrected fix commit. Correct completion: native staging cargo on VM2 stays preserved (never killed); productive Movy one-shots on VM2 are switched OFF at cutover (VM2 target = 0x ALL Movy); ALL 10 activation commands target VM1.",
+    "prechecks_any_service_action": [
+      "VM2: pgrep -af cargo   (must be empty - native cargo finished)",
+      "both VMs: git -C /opt/shadow/current log -1 --oneline   (must show the EXACT corrected fix commit; 2026-12-29 readback shows 7d2d77b1 = pkg157, i.e. fix NOT yet deployed -> cutover and any controller/runtime start blocked by design)"
+    ],
+    "vm1_e1_activation_10_commands_after_gates": [
+      "sudo systemctl enable --now shadow-rust-controller.service",
+      "sudo systemctl start shadow-movy-orchestrator.service",
+      "systemctl is-active shadow-rust-controller shadow-movy-orchestrator",
+      "systemctl show shadow-movy-orchestrator -p MainPID -p ActiveState -p SubState -p NRestarts --no-pager",
+      "sha256sum /opt/shadow/current/scripts/movy_dual_solver_sync_orchestrator.py",
+      "ps -eo pid,ppid,etimes,comm --no-headers | grep -i movy",
+      "cat /sys/fs/cgroup/system.slice/shadow-movy-orchestrator.service/cgroup.procs",
+      "curl -s http://127.0.0.1:9101/metrics | head -20",
+      "journalctl -u shadow-movy-orchestrator -n 20 --no-pager",
+      "curl -s --max-time 5 http://10.41.1.4:9101/metrics | head -4 (run from VM2; cross-node proof of the VM1 listener)"
+    ],
+    "vm2_cutover_after_exact_fix_commit": [
+      "precheck: pgrep -af cargo (VM2) - native staging cargo must be finished; it stays PRESERVED and is never killed by the cutover",
+      "precheck: git -C /opt/shadow/current log -1 --oneline (both VMs) - must show the EXACT corrected fix commit (Ist 2026-12-29: 7d2d77b1 = pkg157, blockiert)",
+      "sudo systemctl stop shadow-movy-orchestrator.service (VM2) - switches OFF the productive Movy one-shots (VM2 target = 0x ALL Movy)",
+      "sudo systemctl disable shadow-movy-orchestrator.service (VM2) - prevents boot respawn of the old-profile fleet",
+      "readback VM2: systemctl is-active shadow-movy-orchestrator; systemctl is-enabled shadow-movy-orchestrator",
+      "readback VM2: ps -eo pid,ppid,comm --no-headers | grep -i movy (must stay empty)",
+      "readback VM2: journalctl -u shadow-movy-orchestrator -n 10 --no-pager (clean stop, no respawn)",
+      "note: orthogonal frameworks on VM2 (formal/static/leontief/prometheus/sui-fork/timers) remain untouched by this cutover"
+    ],
+    "github_runner_owner_gate": {
+      "status": "SEPARATE next step under owner approval + platform integration (coordinator 2026-12-29): this is a NEW registration, not an existing-service repair and not part of this remediation; requires an owner-issued registration token; credentials/tokens must never be pasted into chat",
+      "commands_once_token_provided_on_vm1": [
+        "mkdir -p /srv/shadow/gh-runner && cd /srv/shadow/gh-runner",
+        "curl -L -o actions-runner-linux-x64.tar.gz <owner-pinned-release-url>",
+        "tar xzf actions-runner-linux-x64.tar.gz",
+        "./config.sh --url https://github.com/SHADOWBASAR/Shadow1 --token <OWNER_ISSUED_TOKEN> --name shadow-azure-primary-vm1 --labels self-hosted,linux,azure-shadow --unattended",
+        "sudo ./svc.sh install && sudo ./svc.sh start",
+        "readback: systemctl status actions.runner-SHADOWBASAR-Shadow1-shadow-azure-primary-vm1.service --no-pager"
+      ]
+    },
+    "azure_devops": "no action required (both agents online)",
+    "operational_notes": [
+      "ADO unit names need systemd-escaped form, e.g. vsts.agent.basarersin3.Default.shadowvm2\\x2dci.service (unescaped status call fails: could not be found)",
+      "ssh chain from this Windows host strips double AND single quotes - use quote-free remote commands or pipe a script via stdin",
+      "GCP shadow-control not probed: out of this task's active-VM scope and retired-historical per config/gcp-targets.json"
+    ]
+  },
+  "open_items": [
+    "corrected quarantine-/role-fix source commit not yet deployed on either VM (both on 7d2d77b1/pkg157) - VM1 E1 activation and any cutover blocked by design until then",
+    "orchestrator status gcp_target_binding still points to retired-historical GCP project cs-poc-ztew0bop6s0tpsplajemt7d (stale config pointer; separate fix decision needed)",
+    "jetson_delivery_receipt.json lane hashes stale vs current lane files (same generation identity, canonical export unchanged)",
+    "zombie reaping lag of orchestrator fleet children (>=15s) - lifecycle detail relevant for the pending fix",
+    "GitHub runners shadow-azure-heavy-runner/shadow-azure-primary remain OFFLINE (legacy-hosted); repair = NEW registration as a separate owner-approved platform-integration step (not an existing repair); Sonar self-hosted job stays queued until a runner with labels self-hosted,linux,azure-shadow exists on an active VM (VM1 recommended); no credentials in chat",
+    "runner queue depths not read (no tokens/API in scope)",
+    "VM2 contract violation (0x ALL Movy): old-profile productive non-fuzz Movy one-shots documented read-only and left running until the cutover step; switch-off scheduled with the cutover after the exact fix commit"
+  ],
+  "secrets_discipline": "only whitelist env keys read (SHADOW_NODE_ROLE, MOVY_FUZZ_PROCS, SHADOW_*_HOST, SHADOW_MEMORY_DIR, SHADOW_IPC_DIR, SHADOW_MOVY_RUNS_DIR, SHADOW_MOVY_ENV_BIN, SHADOW_MOVY_LOCAL_TARGET); key NAMES of secret vars (PYTH_HERMES_API_KEY, HERMES_API_KEY, PYTH_API_KEY, NEO4J_*) were listed but values NOT read; no secrets in this report",
+  "E1_evidence_points": "all items tagged _e1 above are live readbacks of this session (SSH, curl, /proc, systemd, sha256sum)",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "mainnet_tx": 0,
+  "db_resets": 0,
+  "write_scope": "docs/reports/2026-12-29-pkg162-active-vm-role-runner-readback.json + .md only"
+}

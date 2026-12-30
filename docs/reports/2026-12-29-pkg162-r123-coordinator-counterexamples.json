@@ -1,0 +1,57 @@
+{
+  "task_id": "PKG162-R123-SINK-RETRY-OUTBOX-CLOSURE",
+  "status": "REPRODUCED_REQUIRES_FIX",
+  "source_sha256": "aae016e35161b6f1e5fa9b593b4f7628f456bedc1194e78e95ab1e777210e0a3",
+  "method": "Actual AST-extracted functions executed on isolated temporary SQLite databases; no production module import, source edit or production DB access",
+  "probe_exit_code": 0,
+  "replay": {
+    "row_count": 513,
+    "pages": [
+      {
+        "cursor": 0,
+        "first": 1,
+        "last": 512,
+        "count": 512
+      },
+      {
+        "cursor": 512,
+        "first": 1,
+        "last": 512,
+        "count": 512
+      },
+      {
+        "cursor": 512,
+        "first": 1,
+        "last": 512,
+        "count": 512
+      }
+    ],
+    "bounded_abort_after_reads": 3,
+    "finding": "Recovery uses live redelivery query and makes no progress"
+  },
+  "authority": {
+    "gate_row": {
+      "job_id": "unrelated-old-job",
+      "status": "VERIFIED_E2",
+      "updated_at_ms": 1
+    },
+    "finding": {
+      "run_id": "new-unrelated-job",
+      "package_digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "checkpoint_seq": 999
+    },
+    "observed_authority": "GATE_READER_VERIFIED",
+    "observed_authorized_tier": "E2_TECHNICAL",
+    "finding_text": "Target triple alone authorizes a different run/package/checkpoint; no authoritative witness/control binding established"
+  },
+  "hung_test": {
+    "pid": 21428,
+    "parent_pid": 24256,
+    "observed_working_set_bytes": 2439417856,
+    "action": "Terminated only exact commandline/parent-matched local pytest after bounded reproducer; preserves all production processes and DBs"
+  },
+  "original_probe_receipt": "C:/Users/User/.openclaw/workspaces/shadow-coordinator/.openclaw/tmp/shadow-r123-bounded-probe-pwr1e4pw/probe-receipt.json",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

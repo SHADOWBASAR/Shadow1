@@ -1,0 +1,315 @@
+{
+  "task_id": "PKG163-TRACK5-CI-SONAR",
+  "status": "SOURCE_REMEDIATION_COMPLETE_LOCAL_AND_ADO_PREVIEW_VERIFIED_EXTERNAL_AUTH_AND_STALE_TEST_BLOCKERS",
+  "completed_at_utc": "2026-12-29T18:37:58.650Z",
+  "executed_at_utc": "2026-12-29T18:33:49.222Z",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "commit": false,
+    "push": false
+  },
+  "sonar_live_baseline": {
+    "project": "SHADOWBASAR_Shadow1",
+    "branch": "main",
+    "analysis_date": "2026-12-28T18:18:57+0000",
+    "readback": "live MCP before gateway restart",
+    "open_high_or_blocker_total": 23,
+    "global_rule_counts": {
+      "python:S5443": 11,
+      "pythonsecurity:S8707": 6,
+      "pythonsecurity:S8705": 1,
+      "rust:S7493": 1,
+      "shell:S7688": 3,
+      "python:S4790": 1
+    },
+    "track5_high_or_blocker_total": 9,
+    "track5_issue_keys": {
+      "scripts/movy_dual_solver_sync_orchestrator.py": {
+        "python:S5443": [
+          "AaK95dvHCnN8fJDeTLPz",
+          "AaK95dvHCnN8fJDeTLPu",
+          "AaK95dvHCnN8fJDeTLPv",
+          "AaK95dvHCnN8fJDeTLPw",
+          "AaK95dvHCnN8fJDeTLPx",
+          "AaK95dvHCnN8fJDeTLPy"
+        ]
+      },
+      "scripts/cvlm_honest_wrapper.py": {
+        "pythonsecurity:S8707": [
+          "AaK95dtLCnN8fJDeTLPY"
+        ]
+      },
+      "scripts/knowdit_rex_ityfuzz_graph_engine.py": {
+        "pythonsecurity:S8707": [
+          "AaK95dvXCnN8fJDeTLP6"
+        ]
+      },
+      "scripts/release/build_release_manifest.py": {
+        "pythonsecurity:S8705": [
+          "AaK95dt2CnN8fJDeTLPo"
+        ]
+      }
+    },
+    "additional_assigned_issues": {
+      "edge_memory/kuzu_cpg_engine.py": {
+        "python:S2068": [
+          "AaK95dv8CnN8fJDeTLP7"
+        ]
+      },
+      "scripts/ops/shadow_overwatch_status.py": {
+        "python:S1313": 5
+      },
+      "edge_memory/sync_unified_multi_graph.py": {
+        "python:S1313": 3,
+        "python:S4790": "not present in current all-open readback; current source uses SHA-256 and no hashlib.md5/sha1 call"
+      }
+    },
+    "current_live_recheck": "blocked: SonarQube authentication unavailable after restart; no issue status was manually changed and no live closure is claimed"
+  },
+  "remediation": [
+    {
+      "file": "scripts/movy_dual_solver_sync_orchestrator.py",
+      "changes": [
+        "MOVY_BUILD_ROOT uses /srv/shadow/prod/tmp/movy_builds on production or tempfile.mkdtemp locally, with 0700 hardening and private fallback",
+        "direct /dev/shm exists/statvfs/isdir calls at the six live S5443 issues were replaced by configured SHM paths",
+        "SHM cache directories are chmod 0700 while preserving the legacy os.makedirs mock contract"
+      ]
+    },
+    {
+      "file": "scripts/cvlm_honest_wrapper.py",
+      "changes": [
+        "output JSON is root-validated before package/prover execution",
+        "atomic writes use NamedTemporaryFile in the validated destination directory instead of predictable PID names"
+      ]
+    },
+    {
+      "file": "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+      "changes": [
+        "CLI output is root-validated before analysis and the writer itself enforces the same root contract",
+        "atomic writes use NamedTemporaryFile in the validated destination directory"
+      ]
+    },
+    {
+      "file": "scripts/release/build_release_manifest.py",
+      "changes": [
+        "safe_commitish blocks option/argument injection before git revision resolution",
+        "shell=False and --end-of-options remain explicit; valid reflog commitishes remain supported"
+      ]
+    },
+    {
+      "file": "scripts/ops/shadow_overwatch_status.py",
+      "changes": [
+        "Azure/Jetson/LAN hosts resolve from current SSOT plus environment overrides; non-loopback IP literals removed",
+        "empty hosts return NOT_CONFIGURED without network calls",
+        "SSH targets reject option injection",
+        "JSON/Markdown outputs are root-validated before reports/probes and use nonpredictable atomic temp files"
+      ]
+    },
+    {
+      "file": "edge_memory/sync_unified_multi_graph.py",
+      "changes": [
+        "offline LAN peer hosts load from config/environments.json instead of hardcoded non-loopback IPs",
+        "S4790 required no new change: AST regression confirms no hashlib.md5/sha1 call"
+      ]
+    },
+    {
+      "file": "edge_memory/kuzu_cpg_engine.py",
+      "changes": [
+        "hardcoded Neo4j password default removed; explicit argument or SHADOW_NEO4J_PASS/NEO4J_PASSWORD is used",
+        "no Kuzu/Neo4j production service was started or reactivated"
+      ]
+    },
+    {
+      "file": ".github/workflows/ci.yml",
+      "changes": [
+        "tests/test_pkg163_ci_security.py added to the Python CI suite"
+      ]
+    },
+    {
+      "file": "azure-pipelines.yml",
+      "changes": [
+        "PKG163 test added to ADO pytest",
+        "Infra stage validates the three Ersin5 templates: dual VM, cloud fabric, OTLP DCR"
+      ]
+    },
+    {
+      "file": "tests/test_pkg163_ci_security.py",
+      "changes": [
+        "30 offline regressions cover temp permissions, traversal, argument injection, SSOT hosts, empty hosts, SSH options, nonpredictable temp files, weak-hash absence and CI/Bicep wiring"
+      ]
+    }
+  ],
+  "independent_review": {
+    "run_id": "eba21f9d-3d15-4de9-9b1f-8edfe9cd673b",
+    "status": "done",
+    "findings_addressed": [
+      "Overwatch output root and symlink parent",
+      "SSH option injection",
+      "predictable PID temp files in CVLM/Knowdit/Overwatch",
+      "CVLM validation before prover execution",
+      "empty SSOT host probes",
+      "partial LAN literal and test naming",
+      "valid Git reflog revisions"
+    ],
+    "result": "30/30 review-driven regressions pass"
+  },
+  "tests": {
+    "ast": {
+      "rc": 0,
+      "files": 8
+    },
+    "diff_check": {
+      "rc": 0
+    },
+    "pkg163_review_suite": {
+      "rc": 0,
+      "passed": 30,
+      "command": "python -m pytest tests/test_pkg163_ci_security.py -q -p no:cacheprovider"
+    },
+    "release_final": {
+      "rc": 0,
+      "passed": 10,
+      "subtests_passed": 15
+    },
+    "release_and_sonar_contract": {
+      "rc": 0,
+      "passed": 24,
+      "subtests_passed": 15
+    },
+    "movy_pre_final": {
+      "rc": 1,
+      "passed": 104,
+      "failed": 1,
+      "note": "only legacy os.makedirs mock incompatibility; fixed and independently re-run"
+    },
+    "movy_shm_single_post_fix": {
+      "rc": 0,
+      "passed": 1
+    },
+    "movy_final": {
+      "status": "COMPLETED",
+      "session_id": "kind-lagoon:b33298057a51",
+      "rc": 0,
+      "passed": 105,
+      "failed": 0,
+      "duration_seconds": 400.21
+    },
+    "overwatch_legacy_suite": {
+      "rc": 1,
+      "passed": 20,
+      "failed": 2,
+      "failures": [
+        {
+          "test": "test_watchdog_env_overrides_and_azure_default_resolution",
+          "reason": "pre-existing out-of-scope pin expects /opt/shadow/current while current resolver returns canonical /srv/shadow/prod"
+        },
+        {
+          "test": "test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection",
+          "reason": "stale test pin expects stopped Ersin3 IP 57.162.26.130; active SSOT is Ersin5 20.7.147.218; legacy test file was not modified because it is outside write scope"
+        }
+      ]
+    },
+    "overwatch_offline_ci": {
+      "rc": 0
+    },
+    "gitops_protection": {
+      "rc": 0,
+      "ok": true,
+      "expected_bound_local_crates": 28,
+      "observed_bound_local_crates": 28,
+      "errors": []
+    }
+  },
+  "bicep_validation": {
+    "local_az_bicep_build": [
+      {
+        "file": "bicep/shadow_dual_vm_ersin5.bicep",
+        "rc": 0,
+        "sha256": "34509650699c53ac549096743f738f72de1e93cd7173a8f4681793cea4e3ed22"
+      },
+      {
+        "file": "bicep/shadow-cloud-fabric-hk.bicep",
+        "rc": 0,
+        "sha256": "c7b5607c29db53abf3f80f7a3b87fa389dbcc771e3e97a816832583a1df701b1"
+      },
+      {
+        "file": "bicep/otlp_acceptance_dcr.bicep",
+        "rc": 0,
+        "sha256": "b84b85eba50b4fe831e03de96e8adcc83e64d30b385c8b2dc7ca863195fe88e5"
+      }
+    ],
+    "ado_preview": {
+      "organization": "https://dev.azure.com/basarersin5",
+      "project": "shadow",
+      "pipeline_id": 1,
+      "rc": 0,
+      "preview_run": true,
+      "run_id": -1,
+      "run_created": false,
+      "final_yaml_chars": 11903,
+      "contains_all_three_ersin5_templates": true,
+      "contains_pkg163_test": true,
+      "yaml_sha256": "558f95b7fbde42b7a09b5e84891b94181517381f8f7ab00df8445c40c4291c8c",
+      "note": "server-side YAML preview only; no commit-bound ADO execution or live gate is claimed"
+    }
+  },
+  "ado_agent_and_pool": {
+    "agent": {
+      "id": 17,
+      "name": "shadow-vm2-ersin5-ci",
+      "status": "online",
+      "enabled": true,
+      "version": "5.282.0"
+    },
+    "pool": {
+      "id": 1,
+      "name": "Default",
+      "project_queue_id": 1
+    },
+    "authorization": "read-only queue/pool documentation only; no PAT, credential, pool or ACL change"
+  },
+  "sonar_secrets_preflight": {
+    "command": "sonar analyze secrets <10 Track5 files>",
+    "rc": 1,
+    "classification": "authentication/token handoff",
+    "secret_findings_detected": null,
+    "output_values": "not emitted",
+    "handoff_repeated_or_bypassed": false
+  },
+  "coderabbit": {
+    "cli_present": true,
+    "review_help_rc": 0,
+    "review_agent_rc": null,
+    "status": "NOT_RUN",
+    "reason": "mandatory secrets preflight did not complete successfully (RC 1 auth/token); uploading diffs without a clean secrets result would bypass the guard"
+  },
+  "restart_and_unknown_effects": {
+    "gateway_restart": "initial pytest/preview processes ended; results were re-established with local tests and readbacks",
+    "ado_run_5": "external/not claimed: manual run on old source abaed15d4620fa095aede4ca034e8726b61e8c2f, not the dirty Track5 YAML",
+    "corrected_preview": "successful previewRun=true returned id=-1, proving no run was created"
+  },
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "live_gate_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "swarm_kills": 0,
+    "f27_f28_unchanged": true,
+    "kuzu_productive_reactivation": false,
+    "credential_gateway_acl_changes": false,
+    "commit": false,
+    "push": false,
+    "foreign_dirty_diffs_preserved": true
+  },
+  "remaining_external_blockers": [
+    "Sonar live issue closure requires authenticated re-analysis of a committed revision; no commit/push was permitted",
+    "Sonar secrets preflight remains auth/token blocked; CodeRabbit review --agent therefore remains not run",
+    "two legacy tests retain out-of-scope historical path/IP expectations",
+    "commit-bound ADO execution is not possible from this dirty worktree; only the successful server preview and three local Bicep RC=0 builds are claimed"
+  ]
+}

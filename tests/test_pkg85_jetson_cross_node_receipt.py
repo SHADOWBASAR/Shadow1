@@ -128,9 +128,19 @@ def test_pkg85_rejects_checkpoint_mismatch_and_sha_mismatch(tmp_path: Path) -> N
 
 def test_pkg85_rejects_disallowed_hosts_and_receipt_paths(tmp_path: Path) -> None:
     assert _resolve_allowed_jetson_host("lan") == "or@192.168.178.36"
-    assert _resolve_allowed_azure_host("prod") == "azureuser@172.191.172.47"
-    assert _resolve_allowed_azure_host("heavy") == "azureuser@20.83.33.78"
+    # PKG161-FINALREVIEW (1): defaults follow the ACTIVE basar.ersin3
+    # topology (VM1 57.162.26.130 / VM2 135.222.208.253); the pre-migration
+    # IPs resolve ONLY via explicit legacy/rollback aliases, never defaults.
+    assert _resolve_allowed_azure_host("prod") == "azureuser@57.162.26.130"
+    assert _resolve_allowed_azure_host("vm1") == "azureuser@57.162.26.130"
+    assert _resolve_allowed_azure_host("heavy") == "azureuser@135.222.208.253"
+    assert _resolve_allowed_azure_host("vm2") == "azureuser@135.222.208.253"
     assert _resolve_allowed_azure_host("both") == "both"
+    assert _resolve_allowed_azure_host("legacy") == "azureuser@172.191.172.47"
+    assert _resolve_allowed_azure_host("rollback2") == "azureuser@20.121.136.17"
+    # the retired pre-migration heavy host is no longer resolvable at all
+    with pytest.raises(ValueError, match="Unsupported Azure host"):
+        _resolve_allowed_azure_host("azureuser@20.83.33.78")
     assert _resolve_allowed_gcp_instance("prod") == "shadow-gcp-worker"
     assert _resolve_allowed_receipt_out(str(DEFAULT_RECEIPT_OUT)) == DEFAULT_RECEIPT_OUT
 
@@ -227,7 +237,7 @@ def test_dual_azure_delivery_uses_current_hosts_and_explicit_key(tmp_path, monke
     assert result["node"] == "azure_dual"
     assert result["sha256_verified"] is True
     assert len(commands) == 4
-    for host in ("azureuser@172.191.172.47", "azureuser@20.83.33.78"):
+    for host in ("azureuser@57.162.26.130", "azureuser@135.222.208.253"):
         assert sum(any(host in arg for arg in argv) for argv in commands) == 2
     assert all("-i" in argv and str(key) in argv for argv in commands)
     assert all("ConnectTimeout=60" in argv for argv in commands)

@@ -1,0 +1,155 @@
+{
+  "schema": "shadow.pkg163.track5-coderabbit-followup.v1",
+  "task_id": "PKG163-TRACK5-CODERABBIT-FOLLOWUP",
+  "status": "LOCAL_TESTS_COMPLETE_INDEPENDENT_REVIEW_AND_RELEASE_PENDING",
+  "completed_at_utc": "2026-12-29T20:07:38.701Z",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "commit": false,
+    "push": false,
+    "deploy": false
+  },
+  "scope": [
+    "Durable outbox retry/ACK/coalesce/backpressure follow-up",
+    "R123 sink/retry and R1 evidence-producer regressions",
+    "Ranker receipt identity fixture alignment"
+  ],
+  "outbox_followup": {
+    "test_file": "tests/test_pkg163_outbox_coderabbit.py",
+    "command": "SHADOW_OUTBOX_DISK_RESERVE_BYTES=1048576 .venv/Scripts/python.exe -m pytest tests/test_pkg163_outbox_coderabbit.py -q --tb=short",
+    "rc": 0,
+    "passed": 25,
+    "failed": 0,
+    "skipped": 0,
+    "log": "_pkg163_outbox_followup_verified.log",
+    "log_sha256": "B81B702E6F75D6C860E20BFC11470157CF7240D434BA4289A11D5BAC383DB430",
+    "test_reserve_scope": "process-local test setting only; production defaults and dedicated backpressure tests unchanged"
+  },
+  "r123_isolated_suites": [
+    {
+      "file": "tests/test_pkg162_r123_sink_retry_outbox.py",
+      "rc": 0,
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "log": "_pkg163_test_pkg162_r123_sink_retry_outbox_verified.log",
+      "log_sha256": "057F11261014A0E2DEFAE5D4386C7F90A4CB39988F2C87035042A4782E8AF720"
+    },
+    {
+      "file": "tests/test_pkg162_r1_evidence_producers.py",
+      "rc": 0,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "log": "_pkg163_test_pkg162_r1_evidence_producers_verified.log",
+      "log_sha256": "6D93419805306DB4B5E6D6807318387C986895A0DD1CA5D76AB382C82E3ECA6D"
+    },
+    {
+      "file": "tests/test_pkg161_durable_outbox.py",
+      "rc": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "log": "_pkg163_test_pkg161_durable_outbox_verified.log",
+      "log_sha256": "F4A492D0159CBE49D1E4EDAB048EBD8CB76E2483C42E73F71AC467E15F7B3C8E"
+    },
+    {
+      "file": "tests/test_pkg161_observation_graph.py",
+      "rc": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "log": "_pkg163_test_pkg161_observation_graph_verified.log",
+      "log_sha256": "C06DA47C25967767D31099B498EE6C354C49AF2F35BD4CFF33C65A204558A670"
+    },
+    {
+      "file": "tests/test_pkg162_ranker_integration_prep.py",
+      "rc": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "log": "_pkg163_ranker_verified.log",
+      "log_sha256": "87628FB4EA1E6E6CCFD29B11C1EB8AA136BA200FC407DA60E0B7CC2A91DE3645"
+    }
+  ],
+  "r123_aggregate": {
+    "passed": 57,
+    "failed": 0,
+    "skipped": 0,
+    "exit_code": 0,
+    "execution": "five separate Python processes, one per file"
+  },
+  "combined_invocation_note": {
+    "command": "five files in one pytest process",
+    "observed": "23 passed, 3 skipped, RC 0",
+    "used_as_full_gate": false,
+    "explanation": "The combined output did not collect the three native suites. They were therefore rerun independently; the 57/57 claim uses only the isolated per-file receipts above."
+  },
+  "ranker_fixture_correction": {
+    "file": "tests/test_pkg162_ranker_integration_prep.py",
+    "reason": "The production ranker reads checkpoint_seq and package_digest from ipc_closed_loop_receipts. The old fixture supplied only snapshot_sha256, so positive-path tests failed closed with IDENTITY_MISSING_NO_POSITIVE_REWARD.",
+    "change": "Model the post-binding Rust receipt schema with separate package_digest and snapshot_sha256 columns; preserve missing-generation, missing-digest, malformed-digest, late-generation and digest-rollback negative tests.",
+    "canonical_sources": [
+      "rust_controller/src/main.rs:2169-2256 bind_closed_loop_receipt_target_package_digest",
+      "rust_controller/src/storage_router/sqlite_bus.rs:166-183 ipc_closed_loop_receipts DDL",
+      "edge_memory/sync_unified_multi_graph.py:8009-8061 ranker receipt projection"
+    ],
+    "test_file_sha256": "1B77DE2E5536BC314816B84A32EF0EA79D115A151F1A5B3BDA6F87D610D397A1"
+  },
+  "source_hashes_sha256": {
+    "edge_memory/sync_unified_multi_graph.py": "3487A419A268A590554B84CD7EE6C3ED73EC7CDE125D538794FE2E82553C7CB7",
+    "scripts/movy_dual_solver_sync_orchestrator.py": "885FAC448020CE12AAF785DAF206D69BB405A39050317CF22E0BB8872E62D858",
+    "src/sui_audit_workflow/scheduler.py": "6C201EFCF545DCACCF09E4F99508EE24F184F7A71ABB690A27B5616DCA50B85B",
+    "tests/test_pkg163_outbox_coderabbit.py": "702C0CBDE5A52C22A5EE3C6A76B1C3A3A8F111D0FEBDDBBEF2C642A0166ABDAA",
+    "tests/test_pkg162_r123_sink_retry_outbox.py": "EF886AF8ED3A1BF5AE06382345531D66F71A76FEFD8703B40408FA69C460D44F",
+    "tests/test_pkg162_ranker_integration_prep.py": "1B77DE2E5536BC314816B84A32EF0EA79D115A151F1A5B3BDA6F87D610D397A1"
+  },
+  "shared_dirty_diff": {
+    "files": [
+      "edge_memory/sync_unified_multi_graph.py",
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "src/sui_audit_workflow/scheduler.py"
+    ],
+    "insertions": 3749,
+    "deletions": 170,
+    "note": "These are shared PKG162/PKG163 dirty-file totals, not an attribution of every line to Track5. Independent production-diff review remains required.",
+    "diff_check_rc": 0
+  },
+  "native_vm2_baseline": {
+    "receipt": "docs/reports/2026-12-29-ersin5-r123-native-rerun.json",
+    "host": "20.84.49.17",
+    "passed": 57,
+    "failed": 0,
+    "rc": 0,
+    "log_sha256": "d75c36962e9ca40b7d85771a493163c3002e3e4bbba43aef563662621d21505e",
+    "note": "Existing native staging receipt; not a new run in this follow-up."
+  },
+  "focused_independent_review": {
+    "reviewer": "shadow-evidence-reviewer",
+    "model": "azure-shadowskkk/FW-Kimi-K3.1-Pro",
+    "status": "done",
+    "verdict": "No concrete outbox/ranker correctness regression in the bounded read-only scope; fixture and negative tests confirmed.",
+    "release_go": false,
+    "e2": 0,
+    "e3": 0
+  },
+  "remaining_gates": [
+    "Native Movy ring test on VM1 remains pending; no RC is claimed here.",
+    "Independent r2 review of the production diff is still required.",
+    "Sonar authenticated re-analysis and CodeRabbit/commit-bound CI remain open.",
+    "No unified commit, main merge, push, production cutover, E2 or E3 acceptance is implied."
+  ],
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "swarm_kills": 0,
+    "f27_f28_unchanged": true,
+    "credential_gateway_acl_changes": false
+  }
+}

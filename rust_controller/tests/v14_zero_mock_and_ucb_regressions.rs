@@ -39,17 +39,13 @@ use shadow_rust_controller::parallax_fork::{
 use shadow_rust_controller::property_spec::PropertySpec;
 use shadow_rust_controller::prover_smt::ProverVerificationReport;
 use shadow_rust_controller::result_schema::{ExecutionStatus, NormalizedResult, PropertyStatus};
-use shadow_rust_controller::scheduler::{
-    compute_grounded_execution_reward, ToolArm, Ucb1Bandit,
-};
+use shadow_rust_controller::scheduler::{compute_grounded_execution_reward, ToolArm, Ucb1Bandit};
 use shadow_rust_controller::scheduler_mmode::{
     BehaviorDescriptor, DirichletMarkovPolicy, MapElitesArchive, MapElitesFitness,
     MissionDimensions, ParetoTrace,
 };
 use shadow_rust_controller::search_planner::MinimalAiContextPacket;
-use shadow_rust_controller::search_space_4d::{
-    is_production_defi_target, ConcreteExecutionSeed4D,
-};
+use shadow_rust_controller::search_space_4d::{is_production_defi_target, ConcreteExecutionSeed4D};
 use shadow_rust_controller::storage_router::{DataPlaneMode, StorageRouter, StorageRouterConfig};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
@@ -118,13 +114,37 @@ fn test_v14_mission_filter_rejects_stdlib_and_defensive_audit_accepts_defi() {
     }
 
     // Verified production DeFi targets MUST pass (including real DeFi `acl` and `constants`)
-    assert!(is_verified_production_defi_target(cetus_pkg, "acl", "has_role"));
-    assert!(is_verified_production_defi_target(cetus_pkg, "constants", "max_bps"));
-    assert!(is_verified_production_defi_target("external_frameworks::deepbook", "constants", "max_bps"));
-    assert!(is_verified_production_defi_target("external_frameworks::deepbook", "utils", "calc_spread"));
-    assert!(is_verified_production_defi_target("external_frameworks::cetusclmm", "factory", "create_pool"));
-    assert!(is_verified_production_defi_target("shadow_packages::scallop", "config", "set_fee"));
-    assert!(is_verified_production_defi_target(cetus_pkg, "pool", "swap"));
+    assert!(is_verified_production_defi_target(
+        cetus_pkg, "acl", "has_role"
+    ));
+    assert!(is_verified_production_defi_target(
+        cetus_pkg,
+        "constants",
+        "max_bps"
+    ));
+    assert!(is_verified_production_defi_target(
+        "external_frameworks::deepbook",
+        "constants",
+        "max_bps"
+    ));
+    assert!(is_verified_production_defi_target(
+        "external_frameworks::deepbook",
+        "utils",
+        "calc_spread"
+    ));
+    assert!(is_verified_production_defi_target(
+        "external_frameworks::cetusclmm",
+        "factory",
+        "create_pool"
+    ));
+    assert!(is_verified_production_defi_target(
+        "shadow_packages::scallop",
+        "config",
+        "set_fee"
+    ));
+    assert!(is_verified_production_defi_target(
+        cetus_pkg, "pool", "swap"
+    ));
     assert!(is_production_defi_target(
         "external_frameworks::cetusclmm",
         "clmm_math",
@@ -142,7 +162,9 @@ fn test_v14_mission_filter_rejects_stdlib_and_defensive_audit_accepts_defi() {
     ));
 
     // Unmapped defensive audit module_id must be rejected; genuine DeFi hint passes
-    assert!(!is_verified_defi_module_id_hint("MOD_NAVI_PRIME_DEFENSIVE_AUDIT"));
+    assert!(!is_verified_defi_module_id_hint(
+        "MOD_NAVI_PRIME_DEFENSIVE_AUDIT"
+    ));
     assert!(!is_verified_defi_module_id_hint("0x2::display"));
     assert!(is_verified_defi_module_id_hint("cetus_clmm::pool"));
 }
@@ -200,7 +222,8 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
     let mut bandit = Ucb1Bandit::new(std::f64::consts::SQRT_2);
     // Pre-select an arm to test Class 1 cancel_pending_selections
     let all_arms: HashSet<ToolArm> = ToolArm::all_arms().iter().copied().collect();
-    let _ = bandit.select_arm_contextual_scored_with_mask("MATH_01", true, false, false, &all_arms, None);
+    let _ = bandit
+        .select_arm_contextual_scored_with_mask("MATH_01", true, false, false, &all_arms, None);
     let pulls_before_err = bandit
         .arms
         .get(&ToolArm::Z3Cvc5Smt)
@@ -230,13 +253,20 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_timeout.outcome_class, BanditOutcomeClass::TechnicalErrorOrTimeout);
+    assert_eq!(
+        d_timeout.outcome_class,
+        BanditOutcomeClass::TechnicalErrorOrTimeout
+    );
     assert_eq!(d_timeout.reward, 0.0);
     assert!(!d_timeout.should_record_pull);
     assert!(d_timeout.health_degraded);
     apply_bandit_outcome_decision(&mut bandit, ToolArm::Z3Cvc5Smt, &d_timeout, 0);
     assert_eq!(
-        bandit.arms.get(&ToolArm::Z3Cvc5Smt).map(|s| s.pulls).unwrap_or(0),
+        bandit
+            .arms
+            .get(&ToolArm::Z3Cvc5Smt)
+            .map(|s| s.pulls)
+            .unwrap_or(0),
         pulls_before_err,
         "Class 1 error must NOT increment arm pulls"
     );
@@ -267,9 +297,14 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_127.outcome_class, BanditOutcomeClass::TechnicalErrorOrTimeout);
+    assert_eq!(
+        d_127.outcome_class,
+        BanditOutcomeClass::TechnicalErrorOrTimeout
+    );
     apply_bandit_outcome_decision(&mut bandit, ToolArm::CertoraCvlm, &d_127, 0);
-    assert!(!bandit.adapter_health.is_eligible(ToolArm::CertoraCvlm, 999_999));
+    assert!(!bandit
+        .adapter_health
+        .is_eligible(ToolArm::CertoraCvlm, 999_999));
     assert!(bandit.unavailable_arms.contains(&ToolArm::CertoraCvlm));
 
     // Class 2: NewRelevantCoverage -> strictly net-new unique edges [0.10, 0.25]; repeat -> StagnantRepeat 0.0
@@ -295,7 +330,10 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_cov1.outcome_class, BanditOutcomeClass::NewRelevantCoverage);
+    assert_eq!(
+        d_cov1.outcome_class,
+        BanditOutcomeClass::NewRelevantCoverage
+    );
     assert!(d_cov1.reward >= 0.10 && d_cov1.reward <= 0.25);
     assert!(!d_cov1.counts_as_witness);
     assert_eq!(d_cov1.net_new_unique_edges_delta, 32);
@@ -350,7 +388,10 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_refute1.outcome_class, BanditOutcomeClass::RefutedByProofOrTrace);
+    assert_eq!(
+        d_refute1.outcome_class,
+        BanditOutcomeClass::RefutedByProofOrTrace
+    );
     assert!((d_refute1.reward - 0.30).abs() < 1e-9);
     assert!(d_refute1.trigger_sophia_negative_cache);
 
@@ -376,7 +417,10 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_refute_repeat.outcome_class, BanditOutcomeClass::StagnantRepeat);
+    assert_eq!(
+        d_refute_repeat.outcome_class,
+        BanditOutcomeClass::StagnantRepeat
+    );
     assert_eq!(d_refute_repeat.reward, 0.0);
 
     // Class 4: ConfirmedWitness (E2 = 0.85, E3 = 1.00)
@@ -454,7 +498,10 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_fp.outcome_class, BanditOutcomeClass::RetroactiveFpRejection);
+    assert_eq!(
+        d_fp.outcome_class,
+        BanditOutcomeClass::RetroactiveFpRejection
+    );
     assert_eq!(d_fp.reward, 0.0);
     assert!(d_fp.cognee_penalty_delta >= -0.40 && d_fp.cognee_penalty_delta <= -0.15);
     apply_bandit_outcome_decision(&mut bandit, ToolArm::MoveScanner, &d_fp, 1);
@@ -463,14 +510,30 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
     let mut health = AdapterHealthRegistry::new();
     health.record_failure(ToolArm::MovyFuzzer, 5, 124, "timeout");
     let mask = build_arm_eligibility_mask(false, true, false, false, &health, 5);
-    assert!(!mask.contains(&ToolArm::Z3Cvc5Smt), "ungrounded SMT must mask Z3Cvc5Smt");
-    assert!(!mask.contains(&ToolArm::SuiMoveProver), "missing companion spec must mask SuiMoveProver");
-    assert!(!mask.contains(&ToolArm::ParallaxForkReplay), "no live fork must mask ParallaxForkReplay");
-    assert!(!mask.contains(&ToolArm::MovyFuzzer), "cooldown must mask MovyFuzzer at step 5");
+    assert!(
+        !mask.contains(&ToolArm::Z3Cvc5Smt),
+        "ungrounded SMT must mask Z3Cvc5Smt"
+    );
+    assert!(
+        !mask.contains(&ToolArm::SuiMoveProver),
+        "missing companion spec must mask SuiMoveProver"
+    );
+    assert!(
+        !mask.contains(&ToolArm::ParallaxForkReplay),
+        "no live fork must mask ParallaxForkReplay"
+    );
+    assert!(
+        !mask.contains(&ToolArm::MovyFuzzer),
+        "cooldown must mask MovyFuzzer at step 5"
+    );
 
     // Selected arm MUST respect mask
-    let (picked, _, _) = bandit.select_arm_contextual_scored_with_mask("MATH_01", true, false, false, &mask, None);
-    assert!(mask.contains(&picked), "selected arm {picked:?} must belong to eligibility mask");
+    let (picked, _, _) =
+        bandit.select_arm_contextual_scored_with_mask("MATH_01", true, false, false, &mask, None);
+    assert!(
+        mask.contains(&picked),
+        "selected arm {picked:?} must belong to eligibility mask"
+    );
 
     // SQLite JSON schema_version 3 roundtrip + schema_version 2 backward-compat load
     let v3_json = bandit.to_sqlite_state_json();
@@ -478,10 +541,15 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
     let mut restored = Ucb1Bandit::new(std::f64::consts::SQRT_2);
     assert!(restored.load_from_sqlite_state_json(&v3_json));
     assert_eq!(
-        restored.target_coverage_high_water.get("Cetus::pool::swap").copied(),
+        restored
+            .target_coverage_high_water
+            .get("Cetus::pool::swap")
+            .copied(),
         Some(32)
     );
-    assert!(!restored.adapter_health.is_eligible(ToolArm::CertoraCvlm, 100));
+    assert!(!restored
+        .adapter_health
+        .is_eligible(ToolArm::CertoraCvlm, 100));
 
     let v2_legacy = serde_json::json!({
         "schema_version": 2,
@@ -596,7 +664,13 @@ fn test_pkg145_exit101_crash_panic_permanent_until_successful_probe_reset() {
         &mut bandit.adapter_health,
     );
     apply_bandit_outcome_decision(&mut bandit, missing_arm, &missing_decision, 0);
-    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
+    assert!(
+        bandit
+            .adapter_health
+            .entry(missing_arm)
+            .unwrap()
+            .permanently_unavailable
+    );
     assert!(bandit.unavailable_arms.contains(&missing_arm));
 
     // Retroactive FP feedback is not a successful probe and must not reopen the exit-127 lock.
@@ -623,7 +697,13 @@ fn test_pkg145_exit101_crash_panic_permanent_until_successful_probe_reset() {
         &mut bandit.adapter_health,
     );
     apply_bandit_outcome_decision(&mut bandit, missing_arm, &fp_decision, 1);
-    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
+    assert!(
+        bandit
+            .adapter_health
+            .entry(missing_arm)
+            .unwrap()
+            .permanently_unavailable
+    );
     assert!(bandit.unavailable_arms.contains(&missing_arm));
 
     // Explicit successful probe through the production evaluate/apply path: both health and the
@@ -650,7 +730,10 @@ fn test_pkg145_exit101_crash_panic_permanent_until_successful_probe_reset() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(probe_decision.outcome_class, BanditOutcomeClass::StagnantRepeat);
+    assert_eq!(
+        probe_decision.outcome_class,
+        BanditOutcomeClass::StagnantRepeat
+    );
     assert!(probe_decision.should_record_pull);
     apply_bandit_outcome_decision(&mut bandit, arm, &probe_decision, 0);
     let entry = bandit.adapter_health.entry(arm).unwrap();
@@ -662,8 +745,17 @@ fn test_pkg145_exit101_crash_panic_permanent_until_successful_probe_reset() {
     assert!(bandit.adapter_health.is_eligible(arm, 1_000));
     assert!(!bandit.unavailable_arms.contains(&arm));
     assert!(bandit.unavailable_arms.contains(&missing_arm));
-    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
-    assert_eq!(bandit.arms.get(&arm).map(|s| s.pulls).unwrap_or(0), pulls_before + 1);
+    assert!(
+        bandit
+            .adapter_health
+            .entry(missing_arm)
+            .unwrap()
+            .permanently_unavailable
+    );
+    assert_eq!(
+        bandit.arms.get(&arm).map(|s| s.pulls).unwrap_or(0),
+        pulls_before + 1
+    );
     let mask = build_arm_eligibility_mask(false, true, false, false, &bandit.adapter_health, 1_000);
     assert!(mask.contains(&arm));
     assert!(!mask.contains(&missing_arm));
@@ -795,7 +887,8 @@ module cetus_clmm::clmm_math {
     assert!(!is_ungrounded_free_var_smt(smt_str));
 
     // Pure getter with no arithmetic transition MUST return NotApplicable (never fake SAT!)
-    let plan_na = synthesize_grounded_smt2_from_source(&pkg_dir, "clmm_math", "get_version", &[], &[]);
+    let plan_na =
+        synthesize_grounded_smt2_from_source(&pkg_dir, "clmm_math", "get_version", &[], &[]);
     assert!(matches!(plan_na, GroundedSmtPlan::NotApplicable { .. }));
 
     // synthesize_dynamic_property_spec without source stays [MODEL_SPEC_TEMPLATE], with source -> [BYTECODE_GROUNDED_SMT2]
@@ -809,12 +902,16 @@ module cetus_clmm::clmm_math {
         1,
     );
     let (_s1, art_no_src) = synthesize_dynamic_property_spec(&seed, None);
-    assert!(is_ungrounded_free_var_smt(&art_no_src.smtlib2_qf_bv256_theorem));
+    assert!(is_ungrounded_free_var_smt(
+        &art_no_src.smtlib2_qf_bv256_theorem
+    ));
 
     let (_s2, art_with_src, grounded_plan) =
         synthesize_dynamic_property_spec_for_package(&seed, None, Some(&pkg_dir), &[], &[]);
     assert!(grounded_plan.is_grounded());
-    assert!(!is_ungrounded_free_var_smt(&art_with_src.smtlib2_qf_bv256_theorem));
+    assert!(!is_ungrounded_free_var_smt(
+        &art_with_src.smtlib2_qf_bv256_theorem
+    ));
 
     // 3. Restored MarkovInvariantSynthesizer + MAP-Elites grid indexing + JSON roundtrips
     let mut policy = DirichletMarkovPolicy::default();
@@ -828,7 +925,11 @@ module cetus_clmm::clmm_math {
     let mut archive = MapElitesArchive::default();
     let dims = MissionDimensions::new(
         "Cetus".to_string(),
-        ["DT_0".to_string(), "clmm_math".to_string(), "checked_shlw".to_string()],
+        [
+            "DT_0".to_string(),
+            "clmm_math".to_string(),
+            "checked_shlw".to_string(),
+        ],
         seed.package_digest.clone(),
         "341905794".to_string(),
     );
@@ -884,7 +985,8 @@ module cetus_clmm::clmm_math {
     let spec_toml = std::fs::read_to_string(spec_dir.join("Move.toml")).unwrap();
     assert!(spec_toml.contains("[TARGET_BOUND_COMPANION_SPEC]"));
     assert!(spec_toml.contains("cetus_clmm = { local ="));
-    let spec_move = std::fs::read_to_string(spec_dir.join("sources/spec_prop_shlw_01.move")).unwrap();
+    let spec_move =
+        std::fs::read_to_string(spec_dir.join("sources/spec_prop_shlw_01.move")).unwrap();
     assert!(spec_move.contains("ext(spec(prove, target = cetus_clmm::clmm_math::checked_shlw))"));
 
     let _ = std::fs::remove_dir_all(&spec_dir);
@@ -895,8 +997,10 @@ module cetus_clmm::clmm_math {
 async fn test_v14_parallax_bcs_classification_and_zero_mock_adapters() {
     // 1. Movy human-readable trace text & ASCII labels -> MovyTraceText (NEVER ValidBcsTransaction)
     assert_eq!(
-        ParallaxForkRunner::classify_candidate_ptb(Some(b"Inputs:\n  Pure([1,2])\nCommands:\n  MoveCall(...)"))
-            .1,
+        ParallaxForkRunner::classify_candidate_ptb(Some(
+            b"Inputs:\n  Pure([1,2])\nCommands:\n  MoveCall(...)"
+        ))
+        .1,
         CandidatePtbEncoding::MovyTraceText
     );
     assert_eq!(
@@ -921,14 +1025,19 @@ async fn test_v14_parallax_bcs_classification_and_zero_mock_adapters() {
     // 3. Structural BCS TransactionData::V1 ([0x00, 0x00, ...], >=50 bytes, non-ASCII) -> ValidBcsTransaction
     let mut valid_tx = vec![0x00u8, 0x00u8, 0x01u8, 0xde, 0xad, 0xbe, 0xef];
     valid_tx.resize(64, 0x42);
-    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&valid_tx));
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(
+        &valid_tx
+    ));
     assert_eq!(
         ParallaxForkRunner::classify_candidate_ptb_strict(Some(&valid_tx)).1,
         CandidatePtbEncoding::ValidBcsTransaction
     );
     // Strict variant rejects 8-byte non-structural binary frames
     assert_eq!(
-        ParallaxForkRunner::classify_candidate_ptb_strict(Some(&[0x00, 0x00, 0xde, 0xad, 0xbe, 0xef, 0x01, 0x02])).1,
+        ParallaxForkRunner::classify_candidate_ptb_strict(Some(&[
+            0x00, 0x00, 0xde, 0xad, 0xbe, 0xef, 0x01, 0x02
+        ]))
+        .1,
         CandidatePtbEncoding::RawScalarOrMalformedBcs
     );
 
@@ -954,7 +1063,10 @@ async fn test_v14_parallax_bcs_classification_and_zero_mock_adapters() {
         &empty_vm_root,
     );
     assert!(
-        !navi.package_path.to_string_lossy().contains("defensive_audit"),
+        !navi
+            .package_path
+            .to_string_lossy()
+            .contains("defensive_audit"),
         "production NAVI must never remap to defensive_audit: {:?}",
         navi.package_path
     );
@@ -982,7 +1094,10 @@ async fn test_v14_parallax_bcs_classification_and_zero_mock_adapters() {
     let parsed: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&concrete).unwrap()).unwrap();
     assert!(
-        !parsed["sequence"]["commands"].as_array().unwrap().is_empty(),
+        !parsed["sequence"]["commands"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
         "targeted MoveCall seed must have non-empty commands"
     );
 
@@ -1175,13 +1290,16 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
         recorded_at_utc: String::new(),
     });
 
-    let summary = window.correlate_for_anchor(
-        341_905_794,
-        "Cetus_CLMM",
-        &["0xshared_pool_1".to_string()],
+    let summary =
+        window.correlate_for_anchor(341_905_794, "Cetus_CLMM", &["0xshared_pool_1".to_string()]);
+    assert!(
+        summary.prover_report_passed,
+        "non-None ProverVerificationReport must be passed into aggregator"
     );
-    assert!(summary.prover_report_passed, "non-None ProverVerificationReport must be passed into aggregator");
-    assert!(summary.knowledge_correlation, "linked NAVI partner should trigger knowledge_correlation");
+    assert!(
+        summary.knowledge_correlation,
+        "linked NAVI partner should trigger knowledge_correlation"
+    );
     assert!(
         !summary.executed_cross_protocol_ptb,
         "knowledge correlation must remain strictly distinct from executed_cross_protocol_ptb"
@@ -1196,10 +1314,14 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     )
     .unwrap();
     let mut kuzu_cache = KuzuHintCache::new(idx_path.clone());
-    let r1 = kuzu_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap();
+    let r1 = kuzu_cache
+        .lookup_index_only("clmm_math", "checked_shlw")
+        .unwrap();
     assert_eq!(r1.outcome, KuzuReadOutcome::FreshIndex);
     assert!(r1.hints.iter().any(|h| h == "kuzu_rel:CALLS"));
-    let r2 = kuzu_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap();
+    let r2 = kuzu_cache
+        .lookup_index_only("clmm_math", "checked_shlw")
+        .unwrap();
     assert_eq!(r2.outcome, KuzuReadOutcome::CachedL2);
     assert_eq!(r2.hints, r1.hints);
 
@@ -1221,8 +1343,13 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
         r#"{"stats":{"index_complete":true,"query_pages_truncated":[]} ,"by_target":{"clmm_math::checked_shlw":{"hints":["W2_VERSION_SKEW:complete"]}}}"#,
     )
     .unwrap();
-    let refreshed = incomplete_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap();
-    assert!(refreshed.hints.iter().any(|h| h == "W2_VERSION_SKEW:complete"));
+    let refreshed = incomplete_cache
+        .lookup_index_only("clmm_math", "checked_shlw")
+        .unwrap();
+    assert!(refreshed
+        .hints
+        .iter()
+        .any(|h| h == "W2_VERSION_SKEW:complete"));
 
     let complete_idx = tmp.join("kuzu_l2_w1_w10_complete.json");
     std::fs::write(
@@ -1232,7 +1359,10 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     .unwrap();
     let mut complete_cache = KuzuHintCache::new(complete_idx);
     assert_eq!(
-        complete_cache.lookup_index_only("clmm_math", "checked_shlw").unwrap().hints,
+        complete_cache
+            .lookup_index_only("clmm_math", "checked_shlw")
+            .unwrap()
+            .hints,
         vec!["W2_VERSION_SKEW:full"]
     );
 
@@ -1244,7 +1374,8 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     res_e3.property_status = PropertyStatus::ViolationCandidate;
     res_e3.target_protocol = "Cetus".to_string();
     res_e3.target_module = "Cetus::clmm_math::checked_shlw".to_string();
-    res_e3.package_digest = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string();
+    res_e3.package_digest =
+        "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string();
     res_e3.dual_tool_confirmation = true;
     res_e3.reproduced_on_fork = true;
     res_e3.delta_accum_usd = 500.0;
@@ -1265,7 +1396,10 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
         true,
     );
     assert!(bundle_e3.validate().is_ok());
-    assert_eq!(bundle_e3.causal_and_economic_verdict.evidence_tier, EvidenceTier::E3);
+    assert_eq!(
+        bundle_e3.causal_and_economic_verdict.evidence_tier,
+        EvidenceTier::E3
+    );
     let bundle_dir = tmp.join("poc_e3");
     let manifest_path = bundle_e3.write_bundle_dir(&bundle_dir).unwrap();
     assert!(manifest_path.is_file());
@@ -1281,7 +1415,10 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
         "09_countercheck_control.json",
         "10_causal_and_economic_verdict.json",
     ] {
-        assert!(bundle_dir.join(part).is_file(), "missing mandatory OfflinePocBundle.v1 part {part}");
+        assert!(
+            bundle_dir.join(part).is_file(),
+            "missing mandatory OfflinePocBundle.v1 part {part}"
+        );
     }
 
     // Sub-threshold E2 technical witness (<= $100) stays E2, NOT E3
@@ -1302,7 +1439,10 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
         false,
     );
     assert!(bundle_e2.validate().is_ok());
-    assert_eq!(bundle_e2.causal_and_economic_verdict.evidence_tier, EvidenceTier::E2);
+    assert_eq!(
+        bundle_e2.causal_and_economic_verdict.evidence_tier,
+        EvidenceTier::E2
+    );
 
     // 4. Unified MinimalAiContextPacket roundtrip between search_planner and crates/context-builder
     let pkt = MinimalAiContextPacket {
@@ -1318,7 +1458,11 @@ fn test_v14_cross_protocol_correlator_kuzu_cache_offline_poc_and_context_packet(
     let roundtripped = MinimalAiContextPacket::from_canonical_context_packet(&canonical);
     assert_eq!(roundtripped.task_type, pkt.task_type);
     assert_eq!(
-        roundtripped.candidate_property_spec.as_ref().unwrap().property_id,
+        roundtripped
+            .candidate_property_spec
+            .as_ref()
+            .unwrap()
+            .property_id,
         "P1"
     );
 
@@ -1333,22 +1477,38 @@ fn test_kuzu_same_second_atomic_replacement_refreshes_cached_generation() {
     let second = first.replace("W1:old", "W1:new"); // identical byte length
     std::fs::write(&index, first).unwrap();
     let mut cache = KuzuHintCache::new(index.clone());
-    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().hints, ["W1:old"]);
-    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().outcome, KuzuReadOutcome::CachedL2);
+    assert_eq!(
+        cache.lookup_index_only("pool", "swap").unwrap().hints,
+        ["W1:old"]
+    );
+    assert_eq!(
+        cache.lookup_index_only("pool", "swap").unwrap().outcome,
+        KuzuReadOutcome::CachedL2
+    );
     let staging = tmp.join("next.json");
     std::fs::write(&staging, &second).unwrap();
     // Force identical modification time and byte length; this catches both
     // whole-second and nanosecond mtime cache keys.
     let old_mtime = std::fs::metadata(&index).unwrap().modified().unwrap();
-    std::fs::OpenOptions::new().write(true).open(&staging).unwrap()
-        .set_times(std::fs::FileTimes::new().set_modified(old_mtime)).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&staging)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(old_mtime))
+        .unwrap();
     std::fs::remove_file(&index).unwrap();
     std::fs::rename(&staging, &index).unwrap();
-    assert_eq!(std::fs::metadata(&index).unwrap().modified().unwrap(), old_mtime);
+    assert_eq!(
+        std::fs::metadata(&index).unwrap().modified().unwrap(),
+        old_mtime
+    );
     let fresh = cache.lookup_index_only("pool", "swap").unwrap();
     assert_eq!(fresh.outcome, KuzuReadOutcome::FreshIndex);
     assert_eq!(fresh.hints, ["W1:new"]);
-    assert_eq!(cache.lookup_index_only("pool", "swap").unwrap().outcome, KuzuReadOutcome::CachedL2);
+    assert_eq!(
+        cache.lookup_index_only("pool", "swap").unwrap().outcome,
+        KuzuReadOutcome::CachedL2
+    );
     std::fs::remove_dir_all(tmp).unwrap();
 }
 
@@ -1373,7 +1533,9 @@ fn test_kuzu_truncated_index_fallback_is_not_complete_without_live_db() {
     );
     assert!(degraded.hints.is_empty());
     assert!(
-        degraded.source_detail.contains("kuzu_index_query_pages_truncated")
+        degraded
+            .source_detail
+            .contains("kuzu_index_query_pages_truncated")
             || degraded.source_detail.contains("kuzu_db_not_found")
     );
     let backoff = cache.lookup_w1_w10_hints(&router, "pool", "swap");
@@ -1432,7 +1594,10 @@ fn test_movy_code_fb_failed_tool_does_not_advance_target_digest_baseline() {
             &mut bandit.target_coverage_high_water,
             &mut bandit.adapter_health,
         );
-        assert_eq!(decision.outcome_class, BanditOutcomeClass::TechnicalErrorOrTimeout);
+        assert_eq!(
+            decision.outcome_class,
+            BanditOutcomeClass::TechnicalErrorOrTimeout
+        );
         assert_eq!(decision.reward, 0.0);
         assert!(!decision.should_record_pull);
         assert_eq!(decision.net_new_unique_edges_delta, 0);
@@ -1496,7 +1661,8 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
 "#,
     )
     .unwrap();
-    let parsed_legacy = parse_movy_eval_metrics_file(&eval_jsonl).expect("legacy eval.jsonl must parse");
+    let parsed_legacy =
+        parse_movy_eval_metrics_file(&eval_jsonl).expect("legacy eval.jsonl must parse");
     assert_eq!(parsed_legacy.executions_total, 713_195);
     assert!(!parsed_legacy.code_fb_valid);
     assert_eq!(
@@ -1536,7 +1702,8 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         "\n",
         r#"{"instructions_sum":1200,"code_fb_edges_h"#
     );
-    let recovered = parse_movy_eval_metrics_str(truncated_jsonl, true).expect("truncated tail must recover last valid line");
+    let recovered = parse_movy_eval_metrics_str(truncated_jsonl, true)
+        .expect("truncated tail must recover last valid line");
     assert!(recovered.code_fb_valid);
     assert_eq!(recovered.validated_unique_edges, 88);
 
@@ -1613,7 +1780,10 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_cov1.outcome_class, BanditOutcomeClass::NewRelevantCoverage);
+    assert_eq!(
+        d_cov1.outcome_class,
+        BanditOutcomeClass::NewRelevantCoverage
+    );
     assert_eq!(d_cov1.net_new_unique_edges_delta, 120);
     assert!(d_cov1.reward >= 0.10 && d_cov1.reward <= 0.25);
     apply_bandit_outcome_decision(&mut bandit, ToolArm::MovyFuzzer, &d_cov1, 0);
@@ -1721,7 +1891,10 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         &mut bandit.target_coverage_high_water,
         &mut bandit.adapter_health,
     );
-    assert_eq!(d_ref1.outcome_class, BanditOutcomeClass::RefutedByProofOrTrace);
+    assert_eq!(
+        d_ref1.outcome_class,
+        BanditOutcomeClass::RefutedByProofOrTrace
+    );
     assert_eq!(d_ref1.reward, 0.30);
     assert!(d_ref1.trigger_sophia_negative_cache);
     refuted_keys.insert(mk_hash.clone());
@@ -1755,9 +1928,18 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
 
     // Calibrated & ungrounded runs MUST stay at 0.0
     for (prov, tgt) in [
-        ("CALIBRATION_HARNESS", "Cetus::clmm_math::checked_shlw@@0xdigest_v1"),
-        ("TARGET_BOUND_COMPANION_SPEC", "navi_prime_defensive_audit::borrow@@0x1111"),
-        ("MODEL_TEMPLATE_UNGROUNDED", "Cetus::pool::swap@@0xdigest_v1"),
+        (
+            "CALIBRATION_HARNESS",
+            "Cetus::clmm_math::checked_shlw@@0xdigest_v1",
+        ),
+        (
+            "TARGET_BOUND_COMPANION_SPEC",
+            "navi_prime_defensive_audit::borrow@@0x1111",
+        ),
+        (
+            "MODEL_TEMPLATE_UNGROUNDED",
+            "Cetus::pool::swap@@0xdigest_v1",
+        ),
     ] {
         let d_guard = evaluate_bandit_outcome(
             &BanditOutcomeInput {
@@ -1781,7 +1963,10 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
             &mut bandit.target_coverage_high_water,
             &mut bandit.adapter_health,
         );
-        assert_eq!(d_guard.reward, 0.0, "calibrated/ungrounded ({prov}, {tgt}) must get 0.0");
+        assert_eq!(
+            d_guard.reward, 0.0,
+            "calibrated/ungrounded ({prov}, {tgt}) must get 0.0"
+        );
     }
 
     // 5. End-to-End parity: eval metric -> class -> Ucb1BiTelemetryRow -> SQLite strategy_bandit_history + state reload
@@ -1803,13 +1988,22 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         d1_protocol: "Cetus".to_string(),
         d2_triplet: "DT_1_MATH".to_string(),
         arm_name: ToolArm::MovyFuzzer.name().to_string(),
-        discounted_pulls: bandit.arms.get(&ToolArm::MovyFuzzer).unwrap().discounted_pulls,
-        empirical_mean: bandit.arms.get(&ToolArm::MovyFuzzer).unwrap().empirical_mean,
+        discounted_pulls: bandit
+            .arms
+            .get(&ToolArm::MovyFuzzer)
+            .unwrap()
+            .discounted_pulls,
+        empirical_mean: bandit
+            .arms
+            .get(&ToolArm::MovyFuzzer)
+            .unwrap()
+            .empirical_mean,
         exploration_bonus: bonus,
         cognee_penalty: 0.0,
         ucb_score: 0.85,
         measured_reward: d_cov1.reward,
-        coverage_delta_bps: ((d_cov1.net_new_unique_edges_delta as f64 / 16384.0) * 10_000.0).round() as u32,
+        coverage_delta_bps: ((d_cov1.net_new_unique_edges_delta as f64 / 16384.0) * 10_000.0)
+            .round() as u32,
         witness_status: "CLEAN_EXECUTION".to_string(),
         duration_ms: 1200,
         timestamp_utc: chrono::Utc::now().to_rfc3339(),
@@ -1842,7 +2036,12 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
     // Read back persisted SQLite history & compare exact reward parity against telemetry
     let py = ["python3", "python"]
         .into_iter()
-        .find(|p| std::process::Command::new(p).arg("--version").output().is_ok())
+        .find(|p| {
+            std::process::Command::new(p)
+                .arg("--version")
+                .output()
+                .is_ok()
+        })
         .unwrap_or("python3");
     let out = std::process::Command::new(py)
         .args([
@@ -1852,14 +2051,19 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
         ])
         .output()
         .expect("read back SQLite bandit history");
-    assert!(out.status.success(), "sqlite check failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "sqlite check failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let db_json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let rows = db_json["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0][0].as_str().unwrap(), "Movy_Fuzzer");
     assert_eq!(rows[0][1].as_str().unwrap(), "JOB-P0-COV1");
     let telem_txt = std::fs::read_to_string(&telem_jsonl).expect("telemetry jsonl must exist");
-    let telem_parsed: serde_json::Value = serde_json::from_str(telem_txt.lines().next().unwrap()).unwrap();
+    let telem_parsed: serde_json::Value =
+        serde_json::from_str(telem_txt.lines().next().unwrap()).unwrap();
     let telem_reward = telem_parsed["measured_reward"].as_f64().unwrap();
     assert!((rows[0][3].as_f64().unwrap() - telem_reward).abs() < 1e-9);
     assert!((telem_reward - d_cov1.reward).abs() < 1e-9);
@@ -1869,8 +2073,14 @@ fn test_v14_p0_eval_jsonl_code_fb_net_delta_refutation_and_sqlite_parity() {
     // Cold-restart reload restores target_coverage_high_water keyed by (target_id, code_fingerprint)
     let mut reloaded = Ucb1Bandit::new(std::f64::consts::SQRT_2);
     assert!(reloaded.load_from_sqlite_state_json(&db_json["state"]));
-    assert_eq!(reloaded.target_coverage_high_water.get(&key_v1).copied(), Some(120));
-    assert_eq!(reloaded.target_coverage_high_water.get(&key_v2).copied(), Some(40));
+    assert_eq!(
+        reloaded.target_coverage_high_water.get(&key_v1).copied(),
+        Some(120)
+    );
+    assert_eq!(
+        reloaded.target_coverage_high_water.get(&key_v2).copied(),
+        Some(40)
+    );
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
@@ -1944,7 +2154,11 @@ async fn test_v14_p0_dead_end_refuted_sets_sophia_negative_cache_without_cognee_
     assert!(out.status.success());
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(j["ep"][0][0].as_str().unwrap(), "DEAD_END_REFUTED");
-    assert_eq!(j["ep"][0][1].as_i64().unwrap(), 1, "DEAD_END_REFUTED must populate Sophia negative_cache");
+    assert_eq!(
+        j["ep"][0][1].as_i64().unwrap(),
+        1,
+        "DEAD_END_REFUTED must populate Sophia negative_cache"
+    );
     assert_eq!(j["ev"][0][0].as_str().unwrap(), "DEAD_END_REFUTED");
     assert_eq!(
         j["ev"][0][1].as_i64().unwrap(),
@@ -1956,7 +2170,10 @@ async fn test_v14_p0_dead_end_refuted_sets_sophia_negative_cache_without_cognee_
     let fb = router.load_persisted_feedback_state();
     assert!(fb.refuted_topologies.contains(&mk.compute_hash()));
     assert_eq!(
-        fb.arm_penalty_offsets.get("Sui_Move_Prover").copied().unwrap_or(0.0),
+        fb.arm_penalty_offsets
+            .get("Sui_Move_Prover")
+            .copied()
+            .unwrap_or(0.0),
         0.0,
         "Sui_Move_Prover must receive 0.0 Cognee FP penalty after valid grounded refutation"
     );
@@ -1985,8 +2202,16 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
         "Expected >=90 real catalog patterns from shadow_domain, got {}",
         idx.catalog_patterns.len()
     );
-    assert_eq!(idx.defect_classes.len(), 30, "canonical_30_defect_classes must return 30");
-    assert_eq!(idx.canonical_protocols.len(), 14, "canonical_14_protocols must return 14");
+    assert_eq!(
+        idx.defect_classes.len(),
+        30,
+        "canonical_30_defect_classes must return 30"
+    );
+    assert_eq!(
+        idx.canonical_protocols.len(),
+        14,
+        "canonical_14_protocols must return 14"
+    );
     assert!(
         idx.seed_records.len() >= 10,
         "Expected >=10 local seed records, got {}",
@@ -1997,7 +2222,11 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
         "Expected >=8 domain_sources benchmarks, got {}",
         idx.domain_sources.len()
     );
-    assert_eq!(idx.couplings.len(), 8, "Expected 8 cross-protocol couplings");
+    assert_eq!(
+        idx.couplings.len(),
+        8,
+        "Expected 8 cross-protocol couplings"
+    );
     assert!(
         idx.graphnosis_nodes_count >= 150
             && idx.graphnosis_edges_count >= 90
@@ -2087,7 +2316,11 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
     )
     .unwrap();
     let hotspots = collect_live_movy_hotspots(&runs_dir);
-    assert_eq!(hotspots.len(), 1, "Zero-edge and corrupted hit>total workers must not become hotspots");
+    assert_eq!(
+        hotspots.len(),
+        1,
+        "Zero-edge and corrupted hit>total workers must not become hotspots"
+    );
     assert_eq!(hotspots[0].worker_target, "navi_prime");
     assert_eq!(hotspots[0].code_fb_edges_hit, 380);
     assert_eq!(hotspots[0].crashes_count, 1);
@@ -2095,14 +2328,33 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
     let expanded = expand_hotspot_and_coupling_priorities(&hotspots, &idx);
     assert!(expanded.iter().any(|x| x.eq_ignore_ascii_case("navi")));
     assert!(
-        expanded.iter().any(|x| x.to_ascii_lowercase().contains("pyth") || x.to_ascii_lowercase().contains("cetus")),
+        expanded
+            .iter()
+            .any(|x| x.to_ascii_lowercase().contains("pyth")
+                || x.to_ascii_lowercase().contains("cetus")),
         "Coupling expansion for navi_prime must pull in partner protocols: {:?}",
         expanded
     );
 
     let missions = vec![
-        ConcreteExecutionSeed4D::new_canonical("DeepBook_v3", "pricing_config", "get_fee", "0xdee9", 341_905_794, 1, 0),
-        ConcreteExecutionSeed4D::new_canonical("NAVI_Prime", "lending", "borrow", "0xd899", 341_905_794, 2, 0),
+        ConcreteExecutionSeed4D::new_canonical(
+            "DeepBook_v3",
+            "pricing_config",
+            "get_fee",
+            "0xdee9",
+            341_905_794,
+            1,
+            0,
+        ),
+        ConcreteExecutionSeed4D::new_canonical(
+            "NAVI_Prime",
+            "lending",
+            "borrow",
+            "0xd899",
+            341_905_794,
+            2,
+            0,
+        ),
     ];
     let sel = select_next_adaptive_mission_idx(
         &missions,
@@ -2146,9 +2398,17 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
         1_795_128_000,
     );
     assert_eq!(derived.len(), 2);
-    assert!(dg.execution_nodes.contains_key("EXEC::Movy_Concolic::NAVI_Prime::lending::borrow"));
-    assert!(dg.execution_edges.iter().any(|e| e.relation == "CONFIRMED_WITNESS_ON"));
-    assert!(dg.execution_edges.iter().any(|e| e.relation == "COUPLED_PARTNER_STEER"));
+    assert!(dg
+        .execution_nodes
+        .contains_key("EXEC::Movy_Concolic::NAVI_Prime::lending::borrow"));
+    assert!(dg
+        .execution_edges
+        .iter()
+        .any(|e| e.relation == "CONFIRMED_WITNESS_ON"));
+    assert!(dg
+        .execution_edges
+        .iter()
+        .any(|e| e.relation == "COUPLED_PARTNER_STEER"));
 
     // 5. Original 19b9e17 crates (`shadow_campaign_controller`, `shadow_replay`, `shadow_validators`) active API check
     let mk_stats = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
@@ -2159,7 +2419,10 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
         "0x0000000000000001000000000000000000000000000000000000000000000000",
         "shlw_boundary",
     );
-    let concolic_seeds = shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter::transmute_to_concolic_seeds(&[wit]);
+    let concolic_seeds =
+        shadow_validators::seed_feedback::Z3SeedFeedbackTransmuter::transmute_to_concolic_seeds(&[
+            wit,
+        ]);
     assert_eq!(concolic_seeds.len(), 3);
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -2167,7 +2430,9 @@ fn test_v14_p1_domain_knowledge_graphnosis_movy_oracle_and_19b9e17_crates() {
 
 #[test]
 fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
-    use shadow_rust_controller::bandit_policy::{build_arm_eligibility_mask, AdapterHealthRegistry};
+    use shadow_rust_controller::bandit_policy::{
+        build_arm_eligibility_mask, AdapterHealthRegistry,
+    };
     use shadow_rust_controller::invariant_synthesizer::{
         synthesize_grounded_smt2_from_source, DomainKnowledgeIndex,
     };
@@ -2193,9 +2458,21 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         "Expected >=1100 Group-1 findings from domain_group1_move_findings.json, got {}",
         idx.group1_findings.len()
     );
-    assert_eq!(idx.group2_templates.len(), 20, "Expected 20 Group-2 PropertySpec templates");
-    assert_eq!(idx.group3_calibration_pairs.len(), 16, "Expected 16 Group-3 calibration pairs");
-    assert_eq!(idx.triplet_missions_796.len(), 796, "Expected 796 3-tier missions");
+    assert_eq!(
+        idx.group2_templates.len(),
+        20,
+        "Expected 20 Group-2 PropertySpec templates"
+    );
+    assert_eq!(
+        idx.group3_calibration_pairs.len(),
+        16,
+        "Expected 16 Group-3 calibration pairs"
+    );
+    assert_eq!(
+        idx.triplet_missions_796.len(),
+        796,
+        "Expected 796 3-tier missions"
+    );
     assert!(
         idx.clean_move_advisories_count >= 150,
         "Expected >=150 clean Move/Sui advisories, got {}",
@@ -2222,9 +2499,15 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         "Cetus",
         "clmm_math",
         "checked_shlw",
-        &["W1:arithmetic_shift".to_string(), "W4:oracle_lag".to_string()],
+        &[
+            "W1:arithmetic_shift".to_string(),
+            "W4:oracle_lag".to_string(),
+        ],
     );
-    assert!(real_match.matched_pattern_ids.iter().any(|p| p == "DOM-CETUS-SHLW-001"));
+    assert!(real_match
+        .matched_pattern_ids
+        .iter()
+        .any(|p| p == "DOM-CETUS-SHLW-001"));
     assert!(
         !real_match
             .matched_pattern_ids
@@ -2256,7 +2539,8 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
     router_cfg.sophia_db_path = tmp.join("test_asi.db");
     router_cfg.cognee_feedback_path = tmp.join("test_cognee_fb.json");
     let router = StorageRouter::new(router_cfg);
-    let no_kuzu = router.query_kuzu_w1_w10_structural_hints("pool_admin", "flash_loan_oracle_price");
+    let no_kuzu =
+        router.query_kuzu_w1_w10_structural_hints("pool_admin", "flash_loan_oracle_price");
     assert!(
         no_kuzu.is_empty(),
         "Unavailable Kuzu DB must never fabricate W1..W4 hints, got {:?}",
@@ -2271,10 +2555,12 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         "module demo::oracle {\n    public fun read_pyth_price(price: u64, conf: u64, publish_time: u64, clock_timestamp: u64): u64 {\n        let lag = clock_timestamp - publish_time;\n        price + lag - conf\n    }\n}\n",
     )
     .unwrap();
-    let dom014 = synthesize_grounded_smt2_from_source(&smt_pkg, "oracle", "read_pyth_price", &[], &[]);
+    let dom014 =
+        synthesize_grounded_smt2_from_source(&smt_pkg, "oracle", "read_pyth_price", &[], &[]);
     let dom014_smt = dom014.smt2_str().expect("DOM014 must ground");
     assert!(
-        dom014_smt.contains("bvugt") && !dom014_smt.contains("(assert (bvule post_val max_allowed_lag))"),
+        dom014_smt.contains("bvugt")
+            && !dom014_smt.contains("(assert (bvule post_val max_allowed_lag))"),
         "DOM014 without assert! must NOT emit contradictory tautological UNSAT constraints"
     );
 
@@ -2299,7 +2585,8 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
             && (m2_smt.contains("min_lot") || m2_smt.contains("(_ bv1000")),
         "M2 must match generic mul/div and enforce non-dust min_lot >= 1000"
     );
-    let p8 = synthesize_grounded_smt2_from_source(&smt_pkg, "swap", "multi_hop_route_swap", &[], &[]);
+    let p8 =
+        synthesize_grounded_smt2_from_source(&smt_pkg, "swap", "multi_hop_route_swap", &[], &[]);
     let p8_smt = p8.smt2_str().expect("P8 2-hop swap must ground");
     assert!(
         p8_smt.contains("P8_MULTIPOOL_FLASH_CONSERVATION")
@@ -2314,7 +2601,8 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         "module demo::vault {\n    public fun deposit_mint_shares(amount: u64, total_shares: u64, total_assets: u64): u64 {\n        (amount * total_shares) / total_assets\n    }\n}\n",
     )
     .unwrap();
-    let m3 = synthesize_grounded_smt2_from_source(&smt_pkg, "vault", "deposit_mint_shares", &[], &[]);
+    let m3 =
+        synthesize_grounded_smt2_from_source(&smt_pkg, "vault", "deposit_mint_shares", &[], &[]);
     let m3_smt = m3.smt2_str().expect("M3 vault share inflation must ground");
     assert!(
         m3_smt.contains("M3_SHARE_INFLATION_FIRST_DEPOSITOR")
@@ -2364,7 +2652,9 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         gas_cost_usd: 0.05,
         ..Default::default()
     };
-    assert!(make_candidate(canonical_seed.target_version.clone()).explain_gate_verdict(false).is_ok());
+    assert!(make_candidate(canonical_seed.target_version.clone())
+        .explain_gate_verdict(false)
+        .is_ok());
     let bad_err = make_candidate("cp_341905794@0x1eabed72c53f".to_string())
         .explain_gate_verdict(false)
         .unwrap_err();
@@ -2382,11 +2672,18 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
     mp.record_transition(4, 1); // illegal backward jump must be ignored
     let pmat = mp.transition_matrix();
     assert_eq!(pmat[0][8], 0.0, "Illegal jump S0->S8 must stay 0.0");
-    assert_eq!(pmat[4][1], 0.0, "Illegal backward jump S4->S1 must stay 0.0");
+    assert_eq!(
+        pmat[4][1], 0.0,
+        "Illegal backward jump S4->S1 must stay 0.0"
+    );
     let steps = mp.expected_steps_to_absorption().expect("E[T] must exist");
     let abs_b = mp.absorption_probabilities_b().expect("B must exist");
     assert!((steps[0] - 3.529).abs() < 0.02, "E[T_S0]={}", steps[0]);
-    assert!((abs_b[0][1] - 0.07433).abs() < 0.002, "P(S8|S0)={}", abs_b[0][1]);
+    assert!(
+        (abs_b[0][1] - 0.07433).abs() < 0.002,
+        "P(S8|S0)={}",
+        abs_b[0][1]
+    );
 
     // 7. PARALLAX arm eligibility + Level-1 StrategyFamilyBandit (gamma=0.95, L9 < 0.60 deactivation, SQLite schema v3)
     let health = AdapterHealthRegistry::new();
@@ -2398,20 +2695,43 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
     assert_eq!(ToolArm::all_arms_with_parallax().len(), 10);
 
     let mut bandit = Ucb1Bandit::default();
-    assert!((bandit.discount_factor - 0.95).abs() < 1e-9, "Level-2 discount_factor must be unified at 0.95 (PKG-04 / F-11)");
+    assert!(
+        (bandit.discount_factor - 0.95).abs() < 1e-9,
+        "Level-2 discount_factor must be unified at 0.95 (PKG-04 / F-11)"
+    );
     let mut only_parallax = std::collections::HashSet::new();
     only_parallax.insert(ToolArm::ParallaxForkReplay);
-    let (picked_arm, _, _) =
-        bandit.select_arm_contextual_scored_with_mask("DOM014", true, true, false, &only_parallax, None);
+    let (picked_arm, _, _) = bandit.select_arm_contextual_scored_with_mask(
+        "DOM014",
+        true,
+        true,
+        false,
+        &only_parallax,
+        None,
+    );
     assert_eq!(picked_arm, ToolArm::ParallaxForkReplay);
 
     assert!((bandit.strategy_family_bandit.discount_gamma - 0.95).abs() < 1e-9);
     // 1 TP + 4 FP => precision = 0.20 < 0.60 after 5 verdicts => deactivated under docs/64 L9
-    bandit.strategy_family_bandit.record_outcome("oracle_lag_liquidation_dust_flash", 0.9, true, true, false);
+    bandit.strategy_family_bandit.record_outcome(
+        "oracle_lag_liquidation_dust_flash",
+        0.9,
+        true,
+        true,
+        false,
+    );
     for _ in 0..4 {
-        bandit.strategy_family_bandit.record_outcome("oracle_lag_liquidation_dust_flash", -0.5, true, false, true);
+        bandit.strategy_family_bandit.record_outcome(
+            "oracle_lag_liquidation_dust_flash",
+            -0.5,
+            true,
+            false,
+            true,
+        );
     }
-    assert!(bandit.strategy_family_bandit.is_strategy_deactivated("oracle_lag_liquidation_dust_flash"));
+    assert!(bandit
+        .strategy_family_bandit
+        .is_strategy_deactivated("oracle_lag_liquidation_dust_flash"));
     assert_eq!(
         StrategyFamilyBandit::resolve_domain_recommended_strategy("flash_loan_receipt"),
         Some("hot_potato_cross_pool_substitution")
@@ -2421,12 +2741,30 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
     assert!(state_json.get("strategy_family_bandit").is_some());
     let mut restored = Ucb1Bandit::default();
     assert!(restored.load_from_sqlite_state_json(&state_json));
-    assert!(restored.strategy_family_bandit.is_strategy_deactivated("oracle_lag_liquidation_dust_flash"));
+    assert!(restored
+        .strategy_family_bandit
+        .is_strategy_deactivated("oracle_lag_liquidation_dust_flash"));
 
     // 8. mission_filter: deprioritize trivial boilerplate & use fresh eval.json.crashes_count
     let missions_bp = vec![
-        ConcreteExecutionSeed4D::new_canonical("Cetus", "pool", "init", full_digest, 341_905_794, 1, 0),
-        ConcreteExecutionSeed4D::new_canonical("Cetus", "pool", "liquidate", full_digest, 341_905_794, 2, 0),
+        ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "init",
+            full_digest,
+            341_905_794,
+            1,
+            0,
+        ),
+        ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "pool",
+            "liquidate",
+            full_digest,
+            341_905_794,
+            2,
+            0,
+        ),
     ];
     let sel_bp = select_next_adaptive_mission_idx(
         &missions_bp,
@@ -2439,7 +2777,10 @@ fn test_v14_p2_rev_domain_groups_smt_fixes_bayes_markov_ucb1_and_rule7() {
         &[],
         "v0.0.4-sovereign-v13",
     );
-    assert_eq!(sel_bp.mission_idx, 1, "Financial liquidate must outscore boilerplate init");
+    assert_eq!(
+        sel_bp.mission_idx, 1,
+        "Financial liquidate must outscore boilerplate init"
+    );
 
     let runs_fresh = tmp.join("runs_fresh");
     let worker_out = runs_fresh.join("cetus_clmm/output_latest");
@@ -2543,11 +2884,16 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
         }],
         64,
     );
-    assert_eq!(combined.len(), 2, "Neo4j refresh must merge, never clobber DualGraph combos");
+    assert_eq!(
+        combined.len(),
+        2,
+        "Neo4j refresh must merge, never clobber DualGraph combos"
+    );
     assert_eq!(combined[0].producer_id, "Scallop::lending::borrow");
 
     let dg_path = tmp.join("dual_graph_state.json");
-    dg.save_atomic(&dg_path).expect("DualGraph atomic save must succeed");
+    dg.save_atomic(&dg_path)
+        .expect("DualGraph atomic save must succeed");
     let reloaded = DualGraphState::load_from_file(&dg_path);
     assert_eq!(reloaded.execution_nodes.len(), dg.execution_nodes.len());
     assert_eq!(reloaded.execution_edges.len(), dg.execution_edges.len());
@@ -2561,7 +2907,9 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
     )
     .unwrap();
     let p9 = synthesize_grounded_smt2_from_source(&pkg, "perps", "settle_position", &[], &[]);
-    let p9_smt = p9.smt2_str().expect("P9 public(package) entry trap must ground");
+    let p9_smt = p9
+        .smt2_str()
+        .expect("P9 public(package) entry trap must ground");
     assert!(
         p9_smt.contains("P9_PUBLIC_PACKAGE_ENTRY_VISIBILITY")
             && p9_smt.contains("caller_authorized (_ bv0 8)"),
@@ -2569,16 +2917,22 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
         p9_smt
     );
 
-    let p10_pyth = synthesize_grounded_smt2_from_source(&pkg, "perps", "update_pyth_feed", &[], &[]);
-    let p10_pyth_smt = p10_pyth.smt2_str().expect("P10 Pyth unchecked feed_id must ground");
+    let p10_pyth =
+        synthesize_grounded_smt2_from_source(&pkg, "perps", "update_pyth_feed", &[], &[]);
+    let p10_pyth_smt = p10_pyth
+        .smt2_str()
+        .expect("P10 Pyth unchecked feed_id must ground");
     assert!(p10_pyth_smt.contains("P10_FEED_OR_GENERIC_TYPE_BINDING"));
 
     let p10_gen = synthesize_grounded_smt2_from_source(&pkg, "perps", "borrow_generic", &[], &[]);
-    let p10_gen_smt = p10_gen.smt2_str().expect("P10 generic <T> pool mismatch must ground");
+    let p10_gen_smt = p10_gen
+        .smt2_str()
+        .expect("P10 generic <T> pool mismatch must ground");
     assert!(p10_gen_smt.contains("P10_FEED_OR_GENERIC_TYPE_BINDING"));
 
     // 5. Source guardrail: no Python format! interpolation in record_sophia_episode_cli & no raw witness inflation in Skry/Knowdit
-    let sr_src = std::fs::read_to_string("src/storage_router.rs").expect("read storage_router.rs");
+    let sr_src =
+        std::fs::read_to_string("src/storage_router/mod.rs").expect("read storage_router/mod.rs");
     let sr_idx = sr_src.find("pub fn record_sophia_episode_cli").unwrap();
     let sr_slice = &sr_src[sr_idx..(sr_idx + 2200).min(sr_src.len())];
     assert!(
@@ -2626,17 +2980,41 @@ fn test_v14_defect_variant_packages_and_drop_counters() {
     }
 
     // 2. Real DeFi modules (acl, constants, utils, factory, config) must NOT be rejected by name
-    assert!(is_verified_production_defi_target("cetus_clmm", "acl", "has_role"));
-    assert!(is_verified_production_defi_target("deepbook", "constants", "fee_rate"));
-    assert!(is_verified_production_defi_target("deepbook", "utils", "calc_spread"));
-    assert!(is_verified_production_defi_target("cetus", "factory", "create_pool"));
-    assert!(is_verified_production_defi_target("scallop", "config", "set_fee"));
+    assert!(is_verified_production_defi_target(
+        "cetus_clmm",
+        "acl",
+        "has_role"
+    ));
+    assert!(is_verified_production_defi_target(
+        "deepbook",
+        "constants",
+        "fee_rate"
+    ));
+    assert!(is_verified_production_defi_target(
+        "deepbook",
+        "utils",
+        "calc_spread"
+    ));
+    assert!(is_verified_production_defi_target(
+        "cetus",
+        "factory",
+        "create_pool"
+    ));
+    assert!(is_verified_production_defi_target(
+        "scallop", "config", "set_fee"
+    ));
 
     // 3. Genuine test fixtures / calibration / 0x1..0x8 / belobog remain rejected
-    assert!(is_sui_stdlib_or_compiler_test_package("tests/fixtures/synthetic_pkg"));
-    assert!(is_sui_stdlib_or_compiler_test_package("fixtures/calibration_harness"));
+    assert!(is_sui_stdlib_or_compiler_test_package(
+        "tests/fixtures/synthetic_pkg"
+    ));
+    assert!(is_sui_stdlib_or_compiler_test_package(
+        "fixtures/calibration_harness"
+    ));
     assert!(is_sui_stdlib_or_compiler_test_package("pkg::mock_vault"));
-    assert!(is_sui_stdlib_or_compiler_test_package("calibration::runner"));
+    assert!(is_sui_stdlib_or_compiler_test_package(
+        "calibration::runner"
+    ));
     assert!(is_sui_stdlib_or_compiler_test_package("belobog_runner"));
 
     // 4. Drop counters increment with correct reason
@@ -2654,38 +3032,60 @@ fn test_v14_defect_variant_packages_and_drop_counters() {
         check_production_defi_target("0x2", "coin", "transfer"),
         Err(FilterDropReason::SystemOrTestAddress)
     );
-    assert!(!is_verified_production_defi_target("0x2", "coin", "transfer"));
+    assert!(!is_verified_production_defi_target(
+        "0x2", "coin", "transfer"
+    ));
 
     // Stdlib / test package
-    assert!(!is_verified_production_defi_target("tests/fixtures/mock_pkg", "vault", "borrow"));
+    assert!(!is_verified_production_defi_target(
+        "tests/fixtures/mock_pkg",
+        "vault",
+        "borrow"
+    ));
 
     // Belobog target
     assert_eq!(
         check_production_defi_target("belobog_harness", "vault", "borrow"),
         Err(FilterDropReason::BelobogTarget)
     );
-    assert!(!is_verified_production_defi_target("belobog_harness", "vault", "borrow"));
+    assert!(!is_verified_production_defi_target(
+        "belobog_harness",
+        "vault",
+        "borrow"
+    ));
 
     // Rejected module substring (mock, fixture, etc.)
     assert_eq!(
         check_production_defi_target("cetus", "pool_mock", "swap"),
         Err(FilterDropReason::RejectedModuleSubstring)
     );
-    assert!(!is_verified_production_defi_target("cetus", "pool_mock", "swap"));
+    assert!(!is_verified_production_defi_target(
+        "cetus",
+        "pool_mock",
+        "swap"
+    ));
 
     // Test module
     assert_eq!(
         check_production_defi_target("cetus", "pool_tests", "swap"),
         Err(FilterDropReason::TestModule)
     );
-    assert!(!is_verified_production_defi_target("cetus", "pool_tests", "swap"));
+    assert!(!is_verified_production_defi_target(
+        "cetus",
+        "pool_tests",
+        "swap"
+    ));
 
     // Test function
     assert_eq!(
         check_production_defi_target("cetus", "pool", "test_swap"),
         Err(FilterDropReason::TestFunction)
     );
-    assert!(!is_verified_production_defi_target("cetus", "pool", "test_swap"));
+    assert!(!is_verified_production_defi_target(
+        "cetus",
+        "pool",
+        "test_swap"
+    ));
 
     let stats_after = get_filter_drop_stats();
     assert!(stats_after.total_drops > base_drops);

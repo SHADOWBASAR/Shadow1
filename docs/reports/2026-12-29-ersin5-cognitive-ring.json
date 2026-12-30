@@ -1,0 +1,574 @@
+{
+  "schema": "shadow.ersin5.cognitive-ring-report.v1",
+  "task_id": "PKG162-ERSIN5-COGNITIVE-RING-KIMI",
+  "created_utc": "2026-12-29T18:07:08Z",
+  "agent": "shadow-knowledge-engineer",
+  "session": "agent:shadow-knowledge-engineer:subagent:79966c42-83b2-4d52-9ded-7702e8ab7131",
+  "requester": "agent:shadow-coordinator:main",
+  "status": "PARTIAL_STAGING_FUNCTIONAL__COGNEE_PERSISTED_PARITY_FAIL__NEO4J_L3_EMPTY__HELIX_DECISION_EFFECT_OPEN",
+  "overall_rc": 1,
+  "summary": {
+    "python_writer_probes": {
+      "rc": 0,
+      "passed": 6,
+      "total": 6,
+      "names": [
+        "sophia",
+        "cognee",
+        "graphnosis",
+        "puma",
+        "helix_writer",
+        "arrow_roundtrip"
+      ]
+    },
+    "final_rust_build": {
+      "rc": 0
+    },
+    "final_rust_probes": {
+      "rc": 1,
+      "passed": 5,
+      "partial": 1,
+      "total": 6,
+      "pass_names": [
+        "sophia_mission_filter",
+        "graphnosis_domain_index",
+        "helix_storage_router",
+        "puma_invariant_synthesizer",
+        "sqlite_arrow_ipc"
+      ],
+      "partial_names": [
+        "cognee_bandit_policy"
+      ]
+    },
+    "neo4j_l3": {
+      "reader_rc": 0,
+      "l3_rows": 0,
+      "functional_effect_proven": false
+    },
+    "full_cognitive_ring_functional": false,
+    "reason": "Sophia, Graphnosis, PUMA und SQLite/Arrow sind funktional nachgewiesen; Helix ist als Reader nachgewiesen, aber seine Controller-Wirkung ist nur Logging. Cognee verliert zwischen direktem JSON-Reader und persisted hydration die kumulative Penalty. Auf LAN ist Neo4j erreichbar, enthält aber keinen SHADOW-L3-Dual-Graph."
+  },
+  "targets": {
+    "vm2": {
+      "host": "azureuser@20.84.49.17",
+      "identity": "shadow-vm2",
+      "role_guard": "ZERO ALL Movy; keine Movy-CLI/Fuzz/Replay-Ausführung",
+      "staging_root": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/",
+      "source_repo": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+      "python": "/srv/shadow/venvs/shadow/bin/python (3.12.3, pyarrow 27.0.0, neo4j 6.4.1)"
+    },
+    "lan_read_only": {
+      "host": "ff@192.168.178.61",
+      "neo4j_container": "global-openclaw-memory-project-graph-1",
+      "bolt": "127.0.0.1:17687",
+      "cognee_http_health": "GET /health -> HTTP 200; kein Autoingest"
+    },
+    "local": {
+      "cwd": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "branch": "feat/openclaw-sync",
+      "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "write_scope": "nur docs/reports/2026-12-29-ersin5-cognitive-ring.json"
+    },
+    "source_revision_semantics": "VM2-Quellstaging ist kein Git-Checkout; Manifest belegt HEAD 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + verifiziertes dirty PKG162-Overlay (base 52459499..., overlay 657d57c5...). Kein Release-/Deploy-Claim."
+  },
+  "source_artifacts": {
+    "sophia": {
+      "source": "/srv/shadow/staging/graph-restore-20261229/vm2/asi_arch_memory.db",
+      "origin": "ff@192.168.178.61:/home/ff/shadow1_mirror/vm2/asi_arch_memory.db; old secondary azureuser@20.121.136.17:/srv/shadow/prod/data/memory/asi_arch_memory.db",
+      "generation": "LAN-mirror rsync 2026-12-22T20:12Z",
+      "source_sha256": "0ecb4730afba2c7c0af8e99d7c7960ad2a21470309c73bc92c38740982bb7142",
+      "final_work_sha256": "c051c03dfc41cbbfd66dcb017f34365ecef12ba377cd57e07414cb5aeb90421c"
+    },
+    "cognee": {
+      "source": "/srv/shadow/staging/graph-restore-20261229/jetson/cognee_feedback.json",
+      "origin": "or@192.168.178.36:~/shadow1/data/memory/cognee_feedback.json",
+      "generation": "2025-11-15 (mtime)",
+      "source_sha256": "64ee12dd4d70c849b4cbff54f7ed93dfd3e9f7db606ac30c920a49b9997a814e",
+      "final_work_sha256": "703ede3b19441da70aa8567dca35da644d94dbfee269d5e727120158dc1f91bb"
+    },
+    "helix": {
+      "source": "/srv/shadow/staging/graph-restore-20261229/vm2/helix_graph_vector.sqlite3",
+      "origin": "ff@192.168.178.61:/home/ff/shadow1_mirror/vm2/helix_graph_vector.sqlite3; old secondary azureuser@20.121.136.17",
+      "generation": "LAN-mirror rsync 2026-12-22T20:12Z",
+      "source_sha256": "18eedd61a8fc92f93b963f15aada78a6c15b9c12829d370aa4ebfee456f8e0e1",
+      "final_work_sha256": "98d1b298940ec6fbe5dd8931571c3b6a331236a182fd6d0ccfd3478b1454b9fd"
+    },
+    "graphnosis": {
+      "source": "/srv/shadow/staging/graph-restore-20261229/vm2/graphnosis.gai",
+      "origin": "ff@192.168.178.61:/home/ff/shadow1_mirror/vm2/graphnosis.gai; old secondary azureuser@20.121.136.17",
+      "generation": "LAN-mirror rsync 2026-12-22T20:12Z",
+      "source_sha256": "3b1aa106d3ec5cee89aba1c81a2b8b6ee7d30dc19d880c08784fd5c3720659eb",
+      "final_work_sha256": "2b47ea14c97df7ece5abec71bc5f03e4f8442269e8517214705653a7c320f7cf"
+    },
+    "puma": {
+      "source": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/edge_memory/move_rules.metta",
+      "generation": "PKG162 source staging HEAD+overlay; aktuelle Quellregeln, nicht der ältere Restore-Snapshot",
+      "source_sha256": "046ab0b6ec9fbbe2233093fa27945819bf7d11ba61374d022014f8ae64aa6ac7",
+      "final_work_sha256": "046ab0b6ec9fbbe2233093fa27945819bf7d11ba61374d022014f8ae64aa6ac7"
+    },
+    "arrow": {
+      "source": "/srv/shadow/staging/graph-restore-20261229/jetson/leontief_atlas_priors.arrow",
+      "origin": "or@192.168.178.36:~/shadow1/data/memory/shadow_ipc/leontief_atlas_priors.arrow",
+      "generation": "live 2026-12-29T15:43Z; generation_id gen-341905794-4ad89b169657e710; checkpoint_seq 341905794; snapshot_sha256 4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
+      "source_sha256": "9566295e1439d10ff025644170ad522331404479966c902bb9443a406ef56fc7",
+      "roundtrip_sha256": "9566295e1439d10ff025644170ad522331404479966c902bb9443a406ef56fc7",
+      "json_sha256": "9d2f54c5ff015a5598c969365da836b3e35f37de68601ec738f96e384870f084"
+    }
+  },
+  "source_code_sha256": {
+    "edge_memory/sophia_episodic_memory.py": "25d385a502151ddeb7722f2a0679f3dd28739e2f39fd3cb8d8756d4ab4fc24ad",
+    "edge_memory/cognee_ecl_feedback.py": "26d13d9bdc9695d2c2ceb5a62d059b9df072f059df636f2dd0f2339f86d35ecc",
+    "edge_memory/graphnosis_engine.py": "bb7f28e7e867fd6447606b5f270c04993b6da89fb158ae80d1661f711e9531ec",
+    "edge_memory/puma_symbolic_engine.py": "fb07ef969f364415d40cd50a648e68711ffae5274d12c3f36b4d35bfae35243c",
+    "rust_controller/src/mission_filter/mod.rs": "facba34bd7c82fe06accf08f6695a34d031c5500c6f05ce2223a1e204adab40b",
+    "rust_controller/src/scheduler.rs": "64333577ef205fb2c69cbb50b0e7f4a4b921d1fda7d9d880bd1aba3ab91d9fed",
+    "rust_controller/src/bandit_policy.rs": "3e0ebdeaa89d3df56ec3721243fabf57447bf3d37a68552487b242b4966894d5",
+    "rust_controller/src/storage_router/mod.rs": "c2d5dc53717bb503dafc62d06465b00fb754c22fbcbfc0ce1465259ca323a122",
+    "rust_controller/src/storage_router/sqlite_bus.rs": "60ef996753fc25a83e2b3c20a427686342280c8e8d84764b5ab98753005012a0",
+    "rust_controller/src/invariant_synthesizer.rs": "e6a93c08210dd7469a1e96fcb8ea54abcc9664ad4a8a1ba1152a20b2e87f5b00"
+  },
+  "components": {
+    "sophia_iii_to_mission_filter": {
+      "status": "PASS",
+      "rc": 0,
+      "writer": "SophiaEpisodicMemory.record_episode_for_mission_key auf isolierter SQLite-Kopie",
+      "readers": [
+        "SophiaEpisodicMemory.should_skip_mission_key nach Cold Reload",
+        "StorageRouter::is_sophia_mission_negative_cached / is_sophia_negative_cached",
+        "StorageRouter::load_persisted_feedback_state",
+        "mission_filter::select_next_adaptive_mission_idx"
+      ],
+      "baseline": {
+        "quick_check": "ok",
+        "sophia_episodes": 5782,
+        "provenance_rows": 380
+      },
+      "cold_readback": {
+        "episode_id": "EP-32558C61B3F9BC5A",
+        "verdict": "dead_end_refuted",
+        "negative_cache": 1,
+        "assertion_status": "CONTRADICTED",
+        "skip": true
+      },
+      "python_rust_key_parity": {
+        "mission_key_hash": "80f539e0617c7018389412b075642ec03ee232e1ef9d967ccae5612048297cb7",
+        "direct_negative_cache": true,
+        "same_digest_hit": true,
+        "different_digest_hit": false
+      },
+      "mission_effect": {
+        "selected_mission_idx": 1,
+        "selected_target": "NAVI_Prime::lending::borrow",
+        "sophia_skipped": 1,
+        "mission_score": 1.349685929648241,
+        "sophia_episodes_loaded": 500,
+        "cognee_events_loaded": 250
+      },
+      "conclusion": "Writer -> Cold Reader -> PersistedFeedbackState -> tatsächliche Mission-Auswahl ist funktional; Digest-Wechsel umgeht den Negative-Cache."
+    },
+    "cognee_to_bandit_policy": {
+      "status": "PARTIAL",
+      "rc": 1,
+      "writer": "CogneeEclFeedbackEngine.process_result ausschließlich auf JSON-Arbeitskopie; kein Cognee-Service-Autoingest",
+      "python_readback": {
+        "penalty_sequence": [
+          -0.15,
+          -0.2925,
+          -0.4
+        ],
+        "duplicate_ignored": true,
+        "cold_penalty": -0.4,
+        "non_contradicted_zero_penalty": 0,
+        "final_insights": 25,
+        "harness_repair_rule_present": true
+      },
+      "direct_bandit_effect": {
+        "reader": "Ucb1Bandit::sync_penalties_from_cognee_json",
+        "direct_json_offset": -0.4,
+        "controlled_fixture_baseline": {
+          "arm": "Sui_Move_Prover",
+          "score": 0.85
+        },
+        "controlled_fixture_penalized": {
+          "arm": "Z3_cvc5_SMT",
+          "score": 0.8
+        },
+        "selection_shift_proven": true
+      },
+      "bandit_policy_decision": {
+        "outcome_class": "RetroactiveFpRejection",
+        "cognee_penalty_delta": -0.4,
+        "reward": 0,
+        "counts_as_witness": false,
+        "trigger_sophia_negative_cache": true
+      },
+      "persisted_parity_failure": {
+        "persisted_state_offset": -0.3,
+        "cold_hydration_offset": -0.3,
+        "warm_hydration_offset": -0.3,
+        "sync_arm_penalties_from_persisted_feedback_offset": -0.3,
+        "expected_cumulative_offset": -0.4,
+        "state_prover_penalties": {
+          "arm_cap-01": -0.15,
+          "sui_prover_pkg162_ring": -0.3
+        },
+        "cumulative_penalty_parity": false
+      },
+      "secondary_warm_alias_finding": {
+        "observation": "v2-Lauf zeigte warm_hydration_offset=-0.15 bei persisted_state_offset=-0.30; v3 zeigte -0.30. HashMap-Aliasreihenfolge ist damit als zusätzlicher Warmstart-Risikofaktor beobachtet.",
+        "source_cause": "hydrate_from_persisted_feedback überspringt spätere Penalties, sobald der canonical Arm bereits einen Offset besitzt; der erste aliasgemappte Wert gewinnt im Warmstart."
+      },
+      "blocker": "storage_router/mod.rs:3929-3938 lädt zunächst strategy_penalties, danach überschreiben insights per ucb1_penalty_delta denselben Map-Eintrag (3970-3975). Aus kumuliertem -0.40 wird -0.30. scheduler.rs Warmstart-Aliasguard kann zusätzlich den ersten statt des tiefsten Penalty übernehmen.",
+      "conclusion": "Cognee-Extraktion, Clamp, Idempotenz und direkte UCB1-Auswahlwirkung sind funktional; die persisted Readerkette ist nicht paritätisch und daher nicht als geschlossener Ring akzeptiert."
+    },
+    "helix_to_storage_router": {
+      "status": "PARTIAL_READER_PASS_DECISION_EFFECT_OPEN",
+      "reader_rc": 0,
+      "writer": "Contract-kompatible compute_hdc_hv64_signature-Fixture (4096 Bit/512 B) + INSERT ausschließlich in Staging-Kopie; Writer-Vertrag edge_memory/sync_unified_multi_graph.py:4419-4440",
+      "readers": [
+        "storage_router::query_helix_graph_vector_readonly_at",
+        "StorageRouter::query_helix_graph_vector_readonly"
+      ],
+      "positive": {
+        "status": "OK",
+        "total_nodes_scanned": 552,
+        "helix_hits": 1,
+        "protocol_match_count": 1,
+        "max_similarity": 1,
+        "cluster_dedup_score": 1,
+        "top_node_ids": [
+          "PKG162_ERSIN5_CETUS_POOL_SWAP"
+        ]
+      },
+      "negative_control": {
+        "status": "OK",
+        "max_similarity": 0.526123,
+        "cluster_dedup_score": 0.526123,
+        "helix_hits": 0,
+        "protocol_match_count": 11
+      },
+      "sqlite": {
+        "quick_check": "ok",
+        "nodes_before": 551,
+        "nodes_after_fixture": 552
+      },
+      "effect_boundary": "rust_controller/src/main.rs:8031-8047 ruft den Reader auf und protokolliert helix_summary. Source-grep über rust_controller/src fand keine nachfolgende Verwendung von helix_summary/cluster_dedup_score in einer Routing- oder S_novel-Entscheidung.",
+      "functional_decision_effect_proven": false,
+      "conclusion": "4096-Bit-HDC-Reader und Ähnlichkeits-/Dedup-Score sind funktional; eine tatsächliche Storage-Routing-/Novelty-Steuerungswirkung ist im aktuellen Controller nicht verdrahtet."
+    },
+    "puma_to_invariant_synthesizer": {
+      "status": "PASS",
+      "rc": 0,
+      "python_engine": {
+        "parsed_rules": 10,
+        "required_rules": [
+          "validate-hot-potato-consumption",
+          "validate-capability-safety"
+        ],
+        "valid_hot_potato_passed": true,
+        "unconsumed_hot_potato_passed": false
+      },
+      "rust_reader": "load_puma_metta_rules + match_puma_rules_for_target + synthesize_grounded_smt2_from_source",
+      "direct_match_tags": [
+        "puma:is-hot-potato",
+        "puma:validate-hot-potato-consumption",
+        "puma:can-public-transfer",
+        "puma:validate-transfer-safety",
+        "puma:is-capability-safe",
+        "puma:validate-capability-safety",
+        "puma:is-shared-object-valid",
+        "puma:validate-hot-potato-bijection"
+      ],
+      "smt_effect": {
+        "grounded": true,
+        "archetype": "P5_HOT_POTATO_RECEIPT_SUBSTITUTION",
+        "puma_rules_applied": 6,
+        "logic": "QF_BV",
+        "bitvector_width": 256,
+        "smt2_bytes": 1092,
+        "smt2_sha256": "3f2a9f90ca3aee7109067b1d8bf16d917af31be9df30d073b709b525727280ff",
+        "source_sha256": "c581cdd20bbce219349632babb10cfcca0d3a425e1c4fc304e5985bd68c22392"
+      },
+      "conclusion": "MeTTa-Regeln verändern nachweislich die erzeugte source-grounded SMT2-Precondition-/Invarianten-Ausgabe."
+    },
+    "graphnosis_seven_states": {
+      "status": "PASS",
+      "rc": 0,
+      "python_lifecycle": {
+        "observed_states": [
+          "EXTRACTED",
+          "INFERRED",
+          "HYPOTHESIZED",
+          "TESTED",
+          "CONFIRMED",
+          "CONTRADICTED",
+          "STALE"
+        ],
+        "invalid_direct_extracted_to_confirmed_rejected": true,
+        "upgrade_stale_count": 1,
+        "cold_reload": true,
+        "feedback_priority_scores": {
+          "CONFIRMED": 1,
+          "TESTED": 0.85,
+          "INFERRED": 0.7,
+          "HYPOTHESIZED": 0.55,
+          "EXTRACTED": 0.45
+        },
+        "stale_and_contradicted_excluded_from_priorities": true
+      },
+      "final_engram": {
+        "nodes": 470,
+        "edges": 3023,
+        "assertions": 27,
+        "status_breakdown": {
+          "HYPOTHESIZED": 17,
+          "TESTED": 2,
+          "EXTRACTED": 1,
+          "INFERRED": 1,
+          "CONFIRMED": 2,
+          "CONTRADICTED": 2,
+          "STALE": 2
+        }
+      },
+      "controller_effect": {
+        "reader": "DomainKnowledgeIndex::load_from_root + match_for_target",
+        "property_node_id": "DG_PROP_PKG162_ERSIN5",
+        "confirmed_assertion_rules": [
+          "post_val <= pre_val"
+        ],
+        "contradicted_and_stale_rules_excluded": true,
+        "matched_graphnosis_props": [
+          "DG_PROP_PKG162_ERSIN5"
+        ],
+        "best_formal_invariant": "post_val <= pre_val",
+        "score_bonus": 0.3
+      },
+      "conclusion": "Alle sieben Zustände, Cold Reload, Upgrade-Invalidierung und CONFIRMED-only-Wirkung auf die Invariantenwahl sind funktional."
+    },
+    "neo4j_l3_lan": {
+      "status": "BLOCKED_NO_SHADOW_L3_DATA",
+      "reader_rc": 0,
+      "server": {
+        "container": "global-openclaw-memory-project-graph-1",
+        "kernel": "Neo4j Kernel 5.26.35 community",
+        "bolt": "127.0.0.1:17687"
+      },
+      "actual_graph_content": {
+        "labels": {
+          "ShadowMirrorSync": 2
+        },
+        "relationships": 0,
+        "mission_triplet_nodes": 0,
+        "execution_target_nodes": 0,
+        "framework_execution_nodes": 0,
+        "function_nodes": 0
+      },
+      "reader_calls": {
+        "visit_ucb1_union_reader": {
+          "rc": 0,
+          "rows": 0
+        },
+        "exact_generate_self_sorting_cypher_feedback_query": {
+          "rc": 0,
+          "rows": 0
+        }
+      },
+      "sync_markers": [
+        {
+          "id": "lanpc-pkg132",
+          "last_sync_utc": "2026-12-29T16:04:02Z",
+          "source_vm1": "172.191.172.47",
+          "source_vm2": "20.121.136.17",
+          "vm1_files": 11,
+          "vm2_files": 12
+        },
+        {
+          "id": "lanpc-pkg162-ersin5-20261229",
+          "last_sync_utc": "2026-12-29T17:40:03Z",
+          "source_vm1": "20.7.147.218",
+          "source_vm2": "20.84.49.17",
+          "vm1_files": 12,
+          "vm2_files": 83,
+          "mirror_root": "/home/ff/shadow1_mirror/ersin5_20261229",
+          "source_base": "/srv/shadow/staging/graph-restore-20261229"
+        }
+      ],
+      "blocker": "Der erreichbare OpenClaw-Projektgraph ist nicht mit dem SHADOW-L3-Dual-Graph befüllt. Sync-Marker belegen Datei-Mirroring, aber keine L3-Knoten/Kanten. Daher ist kein Neo4j Writer->Reader->AutoCombo-/UCB1-Effekt nachweisbar.",
+      "no_apply": true,
+      "conclusion": "Neo4j-L3-Wirkung offen; kein Import/Schema-Write/--apply ausgeführt."
+    },
+    "sqlite_arrow_ipc_bus": {
+      "status": "PASS",
+      "rc": 0,
+      "sqlite": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/work/shadow_ipc/shadow_ipc_bus.sqlite3",
+        "writer": "StorageRouter::record_framework_observation",
+        "reader": "StorageRouter::ipc_bus_query + unabhängiger SQLite mode=ro-Readback",
+        "journal_mode": "wal",
+        "quick_check": "ok",
+        "observation": {
+          "run_id": "RUN-PKG162-ERSIN5-IPC-OBSERVATION",
+          "framework_id": "sui_prover_staging",
+          "reward_class": "UNPROVEN",
+          "observed_delta": 0,
+          "source_sha256": "046ab0b6ec9fbbe2233093fa27945819bf7d11ba61374d022014f8ae64aa6ac7"
+        }
+      },
+      "arrow": {
+        "writer": "pyarrow.ipc.new_file ARROW1-Roundtrip des Nicht-Ladybug-Jetson-Leontief-Snapshots",
+        "readers": [
+          "pyarrow.ipc.open_file Cold Read",
+          "mission_filter::parse_leontief_atlas_priors_arrow_ipc"
+        ],
+        "rows": 196,
+        "columns": 38,
+        "record_batches": 1,
+        "checkpoint_seq": 341905794,
+        "snapshot_sha256": "4ad89b169657e710154fb3b1c7b95af17fc26c5ef6e972f67d361c33f9db8d82",
+        "generation_id": "gen-341905794-4ad89b169657e710",
+        "source_and_roundtrip_sha256": "9566295e1439d10ff025644170ad522331404479966c902bb9443a406ef56fc7",
+        "rust_rows_original": 196,
+        "rust_rows_roundtrip": 196,
+        "generation_metadata_preserved": true
+      },
+      "note": "Der ältere Restore-Manifest-/Reader-Eintrag nannte 20 Spalten; der tatsächlich gelesene aktuelle Jetson-Snapshot hat 38 Spalten. Dieser Report verwendet ausschließlich den direkt gemessenen Wert 38.",
+      "conclusion": "SQLite-STRICT/WAL Writer->Reader und Arrow-File Writer->Rust-Reader mit Generationsbindung sind funktional."
+    }
+  },
+  "blockers": [
+    {
+      "id": "COGNEE-PERSISTED-CUMULATIVE-PARITY",
+      "rc": 1,
+      "effect": "Direkter Bandit-Reader=-0.40; persisted State/Cold/Warm/State-Sync=-0.30. Kumulative Cognee-Wirkung geht in der Persisted-Lesekette verloren.",
+      "evidence": "results/rust_probes_v3.json#/cognee_bandit_policy; storage_router/mod.rs:3929-3975"
+    },
+    {
+      "id": "NEO4J-L3-DATA-MISSING",
+      "rc": "Cypher reader RC=0; 0 L3-Zeilen",
+      "effect": "Kein Auto-Combo-/UCB1-Feedback aus LAN-Neo4j möglich.",
+      "evidence": "LAN cypher-shell read-only; nur 2 ShadowMirrorSync-Knoten, 0 Relationships"
+    },
+    {
+      "id": "HELIX-ROUTING-EFFECT-NOT-WIRED",
+      "rc": "Helix reader RC=0; kein Decision-Caller",
+      "effect": "max_similarity/cluster_dedup_score werden nur geloggt, nicht als Routing-/S_novel-Entscheidung konsumiert.",
+      "evidence": "rust_controller/src/main.rs:8031-8047; source-grep keine weitere helix_summary-Verwendung"
+    }
+  ],
+  "run_attempts": [
+    {
+      "step": "Python writer probes",
+      "rc": 0,
+      "note": "6/6 PASS; gespeicherter overall_rc=0 separat validiert RC=0"
+    },
+    {
+      "step": "Rust build initial --locked",
+      "rc": 101,
+      "note": "neue externe Probe hatte noch keine Cargo.lock; kein Compile gestartet"
+    },
+    {
+      "step": "Rust build offline",
+      "rc": 101,
+      "note": "zerocopy-derive 0.8.66 nicht im lokalen Registry-Cache; kein Compile der Probe"
+    },
+    {
+      "step": "Rust build final",
+      "rc": 0,
+      "note": "424 Packages gelockt; Build 1m42s; nur eigenes Staging-Target"
+    },
+    {
+      "step": "Rust probes v1",
+      "rc": 1,
+      "note": "4 PASS + Cognee hydration FAIL (-0.30 statt -0.40)"
+    },
+    {
+      "step": "Rust probes v2",
+      "rc": 1,
+      "note": "Cognee PARTIAL; generische Graphnosis-Cetus-Fixture durch bestehenden 4-Treffer-Cap nicht ausgewählt; Warmhydration zusätzlich -0.15 beobachtet"
+    },
+    {
+      "step": "Rust probes v3",
+      "rc": 1,
+      "note": "Build RC=0; 5 PASS + Cognee PARTIAL; Graphnosis mit eindeutigem Ziel PASS"
+    },
+    {
+      "step": "Final integrity/readback",
+      "rc": 0,
+      "note": "Originale SHA-stabil, Bus WAL/quick_check ok, keine eigenen Restprozesse, keine Produktiv-Zieldateien"
+    }
+  ],
+  "artifacts": {
+    "local_report": "docs/reports/2026-12-29-ersin5-cognitive-ring.json",
+    "vm2_results": {
+      "python_probes": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/results/python_probes.json",
+        "sha256": "2abf52d71c943c619c93e30b65caeb218aa39318a52cf021d0d454472b6f30d6"
+      },
+      "rust_probes_v3": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/results/rust_probes_v3.json",
+        "sha256": "217fd8e1e7f54e36ca745eebaf5ae38644793ed809370a197c9d06553390b173"
+      },
+      "rust_probes_v3_stdout": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/results/rust_probes_v3_stdout.json",
+        "sha256": "a5a72a77bf503132556e2f5c1a774fd23788b0fedaa2b1a1b0db495172c0497d"
+      },
+      "puma_smt_plan": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/results/puma_smt_plan.json",
+        "sha256": "df8b91e257da5854b879578082e59f1f2856e3567a4aaa1c5b38543b1ceb4b4b"
+      },
+      "probe_source": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/probe/rust/src/main.rs",
+        "sha256": "1324c4118dd0b9900c73c9be6b762f2bfc25c6b006741d48673f4e7c5ab2c8f8"
+      },
+      "cargo_lock": {
+        "path": "/srv/shadow/staging/pkg162-ersin5-cognitive-ring/probe/rust/Cargo.lock",
+        "sha256": "d752a076d6f2e12ed6b64da60fd52fd36eb7857ef8478a6286069834b80ea1cd"
+      }
+    },
+    "additional_readbacks": [
+      "results/sophia_mission_key.json",
+      "results/sophia_selector_key.json",
+      "results/helix_query.json",
+      "results/graphnosis_consumer_fixture.json",
+      "results/rust_probes_v2_stdout.json"
+    ]
+  },
+  "recovery": {
+    "interrupted_run_id": "1d748d8e-5095-41f8-8455-4516a72c8930",
+    "saved_code_mode_results": "unavailable_or_expired nach Gateway-Restart",
+    "active_exec_sessions_after_restart": 0,
+    "unknown_effects_handling": "Keine Remote-Proben erneut ausgeführt. Der letzte lokale Edit war per Readback nicht angewendet; nur die dokumentierte Schutzangabe wurde danach präzisiert."
+  },
+  "protections": {
+    "ladybug_db_or_arrow_reads": 0,
+    "ladybug_writes_or_processes": 0,
+    "production_writes": 0,
+    "production_target_files_present_after": 0,
+    "original_restore_sources_sha_changed": 0,
+    "database_or_graph_resets": 0,
+    "cognee_autoingest": 0,
+    "neo4j_apply_or_schema_writes": 0,
+    "movy_cli_fuzz_replay_or_external_movy_builds": 0,
+    "note_on_rust_dependencies": "Der externe Rust-Probenbuild kompilierte rust_controller und dessen 7 in-repo movy_adapter_* Bibliotheksabhängigkeiten; external_frameworks/movy und die Movy-CLI wurden weder gebaut noch ausgeführt.",
+    "mainnet_transactions": 0,
+    "commits_pushes_deploys": 0,
+    "local_source_edits": 0,
+    "remote_project_db_graph_writes_outside_staging": 0,
+    "cargo_registry_cache_note": "Cargo lud zerocopy-derive 0.8.66 und Registry-Metadaten in den Standard-Cache ~/.cargo/registry; keine Projekt-, DB-, Graph- oder Produktivschreibzugriffe außerhalb des Staging.",
+    "own_processes_left": 0,
+    "secrets_in_report": 0
+  },
+  "acceptance": {
+    "evidence_tier": "E1 staging only",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "production_accepted": false,
+    "reason": "Isolierte Writer->Reader->Effect-Proben sind keine produktive E2-/E3-Abnahme; Cognee-Persisted-Parität, Neo4j-L3-Daten und Helix-Entscheidungswirkung bleiben offen."
+  },
+  "required_follow_ups": [
+    "Cognee: Persisted Loader so korrigieren, dass cumulative strategy_penalties nicht durch Einzel-Insight-Deltas abgeschwächt werden; Warmstart-Aliasaggregation deterministisch auf den tiefsten endgültigen Penalty ausrichten und dieselbe A/B-Probe RC=0 erreichen lassen.",
+    "Neo4j: Durch den autorisierten L3-Writer einen echten Dual-Graph bereitstellen; danach denselben read-only Visit/UCB1- und exakten Auto-Combo-Cypher mit >0 fachlich passenden Zeilen und Controller-Effect wiederholen. Kein --apply durch diese Aufgabe.",
+    "Helix: cluster_dedup_score/max_similarity entweder real in eine dokumentierte Storage-Routing-/S_novel-Entscheidung verdrahten und Auswahländerung testen oder den Architekturvertrag ausdrücklich auf Telemetrie-only herabstufen."
+  ]
+}

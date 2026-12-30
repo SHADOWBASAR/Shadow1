@@ -1,0 +1,533 @@
+{
+  "schema_version": "shadow.pkg163.final-r2-after-vm-review.v1",
+  "task_id": "PKG163-FINAL-R2-REVIEW-AFTER-VM",
+  "review_timestamp_utc": "2026-12-30T00:34:00Z",
+  "review_mode": "Independent READ-ONLY current-source inspection of the dirty PKG163 worktree; no source/test/config edit, no test/build execution, no commit/push/deploy/systemd, no VM test, no hydration, no external messages.",
+  "reviewer": {
+    "agent": "shadow-evidence-reviewer",
+    "model": "azure-sdao/FW-DeepSeek-V4.1-Flash"
+  },
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync",
+    "head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "dirty": true,
+    "note": "Reviewed the dirty worktree that the manifest (250 files) and the VM/quality evidence reference; HEAD unchanged."
+  },
+  "inputs_read": [
+    "docs/reports/2026-12-30-pkg163-final-review-manifest.json (250 files, sha256)",
+    "docs/reports/2026-12-30-pkg163-final-vm-and-quality-evidence.json",
+    "docs/reports/2026-12-29-pkg163-final-r2-review.json (prior 25 valid blockers + R2-OUTBOX-INIT)",
+    "docs/reports/2026-12-30-pkg163-live-quality-platforms.json"
+  ],
+  "verdict": {
+    "nonproductive_checkpoint": "GO",
+    "scope": "The verdict concerns ONLY a checkpoint commit of the currently reviewed dirty PKG163 source without push/deploy. It is NOT a production, release, cutover, merge or productive-activation GO.",
+    "reasons": [
+      "All 19 acute functional runtime blockers of the prior review (#4,#6,#10,#12,#19,#24,#28,#30,#31,#33,#34,#35,#36,#37,#38,#39,#42,#43,#44) are verified FIXED in the actual current source, each with a dedicated new regression test.",
+      "The prior NO-GO reasons were functional runtime items (Gate-B generation/revision, live-target reward binding, scheduler durability/lock/publisher, Rust single-writer/replay binding, edge lock/outbox, math guards); those are closed.",
+      "Remaining open items are non-acute: 4 guideline/style blockers (#11,#29,#32,#40), one minor latent release-tool nit (#27) and the residual minor outbox-init redundancy (R2-OUTBOX-INIT); #26 is release/cutover-only and SSOT-gated.",
+      "No test was weakened and no stale Cargo/schema claim is made (schema file hash equals the declared schemars export).",
+      "Caveat: if the gate is read as 'every previously recorded valid blocker (incl. guideline) must be closed', the checkpoint would still be NO-GO; the residual gap is narrow and non-acute."
+    ]
+  },
+  "summary": {
+    "raw_findings": 44,
+    "fixed": 37,
+    "valid_blocker": 6,
+    "not_applicable": 1,
+    "additional_r2": 1,
+    "fixed_now_functional": [
+      4,
+      6,
+      10,
+      12,
+      19,
+      24,
+      28,
+      30,
+      31,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      42,
+      43,
+      44
+    ],
+    "fixed_previously": [
+      1,
+      3,
+      5,
+      7,
+      8,
+      9,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      20,
+      21,
+      22,
+      23,
+      25,
+      41
+    ],
+    "still_open_valid_blockers": [
+      11,
+      26,
+      27,
+      29,
+      32,
+      40
+    ],
+    "additional_r2_open": [
+      "R2-OUTBOX-INIT (residual minor)"
+    ],
+    "not_applicable_ids": [
+      2
+    ]
+  },
+  "findings": [
+    {
+      "id": 1,
+      "status": "fixed",
+      "note": "unchanged since prior review; no regression"
+    },
+    {
+      "id": 2,
+      "status": "not-applicable",
+      "note": "optional Pydantic refactor; strict manual validation retained; no correctness blocker"
+    },
+    {
+      "id": 3,
+      "status": "fixed",
+      "note": "VM1/VM2 restore counts consistent"
+    },
+    {
+      "id": 4,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "edge_memory/sync_unified_multi_graph.py:3324-3360 _assert_local_dir_allowed (realpath + allowed-root, no FS side effect)",
+        "edge_memory/sync_unified_multi_graph.py:3362-3366 _sanitize_local_dir",
+        "edge_memory/sync_unified_multi_graph.py:6471-6491 _pkg161_validate_durable_outbox_dir",
+        "edge_memory/sync_unified_multi_graph.py:6494-6517 _pkg161_durable_outbox_path",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_outbox_override_traversal_rejected / test_outbox_override_outside_allowed_roots_rejected_before_mkdir / test_outbox_override_valid_tmp_root_accepted"
+      ],
+      "assessment": "The configured outbox override (and every derived location) is now validated with the shared realpath/allowed-root rules (traversal, symlink/junction escape, outside-roots) BEFORE mkdir/sqlite3.connect; validation is side-effect free. Closed."
+    },
+    {
+      "id": 5,
+      "status": "fixed",
+      "note": "R4 builder propagates validation via Result"
+    },
+    {
+      "id": 6,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "edge_memory/sync_unified_multi_graph.py:13790-13986 owner/token/fence lock",
+        "edge_memory/sync_unified_multi_graph.py:13797-13830 _ledger_lock_pid_is_alive (Windows OpenProcess probe)",
+        "edge_memory/sync_unified_multi_graph.py:13867-13889 _ledger_lock_owner_is_stale (never by age for a live owner)",
+        "edge_memory/sync_unified_multi_graph.py:13892-13924 _ledger_lock_reclaim_stale (race-safe quarantine)",
+        "edge_memory/sync_unified_multi_graph.py:13929-13986 _verified_findings_ledger_lock (owner-bound release)"
+      ],
+      "assessment": "A lock held by a LIVE same-host owner is never stolen by age; a stale lock is reclaimed only after the owner PID is provably dead (or, with no owner record, after the bounded age window); release is owner-token-bound. The 300s age-only theft and non-owner release are closed."
+    },
+    {
+      "id": 7,
+      "status": "fixed",
+      "note": "capped rows skipped from actionable budget, kept as bounded stubs, contiguous cursor"
+    },
+    {
+      "id": 8,
+      "status": "fixed",
+      "note": "single BEGIN IMMEDIATE admission transaction"
+    },
+    {
+      "id": 9,
+      "status": "fixed",
+      "note": "non-finite column values rejected before max"
+    },
+    {
+      "id": 10,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "rust_controller/src/main.rs:2363-2472 bind_closed_loop_receipt_target_package_digest via router.ipc_bus_exec_immediate/ipc_bus_query",
+        "rust_controller/src/storage_router/sqlite_bus.rs:802-846 ipc_bus_exec_immediate -> sqlite_wal_rpc (persistent WAL worker)",
+        "rust_controller/tests/pkg163_coderabbit_crosscut.rs::sqlite_worker_receives_one_shared_remaining_rpc_budget"
+      ],
+      "assessment": "The closed-loop receipt binding no longer opens a second per-call rusqlite connection with its own IMMEDIATE transaction; it goes through the StorageRouter single serialized WAL worker (ipc_bus_exec_immediate/ipc_bus_query) with a bounded RPC budget, and the readback is value-checked. Closed."
+    },
+    {
+      "id": 11,
+      "status": "valid-blocker",
+      "blocker_class": "guideline",
+      "blocking_scope": "nonproductive_commit_and_release",
+      "evidence": [
+        "rust_controller/src/main.rs:352-474 append/decide/merge_helix_storage_routing still inline in the orchestrator"
+      ],
+      "assessment": "Storage-routing logic is still not delegated to storage_router. Architecture/module-boundary guideline finding, no separately proven runtime error. Still open."
+    },
+    {
+      "id": 12,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "rust_controller/src/parallax_fork.rs:6383-6445 validate_economic_case_against_replay_measurement",
+        "rust_controller/src/parallax_fork.rs:6568-6573 applied to both controls before binding"
+      ],
+      "assessment": "The economic case is now derived from and checked against the replay measurement: report total == sum of per-observation measured extraction; case extracted_usd == measured extraction; price/flow/reservoir consistency. The fabricated extracted_usd=10-vs-0 example is now rejected. Closed."
+    },
+    {
+      "id": 13,
+      "status": "fixed",
+      "note": "reservoir totals/drawdown finite before comparisons"
+    },
+    {
+      "id": 14,
+      "status": "fixed",
+      "note": "routing receipt errors propagated as RECEIPT_ERROR"
+    },
+    {
+      "id": 15,
+      "status": "fixed",
+      "note": "replay reports bound to verified PTB bytes"
+    },
+    {
+      "id": 16,
+      "status": "fixed",
+      "note": "role lock no longer blocks VM1 Movy export"
+    },
+    {
+      "id": 17,
+      "status": "fixed",
+      "note": "cooldown stall avoided on azure_primary_multirole"
+    },
+    {
+      "id": 18,
+      "status": "fixed",
+      "note": "staging/production separation retained"
+    },
+    {
+      "id": 19,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "rust_controller/src/storage_router/mod.rs:253-262 clamp_cumulative_cognee_penalty (preserves (-0.15,0])",
+        "rust_controller/src/storage_router/mod.rs:3966-3990 cumulative load path uses clamp_cumulative_cognee_penalty and does not re-apply historical per-insight deltas for covered keys"
+      ],
+      "assessment": "A cumulative writer-state penalty is clamped with the -0.40 floor but no longer re-deepened to -0.15 on load; a legitimately decayed -0.05 is preserved. Closed."
+    },
+    {
+      "id": 20,
+      "status": "fixed",
+      "note": "missing output option treated as not-warm"
+    },
+    {
+      "id": 21,
+      "status": "fixed",
+      "note": "nested cache dir creation allowed"
+    },
+    {
+      "id": 22,
+      "status": "fixed",
+      "note": "invalid Petri input translated to step error"
+    },
+    {
+      "id": 23,
+      "status": "fixed",
+      "note": "daemon tables created with single statements"
+    },
+    {
+      "id": 24,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "scripts/ops/shadow_multi_graph_feedback_daemon.py:288-316 _load_unified_math_measured_config reads bytes EXACTLY ONCE; measurement_sha256 = sha256(raw_bytes)"
+      ],
+      "assessment": "The measured config is read once; JSON parse and provenance digest derive from the same bytes, so an atomic replace between reads can no longer produce config A with digest B. Closed."
+    },
+    {
+      "id": 25,
+      "status": "fixed",
+      "note": "canonical schema uses generation_id + checkpoint_seq"
+    },
+    {
+      "id": 26,
+      "status": "valid-blocker",
+      "blocker_class": "gated_functional",
+      "blocking_scope": "release_cutover_only_source_change_currently_gated",
+      "evidence": [
+        "scripts/ops/sync_jetson_leontief_cross_node.py:32-43 defaults still azureuser@57.162.26.130 / 135.222.208.253 (ersin3)",
+        "scripts/ops/sync_jetson_leontief_cross_node.py:76-95 allowlist; active ersin5 20.7.147.218/20.84.49.17 absent"
+      ],
+      "assessment": "Unchanged: defaults/allowlist still target the stopped ersin3 hosts; active ersin5 addresses are not selectable. The SSOT explicitly freezes this behind the runbook-6 gate. Real release/cutover blocker, NOT a nonproductive-checkpoint blocker. Still open (gated)."
+    },
+    {
+      "id": 27,
+      "status": "valid-blocker",
+      "blocker_class": "functional_minor_release_tool",
+      "blocking_scope": "nonproductive_commit_and_release",
+      "evidence": [
+        "scripts/release/build_release_manifest.py:58-63 safe_commitish regex ^[A-Za-z0-9][A-Za-z0-9._/@~^+{}-]*$ still rejects a leading underscore",
+        "tests/test_pkg163_ci_security.py:133-147 allowlist tests do not include _release"
+      ],
+      "assessment": "A valid git branch name starting with '_' (e.g. _release) is still rejected before rev-parse. Latent, minor, offline release-tool limitation; no such branch exists in this repo and it does not affect runtime or checkpoint source integrity. Still open."
+    },
+    {
+      "id": 28,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:2820-2831 arm package_digest must equal the live target package_digest",
+        "src/sui_audit_workflow/scheduler.py:2540-2590 _current_generation_reward_records binds the reward generation",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_28_reward_generation_must_match_live_target_package"
+      ],
+      "assessment": "The reward generation is now explicitly bound to the live target package: arm_package_digest must equal the target package_digest, else fail-closed. Target B can no longer be paired with reward generation A. Closed."
+    },
+    {
+      "id": 29,
+      "status": "valid-blocker",
+      "blocker_class": "guideline",
+      "blocking_scope": "nonproductive_commit_and_release",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py: no pydantic/BaseModel; state_payload and load_linucb_state still keep separate field lists"
+      ],
+      "assessment": "No shared Pydantic data contract added. Contract/maintainability guideline finding, not an acute runtime error. Still open."
+    },
+    {
+      "id": 30,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:1393-1408 duration branch integrates [start, start+duration]",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_poisson_duration_branch_reports_t_start_interval / test_poisson_duration_branch_integral_uses_t_start"
+      ],
+      "assessment": "The duration branch now honors the measured t_start and integrates [start, start+duration] instead of silently dropping start. Closed."
+    },
+    {
+      "id": 31,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1801-1809 directory fsync mandatory; failure raises",
+        "src/sui_audit_workflow/scheduler.py:1580-1590 duplicate durability no longer inferred from state_path presence",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_31_dir_fsync_failure_is_never_acknowledged_durable / test_r2_31_duplicate_durability_requires_persisted_ledger"
+      ],
+      "assessment": "A failed directory fsync now raises instead of being reported as saved/durable; duplicate durability is checked against the durable on-disk state. Closed."
+    },
+    {
+      "id": 32,
+      "status": "valid-blocker",
+      "blocker_class": "guideline",
+      "blocking_scope": "nonproductive_commit_and_release",
+      "evidence": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:405,411 direct value != 0.0 structural-zero comparisons remain"
+      ],
+      "assessment": "The prescribed math.isclose zero comparison is still not used for the structural-zero pruning. Style/rule finding, no extra numerical attack. Still open."
+    },
+    {
+      "id": 33,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1900-1908 load_linucb_state factors V via _linucb_cholesky",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_33_loaded_v_must_be_cholesky_positive_definite"
+      ],
+      "assessment": "The loader now proves positive definiteness with a Cholesky factorization, so a symmetric indefinite matrix fails closed at load instead of later in the solver. Closed."
+    },
+    {
+      "id": 34,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1360-1390 apply_generation_reset runs inside the same locked load-reset-save transaction when a state_path exists",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_34_generation_reset_is_persisted_in_locked_transaction"
+      ],
+      "assessment": "The generation reset is now part of the locked load-reset-save transaction and is persisted, so the next durable commit no longer reloads the stale digest and discards the reset. Closed."
+    },
+    {
+      "id": 35,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1145-1190 _acquire_file_lock (owner token, dead-owner recovery)",
+        "src/sui_audit_workflow/scheduler.py:1690-1720 _acquire_state_lock/_release_state_lock",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_35_lock_not_stolen_solely_by_age / test_r2_35_lock_breaks_only_when_owner_is_dead / test_r2_35_release_only_removes_the_owner_token"
+      ],
+      "assessment": "The lock is only broken when the owner is provably dead (never by age alone) and release is owner-token-bound, so a paused-but-live writer cannot be stolen from and a non-owner cannot delete a replaced lock. Closed."
+    },
+    {
+      "id": 36,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:464-473 assembled sheaf Laplacian finite before missing/measured_zero shortcuts",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sheaf_nonfinite_laplacian_raises_before_missing_shortcut / test_sheaf_nonfinite_laplacian_raises_before_measured_zero_shortcut"
+      ],
+      "assessment": "The assembled Laplacian and its symmetry metrics are checked for finiteness before any shortcut, so an overflow from finite restriction maps (e.g. 1e200*1e200) raises instead of reaching the shortcuts. Closed."
+    },
+    {
+      "id": 37,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1770-1795 payload assembled inside the lock; expected_state_write_count compared against the on-disk generation before os.replace",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_37_save_state_rejects_stale_expected_version"
+      ],
+      "assessment": "A snapshot loaded before another writer's commit can no longer overwrite the newer durable state (save-time CAS on state_write_count). Closed."
+    },
+    {
+      "id": 38,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:129-145 sparse inputs validated (non-empty shape + finite data) before return",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_sparse_incidence_rejects_empty_shape_and_nonfinite_data"
+      ],
+      "assessment": "Sparse CSR/CSC inputs are validated for a non-empty shape and finite data before return; a CSR NaN can no longer reach the zero-flow shortcut. Closed."
+    },
+    {
+      "id": 39,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/unified_math_prob_core.py:93-110 _scaled_l2_norm",
+        "src/sui_audit_workflow/unified_math_prob_core.py:220,520 scaled-norm classification",
+        "tests/test_pkg163_r2_edge_math_hardening.py::test_hodge_tiny_nonzero_flow_not_measured_zero / test_sheaf_tiny_nonzero_section_not_measured_zero"
+      ],
+      "assessment": "Measured tiny-nonzero vectors (components ~1e-200) are classified with a scaled norm, so they are no longer erased by a dot(x,x) underflow into the measured_zero shortcut. Closed."
+    },
+    {
+      "id": 40,
+      "status": "valid-blocker",
+      "blocker_class": "guideline",
+      "blocking_scope": "nonproductive_commit_and_release",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1979 reward_value != 0.0 in the loader ungrounded check"
+      ],
+      "assessment": "The prescribed math.isclose zero comparison is still not used for this zero check. Style/rule finding, no runtime error (reward already finite and in [0,1]). Still open."
+    },
+    {
+      "id": 41,
+      "status": "fixed",
+      "note": "computed sums/differences finite before comparisons"
+    },
+    {
+      "id": 42,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:1205-1215 _linucb_cholesky uses LINUCB_SPD_FLOOR",
+        "src/sui_audit_workflow/scheduler.py:1885-1890 loader shares LINUCB_SPD_FLOOR",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_42_ridge_floor_is_consistent"
+      ],
+      "assessment": "Constructor, loader and Cholesky solver now share exactly one ridge floor (LINUCB_SPD_FLOOR), so 1e-13 / exactly 1e-12 are consistent. Closed."
+    },
+    {
+      "id": 43,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:2965-3005 publish_persistent_reward_control_assignment acquires a per-target publish lock before the read/version-check/publish",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_43_concurrent_publishers_never_overwrite_newer_state"
+      ],
+      "assessment": "The DB/file version read, comparison and publish are serialized per target under a publish lock, so two publishers can no longer both pass the old state and let the older one overwrite last. Closed."
+    },
+    {
+      "id": 44,
+      "status": "fixed",
+      "blocker_class": "functional",
+      "evidence": [
+        "src/sui_audit_workflow/scheduler.py:2101-2136 validate_gate_b_receipt_observation_scope binds package_id AND generation/revision",
+        "tests/test_pkg163_scheduler_state_review_fixes.py::test_r2_44_gate_b_receipt_binds_generation_and_revision"
+      ],
+      "assessment": "The Gate-B receipt scope check now compares the observation's generation and revision against the receipt (package_id alone is never sufficient on the production path), so a receipt for G1/R1 cannot activate an observation from G2/R2. Closed."
+    }
+  ],
+  "additional_r2_findings": [
+    {
+      "id": "R2-OUTBOX-INIT",
+      "severity": "minor",
+      "file": "edge_memory/sync_unified_multi_graph.py",
+      "status": "valid-blocker (residual minor)",
+      "evidence": [
+        "edge_memory/sync_unified_multi_graph.py:6533-6554 _pkg161_outbox_connect_with_retry now wraps sqlite3.connect + WAL + DDL inside the bounded retry loop (the unretried Open is FIXED)",
+        "edge_memory/sync_unified_multi_graph.py:6616 a redundant second PKG161_DURABLE_OUTBOX_DDL executes after connect and before BEGIN IMMEDIATE, outside any retry"
+      ],
+      "assessment": "The primary defect (unretried sqlite3.connect) is closed. The secondary claim remains partially open: the append re-executes PKG161_DURABLE_OUTBOX_DDL outside the bounded retry; a schema lock there would only be absorbed by the connection's 30s busy_timeout. Minor reliability/fail-fast residual; no over-cap append or false-success proof. No focused fault-injection test for the second DDL was found."
+    }
+  ],
+  "test_weakening_assessment": {
+    "weakened": false,
+    "new_regression_tests": [
+      "tests/test_pkg163_scheduler_state_review_fixes.py (12 tests) covers #28,#31,#33,#34,#35,#37,#42,#43,#44 directly",
+      "tests/test_pkg163_r2_edge_math_hardening.py (15 tests) covers #4,#6,#30,#36,#38,#39 directly"
+    ],
+    "notes": [
+      "The prior stale-lock test (tests/test_pkg163_edge_review_fixes.py::test_ledger_lock_breaks_stale_and_times_out_fail_closed) still passes against the new owner-bound lock: its stale fixture writes a legacy bare pid '0', which the new _ledger_lock_pid_is_alive correctly classifies as a dead/crashed owner. The test was not weakened to accommodate the new logic.",
+      "No existing assertion was relaxed or removed; the new hardening is additive and each fix is covered by a dedicated positive/negative test.",
+      "The schema write test rust_controller/tests/pkg163_coderabbit_crosscut.rs::scheduler_schema_file_exactly_matches_schemars_export compares the checked-in schema byte-for-byte (as JSON) against the live schemars export; the real-worktree run reported 3 passed."
+    ]
+  },
+  "ci_yaml_assessment": {
+    "status": "verified",
+    "evidence": [
+      ".github/workflows/ci.yml:154,157,160 wires test_pkg163_edge_review_fixes.py, test_pkg163_r2_edge_math_hardening.py, test_pkg163_scheduler_state_review_fixes.py",
+      ".gitlab-ci.yml:54 wires the same pkg163 suites; :74 wires the Rust pkg163 tests incl. pkg163_r2_rust_hardening",
+      "azure-pipelines.yml:213,216,219 wires the same pkg163 suites; :100 wires the Rust pkg163 tests incl. pkg163_r2_rust_hardening",
+      "tests/test_pkg163_ci_security.py::test_pkg163_is_wired_into_both_python_ci_suites_and_ersin5_bicep_stage",
+      "tests/test_sonar_ci_contract.py (14 passed per VM evidence)"
+    ],
+    "note": "The new R2 suites are wired into all three CI configs. Live platform note (from the quality report): the current gitlab/ADO failures are on OLD commit-bound pipelines (ModuleNotFoundError edge_memory / Kuzu not connected); the source counterfixes are present in the dirty worktree but no new commit-bound pipeline/build exists yet."
+  },
+  "schema_and_cargo_assessment": {
+    "stale_claim": false,
+    "evidence": [
+      "schemas/scheduler_event_reset_ucb.schema.json sha256 = B00B5ECFB144E6E18EFE4E6E47DA86F5A3BE3C673218CFF03BC11A83129DB50C equals the declared exporter digest in the VM/quality evidence",
+      "rust_controller/tests/pkg163_coderabbit_crosscut.rs:65-73 exports shadow_scheduler::scheduler_event_reset_schema_json() and asserts equality with the on-disk file"
+    ],
+    "note": "The earlier 'extra fields' discrepancy is attributed to a stale Cargo binary; the fresh real-worktree test passes and the checked-in schema matches the live export."
+  },
+  "pkg159_reanchor_assessment": {
+    "status": "verified_additive",
+    "evidence": [
+      "git diff --numstat docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json => 230 insertions, 0 deletions",
+      "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json:1654 historical_source_sha256_and_older_rounds_preserved = true",
+      "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json:1367-1368 note_original_hashes: original source_sha256 manifest and pre/post hashes remain byte-identical historical anchors",
+      "tests/test_pkg159_full_plan_cap32_40_extraction.py (25 passed per VM evidence)"
+    ],
+    "note": "The selective reanchor is purely additive; historical source_sha256 and older rounds are preserved (no deletions)."
+  },
+  "evidence_gaps": [
+    "The provided VM evidence does not include an execution result for tests/test_pkg163_r2_edge_math_hardening.py or tests/test_pkg163_edge_review_fixes.py; #4/#6/#30/#36/#38/#39 are verified here by source readback + test presence, not by an executed run.",
+    "SonarCloud EU project onboarding/re-linking is undecided; no quality gate exists (unchanged).",
+    "No final unified commit, 3-remote push, commit-bound CI, production activation, E2/E3 loop or bounty proof.",
+    "CFG_NEXT, DATA_DEP, UPGRADED_FROM, TaintFlow, W11 and other open_items from the VM evidence remain unproven/open and are outside this bounded review."
+  ],
+  "protection_boundaries": {
+    "edits": false,
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "systemd_changes": false,
+    "vm_tests_started": false,
+    "hydration_started": false,
+    "broad_audits": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "E1": "independent current-source readback and exact file:line review only",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "productive_activation": false
+  }
+}

@@ -40,7 +40,10 @@ fn extract_move_fun_signatures(src: &str) -> Vec<String> {
     for line in src.lines() {
         let trimmed = line.trim();
         if let Some(after) = trimmed.split("fun ").nth(1) {
-            if let Some(name) = after.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').next() {
+            if let Some(name) = after
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .next()
+            {
                 if !name.is_empty() {
                     out.push(trimmed.to_string());
                 }
@@ -57,10 +60,20 @@ pub fn run_w2_version_skew_upgrade_diff_hook(
     v1_path: &Path,
     v2_path: &Path,
 ) -> Result<W2VersionSkewReport, String> {
-    let v1_src = std::fs::read_to_string(v1_path)
-        .map_err(|e| format!("W2_VERSION_SKEW failed reading V1 {}: {}", v1_path.display(), e))?;
-    let v2_src = std::fs::read_to_string(v2_path)
-        .map_err(|e| format!("W2_VERSION_SKEW failed reading V2 {}: {}", v2_path.display(), e))?;
+    let v1_src = std::fs::read_to_string(v1_path).map_err(|e| {
+        format!(
+            "W2_VERSION_SKEW failed reading V1 {}: {}",
+            v1_path.display(),
+            e
+        )
+    })?;
+    let v2_src = std::fs::read_to_string(v2_path).map_err(|e| {
+        format!(
+            "W2_VERSION_SKEW failed reading V2 {}: {}",
+            v2_path.display(),
+            e
+        )
+    })?;
 
     let v1_sigs = extract_move_fun_signatures(&v1_src);
     let v2_sigs = extract_move_fun_signatures(&v2_src);
@@ -68,10 +81,7 @@ pub fn run_w2_version_skew_upgrade_diff_hook(
     let v2_refs: Vec<&str> = v2_sigs.iter().map(|s| s.as_str()).collect();
 
     let diff = crate::framework_adapters::UnifiedFrameworkController::extract_revela_upgrade_diff(
-        protocol,
-        &v1_refs,
-        protocol,
-        &v2_refs,
+        protocol, &v1_refs, protocol, &v2_refs,
     );
     let skew = !diff.added_functions.is_empty()
         || !diff.removed_functions.is_empty()
@@ -85,7 +95,10 @@ pub fn run_w2_version_skew_upgrade_diff_hook(
             diff.modified_functions.len()
         )
     } else {
-        format!("W2_VERSION_SKEW clean on {}: V1/V2 function surface identical", protocol)
+        format!(
+            "W2_VERSION_SKEW clean on {}: V1/V2 function surface identical",
+            protocol
+        )
     };
 
     Ok(W2VersionSkewReport {
@@ -149,15 +162,16 @@ pub fn build_move2024_companion_spec_and_prover_args(
     function_name: &str,
     invariant_expr: &str,
 ) -> Result<(PathBuf, Vec<String>), String> {
-    let spec_pkg_dir = crate::vm_execution_bridge::VmExecutionBridge::generate_dynamic_companion_spec_package(
-        package_dir,
-        target_protocol,
-        module_name,
-        function_name,
-        "IPC_COMPANION_001",
-        invariant_expr,
-    )
-    .map_err(|e| format!("failed generating companion spec package: {}", e))?;
+    let spec_pkg_dir =
+        crate::vm_execution_bridge::VmExecutionBridge::generate_dynamic_companion_spec_package(
+            package_dir,
+            target_protocol,
+            module_name,
+            function_name,
+            "IPC_COMPANION_001",
+            invariant_expr,
+        )
+        .map_err(|e| format!("failed generating companion spec package: {}", e))?;
     let opts = crate::vm_execution_bridge::SuiProverRunOptions {
         timeout_secs: REALTIME_MSL_PROVER_TIMEOUT_SECS,
         functions: vec![],
@@ -211,7 +225,9 @@ pub async fn synthesize_and_run_sui_prover_msl_spec(
     };
 
     let mut cmd = tokio::process::Command::new(bin);
-    cmd.current_dir(package_dir).args(&cli_args).kill_on_drop(true);
+    cmd.current_dir(package_dir)
+        .args(&cli_args)
+        .kill_on_drop(true);
 
     match tokio::time::timeout(std::time::Duration::from_secs(capped_timeout), cmd.output()).await {
         Ok(Ok(out)) => Ok(MslProverSynthesisOutcome {
@@ -276,7 +292,10 @@ mod tests {
         let report = run_w2_version_skew_upgrade_diff_hook("cetus_clmm", &v1, &v2)
             .expect("W2_VERSION_SKEW hook must succeed");
         assert!(report.version_skew_detected);
-        assert!(report.added_functions.iter().any(|f| f.contains("flash_borrow")));
+        assert!(report
+            .added_functions
+            .iter()
+            .any(|f| f.contains("flash_borrow")));
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -287,13 +306,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
 
-        let (spec_path, args) = build_msl_spec_and_sui_prover_args(
-            &base,
-            "pool",
-            "swap",
-            "ensures result > 0;",
-        )
-        .expect("MSL synthesis must succeed");
+        let (spec_path, args) =
+            build_msl_spec_and_sui_prover_args(&base, "pool", "swap", "ensures result > 0;")
+                .expect("MSL synthesis must succeed");
         assert!(spec_path.is_file());
         let body = std::fs::read_to_string(&spec_path).unwrap();
         assert!(body.contains("spec swap"));

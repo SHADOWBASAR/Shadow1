@@ -3,9 +3,7 @@ use std::sync::Mutex;
 
 use shadow_rust_controller::bound_local_crates_count;
 use shadow_rust_controller::invariant_synthesizer::synthesize_movy_extra_source_oracle_with_mutation;
-use shadow_rust_controller::parallax_fork::{
-    ParallaxForkRunner, DEFAULT_LOCAL_FORK_FUNDED_SENDER,
-};
+use shadow_rust_controller::parallax_fork::{ParallaxForkRunner, DEFAULT_LOCAL_FORK_FUNDED_SENDER};
 use shadow_rust_controller::prover_smt::{resolve_boogie_binary, resolve_sui_prover_binary};
 use shadow_rust_controller::vm_execution_bridge::{SuiProverRunOptions, VmExecutionBridge};
 
@@ -146,7 +144,10 @@ fn test_skry_src_resolution_and_exit_one_json_or_manual_llm_eof_classification()
     .unwrap();
 
     with_env_vars(
-        &[("SHADOW_SKRY_SRC", Some(tmp.join("skry_repo").to_str().unwrap()))],
+        &[(
+            "SHADOW_SKRY_SRC",
+            Some(tmp.join("skry_repo").to_str().unwrap()),
+        )],
         || {
             let resolved = VmExecutionBridge::resolve_skry_src_root()
                 .expect("SHADOW_SKRY_SRC must resolve skry_repo");
@@ -168,7 +169,9 @@ fn test_skry_src_resolution_and_exit_one_json_or_manual_llm_eof_classification()
 
     // JSON violations on exit 1 -> normalized to 0 (no runtime crash)
     let json_viol = r#"{"total":4,"violations":[{"rule_id":"generic-type-mismatch","severity":"critical","module":"bottle"}]}"#;
-    assert!(VmExecutionBridge::skry_output_has_rule_violations(json_viol, ""));
+    assert!(VmExecutionBridge::skry_output_has_rule_violations(
+        json_viol, ""
+    ));
     assert_eq!(
         VmExecutionBridge::classify_skry_exit_with_stdout(1, &facts_dir, json_viol, ""),
         0
@@ -195,7 +198,11 @@ fn test_skry_src_resolution_and_exit_one_json_or_manual_llm_eof_classification()
     );
 
     // Manual LLM EOF after dumping fresh `.facts.md` -> normalized to 0
-    std::fs::write(facts_dir.join("pool.facts.md"), "writes_shared(pool, swap).\n").unwrap();
+    std::fs::write(
+        facts_dir.join("pool.facts.md"),
+        "writes_shared(pool, swap).\n",
+    )
+    .unwrap();
     assert_eq!(
         VmExecutionBridge::classify_skry_exit_with_stdout(
             1,
@@ -244,9 +251,17 @@ fn test_parallax_split_coins_and_chained_result_bcs_and_hook_remapping() {
         }
     });
 
-    let raw_cmds = seed.pointer("/sequence/commands").unwrap().as_array().unwrap();
+    let raw_cmds = seed
+        .pointer("/sequence/commands")
+        .unwrap()
+        .as_array()
+        .unwrap();
     let cleaned = ParallaxForkRunner::strip_hooks_only(raw_cmds);
-    assert_eq!(cleaned.len(), 2, "0xdeadbeef hook stripped, SplitCoins + MoveCall preserved");
+    assert_eq!(
+        cleaned.len(),
+        2,
+        "0xdeadbeef hook stripped, SplitCoins + MoveCall preserved"
+    );
     assert!(cleaned[0].get("SplitCoins").is_some());
     assert_eq!(
         cleaned[1].pointer("/MoveCall/arguments/1"),
@@ -255,8 +270,11 @@ fn test_parallax_split_coins_and_chained_result_bcs_and_hook_remapping() {
     );
 
     let seed_bytes = serde_json::to_vec(&seed).unwrap();
-    let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&seed_bytes)
-        .expect("SplitCoins + MoveCall must serialize to valid unsigned TransactionData::V1 BCS");
+    let bcs =
+        ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&seed_bytes)
+            .expect(
+                "SplitCoins + MoveCall must serialize to valid unsigned TransactionData::V1 BCS",
+            );
     assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs));
     assert_eq!(bcs[0], 0x00, "TransactionData::V1");
     assert_eq!(bcs[1], 0x00, "TransactionKind::ProgrammableTransaction");
@@ -265,7 +283,8 @@ fn test_parallax_split_coins_and_chained_result_bcs_and_hook_remapping() {
         "BCS must preserve MoveCall target after SplitCoins"
     );
     // Funded sender (never 0x0) must appear in trailer
-    let funded_tail = &DEFAULT_LOCAL_FORK_FUNDED_SENDER[DEFAULT_LOCAL_FORK_FUNDED_SENDER.len() - 4..];
+    let funded_tail =
+        &DEFAULT_LOCAL_FORK_FUNDED_SENDER[DEFAULT_LOCAL_FORK_FUNDED_SENDER.len() - 4..];
     assert_eq!(funded_tail, "cafe");
     assert!(
         bcs.windows(2).any(|w| w == [0xca, 0xfe]),

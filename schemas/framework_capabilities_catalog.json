@@ -86,8 +86,8 @@
       ],
       "input_schemas": [
         "schemas/protocols_17_targets.schema.json",
-        "/dev/shm/shadow_ipc/movy_control_<target>.json",
-        "/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move"
+        "/srv/shadow/prod/ipc/movy_control_<target>.json",
+        "/srv/shadow/prod/ipc/oracles/shadow_oracle_<target>.move"
       ],
       "output_schemas": [
         "output_latest/movy_summary.json",
@@ -185,7 +185,7 @@
         "bytecode_modules/*.mv"
       ],
       "output_schemas": [
-        "/dev/shm/shadow_ipc/knowdit_facts.json",
+        "/srv/shadow/prod/ipc/knowdit_facts.json",
         "Neo4j bolt://127.0.0.1:7687"
       ],
       "regression_tests": [
@@ -314,5 +314,89 @@
         "tests/test_v21_movy_hydration_and_parallax_ports.py"
       ]
     }
-  ]
+  ],
+  "runtime_placement_pkg162": {
+    "status": "TARGET_CONTRACT_FINAL_REVIEW_OPEN",
+    "vm1": {
+      "public_ip": "57.162.26.130",
+      "private_ip": "10.41.1.4",
+      "movy_subcommands": 10,
+      "worker_model": "30-45+GiB long-lived warm RAM; event rotation only falsified/exhausted",
+      "orthogonal_framework_workers": 0
+    },
+    "vm2": {
+      "public_ip": "135.222.208.253",
+      "private_ip": "10.40.1.4",
+      "movy_workers": 0,
+      "roles": [
+        "Revela",
+        "tree-sitter-move",
+        "Skry",
+        "MoveScanner",
+        "Knowdit",
+        "sui-prover/Boogie",
+        "Triple-SMT",
+        "PARALLAX",
+        "graphs",
+        "shadow-vm2-new-ci"
+      ]
+    },
+    "pkg162_t8": "DUAL_VM_ROLLOUT_ONLY",
+    "pkg162_t9": "ABORT_HARVEST_AND_OBSERVATION_REWARD_POLICY_ROTATION_REPLAY_ONLY",
+    "petri_v3": {
+      "isolated_design_tests": "20/20",
+      "production_proof": false
+    },
+    "math_fixes": "RUNNING_NOT_COMPLETE",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  },
+  "extended_framework_inventory_pkg162": {
+    "config_frameworks_json_count": 15,
+    "dependency_matrix_components": [
+      "sui",
+      "parallax",
+      "movy",
+      "movy_static_analysis",
+      "movy_fuzz",
+      "movy_adapters",
+      "revela",
+      "skry",
+      "move-scanner",
+      "knowdit",
+      "boogie",
+      "sui-prover",
+      "certora-cvlm",
+      "z3",
+      "cvc5",
+      "bitwuzla",
+      "rust_controller",
+      "python_feedback",
+      "ladybug",
+      "leontief_ucb",
+      "jetson_edge"
+    ],
+    "tool_arm_variants": [
+      "MovyFuzzer",
+      "MovyConcolic",
+      "SuiMoveProver",
+      "CertoraCvlm",
+      "Z3Cvc5Smt",
+      "RevelaDecompile",
+      "MoveScanner",
+      "SkryDatalog",
+      "Knowdit",
+      "ParallaxForkReplay",
+      "SkryTreeSitter",
+      "SuiEdssSensor"
+    ],
+    "honest_status": {
+      "certora-cvlm": "BLOCKED_BY_MISSING_CERTORA_PROVER",
+      "ityfuzz": "UNSUPPORTED_MOVE_V6_V7_BYTECODE",
+      "rex": "READ_ONLY_STATIC_DB_WRITE_DISABLED",
+      "belobog": "EXCLUDED"
+    }
+  }
 }

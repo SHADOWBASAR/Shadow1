@@ -20,8 +20,9 @@ from typing import Any
 
 DEFAULT_INDEX_NAME = "shadow1-docs-code-iq"
 DEFAULT_COSMOS_DB = "shadow-memory"
-DEFAULT_SUBSCRIPTION_ID = "61167f2b-f822-4b41-9d3e-c9f9efa99e4b"
-DEFAULT_TENANT_ID = "7ecf9248-0066-453c-ba60-ddb3b5c1f67b"
+DEFAULT_SUBSCRIPTION_ID = "f0378b3f-2882-43e9-97ee-c07cd45d0ae6"
+DEFAULT_RESOURCE_GROUP = "rg-shadow-prod"
+DEFAULT_TENANT_ID = "fa8d125a-ecdd-4f88-abd4-377aa1a76090"
 
 
 class SubscriptionScopedAzCliCredential:
@@ -438,6 +439,8 @@ def upsert_cosmos_records(
     stats: dict[str, Any],
     search_receipt: dict[str, Any] | None,
     credential: Any,
+    subscription_id: str = DEFAULT_SUBSCRIPTION_ID,
+    resource_group: str = DEFAULT_RESOURCE_GROUP,
 ) -> dict[str, Any]:
     from azure.cosmos import CosmosClient
 
@@ -489,12 +492,12 @@ def upsert_cosmos_records(
     decisions_c = db.get_container_client("decisions")
     decisions_c.upsert_item(
         {
-            "id": "decision-2026-12-27-cloud-fabric-hk",
+            "id": "decision-2026-12-30-cloud-fabric-ersin5",
             "project": "SHADOW",
             "recorded_at_utc": stats["indexed_at_utc"],
-            "title": "Unified basar.ersin2 Azure Cloud Fabric + 511-Tool OpenClaw Code-Mode Stack",
-            "subscription_id": "61167f2b-f822-4b41-9d3e-c9f9efa99e4b",
-            "resource_group": "hk",
+            "title": "Unified basar.ersin5 Azure Cloud Fabric + OpenClaw Code-Mode Stack",
+            "subscription_id": subscription_id,
+            "resource_group": resource_group,
             "cosmos_endpoint": cosmos_endpoint,
             "ai_search_endpoint": (search_receipt or {}).get("search_endpoint", ""),
             "invariants": ["F-27 (28 crates + monitor)", "F-28 (0 DB resets, 0 swarm kills)", "0 Mainnet TX", "Entra-ID-only"],
@@ -526,13 +529,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cosmos-endpoint", default="")
     parser.add_argument("--cosmos-db", default=DEFAULT_COSMOS_DB)
     parser.add_argument("--subscription-id", default=DEFAULT_SUBSCRIPTION_ID)
+    parser.add_argument("--resource-group", default=DEFAULT_RESOURCE_GROUP)
     parser.add_argument("--tenant-id", default=DEFAULT_TENANT_ID)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--receipt-out", type=Path, default=None)
     args = parser.parse_args(argv)
 
     docs, stats = collect_corpus(args.repo_root, extra_doc_roots=args.extra_doc_root)
-    report: dict[str, Any] = {"dry_run": args.dry_run, "corpus_stats": stats}
+    report: dict[str, Any] = {
+        "dry_run": args.dry_run,
+        "target": {
+            "subscription_id": args.subscription_id,
+            "resource_group": args.resource_group,
+            "index_name": args.index_name,
+            "cosmos_db": args.cosmos_db,
+        },
+        "corpus_stats": stats,
+    }
 
     if not args.dry_run:
         cred = SubscriptionScopedAzCliCredential(subscription_id=args.subscription_id)
@@ -544,7 +557,14 @@ def main(argv: list[str] | None = None) -> int:
             report["ai_search"] = search_receipt
         if args.cosmos_endpoint:
             report["cosmos"] = upsert_cosmos_records(
-                args.cosmos_endpoint, args.cosmos_db, docs, stats, search_receipt, cred
+                args.cosmos_endpoint,
+                args.cosmos_db,
+                docs,
+                stats,
+                search_receipt,
+                cred,
+                args.subscription_id,
+                args.resource_group,
             )
 
     if args.receipt_out:

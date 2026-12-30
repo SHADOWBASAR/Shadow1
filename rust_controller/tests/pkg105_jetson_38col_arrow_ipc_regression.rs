@@ -37,7 +37,9 @@ fn test_pkg105_jetson_real_disk_arrow_ipc_parses_38_columns_cleanly() {
     let candidates = [
         std::path::PathBuf::from("data/memory/leontief_atlas_priors.arrow"),
         std::path::PathBuf::from("../data/memory/leontief_atlas_priors.arrow"),
-        std::path::PathBuf::from("C:/Users/User/Desktop/Shadow1/data/memory/leontief_atlas_priors.arrow"),
+        std::path::PathBuf::from(
+            "C:/Users/User/Desktop/Shadow1/data/memory/leontief_atlas_priors.arrow",
+        ),
     ];
 
     let arrow_path = candidates.into_iter().find(|p| p.is_file());
@@ -49,11 +51,23 @@ fn test_pkg105_jetson_real_disk_arrow_ipc_parses_38_columns_cleanly() {
         // Verify metadata extraction
         assert!(sha_opt.is_some(), "snapshot_sha256 must be extracted");
         let sha = sha_opt.unwrap();
-        assert_eq!(sha.len(), 64, "SHA-256 hex digest must be exactly 64 characters");
-        assert_eq!(cp_opt, Some(341_905_794), "checkpoint_seq must match Jetson canonical checkpoint");
+        assert_eq!(
+            sha.len(),
+            64,
+            "SHA-256 hex digest must be exactly 64 characters"
+        );
+        assert_eq!(
+            cp_opt,
+            Some(341_905_794),
+            "checkpoint_seq must match Jetson canonical checkpoint"
+        );
 
         // Verify row count and integrity
-        assert_eq!(records.len(), 196, "Expected exactly 196 canonical prior records");
+        assert_eq!(
+            records.len(),
+            196,
+            "Expected exactly 196 canonical prior records"
+        );
 
         // Verify row 0 fields (previously corrupt or unparseable due to 2-buffer stride drift)
         let r0 = &records[0];
@@ -74,7 +88,10 @@ fn test_pkg105_jetson_real_disk_arrow_ipc_parses_38_columns_cleanly() {
 
         // Verify row passes five numerical guards
         let snapshot = to_leontief_prior_snapshot(r0);
-        assert!(snapshot.passes_five_guards(), "Row 0 must pass all 5 numerical guards");
+        assert!(
+            snapshot.passes_five_guards(),
+            "Row 0 must pass all 5 numerical guards"
+        );
     }
 }
 

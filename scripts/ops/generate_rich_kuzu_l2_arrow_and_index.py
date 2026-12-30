@@ -2,9 +2,12 @@
 """
 generate_rich_kuzu_l2_arrow_and_index.py
 =============================================================================
-Generates comprehensive multi-protocol Kùzu L2 Apache Arrow IPC stream
-(`kuzu_l2_w1_w10.arrow`), lock-free JSON index (`kuzu_l2_w1_w10_index.json`),
-and coherency summary (`kuzu_l2_summary.json`) across all 17 Sui protocols.
+Generates comprehensive multi-protocol LadybugDB-first L2 Apache Arrow IPC
+streams (`lbug_l2_w1_w10.arrow` plus the legacy Kùzu alias), lock-free JSON
+index (`kuzu_l2_w1_w10_index.json`), and coherency summary
+(`kuzu_l2_summary.json`) across all 17 Sui protocols. CPG/Program nodes and
+their real graph relations are read strictly read-only; Kùzu remains a legacy
+driver fallback and auxiliary/core definitions remain additive.
 
 Key Guarantees:
 - Both canonical (`Cetus::...`, `DeepBook::...`, `NAVI::...`, `Scallop::...`,
@@ -21,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import os
 import pathlib
@@ -37,6 +41,95 @@ except ImportError:
     pa_ipc = None
 
 PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
+
+# PKG-158: canonical persistent VM store layout, unified with
+# edge_memory/sync_unified_multi_graph (the /srv/shadow/prod root wins over the
+# /opt/shadow/current release-checkout split whenever it exists).
+CANONICAL_VM_MEMORY_DIR = pathlib.Path("/srv/shadow/prod/data/memory")
+CANONICAL_VM_CPG_STORE = CANONICAL_VM_MEMORY_DIR / "ladybug_cpg_v27.lbug"
+REPO_MEMORY_DIR = pathlib.Path(__file__).resolve().parents[2] / "data" / "memory"
+
+
+def resolve_configured_memory_dir() -> pathlib.Path:
+    """Resolve the same memory root used by sync and the L2 generator."""
+    env_mem = os.environ.get("SHADOW_MEMORY_DIR", "").strip()
+    if env_mem:
+        return pathlib.Path(env_mem).expanduser()
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data:
+        return pathlib.Path(env_data).expanduser() / "memory"
+    if CANONICAL_VM_MEMORY_DIR.is_dir():
+        return CANONICAL_VM_MEMORY_DIR
+    return REPO_MEMORY_DIR
+
+
+def resolve_default_cpg_db_path() -> pathlib.Path | None:
+    """Resolve CPG input without crossing an explicitly configured memory root."""
+    configured = resolve_configured_memory_dir()
+    env_val = os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "").strip()
+    if env_val:
+        override = pathlib.Path(env_val).expanduser()
+        return override if override.is_absolute() else configured / override
+    configured_store = configured / "ladybug_cpg_v27.lbug"
+    if os.environ.get("SHADOW_MEMORY_DIR") or os.environ.get("SHADOW_DATA_ROOT"):
+        return configured_store if configured_store.is_file() else None
+    if CANONICAL_VM_CPG_STORE.is_file():
+        return CANONICAL_VM_CPG_STORE
+    if configured_store.is_file():
+        return configured_store
+    repo_store = REPO_MEMORY_DIR / "ladybug_cpg_v27.lbug"
+    if repo_store.is_file():
+        return repo_store
+    return None
+
+
+def resolve_default_mirror_dir() -> pathlib.Path | None:
+    configured = resolve_configured_memory_dir()
+    return configured if configured.is_dir() else None
+
+CANONICAL_W1_TO_W10_KEYS: Tuple[str, ...] = (
+    "W1_UNCHECKED_SHARED_OBJECT",
+    "W2_VERSION_GUARD",
+    "W3_ORACLE_BOUNDARY",
+    "W4_LAG_WINDOW_BREAKER",
+    "W5_CAPABILITY_OWNERSHIP",
+    "W6_CAPABILITY_LEAK",
+    "W7_PRECISION_ARITHMETIC",
+    "W8_REENTRANCY_HOT_POTATO",
+    "W9_STALE_TAINT_FLOW",
+    "W10_UPGRADE_STORAGE_MISMATCH",
+)
+
+CANONICAL_W_PREDICATE_MAP: Dict[str, str] = {
+    "W10_REENTRANCY_INVARIANT": "W8_REENTRANCY_HOT_POTATO",
+    "W4_FLASH_LOAN_ARBITRAGE": "W8_REENTRANCY_HOT_POTATO",
+    "W5_ORACLE_STALENESS_EXPONENT": "W3_ORACLE_BOUNDARY",
+    "W6_COIN_SPLIT_UNDERFLOW": "W7_PRECISION_ARITHMETIC",
+    "W7_PACKAGE_UPGRADE_REGRESSION": "W10_UPGRADE_STORAGE_MISMATCH",
+    "W8_HOT_POTATO_EVASION": "W8_REENTRANCY_HOT_POTATO",
+}
+
+
+def _canonical_w_predicate(value: str) -> str:
+    """Map legacy detector names onto the canonical W1..W10 contract."""
+    return CANONICAL_W_PREDICATE_MAP.get(value, value)
+
+
+# Canonical Ladybug/Kùzu relation semantics. These are graph-grounded
+# candidates, not fabricated execution verdicts; unsupported optional tables
+# simply contribute no rows.
+GRAPH_RELATION_W_HINTS: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "WRITES_SHARED": (("W1_UNCHECKED_SHARED_OBJECT", "CAP-01"),),
+    "READS_FEED": (("W3_ORACLE_BOUNDARY", "ORAC-05"),),
+    "GUARDS": (("W7_PRECISION_ARITHMETIC", "GRAPH_GUARD"),),
+    "TAKES_CAP": (
+        ("W1_UNCHECKED_SHARED_OBJECT", "CAP-01"),
+        ("W5_CAPABILITY_OWNERSHIP", "CAP-OWNERSHIP"),
+    ),
+    "CHECKS_SENDER": (("W5_CAPABILITY_OWNERSHIP", "SENDER-ACL"),),
+    "WRAPS_OBJECT": (("W6_CAPABILITY_LEAK", "OBJECT-WRAPPING"),),
+    "CALLS_CPG": (("W8_REENTRANCY_HOT_POTATO", "CPG-CALL"),),
+}
 
 PROTOCOLS_MAP: Dict[str, List[str]] = {
     "cetus_clmm": ["Cetus", "cetus", "cetusclmm", "cetus_clmm", "Cetus_CLMM"],
@@ -202,33 +295,292 @@ def _classify_hints(protocol: str, module: str, function: str) -> Tuple[List[str
     return hints_sorted, rels_sorted
 
 
-def extract_cpg_functions(cpg_db_path: pathlib.Path | None) -> List[Tuple[str, str, str]]:
-    """Extract distinct (protocol, module, function) tuples from live kuzu_cpg.db if present."""
-    results: List[Tuple[str, str, str]] = []
-    if cpg_db_path is None or not cpg_db_path.exists():
-        return results
-
+def _query_rows(conn: Any, query: str) -> List[List[Any]]:
+    """Materialize one bounded driver result and close it when supported."""
+    result = conn.execute(query)
     try:
-        import kuzu
-        db = kuzu.Database(str(cpg_db_path), read_only=True)
-        conn = kuzu.Connection(db)
-        q = (
+        if isinstance(result, (list, tuple)):
+            return [list(row) for row in result]
+        if hasattr(result, "has_next") and hasattr(result, "get_next"):
+            rows: List[List[Any]] = []
+            while result.has_next():
+                rows.append(list(result.get_next()))
+            return rows
+        return [list(row) for row in result]
+    finally:
+        close = getattr(result, "close", None)
+        if callable(close):
+            close()
+
+
+def _optional_query(conn: Any, query: str, errors: List[str]) -> List[List[Any]]:
+    try:
+        return _query_rows(conn, query)
+    except Exception as exc:
+        errors.append(f"{type(exc).__name__}:{str(exc)[:180]}")
+        return []
+
+
+def _open_ladybug_first_readonly(cpg_db_path: pathlib.Path) -> Dict[str, Any]:
+    """Open ladybug -> real_ladybug -> kuzu, never silently switching to RW.
+
+    Ladybug and Kùzu must not be imported into one process because of their
+    pybind11 Database symbol collision. Consequently the Kùzu fallback is used
+    when no Ladybug driver was imported (or when Kùzu was already loaded).
+    """
+    errors: List[str] = []
+    if "kuzu" in sys.modules:
+        candidates = ("kuzu",)
+    else:
+        candidates = ("ladybug", "real_ladybug", "kuzu")
+    ladybug_imported = False
+    lock_retry_delays = (0.4, 0.8, 1.5)
+    for module_name in candidates:
+        if module_name == "kuzu" and ladybug_imported:
+            errors.append("kuzu fallback skipped after Ladybug import (native symbol isolation)")
+            break
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError as exc:
+            errors.append(f"{module_name}:ImportError:{str(exc)[:140]}")
+            continue
+        if module_name in ("ladybug", "real_ladybug"):
+            ladybug_imported = True
+        lock_retries = 0
+        while True:
+            db = None
+            conn = None
+            try:
+                db = module.Database(str(cpg_db_path), read_only=True)
+                conn = module.Connection(db)
+                return {
+                    "backend": "ladybug" if module_name in ("ladybug", "real_ladybug") else "kuzu_legacy_fallback",
+                    "backend_module": module_name,
+                    "db": db,
+                    "conn": conn,
+                    "errors": errors,
+                    "lock_retry_count": lock_retries,
+                    "read_fallback": "read_only_retry" if lock_retries else "direct_read_only",
+                }
+            except Exception as exc:
+                for resource in (conn, db):
+                    close = getattr(resource, "close", None)
+                    if callable(close):
+                        try:
+                            close()
+                        except Exception:
+                            pass
+                detail = str(exc).lower()
+                transient_lock = any(
+                    token in detail
+                    for token in ("lock", "busy", "timed out", "timeout", "temporarily unavailable", "would block")
+                )
+                if transient_lock and lock_retries < len(lock_retry_delays):
+                    delay = lock_retry_delays[lock_retries]
+                    lock_retries += 1
+                    time.sleep(delay)
+                    continue
+                errors.append(f"{module_name}:{type(exc).__name__}:{str(exc)[:160]}")
+                if transient_lock and cpg_db_path.is_file():
+                    # Ladybug 0.24 exposes no native backup/checkpoint API. A raw
+                    # copy during concurrent writing is not a consistent snapshot,
+                    # so never present it as graph-grounded evidence.
+                    errors.append(f"{module_name}:snapshot_unavailable_concurrent_writer")
+                    return {
+                        "backend": "missing",
+                        "backend_module": "",
+                        "db": None,
+                        "conn": None,
+                        "errors": errors,
+                        "lock_retry_count": lock_retries,
+                        "read_fallback": "failed_closed_concurrent_writer",
+                    }
+                break
+    return {"backend": "missing", "backend_module": "", "db": None, "conn": None, "errors": errors}
+
+
+def _graph_triple(row: List[Any]) -> Tuple[str, str, str] | None:
+    if len(row) < 3:
+        return None
+    protocol, module, function = (str(row[idx] or "").strip() for idx in range(3))
+    if not protocol and module:
+        protocol = module.split("::", 1)[0]
+    if protocol and module and function:
+        return protocol, module, function
+    return None
+
+
+def _probe_optional_extensions(conn: Any, backend: str) -> Dict[str, str]:
+    """LOAD preinstalled optional extensions only; never INSTALL or create indexes."""
+    if backend != "ladybug":
+        return {name: "not_applicable_legacy_kuzu" for name in ("algo", "fts", "vector", "json")}
+    statuses: Dict[str, str] = {}
+    for name in ("algo", "fts", "vector", "json"):
+        try:
+            _query_rows(conn, f"LOAD {name};")
+            statuses[name] = "loaded"
+        except Exception as exc:
+            statuses[name] = f"unavailable:{type(exc).__name__}:{str(exc)[:140]}"
+    return statuses
+
+
+def _extract_graph_grounded_l2(cpg_db_path: pathlib.Path | None) -> Dict[str, Any]:
+    empty: Dict[str, Any] = {
+        "triples": [],
+        "facts": [],
+        "backend": "missing",
+        "backend_module": "",
+        "optional_extensions": {},
+        "query_errors": [],
+        "lock_retry_count": 0,
+        "read_fallback": "not_opened",
+    }
+    if cpg_db_path is None or not cpg_db_path.exists():
+        return empty
+    opened = _open_ladybug_first_readonly(cpg_db_path)
+    conn = opened["conn"]
+    if conn is None:
+        empty.update({k: opened[k] for k in ("backend", "backend_module") if k in opened})
+        empty["lock_retry_count"] = int(opened.get("lock_retry_count", 0) or 0)
+        empty["read_fallback"] = str(opened.get("read_fallback") or "not_opened")
+        empty["query_errors"] = list(opened.get("errors", []))
+        print(f"[WARN] Failed to open CPG graph read-only: {opened['errors']}", file=sys.stderr)
+        return empty
+
+    triples: Set[Tuple[str, str, str]] = set()
+    facts: List[Dict[str, str]] = []
+    fact_keys: Set[Tuple[str, str, str, str, str]] = set()
+    query_errors = list(opened["errors"])
+    backend = str(opened["backend"])
+    snapshot_dir = opened.get("_snapshot_dir")
+    try:
+        cpg_query = (
             "MATCH (c:CpgNode) "
             "WHERE c.protocol_name IS NOT NULL AND c.module_id IS NOT NULL AND c.function_name IS NOT NULL "
             "RETURN DISTINCT c.protocol_name, c.module_id, c.function_name;"
         )
-        res = conn.execute(q)
-        while res.has_next():
-            row = res.get_next()
-            if len(row) >= 3:
-                p, m, f = str(row[0] or "").strip(), str(row[1] or "").strip(), str(row[2] or "").strip()
-                if p and m and f:
-                    results.append((p, m, f))
-        res.close()
-    except Exception as exc:
-        print(f"[WARN] Failed to query kuzu_cpg.db: {exc}", file=sys.stderr)
+        cpg_rows = _optional_query(conn, cpg_query, query_errors)
+        if not cpg_rows:
+            # Compatibility with early v27 stores where protocol_name was not
+            # yet populated but the canonical protocol column already existed.
+            cpg_rows = _optional_query(
+                conn,
+                "MATCH (c:CpgNode) WHERE c.protocol IS NOT NULL AND c.module_id IS NOT NULL "
+                "AND c.function_name IS NOT NULL RETURN DISTINCT c.protocol, c.module_id, c.function_name;",
+                query_errors,
+            )
+        for row in cpg_rows:
+            triple = _graph_triple(row)
+            if triple is not None:
+                triples.add(triple)
 
-    return results
+        if backend == "ladybug":
+            program_rows = _optional_query(
+                conn,
+                "MATCH (p:ProgramNode) WHERE p.module_id IS NOT NULL AND p.function_name IS NOT NULL "
+                "RETURN DISTINCT p.package_key, p.module_id, p.function_name;",
+                query_errors,
+            )
+            for row in program_rows:
+                triple = _graph_triple(row)
+                if triple is not None:
+                    triples.add(triple)
+
+        relation_queries: Dict[str, Tuple[str, ...]] = {}
+        if backend == "ladybug":
+            for relation, destination in (
+                ("WRITES_SHARED", "StateObjectNode"),
+                ("READS_FEED", "EconomicNode"),
+                ("TAKES_CAP", "StateObjectNode"),
+            ):
+                destination_id = "econ_id" if destination == "EconomicNode" else "object_id"
+                relation_queries[relation] = (
+                    f"MATCH (p:ProgramNode)-[r:{relation}]->(d:{destination}) "
+                    f"RETURN DISTINCT p.package_key, p.module_id, p.function_name, d.{destination_id};",
+                )
+            for relation in ("GUARDS", "CHECKS_SENDER"):
+                relation_queries[relation] = (
+                    f"MATCH (p:ProgramNode)-[r:{relation}]->(d:ProgramNode) "
+                    "RETURN DISTINCT p.package_key, p.module_id, p.function_name, d.node_id;",
+                )
+            relation_queries["WRAPS_OBJECT"] = (
+                "MATCH (p:ProgramNode)-[:WRITES_SHARED]->(o:StateObjectNode)-[r:WRAPS_OBJECT]->(d:StateObjectNode) "
+                "RETURN DISTINCT p.package_key, p.module_id, p.function_name, d.object_id;",
+            )
+        else:
+            for relation, destination in (
+                ("WRITES_SHARED", "SharedObjectNode"),
+                ("READS_FEED", "SharedObjectNode"),
+                ("TAKES_CAP", "SharedObjectNode"),
+                ("GUARDS", "FunctionNode"),
+                ("CHECKS_SENDER", "FunctionNode"),
+            ):
+                relation_queries[relation] = (
+                    f"MATCH (p:FunctionNode)-[r:{relation}]->(d:{destination}) "
+                    "RETURN DISTINCT p.package_id, p.module_name, p.function_name, d.id;",
+                )
+            relation_queries["WRAPS_OBJECT"] = (
+                "MATCH (p:FunctionNode)-[:WRITES_SHARED]->(o:SharedObjectNode)-[r:WRAPS_OBJECT]->(d:SharedObjectNode) "
+                "RETURN DISTINCT p.package_id, p.module_name, p.function_name, d.id;",
+            )
+        relation_queries["CALLS_CPG"] = (
+            "MATCH (c:CpgNode)-[r:CALLS_CPG]->(d:CpgNode) "
+            "RETURN DISTINCT c.protocol_name, c.module_id, c.function_name, d.cpg_id;",
+            "MATCH (c:CpgNode)-[r:CALLS_CPG]->(d:CpgNode) "
+            "RETURN DISTINCT c.protocol, c.module_id, c.function_name, d.cpg_id;",
+        )
+
+        for relation, queries in relation_queries.items():
+            rows: List[List[Any]] = []
+            for query in queries:
+                rows = _optional_query(conn, query, query_errors)
+                if rows:
+                    break
+            for row in rows:
+                triple = _graph_triple(row)
+                if triple is None:
+                    continue
+                triples.add(triple)
+                detail = str(row[3] or "").strip() if len(row) > 3 else ""
+                relation_hint = f"{relation}->{detail}" if detail else relation
+                key = (*tuple(part.lower() for part in triple), relation, relation_hint)
+                if key in fact_keys:
+                    continue
+                fact_keys.add(key)
+                facts.append({
+                    "protocol": triple[0],
+                    "module": triple[1],
+                    "function": triple[2],
+                    "relation": relation,
+                    "relation_hint": relation_hint,
+                })
+        optional_extensions = _probe_optional_extensions(conn, backend)
+    finally:
+        for resource in (conn, opened["db"]):
+            close = getattr(resource, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        if snapshot_dir is not None:
+            snapshot_dir.cleanup()
+
+    return {
+        "triples": sorted(triples, key=lambda item: tuple(part.lower() for part in item)),
+        "facts": facts,
+        "backend": backend,
+        "backend_module": opened["backend_module"],
+        "optional_extensions": optional_extensions,
+        "query_errors": query_errors,
+        "lock_retry_count": int(opened.get("lock_retry_count", 0)),
+        "read_fallback": str(opened.get("read_fallback") or "direct_read_only"),
+    }
+
+
+def extract_cpg_functions(cpg_db_path: pathlib.Path | None) -> List[Tuple[str, str, str]]:
+    """Extract Ladybug-first CPG/Program functions through a read-only driver."""
+    return list(_extract_graph_grounded_l2(cpg_db_path)["triples"])
 
 
 def _extract_auxiliary_l2_triples(extra_roots: List[pathlib.Path] | None = None) -> List[Tuple[str, str, str]]:
@@ -297,6 +649,22 @@ def _extract_auxiliary_l2_triples(extra_roots: List[pathlib.Path] | None = None)
     return triples
 
 
+def _stable_l2_pattern_id(protocol: str, module: str, function: str, w_predicate: str) -> str:
+    """Stable identity for exactly one protocol/module/function/W predicate."""
+    identity = "|".join((
+        protocol.strip().lower(),
+        module.strip().lower(),
+        function.strip().lower(),
+        w_predicate.strip().upper(),
+    ))
+    return f"PAT_LBUG_{hashlib.sha256(identity.encode('utf-8')).hexdigest().upper()}"
+
+
+def _l2_triple_key(protocol: str, module: str, function: str) -> Tuple[str, str, str]:
+    module_leaf = module.split("::")[-1] if "::" in module else module
+    return protocol.strip().lower(), module_leaf.strip().lower(), function.strip().lower()
+
+
 def build_rich_l2_dataset(
     cpg_db_path: pathlib.Path | None = None,
     extra_roots: List[pathlib.Path] | None = None,
@@ -305,8 +673,9 @@ def build_rich_l2_dataset(
     seen_fns: Set[Tuple[str, str, str]] = set()
     raw_triples: List[Tuple[str, str, str]] = []
 
-    # 1. From kuzu_cpg.db
-    cpg_triples = extract_cpg_functions(cpg_db_path)
+    # 1. LadybugDB-first CPG + ProgramNode + real relation facts.
+    graph_projection = _extract_graph_grounded_l2(cpg_db_path)
+    cpg_triples = graph_projection["triples"]
     for p, m, f in cpg_triples:
         mod_leaf = m.split("::")[-1] if "::" in m else m
         k = (p, mod_leaf, f)
@@ -335,20 +704,29 @@ def build_rich_l2_dataset(
     by_target: Dict[str, Dict[str, Any]] = {}
     by_module: Dict[str, Dict[str, Any]] = {}
     entries_list: List[Dict[str, Any]] = []
-    w_counts: Dict[str, int] = {}
-    seen_arrow_keys: Set[Tuple[str, str]] = set()
+    w_counts: Dict[str, int] = {key: 0 for key in CANONICAL_W1_TO_W10_KEYS}
+    seen_arrow_keys: Set[Tuple[str, ...]] = set()
+    graph_facts_by_triple: Dict[Tuple[str, str, str], List[Dict[str, str]]] = {}
+    for fact in graph_projection["facts"]:
+        key = _l2_triple_key(fact["protocol"], fact["module"], fact["function"])
+        graph_facts_by_triple.setdefault(key, []).append(fact)
 
     for p, m, f in raw_triples:
         hints, relations = _classify_hints(p, m, f)
+        graph_relations_by_w: Dict[str, List[str]] = {}
+        for fact in graph_facts_by_triple.get(_l2_triple_key(p, m, f), []):
+            relation = fact["relation"]
+            relations.append(fact["relation_hint"])
+            for graph_w, graph_defect in GRAPH_RELATION_W_HINTS.get(relation, ()):
+                hints.append(f"{graph_w}:{graph_defect}")
+                graph_relations_by_w.setdefault(graph_w, []).append(fact["relation_hint"])
+        hints = sorted(set(hints))
+        relations = sorted(set(relations))
+        w_hints = [hint for hint in hints if hint.startswith("W")]
         for h in hints:
             if h.startswith("W"):
                 w_key = h.split(":")[0]
                 w_counts[w_key] = w_counts.get(w_key, 0) + 1
-
-        primary_w = next((h for h in hints if h.startswith("W")), "W1_UNCHECKED_SHARED_OBJECT")
-        dcls = primary_w.split(":", 1)[1] if ":" in primary_w else primary_w
-        w_pred = primary_w.split(":", 1)[0]
-        rel_str = ",".join(relations[:3])
 
         # Find all protocol aliases
         p_lc = p.lower()
@@ -368,23 +746,31 @@ def build_rich_l2_dataset(
         target_variants.add(f)
 
         # 1. Populate Arrow rows for all target variants
-        for tgt in sorted(target_variants):
-            for proto_cand in matched_aliases[:2]:
-                arrow_k = (tgt.lower(), proto_cand.lower())
-                if arrow_k in seen_arrow_keys:
-                    continue
-                seen_arrow_keys.add(arrow_k)
-                arrow_rows.append({
-                    "target": tgt,
-                    "module": m,
-                    "protocol": proto_cand,
-                    "defect_class": dcls,
-                    "w_predicate": w_pred,
-                    "pattern_id": f"PAT_{proto_cand.upper()}_{m.upper()}",
-                    "category": dcls,
-                    "title": f"{proto_cand}::{tgt} ({dcls})"[:240],
-                    "relation_hint": rel_str,
-                })
+        for w_hint in w_hints or ["W1_UNCHECKED_SHARED_OBJECT:CAP-01"]:
+            dcls = w_hint.split(":", 1)[1] if ":" in w_hint else w_hint
+            raw_w_pred = w_hint.split(":", 1)[0]
+            grounded_relations = graph_relations_by_w.get(raw_w_pred, [])
+            w_pred = _canonical_w_predicate(raw_w_pred)
+            w_relations = grounded_relations + [rel for rel in relations if rel not in grounded_relations]
+            rel_str = ",".join(w_relations[:3])
+            for tgt in sorted(target_variants):
+                for proto_cand in matched_aliases[:2]:
+                    pattern_id = _stable_l2_pattern_id(proto_cand, m, f, w_pred)
+                    arrow_k = (tgt.lower(), proto_cand.lower(), w_pred, dcls, pattern_id)
+                    if arrow_k in seen_arrow_keys:
+                        continue
+                    seen_arrow_keys.add(arrow_k)
+                    arrow_rows.append({
+                        "target": tgt,
+                        "module": m,
+                        "protocol": proto_cand,
+                        "defect_class": dcls,
+                        "w_predicate": w_pred,
+                        "pattern_id": pattern_id,
+                        "category": dcls,
+                        "title": f"{proto_cand}::{tgt} ({dcls})"[:240],
+                        "relation_hint": rel_str,
+                    })
 
         # 2. Populate JSON Index
         # By Target
@@ -417,6 +803,10 @@ def build_rich_l2_dataset(
             "protocol": p,
             "hints": hints,
             "relations": relations,
+            "pattern_ids": sorted({
+                _stable_l2_pattern_id(p, m, f, hint.split(":", 1)[0])
+                for hint in w_hints
+            }),
         })
 
     # Ensure Cetus::tick_math::max_sqrt_price explicitly matches
@@ -441,6 +831,7 @@ def build_rich_l2_dataset(
             "index_complete": True,
             "query_pages_truncated": [],
             "corpus_sha256": corpus_sha,
+            "graph_grounded_edges": len(graph_projection["facts"]),
         },
         "by_target": by_target,
         "by_module": by_module,
@@ -448,15 +839,15 @@ def build_rich_l2_dataset(
     }
 
     summary_payload = {
-        "kuzu_db_path": str(cpg_db_path or "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"),
-        "l2_backend": (
-            "ladybug"
-            if (
-                os.environ.get("SHADOW_L2_GRAPH_BACKEND", "").strip().lower() == "ladybug"
-                or (cpg_db_path is not None and str(cpg_db_path).endswith(".lbug"))
-            )
-            else "kuzu"
-        ),
+        "kuzu_db_path": str(cpg_db_path or CANONICAL_VM_CPG_STORE),
+        "l2_backend": "ladybug",
+        "source_backend": graph_projection["backend"],
+        "source_backend_module": graph_projection["backend_module"],
+        "graph_grounded_facts": len(graph_projection["facts"]),
+        "optional_extensions": graph_projection["optional_extensions"],
+        "graph_query_errors": graph_projection["query_errors"],
+        "graph_lock_retry_count": int(graph_projection.get("lock_retry_count", 0)),
+        "graph_read_fallback": str(graph_projection.get("read_fallback") or "not_opened"),
         "schema_valid": True,
         "schema_errors": [],
         "populate_errors_count": 0,
@@ -479,7 +870,7 @@ def build_rich_l2_dataset(
 
 
 def write_arrow_ipc_stream(rows: List[Dict[str, str]], out_path: pathlib.Path) -> int:
-    """Serialize rows into Arrow IPC stream file using pyarrow.ipc.new_stream."""
+    """Serialize, verify and atomically publish one Arrow IPC stream."""
     if pa is None or pa_ipc is None:
         raise RuntimeError("pyarrow is required to write Arrow IPC stream")
 
@@ -501,41 +892,77 @@ def write_arrow_ipc_stream(rows: List[Dict[str, str]], out_path: pathlib.Path) -
         writer.write_table(tbl)
 
     buf = sink.getvalue().to_pybytes()
-    tmp_path = out_path.with_suffix(".tmp." + str(os.getpid()))
-    tmp_path.write_bytes(buf)
-    tmp_path.replace(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(f".{out_path.name}.tmp.{os.getpid()}")
     try:
-        out_path.chmod(0o644)
-    except OSError:
-        pass
-    return len(buf)
+        tmp_path.write_bytes(buf)
+        with open(tmp_path, "rb") as fh:
+            verified = pa_ipc.open_stream(fh).read_all()
+        if verified.num_rows != tbl.num_rows or verified.num_columns != tbl.num_columns:
+            raise ValueError("Arrow IPC stream verification mismatch")
+        os.replace(tmp_path, out_path)
+        try:
+            out_path.chmod(0o644)
+        except OSError:
+            pass
+        return len(buf)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
 
 
 def atomic_write_json(obj: Dict[str, Any], out_path: pathlib.Path) -> None:
     """Write JSON atomically with indent=2."""
-    tmp = out_path.with_suffix(".tmp." + str(os.getpid()))
-    tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out_path.with_name(f".{out_path.name}.tmp.{os.getpid()}")
     try:
-        out_path.chmod(0o644)
-    except OSError:
-        pass
+        tmp.write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, out_path)
+        try:
+            out_path.chmod(0o644)
+        except OSError:
+            pass
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate rich multi-protocol kuzu_l2 Arrow IPC stream & index")
-    parser.add_argument("--cpg-db", type=pathlib.Path, default=None, help="Path to kuzu_cpg.db")
+    parser = argparse.ArgumentParser(description="Generate rich multi-protocol Ladybug-first L2 Arrow IPC streams & index")
+    parser.add_argument(
+        "--cpg-db",
+        type=pathlib.Path,
+        default=resolve_default_cpg_db_path(),
+        help="Path to ladybug_cpg_v27.lbug or legacy kuzu_cpg.db (default: canonical VM store /srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug when present)",
+    )
     parser.add_argument("--out-dir", type=pathlib.Path, required=True, help="Destination directory (e.g. /dev/shm/shadow_ipc)")
-    parser.add_argument("--mirror-dir", type=pathlib.Path, default=None, help="Optional secondary mirror directory")
+    parser.add_argument(
+        "--mirror-dir",
+        type=pathlib.Path,
+        default=resolve_default_mirror_dir(),
+        help="Optional secondary mirror directory (default: canonical VM memory dir /srv/shadow/prod/data/memory when present)",
+    )
     args = parser.parse_args()
-
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    if args.mirror_dir:
-        args.mirror_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"[1/4] Extracting functions and generating aliases across 17 protocols...")
     arrow_rows, index_payload, summary_payload = build_rich_l2_dataset(args.cpg_db)
     print(f"      Extracted {len(arrow_rows)} Arrow rows, {len(index_payload['by_target'])} targets in index.")
+
+    # A selected CPG store that cannot be read is never a reason to publish
+    # static fallback data over a persistent generation. Offline mode remains
+    # available only when no CPG store was selected at all.
+    if args.cpg_db is not None and summary_payload.get("source_backend") in {"missing", ""}:
+        print("[BLOCKED] Refusing L2 publication: selected CPG store could not be read; persistent generation preserved.", file=sys.stderr)
+        return 2
+    # A concurrent writer means no consistent read-only graph snapshot.  Do
+    # not replace the last complete generation with a static COMPLETE mirror.
+    if summary_payload.get("graph_read_fallback") == "failed_closed_concurrent_writer":
+        print("[BLOCKED] Refusing L2 publication: concurrent Ladybug writer; last complete generation preserved.", file=sys.stderr)
+        return 2
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    if args.mirror_dir:
+        args.mirror_dir.mkdir(parents=True, exist_ok=True)
 
     arrow_out = args.out_dir / "kuzu_l2_w1_w10.arrow"
     lbug_arrow_out = args.out_dir / "lbug_l2_w1_w10.arrow"
@@ -558,7 +985,7 @@ def main() -> int:
         atomic_write_json(index_payload, args.mirror_dir / "kuzu_l2_w1_w10_index.json")
         atomic_write_json(summary_payload, args.mirror_dir / "kuzu_l2_summary.json")
 
-    print("[SUCCESS] Rich multi-protocol Kùzu L2 dataset successfully published!")
+    print("[SUCCESS] Rich multi-protocol Ladybug-first L2 dataset successfully published!")
     print(f"          Corpus SHA-256: {index_payload['corpus_sha256']}")
     print(f"          Targets: {len(index_payload['by_target'])} | Arrow Rows: {len(arrow_rows)}")
     return 0

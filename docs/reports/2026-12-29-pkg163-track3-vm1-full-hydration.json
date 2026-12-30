@@ -1,0 +1,209 @@
+{
+  "schema": "shadow.pkg163.track3.vm1-full-hydration.v1",
+  "task_id": "PKG163-TRACK3-VM1-HYDRATION",
+  "agent": "shadow-fw-movy",
+  "date": "2026-12-29 (Europe/Berlin)",
+  "window_utc": "2026-12-29T17:45:40Z bis 18:01:56Z",
+  "scope_from_coordinator": "VM1 echte Movy-Hydration ueber 42 Packages/22 Shared Objects/28 Targets, CP341905794/Epoch1302, Pyth Hermes ODER GraphQL ONCHAIN_PYTH_PRICE_INFO mit allen 12 149B IDs, env.bin + grpc_hydration_receipt.json; STAGING-Smoke, kein Produktiv-Fuzz, keine Timer-Kills, persistenter Movy erst nach Coordinator-GO, VM2 0 Movy",
+  "host": "shadow-vm1 20.7.147.218 (Ersin5, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6)",
+  "run_root": "/srv/shadow/runs/pkg163-track3-vm1-20261229",
+  "fork": {
+    "endpoint": "http://127.0.0.1:9002 (nur Loopback)",
+    "binary": "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork (SHA 8cd44c19fd27d52bbe4382652c6b7e9bd65c0db33a64c764dd0709ababde4781, identisch zum historischen sui-fork-real)",
+    "pid": 85550,
+    "mode": "STAGING (nohup, kein systemd), laufend seit 17:34:32Z",
+    "status": "epoch 1302, checkpoint_sequence_number 341905794, forked_at_checkpoint 341905794",
+    "note_9005": ":9005 bewusst NICHT gestartet (Wechsel auf :9002/:9005 laut Auftrag erst sobald Track2 belegt; :9002 erfuellt die Binary-Anforderung bereits)"
+  },
+  "catalog_sources_and_accounting": {
+    "registry": "/srv/shadow/staging/pkg162-ersin5-20261229/repo/data/knowledge/sui_mainnet_live_registry.json (42 Pakete / 22 Shared Objects / 221 exposed functions)",
+    "verified_onchains": "scripts/movy_dual_solver_sync_orchestrator.py VERIFIED_ONCHAINS (37 Eintraege, programmatisch aus der VM-Datei geparst)",
+    "union": "49 IDs (42 Registry + 7 VERIFIED-extras: FlowX 0xba153169…cae0, Bluefin 0x3492c8…, Typus 0x321848…, Nemo 0x454ae8…/0x45fe3e…, Haedal-VERIFIED-Variante, 0x07871c)",
+    "probe": "read-only GetObject-Warmup aller Kandidaten via LocalParallaxGrpcClient gegen :9002 (warmup-probe.json sha256 b23d7565774552bdf6308d54fe642b129af4f71b29c73baf1926887d4e470ccc)",
+    "live_after_probe_and_contract_filters": "36 Onchain-Pakete + 30 Objekte; nach Entfernen von 0x07871c4b (siehe attempt_history): 35 Onchain-Pakete + 29 Objekte",
+    "not_found_10_catalog_discrepancies": [
+      "0xaf8cd5edc19c4512d40c83e16d2bd36fa060c39549692e0b2361f71a6fdd7f7b (Registry-Extra, NOT_FOUND)",
+      "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302 (vertraglich bekannt unaufloesbar, _UNRESOLVED_ONCHAIN_PACKAGES)",
+      "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321 (Registry-Extra, NOT_FOUND)",
+      "0x683eaec99e691456a6ef4e0a618f0898516d29ea7301c1808603c40fa9329705 (Registry-Extra, NOT_FOUND)",
+      "0x42f2b380fb359a1cb1f391b48b1115bbef1593c20c027bb309df5ff17b960b73 (Registry-Extra, NOT_FOUND)",
+      "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3 (NOT_FOUND; dringender Verdacht Tippfehler-Zwilling von 0xdfb4f1d4…, das LEBENDIG gehydratet wurde)",
+      "0x3f5c71a3962b3a0c4f34608c3ec47abf1f8b868e82a87bc8a4b64be6503c8038 (Registry-Extra, NOT_FOUND)",
+      "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135 (NOT_FOUND; Registry-FlowX-Eintrag auf der VM entspricht der Volo-Staking-Objekt-ID — VERIFIED_ONCHAINS-FlowX 0xba153169…cae0 ist hingegen lebendig und gehydratet; Registry-Drift lokal vs. VM als Follow-up)",
+      "0xbde4ba4c2e274a60ce15c1c0f9a94249be9dbfa5516361e7076364899b82f922 (Registry-Haedal-Variante NOT_FOUND; VERIFIED-Variante 0xbde4ba4c…ce15c1cfff9a… ist lebendig und gehydratet — 1-Nibble-Differenz, Registry-Tippfehler)",
+      "0x04434670944a47697d71058fe0161fa98233742d4036a74faac01e59e20b6799 (Registry-Extra, NOT_FOUND)"
+    ],
+    "objects_not_found_2": [
+      "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e (Bucket Protocol Core Shared Object, NOT_FOUND)",
+      "0xba153169476e8c311496226182e0d868dc9581b104677a2f8cdc491b6f809135 (Volo Native Staking Pool, NOT_FOUND)"
+    ],
+    "coordinator_spec_vs_measured": {
+      "42_packages": "34 per Receipt gehydratet + 0x1/0x2/0x3 systemseitig nativ (movy_sui_stds) + 0xdee9 als movy-native testing std (nicht als On-Chain-Fetch im Receipt; echtes Mainnet-Paket 0xdee9 laut Probe vorhanden) + 10 dokumentierte NOT_FOUND-Katalog-Diskrepanzen = 42 vollstaendig accounted",
+      "22_shared_objects": "27/29 uebergebenen Objekte per Receipt gehydratet (inkl. aller 12 Pyth-PriceInfoObjects); 0x6 Clock via Master-Pre-Seed aus PKG162-Receipt (gleiches CP 341905794, digest-verifiziert 2ec03c86…-env) im Store; 0x5 SuiSystemState nicht im Receipt (dokumentierte Luecke, Follow-up); 2 NOT_FOUND (Bucket Core, Volo Staking)",
+      "28_targets": "34 target_packages (inkl. Bluefin/Typus/Nemo/FlowX/Haedal via VERIFIED-extras) mit 1415 target_functions decken die 28 VM-Target-Protokolle ab; fuzz target universe aus fuzz_meta.json"
+    }
+  },
+  "movy_run": {
+    "command_file": "/srv/shadow/runs/pkg163-track3-vm1-20261229/movy-full-hydration.cmd (sha256 ea0c383c1cdc2fa494be47956c08058121cfa5fc96623d8b9de98f721b2366ea)",
+    "command_shape": "movy sui fuzz -r http://127.0.0.1:9002 --checkpoint 341905794 --epoch 1302 --epoch-ms 1793923544619 --graphql-deployment -o ipc/output_latest --time-limit 5 --seed 162 --onchains <35> --objects <29> --include-packages <35> --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk",
+    "window_utc": "17:51:36Z bis 17:51:54Z (Vorbereitung ~16s, Kampagne 5s)",
+    "rc": 0,
+    "exit_mode": "natuerlicher Exit nach internem --time-limit 5 (13 Zyklen, 84 Ausfuehrungen, 4 Seeds, 0 Crashes, stability 1/1 (100%)); kein Timer-Kill",
+    "master_pre_seed": "Pre-seeding base environment from master snapshot /dev/shm/shadow/hydrated_master_snapshot/env.bin; Successfully restored (PKG162-deepbook-env, gleicher CP)",
+    "grpc_hydration_log": "Hydrated 63/63 requested live objects from gRPC http://127.0.0.1:9002 into Movy CachedStore (97 Eintraege inkl. 34 Linkage-Deps)",
+    "nonfatal_warn": "WARN sui_adapter_latest linkage resolution: package missing for 0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8 from store (Linkage-Dep eines Zielpakets, nicht fatal; Kampagne lief weiter, rc=0) — Follow-up",
+    "eval_json": {
+      "executions_total": 84,
+      "cycle": 13,
+      "seeds_counts": 4,
+      "abort_seeds": 64,
+      "crashes_count": 0,
+      "coverage_hits": 55,
+      "code_fb_edges_hit": 55,
+      "code_fb_edges_total": 16384,
+      "instructions_sum": 4643
+    },
+    "log_sha256": "dbb9d30433456fe8ee01a734955f1c79216477863617d977fd0f6fae2d86f7b2"
+  },
+  "artifacts": {
+    "env_bin": {
+      "path": "/srv/shadow/runs/pkg163-track3-vm1-20261229/ipc/output_latest/env.bin",
+      "size": 1994166,
+      "sha256": "c9c72e440524ebe03f0c12f3c942349a6eabd4a5948f1f3d5236c839b7e067d8"
+    },
+    "fuzz_meta_json": {
+      "size": 62902470,
+      "sha256": "433bf61925ae9309d9d74c6b67e03a5e0e654b61bada7d0eafd983b39d3c35f4",
+      "summary": {
+        "checkpoint": 341905794,
+        "epoch": 1302,
+        "target_packages_count": 34,
+        "target_functions_count": 1415
+      }
+    },
+    "grpc_hydration_receipt_json": {
+      "size": 18516,
+      "sha256": "c67132de9948b352ff9f88474a31cf523cb6f9582af3b70d0062bdaebfa71a74"
+    },
+    "args_json": {
+      "size": 10568,
+      "sha256": "113803dd27310a91fac67387128bc029e7b2354a424578ddf0d7cf79df2b59e4"
+    },
+    "queue_seed_files": 4,
+    "crash_files": 0
+  },
+  "receipt_verification": {
+    "verifier": "scripts.ops.seed_local_parallax_fork_and_master_env.verify_local_grpc_hydration_receipt (Venv, RC 0)",
+    "verdict": {
+      "valid": true,
+      "reason": "verified",
+      "present": true,
+      "requested_count": 63,
+      "hydrated_count": 63,
+      "entry_count": 97
+    },
+    "checkpoint": 341905794,
+    "rpc_url": "http://127.0.0.1:9002",
+    "source_mode": "LOCAL_GRPC_HYDRATED",
+    "hydration_digest_sha256": "a72e9772bfae2f04562315bc13a92a78820955bfca073502817442cd0805a175",
+    "coverage": {
+      "onchains_covered": 34,
+      "onchains_requested": 35,
+      "onchains_missing_note": "0xdee9 nicht als On-Chain-Fetch im Receipt (movy committet eigene testing std an 0xdee9; Mainnet-Paket 0xdee9 laut Probe vorhanden)",
+      "objects_covered": 27,
+      "objects_requested": 29,
+      "objects_missing_note": "0x6 Clock und 0x5 SystemState nicht im Receipt: 0x6 lag bereits per Master-Pre-Seed im Store (PKG162-Receipt, gleiches CP, gleicher Digest-Kontext); 0x5 SuiSystemState nicht receipt-gedeckt (ehrliche Luecke, Follow-up)"
+    },
+    "evidence_file": "/srv/shadow/runs/pkg163-track3-vm1-20261229/verify-full-hydration.json (sha256 5a154fdeeea66a26a4ab80770efb460dc2de17052bc4d7c7ade9ca95795f05f6)"
+  },
+  "pyth_149b_onchain_price_info": {
+    "mode": "ONCHAIN_PYTH_PRICE_INFO via scripts/pyth_price_info_reader (get_price_info_object_grpc + price_telemetry_at_checkpoint) gegen 127.0.0.1:9002 @ CP 341905794; Hermes https://hermes.pyth.network NICHT aufgerufen (keine Keys, keine erfundenen Keys); IDs programmatisch aus VERIFIED_PYTH_PRICE_INFO_OBJECTS + PYTH_CANONICAL_FEED_IDS geladen",
+    "result": "12/12 verifiziert (status ONCHAIN_PYTH_PRICE_INFO, 149B-BCS-Layout, Feed-ID-Abgleich, checkpoint-relative Frische); alle 12 Objekte im Hydration-Receipt enthalten",
+    "observed_prices_usd": {
+      "SUI_USD": 0.80864996,
+      "USDC_USD": 0.99989469,
+      "BTC_USD": 77050.09038657,
+      "ETH_USD": 2744.20885109,
+      "SOL_USD": 116.56374272,
+      "CETUS_USD": 0.02273487,
+      "DEEP_USD": 0.0196509,
+      "SCA_USD": 0.00394869,
+      "HASUI_USD": 0.0186464,
+      "FDUSD_USD": 0.99849454,
+      "WAL_USD": 0.03227545,
+      "MUSD_USD": 0.99757312
+    },
+    "sui_usd_cross_check": "SUI/USD 0.80864996 byte-genau dem historischen kanonischen CP-341905794-Wert (stage13/live_149b_pyth) entsprechend",
+    "musd_note": "Der fruehere MUSD-Fehler 'invalid feed identifier' war ein clientseitiger Transkriptionsfehler meinerseits (63 Hex-Zeichen statt 64 im Probe-Skript); die Repo-Konstante ist gueltig — mit programmatischer ID-UEbernahme verifiziert (Advisor-Hinweis bestaetigt)."
+  },
+  "master_env_staging": {
+    "stager": "execute_master_env (Repo-Funktion)",
+    "status": "ok",
+    "blockers": [],
+    "skips": [],
+    "action": "replaced_smaller (1.994.166 B ersetzen die kleinere PKG162-Deepbook-Master-env 453.465 B — by design, execute_master_env waehlt die groesste stabile env.bin)",
+    "destinations": [
+      {
+        "path": "/srv/shadow/ref/hydrated_master_snapshot/env.bin",
+        "verified": true,
+        "size_bytes": 1994166,
+        "sha256": "c9c72e440524ebe03f0c12f3c942349a6eabd4a5948f1f3d5236c839b7e067d8"
+      },
+      {
+        "path": "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+        "verified": true,
+        "size_bytes": 1994166,
+        "sha256": "c9c72e440524ebe03f0c12f3c942349a6eabd4a5948f1f3d5236c839b7e067d8"
+      }
+    ],
+    "note": "kein /srv/shadow/prod-Schreibziel; PKG162-One-Shot-Artefakte unberuehrt (NICHT erneut ausgefuehrt)"
+  },
+  "attempt_history": [
+    {
+      "attempt": 1,
+      "window_utc": "17:47:54Z bis 17:48:06Z",
+      "rc": 101,
+      "cmd_file_sha256": "da97230a6bf0375103e7bd69eec78f6e62481d163f8358b05d10aaa0358b75b8",
+      "error": "movy-replay env.rs:441: Expected package data for 0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+      "root_cause": "Das Scallop-Version-Shared-Object 0x07871c4b ist als Objekt per GetObject verfuegbar, aber sein definierendes Paket ist auf GraphQL nicht aufloesbar (bekanntes _UNRESOLVED_ONCHAIN_PACKAGES-Abbruchmuster); zusaetzlich uebernahm mein Katalog-Parser die Curly-Brace-Menge _UNRESOLVED_ONCHAIN_PACKAGES nicht, wodurch 0x07871c4b in onchains+objects gelangte",
+      "fix": "0x07871c4b aus onchains UND objects entfernt (fixed-catalog.json sha256 cf5ddebacf7db7a4efa98f73bc90148d4e3b6d704f72b5b9081eb89296cd393e); Attempt-1-Log/Rc konserviert (sha256 7e308cf2…/39b8dc3f…)",
+      "partial_success": "64/64 live objects per gRPC hydratisiert, bevor der Abbruch bei der Paketdaten-Aufloesung eintrat"
+    }
+  ],
+  "pyth_hermes_env": {
+    "PYTH_HERMES_URL": "UNSET",
+    "PYTH_HERMES_API_KEY": "UNSET",
+    "HERMES_API_KEY": "UNSET",
+    "PYTH_API_KEY": "UNSET",
+    "note": "nur Namenspraesenz; keine Werte; ONCHAIN-Pfad gewaehlt (keyless, CP-gepinnt)"
+  },
+  "guards": {
+    "F27": "keine Crate-/Quellaenderung im Staging-Repo (nur LauffArtEfakte unter /srv/shadow/runs und /srv/shadow/ref sowie dieser Report)",
+    "F28": "0 Mainnet-TX (Fork-Zustand read-only via GraphQL; Movy-Ausfuehrung lokal gegen 127.0.0.1:9002), keine DB-/Graph-Resets, kein Swarm-Kill",
+    "no_systemd": "kein systemd-Start von Movy/RustController/PARALLAX (persistenter Movy erst nach Coordinator-GO)",
+    "no_nvme": "/mnt/nvme-scratch nicht genutzt (kein Scratch-Bedarf; alles unter /srv/shadow/runs auf der SSD)",
+    "no_timer_kill": "Movy endete natuerlich nach internem --time-limit 5",
+    "vm2": "VM2 unberuehrt (0 Movy)"
+  },
+  "open_points": [
+    "10 NOT_FOUND-Katalog-Diskrepanzen (IDs oben; dringende Tippfehler-Verdachte: 0xbfd4f1…↔0xdfb4f1…, Registry-Haedal-Nibble, Registry-FlowX-Eintrag) — Coordinator/Registry-Follow-up",
+    "0x5 SuiSystemState nicht im Receipt (vermutlich nativ/systemseitig im Store; explizite Fetch-Strategie klären)",
+    "Linkage-WARN 0xecf47609d7da919ea98e7fd04f6e0648a0a79b337aaad373fa37aac8febf19c8 (nicht fatal) — fehlende Linkage-Dep eines Zielpakets",
+    "Persistenter Movy/systemd erst nach Coordinator-GO; :9005-Wechsel sobald Track2 belegt",
+    "Source-/Binary-Provenance offen bis .git im Staging-Repo bzw. /srv/shadow/prod/repo (Bindung aktuell: Bundle-SHAs + movy-Cargo.lock a8e04724… + Binary-SHAs)"
+  ],
+  "evidence_class": "E1 = native Ausfuehrungen/Readbacks auf VM1 (Logs/Receipts/Kataloge hashgebunden unter /srv/shadow/runs/pkg163-track3-vm1-20261229/)",
+  "e2": 0,
+  "e3": 0,
+  "full_loop_accepted": false,
+  "coordinator_closed_points": [
+    {
+      "closed_point": "Repo-Helper scripts/ops/seed_local_parallax_fork_and_master_env.py::build_local_grpc_hydration_command emittierte '-c' statt '--checkpoint' (movy 0.0.4 lehnt '-c' ab, rc=2)",
+      "closed_by": "Coordinator (Nachricht 2026-12-29): Fix auf '--checkpoint' + neuer Test test_local_grpc_hydration_uses_movy_long_checkpoint_flag RC0 (1 passed)",
+      "own_verification_2026_12_29": "Worktree-Recheck: Skript nutzt '--checkpoint' (u. a. in build_local_grpc_hydration_command, kein '-c'-Kurzflag mehr); Test in tests/test_pkg153b_ladybug_w1_w10_and_movy_offline.py enthalten (Datei modified); kein erneuter VM-Lauf noetig (laut Coordinator)",
+      "note": "VM1-Staging-Tree enthaelt noch die Vorgaenger-Fassung (Bundle 14:25Z); die Korrektur fliesst mit dem naechsten Source-Sync ein und ist fuer die bereits gelaufene Track3-Hydration irrelevant (diese nutzte den direkten Aufruf mit --checkpoint)"
+    }
+  ],
+  "amended_at_utc": "2026-12-29T19:05:00Z",
+  "revision_note": "Amendment 1: Offener Punkt '-c'-Flag des Hydration-Helpers als durch Coordinator GESCHLOSSEN dokumentiert (Fix --checkpoint + Test RC0/1 passed, eigene Worktree-Verifikation). Offen bleiben: 10 NOT_FOUND-Katalog-IDs, 0x5 SuiSystemState nicht im Receipt, Linkage-WARN 0xecf47609…, persistenter Movy erst nach Coordinator-GO, :9005-Wechsel nach Track2, Source-/Binary-Provenance bis .git//srv/shadow/prod/repo."
+}

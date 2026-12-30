@@ -12,9 +12,9 @@
 //! 9. SearchGapTrigger (RequiresAssumptions -> Query Domain Knowledge)
 //! 10. ReasoningEscalationTrigger (6-Field Argon Context Packet)
 
+use crate::dual_graph::DualGraphState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use crate::dual_graph::DualGraphState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TriggerType {
@@ -74,9 +74,16 @@ impl Default for TriggerEngine {
 
 impl TriggerEngine {
     /// 1. DeploymentTrigger: New package with known target dependencies
-    pub fn check_deployment(&mut self, package_id: &str, dependencies: &[String]) -> Option<TriggerEvent> {
+    pub fn check_deployment(
+        &mut self,
+        package_id: &str,
+        dependencies: &[String],
+    ) -> Option<TriggerEvent> {
         let is_target_dep = dependencies.iter().any(|d| {
-            d.contains("cetus") || d.contains("navi") || d.contains("pyth") || d.contains("deepbook")
+            d.contains("cetus")
+                || d.contains("navi")
+                || d.contains("pyth")
+                || d.contains("deepbook")
         });
         if !self.observed_packages.contains(package_id) && is_target_dep {
             self.observed_packages.insert(package_id.to_string());
@@ -85,7 +92,10 @@ impl TriggerEngine {
                 target_package: package_id.to_string(),
                 target_module: None,
                 payload_metric: 1.0,
-                message: format!("New deployment detected referencing target DeFi protocols: {}", package_id),
+                message: format!(
+                    "New deployment detected referencing target DeFi protocols: {}",
+                    package_id
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
@@ -103,25 +113,37 @@ impl TriggerEngine {
         if let Some(old_digest) = self.package_digests.get(package_id) {
             if old_digest != new_digest {
                 let stale_edges = dual_graph.apply_package_upgrade(package_id, new_digest);
-                self.package_digests.insert(package_id.to_string(), new_digest.to_string());
+                self.package_digests
+                    .insert(package_id.to_string(), new_digest.to_string());
                 return Some(TriggerEvent {
                     trigger_type: TriggerType::PackageDiff,
                     target_package: package_id.to_string(),
                     target_module: None,
                     payload_metric: stale_edges as f64,
-                    message: format!("Package upgrade diff: {} stale edges invalidated for {}", stale_edges, package_id),
+                    message: format!(
+                        "Package upgrade diff: {} stale edges invalidated for {}",
+                        stale_edges, package_id
+                    ),
                     timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
                 });
             }
         } else {
-            self.package_digests.insert(package_id.to_string(), new_digest.to_string());
+            self.package_digests
+                .insert(package_id.to_string(), new_digest.to_string());
         }
         None
     }
 
     /// 3. ProtocolIntegrationTrigger: SharedObject accessed by multiple protocols in a single PTB
-    pub fn check_protocol_integration(&mut self, shared_obj_id: &str, protocol: &str) -> Option<TriggerEvent> {
-        let protocols = self.shared_object_users.entry(shared_obj_id.to_string()).or_default();
+    pub fn check_protocol_integration(
+        &mut self,
+        shared_obj_id: &str,
+        protocol: &str,
+    ) -> Option<TriggerEvent> {
+        let protocols = self
+            .shared_object_users
+            .entry(shared_obj_id.to_string())
+            .or_default();
         let was_empty = protocols.is_empty();
         protocols.insert(protocol.to_string());
         if !was_empty && protocols.len() > 1 {
@@ -130,7 +152,11 @@ impl TriggerEngine {
                 target_package: protocol.to_string(),
                 target_module: None,
                 payload_metric: protocols.len() as f64,
-                message: format!("Cross-protocol SharedObject contention on {}: {} protocols integrated", shared_obj_id, protocols.len()),
+                message: format!(
+                    "Cross-protocol SharedObject contention on {}: {} protocols integrated",
+                    shared_obj_id,
+                    protocols.len()
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
@@ -155,14 +181,22 @@ impl TriggerEngine {
     }
 
     /// 5. NoveltyTrigger: Delta C_edge > 0 or Delta S_novel > 0
-    pub fn check_novelty(&self, package_id: &str, delta_c_edge: usize, delta_s_novel: usize) -> Option<TriggerEvent> {
+    pub fn check_novelty(
+        &self,
+        package_id: &str,
+        delta_c_edge: usize,
+        delta_s_novel: usize,
+    ) -> Option<TriggerEvent> {
         if delta_c_edge > 0 || delta_s_novel > 0 {
             Some(TriggerEvent {
                 trigger_type: TriggerType::Novelty,
                 target_package: package_id.to_string(),
                 target_module: None,
                 payload_metric: (delta_c_edge + delta_s_novel) as f64,
-                message: format!("Graph novelty detected: +{} edges, +{} novel states", delta_c_edge, delta_s_novel),
+                message: format!(
+                    "Graph novelty detected: +{} edges, +{} novel states",
+                    delta_c_edge, delta_s_novel
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
@@ -185,7 +219,10 @@ impl TriggerEngine {
                 target_package: package_id.to_string(),
                 target_module: None,
                 payload_metric: 1.0,
-                message: format!("Backend contradiction: {} ({}) vs {} ({})", tool1, verdict1, tool2, verdict2),
+                message: format!(
+                    "Backend contradiction: {} ({}) vs {} ({})",
+                    tool1, verdict1, tool2, verdict2
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
@@ -193,10 +230,28 @@ impl TriggerEngine {
         }
     }
 
-    /// 7. FrameworkHealthTrigger: Watchdog threshold exceeded (>120s Movy, >60s Prover)
-    pub fn check_framework_health(&self, tool: &str, duration_secs: u64, memory_mb: u64) -> Option<TriggerEvent> {
-        let is_movy_timeout = tool.to_lowercase().contains("movy") && duration_secs > self.max_fuzzing_duration_secs;
-        let is_prover_timeout = tool.to_lowercase().contains("prover") && (duration_secs > self.max_prover_duration_secs || memory_mb > 8192);
+    /// 7. FrameworkHealthTrigger: bounded-run watchdog only.
+    ///
+    /// PKG-162 (Coordinator-Triage 2026-12-29): long-lived warm fuzz workers are
+    /// EXEMPT — neither duration nor a high RSS value may flag or end them (a
+    /// warm-RAM fuzz worker is the design, not an anomaly; only real
+    /// AntiLoop/Sophia events recycle warm workers). The watchdog reports bounded
+    /// runs only and its message is diagnostic: it never orders a kill.
+    pub fn check_framework_health(
+        &self,
+        tool: &str,
+        duration_secs: u64,
+        memory_mb: u64,
+        is_long_lived_warm: bool,
+    ) -> Option<TriggerEvent> {
+        if is_long_lived_warm {
+            // Warm worker: age or RSS alone must never trigger anything.
+            return None;
+        }
+        let is_movy_timeout =
+            tool.to_lowercase().contains("movy") && duration_secs > self.max_fuzzing_duration_secs;
+        let is_prover_timeout = tool.to_lowercase().contains("prover")
+            && (duration_secs > self.max_prover_duration_secs || memory_mb > 8192);
 
         if is_movy_timeout || is_prover_timeout {
             Some(TriggerEvent {
@@ -204,7 +259,10 @@ impl TriggerEngine {
                 target_package: tool.to_string(),
                 target_module: None,
                 payload_metric: duration_secs as f64,
-                message: format!("Health watchdog triggered: {} exceeded limit ({}s, {}MB) -> Cgroup kill & isolation", tool, duration_secs, memory_mb),
+                message: format!(
+                    "Health watchdog (bounded run only): {} exceeded limit ({}s, {}MB) -> diagnostic only, no kill/isolation; long-lived warm workers are exempt",
+                    tool, duration_secs, memory_mb
+                ),
                 timestamp_ms: chrono::Utc::now().timestamp_millis() as u64,
             })
         } else {
@@ -213,7 +271,12 @@ impl TriggerEngine {
     }
 
     /// 8. StagnationTrigger: Anti-Loop Circuit Breaker detects >= threshold unimproved iterations
-    pub fn check_stagnation(&self, package_id: &str, unimproved_iters: usize, threshold: usize) -> Option<TriggerEvent> {
+    pub fn check_stagnation(
+        &self,
+        package_id: &str,
+        unimproved_iters: usize,
+        threshold: usize,
+    ) -> Option<TriggerEvent> {
         if unimproved_iters >= threshold && threshold > 0 {
             Some(TriggerEvent {
                 trigger_type: TriggerType::Stagnation,
@@ -232,12 +295,20 @@ impl TriggerEngine {
     }
 
     /// 8b. StagnationTrigger direct overload: evaluates unimproved iterations against threshold.
-    pub fn check_stagnation_iters(&self, unimproved_iters: usize, threshold: usize) -> Option<TriggerEvent> {
+    pub fn check_stagnation_iters(
+        &self,
+        unimproved_iters: usize,
+        threshold: usize,
+    ) -> Option<TriggerEvent> {
         self.check_stagnation("active_campaign", unimproved_iters, threshold)
     }
 
     /// 9. SearchGapTrigger: Missing spec or doc references requiring external domain lookup
-    pub fn check_search_gap(&self, package_id: &str, missing_spec_or_doc_refs: &[String]) -> Option<TriggerEvent> {
+    pub fn check_search_gap(
+        &self,
+        package_id: &str,
+        missing_spec_or_doc_refs: &[String],
+    ) -> Option<TriggerEvent> {
         if !missing_spec_or_doc_refs.is_empty() {
             Some(TriggerEvent {
                 trigger_type: TriggerType::SearchGap,
@@ -257,7 +328,10 @@ impl TriggerEngine {
     }
 
     /// 9b. SearchGapTrigger direct overload: evaluates missing spec/doc refs.
-    pub fn check_search_gap_refs(&self, missing_spec_or_doc_refs: &[String]) -> Option<TriggerEvent> {
+    pub fn check_search_gap_refs(
+        &self,
+        missing_spec_or_doc_refs: &[String],
+    ) -> Option<TriggerEvent> {
         self.check_search_gap("active_campaign", missing_spec_or_doc_refs)
     }
 
@@ -309,7 +383,12 @@ impl TriggerEngine {
     }
 
     /// 11. BigQueryAnomalyTrigger (T11): AI.DETECT_ANOMALIES (TimesFM 2.5) + Continuous Query detects drift >= 0.95
-    pub fn check_bigquery_anomaly(&self, protocol_name: &str, pool_id: &str, anomaly_prob: f64) -> Option<TriggerEvent> {
+    pub fn check_bigquery_anomaly(
+        &self,
+        protocol_name: &str,
+        pool_id: &str,
+        anomaly_prob: f64,
+    ) -> Option<TriggerEvent> {
         if anomaly_prob >= 0.95 {
             Some(TriggerEvent {
                 trigger_type: TriggerType::BigQueryAnomaly,
@@ -328,8 +407,18 @@ impl TriggerEngine {
     }
 
     /// 12. CausalGraphExpansionTrigger (T12): Producer defect reaches VIOLATION_CANDIDATE -> Auto-expand Propagator -> Monetizer via StateObjectNode
-    pub fn check_causal_graph_expansion(&self, producer_fn: &str, propagator_fn: &str, monetizer_fn: &str, auto_priority_score: f64) -> Option<TriggerEvent> {
-        if !producer_fn.is_empty() && !propagator_fn.is_empty() && !monetizer_fn.is_empty() && auto_priority_score > 0.0 {
+    pub fn check_causal_graph_expansion(
+        &self,
+        producer_fn: &str,
+        propagator_fn: &str,
+        monetizer_fn: &str,
+        auto_priority_score: f64,
+    ) -> Option<TriggerEvent> {
+        if !producer_fn.is_empty()
+            && !propagator_fn.is_empty()
+            && !monetizer_fn.is_empty()
+            && auto_priority_score > 0.0
+        {
             Some(TriggerEvent {
                 trigger_type: TriggerType::CausalGraphExpansion,
                 target_package: format!("{}->{}->{}", producer_fn, propagator_fn, monetizer_fn),
@@ -404,7 +493,9 @@ impl TriggerEngine {
 
         let secondary_arm = candidates
             .into_iter()
-            .find(|cand| UnifiedFrameworkController::are_disjoint_solver_families(primary_arm, *cand))
+            .find(|cand| {
+                UnifiedFrameworkController::are_disjoint_solver_families(primary_arm, *cand)
+            })
             .unwrap_or(ToolArm::MovyFuzzer);
         let families_strictly_disjoint =
             UnifiedFrameworkController::are_disjoint_solver_families(primary_arm, secondary_arm);
@@ -474,5 +565,41 @@ impl DisjointE2DispatchPlan {
             net_delta_usd: 0.0,
             bayes_confidence: 0.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod pkg162_pret8_tests {
+    use super::*;
+
+    #[test]
+    fn pkg162_trigger_warm_worker_never_flagged_by_age_or_rss() {
+        let engine = TriggerEngine::default();
+        // A 24h warm fuzz worker with 45 GiB RSS is the DESIGN, not an anomaly:
+        // age/RSS alone must never produce a health event for it.
+        assert!(engine
+            .check_framework_health("movy sui fuzz", 86_400, 45_000, true)
+            .is_none());
+        assert!(engine
+            .check_framework_health("movy sui fuzz", 600, 35_000, true)
+            .is_none());
+    }
+
+    #[test]
+    fn pkg162_trigger_bounded_run_still_reports_diagnostic_only() {
+        let engine = TriggerEngine::default();
+        let event = engine
+            .check_framework_health("movy sui fuzz", 130, 512, false)
+            .expect("bounded over-limit movy run must report");
+        assert_eq!(event.trigger_type, TriggerType::FrameworkHealth);
+        assert!(event.message.contains("diagnostic only"));
+        assert!(!event.message.contains("Cgroup kill"));
+        assert!(engine
+            .check_framework_health("movy sui fuzz", 60, 512, false)
+            .is_none());
+        let prover_event = engine
+            .check_framework_health("sui-prover", 61, 128, false)
+            .expect("bounded over-limit prover run must report");
+        assert!(prover_event.message.contains("diagnostic only"));
     }
 }

@@ -448,5 +448,7 @@ def test_pkg72_antifp_string_tools_filter_cognition_and_parity_decoupling(tmp_pa
         enable_parity_stores=False,
     )
     assert sync_res["arcadedb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
-    assert sync_res["ladybugdb"]["status"] == "SKIPPED_TIER_C_PARITY_DISABLED"
+    # PKG-148 Track 05: LadybugDB is the post-Kuzu PRIMARY store and is no longer
+    # Tier-C parity-gated (UNAVAILABLE when the optional ladybug runtime is absent).
+    assert sync_res["ladybugdb"]["status"] in {"EMBEDDED_SYNCED", "UNAVAILABLE"}
     assert "cognee_ecl" in sync_res

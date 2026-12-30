@@ -1,0 +1,157 @@
+{
+ "schema": "shadow.ersin5.active-config-sync-report.v1",
+ "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
+ "created_utc": "2026-12-29T15:15:35.178Z",
+ "agent": "agent:shadow-knowledge-engineer:subagent:db8d62d0-eb01-45a8-bfbc-62044c181049",
+ "requester": "agent:shadow-coordinator:main",
+ "repo_head": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 (feat/openclaw-sync, dirty PKG162)",
+ "status": "COMPLETED_ERSIN5_ACTIVE_VALUES_SYNCED_WITH_EXPECTED_STALE_ANCHOR_DEVIATIONS",
+ "scope_written": [
+  "config/azure-targets.json",
+  "config/environments.json",
+  "tests/test_ersin5_active_config_sync.py (NEU, ausdruecklich erlaubter Config-Test)",
+  "docs/reports/2026-12-29-ersin5-active-config-sync.json (dieser Report)",
+  "docs/00-AGENT-COMMUNICATION.md (append-only Claim C-20261229-PKG162-ERSIN5-ACTIVE-CONFIG-SYNC)"
+ ],
+ "claims_checked_before_write": [
+  "C-20261229-PKG162-CURRENT-ARCHITECTURE-SSOT-SYNC (shadow-indexer)",
+  "C-20261229-PKG162-ERSIN5-SSOT-SYNC (shadow-indexer) — beide unangetastet; keine anderen Dateien geschrieben"
+ ],
+ "sha256_evidence": {
+  "config/azure-targets.json": {
+   "before": "63026f15a86743b7e6ae984a189780f75b9c50fa51b009cb6c742b2f3667ced5",
+   "before_bytes": 44078,
+   "before_lines": 603,
+   "after": "7e476457f067b455b31e9be3d9a93ba65b12b5d927e864373fae28c46df72a2e",
+   "after_bytes": 62113,
+   "after_lines": 765,
+   "json_parse_rc": 0
+  },
+  "config/environments.json": {
+   "before": "187400318f30134f71b009d8602ffecdc1b1711c07832f6bb118285b1f67b9dd",
+   "before_bytes": 58560,
+   "before_lines": 624,
+   "after": "62bb8b36edbaf2d7345b9da78c2c3b09241b4ab21af8c866b8eabccf6284eba9",
+   "after_bytes": 76170,
+   "after_lines": 776,
+   "json_parse_rc": 0
+  }
+ },
+ "active_values_synced": {
+  "subscription_id": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+  "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+  "resource_group": "rg-shadow-prod",
+  "vm1": {
+   "name": "shadow-vm1",
+   "public_ip": "20.7.147.218",
+   "private_ip": "10.41.1.4",
+   "vm_id": "ac0cda72-b870-46dc-b8dc-f4306c36faee",
+   "managed_identity": "ea33b952-1cd2-43ae-a7cd-fc4178c7a33c",
+   "region": "eastus2",
+   "sku": "Standard_E8bds_v6",
+   "role": "azure_primary_multirole",
+   "desired_role": "movy_only_primary",
+   "ssh_key": "vm2_key.pem",
+   "application_state": "STAGING_ONLY_NO_PROD_UNITS"
+  },
+  "vm2": {
+   "name": "shadow-vm2",
+   "public_ip": "20.84.49.17",
+   "private_ip": "10.40.1.4",
+   "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+   "managed_identity": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510",
+   "region": "eastus",
+   "sku": "Standard_E8nds_v6",
+   "role": "azure_heavy_verifier",
+   "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
+   "ssh_key": "shadowvm2_key.pem",
+   "application_state": "STAGING_ONLY_NO_PROD_UNITS",
+   "canonical_graph_writer": "runbook §6.1.1"
+  },
+  "fabric": {
+   "deployment": "shadow-cloud-fabric-ersin5-20261229 Succeeded",
+   "suffix": "chd3hcrbvel3u",
+   "ai_search": "aisearchshadowhkchd3hcrbvel3u",
+   "cosmos": "cosmosshadowhkchd3hcrbvel3u",
+   "foundry": "foundryshadowhkchd3hcrbvel3u",
+   "law": "log-shadow-hk-chd3hcrbvel3u",
+   "appi": "appi-shadow-hk-chd3hcrbvel3u",
+   "dce": "https://dce-shadow-hk-chd3hcrbvel3u-kyta.eastus-1.ingest.monitor.azure.com",
+   "dcr_rbac_law": "NOT_CLAIMED_COMPLETE"
+  },
+  "staging": {
+   "bundle": "/srv/shadow/staging/pkg162-ersin5-20261229/repo (HEAD 56d5a0b3 + 187 overlay)",
+   "graph_restore": "/srv/shadow/staging/graph-restore-20261229 (verified)"
+  }
+ },
+ "preserved_untouched": [
+  "historische Bloecke (pkg159_ersin3_worktree_sync_2026_12_28, pkg162_current_topology_ssot_2026_12_29 [03:01Z-Ersin3-Snapshot, explizit supersediert vermerkt], pkg162_merge_provenance, legacy_cloud_fabric_hk)",
+  "historical_archive_nodes Eintraege 0-5 + 2 NEUE gestoppte Ersin3-Eintraege appendiert (keine Loeschungen)",
+  "Rollback-Originale 172.191.172.47/20.121.136.17 (nur Historie)",
+  "ssd_and_project_backups/Snapshot-Namen (Ersin3, per F-28 bewahrt, historische Note ergaenzt)",
+  "foundry_llm_* basarersin2-0756-resource inkl. shado222-Reserve (unveraendert, Test-Konsistenz gewahrt)",
+  "Azure-DevOps-Org kanonisch basarers/shadow + users (unveraendert)",
+  "superseded_values_archive: alle ersetzten Alt-Werte pfadweise archiviert (azure-targets: 102 Pfade, environments: 75 Pfade) inkl. obqlgs7bi4sf2-Fabric-Block und alten VM-Messwerten"
+ ],
+ "test_results": {
+  "baseline_pre_edit": "56/56 PASS RC0 ( unabhaengiger Coordinator-Lauf vor diesem Sync)",
+  "post_edit_real_rcs": {
+   "tests/test_worktree_ast_4tables_query.py": {
+    "passed": 18,
+    "failed": 0,
+    "rc": 0
+   },
+   "tests/test_ersin5_active_config_sync.py (NEU)": {
+    "passed": 9,
+    "failed": 0,
+    "rc": 0,
+    "note": "Aktivwert-Guards, Dated-History-IP-Guard (0 Offender), Honesty/Pending-Guards; ein Selbst-Fehler (STATUS_255-Grossschreibung) vor Finalrun korrigiert"
+   },
+   "tests/test_swarm_and_architecture_memory_sync.py": {
+    "passed": 10,
+    "failed": 4,
+    "rc": 1,
+    "failure_class": "VOR-EDIT-ANKER: config-abgeleitete Asserts (gepinnt 2026-12-29T15:07Z auf den dokumentierten Fremd-Writer-Config-Ist-Stand mit Ersin3-Werten)",
+    "details": [
+     "capsule azure_primary_vm erwartet 57.162.26.130 — generierte Capsule zeigt jetzt korrekt 'shadow-vm1 20.7.147.218 (eastus2 Z1, Standard_E8bds_v6, rg-shadow-prod, azure_primary_multirole...)'",
+     "cosmos_endpoint erwartet ...obqlgs7bi4sf2... — jetzt korrekt ...chd3hcrbvel3u...",
+     "FOUNDRY_OPENAI_ENDPOINT erwartet ...obqlgs7bi4sf2... — jetzt korrekt ...chd3hcrbvel3u...",
+     "Wiki-Portal erwartet 57.162.26.130 — Wiki leitet jetzt korrekt Ersin5 ab"
+    ],
+    "evidence": ".pkg162_cfg_swarm.log"
+   },
+   "tests/test_pkg159_full_plan_cap32_40_extraction.py": {
+    "passed": 22,
+    "failed": 2,
+    "rc": 1,
+    "failure_class": "VOR-EDIT-ANKER: sha/byte/line-Pins der beiden Configs in post_pkg162_ersin5_ssot_sync (63026F15.../18740031... gepinnt; jetzt 7E476457.../62BB8B36...)",
+    "evidence": ".pkg162_cfg_pkg159.log — assert-Detail: 'ersin5 sha256 drift: config/azure-targets.json' 63026F15 vs 7E476457"
+   }
+  },
+  "no_tests_weakened": true,
+  "semantic_guards": "NEUER Guard-Test gruen: alte IPs (57.162.26.130/135.222.208.253/172.191.172.47/20.121.136.17) nur noch in datierten/historischen Kontexten (0 Offender); neue Aktivwerte vollstaendig verankert; STAGING_ONLY ehrlich"
+ },
+ "deviations_and_pending": [
+  "6 erwartete Vor-Edit-Anker-Failures (4x swarm config-abgeleitet, 2x pkg159 sha-pins) — Re-Pinning gehoert der naechsten Reanchor-Runde des Test-/Report-Owners (shadow-indexer); KEINE Testabschwae chung vorgenommen",
+  "tenant_domain + subscription_name (Ersin5) PENDING_READBACK (nicht erfunden, explizit markiert)",
+  "DCR/RBAC/LAW NICHT als abgeschlossen behauptet (Fabric deployed, Succeeded)",
+  "DevOps-Agent auf Ersin5 NICHT installiert (Bedarf offen; alter Agent nur Historie)",
+  "Jetson-Push + LAN-Mirror-Cron zeigen noch auf gestoppte Ersin3-IPs (status 255, eingefroren) — NICHT umgestellt (§6-gated)",
+  "ladybug_cpg_v27.lbug REBUILD offen (Runtime-Gate; Graph-Restore-Staging verifiziert, prod memory leer)"
+ ],
+ "gates_reference": "docs/reports/2026-12-29-ersin5-deployment-runbook.md §6 (Nutzen-/Abhaengigkeitsgate) + Evidence-Precheck S1-S3/F1 per C-20261229-PKG162-ERSIN5-SSOT-SYNC",
+ "honesty": {
+  "E1": "dieser Report + .pkg162_cfg_{swarm,pkg159,ast,new}.log (echte pytest-RCs) + SHA256 vor/nach",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "mainnet_transactions": 0,
+  "prod_starts": 0,
+  "commits": 0,
+  "pushes": 0,
+  "cloud_writes": 0,
+  "secrets_in_logs": 0,
+  "F27": "respektiert (keine Crate-/Modulaenderungen)",
+  "F28": "respektiert (0 Loeschungen; historische Bloecke + Snapshot-Namen bewahrt)"
+ }
+}

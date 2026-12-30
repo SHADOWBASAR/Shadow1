@@ -108,9 +108,13 @@ fn test_pkg68_grounded_defi_mission_beats_switchboard_admin_create_aggregator() 
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     }];
     let capped = lookup_bounded_leontief_e1_prior(&leontief_priors, &defi_seed, 1);
-    assert!(capped <= 0.20 / 2.0 + 1e-12, "Leontief prior must remain <= 0.20/(1+visits)");
+    assert!(
+        capped <= 0.20 / 2.0 + 1e-12,
+        "Leontief prior must remain <= 0.20/(1+visits)"
+    );
 
     let mut grounded_keys = HashSet::new();
     grounded_keys.insert(build_grounded_mission_key(
@@ -151,7 +155,10 @@ fn test_pkg68_ucb1_invariant_guardrails_block_ungrounded_and_admin_rewards() {
     assert!(!eligible.contains(&ToolArm::Z3Cvc5Smt));
     assert!(!eligible.contains(&ToolArm::SuiMoveProver));
     assert!(!eligible.contains(&ToolArm::CertoraCvlm));
-    assert!(prior.is_none(), "Admin/ungrounded target must receive zero catalog prior boost");
+    assert!(
+        prior.is_none(),
+        "Admin/ungrounded target must receive zero catalog prior boost"
+    );
 
     let mut bandit = Ucb1Bandit::new(1.414);
     let mut high_water = HashMap::new();
@@ -210,7 +217,9 @@ fn test_pkg68_closed_loop_receipt_sha256_and_sqlite_wal_roundtrip() {
         ..Default::default()
     };
     let router = StorageRouter::new(cfg);
-    router.init_ipc_bus_schema().expect("init SQLite WAL bus schema");
+    router
+        .init_ipc_bus_schema()
+        .expect("init SQLite WAL bus schema");
 
     let receipt = ClosedLoopCycleReceipt::new(
         "RUN-000090-navi_prime-PROP_DYN_NAVI_LENDING_011",
@@ -261,19 +270,27 @@ fn test_pkg68_closed_loop_receipt_sha256_and_sqlite_wal_roundtrip() {
 
 #[test]
 fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
-    assert!(is_zero_value_migration_or_event_stub("Pyth", "migrate", "migrate"));
+    assert!(is_zero_value_migration_or_event_stub(
+        "Pyth", "migrate", "migrate"
+    ));
     assert!(is_zero_value_migration_or_event_stub(
         "Pyth",
         "event",
         "emit_price_feed_update"
     ));
-    assert!(is_zero_value_migration_or_event_stub("Supra", "rule", "set_price"));
+    assert!(is_zero_value_migration_or_event_stub(
+        "Supra",
+        "rule",
+        "set_price"
+    ));
     assert!(is_high_value_defi_or_oracle_target(
         "cetus_clmm",
         "pool",
         "flash_swap"
     ));
-    assert!(is_high_value_defi_or_oracle_target("kriya", "spot_dex", "swap"));
+    assert!(is_high_value_defi_or_oracle_target(
+        "kriya", "spot_dex", "swap"
+    ));
     assert!(is_high_value_defi_or_oracle_target(
         "navi_prime",
         "lending",
@@ -358,6 +375,7 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "kriya".to_string(),
@@ -372,6 +390,7 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "navi_prime".to_string(),
@@ -386,14 +405,23 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
     ];
     let mut grounded = HashSet::new();
     // Even if a caller accidentally puts a stub into grounded_keys, stub exclusion must hold!
     grounded.insert(build_grounded_mission_key("Pyth", "migrate", "migrate"));
-    grounded.insert(build_grounded_mission_key("cetus_clmm", "pool", "flash_swap"));
+    grounded.insert(build_grounded_mission_key(
+        "cetus_clmm",
+        "pool",
+        "flash_swap",
+    ));
     grounded.insert(build_grounded_mission_key("kriya", "spot_dex", "swap"));
-    grounded.insert(build_grounded_mission_key("navi_prime", "lending", "withdraw"));
+    grounded.insert(build_grounded_mission_key(
+        "navi_prime",
+        "lending",
+        "withdraw",
+    ));
 
     let sel = select_next_adaptive_mission_idx_with_grounding(
         &missions,
@@ -415,7 +443,10 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
         "Stub targets (0..=2) must never beat hydrated DeFi targets (3..=5), got idx={}",
         sel.mission_idx
     );
-    assert_eq!(sel.mission_idx, 4, "Highest Leontief prior (kriya::spot_dex::swap) should win");
+    assert_eq!(
+        sel.mission_idx, 4,
+        "Highest Leontief prior (kriya::spot_dex::swap) should win"
+    );
     assert!(!sel.admin_setup_filtered);
 }
 
@@ -460,7 +491,11 @@ fn test_pkg68_phase3_util_filter_azure_move_targets_sqlite_wal_and_arrow_reader(
         "pyth::hot_potato_vector",
         "borrow"
     ));
-    assert!(!is_high_value_defi_or_oracle_target("Pyth", "pyth::parser", "take_u8"));
+    assert!(!is_high_value_defi_or_oracle_target(
+        "Pyth",
+        "pyth::parser",
+        "take_u8"
+    ));
     assert!(!is_high_value_defi_or_oracle_target(
         "Pyth",
         "pyth::channel",
@@ -521,14 +556,21 @@ fn test_pkg68_phase3_util_filter_azure_move_targets_sqlite_wal_and_arrow_reader(
         None,
         None,
     );
-    assert_eq!(sel.mission_idx, 2, "navi_prime::lending::borrow must beat Move-Vector/Util helpers");
+    assert_eq!(
+        sel.mission_idx, 2,
+        "navi_prime::lending::borrow must beat Move-Vector/Util helpers"
+    );
 
     // 2. Central Azure-first move_targets resolver overrides SHADOW_DATA_ROOT/move_targets
     let tmp = unique_temp_dir("phase3_e2e");
     let custom_targets = tmp.join("ref_move_targets");
     let custom_cetus = custom_targets.join("cetus_clmm");
     std::fs::create_dir_all(&custom_cetus).unwrap();
-    std::fs::write(custom_cetus.join("Move.toml"), "[package]\nname = \"cetus_clmm\"\n").unwrap();
+    std::fs::write(
+        custom_cetus.join("Move.toml"),
+        "[package]\nname = \"cetus_clmm\"\n",
+    )
+    .unwrap();
     let wrong_data_root = tmp.join("prod_data_without_targets");
     std::fs::create_dir_all(&wrong_data_root).unwrap();
 
@@ -563,7 +605,13 @@ fn test_pkg68_phase3_util_filter_azure_move_targets_sqlite_wal_and_arrow_reader(
     let arrow_path = tmp.join("kuzu_l2_w1_w10.arrow");
     let json_path = tmp.join("kuzu_l2_w1_w10_index.json");
     let stream = encode_arrow_ipc_utf8_stream(
-        &["target", "module", "protocol", "defect_class", "w_predicate"],
+        &[
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+        ],
         &[vec![
             "lending::borrow",
             "navi_prime::lending",

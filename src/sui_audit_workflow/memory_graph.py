@@ -23,12 +23,238 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .neo4j_auth import neo4j_driver_auth
+else:
+    # Direct importlib loading has no package context. Prefer a src-only path,
+    # then fall back to the repository root without masking helper-internal errors.
+    try:
+        from sui_audit_workflow.neo4j_auth import neo4j_driver_auth
+    except ModuleNotFoundError as exc:
+        if exc.name != "sui_audit_workflow":
+            raise
+        from src.sui_audit_workflow.neo4j_auth import neo4j_driver_auth
+
 
 FACTUAL_ASSERTION_STATUSES = frozenset({"EXTRACTED", "CONFIRMED"})
 TRIAL_ASSERTION_STATUSES = frozenset({"INFERRED", "HYPOTHESIZED", "TESTED", "CONTRADICTED"})
 STALE_ASSERTION_STATUS = "STALE"
 VALID_ASSERTION_STATUSES = FACTUAL_ASSERTION_STATUSES | TRIAL_ASSERTION_STATUSES | {STALE_ASSERTION_STATUS}
 VALID_GRAPH_PLANES = frozenset({"PROTOCOL_GRAPH", "EXECUTION_GRAPH"})
+LADYBUG_FIRST_GRAPH_HINT_POLICY = "ladybug_first_legacy_kuzu_alias"
+LADYBUG_DB_FILENAME = "ladybug_cpg_v27.lbug"
+LADYBUG_CPG_ARROW_FILENAME = "lbug_cpg_projection.arrow"
+LEGACY_KUZU_CPG_ARROW_FILENAME = "kuzu_cpg_projection.arrow"
+LADYBUG_L2_ARROW_FILENAME = "lbug_l2_w1_w10.arrow"
+LEGACY_KUZU_L2_ARROW_FILENAME = "kuzu_l2_w1_w10.arrow"
+_GRAPH_SOURCE_LOGGER = logging.getLogger(__name__)
+
+
+def resolve_ladybug_db_path(memory_dir: Path | str | None = None) -> Path:
+    """Resolve the primary LadybugDB path without touching the legacy Kùzu store."""
+    override = str(os.environ.get("SHADOW_LADYBUG_DB_PATH") or "").strip()
+    if override:
+        return Path(override)
+    configured_memory = memory_dir or str(os.environ.get("SHADOW_MEMORY_DIR") or "").strip()
+    if configured_memory:
+        return Path(configured_memory) / LADYBUG_DB_FILENAME
+    return Path(__file__).resolve().parents[2] / "data" / "memory" / LADYBUG_DB_FILENAME
+
+
+def _resolve_graph_ipc_dir(ipc_dir: Path | str | None = None) -> Path:
+    configured = ipc_dir or os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
+    if configured:
+        return Path(configured)
+    if Path("/dev/shm").is_dir():
+        return Path("/dev/shm/shadow_ipc")
+    return resolve_ladybug_db_path().parent / "shadow_ipc"
+
+
+def _first_graph_source(
+    primary_candidates: list[Path],
+    legacy_candidates: list[Path],
+    *,
+    label: str,
+) -> tuple[Path | None, str]:
+    def _present(path: Path) -> bool:
+        try:
+            return path.is_file() and path.stat().st_size > 0
+        except OSError:
+            return False
+
+    for candidate in primary_candidates:
+        if _present(candidate):
+            return candidate, "ladybug"
+    for candidate in legacy_candidates:
+        if _present(candidate):
+            _GRAPH_SOURCE_LOGGER.warning(
+                "[GraphSource][FALLBACK] source_backend=kuzu_legacy_fallback label=%s path=%s",
+                label,
+                candidate,
+            )
+            return candidate, "kuzu_legacy_fallback"
+    return None, "missing"
+
+
+def resolve_ladybug_first_sources(
+    memory_dir: Path | str | None = None,
+    ipc_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Resolve CPG/L2 Arrow inputs in strict Ladybug-first, legacy-read-only order."""
+    ladybug_db = resolve_ladybug_db_path(memory_dir)
+    mem_dir = Path(memory_dir) if memory_dir is not None else ladybug_db.parent
+    shm_dir = _resolve_graph_ipc_dir(ipc_dir)
+
+    def _env_path(key: str) -> Path | None:
+        raw = str(os.environ.get(key) or "").strip()
+        return Path(raw) if raw else None
+
+    cpg_path, cpg_backend = _first_graph_source(
+        [
+            *([_env_path("SHADOW_LBUG_CPG_ARROW_PATH")] if _env_path("SHADOW_LBUG_CPG_ARROW_PATH") else []),
+            shm_dir / LADYBUG_CPG_ARROW_FILENAME,
+            mem_dir / LADYBUG_CPG_ARROW_FILENAME,
+        ],
+        [
+            *([_env_path("SHADOW_KUZU_CPG_ARROW_PATH")] if _env_path("SHADOW_KUZU_CPG_ARROW_PATH") else []),
+            shm_dir / LEGACY_KUZU_CPG_ARROW_FILENAME,
+            mem_dir / LEGACY_KUZU_CPG_ARROW_FILENAME,
+        ],
+        label="cpg_projection",
+    )
+    l2_path, l2_backend = _first_graph_source(
+        [
+            *([_env_path("SHADOW_LBUG_SHM_ARROW_PATH")] if _env_path("SHADOW_LBUG_SHM_ARROW_PATH") else []),
+            shm_dir / LADYBUG_L2_ARROW_FILENAME,
+            mem_dir / LADYBUG_L2_ARROW_FILENAME,
+        ],
+        [
+            *([_env_path("SHADOW_KUZU_SHM_ARROW_PATH")] if _env_path("SHADOW_KUZU_SHM_ARROW_PATH") else []),
+            shm_dir / LEGACY_KUZU_L2_ARROW_FILENAME,
+            mem_dir / LEGACY_KUZU_L2_ARROW_FILENAME,
+        ],
+        label="l2_w1_w10",
+    )
+    backends = {cpg_backend, l2_backend}
+    if ladybug_db.exists() or "ladybug" in backends:
+        source_backend = "ladybug"
+    elif "kuzu_legacy_fallback" in backends:
+        source_backend = "kuzu_legacy_fallback"
+    else:
+        source_backend = "missing"
+    return {
+        "ladybug_db_path": ladybug_db,
+        "ladybug_db_present": ladybug_db.exists(),
+        "cpg_arrow_path": cpg_path,
+        "cpg_source_backend": cpg_backend,
+        "l2_arrow_path": l2_path,
+        "l2_source_backend": l2_backend,
+        "source_backend": source_backend,
+        "graph_hint_policy": LADYBUG_FIRST_GRAPH_HINT_POLICY,
+    }
+
+
+def graph_sources_to_json(sources: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a source resolution without inventing row counts or readback evidence."""
+    return {
+        key: (str(value) if isinstance(value, Path) else value)
+        for key, value in sources.items()
+    }
+
+
+def read_arrow_records(path: Path | str) -> list[dict[str, Any]]:
+    """Read an Arrow IPC file or stream, trying the Zero-JSON stream format first."""
+    import pyarrow.ipc as pa_ipc
+
+    arrow_path = Path(path)
+    errors: list[str] = []
+    for opener in (pa_ipc.open_stream, pa_ipc.open_file):
+        try:
+            with arrow_path.open("rb") as handle:
+                return opener(handle).read_all().to_pylist()
+        except Exception as exc:  # try the other valid Arrow IPC framing
+            errors.append(f"{type(exc).__name__}: {exc}")
+    raise ValueError(f"invalid Arrow IPC source {arrow_path}: {' | '.join(errors)}")
+
+
+def load_ladybug_first_l2_hints(
+    module: str = "",
+    function: str = "",
+    *,
+    memory_dir: Path | str | None = None,
+    ipc_dir: Path | str | None = None,
+) -> dict[str, Any]:
+    """Load real W1..W10 hints from Ladybug Arrow first, with an honest empty/missing result."""
+    sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+    path = sources.get("l2_arrow_path")
+    backend = str(sources.get("l2_source_backend") or "missing")
+    if path is None:
+        return {"status": "MISSING", "hints": [], "source_backend": backend, "source_path": None, "rows_read": 0}
+    records = read_arrow_records(path)
+    module_lc = module.strip().lower()
+    function_lc = function.strip().lower()
+    hints: list[str] = []
+    matched_rows = 0
+    for row in records:
+        target = str(row.get("target") or row.get("module_fn") or "").strip()
+        row_module = str(row.get("module") or row.get("module_name") or "").strip()
+        row_function = str(row.get("function_name") or row.get("function") or "").strip()
+        haystacks = (target.lower(), row_module.lower(), row_function.lower())
+        if module_lc and not any(module_lc in value for value in haystacks[:2]):
+            continue
+        if function_lc and not any(function_lc in value for value in (haystacks[0], haystacks[2])):
+            continue
+        matched_rows += 1
+        predicate = str(row.get("w_predicate") or "").strip()
+        relation = str(row.get("relation_hint") or "").strip()
+        if predicate:
+            hints.append(predicate)
+        if relation:
+            hints.append(f"kuzu_rel:{relation}")
+        if target:
+            hints.append(f"fn_hint:{target}")
+    hints = list(dict.fromkeys(hints))
+    return {
+        "status": "OK" if hints else "EMPTY",
+        "hints": hints,
+        "source_backend": backend,
+        "source_path": str(path),
+        "rows_read": len(records),
+        "matched_rows": matched_rows,
+    }
+
+
+def mirror_validated_arrow_to_ladybug(
+    source_path: Path | str,
+    target_path: Path | str,
+    *,
+    origin_backend: str,
+) -> dict[str, Any]:
+    """Validate and atomically mirror an Arrow artifact while retaining its true origin backend."""
+    source = Path(source_path)
+    target = Path(target_path)
+    rows = read_arrow_records(source)
+    raw = source.read_bytes()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.parent / f".{target.name}.tmp.{os.getpid()}"
+    try:
+        with tmp.open("wb") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return {
+        "status": "PUBLISHED",
+        "source_backend": "ladybug",
+        "origin_backend": origin_backend,
+        "rows": len(rows),
+        "path": str(target),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
 _UPGRADE_PROPAGATION_EDGE_TYPES = frozenset(
     {
         "defines-struct",
@@ -523,10 +749,18 @@ class ExtractedModuleGraph:
 
 
 class CogneePropertyGraph:
-    """Layer 7 & 8: Cognee ECL (Extract, Cognify, Load) Property Graph for Sui Move."""
+    """Layer 7 & 8: Cognee ECL Property Graph with Ladybug-first source provenance."""
 
-    def __init__(self, memory: SophiaEpisodicMemory) -> None:
+    def __init__(
+        self,
+        memory: SophiaEpisodicMemory,
+        *,
+        memory_dir: Path | str | None = None,
+        ipc_dir: Path | str | None = None,
+    ) -> None:
         self.memory = memory
+        self.graph_sources = resolve_ladybug_first_sources(memory_dir, ipc_dir)
+        self.source_backend = self.graph_sources["source_backend"]
 
     def ingest_knowledge_seeds(self, seed_dir: Path) -> int:
         """Load curated defensive knowledge records into the property graph."""
@@ -1964,7 +2198,8 @@ class Neo4jMirrorBridge:
         memory: SophiaEpisodicMemory | None = None,
     ) -> None:
         self.bolt_uri = bolt_uri
-        self.auth = auth if auth is not None else (os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD", "shadow2026!"))
+        legacy_auth = auth if auth is not None else (os.getenv("NEO4J_USER", "neo4j"), os.getenv("NEO4J_PASSWORD", "shadow2026!"))
+        self.auth = neo4j_driver_auth(self.bolt_uri, legacy_auth)
         self.memory = memory or SophiaEpisodicMemory()
         self._driver = None
         self.failover_active = False

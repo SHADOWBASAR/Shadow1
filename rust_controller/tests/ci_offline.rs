@@ -92,17 +92,42 @@ fn movy_fuzz_args_reject_public_sui_endpoints() {
     assert_eq!(&ok[..2], ["sui", "fuzz"]);
     assert!(ok.contains(&"--time-limit".to_string()));
 
-    for rpc in ["https://fullnode.mainnet.sui.io", "https://fullnode.testnet.sui.io:443", "http://10.0.0.5:9000"] {
-        assert!(VmExecutionBridge::build_movy_sui_fuzz_args(Path::new("pkg"), rpc, 30, Path::new("out")).is_err());
+    for rpc in [
+        "https://fullnode.mainnet.sui.io",
+        "https://fullnode.testnet.sui.io:443",
+        "http://10.0.0.5:9000",
+    ] {
+        assert!(VmExecutionBridge::build_movy_sui_fuzz_args(
+            Path::new("pkg"),
+            rpc,
+            30,
+            Path::new("out")
+        )
+        .is_err());
     }
 }
 #[test]
 fn solver_verdict_requires_success_and_one_explicit_answer() {
     use shadow_rust_controller::prover_smt::ProverSmtRunner;
-    assert_eq!(ProverSmtRunner::parse_smt_verdict(true, "unsat\n"), Ok(true));
-    assert_eq!(ProverSmtRunner::parse_smt_verdict(true, "sat\n(model)"), Ok(false));
-    for text in ["unknown", "", "satisfiable", "unsat\nsat", "unsat\n(error \"bad input\")"] {
-        assert!(ProverSmtRunner::parse_smt_verdict(true, text).is_err(), "{text}");
+    assert_eq!(
+        ProverSmtRunner::parse_smt_verdict(true, "unsat\n"),
+        Ok(true)
+    );
+    assert_eq!(
+        ProverSmtRunner::parse_smt_verdict(true, "sat\n(model)"),
+        Ok(false)
+    );
+    for text in [
+        "unknown",
+        "",
+        "satisfiable",
+        "unsat\nsat",
+        "unsat\n(error \"bad input\")",
+    ] {
+        assert!(
+            ProverSmtRunner::parse_smt_verdict(true, text).is_err(),
+            "{text}"
+        );
     }
     assert!(ProverSmtRunner::parse_smt_verdict(false, "unsat").is_err());
 }
@@ -114,30 +139,54 @@ async fn absent_solver_and_unsupported_spec_do_not_invent_evidence() {
         z3_path: "/__shadow_missing_solver__/z3".into(),
         ..Default::default()
     });
-    assert!(runner.verify_spec("fixture", "(set-logic QF_BV)\n(check-sat)").await.is_err());
-    assert!(runner.verify_spec("fixture", "ensures true;").await.is_err());
+    assert!(runner
+        .verify_spec("fixture", "(set-logic QF_BV)\n(check-sat)")
+        .await
+        .is_err());
+    assert!(runner
+        .verify_spec("fixture", "ensures true;")
+        .await
+        .is_err());
 }
 
 #[cfg(unix)]
 #[tokio::test]
 async fn bridge_checks_real_process_status_output_and_timeout() {
     use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
-    use std::{path::Path, time::Duration, io::ErrorKind};
+    use std::{io::ErrorKind, path::Path, time::Duration};
     // Controlled subprocess fixtures; no installed solver or network needed.
     for (script, expected) in [("printf 'sat\\n'", true), ("printf 'unsat\\n'", false)] {
         let result = VmExecutionBridge::run_solver_command(
-            "/bin/sh", &["-c", script], Path::new("fixture.smt2"), Duration::from_secs(2)
-        ).await.unwrap();
+            "/bin/sh",
+            &["-c", script],
+            Path::new("fixture.smt2"),
+            Duration::from_secs(2),
+        )
+        .await
+        .unwrap();
         assert_eq!(result.is_sat, expected);
     }
-    for script in ["printf 'unknown\\n'", "printf 'unsat\\n'; exit 7", "printf 'sat\\nunsat\\n'", "printf '(error bad)\\n'"] {
+    for script in [
+        "printf 'unknown\\n'",
+        "printf 'unsat\\n'; exit 7",
+        "printf 'sat\\nunsat\\n'",
+        "printf '(error bad)\\n'",
+    ] {
         let result = VmExecutionBridge::run_solver_command(
-            "/bin/sh", &["-c", script], Path::new("fixture.smt2"), Duration::from_secs(2)
-        ).await;
+            "/bin/sh",
+            &["-c", script],
+            Path::new("fixture.smt2"),
+            Duration::from_secs(2),
+        )
+        .await;
         assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidData);
     }
     let result = VmExecutionBridge::run_solver_command(
-        "/bin/sh", &["-c", "exec sleep 10"], Path::new("fixture.smt2"), Duration::from_millis(30)
-    ).await;
+        "/bin/sh",
+        &["-c", "exec sleep 10"],
+        Path::new("fixture.smt2"),
+        Duration::from_millis(30),
+    )
+    .await;
     assert_eq!(result.unwrap_err().kind(), ErrorKind::TimedOut);
 }

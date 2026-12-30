@@ -7,8 +7,8 @@ Supports two strictly read-only inspection modes:
   `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `gitops_guard` F-27/F-28 crate count
   (`bound_local_crates_count() == 28` + `pub mod monitor;`), `suiAuditLocal` read-only
   default guard status, and the canonical 10-graph/memory Tier-A/B/C wiring audit.
-- `--live`: Optional bounded-timeout TCP (and optional `--ssh`) probes for Azure
-  (`40.90.237.97`), Jetson (`or@192.168.178.36`), and LAN PC (`192.168.178.61:22/7474/7687`),
+- `--live`: Optional bounded-timeout TCP (and optional `--ssh`) probes for the
+  SSOT-configured Azure, Jetson, and LAN PC nodes,
   emitting JSON (`--json-out`) and concise Markdown (`--md-out`).
 
 Read-only contract: never mutates Git state, databases, or status ledgers.
@@ -25,6 +25,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -103,12 +104,12 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "pc_neo4j",
-        "name": "PC Neo4j 5.26 (`192.168.178.61:7687`)",
+        "name": "PC Neo4j 5.26 (SSOT-configured LAN endpoint)",
         "category": "graph",
         "tier": "Disconnected-LAN",
         "readback_status": "DISCONNECTED_FROM_AZURE_LAN_ONLY",
         "changes_next_decision": False,
-        "verdict": "Disconnected from Azure standalone (WAN closed; fast-fail <200ms). Recommended primary role for PC `192.168.178.61`: Heavy Prover/Witness Worker (`sui-prover`/Boogie/Z3/cvc5) rather than mandatory Neo4j UI.",
+        "verdict": "Disconnected from Azure standalone (WAN closed; fast-fail <200ms). Recommended primary role for the configured LAN PC: Heavy Prover/Witness Worker (`sui-prover`/Boogie/Z3/cvc5) rather than mandatory Neo4j UI.",
         "writer": "edge_memory/sync_unified_multi_graph.py:2411; orchestrator.py:2899",
         "reader": "rust_controller/src/storage_router.rs:1072,4057,4112 (only when LAN/tunnel reachable)",
     },
@@ -192,27 +193,80 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
 )
 
 
+def _load_node_hosts() -> dict[str, str]:
+    """Resolve node hosts from current SSOT, with environment overrides and no IP literals."""
+    hosts = {
+        "azure_vm1_host": "",
+        "azure_vm2_host": "",
+        "azure_vm1_user": "azureuser",
+        "azure_vm2_user": "azureuser",
+        "jetson_host": "",
+        "jetson_ssh_target": "",
+        "jetson_usb_fallback_host": "",
+        "pc_host": "",
+        "pc_ssh_target": "",
+    }
+    try:
+        azure_doc = json.loads((REPO_ROOT / "config" / "azure-targets.json").read_text(encoding="utf-8"))
+        active = azure_doc.get("pkg162_ersin5_active_config_sync_2026_12_29", {}).get("active_values", {})
+        for suffix, vm_key in (("vm1", "vm1"), ("vm2", "vm2")):
+            vm = active.get(vm_key, {})
+            hosts[f"azure_{suffix}_host"] = str(vm.get("public_ip") or "")
+            hosts[f"azure_{suffix}_user"] = str(vm.get("ssh_user") or "azureuser")
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    try:
+        env_doc = json.loads((REPO_ROOT / "config" / "environments.json").read_text(encoding="utf-8"))
+        planes = env_doc.get("planes", {})
+        jetson = planes.get("EDGE_JETSON_GPU", {})
+        jetson_target = str(jetson.get("host") or "")
+        hosts["jetson_ssh_target"] = jetson_target
+        hosts["jetson_host"] = jetson_target.rsplit("@", 1)[-1]
+        hosts["jetson_usb_fallback_host"] = str(jetson.get("usb_fallback_host") or "")
+        pc_host = str(planes.get("LAN_PC_NEO4J", {}).get("host") or "").split(maxsplit=1)[0]
+        hosts["pc_host"] = pc_host
+        hosts["pc_ssh_target"] = f"ff@{pc_host}" if pc_host else ""
+    except (OSError, ValueError, TypeError, AttributeError, IndexError):
+        pass
+    overrides = {
+        "SHADOW_AZURE_VM1_HOST": "azure_vm1_host",
+        "SHADOW_AZURE_VM2_HOST": "azure_vm2_host",
+        "SHADOW_JETSON_HOST": "jetson_host",
+        "SHADOW_JETSON_SSH_TARGET": "jetson_ssh_target",
+        "SHADOW_PC_HOST": "pc_host",
+        "SHADOW_PC_SSH_TARGET": "pc_ssh_target",
+    }
+    for env_key, host_key in overrides.items():
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            hosts[host_key] = value
+    return hosts
+
+
+NODE_HOSTS = _load_node_hosts()
+
+
 NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
     "azure_primary_vm": {
-        "host": "20.91.202.61",
-        "role": "Active Azure Primary Multi-Role Spot+Persistent-SSD Node (shadow-azure-primary, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, 6x sui fuzz + 9 non-fuzz Movy tools)",
-        "reachability_model": "Public SSH (active)",
+        "host": NODE_HOSTS["azure_vm1_host"],
+        "role": "Active Azure Primary Movy Machine shadow-vm1 (eastus2 Z1, Standard_E8bds_v6, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2): 9/9 core systemd units active, listeners :9002/:9006/:9101; Movy fuzz preflight NO-GO per PKG159 (0 running, 6x RESTART_QUARANTINED) - not claimed live",
+        "reachability_model": f"Public SSH (configured target, {NODE_HOSTS['azure_vm1_user']}@{NODE_HOSTS['azure_vm1_host']})",
     },
     "azure_heavy_vm": {
-        "host": "20.83.33.78",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Verifier & Master Graph Node (shadow-vm2-replacement, Standard_E8ds_v6, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, 0x movy sui fuzz, non-fuzz Movy enabled per PKG-146; full runtime acceptance open)",
-        "reachability_model": "Public SSH (active)",
+        "host": NODE_HOSTS["azure_vm2_host"],
+        "role": "Active 8-vCPU / 64-GiB Heavy Verifier & Master Graph Machine shadow-vm2 (eastus Z1, Standard_E8nds_v6, RG rg-shadow-prod, Sub 198c9da7-113e-4f0e-a1b1-174e2e3184e2): 9/9 core systemd units active, 0x movy sui fuzz by design, 9 non-fuzz slots, shadowvm2-ci DevOps agent online; full runtime acceptance open",
+        "reachability_model": f"Public SSH (configured target, {NODE_HOSTS['azure_vm2_user']}@{NODE_HOSTS['azure_vm2_host']})",
     },
     "jetson_edge_gpu": {
-        "host": "or@192.168.178.36",
+        "host": NODE_HOSTS["jetson_ssh_target"],
         "role": "Active ARM64 CUDA 13.2 29k-node Sparse-Leontief/Sheaf Co-Processor (bridged to Dual-Azure via Laptop)",
-        "reachability_model": "Home LAN 192.168.178.x (USB fallback 10.42.0.61)",
+        "reachability_model": f"Home LAN (USB fallback {NODE_HOSTS['jetson_usb_fallback_host']})",
     },
     "lan_pc_worker": {
-        "host": "ff@192.168.178.61",
+        "host": NODE_HOSTS["pc_ssh_target"],
         "recommended_primary_role": "Dedicated Linux Network PC (Neo4j :7687, Holo-VSA & archive graphs — NOT the Windows laptop)",
         "optional_secondary_role": "Heavy Prover/Witness Worker (sui-prover / Boogie / Z3 / cvc5)",
-        "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687)",
+        "reachability_model": "Home LAN (configured SSH/Neo4j endpoints)",
     },
 }
 
@@ -332,7 +386,23 @@ def _probe_tcp(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
         }
 
 
+def _probe_configured_tcp(host: str | None, port: int, timeout_s: float) -> dict[str, Any]:
+    if not str(host or "").strip():
+        return {
+            "host": host or "",
+            "port": port,
+            "reachable": False,
+            "latency_ms": None,
+            "error": "NOT_CONFIGURED",
+            "status": "NOT_CONFIGURED",
+        }
+    return _probe_tcp(str(host), port, timeout_s=timeout_s)
+
+
 def _probe_ssh_readonly(target: str, timeout_s: float = 4.0) -> dict[str, Any]:
+    target = str(target).strip()
+    if not target or target.startswith("-") or any(char.isspace() for char in target):
+        raise ValueError("Unsafe SSH target rejected")
     ssh_bin = shutil.which("ssh")
     if not ssh_bin:
         return {"target": target, "ok": False, "status": "SSH_BINARY_MISSING"}
@@ -382,11 +452,31 @@ def _probe_ssh_readonly(target: str, timeout_s: float = 4.0) -> dict[str, Any]:
         }
 
 
+def _resolve_overwatch_memory_dir(repo_root: Path) -> Path:
+    env_mem = os.environ.get("SHADOW_MEMORY_DIR", "").strip()
+    if env_mem:
+        return Path(env_mem).expanduser()
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data and (Path(env_data).expanduser() / "memory").is_dir():
+        return Path(env_data).expanduser() / "memory"
+    repo_memory = repo_root / "data" / "memory"
+    # An explicit repo root always wins, including on POSIX CI runners. This
+    # keeps isolated fixtures and worktrees separate from production state.
+    if repo_memory.is_dir():
+        return repo_memory
+    canonical = Path("/srv/shadow/prod/data/memory")
+    # Only a POSIX production host may fall back to the canonical prod path.
+    if os.name == "posix" and canonical.is_dir():
+        return canonical
+    return repo_memory
+
+
 def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
     """Inspect local verified findings ledger, Leontief atlas priors, and dual graph state honestly (0 mocks)."""
-    ledger_path = repo_root / "data" / "memory" / "verified_findings_ledger.jsonl"
-    priors_path = repo_root / "data" / "memory" / "leontief_atlas_priors.json"
-    dual_graph_path = repo_root / "data" / "memory" / "dual_graph_verification_report.json"
+    memory_dir = _resolve_overwatch_memory_dir(repo_root)
+    ledger_path = memory_dir / "verified_findings_ledger.jsonl"
+    priors_path = memory_dir / "leontief_atlas_priors.json"
+    dual_graph_path = memory_dir / "dual_graph_verification_report.json"
 
     ledger_records: list[dict[str, Any]] = []
     if ledger_path.is_file():
@@ -549,6 +639,129 @@ def parse_prometheus_metrics(raw_text: str) -> dict[str, Any]:
             except ValueError:
                 metrics[key] = val_str
     return metrics
+
+
+def collect_monitoring_cockpit(
+    repo_root: Path = REPO_ROOT,
+    *,
+    ipc_dir: str | None = None,
+    memory_dir: str | None = None,
+    registry_path: str | None = None,
+    ast_index_path: str | None = None,
+) -> dict[str, Any]:
+    """PKG161 Stage D: read-only snapshot of the 5-view monitoring cockpit.
+
+    Strikte Null-Semantik: missing/offline wird NIE als gemessene Null
+    berichtet. Fehlende Sichten/Quellen werden explizit als "missing"
+    ausgewiesen. Dateipraesenz allein ist keine Aktivitaetsbehauptung.
+    """
+    root = Path(repo_root).resolve()
+    exporter_path = root / "scripts" / "monitoring" / "shadow_prometheus_exporter.py"
+    if not exporter_path.is_file():
+        return {"ok": False, "error": "exporter_source_missing", "views": {}}
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("shadow_pkg161_cockpit_exporter", exporter_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)  # noqa: S307 - read-only local project source
+        cockpit_lines = module.get_cockpit_metrics_lines(
+            registry_path=registry_path,
+            ipc_dir=ipc_dir,
+            memory_dir=memory_dir,
+            ast_index_path=ast_index_path,
+        )
+    except Exception as exc:  # pragma: no cover - defensive read-only guard
+        return {"ok": False, "error": f"cockpit_load_failed: {exc}", "views": {}}
+
+    families: dict[str, list[str]] = {}
+    for line in cockpit_lines:
+        if not line or line.startswith("#"):
+            continue
+        family = line.split("{", 1)[0].split(" ", 1)[0].strip()
+        families.setdefault(family, []).append(line)
+    metrics = parse_prometheus_metrics("\n".join(cockpit_lines))
+
+    def _count(family: str) -> int:
+        return len(families.get(family, []))
+
+    def _framework_labels(family: str) -> set[str]:
+        labels = set()
+        for line in families.get(family, []):
+            marker = 'framework="'
+            start = line.find(marker)
+            if start < 0:
+                continue
+            end = line.find('"', start + len(marker))
+            if end > start:
+                labels.add(line[start + len(marker):end])
+        return labels
+
+    # Nur Live-Werte (active_pids/rss/cpu/exec_per_sec) belegen aktuelle
+    # Messungen; kumulative Zaehler/last_exit_code koennen auch aus stale
+    # Heartbeats stammen und sind KEIN Nachweis aktueller Aktivitaet.
+    _live_value_families = (
+        "shadow_cockpit_framework_active_pids",
+        "shadow_cockpit_framework_rss_bytes",
+        "shadow_cockpit_framework_cpu_pct",
+        "shadow_cockpit_framework_exec_per_sec",
+    )
+    _evidence_frameworks = set()
+    for family in _live_value_families:
+        _evidence_frameworks |= _framework_labels(family)
+
+    views: dict[str, Any] = {
+        "1_protocol_package_upgrade_matrix": {
+            "status": "ok" if _count("shadow_cockpit_registry_packages_total") else "missing",
+            "registry_packages_total": metrics.get("shadow_cockpit_registry_packages_total"),
+            "registry_shared_objects_total": metrics.get("shadow_cockpit_registry_shared_objects_total"),
+            "protocols_with_modules": _count("shadow_cockpit_protocol_modules_discovered"),
+            "protocols_scan_missing": _count("shadow_cockpit_protocol_scan_missing"),
+        },
+        "2_framework_health": {
+            "status": (
+                "ok" if _evidence_frameworks
+                else ("offline_only" if (_count("shadow_cockpit_framework_offline") or _count("shadow_cockpit_framework_source_missing")) else "missing")
+            ),
+            "frameworks_with_evidence": len(_evidence_frameworks),
+            "frameworks_source_missing": _count("shadow_cockpit_framework_source_missing"),
+            "frameworks_offline": _count("shadow_cockpit_framework_offline"),
+        },
+        "3_loop_seed_funnel_bus_graphs_stores": {
+            "status": "partial_or_missing",
+            "view_missing_indicators": [
+                f for f in families if f == "shadow_cockpit_view_missing"
+            ],
+            "seed_funnel_series": _count("shadow_cockpit_seed_funnel_stage_total"),
+            "graph_stores_measured": _count("shadow_cockpit_graph_store_rows"),
+            "graph_stores_missing": _count("shadow_cockpit_graph_store_missing"),
+            "knowledge_stores_present": _count("shadow_cockpit_knowledge_store_dir_present"),
+            "knowledge_stores_missing": _count("shadow_cockpit_knowledge_store_missing"),
+        },
+        "4_module_wiring_active_vs_zero_effect": {
+            "status": "ok" if _count("shadow_cockpit_modules_total") else "missing",
+            "runtime_heartbeats_present": _count("shadow_cockpit_modules_active_in_loop") > 0
+            and any("active_in_loop" in line for line in families.get("shadow_cockpit_module_wiring_status", [])),
+            "layers": {
+                layer: metrics.get(f"shadow_cockpit_modules_total{{layer=\"{layer}\"}}")
+                for layer in ("rust_controller", "bound_crates", "movy_crates", "python")
+            },
+        },
+        "5_e1_e2_e3_evidence_funnel": {
+            "status": "ok" if _count("shadow_cockpit_e1_candidates_total") else "missing",
+            "e1_candidates_total": metrics.get("shadow_cockpit_e1_candidates_total"),
+            "verified_e2_total": metrics.get("shadow_cockpit_verified_e2_total"),
+            "verified_e3_bounty_ready_total": metrics.get("shadow_cockpit_verified_e3_bounty_ready_total"),
+        },
+    }
+    return {
+        "ok": True,
+        "schema_version": "pkg161-stage-d-cockpit-v1",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "canonical_prod_memory_dir": "/srv/shadow/prod/data/memory",
+        "null_semantics": "missing/offline is never reported as measured zero",
+        "views": views,
+    }
 
 
 def _probe_gcp_live_telemetry(
@@ -723,37 +936,45 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             "entries": list(GRAPH_AND_MEMORY_TIERS),
         },
         "node_roles": NODE_ROLE_RECOMMENDATIONS,
+        "monitoring_cockpit": collect_monitoring_cockpit(root),
     }
 
 
 def collect_live_probes(
     *,
-    gcp_spot_host: str = "20.91.202.61",
-    gcp_heavy_host: str = "20.83.33.78",
-    azure_host: str = "20.83.33.78",
-    jetson_host: str = "192.168.178.36",
-    pc_host: str = "192.168.178.61",
+    azure_vm1_host: str | None = None,
+    azure_vm2_host: str | None = None,
+    azure_host: str | None = None,
+    jetson_host: str | None = None,
+    pc_host: str | None = None,
     probe_timeout_s: float = 1.5,
     enable_ssh: bool = False,
     skip_gcp_telemetry: bool = True,
     azure_ssh_target: str | None = None,
     gcp_heavy_ssh_target: str | None = None,
-    jetson_ssh_target: str = "or@192.168.178.36",
-    pc_ssh_target: str = "ff@192.168.178.61",
+    jetson_ssh_target: str | None = None,
+    pc_ssh_target: str | None = None,
 ) -> dict[str, Any]:
     """Run strictly read-only bounded-timeout TCP, GCP telemetry and optional SSH probes across active SHADOW nodes."""
+    azure_vm1_host = azure_vm1_host or NODE_HOSTS["azure_vm1_host"]
+    azure_vm2_host = azure_vm2_host or NODE_HOSTS["azure_vm2_host"]
+    azure_host = azure_host or azure_vm1_host
+    jetson_host = jetson_host or NODE_HOSTS["jetson_host"]
+    pc_host = pc_host or NODE_HOSTS["pc_host"]
+    jetson_ssh_target = jetson_ssh_target or NODE_HOSTS["jetson_ssh_target"]
+    pc_ssh_target = pc_ssh_target or NODE_HOSTS["pc_ssh_target"]
     tcp_probes = {
-        "gcp_spot_ssh_22": _probe_tcp(gcp_spot_host, 22, timeout_s=probe_timeout_s),
-        "gcp_spot_prometheus_9101": _probe_tcp(gcp_spot_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_spot_parallax_9002": _probe_tcp(gcp_spot_host, 9002, timeout_s=probe_timeout_s),
-        "gcp_heavy_ssh_22": _probe_tcp(gcp_heavy_host, 22, timeout_s=probe_timeout_s),
-        "gcp_heavy_prometheus_9101": _probe_tcp(gcp_heavy_host, 9101, timeout_s=probe_timeout_s),
-        "gcp_heavy_fork_9006": _probe_tcp(gcp_heavy_host, 9006, timeout_s=probe_timeout_s),
-        "azure_ssh_22": _probe_tcp(azure_host, 22, timeout_s=probe_timeout_s),
-        "jetson_ssh_22": _probe_tcp(jetson_host, 22, timeout_s=probe_timeout_s),
-        "pc_ssh_22": _probe_tcp(pc_host, 22, timeout_s=probe_timeout_s),
-        "pc_neo4j_http_7474": _probe_tcp(pc_host, 7474, timeout_s=probe_timeout_s),
-        "pc_neo4j_bolt_7687": _probe_tcp(pc_host, 7687, timeout_s=probe_timeout_s),
+        "azure_vm1_ssh_22": _probe_configured_tcp(azure_vm1_host, 22, probe_timeout_s),
+        "azure_vm1_prometheus_9101": _probe_configured_tcp(azure_vm1_host, 9101, probe_timeout_s),
+        "azure_vm1_parallax_9002": _probe_configured_tcp(azure_vm1_host, 9002, probe_timeout_s),
+        "azure_vm2_ssh_22": _probe_configured_tcp(azure_vm2_host, 22, probe_timeout_s),
+        "azure_vm2_prometheus_9101": _probe_configured_tcp(azure_vm2_host, 9101, probe_timeout_s),
+        "azure_vm2_fork_9006": _probe_configured_tcp(azure_vm2_host, 9006, probe_timeout_s),
+        "azure_ssh_22": _probe_configured_tcp(azure_host, 22, probe_timeout_s),
+        "jetson_ssh_22": _probe_configured_tcp(jetson_host, 22, probe_timeout_s),
+        "pc_ssh_22": _probe_configured_tcp(pc_host, 22, probe_timeout_s),
+        "pc_neo4j_http_7474": _probe_configured_tcp(pc_host, 7474, probe_timeout_s),
+        "pc_neo4j_bolt_7687": _probe_configured_tcp(pc_host, 7687, probe_timeout_s),
     }
     ssh_probes: dict[str, Any] = {}
     if enable_ssh:
@@ -845,15 +1066,34 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
             f"| {entry['name']} | **{entry['tier']}** | `{'YES' if entry['changes_next_decision'] else 'NO'}` | {entry['verdict']} |"
         )
 
+    cockpit = report.get("monitoring_cockpit") or {}
+    cockpit_views = cockpit.get("views") if isinstance(cockpit, dict) else None
+    if isinstance(cockpit_views, dict) and cockpit_views:
+        lines.extend([
+            "",
+            "## Monitoring Cockpit (PKG161 Stage D, 5 Sichten)",
+            f"- **Null-Semantik:** {cockpit.get('null_semantics', '')}",
+            "| View | Status | Key Evidence |",
+            "|---|---|---|",
+        ])
+        for view_name, view_info in cockpit_views.items():
+            detail = json.dumps(
+                {k: v for k, v in view_info.items() if k != "status"},
+                ensure_ascii=False,
+            )
+            lines.append(f"| `{view_name}` | **{view_info.get('status', 'missing')}** | `{detail[:160]}` |")
+
     pc_info = (report.get("node_roles") or {}).get("lan_pc_worker") or {}
     az_primary_info = (report.get("node_roles") or {}).get("azure_primary_vm") or {}
+    az_heavy_info = (report.get("node_roles") or {}).get("azure_heavy_vm") or {}
+    jetson_info = (report.get("node_roles") or {}).get("jetson_edge_gpu") or {}
     lines.extend([
         "",
         "## Node Role Guidance",
-        f"- **Azure Primary (`20.91.202.61`, `shadow-azure-primary`):** {az_primary_info.get('role', '')}",
-        f"- **Azure Heavy (`20.83.33.78`, `shadow-vm2-replacement`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
-        f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
-        f"- **PC (`ff@192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
+        f"- **Azure Primary (`{az_primary_info.get('host', 'unconfigured')}`, `shadow-vm1`):** {az_primary_info.get('role', '')}",
+        f"- **Azure Heavy (`{az_heavy_info.get('host', 'unconfigured')}`, `shadow-vm2`):** {az_heavy_info.get('role', '')}",
+        f"- **Jetson (`{jetson_info.get('host', 'unconfigured')}`):** {jetson_info.get('role', '')}",
+        f"- **PC (`{pc_info.get('host', 'unconfigured')}`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])
 
     live = report.get("live_probes")
@@ -885,17 +1125,38 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _validate_output_path(raw_path: str) -> Path:
-    if "\x00" in raw_path or ".." in Path(raw_path).parts:
+def _validate_output_path(raw_path: str | Path) -> Path:
+    raw = str(raw_path)
+    if "\x00" in raw or ".." in Path(raw).parts:
         raise ValueError(f"Unsafe output path rejected: {raw_path!r}")
-    return Path(raw_path).resolve()
+    candidate = Path(raw).expanduser().resolve()
+    roots = {REPO_ROOT.resolve(), Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve()}
+    configured = os.environ.get("SHADOW_ALLOWED_LOCAL_ROOTS", "").strip()
+    if configured:
+        roots.update(Path(item).expanduser().resolve() for item in configured.split(os.pathsep) if item.strip())
+    if not any(candidate == root or candidate.is_relative_to(root) for root in roots):
+        raise ValueError(f"Output path outside allowed SHADOW roots rejected: {candidate}")
+    return candidate
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
+    path = _validate_output_path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    tmp: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            tmp = Path(handle.name)
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+        tmp = None
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -912,7 +1173,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Run offline checks plus bounded-timeout TCP/optional SSH live probes.",
     )
     parser.add_argument("--ssh", action="store_true", help="With --live, also run read-only BatchMode SSH probes.")
-    parser.add_argument("--skip-gcp-telemetry", action="store_true", help="Skip live GCP Prometheus metrics probing.")
+    parser.add_argument(
+        "--skip-gcp-telemetry",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Skip live GCP Prometheus metrics probing (default: skip; use --no-skip-gcp-telemetry to enable).",
+    )
     parser.add_argument("--probe-timeout", type=float, default=1.5, help="Per-endpoint TCP probe timeout in seconds.")
     parser.add_argument("--repo-root", type=str, default=str(REPO_ROOT), help="Repository root directory.")
     parser.add_argument("--json-out", type=str, default=None, help="Optional atomic JSON output file path.")
@@ -923,6 +1189,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    out_json = _validate_output_path(args.json_out) if args.json_out else None
+    out_md = _validate_output_path(args.md_out) if args.md_out else None
     report = collect_offline_ci_report(Path(args.repo_root))
     if args.live:
         report["mode"] = "live"
@@ -933,16 +1201,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         report["live_probes"] = live_res
         report["network_calls_executed"] = (
-            len(live_res.get("tcp") or {})
+            sum(1 for probe in (live_res.get("tcp") or {}).values() if probe.get("status") != "NOT_CONFIGURED")
             + len(live_res.get("ssh") or {})
             + len(live_res.get("gcp_telemetry") or {})
         )
 
-    if args.json_out:
-        out_json = _validate_output_path(args.json_out)
+    if out_json:
         _atomic_write_text(out_json, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
-    if args.md_out:
-        out_md = _validate_output_path(args.md_out)
+    if out_md:
         _atomic_write_text(out_md, render_markdown_summary(report))
 
     print(json.dumps(report, indent=2, ensure_ascii=False))

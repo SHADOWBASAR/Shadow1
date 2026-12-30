@@ -16,6 +16,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+PROD_ROOT = "/srv/shadow/prod"
+PROD_REPO_ROOT = f"{PROD_ROOT}/repo"
+PROD_IPC_ROOT = f"{PROD_ROOT}/ipc"
+PROD_MEMORY_ROOT = f"{PROD_ROOT}/data/memory"
 
 
 def _pick_existing_path(candidates: list[str], default: str) -> str:
@@ -26,7 +30,7 @@ def _pick_existing_path(candidates: list[str], default: str) -> str:
 
 
 def resolve_shm_ipc_dir() -> str:
-    """Resolve IPC directory from env override, user-owned runtime dir, or local repo fallback."""
+    """Resolve durable IPC from env override, an explicit volatile runtime dir, or prod/ipc."""
     env_dir = (os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_SHM_IPC") or "").strip()
     if env_dir:
         candidate = Path(env_dir)
@@ -36,38 +40,36 @@ def resolve_shm_ipc_dir() -> str:
     xdg_runtime = (os.environ.get("XDG_RUNTIME_DIR") or "").strip()
     if xdg_runtime and "\x00" not in xdg_runtime and ".." not in Path(xdg_runtime).parts and os.path.isdir(xdg_runtime):
         return str(Path(xdg_runtime) / "shadow_ipc")
-    return str(REPO_ROOT / "data" / "memory" / "shadow_ipc")
+    return PROD_IPC_ROOT
 
 
 def resolve_movy_runs_dir() -> str:
-    """Auto-detect Movy runs directory: `SHADOW_MOVY_RUNS` -> Azure -> GCP -> local repo."""
+    """Auto-detect Movy runs directory: `SHADOW_MOVY_RUNS` -> prod -> local repo."""
     env_dir = (os.environ.get("SHADOW_MOVY_RUNS") or "").strip()
     if env_dir:
         return env_dir
     return _pick_existing_path(
         [
-            "/srv/shadow/prod/movy_runs",
-            "/srv/shadow/movy_runs",
-            "/mnt/disks/shadow-data/movy_runs",
+            f"{PROD_ROOT}/movy_runs",
+            f"{PROD_REPO_ROOT}/movy_runs",
             str(REPO_ROOT / "movy_runs"),
         ],
-        default="/srv/shadow/prod/movy_runs",
+        default=f"{PROD_ROOT}/movy_runs",
     )
 
 
 def resolve_asi_memory_db_path() -> str:
-    """Auto-detect Sophia III SQLite DB: `SHADOW_ASI_MEMORY_DB` -> Azure -> GCP -> local repo."""
+    """Auto-detect Sophia III SQLite DB: `SHADOW_ASI_MEMORY_DB` -> prod/data/memory -> local repo."""
     env_db = (os.environ.get("SHADOW_ASI_MEMORY_DB") or os.environ.get("SHADOW_SOPHIA_DB_PATH") or "").strip()
     if env_db:
         return env_db
     return _pick_existing_path(
         [
-            "/opt/shadow/current/data/memory/asi_arch_memory.db",
-            "/srv/shadow/prod/data/memory/asi_arch_memory.db",
-            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+            f"{PROD_MEMORY_ROOT}/asi_arch_memory.db",
+            f"{PROD_REPO_ROOT}/data/memory/asi_arch_memory.db",
             str(REPO_ROOT / "data" / "memory" / "asi_arch_memory.db"),
         ],
-        default="/opt/shadow/current/data/memory/asi_arch_memory.db",
+        default=f"{PROD_MEMORY_ROOT}/asi_arch_memory.db",
     )
 
 

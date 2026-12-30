@@ -630,7 +630,7 @@ impl SuiFuzzArgs {
             .filter(|v| !v.is_empty());
         let rocks_store = if let Some(dir) = rocks_cache_dir.as_deref() {
             let path = PathBuf::from(dir).join(format!("fuzz_{}", meta.checkpoint));
-            let _ = std::fs::create_dir_all(&path);
+            tokio::fs::create_dir_all(&path).await?;
             let path_str = path.to_string_lossy().into_owned();
             match RocksCachedStore::new(&path_str, inner.clone(), meta.checkpoint, false) {
                 Ok(rdb) => {

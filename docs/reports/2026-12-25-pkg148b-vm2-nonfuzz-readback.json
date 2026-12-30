@@ -1,0 +1,60 @@
+{
+  "task_id": "PKG-148B-VM2-NONFUZZ-20261225",
+  "source_commit": "55190916a4750eb06228dea77cbfff3237bdcd6a",
+  "pushed": [
+    "origin/feat/openclaw-sync",
+    "gitlab/feat/openclaw-sync"
+  ],
+  "vm2": {
+    "host": "20.121.136.17",
+    "hostname": "shadowvm2",
+    "checkout": "/srv/shadow/staging/pkg148_deploy_d2461e05/Shadow1",
+    "manifest_matched": 13,
+    "protection_bound_local_crates": 28,
+    "units_active": 6,
+    "orchestrator_nrestarts": 0
+  },
+  "hydration": {
+    "canonical_protocols": 17,
+    "initial_mv_files": 230,
+    "endpoint": "127.0.0.1:9002",
+    "exit_code": 0
+  },
+  "backup": "/srv/shadow/staging/backups/pkg148b_scallop_source_pre_20261225T180107Z",
+  "tests": {
+    "auth_passed": 38,
+    "supervisor_passed": 8,
+    "track05_passed": 14,
+    "static_decompile_passed": 14,
+    "coderabbit_findings": 13
+  },
+  "manual_commands": {
+    "sui_test": 0,
+    "sui_build_deploy": 0,
+    "analysis_export_repo_info": 0,
+    "analysis_call_graph": 0,
+    "analysis_type_graph": 0
+  },
+  "export": {
+    "modules": 73,
+    "functions": 587,
+    "call_edges": 1243,
+    "structs": 117,
+    "function_metadata": 508,
+    "reader_validation": "EXPORT_VALIDATION_FAILED: function_call missing indexed columns lhs_id,rhs_id"
+  },
+  "blockers": [
+    "export_reader_schema_lhs_id_rhs_id",
+    "trace_tx_no_real_digest",
+    "primary_sigabrt_minus6",
+    "ladybug_gt100k_parity_open",
+    "jetson_generation_sync_open",
+    "remaining_t1_t2_t5_clusters_and_review_findings"
+  ],
+  "E1": true,
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "mainnet_transactions": 0,
+  "db_resets": 0
+}

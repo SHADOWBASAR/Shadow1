@@ -67,7 +67,9 @@ fn test_blocker1_verify_causal_witness_match_grounded_smt_vs_ungrounded() {
         spec_name: "a1_shlw_overflow".to_string(),
         prover_backend: "z3".to_string(),
         verification_passed: false,
-        counterexample_trace: Some("sat\n(model (define-fun pre_val () (_ BitVec 256) #x01))".to_string()),
+        counterexample_trace: Some(
+            "sat\n(model (define-fun pre_val () (_ BitVec 256) #x01))".to_string(),
+        ),
         z3_resource_units: 42,
         duration_ms: 15,
         timestamp: "2026-11-24T12:00:00Z".to_string(),
@@ -154,7 +156,8 @@ fn test_blocker2_real_framework_evidence_e2_e3_and_unproven_separation() {
     assert_eq!(r1.tier, "E1");
 
     // Two disjoint witness families + measured zero-loss patched control => E2
-    ev.witness_digests.push(("Z3_cvc5_SMT".to_string(), "0xabc123def456".to_string()));
+    ev.witness_digests
+        .push(("Z3_cvc5_SMT".to_string(), "0xabc123def456".to_string()));
     ev.patched_profit_usd = Some(0.0);
     let r2 = aggregate_framework_validation(true, &ev);
     assert_eq!(r2.tier, "E2");
@@ -225,8 +228,15 @@ fn test_bandit_zero_pull_guard_and_leontief_priors() {
     let mut bandit = Ucb1Bandit::default();
     let mut mask = std::collections::HashSet::new();
     mask.insert(ToolArm::MovyFuzzer);
-    let (arm, _reason, _score) =
-        controller::select_arm_with_catalog_prior(&mut bandit, "MATH", false, false, false, &mask, None);
+    let (arm, _reason, _score) = controller::select_arm_with_catalog_prior(
+        &mut bandit,
+        "MATH",
+        false,
+        false,
+        false,
+        &mask,
+        None,
+    );
     assert_eq!(arm, ToolArm::MovyFuzzer);
     let before_pulls = bandit.arms[&arm].pulls;
 
@@ -267,6 +277,7 @@ fn test_bandit_zero_pull_guard_and_leontief_priors() {
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     };
     assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 0).unwrap() - 0.20).abs() < 1e-9);
     assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 3).unwrap() - 0.05).abs() < 1e-9);
@@ -333,9 +344,12 @@ fn test_monitor_dual_cloud_azure_and_gcp_topology() {
         subagent_model: "shadow-foundry/gpt-6.2-astra".to_string(),
         ..LiveTelemetryConfig::default()
     };
-    assert!(LiveMonitor::new(azure_cfg.clone()).validate_master_topology().is_ok());
+    assert!(LiveMonitor::new(azure_cfg.clone())
+        .validate_master_topology()
+        .is_ok());
 
-    let (ssh_key, ssh_target, remote_cmd) = LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
+    let (ssh_key, ssh_target, remote_cmd) =
+        LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
     assert!(!ssh_key.as_os_str().is_empty());
     assert!(ssh_target.contains("40.90.237.97"));
     assert!(remote_cmd.contains("telemetry_agent.py"));
@@ -345,7 +359,9 @@ fn test_monitor_dual_cloud_azure_and_gcp_topology() {
         subagent_model: "gemini-3.5-pro".to_string(),
         ..azure_cfg
     };
-    assert!(LiveMonitor::new(bad_model_cfg).validate_master_topology().is_err());
+    assert!(LiveMonitor::new(bad_model_cfg)
+        .validate_master_topology()
+        .is_err());
 }
 
 #[test]
@@ -387,7 +403,9 @@ fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
         net_delta_usd: 0.0,
         bayes_confidence: 0.35,
     };
-    assert!(router.enqueue_validation_job(&job).expect("enqueue_validation_job"));
+    assert!(router
+        .enqueue_validation_job(&job)
+        .expect("enqueue_validation_job"));
     let claimed = router
         .claim_pending_validation_jobs("pkg30-test-worker", 4)
         .expect("claim_pending_validation_jobs");
@@ -434,7 +452,10 @@ fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
     router
         .complete_validation_job(&valid_e3)
         .expect("valid E3 outcome must pass SQL CHECK constraints");
-    assert_eq!(router.get_measured_patched_control_profit("JOB-PKG30-001"), Some(0.0));
+    assert_eq!(
+        router.get_measured_patched_control_profit("JOB-PKG30-001"),
+        Some(0.0)
+    );
     assert!(router.has_verifier_signoff("JOB-PKG30-001"));
 
     // Grounded SMT witness write/readback
@@ -445,8 +466,10 @@ fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
             target_module: "pool".to_string(),
             target_function: "swap".to_string(),
             package_digest: "0x1eab000011112222".to_string(),
-            formula_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            source_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
+            formula_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                .to_string(),
+            source_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                .to_string(),
             bytecode_grounded: true,
             non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
             solver_family: "z3".to_string(),
@@ -515,6 +538,7 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "DOC-DEEPBOOK-V2".to_string(),
@@ -529,6 +553,7 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
     ];
 
@@ -557,17 +582,27 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
 
     // Matching generation passes
     let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(40), None);
-    assert_eq!(loaded.len(), 1, "truncated prior rows must fail the numerical guard");
+    assert_eq!(
+        loaded.len(),
+        1,
+        "truncated prior rows must fail the numerical guard"
+    );
     assert!(!loaded[0].truncated);
 
     // Newer expected checkpoint rejects stale generation (fail-closed)
     let stale_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(50), None);
-    assert!(stale_rejected.is_empty(), "Stale generation must be rejected fail-closed");
+    assert!(
+        stale_rejected.is_empty(),
+        "Stale generation must be rejected fail-closed"
+    );
 
     // Corrupt SBF file rejects fail-closed and does NOT fall back
     std::fs::write(&sbf_file, b"CORRUPT_SBF_PAYLOAD_NOT_ENOUGH_BYTES").unwrap();
     let corrupt_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, None, None);
-    assert!(corrupt_rejected.is_empty(), "Corrupt SBF file must fail-closed with empty priors");
+    assert!(
+        corrupt_rejected.is_empty(),
+        "Corrupt SBF file must fail-closed with empty priors"
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
@@ -601,7 +636,7 @@ fn test_track_b_hdc_4096_sketch_and_popcount_xor_deduplication() {
     // Deduplicator correctly filters exact or near duplicates
     let mut dedup = HdcDeduplicator::new(128);
     assert!(!dedup.is_duplicate_or_insert(sig_a, 0)); // first seen -> false
-    assert!(dedup.is_duplicate_or_insert(sig_b, 0));  // exact duplicate -> true
+    assert!(dedup.is_duplicate_or_insert(sig_b, 0)); // exact duplicate -> true
     assert!(!dedup.is_duplicate_or_insert(sig_d, 64)); // distinct -> false
 }
 
@@ -618,7 +653,9 @@ fn test_track_b_ipc_stream_telemetry_metrics_collector_and_sqlite_bus() {
     cfg.explicit_sophia_override = true;
     let router = StorageRouter::new(cfg);
 
-    router.init_ipc_bus_schema().expect("init schema with ipc_stream_telemetry");
+    router
+        .init_ipc_bus_schema()
+        .expect("init schema with ipc_stream_telemetry");
 
     let mut collector = IpcStreamMetricsCollector::new(
         "STREAM-KUZU-001",
@@ -637,7 +674,9 @@ fn test_track_b_ipc_stream_telemetry_metrics_collector_and_sqlite_bus() {
     assert!(snapshot.p50_us > 0.0);
     assert!(snapshot.p99_us >= snapshot.p50_us);
 
-    router.record_stream_telemetry(&snapshot).expect("record_stream_telemetry");
+    router
+        .record_stream_telemetry(&snapshot)
+        .expect("record_stream_telemetry");
 
     let latest = router
         .get_latest_stream_telemetry("kuzu_l2_w1_w10.arrow")
@@ -657,30 +696,54 @@ fn test_track_b_calibration_and_patched_target_quarantine() {
 
     // Calibration IDs must be quarantined
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool", "DOM-CETUS-002", "0xdigest1"
+        "cetus",
+        "pool",
+        "DOM-CETUS-002",
+        "0xdigest1"
     ));
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool", "DOM-CETUS-SHLW-001", "0xdigest1"
+        "cetus",
+        "pool",
+        "DOM-CETUS-SHLW-001",
+        "0xdigest1"
     ));
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool", "DOM-MOVE-VERIF-CFG-002", "0xdigest1"
+        "cetus",
+        "pool",
+        "DOM-MOVE-VERIF-CFG-002",
+        "0xdigest1"
     ));
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool", "CALIB-01", "0xdigest1"
+        "cetus",
+        "pool",
+        "CALIB-01",
+        "0xdigest1"
     ));
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool", "calib-16", "0xdigest1"
+        "cetus",
+        "pool",
+        "calib-16",
+        "0xdigest1"
     ));
     assert!(is_known_calibration_or_patched_historical_target(
-        "cetus", "pool_vuln_v1", "PROP_ANY", "0xdigest1"
+        "cetus",
+        "pool_vuln_v1",
+        "PROP_ANY",
+        "0xdigest1"
     ));
 
     // Fresh live targets must NOT be quarantined
     assert!(!is_known_calibration_or_patched_historical_target(
-        "cetus_clmm", "clmm_pool", "PROP_LIVE_FLASH_LOAN_001", "0xdeadbeef1234"
+        "cetus_clmm",
+        "clmm_pool",
+        "PROP_LIVE_FLASH_LOAN_001",
+        "0xdeadbeef1234"
     ));
     assert!(!is_known_calibration_or_patched_historical_target(
-        "deepbook", "clob_v2", "PROP_LIVE_SPREAD_OVERFLOW", "0xfeedface5678"
+        "deepbook",
+        "clob_v2",
+        "PROP_LIVE_SPREAD_OVERFLOW",
+        "0xfeedface5678"
     ));
 }
 
@@ -707,8 +770,10 @@ fn test_track_b_blob_query_and_null_witness_bcs_zero_mock() {
             target_module: "pool".to_string(),
             target_function: "swap".to_string(),
             package_digest: "0xdead001".to_string(),
-            formula_sha256: "1111111111111111111111111111111111111111111111111111111111111111".to_string(),
-            source_sha256: "2222222222222222222222222222222222222222222222222222222222222222".to_string(),
+            formula_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+                .to_string(),
+            source_sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+                .to_string(),
             bytecode_grounded: true,
             non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
             solver_family: "z3".to_string(),
@@ -736,8 +801,10 @@ fn test_track_b_blob_query_and_null_witness_bcs_zero_mock() {
             target_module: "pool".to_string(),
             target_function: "swap".to_string(),
             package_digest: "0xdead002".to_string(),
-            formula_sha256: "3333333333333333333333333333333333333333333333333333333333333333".to_string(),
-            source_sha256: "4444444444444444444444444444444444444444444444444444444444444444".to_string(),
+            formula_sha256: "3333333333333333333333333333333333333333333333333333333333333333"
+                .to_string(),
+            source_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+                .to_string(),
             bytecode_grounded: true,
             non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
             solver_family: "z3".to_string(),
@@ -756,7 +823,10 @@ fn test_track_b_blob_query_and_null_witness_bcs_zero_mock() {
         .expect("query blob witness");
     assert_eq!(rows2.len(), 1);
     let blob_obj = rows2[0].get("witness_bcs").unwrap();
-    let hex_val = blob_obj.get("__blob_hex__").and_then(|v| v.as_str()).expect("must contain __blob_hex__");
+    let hex_val = blob_obj
+        .get("__blob_hex__")
+        .and_then(|v| v.as_str())
+        .expect("must contain __blob_hex__");
     assert_eq!(hex_val, "544553545f424c4f425f524f554e4454524950");
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
@@ -823,12 +893,17 @@ with open(sys.argv[1], 'wb') as f:
         .args(["-c", py_script, &arrow_file.to_string_lossy()])
         .output()
         .expect("generate test arrow IPC file");
-    assert!(out.status.success(), "PyArrow failed creating test IPC file: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "PyArrow failed creating test IPC file: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let bytes = std::fs::read(&arrow_file).expect("read arrow file");
 
     // 1. Pure Rust parser verification
-    let (sha_opt, cp_opt, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
+    let (sha_opt, cp_opt, records) =
+        parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
     assert_eq!(sha_opt.as_deref(), Some("abc123sha"));
     assert_eq!(cp_opt, Some(341905794));
     assert_eq!(records.len(), 2);
@@ -842,26 +917,45 @@ with open(sys.argv[1], 'wb') as f:
     assert!(records[1].truncated);
 
     // 2. High-level loader integration with generation checks (Zero Python subprocess)
-    let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("abc123sha"));
+    let loaded =
+        load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("abc123sha"));
     // Truncated cascade rows fail the five-guard contract and must not become priors.
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].doc_package_key, "DOC_CETUS_V1");
 
     // Stale checkpoint rejected fail-closed
-    let stale_cp = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905900), Some("abc123sha"));
-    assert!(stale_cp.is_empty(), "Stale checkpoint in Arrow must reject fail-closed");
+    let stale_cp =
+        load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905900), Some("abc123sha"));
+    assert!(
+        stale_cp.is_empty(),
+        "Stale checkpoint in Arrow must reject fail-closed"
+    );
 
     // Mismatched SHA rejected fail-closed
-    let wrong_sha = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("wrong_sha_hash"));
-    assert!(wrong_sha.is_empty(), "Mismatched SHA in Arrow must reject fail-closed");
+    let wrong_sha = load_leontief_atlas_priors_with_generation(
+        &tmp_dir,
+        Some(341905000),
+        Some("wrong_sha_hash"),
+    );
+    assert!(
+        wrong_sha.is_empty(),
+        "Mismatched SHA in Arrow must reject fail-closed"
+    );
 
     // Corrupt Arrow file rejects fail-closed even if JSON exists beside it
     let json_file = tmp_dir.join("leontief_atlas_priors.json");
     std::fs::write(&json_file, r#"[{"doc_package_key":"LEGACY_DOC","move_package_digest":"0x1","module_fn":"f","stage_effort_x":1.0,"adjoint_y":1.0,"bounded_e1_prior":0.1,"spectral_radius_hat":0.5,"kappa_cond":10.0,"truncated":false}]"#).unwrap();
 
-    std::fs::write(&arrow_file, b"ARROW1\0\0CORRUPT_FRAME_DATA_GARBAGE_BYTES_ARROW1").unwrap();
+    std::fs::write(
+        &arrow_file,
+        b"ARROW1\0\0CORRUPT_FRAME_DATA_GARBAGE_BYTES_ARROW1",
+    )
+    .unwrap();
     let corrupt_loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, None);
-    assert!(corrupt_loaded.is_empty(), "Corrupt Arrow file must fail-closed and NEVER fall back to legacy JSON");
+    assert!(
+        corrupt_loaded.is_empty(),
+        "Corrupt Arrow file must fail-closed and NEVER fall back to legacy JSON"
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
@@ -917,16 +1011,30 @@ with open(sys.argv[1], 'wb') as f:
         .args(["-c", py_script, &arrow_file.to_string_lossy()])
         .output()
         .expect("generate test arrow IPC file");
-    assert!(out.status.success(), "PyArrow failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "PyArrow failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let bytes = std::fs::read(&arrow_file).expect("read arrow file");
-    let (_, _, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
+    let (_, _, records) =
+        parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
     assert_eq!(records.len(), 1);
-    assert!(records[0].spectral_radius_hat.is_nan(), "missing rho must not default to a passing value");
-    assert!(records[0].kappa_cond.is_nan(), "missing kappa must not default to a passing value");
+    assert!(
+        records[0].spectral_radius_hat.is_nan(),
+        "missing rho must not default to a passing value"
+    );
+    assert!(
+        records[0].kappa_cond.is_nan(),
+        "missing kappa must not default to a passing value"
+    );
 
     let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, Some("abc123sha"));
-    assert!(loaded.is_empty(), "rows without stability guards must be rejected fail-closed");
+    assert!(
+        loaded.is_empty(),
+        "rows without stability guards must be rejected fail-closed"
+    );
 
     let effort_script = r#"
 import sys, pyarrow as pa, pyarrow.ipc as ipc
@@ -954,9 +1062,17 @@ with ipc.new_file(sys.argv[1], table.schema) as writer:
             .args(["-c", effort_script, &arrow_file.to_string_lossy(), missing])
             .output()
             .expect("generate effort guard fixture");
-        assert!(out.status.success(), "PyArrow failed: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "PyArrow failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, Some("abc123sha"));
-        assert_eq!(loaded.len(), usize::from(missing == "complete"), "{missing}");
+        assert_eq!(
+            loaded.len(),
+            usize::from(missing == "complete"),
+            "{missing}"
+        );
     }
 
     let _ = std::fs::remove_dir_all(&tmp_dir);

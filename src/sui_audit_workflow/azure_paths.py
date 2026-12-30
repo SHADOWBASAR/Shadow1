@@ -10,11 +10,20 @@ import os
 from pathlib import Path
 
 DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-AZURE_DATA_ROOT = "/srv/shadow/prod"
+# PKG163 single-SSD layout: code, durable memory, IPC and temp files have
+# distinct homes below one persistent production root.  `/dev/shm` remains an
+# explicit volatile override only; `/mnt/nvme-scratch` is never a DB root.
+AZURE_PROD_ROOT = "/srv/shadow/prod"
+AZURE_REPO_ROOT = "/srv/shadow/prod/repo"
+AZURE_MEMORY_ROOT = "/srv/shadow/prod/data/memory"
+AZURE_IPC_ROOT = "/srv/shadow/prod/ipc"
+AZURE_TMP_ROOT = "/srv/shadow/prod/tmp"
+AZURE_NVME_SCRATCH_ROOT = "/mnt/nvme-scratch"
+AZURE_DATA_ROOT = AZURE_PROD_ROOT
 AZURE_MOVE_TARGETS_DIR = "/srv/shadow/ref/move_targets"
 AZURE_BIN_DIR = "/usr/local/bin"
-AZURE_RELEASE_ROOT = "/opt/shadow/current"
-AZURE_STAGE_ROOT = "/mnt/shadow-stage/Shadow1"
+AZURE_RELEASE_ROOT = AZURE_REPO_ROOT
+AZURE_STAGE_ROOT = "/srv/shadow/staging/Shadow1"
 
 
 def resolve_repo_root(candidate_root: str | Path | None = None, *, marker_rel: str = "") -> Path:
@@ -89,12 +98,36 @@ def resolve_movy_runs_dir(repo_root: str | Path | None = None) -> str:
     return os.path.join(resolve_data_root(repo_root), "movy_runs")
 
 
+def resolve_ipc_root() -> str:
+    """Resolve durable IPC (`SHADOW_IPC_ROOT`/`SHADOW_IPC_DIR` -> prod/ipc)."""
+    for key in ("SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    return AZURE_IPC_ROOT
+
+
+def resolve_tmp_root() -> str:
+    """Resolve the persistent production temporary directory."""
+    for key in ("SHADOW_TMP_ROOT", "SHADOW_TMPDIR"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    return AZURE_TMP_ROOT
+
+
+def resolve_nvme_scratch_root() -> str:
+    """Resolve the optional NVMe cache/Cargo/temp-corpus root (never a DB root)."""
+    return os.environ.get("SHADOW_NVME_SCRATCH_ROOT", AZURE_NVME_SCRATCH_ROOT).strip() or AZURE_NVME_SCRATCH_ROOT
+
+
 def resolve_memory_store_path(filename: str, repo_root: str | Path | None = None) -> Path:
     """Resolve an existing memory DB/artifact path across `<data_root>/data/memory`, `<data_root>/memory`, and `<repo>/data/memory`."""
     root = Path(repo_root) if repo_root is not None else DEFAULT_PROJECT_ROOT
     data_root = Path(resolve_data_root(root))
     candidates = [
         data_root / "data" / "memory" / filename,
+        data_root / "memory" / filename,
         data_root / filename,
         root / "data" / "memory" / filename,
     ]
@@ -104,4 +137,6 @@ def resolve_memory_store_path(filename: str, repo_root: str | Path | None = None
                 return cand
         except OSError:
             continue
+    if data_root == Path(AZURE_DATA_ROOT):
+        return Path(AZURE_MEMORY_ROOT) / filename
     return root / "data" / "memory" / filename

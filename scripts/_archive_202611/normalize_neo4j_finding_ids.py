@@ -1,7 +1,14 @@
 from neo4j import GraphDatabase
+import os
+
+def _shadow_required_env(name):
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"Missing required environment variable: {name}")
+    return value
 
 def main():
-    driver = GraphDatabase.driver('bolt://192.168.178.41:7687', auth=('neo4j', 'shadow2026!'))
+    driver = GraphDatabase.driver('bolt://192.168.178.41:7687', auth=('neo4j', _shadow_required_env('SHADOW_LAN_PASSWORD')))
     with driver.session() as s:
         s.run('''
             MATCH (n:FindingCandidateNode)

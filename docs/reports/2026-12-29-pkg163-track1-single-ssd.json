@@ -1,0 +1,157 @@
+{
+  "schema": "shadow.pkg163.track1.single_ssd.v1",
+  "task_id": "PKG163-TRACK1-SINGLE-SSD",
+  "status": "IMPLEMENTATION_COMPLETE_OFFLINE_VALIDATED_PROD_CUTOVER_NOT_AUTHORIZED",
+  "date": "2026-12-29",
+  "branch": "feat/openclaw-sync",
+  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + preserved dirty worktree changes",
+  "scope": {
+    "write_scope": "Only the assigned Track1 source/config/script/test/report files were written by this run; foreign dirty worktree changes were preserved.",
+    "actual_graph_module_paths": [
+      "rust_controller/src/storage_router/ladybug_ipc.rs",
+      "rust_controller/src/storage_router/neo4j_ro.rs"
+    ],
+    "files_written": [
+      "src/sui_audit_workflow/azure_paths.py",
+      "rust_controller/src/cluster_coordinator.rs",
+      "rust_controller/src/mission_filter/mod.rs",
+      "rust_controller/src/invariant_synthesizer.rs",
+      "rust_controller/src/vm_execution_bridge.rs",
+      "rust_controller/src/storage_router/mod.rs",
+      "rust_controller/src/storage_router/ladybug_ipc.rs",
+      "rust_controller/src/storage_router/neo4j_ro.rs",
+      "rust_controller/src/monitor.rs",
+      "rust_controller/src/multi_protocol_aggregator.rs",
+      "scripts/ops/vm2_static_decompile_loop.py",
+      "scripts/ops/shadow_ops_auto_error_watchdog.py",
+      "scripts/monitoring/systemd/shadow-otlp-acceptance.service",
+      "config/frameworks.json",
+      "config/azure-targets.json",
+      "config/environments.json",
+      "schemas/framework_capabilities_catalog.json",
+      "scripts/ops/lanpc_graph_mirror_sync.sh",
+      "tests/test_pkg163_single_ssd_paths.py",
+      "docs/reports/2026-12-29-pkg163-track1-single-ssd.json"
+    ],
+    "not_written_by_this_run": [
+      "CI-YAML",
+      "orchestrator files",
+      "math files",
+      "project databases/graphs",
+      "systemd unit state",
+      "NVMe/fstab/mounts"
+    ]
+  },
+  "single_ssd_contract": {
+    "prod_root": "/srv/shadow/prod",
+    "repo": "/srv/shadow/prod/repo",
+    "memory": "/srv/shadow/prod/data/memory",
+    "ipc": "/srv/shadow/prod/ipc",
+    "tmp": "/srv/shadow/prod/tmp",
+    "volatile_shm": "/dev/shm only for explicit volatile caches/trace rings",
+    "nvme_scratch": "/mnt/nvme-scratch only for cache/Cargo/temp corpora; no primary databases, graph stores or durable IPC WAL",
+    "legacy_default_rule": "Active /opt/shadow/current and /mnt/disks/shadow-data defaults removed; retained legacy values in config/environments.json are explicitly dated historical_* fields."
+  },
+  "live_readonly_evidence": {
+    "observed_at_utc": "2026-12-29T17:43:39Z (initial storage/PID readback); protected PID recheck 2026-12-29T18:29:04Z",
+    "method": "SSH read-only lsblk, blkid, findmnt, ls, sudo -n wipefs -n and ps; no writes, no format, no mount, no service action",
+    "vm1": {
+      "host": "shadow-vm1 20.7.147.218",
+      "root_device": "/dev/nvme0n1p1 mounted / ext4",
+      "scratch_device": "/dev/nvme1n1 440G; no mountpoint/fstype in lsblk; sudo wipefs -n reported no signatures",
+      "paths": "/srv/shadow/prod, data/memory and ipc present; repo, tmp, /mnt/nvme-scratch, /opt/shadow/current and /mnt/disks/shadow-data absent at readback"
+    },
+    "vm2": {
+      "host": "shadow-vm2 20.84.49.17",
+      "root_device": "/dev/nvme1n1p1 mounted / ext4",
+      "scratch_device": "/dev/nvme0n1 440G; no mountpoint/fstype in lsblk; sudo wipefs -n reported no signatures",
+      "paths": "/srv/shadow/prod, data/memory and ipc present; repo, tmp, /mnt/nvme-scratch, /opt/shadow/current and /mnt/disks/shadow-data absent at readback"
+    },
+    "nvme_format": {
+      "performed": false,
+      "fstab_backup_or_nofail_change": false,
+      "reason": "Read-only evidence was collected only; no formatting or provisioning was authorized by this task."
+    },
+    "protected_pids": {
+      "initial": "44583 and 44591 were running on VM2 at 17:43:39Z; no signal/interruption was sent.",
+      "recheck": "Neither PID was present in ps at 18:29:04Z; exit cause/clean-exit evidence was not inferred or fabricated.",
+      "clean_exit_verified": false
+    }
+  },
+  "validation": [
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_single_ssd_paths.py -q",
+      "rc": 0,
+      "result": "8 passed in 1.18s"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg163_single_ssd_paths.py tests/test_movy_process_supervision.py -k 'pkg163_single_ssd_paths or azure_first_path_resolvers_and_no_legacy_gcp_defaults' -q",
+      "rc": 0,
+      "result": "9 passed, 104 deselected"
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg132_lanpc_sync_script.py -q",
+      "rc": 0,
+      "result": "4 passed"
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo check --manifest-path rust_controller/Cargo.toml --lib --locked -j2",
+      "rc": 0,
+      "result": "Finished dev profile; CARGO_CHECK_RC=0"
+    },
+    {
+      "command": "CARGO_INCREMENTAL=0 RUSTFLAGS='-C debuginfo=0' cargo test --manifest-path rust_controller/Cargo.toml --lib storage_router::tests::test_kuzu_w1_w10_structural_hints_and_sophia_cache_offline_safe --locked -j2",
+      "rc": 1,
+      "result": "Not a passing test: Windows linker failed before test execution with 'ld: cannot find -lsqlite3'. The separate link-free cargo check above passed; no environment or credentials were changed."
+    },
+    {
+      "command": ".venv/Scripts/python.exe scripts/release/gitops_guard.py check-protection",
+      "rc": 0,
+      "result": "ok=true; expected_bound_local_crates=28; errors=[]"
+    },
+    {
+      "command": "python -m py_compile <three scoped Python files> and JSON parse <four scoped JSON files>",
+      "rc": 0,
+      "result": "PY_JSON_RC=0"
+    },
+    {
+      "command": "git diff --check -- <scoped Track1 files>",
+      "rc": 0,
+      "result": "No diff-check errors; only line-ending warnings from the existing Windows worktree."
+    }
+  ],
+  "rust_s7493_and_quality_boundary": {
+    "cargo_check": "RC=0",
+    "sonar_or_coderabbit_live_scan": "not run and not claimed; no authenticated live quality-gate result was available in this run",
+    "async_path_note": "New durable IPC resolution avoids adding blocking SHM filesystem probes to async bridge paths; the remaining tree_trace SHM literal is explicitly volatile."
+  },
+  "resume": {
+    "interrupted_run_id": "f6c88a03-ab38-49dd-8933-ab9fe653aef4",
+    "saved_result": "unavailable/expired at resume; no terminal nested result was available",
+    "active_subagents_at_resume": 0,
+    "active_exec_sessions_at_resume": 0,
+    "unknown_effects_retried": false,
+    "foreign_cargo_build": "Observed read-only and not interrupted; the scoped cargo check started only after the writer was clear."
+  },
+  "production_gates": {
+    "coordinator_go": false,
+    "real_ladybug_reader_evidence": false,
+    "protected_pid_clean_exit_evidence": false,
+    "prod_cutover": false,
+    "opt_symlink": false,
+    "production_units_started": false,
+    "next_allowed_step": "Coordinator review and explicit GO, separate real Ladybug-reader evidence and verified clean-exit evidence; only then consider a separately approved staging/cutover run."
+  },
+  "protections": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "database_or_graph_resets": 0,
+    "swarm_kills": 0,
+    "f27_bound_local_crates": 28,
+    "f27_pub_mod_monitor_preserved": true,
+    "f28_preserved": true,
+    "commit_push_deploy": false
+  }
+}

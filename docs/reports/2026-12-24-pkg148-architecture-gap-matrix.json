@@ -7,7 +7,9 @@
   },
   "active_topology": {
     "primary": "172.191.172.47",
-    "heavy_verifier": "20.83.33.78",
+    "secondary": "20.121.136.17",
+    "edge_gpu": "192.168.178.36",
+    "heavy_verifier_previous": "20.83.33.78 deallocated/disabled (historical previous heavy; not an active target)",
     "gcp": "HISTORICAL_NO_ACTIVE_RUNTIME"
   },
   "evidence_boundary": {
@@ -1474,6 +1476,7 @@
     },
     {
       "id": "math:leontief_primal_adjoint",
+      "guard_binding": "Guards 1..5 via math:five_fail_closed_guards (docs/architecture/2026-12-21-shadow-4d-math-and-guards.md:31; PKG-148D-T6 2026-12-25)",
       "category": "math",
       "name": "leontief_primal_adjoint",
       "declared": "Sparse primal/adjoint L=(I-A)^-1 contagion",
@@ -1493,6 +1496,7 @@
     },
     {
       "id": "math:discounted_ucb1",
+      "superseded_as_active_target_spec_by": "math:event_reset_contextual_ucb (PKG-148D-T6, 2026-12-25; entry retained as historical implementation evidence)",
       "category": "math",
       "name": "discounted_ucb1",
       "declared": "Discounted UCB1 gamma=0.95 with 15% exploration",
@@ -2593,7 +2597,400 @@
           "line": 1
         }
       ]
+    },
+    {
+      "id": "graph:arcadedb",
+      "category": "graph",
+      "name": "arcadedb",
+      "declared": "ArcadeDB >= 26.10.1 with fail-closed CVE guard (CVE-2026-114059, 75841, 75842, 76225), loopback-only, Groovy/JS disabled, never co-resident with Neo4j, never on the 8 GB Jetson",
+      "built": "Adapter and resolution code exists (rust_controller/src/storage_router.rs:269 ArcadeDb; HTTP client edge_memory/live_graph_analytics_and_sheaf_mutator.py:8) but no ArcadeDB service is provisioned on any VM",
+      "live_evidence": "No provisioned ArcadeDB instance and no live service readback; adapter/tests are code evidence only - service-level status NOT_PROVISIONED (PKG-149-W6 correction 2026-12-25)",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+          "line": 24
+        },
+        {
+          "path": "rust_controller/src/storage_router.rs",
+          "line": 269
+        },
+        {
+          "path": "rust_controller/tests/test_azure_live_wiring_regression.rs",
+          "line": 81
+        }
+      ]
+    },
+    {
+      "id": "graph:falkordb",
+      "category": "graph",
+      "name": "falkordb",
+      "declared": "FalkorDB v6.2.1 as optional GraphBLAS matrix scratchpad",
+      "built": "Declared complementary graph role in the engineering blueprint; no adapter or wiring hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "No provisioning or runtime evidence; PKG-148D-T5 owns the multi-graph sync decision",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "id": "graph:ladybugdb_23n_25r_superset",
+      "category": "graph",
+      "name": "ladybugdb_23n_25r_superset",
+      "declared": "LadybugDB v0.24+ superset with 23+ node and 25+ relationship tables, 5 cross-layer bridges and HNSW/FTS/CSR/WCOJ capabilities exceeding Kuzu AST/CFG/CPG/L2 coverage",
+      "built": "edge_memory/ladybug_graph_engine.py currently creates 13 node and 20 relationship tables with NaviX HNSW (:1210) and WCOJ query (:1308); superset tables and 5 cross-layer bridges are the open PKG-148D-T1 build",
+      "live_evidence": "Scratch generalprobe 55.105 L2 nodes and byte-identical Arrow export; >100k production parity and superset build open",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 644
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1210
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1308
+        }
+      ]
+    },
+    {
+      "id": "math:five_fail_closed_guards",
+      "category": "math",
+      "name": "five_fail_closed_guards",
+      "declared": "Guards 1..5: spectral radius rho < 1-1e-10; condition kappa <= 1e6 warn / 1e12 abort; non-negativity min(x) >= -1e-9; relative residual <= 1e-9*max(norm(d,1),1); orientation A[target, source] plus tritemporal dates",
+      "built": "Implemented in research/quality_atlas/effort_leontief.py and cited as Guards 1..5 fail-closed in research/quality_atlas/release_learning.py:1157",
+      "live_evidence": "Primary cutover receipts report primal/adjoint relative residuals at ~1e-16..1e-17 for the reported generations",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 23
+        },
+        {
+          "path": "research/quality_atlas/release_learning.py",
+          "line": 1157
+        },
+        {
+          "path": "research/quality_atlas/effort_leontief.py",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "math:supra_diim_3layer",
+      "category": "math",
+      "name": "supra_diim_3layer",
+      "declared": "3-Layer Supra-DIIM over liquidity, oracle and shared-object layers with corner coupling gamma and oracle lag tau",
+      "built": "Damped Leontief/Supra-DIIM propagation in rust_controller/src/dual_graph.rs:919; 3-Layer runbook in scripts/ops/run_jetson_29k_cpg_warp_leontief.py:11; coupled 7-solver path in edge_memory/sync_unified_multi_graph.py:7495",
+      "live_evidence": "Jetson 29k CPG warp Leontief runbook and Primary generation-bound receipts",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 30
+        },
+        {
+          "path": "rust_controller/src/dual_graph.rs",
+          "line": 919
+        },
+        {
+          "path": "scripts/ops/run_jetson_29k_cpg_warp_leontief.py",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "math:structural_path_analysis_spa",
+      "category": "math",
+      "name": "structural_path_analysis_spa",
+      "declared": "Structural Path Analysis for contagion path attribution under the 5 fail-closed guards",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap until an implementation with tests and reader effect exists",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "math:bilevel_stress_test_lp",
+      "category": "math",
+      "name": "bilevel_stress_test_lp",
+      "declared": "Bilevel stress-test LP coupling defense and attack objectives under the 5 fail-closed guards",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "math:eisenberg_noe_clearing",
+      "category": "math",
+      "name": "eisenberg_noe_clearing",
+      "declared": "Eisenberg-Noe fixed-point clearing with cyclic rho >= 0.95 trigger and deficit attribution",
+      "built": "solve_eisenberg_noe_clearing integrated in the 7-solver function-granular Leontief path (edge_memory/sync_unified_multi_graph.py:7687, 7800)",
+      "live_evidence": "Evaluated in the canonical SBF/Arrow solver path with deficit totals",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 32
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7800
+        }
+      ]
+    },
+    {
+      "id": "math:woodbury_rank_k_3tier_solver",
+      "category": "math",
+      "name": "woodbury_rank_k_3tier_solver",
+      "declared": "Sherman-Morrison-Woodbury rank-k updates with re-solve after M=16 plus 3-Tier solver (NumPy BLAS <= 256, NumPy CSR <= 50k, Jetson CUDA 13.2 cuSPARSE FP64 >= 100k edges)",
+      "built": "sherman_morrison_woodbury_update in edge_memory/sync_unified_multi_graph.py:7686, 7815; Jetson FP64 8-op worker boundary constants in scripts/ops/run_jetson_cuda_leontief_worker.py:889",
+      "live_evidence": "Benchmarked in the 7-solver path; Jetson tier evidenced by the CUDA worker runbook",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 33
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7815
+        }
+      ]
+    },
+    {
+      "id": "math:max_plus_tropical_algebra",
+      "category": "math",
+      "name": "max_plus_tropical_algebra",
+      "declared": "Max-Plus tropical algebra with rho >= 1 and Red-Herring d_PGQ sink damping",
+      "built": "solve_sparse_max_plus_tropical imported in edge_memory/sync_unified_multi_graph.py:7689",
+      "live_evidence": "Part of the canonical SBF/Arrow solver path",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 34
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7689
+        }
+      ]
+    },
+    {
+      "id": "math:one_hodge_laplacian_flow",
+      "category": "math",
+      "name": "one_hodge_laplacian_flow",
+      "declared": "1-Hodge-Laplacian flow decomposition isolating divergence-free cyclic flows",
+      "built": "Declared in the 4D math specification; no implementation symbol hit in the tracked-source scan 2026-12-25",
+      "live_evidence": "None; honest gap",
+      "status": "NOT_PROVISIONED",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "math:qf_bv256_q64_64_exact",
+      "category": "math",
+      "name": "qf_bv256_q64_64_exact",
+      "declared": "Exact QF_BV256 and Q64.64 fixed-point verification with the 7-value boundary vector on ruint::Uint<256, 4>",
+      "built": "prover_smt.rs Z3/cvc5 dual-solver racer; accumulation_engine.rs:131 q64_64_integer_and_rem; property_spec.rs and invariant_synthesizer.rs SMT2 theorem emission",
+      "live_evidence": "Bytecode-grounded SMT2 closure tests and Primary solver receipts",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 36
+        },
+        {
+          "path": "rust_controller/src/prover_smt.rs",
+          "line": 5
+        },
+        {
+          "path": "rust_controller/src/accumulation_engine.rs",
+          "line": 131
+        }
+      ]
+    },
+    {
+      "id": "math:qfhrr_conformal_hdc",
+      "category": "math",
+      "name": "qfhrr_conformal_hdc",
+      "declared": "qFHRR 4096-bit HDC POPCNT deduplication (D=2048) and ConformalHDC frontier",
+      "built": "4096-bit HDC deduplication evidenced in rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs:4; ConformalHDC has no implementation symbol hit in the tracked-source scan",
+      "live_evidence": "HDC dedup test evidence; ConformalHDC remains an honest open gap",
+      "status": "PARTIAL",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 17
+        },
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 36
+        },
+        {
+          "path": "rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "id": "math:event_reset_contextual_ucb",
+      "category": "math",
+      "name": "event_reset_contextual_ucb",
+      "declared": "Event-Reset Contextual UCB: no continuous gamma=0.95 decay on grounded evidence; 80 percent soft reset (retention_gamma=0.80) strictly on real EventSoftReset/UPGRADED_FROM package-digest transitions; E1PriorWeight <= 0.20/(1+visits); zero synthetic pulls and 0.0 reward until grounded orthogonal witness evidence",
+      "built": "schemas/scheduler_event_reset_ucb.schema.json:4 (Draft 2020-12 SSOT); src/sui_audit_workflow/scheduler.py:346, 374 rank_targets_with_leontief_and_event_reset_ucb; Rust scheduler per target-architecture row 45",
+      "live_evidence": "Primary cutover generation-bound live UCB/SQLite receipts with reward_policy=zero and priors generation match; supersedes math:discounted_ucb1 as the active target specification",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 39
+        },
+        {
+          "path": "schemas/scheduler_event_reset_ucb.schema.json",
+          "line": 4
+        },
+        {
+          "path": "src/sui_audit_workflow/scheduler.py",
+          "line": 374
+        },
+        {
+          "path": "docs/architecture/2026-12-21-shadow-target-architecture.md",
+          "line": 45
+        }
+      ]
+    },
+    {
+      "id": "math:fixed_share_discounted_hedge",
+      "category": "math",
+      "name": "fixed_share_discounted_hedge",
+      "declared": "Fixed-Share Discounted Prequential Hedge with gamma=0.95, alpha_share=0.08, w_min=0.05 and strict causality label_time < t",
+      "built": "FixedShareDiscountedHedgeCalibrator in edge_memory/sync_unified_multi_graph.py:7694 and hedge weight routing :7265; research/quality_atlas/release_learning.py owner module",
+      "live_evidence": "Calibrator integrated in the canonical solver path; prequential causality asserted by the quality-atlas owner module",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 45
+        },
+        {
+          "path": "edge_memory/sync_unified_multi_graph.py",
+          "line": 7694
+        }
+      ]
+    },
+    {
+      "id": "math:map_elites_4d_pareto_10d",
+      "category": "math",
+      "name": "map_elites_4d_pareto_10d",
+      "declared": "4D MAP-Elites archive with 10D Pareto frontier preventing collapse onto single-contract trivial functions",
+      "built": "rust_controller/src/search_space_4d.rs:4; rust_controller/src/scheduler_mmode.rs:1; rust_controller/src/bandit_policy.rs:77 (10D Pareto fitness)",
+      "live_evidence": "Test evidence in pkg69, pkg72, ci_offline and math_recovery suites",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 18
+        },
+        {
+          "path": "rust_controller/src/search_space_4d.rs",
+          "line": 4
+        },
+        {
+          "path": "rust_controller/src/bandit_policy.rs",
+          "line": 77
+        }
+      ]
+    },
+    {
+      "id": "contract:tritemporal_identity_contract",
+      "category": "contract",
+      "name": "tritemporal_identity_contract",
+      "declared": "Tritemporal contract: separate imported_at, describes_code_at, modeled_effect_lag; content_digest != run_id; package_key != move_package_digest; half-open validity intervals [first_affected, first_fixed) with automatic STALE marking",
+      "built": "edge_memory/ladybug_graph_engine.py:13-16 contract header, :715/:731 table columns, :1155-1161 half-open interval filter",
+      "live_evidence": "Implemented in the LadybugDB engine; production acceptance tracked with the superset build",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+          "line": 11
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 13
+        },
+        {
+          "path": "edge_memory/ladybug_graph_engine.py",
+          "line": 1155
+        }
+      ]
+    },
+    {
+      "id": "contract:core_invariants_m1_m8",
+      "category": "contract",
+      "name": "core_invariants_m1_m8",
+      "declared": "8 core invariants M1..M8 (including M8 version-mix/upgrade skew) bound into accumulation and SMT2 emission",
+      "built": "rust_controller/src/accumulation_engine.rs:446 (M8_VERSION_MIX_UPGRADE at vector slot 8); rust_controller/src/invariant_synthesizer.rs:3808 accumulation binding",
+      "live_evidence": "Invariant dispatcher and SMT2 emission covered by generated-invariants and property-restoration tests",
+      "status": "LIVE",
+      "source_refs": [
+        {
+          "path": "rust_controller/src/accumulation_engine.rs",
+          "line": 446
+        },
+        {
+          "path": "rust_controller/src/invariant_synthesizer.rs",
+          "line": 3808
+        }
+      ]
     }
   ],
-  "capability_count": 144
+  "capability_count": 162,
+  "pkg149_w6_update": {
+    "updated_at_utc": "2026-12-25T16:06:54Z",
+    "typo_fix": "transposed provider prefix (nuejkk) corrected to azure-nuekjk (4 occurrences: queue L33/L59, progress knowledge_review.model, capsule pkg_148d.models)",
+    "arcadedb_status_correction": "graph:arcadedb PARTIAL -> NOT_PROVISIONED at service level (no provisioned instance, no live readback; adapter+tests remain built-evidence)",
+    "tracked_clean": {
+      "math:qfhrr_conformal_hdc": "PARTIAL",
+      "math:map_elites_4d_pareto_10d": "LIVE",
+      "graph:falkordb": "NOT_PROVISIONED"
+    },
+    "ssot_pointer": "docs/progress.json#/pkg149_w6_ssot_typo_and_gates_2026_12_25"
+  },
+  "pkg148d_t6_supplement": {
+    "updated_at_utc": "2026-12-25T14:41:39Z",
+    "added_rows": 18,
+    "previous_capability_count": 144,
+    "new_capability_count": 162,
+    "additive_only": true,
+    "superseded_as_active_target_spec": "math:discounted_ucb1 -> math:event_reset_contextual_ucb",
+    "guard_binding_amendment": "math:leontief_primal_adjoint now references math:five_fail_closed_guards",
+    "honest_status_notes": "NOT_PROVISIONED (no implementation hit in tracked-source scan 2026-12-25): math:structural_path_analysis_spa, math:bilevel_stress_test_lp, math:one_hodge_laplacian_flow, graph:falkordb; PARTIAL: graph:arcadedb (adapter+test, live readback open), math:qfhrr_conformal_hdc (HDC dedup test evidence, ConformalHDC no hit), graph:ladybugdb_23n_25r_superset (13 node/20 rel tables today, T1 open)",
+    "sources": [
+      "C:/Users/Users/.gemini/antigravity/brain/75874a49-d105-4ef7-a962-42322acb806b/scratch/openclaw_architecture_gap_supplement.md",
+      "docs/architecture/2026-12-21-shadow-4d-math-and-guards.md",
+      "docs/architecture/2026-12-21-shadow-engineering-blueprint.md",
+      "docs/architecture/2026-12-21-shadow-target-architecture.md"
+    ]
+  }
 }

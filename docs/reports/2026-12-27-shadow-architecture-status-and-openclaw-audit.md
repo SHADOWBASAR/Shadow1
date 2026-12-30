@@ -1,8 +1,8 @@
 # SHADOW Architektur-, OpenClaw- & Live-Statusbericht (2026-12-27)
 
-**Erstellt:** 2026-12-27 (Europe/Berlin)  
-**Desktop-Repo (dieser Commit):** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, Basis `809f1f9c`)  
-**Aktiver OpenClaw-Worktree (nur lesend geprüft, Single-Writer gewahrt):** `C:/Users/User/Desktop/Shadow1-openclaw-wt` (`feat/openclaw-sync`, `HEAD c36b3293` + aktive PKG-157-Subagenten-Welle)  
+**Erstellt:** 2026-12-27 (Europe/Berlin)
+**Desktop-Repo (dieser Commit):** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, Basis `809f1f9c`)
+**Aktiver OpenClaw-Worktree (nur lesend geprüft, Single-Writer gewahrt):** `C:/Users/User/Desktop/Shadow1-openclaw-wt` (`feat/openclaw-sync`, `HEAD c36b3293` + aktive PKG-157-Subagenten-Welle)
 **Evidenzgrenze:** **`E2 = 0`, `E3 = 0`, `full_loop_accepted = false`, `0` Mainnet-Transaktionen**
 
 ---

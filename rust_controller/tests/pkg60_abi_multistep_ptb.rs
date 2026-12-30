@@ -9,16 +9,26 @@ use shadow_rust_controller::parallax_fork::{
 #[test]
 fn test_tx_context_param_type_detection_and_stripping() {
     assert!(ParallaxForkRunner::is_tx_context_param_type("&TxContext"));
-    assert!(ParallaxForkRunner::is_tx_context_param_type("&mut TxContext"));
-    assert!(ParallaxForkRunner::is_tx_context_param_type("tx_context::TxContext"));
-    assert!(ParallaxForkRunner::is_tx_context_param_type("&mut sui::tx_context::TxContext"));
-    assert!(ParallaxForkRunner::is_tx_context_param_type("&0x2::tx_context::TxContext"));
+    assert!(ParallaxForkRunner::is_tx_context_param_type(
+        "&mut TxContext"
+    ));
+    assert!(ParallaxForkRunner::is_tx_context_param_type(
+        "tx_context::TxContext"
+    ));
+    assert!(ParallaxForkRunner::is_tx_context_param_type(
+        "&mut sui::tx_context::TxContext"
+    ));
+    assert!(ParallaxForkRunner::is_tx_context_param_type(
+        "&0x2::tx_context::TxContext"
+    ));
     assert!(ParallaxForkRunner::is_tx_context_param_type(
         "&mut 0x0000000000000000000000000000000000000000000000000000000000000002::tx_context::TxContext"
     ));
 
     assert!(!ParallaxForkRunner::is_tx_context_param_type("&Clock"));
-    assert!(!ParallaxForkRunner::is_tx_context_param_type("&mut PythState"));
+    assert!(!ParallaxForkRunner::is_tx_context_param_type(
+        "&mut PythState"
+    ));
     assert!(!ParallaxForkRunner::is_tx_context_param_type("vector<u8>"));
     assert!(!ParallaxForkRunner::is_tx_context_param_type("u64"));
 
@@ -99,7 +109,10 @@ fn test_strip_tx_context_call_args_prevents_arity_mismatch_in_seed_json() {
         after_fn[1], 0x03,
         "explicit arguments count must be 3 after stripping &mut TxContext"
     );
-    assert_eq!(&after_fn[2..11], &[0x01, 0x00, 0x00, 0x01, 0x01, 0x00, 0x01, 0x02, 0x00]);
+    assert_eq!(
+        &after_fn[2..11],
+        &[0x01, 0x00, 0x00, 0x01, 0x01, 0x00, 0x01, 0x02, 0x00]
+    );
 }
 
 #[test]

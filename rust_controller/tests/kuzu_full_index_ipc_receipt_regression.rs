@@ -61,13 +61,20 @@ fn complete_index_lookup_and_ipc_stamp_track_digest_drift_and_withdrawal() {
         assert_eq!(lookup.outcome, expected);
         assert_eq!(lookup.hints, ["W1:checked_shlw"]);
         let receipt = router
-            .stamp_kuzu_read_outcome_in_control("fixture_target", lookup.outcome, &lookup.source_detail)
+            .stamp_kuzu_read_outcome_in_control(
+                "fixture_target",
+                lookup.outcome,
+                &lookup.source_detail,
+            )
             .unwrap();
         let readback: serde_json::Value =
             serde_json::from_slice(&std::fs::read(receipt).unwrap()).unwrap();
         assert_eq!(readback["kuzu_read_outcome"], expected.as_str());
         assert_eq!(readback["kuzu_index_complete"], true);
-        assert!(readback["kuzu_source_detail"].as_str().unwrap().contains("shm_index"));
+        assert!(readback["kuzu_source_detail"]
+            .as_str()
+            .unwrap()
+            .contains("shm_index"));
     }
 
     // Keep the complete index in place but rotate the summary revision: the cached
@@ -76,7 +83,9 @@ fn complete_index_lookup_and_ipc_stamp_track_digest_drift_and_withdrawal() {
     let drift = cache.lookup_w1_w10_hints(&router, "pool", "swap");
     assert_eq!(drift.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
     assert!(drift.hints.is_empty());
-    assert!(drift.source_detail.contains("kuzu_summary_index_corpus_sha256_mismatch"));
+    assert!(drift
+        .source_detail
+        .contains("kuzu_summary_index_corpus_sha256_mismatch"));
     let receipt = router
         .stamp_kuzu_read_outcome_in_control("fixture_target", drift.outcome, &drift.source_detail)
         .unwrap();
@@ -93,11 +102,20 @@ fn complete_index_lookup_and_ipc_stamp_track_digest_drift_and_withdrawal() {
     )
     .unwrap();
     let withdrawn = cache.lookup_w1_w10_hints(&router, "pool", "swap");
-    assert_eq!(withdrawn.outcome, KuzuReadOutcome::IndexUnavailableFailClosed);
+    assert_eq!(
+        withdrawn.outcome,
+        KuzuReadOutcome::IndexUnavailableFailClosed
+    );
     assert!(withdrawn.hints.is_empty());
-    assert!(withdrawn.source_detail.contains("kuzu_index_withdrawn_fail_closed"));
+    assert!(withdrawn
+        .source_detail
+        .contains("kuzu_index_withdrawn_fail_closed"));
     let receipt = router
-        .stamp_kuzu_read_outcome_in_control("fixture_target", withdrawn.outcome, &withdrawn.source_detail)
+        .stamp_kuzu_read_outcome_in_control(
+            "fixture_target",
+            withdrawn.outcome,
+            &withdrawn.source_detail,
+        )
         .unwrap();
     let readback: serde_json::Value =
         serde_json::from_slice(&std::fs::read(receipt).unwrap()).unwrap();

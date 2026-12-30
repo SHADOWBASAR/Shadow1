@@ -1,8 +1,7 @@
 use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
 use shadow_rust_controller::mission_filter::{
-    encode_leontief_atlas_priors_sbf, load_leontief_atlas_priors,
-    lookup_bounded_leontief_e1_prior, match_leontief_prior_for_seed_with_fn,
-    normalize_leontief_doc_key, to_leontief_prior_snapshot,
+    encode_leontief_atlas_priors_sbf, load_leontief_atlas_priors, lookup_bounded_leontief_e1_prior,
+    match_leontief_prior_for_seed_with_fn, normalize_leontief_doc_key, to_leontief_prior_snapshot,
 };
 use shadow_rust_controller::search_planner::SearchPlanner;
 use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
@@ -40,6 +39,7 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "deepbook-v3".to_string(),
@@ -55,6 +55,7 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "suilend".to_string(),
@@ -70,6 +71,7 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "scallop".to_string(),
@@ -85,6 +87,7 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
         LeontiefAtlasPrior {
             doc_package_key: "navi-prime".to_string(),
@@ -100,6 +103,7 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             imported_at_unix: 0,
             describes_code_at_cp: 0,
             modeled_effect_lag_ticks: 0,
+            ..Default::default()
         },
     ]
 }
@@ -163,7 +167,10 @@ fn test_pkg62_protocol_level_sbf_leontief_prior_for_cetus_and_deepbook() {
         0,
     );
     assert_eq!(cetus_cfg.doc_package_key, "cetus-clmm");
-    assert!(cetus_eff_0 > 0.19, "visits=0 atlas_eff_prior must be > 0.19, got {cetus_eff_0}");
+    assert!(
+        cetus_eff_0 > 0.19,
+        "visits=0 atlas_eff_prior must be > 0.19, got {cetus_eff_0}"
+    );
 
     // 2. DeepBook_v3::balance_manager::mint_deposit_cap (SBF has deepbook-v3::pool::borrow_flashloan_base)
     assert_eq!(normalize_leontief_doc_key("DeepBook_v3"), "deepbook-v3");
@@ -205,8 +212,8 @@ fn test_pkg62_protocol_level_sbf_leontief_prior_for_cetus_and_deepbook() {
     let mut with_fn_override = loaded.clone();
     with_fn_override.push(LeontiefAtlasPrior {
         doc_package_key: "cetus-clmm".to_string(),
-        move_package_digest:
-            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+        move_package_digest: "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+            .to_string(),
         module_fn: "clmm_math::get_next_sqrt_price_a_up".to_string(),
         stage_effort_x: 0.31,
         adjoint_y: 1.15,
@@ -217,6 +224,7 @@ fn test_pkg62_protocol_level_sbf_leontief_prior_for_cetus_and_deepbook() {
         imported_at_unix: 0,
         describes_code_at_cp: 0,
         modeled_effect_lag_ticks: 0,
+        ..Default::default()
     });
     let specific_prior = lookup_bounded_leontief_e1_prior(&with_fn_override, &cetus_seed, 0);
     assert!(
@@ -234,7 +242,10 @@ fn test_pkg62_protocol_level_sbf_leontief_prior_for_cetus_and_deepbook() {
         4,
         0,
     );
-    assert_eq!(lookup_bounded_leontief_e1_prior(&loaded, &unknown_seed, 0), 0.0);
+    assert_eq!(
+        lookup_bounded_leontief_e1_prior(&loaded, &unknown_seed, 0),
+        0.0
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_ipc);
 }
@@ -268,7 +279,10 @@ async fn test_pkg62_parallel_slice_d_avoids_exit_101_panic() {
             iter,
         )
         .await;
-        assert_ne!(out.exit_code, 101, "Parallel Slice D iter={iter} must never exit=101");
+        assert_ne!(
+            out.exit_code, 101,
+            "Parallel Slice D iter={iter} must never exit=101"
+        );
         assert_eq!(out.exit_code, 0);
         assert!(out.skipped, "empty repo should report structured skip");
         assert!(out.skip_reason.is_some());
@@ -276,7 +290,10 @@ async fn test_pkg62_parallel_slice_d_avoids_exit_101_panic() {
 
     // 2. Corrupt/non-Move .mv file must be filtered out by discover_move_bytecode_files (no BAD_MAGIC exit=101)
     let bad_mv_repo = base.join("bad_mv_repo");
-    let bad_mv_dir = bad_mv_repo.join("build").join("pkg").join("bytecode_modules");
+    let bad_mv_dir = bad_mv_repo
+        .join("build")
+        .join("pkg")
+        .join("bytecode_modules");
     std::fs::create_dir_all(&bad_mv_dir).expect("create bad mv dir");
     let bad_mv_file = bad_mv_dir.join("corrupt.mv");
     std::fs::write(&bad_mv_file, b"NOT_VALID_MOVE_MAGIC_BYTES").expect("write bad mv");
@@ -293,12 +310,9 @@ async fn test_pkg62_parallel_slice_d_avoids_exit_101_panic() {
         "revela on invalid-magic .mv file must not exit=101"
     );
 
-    let out_bad_mv = VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(
-        &bad_mv_repo,
-        &db_path,
-        5,
-    )
-    .await;
+    let out_bad_mv =
+        VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(&bad_mv_repo, &db_path, 5)
+            .await;
     assert_ne!(out_bad_mv.exit_code, 101);
     assert_eq!(out_bad_mv.exit_code, 0);
     assert!(out_bad_mv.skipped);
@@ -319,9 +333,18 @@ async fn test_pkg62_parallel_slice_d_avoids_exit_101_panic() {
 
     // 4. SQLite URL formatting must always be absolute with forward slashes and ?mode=rwc
     let sql_url = VmExecutionBridge::format_sqlite_rwc_url(&db_path);
-    assert!(sql_url.starts_with("sqlite:///"), "unexpected sqlite url: {sql_url}");
-    assert!(sql_url.ends_with("?mode=rwc"), "missing mode=rwc: {sql_url}");
-    assert!(!sql_url.contains('\\'), "sqlite url must not contain backslashes: {sql_url}");
+    assert!(
+        sql_url.starts_with("sqlite:///"),
+        "unexpected sqlite url: {sql_url}"
+    );
+    assert!(
+        sql_url.ends_with("?mode=rwc"),
+        "missing mode=rwc: {sql_url}"
+    );
+    assert!(
+        !sql_url.contains('\\'),
+        "sqlite url must not contain backslashes: {sql_url}"
+    );
 
     let _ = std::fs::remove_dir_all(&base);
 }

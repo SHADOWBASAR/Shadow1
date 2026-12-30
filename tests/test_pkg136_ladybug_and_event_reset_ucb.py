@@ -148,7 +148,13 @@ def test_ladybug_v27_schema_tritemporal_vector_wcoj_and_arrow(tmp_path: pathlib.
 
         # Vector similarity search (always returns honest backend tag)
         sim = eng.query_similar_cpg_nodes(v_target, top_k=2)
-        assert sim["vector_backend"] in ("navix_hnsw", "exact_cosine_fallback")
+        # PKG-150 (a318afbf) added LadybugDB's native array cosine similarity
+        # as a third honest backend tag; the tag still names the real engine.
+        assert sim["vector_backend"] in (
+            "navix_hnsw",
+            "exact_cosine_fallback",
+            "ladybug_array_cosine_similarity",
+        )
         assert sim["results"][0]["cpg_id"] == "cpg::navi::borrow"
 
         # Atomic Zero-JSON Arrow IPC v2 export + legacy mirror

@@ -1032,12 +1032,10 @@ async fn pkg147_parallax_runner_delegates_service_info_with_single_flight_cache(
         Some("CACHE_HIT"),
         "a TTL hit is cached metadata, not fresh fork-access evidence"
     );
-    assert!(
-        report2
-            .grpc_message()
-            .unwrap_or_default()
-            .contains("service_info_cached=true")
-    );
+    assert!(report2
+        .grpc_message()
+        .unwrap_or_default()
+        .contains("service_info_cached=true"));
     assert_eq!(
         info_calls.load(Ordering::SeqCst),
         1,

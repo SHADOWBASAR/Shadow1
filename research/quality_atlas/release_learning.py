@@ -23,9 +23,29 @@ import tempfile
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+# Direct CLI execution puts research/quality_atlas (not the repository root)
+# on sys.path.  Resolve the root from this file so the same command works in
+# GitLab runners, local checkouts and from any caller working directory.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+
 
 CHANNELS = ("editorial readiness", "documentation integration", "release timing")
 DEFAULT_ARROW_PRIORS_PATH = Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc")) / "leontief_atlas_priors.arrow"
+
+
+def leontief_prior_writer_lock_path() -> Path:
+    """Return the shared lock for every Leontief prior publisher."""
+    configured = (
+        os.environ.get("SHADOW_LEONTIEF_WRITER_LOCK_ROOT")
+        or os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+    )
+    root = Path(configured).expanduser() if configured else DEFAULT_ARROW_PRIORS_PATH.parent
+    return root.resolve() / ".locks" / "leontief_priors.writer.lock"
 
 
 class InputError(ValueError):
@@ -491,6 +511,26 @@ def _filter_calibration_marked_prior_rows(
     return kept, dropped
 
 
+def compute_leontief_generation_id(
+    snapshot_sha256: str,
+    checkpoint_seq: int,
+) -> str:
+    """Deterministic canonical generation identity ``gen-<checkpoint>-<snapshot16>``.
+
+    Binds a prior generation to exactly one ``(checkpoint_seq, snapshot_sha256)`` pair so
+    writer, readers, and the UCB1 generation bus share ONE reproducible identity
+    (matches the Jetson timer artifact format, e.g. ``gen-341905794-<sha16>``).
+    Cross-generation blending therefore stays detectable (``content_digest != run_id``).
+    """
+    snap = str(snapshot_sha256 or "").strip().lower()
+    if len(snap) != 64 or any(ch not in "0123456789abcdef" for ch in snap):
+        raise InputError(f"snapshot_sha256 must be a 64-char lowercase hex string (got {snapshot_sha256!r})")
+    cp = int(checkpoint_seq)
+    if cp < 0:
+        raise InputError(f"checkpoint_seq must be a non-negative integer (got {checkpoint_seq!r})")
+    return f"gen-{cp}-{snap[:16]}"
+
+
 def write_canonical_leontief_sbf_and_arrow(
     priors: Sequence[Mapping[str, Any]],
     *,
@@ -503,6 +543,7 @@ def write_canonical_leontief_sbf_and_arrow(
     imported_at: str | None = None,
     describes_code_at: str | None = None,
     modeled_effect_lag: str = "1_tick",
+    generation_id: str | None = None,
     metadata: Mapping[str, Any] | None = None,
     extra_json_fields: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -519,6 +560,15 @@ def write_canonical_leontief_sbf_and_arrow(
     declared at all) and rows carrying only harmless tokens stay allowed -
     the drop is reported as calibration_filtered_count (and
     calibration_filtered_targets in the result dict).
+
+    PKG-148D-T3 strict generation binding: when an explicit ``generation_id`` (the
+    deterministic ``compute_leontief_generation_id`` value for this snapshot and
+    checkpoint) is passed, every kept prior row MUST carry the same explicit
+    ``generation_id`` and a row ``checkpoint_seq`` equal to the envelope; missing or
+    mismatched rows are rejected fail-closed instead of being silently re-stamped
+    (a prior generation must never be silently replaced by a new hash). Without an
+    explicit ``generation_id`` the envelope generation is derived and stamped
+    (legacy mode, backward compatible for existing producers).
     """
     import pyarrow as pa
     import pyarrow.ipc as pa_ipc
@@ -543,14 +593,65 @@ def write_canonical_leontief_sbf_and_arrow(
         canonical_payload_bytes = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
         snap_sha = hashlib.sha256(canonical_payload_bytes).hexdigest()
 
+    deterministic_generation_id = compute_leontief_generation_id(snap_sha, eff_cp)
+    if generation_id is not None:
+        env_generation_id = str(generation_id).strip()
+        if env_generation_id != deterministic_generation_id:
+            raise InputError(
+                "generation_id mismatch: explicit envelope generation "
+                f"{env_generation_id!r} != deterministic {deterministic_generation_id!r} "
+                "for this snapshot_sha256/checkpoint_seq pair"
+            )
+        for idx, row in enumerate(kept_priors):
+            row_gen = row.get("generation_id")
+            row_gen_str = str(row_gen).strip() if row_gen is not None else ""
+            if not row_gen_str:
+                raise InputError(
+                    f"prior[{idx}].generation_id: missing explicit prior generation "
+                    f"(strict envelope generation_id={deterministic_generation_id!r})"
+                )
+            if row_gen_str != env_generation_id:
+                raise InputError(
+                    f"prior[{idx}].generation_id: prior generation {row_gen_str!r} != "
+                    f"envelope generation_id {env_generation_id!r}"
+                )
+            # PKG161-CODERABBIT-TRIAGE (row checkpoint): compare the
+            # NORMALIZED row checkpoint (checkpoint_seq OR
+            # describes_code_at_cp, mirroring _normalize_canonical_prior_rows)
+            # against the envelope checkpoint; rows without either field keep
+            # inheriting the envelope default. Previously a row carrying only
+            # describes_code_at_cp slipped through strict mode and published a
+            # row checkpoint that diverged from the SBF header.
+            if "checkpoint_seq" in row or "describes_code_at_cp" in row:
+                try:
+                    row_cp = int(
+                        row["checkpoint_seq"]
+                        if "checkpoint_seq" in row
+                        else row["describes_code_at_cp"]
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise InputError(
+                        f"prior[{idx}].checkpoint_seq: invalid integer "
+                        f"({row.get('checkpoint_seq', row.get('describes_code_at_cp'))!r})"
+                    ) from exc
+                if row_cp != eff_cp:
+                    raise InputError(
+                        f"prior[{idx}].checkpoint_seq: row checkpoint {row_cp} != "
+                        f"envelope checkpoint_seq {eff_cp}"
+                    )
+    else:
+        env_generation_id = deterministic_generation_id
+
     for r in rows:
         r["snapshot_sha256"] = snap_sha
+        r["generation_id"] = env_generation_id
 
     # Build Arrow IPC v2 table (column order keeps Rust mission_filter.rs offsets intact + includes all 9 required cols)
     schema_meta: dict[bytes, bytes] = {
         b"schema_version": b"1",
         b"snapshot_sha256": snap_sha.encode("ascii"),
         b"checkpoint_seq": str(eff_cp).encode("ascii"),
+        b"generation_id": env_generation_id.encode("ascii"),
         b"imported_at": imp_iso.encode("utf-8"),
         b"describes_code_at": desc_str.encode("utf-8"),
         b"modeled_effect_lag": lag_str.encode("utf-8"),
@@ -670,15 +771,11 @@ def write_canonical_leontief_sbf_and_arrow(
         arrow_targets.append(DEFAULT_ARROW_PRIORS_PATH)
         sbf_targets.append(default_dir / "leontief_atlas_priors.sbf")
 
-    for ap in arrow_targets:
-        _atomic_write_bytes(ap, arrow_bytes)
-    for sp in sbf_targets:
-        _atomic_write_bytes(sp, sbf_bytes)
-
     json_payload_dict: dict[str, Any] = {
         "schema_version": 1,
         "snapshot_sha256": snap_sha,
         "checkpoint_seq": eff_cp,
+        "generation_id": env_generation_id,
         "imported_at": imp_iso,
         "describes_code_at": desc_str,
         "modeled_effect_lag": lag_str,
@@ -704,9 +801,15 @@ def write_canonical_leontief_sbf_and_arrow(
             allow_nan=False,
             separators=(",", ":"),
         ).encode("utf-8")
-        for jp in json_targets:
-            _atomic_write_bytes(jp, json_bytes)
-        json_target_str = str(json_targets[0])
+    with acquire_edge_writer_lock(leontief_prior_writer_lock_path(), timeout_seconds=30.0):
+        for ap in arrow_targets:
+            _atomic_write_bytes(ap, arrow_bytes)
+        for sp in sbf_targets:
+            _atomic_write_bytes(sp, sbf_bytes)
+        if json_targets:
+            for jp in json_targets:
+                _atomic_write_bytes(jp, json_bytes)
+            json_target_str = str(json_targets[0])
 
     return {
         "arrow_path": str(arrow_targets[0]) if arrow_targets else None,
@@ -714,6 +817,7 @@ def write_canonical_leontief_sbf_and_arrow(
         "json_compat_path": json_target_str,
         "snapshot_sha256": snap_sha,
         "checkpoint_seq": eff_cp,
+        "generation_id": env_generation_id,
         "imported_at": imp_iso,
         "describes_code_at": desc_str,
         "modeled_effect_lag": lag_str,
@@ -4242,6 +4346,191 @@ def _plan_next_audit_assignments_live(
         source_edges_sha256=str(live_state["sha256"]),
     )
     return report
+
+def _persistent_bandit_state_lock(path: Path | str, timeout_seconds: float = 30.0):
+    """Kernel-mutex lock for the persistent UCB bandit state file.
+
+    PKG161-FINAL-RACE-1: the previous O_EXCL lock-file design was unsafe
+    (time-based stale unlink after 300 s without owner/liveness/heartbeat,
+    plus a blind finally-unlink). This is a REAL OS kernel mutex, analogous
+    to the Cold-Hydration writer lock:
+
+    - Windows: msvcrt.locking(fd, LK_NBLCK, 1) over one byte of a PERSISTENT
+      lock file, bounded retries until timeout_seconds.
+    - POSIX: fcntl.flock(fd, LOCK_EX | LOCK_NB), bounded retries.
+
+    Contract:
+    - The lock file is persistent and is NEVER unlinked; there is no
+      time-based stale stealing of a live owner's lock.
+    - Release is ONLY the unlock of the owner's own handle (unlock is bound
+      to this fd, so a foreign lock is never released by our finally).
+    - A crashed owner is recovered by the OS itself: the kernel drops the
+      byte-range/flock lock when the owning process or handle dies, so no
+      owner/liveness/heartbeat heuristics are needed at all.
+    - Acquisition failure after the bounded retries raises InputError.
+    """
+    import contextlib
+    import time as _time
+
+    try:
+        import msvcrt
+    except ImportError:
+        msvcrt = None
+        import fcntl
+
+    lock_path = Path(path).with_name(Path(path).name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+
+    @contextlib.contextmanager
+    def _held():
+        fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR)
+
+        def _try_lock() -> bool:
+            try:
+                if msvcrt is not None:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+            return True
+
+        def _unlock() -> None:
+            if msvcrt is not None:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+
+        deadline = _time.monotonic() + float(timeout_seconds)
+        while not _try_lock():
+            if _time.monotonic() >= deadline:
+                os.close(fd)
+                raise InputError(
+                    "could not acquire the persistent bandit state kernel "
+                    f"lock {lock_path} within {timeout_seconds}s"
+                )
+            _time.sleep(0.05)
+        try:
+            yield
+        finally:
+            # Release ONLY the lock this handle owns; the persistent lock
+            # file is never deleted and a foreign lock is never touched.
+            _unlock()
+            os.close(fd)
+
+    return _held()
+
+
+def replay_reward_committed_events(
+    state_path: Path | str,
+    events: Sequence[Mapping[str, Any]],
+    *,
+    exploration_c: float = 1.41421356,
+    default_retention: float = 0.80,
+    lock_already_held: bool = False,
+) -> Dict[str, Any]:
+    """PKG-161 Stage C: idempotent replay of RewardCommitted events.
+
+    Replays a sequence of RewardCommitted events into the versioned
+    persistent Event-Reset UCB bandit state file (`pkg161_v1`). The replay
+    is idempotent and keyed on assignment_id: replaying the same event
+    stream twice leaves pulls, rewards and Thompson alpha/beta EXACTLY
+    unchanged (byte-identical duplicates are counted, never double applied;
+    a duplicate with a diverging arm/reward/outcome payload fails closed).
+    outcome_verified is forwarded RAW - only the strict bool True counts as
+    verified, truthy text such as "false"/"yes" is never verified. Ungrounded
+    events (outcome_verified not True / timeout / error / unavailable /
+    NotApplicable / mock) never produce a pull, a reward or a Thompson
+    update; out-of-range rewards (<0 or >1) and positive rewards on
+    unverified outcomes fail closed with ValueError. No synthetic rewards
+    are invented anywhere.
+
+    The load-commit-save cycle is serialized by the kernel mutex
+    _persistent_bandit_state_lock (see its docstring for the exact
+    contract). Private callers that already hold that lock (outer
+    transaction) pass lock_already_held=True and skip the re-acquire;
+    re-entrant acquisition on the non-recursive kernel mutex would deadlock.
+    """
+    from src.sui_audit_workflow.scheduler import (
+        PERSISTENT_BANDIT_STATE_SCHEMA_VERSION,
+        EventResetUcbBandit,
+    )
+
+    import contextlib
+
+    if not isinstance(events, Sequence) or isinstance(events, (str, bytes)):
+        raise InputError("events must be a sequence of RewardCommitted event objects")
+    path = Path(state_path)
+    tallies = {
+        "committed": 0,
+        "duplicate_no_double_count": 0,
+        "ungrounded_no_reward": 0,
+        "ignored_unknown_event": 0,
+    }
+    if lock_already_held:
+        # Outer transaction already holds the kernel mutex; a re-entrant
+        # acquisition on the non-recursive mutex would deadlock.
+        guard = contextlib.nullcontext()
+    else:
+        guard = _persistent_bandit_state_lock(path)
+    with guard:
+        bandit = EventResetUcbBandit(
+            exploration_c=exploration_c,
+            default_retention=default_retention,
+            state_path=path,
+        )
+        for index, event in enumerate(events):
+            if not isinstance(event, Mapping):
+                raise InputError(f"event {index} must be a mapping")
+            event_type = str(event.get("event", "") or "")
+            if event_type != "RewardCommitted":
+                tallies["ignored_unknown_event"] += 1
+                continue
+            # PKG161-CODERABBIT-TRIAGE (missing reward): the reward is a
+            # MANDATORY field; a missing value must never be silently
+            # defaulted to 0.0 (an explicitly recorded 0.0 stays 0.0).
+            if "reward" not in event:
+                raise InputError(
+                    f"event {index} (assignment_id="
+                    f"{event.get('assignment_id', '')!r}): RewardCommitted "
+                    "requires an explicit 'reward' field"
+                )
+            receipt = bandit.commit_execution_reward(
+                str(event.get("arm_id", "") or ""),
+                event["reward"],
+                str(event.get("assignment_id", "") or ""),
+                # RAW pass-through: the bandit enforces the strict bool contract;
+                # bool(...) here would launder truthy text like "false" into True.
+                outcome_verified=event.get("outcome_verified", False),
+                package_digest=str(event.get("package_digest", "") or ""),
+            )
+            status = str(receipt.get("status", ""))
+            if status not in tallies:
+                tallies[status] = 0
+            tallies[status] += 1
+        save_receipt = bandit.save_state(path)
+    return {
+        "schema_version": PERSISTENT_BANDIT_STATE_SCHEMA_VERSION,
+        "events_total": len(events),
+        "tallies": tallies,
+        "save": save_receipt,
+        "arms": {
+            arm_id: {
+                "raw_pulls": st.raw_pulls,
+                "pulls": st.pulls,
+                "total_reward": st.total_reward,
+                "verified_pulls": st.verified_pulls,
+                "thompson_alpha": st.thompson_alpha,
+                "thompson_beta": st.thompson_beta,
+                "package_digest": st.package_digest,
+                "reset_count": st.reset_count,
+            }
+            for arm_id, st in bandit.arms.items()
+        },
+    }
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)

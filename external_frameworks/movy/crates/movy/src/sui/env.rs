@@ -1759,4 +1759,49 @@ mod extra_sources_standalone_tests {
             .expect("missing extra source must not error");
         assert!(staged.is_none());
     }
+
+    /// PKG-161-TRIAGE (comma-form contract): `--extra-sources a,b,c` must parse
+    /// into EXACTLY the same three PathBufs as three separate `--extra-sources`
+    /// flags. A regression that keeps the comma form as ONE joined "a,b,c" path
+    /// would reach the staging/BCS path as a single unreadable file and panic
+    /// before the compile — this test pins the documented value_delimiter
+    /// contract at the Clap/Resolver boundary.
+    #[test]
+    fn extra_sources_comma_form_parses_identically_to_separate_flags() {
+        use clap::Parser;
+
+        #[derive(Parser)]
+        #[command(name = "iso")]
+        struct IsoCli {
+            #[command(flatten)]
+            iso: BuildIsolationArgs,
+        }
+
+        let comma = IsoCli::try_parse_from(["iso", "--extra-sources", "a.move,b.move,c.move"])
+            .expect("comma-delimited form must parse (documented value_delimiter)");
+        let separate = IsoCli::try_parse_from([
+            "iso",
+            "--extra-sources",
+            "a.move",
+            "--extra-sources",
+            "b.move",
+            "--extra-sources",
+            "c.move",
+        ])
+        .expect("separate-flag form must parse");
+
+        assert_eq!(comma.iso.extra_sources, separate.iso.extra_sources);
+        assert_eq!(comma.iso.extra_sources.as_ref().map(Vec::len), Some(3));
+        // the comma form must NEVER stay a single joined path
+        assert!(
+            !comma
+                .iso
+                .extra_sources
+                .iter()
+                .flatten()
+                .any(|p| p.to_string_lossy().contains(',')),
+            "comma form leaked a joined path into the resolver: {:?}",
+            comma.iso.extra_sources
+        );
+    }
 }

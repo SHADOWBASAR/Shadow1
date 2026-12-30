@@ -2,6 +2,7 @@
 
 **Task:** PKG-148-TREE-SITTER-MOVE-AST-20261224
 **Erzeugt:** 2026-12-24T22:20:42+00:00
+**Aktualisiert (PKG-148D-T6):** 2026-12-25 — vollständiges flowchart TB-Gesamtarchitektur-Mermaid ersetzt die frühere 8-Box-Skizze; SSOT-Roadmap: docs/openclaw_queue.json#/pkg_148_roadmap; kanonischer Index: docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (7386 Symbole, 110 Call-Edges, 21 Dataflows, Base 6f2f38e0 dirty).
 **Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan; PKG-148 ergänzt einen echten Tree-sitter-Move-Parse als statische Evidenz.
 
 ## Scope und Evidenztrennung
@@ -17,18 +18,62 @@
 ## Mermaid-Übersicht
 
 ~~~mermaid
-flowchart LR
-  CLI[Movy v0.0.4 CLI] --> Bridge[VmExecutionBridge und Movy Pipeline]
-  Bridge --> Bus[SQLite WAL Bus und ipc_validation_queue]
-  Bridge --> Arrow[Arrow IPC unter /dev/shm/shadow_ipc]
-  Bus --> Rust[Rust Controller und UCB/Leontief]
-  Arrow --> Graph[LadybugDB und Kùzu L2/CPG]
-  Graph --> Other[DuckPGQ Neo4j HelixDB Graphnosis]
-  Rust --> Metrics[Prometheus Exporter :9101]
-  Fork[gRPC :9002 und :9006] --> Bridge
+flowchart TB
+  subgraph EDGE["Edge GPU — Jetson Orin Nano (192.168.178.36, CUDA 13.2 FP64)"]
+    J_LEO["Sparse-Leontief + 8-Op + 5 Guards\n(same-generation priors.arrow/.sbf)"]
+  end
+
+  subgraph VM1["Primary VM1 — 172.191.172.47 (Multi-Role Movy + Live Execution)"]
+    M_FUZZ["Movy v0.0.4 Multi-Role (10 Crates)\nOffline-Warm-Mode -> :9002 (0 HTTP-429)\nFlashWrapper + 7 Oracles + 8 Static + BV256"]
+    RC1["Rust Controller (28 Crates + monitor)\nEvent-Reset UCB + Fixed-Share Hedge + 4D MAP-Elites"]
+    P1_9002["PARALLAX :9002 (Unpatched CP 341905794)\n+ Pyth 149B BCS / 4-Step Hermes"]
+    P1_9006["PARALLAX :9006 (Patched Negative Control)"]
+    IPC1["Zero-JSON Bus (/dev/shm/shadow_ipc)\nArrow IPC v2 + SQLite WAL"]
+    M_FUZZ --> IPC1 --> RC1
+    P1_9002 --> M_FUZZ
+    RC1 --> P1_9002
+    RC1 --> P1_9006
+  end
+
+  subgraph VM2["Secondary VM2 — 20.121.136.17 shadowvm2 (Heavy Verification + Master Graph)"]
+    M_NF["Movy 9 Non-Fuzz Subcommands (0 sui fuzz)\ntrace-tx | fuzz-one | test | build-deploy(offline)\nreplay-seed | static-analysis | type/call-graph | export-repo-info"]
+    REV["Revela 1.0.0 (625+ Module + V1->V2 Diff)"]
+    SKRY["Skry (45 Datalog W1..W11)"]
+    MS["MoveScanner (6 IR-Modi) + sui-move-lint"]
+    KD["Knowdit (Neo4j Auth sauber gefixt)"]
+    PRV["sui-prover (Boogie + Move-2024 Fallback + Lean4-Pfad)\n+ Z3/cvc5 QF_BV256 Dual-Racer (+ Certora-Gate)"]
+    PTB["PARALLAX PTB-Verifier (:9002 vs :9006)\nObject-Arg-Synthese (Pool/Market/Obligation/FlashLoan)"]
+    RC2["Rust Controller + Standalone In-VM Sparse-Leontief/UCB"]
+    M_NF & REV & SKRY & MS & KD & PRV --> PTB --> RC2
+  end
+
+  subgraph GRAPHS["Multi-Graph, Memory & 5 Domänenwissen-Stores (synchron auf beiden VMs)"]
+    LBUG["LadybugDB v0.24+ (ladybug_cpg_v27.lbug >100k)\n+ lbug_l2_w1_w10.arrow"]
+    NEO["Neo4j 5.26 Dual-Graph\n(ProtocolGraph != ExecutionGraph, STALE on UPGRADED_FROM)"]
+    HLX["HelixDB (Graph+Vector+BM25) + Graphnosis (.gai)"]
+    DPGQ["DuckPGQ (shadow_pgq.duckdb, strikt Read-Only)"]
+    AF["ArcadeDB (>=26.10.1 CVE-gepatcht) + FalkorDB (Scratchpad)"]
+    COG["Kognitives Gedächtnis: Sophia III (asi_arch_memory.db)\n+ PUMA (move_rules.metta) + Cognee ECL"]
+    KB["5 Domänenwissen-Stores (KB1..KB5 aktiv verdrahtet)\nDoku | Code | Laufzeit | Verifikation | Graph\n+ BQ shadow_asi_arch (78 Exporte + 4 Views)"]
+    LBUG & NEO & HLX & DPGQ & AF & COG & KB --> RC1
+    LBUG & NEO & HLX & DPGQ & AF & COG & KB --> RC2
+  end
+
+  subgraph OBS["Observability, CI & Gates"]
+    PROM["Prometheus :9101 + OTLP 60s -> ShadowAcceptance_CL\n+ Grafana Cloud (shadow-multi-vm-v27)"]
+    CI["SonarQube MCP/CLI + CodeRabbit CLI + GitHub CI\n+ MAF 1.26+ CosmosCheckpointStore"]
+  end
+
+  J_LEO -- "same-gen rsync + SHA-256" --> VM1
+  J_LEO -- "same-gen rsync + SHA-256" --> VM2
+  VM1 <-- "Bidirektionale Cross-Node-Bridge\n(Witnesses, Crashes, Priors, Receipts)" --> VM2
+  VM1 & VM2 --> GRAPHS
+  RC1 & RC2 --> PROM --> CI
 ~~~
 
 Die Pfeile beschreiben Quell- und Schnittstellenwiring aus dem Index, nicht einen in diesem Lauf gemessenen Datenfluss.
+
+Das flowchart TB ist die verbindliche Zielarchitektur aus dem PKG-148C-Supplement (C:/Users/User/.gemini/antigravity/brain/75874a49-d105-4ef7-a962-42322acb806b/scratch/openclaw_architecture_gap_supplement.md). Der Laufzeit- und Verdrahtungsstatus der einzelnen Knoten bleibt separat ehrlich ausgewiesen (E2=0, E3=0, full_loop_accepted=false; Secondary 20.121.136.17 Builds/Deployment offen).
 
 ## 1. Movy Subcommands — Movy v0.0.4, tatsächlich belegt
 
