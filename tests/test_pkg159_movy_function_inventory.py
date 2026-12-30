@@ -40,6 +40,7 @@ SCENARIO_TESTS = CRATES / "movy-sui" / "tests" / "cheats_scenario_contract.rs"
 MOVY_MAIN = CRATES / "movy" / "src" / "main.rs"
 
 HEAD_COMMIT = "de3307f63c5d376ec8a4f048bd967a17903d1f5a"
+G1_SOURCE_REANCHOR_COMMIT = "63c710481b4c236e01c2c1327b6ca6b7a610e5c0"
 
 
 def _lines(path: Path) -> list[str]:
@@ -81,6 +82,7 @@ class TestReportContract:
         text = REPORT.read_text(encoding="utf-8")
         assert "PKG159-MOVY-INVENTORY" in text
         assert HEAD_COMMIT in text
+        assert G1_SOURCE_REANCHOR_COMMIT in text
         assert "E2=0" in text and "E3=0" in text
         assert "full_loop_accepted=false" in text
         assert "0.0.4" in text
@@ -477,7 +479,7 @@ class TestStaticAnalysisInventory:
     def test_static_analysis_args_anchored(self):
         sa = CRATES / "movy" / "src" / "sui" / "static_analysis.rs"
         _line_has(sa, 26, "pub struct SuiStaticAnalysisArgs")
-        _line_has(sa, 56, "fn collect_static_analysis_grpc_ids")
+        _line_has(sa, 57, "fn collect_static_analysis_grpc_ids")
 
     def test_export_repo_info_guard(self):
         eri = CRATES / "movy" / "src" / "analysis" / "export_repo_info.rs"
@@ -489,7 +491,7 @@ class TestOtherSubcommandAnchors:
     def test_arg_struct_anchors(self):
         cases = [
             (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 410, "pub struct SuiFuzzArgs"),
-            (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 482, "pub async fn run"),
+            (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 483, "pub async fn run"),
             (CRATES / "movy" / "src" / "sui" / "fuzz_one.rs", 17, "pub struct SuiFuzzOneArgs"),
             (CRATES / "movy" / "src" / "sui" / "test.rs", 26, "pub struct SuiTestArgs"),
             (CRATES / "movy" / "src" / "sui" / "deploy.rs", 24, "pub struct SuiBuildDeployArgs"),

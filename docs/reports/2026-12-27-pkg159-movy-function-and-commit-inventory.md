@@ -247,3 +247,12 @@ Der Windows-Host besitzt **keinen C-Compiler** (gcc/clang/cl fehlen; rustup-Defa
 ### 11.6 Koordinator-Abstimmung
 
 Die Koordinator-Gesamtabnahme (144 passed / 1 skipped / 2 failed) traf auf den Übergangskonflikt zwischen alter Inventur ( Dormant-Assertions) und P0-Implementierung. Der Writer-Scope wurde daraufhin auf `tests/test_pkg159_movy_function_inventory.py` und diesen Bericht erweitert (gleicher Writer, alter Inventur-Writer abgeschlossen). Die Dormant-Assertions wurden nicht gelöscht, sondern durch aktive Verträge ersetzt (TestCheatScenarioP0State) und für genuinely fehlende APIs als Negativtests belassen.
+
+### 11.7 G1-Quell-Reankerung auf 63c71048
+
+Fuer ADO Run 19 auf Commit `63c710481b4c236e01c2c1327b6ca6b7a610e5c0` wurden die beiden durch spaetere Format-/Integrationsaenderungen verschobenen Zeilenanker erneut am tatsaechlichen Quellstand bestaetigt:
+
+- `external_frameworks/movy/crates/movy/src/sui/static_analysis.rs`: `pub(crate) fn collect_static_analysis_grpc_ids` steht in Zeile **57** (vorher 56).
+- `external_frameworks/movy/crates/movy/src/sui/fuzz.rs`: `pub async fn run` steht in Zeile **483** (vorher 482).
+
+Die Funktionen bleiben vorhanden; ausschliesslich die revisionsgebundenen Zeilenanker wurden aktualisiert. Dies ist kein zusaetzlicher Laufzeit- oder E2-/E3-Nachweis.
