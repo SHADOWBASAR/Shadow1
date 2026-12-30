@@ -247,6 +247,29 @@ def generate_multi_hop_ptb_seeds(witnesses: List[Dict[str, Any]]) -> List[Dict[s
             )
     return generated_seeds
 
+def _resolve_fuzz_output_path(
+    path: str | Path, *, allowed_root: str | Path
+) -> Path:
+    """Resolve one fuzz output path and reject traversal or symlink escapes.
+
+    The allowed root is the explicitly supplied fuzz_out_dir or, when that
+    argument is absent, the canonical SHADOW_MOVY_FUZZ_OUT_DIR. Callers keep
+    their existing temporary-directory and VM output contracts, while no child
+    write can escape the selected root.
+    """
+    root = Path(allowed_root).expanduser().resolve(strict=False)
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.resolve(strict=False)
+    if resolved != root and not resolved.is_relative_to(root):
+        raise ValueError(
+            f"fuzz output path outside allowed root rejected: {resolved} "
+            f"(root={root})"
+        )
+    return resolved
+
+
 def inject_seeds_into_directories(
     seeds: List[Dict[str, Any]],
     movy_runs_dir: Optional[str] = None,
@@ -261,20 +284,39 @@ def inject_seeds_into_directories(
     """
     effective_runs_dir = movy_runs_dir or MOVY_RUNS_DIR
     effective_ipc_dir = ipc_seeds_dir or IPC_SEEDS_DIR
-    effective_fuzz_out = (fuzz_out_dir or os.environ.get("SHADOW_MOVY_FUZZ_OUT_DIR", "").strip()) or None
+    raw_fuzz_out = (
+        fuzz_out_dir or os.environ.get("SHADOW_MOVY_FUZZ_OUT_DIR", "").strip()
+    ) or None
+    effective_fuzz_root = (
+        Path(raw_fuzz_out).expanduser().resolve(strict=False) if raw_fuzz_out else None
+    )
+    effective_fuzz_out = str(effective_fuzz_root) if effective_fuzz_root else None
+    if effective_fuzz_root is not None:
+        # Validate the existing queue component before any destination write.
+        # This catches a pre-existing queue symlink to /etc, /srv, or elsewhere.
+        _resolve_fuzz_output_path(
+            effective_fuzz_root / "queue", allowed_root=effective_fuzz_root
+        )
     injected_by_target = {t: 0 for t in ALL_MOVY_TARGETS}
     total_injected = 0
     seeds_by_target: Dict[str, List[Dict[str, Any]]] = {t: [] for t in ALL_MOVY_TARGETS}
     write_errors: Dict[str, Dict[str, Any]] = {}
     write_error_count = 0
 
-    def write_json(path: str, payload: Any) -> bool:
+    def write_json(
+        path: str, payload: Any, *, allowed_root: Optional[Path] = None
+    ) -> bool:
         # Directory creation is part of the write, not an unchecked preflight.
         # Never repair ownership or redirect to a different corpus on failure.
         nonlocal write_error_count
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as dst:
+            write_path = (
+                str(_resolve_fuzz_output_path(path, allowed_root=allowed_root))
+                if allowed_root is not None
+                else path
+            )
+            os.makedirs(os.path.dirname(write_path), exist_ok=True)
+            with open(write_path, "w", encoding="utf-8") as dst:
                 json.dump(payload, dst, indent=2)
             return True
         except OSError as exc:
@@ -327,8 +369,12 @@ def inject_seeds_into_directories(
 
         # PKG-175-T1b: also drop the seed into the live fuzz output queue so movy's
         # startup ingestion (out/queue) actually consumes it.
-        if effective_fuzz_out:
-            write_json(os.path.join(effective_fuzz_out, "queue", f"{seed_id}.json"), seed)
+        if effective_fuzz_root is not None:
+            write_json(
+                os.path.join(effective_fuzz_out, "queue", f"{seed_id}.json"),
+                seed,
+                allowed_root=effective_fuzz_root,
+            )
 
     # Additionally write combined ptb_seeds.json files for --ptb-files CLI option
     ptb_files_written = []

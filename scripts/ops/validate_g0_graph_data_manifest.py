@@ -64,6 +64,7 @@ for path in sys.argv[1:]:
             except Exception:
                 src.seek(0); t = ipc.open_stream(src).read_all(); d["format"] = "stream"
         d["rows"] = t.num_rows
+        d["columns"] = list(t.schema.names)
         if "w_predicate" in t.schema.names:
             from collections import Counter
             d["w_predicate"] = dict(Counter(t.column("w_predicate").to_pylist()))
@@ -87,12 +88,23 @@ class Runner:
     def remote(self):
         return bool(self.host)
 
+    def _ssh_base(self):
+        # Host keys must already be provisioned in the user's trusted
+        # known_hosts.  Never auto-accept an unknown or changed host key.
+        ssh = [
+            "ssh",
+            "-o", "BatchMode=yes",
+            "-o", "IdentitiesOnly=yes",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "ConnectTimeout=15",
+        ]
+        if self.key:
+            ssh += ["-i", self.key]
+        return ssh
+
     def run(self, cmd):
         if self.remote:
-            ssh = ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=15"]
-            if self.key:
-                ssh += ["-i", self.key]
-            full = ssh + ["%s@%s" % (self.user, self.host), cmd]
+            full = self._ssh_base() + ["%s@%s" % (self.user, self.host), cmd]
             p = subprocess.run(full, capture_output=True, text=True, timeout=self.timeout)
             return p.returncode, p.stdout, p.stderr
         p = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=self.timeout)
@@ -102,10 +114,7 @@ class Runner:
         argv = " ".join(shlex.quote(a) for a in args)
         if self.remote:
             cmd = "%s - %s" % (shlex.quote(python), argv)
-            ssh = ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=15"]
-            if self.key:
-                ssh += ["-i", self.key]
-            full = ssh + ["%s@%s" % (self.user, self.host), cmd]
+            full = self._ssh_base() + ["%s@%s" % (self.user, self.host), cmd]
             p = subprocess.run(full, input=script, capture_output=True, text=True, timeout=self.timeout)
             return p.returncode, p.stdout, p.stderr
         p = subprocess.run([python, "-", *args], input=script, capture_output=True, text=True, timeout=self.timeout)
@@ -114,7 +123,14 @@ class Runner:
     def exists(self, path):
         if self.remote:
             rc, out, _ = self.run("test -e %s && echo Y || echo N" % shlex.quote(path))
-            return out.strip() == "Y"
+            if rc != 0:
+                return None
+            answer = out.strip()
+            if answer == "Y":
+                return True
+            if answer == "N":
+                return False
+            return None
         return os.path.exists(path)
 
     def size(self, path):
@@ -154,12 +170,51 @@ class Runner:
             return None
 
     def corpus_lines(self, path):
-        cmd = "gzip -dc %s | wc -l" % shlex.quote(path)
-        rc, out, _ = self.run(cmd)
+        # pipefail is essential: without it an invalid gzip stream can make
+        # `wc -l` print a plausible-looking zero and hide the gzip failure.
+        pipeline = "gzip -dc -- %s | wc -l" % shlex.quote(path)
+        cmd = "bash -o pipefail -c %s" % shlex.quote(pipeline)
+        try:
+            rc, out, _ = self.run(cmd)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if rc != 0:
+            return None
         try:
             return int(out.strip())
-        except ValueError:
+        except (TypeError, ValueError):
             return None
+
+
+def _sanitize_local_write_path(path, root=None):
+    """Resolve *path* and require it to name a file below *root*.
+
+    The default root is the invocation directory.  Resolving both paths before
+    comparison rejects absolute/relative escapes and existing symlink escapes.
+    No directory is created and no file is opened by this validation helper.
+    """
+    if path is None or not str(path).strip() or "\0" in str(path):
+        raise ValueError("local output path must be non-empty and NUL-free")
+    root_real = os.path.realpath(os.fspath(root) if root is not None else os.getcwd())
+    if not os.path.isdir(root_real):
+        raise ValueError("local output root is not a directory: %s" % root_real)
+    raw_path = os.fspath(path)
+    candidate = os.path.realpath(
+        raw_path if os.path.isabs(raw_path) else os.path.join(root_real, raw_path)
+    )
+    root_cmp = os.path.normcase(root_real)
+    candidate_cmp = os.path.normcase(candidate)
+    try:
+        common = os.path.normcase(os.path.commonpath([root_real, candidate]))
+    except ValueError as exc:
+        raise ValueError("local output path is outside the allowed root") from exc
+    if common != root_cmp or candidate_cmp == root_cmp:
+        raise ValueError(
+            "local output path must name a file below %s" % root_real
+        )
+    if os.path.isdir(candidate):
+        raise ValueError("local output path names a directory: %s" % candidate)
+    return candidate
 
 
 def res(check_id, kind, status, expected=None, actual=None, detail=None):
@@ -173,9 +228,19 @@ def check_files(manifest, runner, vm, results):
         path = meta.get("canonical")
         per_vm = meta.get(vm, {})
         if per_vm.get("present") is False:
-            results.append(res("file:" + name, "file", "EXPECTED_ABSENT",
-                               expected="present=false (%s)" % vm, actual="absent",
-                               detail=meta.get("role")))
+            presence = runner.exists(path)
+            if presence is True:
+                results.append(res("file:" + name, "file", "FAIL",
+                                   expected="present=false (%s)" % vm, actual="present",
+                                   detail=path))
+            elif presence is False:
+                results.append(res("file:" + name, "file", "EXPECTED_ABSENT",
+                                   expected="present=false (%s)" % vm, actual="absent",
+                                   detail=meta.get("role")))
+            else:
+                results.append(res("file:" + name, "file", "FAIL",
+                                   expected="present=false (%s)" % vm, actual="unknown",
+                                   detail="existence check failed for %s" % path))
             continue
         if not runner.exists(path):
             results.append(res("file:" + name, "file", "MISSING", expected="exists", actual="absent", detail=path))
@@ -253,21 +318,55 @@ def check_arrow(manifest, runner, venv_py, results):
         data = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
     except Exception:
         data = {}
-    if not data:
-        results.append(res("arrow:reader", "arrow", "SKIPPED", detail="pyarrow unavailable or probe failed: %s" % (err.strip()[:200])))
+    if rc != 0:
+        results.append(res("arrow:reader", "arrow", "FAIL", expected="probe exit 0",
+                           actual=rc, detail="Arrow probe failed: %s" % (err.strip()[:200])))
+        return
+    if isinstance(data, dict) and data.get("error"):
+        probe_error = str(data["error"])
+        status = "SKIPPED" if probe_error.startswith("pyarrow_missing:") else "FAIL"
+        results.append(res("arrow:reader", "arrow", status,
+                           expected="usable Arrow reader", actual=None, detail=probe_error))
+        return
+    if not isinstance(data, dict) or not data:
+        results.append(res("arrow:reader", "arrow", "FAIL", expected="probe JSON results",
+                           actual=None, detail="empty or invalid Arrow probe output: %s" % (err.strip()[:200])))
         return
     for name, key in ARROW_MAP.items():
         meta = files.get(name, {})
         path = meta.get("canonical")
         if not path:
             continue
-        d = data.get(path, {})
-        if "error" in d:
-            results.append(res("arrow:" + name, "arrow", "FAIL", expected=readers.get(key, {}).get("rows"), actual=None, detail=d["error"]))
+        d = data.get(path)
+        reader = readers.get(key, {})
+        exp_rows = reader.get("rows")
+        if not isinstance(d, dict):
+            results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows,
+                               actual=None, detail="Arrow probe returned no file result for " + path))
             continue
-        exp_rows = readers.get(key, {}).get("rows")
+        if "error" in d:
+            results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows, actual=None, detail=d["error"]))
+            continue
+        declared_schema = reader.get("schema")
+        actual_columns = d.get("columns") if "columns" in d else d.get("schema")
+        if declared_schema is not None:
+            missing_columns = []
+            if not isinstance(actual_columns, list):
+                missing_columns = list(declared_schema)
+            else:
+                missing_columns = [c for c in declared_schema if c not in actual_columns]
+            if missing_columns:
+                results.append(res("arrow:" + name + ":schema", "arrow", "FAIL",
+                                   expected=declared_schema, actual=actual_columns,
+                                   detail="missing declared columns: " + ",".join(missing_columns)))
+            else:
+                results.append(res("arrow:" + name + ":schema", "arrow", "PASS",
+                                   expected=declared_schema, actual=actual_columns, detail=path))
         act_rows = d.get("rows")
-        if act_rows == 0:
+        if isinstance(act_rows, bool) or not isinstance(act_rows, int):
+            results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows,
+                               actual=act_rows, detail="Arrow row count unavailable for " + path))
+        elif act_rows == 0:
             results.append(res("arrow:" + name, "arrow", "MEASURED_ZERO", expected=exp_rows, actual=0, detail=path))
         elif exp_rows is not None and act_rows != exp_rows:
             results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows, actual=act_rows, detail=path))
@@ -275,15 +374,34 @@ def check_arrow(manifest, runner, venv_py, results):
             results.append(res("arrow:" + name, "arrow", "PASS", expected=exp_rows, actual=act_rows, detail=path))
     # W11 documented as a separate predicate -> must be absent from the Arrow
     lbug_path = files.get("lbug_l2_w1_w10.arrow", {}).get("canonical")
-    if lbug_path and lbug_path in data and "w_predicate" in data[lbug_path]:
-        labels = data[lbug_path]["w_predicate"]
-        if any(l.startswith("W11") for l in labels):
-            results.append(res("arrow:W11_separate_predicate", "arrow", "FAIL", expected="W11 absent", actual=sorted(labels), detail="W11 must NOT be in Arrow"))
+    if lbug_path:
+        d = data.get(lbug_path)
+        labels = d.get("w_predicate") if isinstance(d, dict) else None
+        columns = None
+        if isinstance(d, dict):
+            columns = d.get("columns") if "columns" in d else d.get("schema")
+        problem = None
+        if not isinstance(d, dict):
+            problem = "W11 absence is not measurable: no lbug Arrow probe result"
+        elif d.get("error"):
+            problem = "W11 absence is not measurable: %s" % d["error"]
+        elif not isinstance(columns, list) or "w_predicate" not in columns:
+            problem = "W11 absence is not measurable: required w_predicate column is missing"
+        elif not isinstance(labels, dict):
+            problem = "W11 absence is not measurable: w_predicate labels are unavailable"
+        if problem:
+            results.append(res("arrow:W11_separate_predicate", "arrow", "FAIL",
+                               expected="W11 absent with readable w_predicate",
+                               actual=columns if labels is None else labels, detail=problem))
         else:
-            results.append(res("arrow:W11_separate_predicate", "arrow", "EXPECTED_ABSENT", expected="W11 absent", actual="absent", detail="labels=" + ",".join(sorted(labels))))
+            label_names = [str(label) for label in labels]
+            if any(label.startswith("W11") for label in label_names):
+                results.append(res("arrow:W11_separate_predicate", "arrow", "FAIL", expected="W11 absent", actual=sorted(label_names), detail="W11 must NOT be in Arrow"))
+            else:
+                results.append(res("arrow:W11_separate_predicate", "arrow", "EXPECTED_ABSENT", expected="W11 absent", actual="absent", detail="labels=" + ",".join(sorted(label_names))))
 
 
-def check_generation(manifest, runner, results):
+def check_generation(manifest, runner, results, vm="ersin5"):
     gen = manifest.get("generations", {})
     exp_committed = gen.get("ladybug_write_generation", {}).get("committed_generation")
     path = manifest.get("graph_ring_files", {}).get("ladybug_cpg_v27.lbug", {}).get("canonical")
@@ -306,20 +424,77 @@ def check_generation(manifest, runner, results):
             else:
                 results.append(res("generation:write", "generation", "FAIL", expected=exp_committed, actual=committed, detail=gen_path))
     jr = manifest.get("leontief_ucb", {}).get("jetson_receipt", {})
+    expected_jr = jr.get(vm, {})
+    expected_receipt = {
+        "generation": expected_jr.get("generation"),
+        "generation_id": expected_jr.get("generation_id"),
+    }
     receipt = os.path.dirname(path) + "/jetson_latest/jetson_delivery_receipt.json" if path else None
     if receipt:
-        if runner.exists(receipt):
-            results.append(res("generation:jetson_receipt", "generation", "PASS", expected="present", actual="present",
-                               detail="ersin5=%s eb=%s" % (jr.get("ersin5", {}).get("generation"), jr.get("eb", {}).get("generation"))))
+        receipt_presence = runner.exists(receipt)
+        if receipt_presence is False:
+            results.append(res("generation:jetson_receipt", "generation", "MISSING",
+                               expected=expected_receipt, actual="absent", detail=receipt))
+        elif receipt_presence is not True:
+            results.append(res("generation:jetson_receipt", "generation", "FAIL",
+                               expected=expected_receipt, actual="unknown",
+                               detail="receipt existence check failed; " + receipt))
         else:
-            results.append(res("generation:jetson_receipt", "generation", "MISSING", expected="present", actual="absent", detail=receipt))
+            txt = runner.read_text(receipt)
+            payload = None
+            parse_error = None
+            if txt is None:
+                parse_error = "receipt is unreadable"
+            else:
+                try:
+                    payload = json.loads(txt)
+                except (TypeError, ValueError) as exc:
+                    parse_error = "receipt is empty or invalid JSON: %s" % exc
+            if not isinstance(payload, dict):
+                if parse_error is None:
+                    parse_error = "receipt JSON must be an object"
+                results.append(res("generation:jetson_receipt", "generation", "FAIL",
+                                   expected=expected_receipt,
+                                   actual=(txt.strip()[:120] if isinstance(txt, str) else None),
+                                   detail=parse_error + "; " + receipt))
+            else:
+                actual_receipt = {
+                    "generation": payload.get("generation"),
+                    "generation_id": payload.get("generation_id"),
+                }
+                problems = []
+                actual_generation = payload.get("generation")
+                expected_generation = expected_receipt["generation"]
+                if isinstance(actual_generation, bool) or not isinstance(actual_generation, int):
+                    problems.append("receipt generation is missing or not an integer")
+                if isinstance(expected_generation, bool) or not isinstance(expected_generation, int):
+                    problems.append("manifest generation is missing or not an integer")
+                elif actual_generation != expected_generation:
+                    problems.append("receipt generation does not match the selected VM manifest generation")
+                expected_generation_id = expected_receipt["generation_id"]
+                if expected_generation_id is not None and payload.get("generation_id") != expected_generation_id:
+                    problems.append("receipt generation_id does not match the selected VM manifest generation_id")
+                results.append(res("generation:jetson_receipt", "generation",
+                                   "FAIL" if problems else "PASS",
+                                   expected=expected_receipt, actual=actual_receipt,
+                                   detail=("; ".join(problems) + "; " if problems else "") + receipt))
 
 
 def summarize(results):
     counts = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    ok = not any(r["status"] in ("FAIL", "MISSING") for r in results)
+    ok = not any(
+        r["status"] in ("FAIL", "MISSING")
+        or (
+            r["status"] == "MEASURED_ZERO"
+            and isinstance(r.get("expected"), (int, float))
+            and not isinstance(r.get("expected"), bool)
+            and r["expected"] > 0
+            and r.get("actual") == 0
+        )
+        for r in results
+    )
     return {"total": len(results), "counts": counts, "all_ok": ok}
 
 
@@ -335,6 +510,12 @@ def main(argv=None):
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args(argv)
 
+    if args.json_out:
+        try:
+            args.json_out = _sanitize_local_write_path(args.json_out)
+        except ValueError as exc:
+            ap.error(str(exc))
+
     with open(args.manifest, "r", encoding="utf-8") as fh:
         manifest = json.load(fh)
 
@@ -344,7 +525,7 @@ def main(argv=None):
     check_files(manifest, runner, args.vm, results)
     check_corpus(manifest, runner, results)
     check_arrow(manifest, runner, args.venv_python, results)
-    check_generation(manifest, runner, results)
+    check_generation(manifest, runner, results, args.vm)
 
     report = {
         "schema": "shadow.g0.graph-data-manifest.validation.v1",

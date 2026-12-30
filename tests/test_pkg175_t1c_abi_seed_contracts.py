@@ -489,3 +489,70 @@ def test_t1c_injection_write_failure_is_reported_not_silent(
     assert all(entry["error"] and entry["path"] for entry in result["write_errors"])
     assert result["ptb_files_created"] == []
     assert "Error writing" in capsys.readouterr().out
+
+
+def test_t1c_fuzz_output_accepts_the_real_vm_output_latest_contract() -> None:
+    root = Path("/srv/shadow/prod/movy_runs/cetus_clmm/output_latest")
+    candidate = root / "queue" / "seed.json"
+    assert injector._resolve_fuzz_output_path(
+        candidate, allowed_root=root
+    ) == candidate.resolve(strict=False)
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    ["/etc/shadow-movy-seed.json", "/srv/shadow-movy-seed.json"],
+)
+def test_t1c_fuzz_output_rejects_etc_and_srv_outside_allowed_root(
+    candidate: str, tmp_path: Path
+) -> None:
+    allowed_root = tmp_path / "canonical_fuzz_output"
+    with pytest.raises(ValueError, match="outside allowed root"):
+        injector._resolve_fuzz_output_path(candidate, allowed_root=allowed_root)
+    assert not allowed_root.exists()
+
+
+def test_t1c_fuzz_output_uses_canonical_env_root_when_argument_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = injector.generate_multi_hop_ptb_seeds([_witness()])[0]
+    fuzz = tmp_path / "env_canonical_fuzz"
+    monkeypatch.setenv("SHADOW_MOVY_FUZZ_OUT_DIR", str(fuzz))
+
+    result = injector.inject_seeds_into_directories(
+        [seed],
+        movy_runs_dir=str(tmp_path / "movy_runs"),
+        ipc_seeds_dir=str(tmp_path / "ipc"),
+    )
+
+    assert result["success"] is True
+    assert result["fuzz_out_dir"] == str(fuzz.resolve())
+    assert _read_json(fuzz / "queue" / f"{seed['seed_id']}.json") == seed
+
+
+def test_t1c_fuzz_output_symlink_escape_fails_before_any_write(
+    tmp_path: Path,
+) -> None:
+    seed = injector.generate_multi_hop_ptb_seeds([_witness()])[0]
+    fuzz = tmp_path / "fuzz"
+    outside = tmp_path / "outside"
+    runs = tmp_path / "movy_runs"
+    ipc = tmp_path / "ipc"
+    fuzz.mkdir()
+    outside.mkdir()
+    try:
+        (fuzz / "queue").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"directory symlinks are unavailable on this host: {exc}")
+
+    with pytest.raises(ValueError, match="outside allowed root"):
+        injector.inject_seeds_into_directories(
+            [seed],
+            movy_runs_dir=str(runs),
+            ipc_seeds_dir=str(ipc),
+            fuzz_out_dir=str(fuzz),
+        )
+
+    assert list(outside.iterdir()) == []
+    assert not runs.exists()
+    assert not ipc.exists()
