@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """SHADOW v26.1 (PKG-133) — Full Multi-Role Movy Non-Fuzz Subcommand Pipeline.
 
+PKG-173 RPC split: the invoked movy subcommands are separated across two gRPC
+endpoints. Public hydration/reads/static/export/graphs/trace-tx use
+`MOVY_PUBLIC_SUI_RPC_URL` (`--public-rpc`), while local fork
+execution/replay/patched control use `MOVY_SUI_RPC_URL` (`--rpc`). Priority per
+invocation: explicit flag > environment variable > built-in default. The local
+fork endpoint stays loopback-only and is never exposed publicly.
+
 Executes all 9 non-fuzz Movy v0.0.4 subcommands across all 17+ Sui DeFi protocols
 with source-verified CLI flags, zero `|| true` error swallowing, real 8-link
 writeback (per-package `movy_analysis/*.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.jsonl`,
@@ -44,7 +51,46 @@ except ImportError:  # Windows unit tests
 DEFAULT_CHECKPOINT = 341905794
 DEFAULT_EPOCH = 1302
 DEFAULT_EPOCH_MS = 1793923544619
-DEFAULT_RPC = "http://127.0.0.1:9002"
+
+# PKG-173 clean RPC separation.
+# - PUBLIC (MOVY_PUBLIC_SUI_RPC_URL): public hydration / reads / static analysis /
+#   export / graphs / trace-tx. Default public Sui mainnet gRPC.
+# - FORK (MOVY_SUI_RPC_URL): local fork execution / replay / patched control.
+#   Default local fork gRPC (loopback only; never expose it publicly).
+# Priority per invocation: an explicit `--rpc` (or `--public-rpc`) flag overrides
+# the environment variable, which overrides the built-in default.
+DEFAULT_PUBLIC_RPC = "https://fullnode.mainnet.sui.io"
+DEFAULT_FORK_RPC = "http://127.0.0.1:9002"
+# Backward-compatible alias kept for callers that imported DEFAULT_RPC directly.
+DEFAULT_RPC = DEFAULT_FORK_RPC
+
+# Which RPC family each movy subcommand must use (PKG-173).
+SUBCOMMAND_RPC_KIND: dict[str, str] = {
+    "sui_test": "PUBLIC",
+    "sui_static_analysis": "PUBLIC",
+    "analysis_export_repo_info": "PUBLIC",
+    "analysis_call_graph": "PUBLIC",
+    "analysis_type_graph": "PUBLIC",
+    "sui_trace_tx": "PUBLIC",
+    "sui_fuzz": "FORK",
+    "sui_fuzz_one": "FORK",
+    "sui_replay_seed": "FORK",
+    "sui_build_deploy": "FORK",
+}
+
+
+def resolve_subcommand_rpc(subcommand: str, public_rpc: str, fork_rpc: str) -> str:
+    """Return the RPC endpoint a movy subcommand must use per the PKG-173 split.
+
+    PUBLIC subcommands (hydration/reads/static/export) use the public gRPC; FORK
+    subcommands (execution/replay/patched control) use the local fork gRPC. An
+    unknown subcommand is a hard error so a new command can never silently inherit
+    the wrong endpoint.
+    """
+    kind = SUBCOMMAND_RPC_KIND.get(subcommand)
+    if kind is None:
+        raise ValueError(f"unknown movy subcommand rpc kind: {subcommand}")
+    return public_rpc if kind == "PUBLIC" else fork_rpc
 
 # Canonical 17+ Sui Mainnet DeFi Protocol Package IDs (strictly excluding 0x1/0x2/0x3 stdlib)
 CANONICAL_PROTOCOL_PACKAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -850,7 +896,11 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             out_dir = sa_out_root / proto
             out_dir.mkdir(parents=True, exist_ok=True)
             cmd = build_subcommand_args_static_analysis(
-                args.movy_bin, args.rpc, args.checkpoint, list(pkg_ids), out_dir
+                args.movy_bin,
+                resolve_subcommand_rpc("sui_static_analysis", args.public_rpc, args.rpc),
+                args.checkpoint,
+                list(pkg_ids),
+                out_dir,
             )
             res = _run_cmd(cmd, timeout_s=90)
             sa_json = out_dir / "static_analysis.json"
@@ -1014,7 +1064,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
     test_res = _run_cmd(
         build_subcommand_args_sui_test(
             args.movy_bin,
-            args.rpc,
+            resolve_subcommand_rpc("sui_test", args.public_rpc, args.rpc),
             args.checkpoint,
             args.epoch,
             args.epoch_ms,
@@ -1067,7 +1117,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         fo_res = _run_cmd(
             build_subcommand_args_fuzz_one(
                 args.movy_bin,
-                args.rpc,
+                resolve_subcommand_rpc("sui_fuzz_one", args.public_rpc, args.rpc),
                 args.checkpoint,
                 args.epoch,
                 args.epoch_ms,
@@ -1140,7 +1190,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="SHADOW Full Multi-Role Movy Non-Fuzz Subcommand Pipeline")
     p.add_argument("--role", choices=("vm1_dynamic", "vm2_analysis", "all"), default="all")
     p.add_argument("--movy-bin", default=os.environ.get("SHADOW_MOVY_BIN", "/usr/local/bin/movy"))
-    p.add_argument("--rpc", default=os.environ.get("MOVY_SUI_RPC_URL", DEFAULT_RPC))
+    p.add_argument(
+        "--rpc",
+        default=os.environ.get("MOVY_SUI_RPC_URL", DEFAULT_FORK_RPC),
+        help=(
+            "local fork gRPC for execution/replay/patched control "
+            "(env MOVY_SUI_RPC_URL; default %(default)s)"
+        ),
+    )
+    p.add_argument(
+        "--public-rpc",
+        default=os.environ.get("MOVY_PUBLIC_SUI_RPC_URL", DEFAULT_PUBLIC_RPC),
+        help=(
+            "public gRPC for hydration/reads/static/export "
+            "(env MOVY_PUBLIC_SUI_RPC_URL; default %(default)s)"
+        ),
+    )
     p.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
     p.add_argument("--epoch", type=int, default=DEFAULT_EPOCH)
     p.add_argument("--epoch-ms", type=int, default=DEFAULT_EPOCH_MS)

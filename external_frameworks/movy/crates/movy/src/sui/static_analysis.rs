@@ -34,7 +34,8 @@ pub struct SuiStaticAnalysisArgs {
     #[arg(
         short,
         long,
-        help = "rpc to use",
+        help = "rpc to use (priority: --rpc > MOVY_PUBLIC_SUI_RPC_URL > public mainnet gRPC default). Public hydration / read / static / export path; never a local fork.",
+        env = "MOVY_PUBLIC_SUI_RPC_URL",
         default_value = "https://fullnode.mainnet.sui.io"
     )]
     pub rpc: SuiGrpcArg,
