@@ -46,6 +46,7 @@ multi-graph-and-leontief-parity:
   image: python:3.12-slim
   timeout: 12m
   script:
+    - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
     - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 ladybug==0.24.0 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 scipy duckdb PyYAML tree-sitter pytest==9.0.2 jsonschema z3-solver'
     - mkdir -p artifacts/gitlab-graph-parity
     - python research/quality_atlas/graph_engine_parity_smoke.py kuzu > artifacts/gitlab-graph-parity/kuzu.json
