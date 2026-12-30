@@ -90,13 +90,8 @@ pub fn controller_movy_fuzz_allowed(role: Option<&str>, hostname: Option<&str>) 
             role.map(str::trim)
                 .map(|r| r.to_ascii_lowercase())
                 .as_deref(),
-            Some(
-                "azure_primary"
-                    | "gcp_primary_multirole"
-                    | "gcp_primary"
-                    | "primary"
-                    | "node1"
-            ) | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
+            Some("azure_primary" | "gcp_primary_multirole" | "gcp_primary" | "primary" | "node1")
+                | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
         ),
     }
 }
@@ -606,9 +601,9 @@ pub fn stage_ipc_movy_control_json(
             merged_obj.remove("ring_divergence_artifact");
             if !previous_ring_magic.is_empty() {
                 if let Some(values) = merged_obj.get_mut("magic_numbers") {
-                    let values = values
-                        .as_array_mut()
-                        .ok_or_else(|| "staged control magic_numbers must be an array".to_string())?;
+                    let values = values.as_array_mut().ok_or_else(|| {
+                        "staged control magic_numbers must be an array".to_string()
+                    })?;
                     values.retain(|value| {
                         magic_token(value)
                             .map(|token| !previous_ring_magic.contains(&token))
@@ -633,13 +628,9 @@ pub fn stage_ipc_movy_control_json(
                     input.generation,
                 )
                 .map_err(|error| format!("verify staged ring artifact: {error}"))?;
-                let target_matches = merged
-                    .get("target_module")
-                    .and_then(|v| v.as_str())
+                let target_matches = merged.get("target_module").and_then(|v| v.as_str())
                     == Some(input.target_module.as_str())
-                    && merged
-                        .get("target_function")
-                        .and_then(|v| v.as_str())
+                    && merged.get("target_function").and_then(|v| v.as_str())
                         == Some(input.target_function.as_str());
                 if !target_matches {
                     return Err(
@@ -667,10 +658,7 @@ pub fn stage_ipc_movy_control_json(
                         effect.magic_numbers_added += 1;
                     }
                 }
-                merged_obj.insert(
-                    "ring_divergence_artifact".to_string(),
-                    artifact,
-                );
+                merged_obj.insert("ring_divergence_artifact".to_string(), artifact);
                 effect.status = "applied_source_bound_ring_control".to_string();
                 effect.source_sha256 = Some(analysis.source_sha256.clone());
                 effect.detail = format!(
@@ -3681,21 +3669,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 > = auto_combo_candidates
                     .iter()
                     .flat_map(|combo| {
-                        let stage = |id: &str,
-                                     role: shadow_rust_controller::search_planner::CausalRole| {
-                            shadow_rust_controller::search_planner::BeamStageCandidate {
-                                mission_id: id.trim().to_string(),
-                                role,
-                                protocol: id
-                                    .split("::")
-                                    .next()
-                                    .unwrap_or(id)
-                                    .trim()
-                                    .to_string(),
-                                defect_class: String::new(),
-                                shared_object_field: String::new(),
-                            }
-                        };
+                        let stage =
+                            |id: &str, role: shadow_rust_controller::search_planner::CausalRole| {
+                                shadow_rust_controller::search_planner::BeamStageCandidate {
+                                    mission_id: id.trim().to_string(),
+                                    role,
+                                    protocol: id
+                                        .split("::")
+                                        .next()
+                                        .unwrap_or(id)
+                                        .trim()
+                                        .to_string(),
+                                    defect_class: String::new(),
+                                    shared_object_field: String::new(),
+                                }
+                            };
                         [
                             stage(
                                 &combo.producer_id,
@@ -5609,7 +5597,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             exec_status_enum = ExecutionStatus::Unsupported;
                             formal_verdict = FormalVerdict::NotApplicable;
                             exit_code = 126;
-                            raw_output = format!("[ControllerRoleGuard] primary arm denied: {}", denial);
+                            raw_output =
+                                format!("[ControllerRoleGuard] primary arm denied: {}", denial);
                             return;
                         }
                         match selected_arm {
@@ -8106,6 +8095,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
 
+                // PKG-175 T8 FALSE-PROMOTION-FIX: load the coupled `:9006` patched-control
+                // attestation once for BOTH the queue-drain and Gate-D paths. A resolver digest
+                // is only discovery state and never substitutes for this attestation.
+                let patched_control_attestation: Option<serde_json::Value> = {
+                    let att_path = storage_router
+                        .effective_ipc_dir()
+                        .join("parallax_9006_patch_attestation.json");
+                    std::fs::read_to_string(&att_path)
+                        .ok()
+                        .and_then(|raw| serde_json::from_str(&raw).ok())
+                };
+
                 // 8. ValidationGate + StrictGateVerdict Evaluation & StorageRouter Writeback & Post-Gate Markov/MAP-Elites & UCB1 Telemetry
                 if !dry_run {
                     let claim_batch = std::env::var("SHADOW_VALIDATION_CLAIM_BATCH")
@@ -8166,170 +8167,83 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 );
                                 continue;
                             }
-                            if let Some(patched_p) =
-                                storage_router.get_measured_patched_control_profit(&job.job_id)
+                            // Persisted patched profits are historical telemetry only. Always use
+                            // the fresh control below; only its attested verdict may promote the job.
+                            let mut sec_tool = job.secondary_tool.clone();
+                            let mut sec_fam = job.secondary_family.clone();
+                            let mut mask = job.witness_families_mask;
+                            let mut non_vac = job.non_vacuous_verified;
+                            if (sec_tool.is_none()
+                                || sec_fam.as_deref() == Some(&job.primary_family))
+                                && job.primary_family != "smt"
                             {
-                                if patched_p > 0.0 {
-                                    let _ = storage_router.complete_validation_job(
-                                        &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                            job_id: job.job_id.clone(),
-                                            secondary_tool: job.secondary_tool.clone(),
-                                            secondary_family: job.secondary_family.clone(),
-                                            witness_families_mask: job.witness_families_mask,
-                                            non_vacuous_verified: false,
-                                            status: "FALSIFIED".to_string(),
-                                            patched_control_executed: true,
-                                            patched_control: "REPRODUCED_FP".to_string(),
-                                            evidence_tier: "NONE".to_string(),
-                                            net_delta_usd: job.net_delta_usd,
-                                            patched_profit_usd: Some(patched_p),
-                                            bayes_confidence: job.bayes_confidence,
-                                            verifier_signoff: false,
-                                        },
-                                    );
-                                } else {
-                                    let mut sec_tool = job.secondary_tool.clone();
-                                    let mut sec_fam = job.secondary_family.clone();
-                                    let mut mask = job.witness_families_mask;
-                                    let mut non_vac = job.non_vacuous_verified;
-                                    if (sec_tool.is_none()
-                                        || sec_fam.as_deref() == Some(&job.primary_family))
-                                        && job.primary_family != "smt"
-                                    {
-                                        if let Some(smt_solver) = storage_router
-                                            .find_matching_grounded_smt_witness(
-                                                &job.package_digest,
-                                                &job.target_module,
-                                                &job.target_function,
-                                            )
-                                        {
-                                            sec_tool = Some(smt_solver);
-                                            sec_fam = Some("smt".to_string());
-                                            mask |= witness_family_bit("smt");
-                                            non_vac = true;
-                                        }
-                                    }
-                                    let disjoint_ok = sec_tool.is_some()
-                                        && sec_fam
-                                            .as_deref()
-                                            .is_some_and(|sf| sf != job.primary_family)
-                                        && mask.count_ones() >= 2
-                                        && non_vac;
-                                    let eff_bayes = compute_two_witness_bayesian_posterior(
-                                        job.bayes_confidence,
-                                        mask,
-                                        non_vac,
-                                        true,
-                                        true,
-                                    );
-                                    if disjoint_ok && eff_bayes.is_finite() && eff_bayes >= 0.9346 {
-                                        let _ = storage_router.complete_validation_job(
-                                            &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                                job_id: job.job_id.clone(),
-                                                secondary_tool: sec_tool,
-                                                secondary_family: sec_fam,
-                                                witness_families_mask: mask,
-                                                non_vacuous_verified: true,
-                                                status: "VERIFIED_E2".to_string(),
-                                                patched_control_executed: true,
-                                                patched_control: "ZERO_LOSS_PASS".to_string(),
-                                                evidence_tier: "E2".to_string(),
-                                                net_delta_usd: job.net_delta_usd,
-                                                patched_profit_usd: Some(0.0),
-                                                bayes_confidence: eff_bayes,
-                                                verifier_signoff: false,
-                                            },
-                                        );
-                                    } else {
-                                        let _ = storage_router.complete_validation_job(
-                                            &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                                job_id: job.job_id.clone(),
-                                                secondary_tool: sec_tool,
-                                                secondary_family: sec_fam,
-                                                witness_families_mask: mask,
-                                                non_vacuous_verified: non_vac,
-                                                status: "UNPROVEN".to_string(),
-                                                patched_control_executed: true,
-                                                patched_control: "ZERO_LOSS_PASS".to_string(),
-                                                evidence_tier: "NONE".to_string(),
-                                                net_delta_usd: job.net_delta_usd,
-                                                patched_profit_usd: Some(0.0),
-                                                bayes_confidence: eff_bayes,
-                                                verifier_signoff: false,
-                                            },
-                                        );
-                                    }
-                                }
-                            } else {
-                                let mut sec_tool = job.secondary_tool.clone();
-                                let mut sec_fam = job.secondary_family.clone();
-                                let mut mask = job.witness_families_mask;
-                                let mut non_vac = job.non_vacuous_verified;
-                                if (sec_tool.is_none()
-                                    || sec_fam.as_deref() == Some(&job.primary_family))
-                                    && job.primary_family != "smt"
+                                if let Some(smt_solver) = storage_router
+                                    .find_matching_grounded_smt_witness(
+                                        &job.package_digest,
+                                        &job.target_module,
+                                        &job.target_function,
+                                    )
                                 {
-                                    if let Some(smt_solver) = storage_router
-                                        .find_matching_grounded_smt_witness(
-                                            &job.package_digest,
-                                            &job.target_module,
-                                            &job.target_function,
-                                        )
-                                    {
-                                        sec_tool = Some(smt_solver);
-                                        sec_fam = Some("smt".to_string());
-                                        mask |= witness_family_bit("smt");
-                                        non_vac = true;
-                                    }
+                                    sec_tool = Some(smt_solver);
+                                    sec_fam = Some("smt".to_string());
+                                    mask |= witness_family_bit("smt");
+                                    non_vac = true;
                                 }
-                                let disjoint_ok = sec_tool.is_some()
-                                    && sec_fam
-                                        .as_deref()
-                                        .is_some_and(|sf| sf != job.primary_family)
-                                    && mask.count_ones() >= 2
-                                    && non_vac;
-                                let mut completed = false;
-                                if disjoint_ok {
-                                    let proto_key = if !job.target_protocol.trim().is_empty() {
-                                        job.target_protocol.as_str()
-                                    } else {
-                                        job.target_module.as_str()
-                                    };
-                                    // PKG-148: the queue-drain target resolution + concrete
-                                    // PTB harvest are blocking filesystem walks; relocate them
-                                    // to the blocking pool (results unchanged; a failed
-                                    // harvest task yields no candidate - nothing is
-                                    // fabricated).
-                                    let job_ctx = {
-                                        let drain_proto_key = proto_key.to_string();
+                            }
+                            let mut disjoint_ok = sec_tool.is_some()
+                                && sec_fam
+                                    .as_deref()
+                                    .is_some_and(|sf| sf != job.primary_family)
+                                && mask.count_ones() >= 2
+                                && non_vac;
+                            // PKG-175 T8 (missing link): the E1->E2 disjoint dispatch
+                            // plans a second witness of a DIFFERENT family
+                            // (`PARALLAX_Fork_Replay`) for an SMT-primary E1 anchor. The
+                            // queue drain previously only synthesised an SMT secondary and
+                            // only for non-SMT primaries, so an SMT-primary job never formed
+                            // the disjoint pair and the coupled :9006 patched negative control
+                            // never executed. Enter the coupled differential block for such
+                            // jobs and execute the planned second witness (the UNPATCHED fork
+                            // replay of the harvested concrete candidate PTB) before :9006.
+                            let smt_primary_planned_secondary =
+                                !disjoint_ok && sec_tool.is_none() && job.primary_family == "smt";
+                            let mut completed = false;
+                            if disjoint_ok || smt_primary_planned_secondary {
+                                let proto_key = if !job.target_protocol.trim().is_empty() {
+                                    job.target_protocol.as_str()
+                                } else {
+                                    job.target_module.as_str()
+                                };
+                                // PKG-148: the queue-drain target resolution + concrete
+                                // PTB harvest are blocking filesystem walks; relocate them
+                                // to the blocking pool (results unchanged; a failed
+                                // harvest task yields no candidate - nothing is
+                                // fabricated).
+                                let job_ctx = {
+                                    let drain_proto_key = proto_key.to_string();
+                                    let drain_package = package.clone();
+                                    tokio::task::spawn_blocking(move || {
+                                        VmExecutionBridge::resolve_target_package_and_snapshot(
+                                            &drain_proto_key,
+                                            std::path::Path::new(&drain_package),
+                                        )
+                                    })
+                                    .await
+                                    .expect("PKG-148 queue target resolution blocking task failed")
+                                };
+                                let (mut ctrl_raw, _) = {
+                                    let drain_ptb_ctx = job_ctx.clone();
+                                    tokio::task::spawn_blocking(move || {
+                                        collect_concrete_candidate_ptb_for_target(&drain_ptb_ctx)
+                                    })
+                                    .await
+                                    .unwrap_or((None, 0))
+                                };
+                                if ctrl_raw.is_none() && proto_key != job.target_module.as_str() {
+                                    let mod_ctx = {
+                                        let drain_module_key = job.target_module.clone();
                                         let drain_package = package.clone();
                                         tokio::task::spawn_blocking(move || {
-                                            VmExecutionBridge::resolve_target_package_and_snapshot(
-                                                &drain_proto_key,
-                                                std::path::Path::new(&drain_package),
-                                            )
-                                        })
-                                        .await
-                                        .expect(
-                                            "PKG-148 queue target resolution blocking task failed",
-                                        )
-                                    };
-                                    let (mut ctrl_raw, _) = {
-                                        let drain_ptb_ctx = job_ctx.clone();
-                                        tokio::task::spawn_blocking(move || {
-                                            collect_concrete_candidate_ptb_for_target(
-                                                &drain_ptb_ctx,
-                                            )
-                                        })
-                                        .await
-                                        .unwrap_or((None, 0))
-                                    };
-                                    if ctrl_raw.is_none() && proto_key != job.target_module.as_str()
-                                    {
-                                        let mod_ctx = {
-                                            let drain_module_key = job.target_module.clone();
-                                            let drain_package = package.clone();
-                                            tokio::task::spawn_blocking(move || {
                                                 VmExecutionBridge::resolve_target_package_and_snapshot(
                                                     &drain_module_key,
                                                     std::path::Path::new(&drain_package),
@@ -8337,28 +8251,58 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             })
                                             .await
                                             .expect("PKG-148 queue module target resolution blocking task failed")
-                                        };
-                                        ctrl_raw = {
-                                            let mod_ptb_ctx = mod_ctx.clone();
-                                            tokio::task::spawn_blocking(move || {
-                                                collect_concrete_candidate_ptb_for_target(
-                                                    &mod_ptb_ctx,
-                                                )
+                                    };
+                                    ctrl_raw = {
+                                        let mod_ptb_ctx = mod_ctx.clone();
+                                        tokio::task::spawn_blocking(move || {
+                                            collect_concrete_candidate_ptb_for_target(&mod_ptb_ctx)
                                                 .0
-                                            })
-                                            .await
-                                            .unwrap_or(None)
-                                        };
-                                    }
-                                    let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
+                                        })
+                                        .await
+                                        .unwrap_or(None)
+                                    };
+                                }
+                                let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
                                         if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
                                             Some(raw.to_vec())
                                         } else {
                                             ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(raw)
                                         }
                                     });
+                                // PKG-175 T8 (missing link): execute the planned disjoint
+                                // second witness (UNPATCHED fork replay of the harvested
+                                // concrete candidate PTB) for an SMT-primary E1 anchor, so the
+                                // two-witness pair forms and the coupled :9006 patched control
+                                // below actually runs.
+                                if smt_primary_planned_secondary && !disjoint_ok {
                                     if let Some(raw_bcs) = ctrl_bcs.as_deref() {
-                                        let ctrl_verdict =
+                                        let unpatched_verdict =
+                                                shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
+                                                    &format!("{}_smt_parallax_secondary", job.job_id),
+                                                    &job.property_id,
+                                                    &job.target_module,
+                                                    2,
+                                                    0.0,
+                                                    &resolved_ctx.parallax_rpc,
+                                                    Some(raw_bcs),
+                                                )
+                                                .await;
+                                        if unpatched_verdict.technical_verified
+                                                && shadow_rust_controller::framework_adapters::FullForkPtbVerifier::fork_status_is_concrete_effect(
+                                                    &unpatched_verdict.grpc_status,
+                                                )
+                                                && unpatched_verdict.net_balance_delta_usd.is_finite()
+                                            {
+                                                sec_tool = Some("PARALLAX_Fork_Replay".to_string());
+                                                sec_fam = Some("parallax".to_string());
+                                                mask |= witness_family_bit("parallax");
+                                                non_vac = true;
+                                                disjoint_ok = true;
+                                            }
+                                    }
+                                }
+                                if let Some(raw_bcs) = ctrl_bcs.as_deref() {
+                                    let ctrl_verdict =
                                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                                                 &format!("{}_queue_ctrl_patched", job.job_id),
                                                 &job.property_id,
@@ -8369,16 +8313,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 Some(raw_bcs),
                                             )
                                             .await;
-                                        let eff_bayes_ctrl = compute_two_witness_bayesian_posterior(
-                                            job.bayes_confidence,
-                                            mask,
-                                            true,
-                                            true,
-                                            true,
-                                        );
-                                        if ctrl_verdict.verified_at_checkpoint > 0 {
-                                            if ctrl_verdict.net_balance_delta_usd > 0.0 {
-                                                let _ = storage_router.complete_validation_job(
+                                    let eff_bayes_ctrl = compute_two_witness_bayesian_posterior(
+                                        job.bayes_confidence,
+                                        mask,
+                                        true,
+                                        true,
+                                        true,
+                                    );
+                                    // PKG-175 T8 FALSE-PROMOTION-FIX: a `:9006` control may
+                                    // only count as a positive effect when it REALLY
+                                    // confirmed with concrete effects AND the patched fork
+                                    // is a PROVEN, target-bound, checkpoint-matched,
+                                    // compiled-patch-bound E2 control.
+                                    let ctrl_concrete = ctrl_verdict.technical_verified
+                                            && shadow_rust_controller::framework_adapters::FullForkPtbVerifier::fork_status_is_concrete_effect(
+                                                &ctrl_verdict.grpc_status,
+                                            );
+                                    let (ctrl_profit, pc_gate_reason) =
+                                            shadow_rust_controller::framework_adapters::FullForkPtbVerifier::evaluate_patched_control_measurement(
+                                                patched_control_attestation.as_ref(),
+                                                &job.package_digest,
+                                                ctrl_verdict.verified_at_checkpoint,
+                                                &ctrl_verdict,
+                                            );
+                                    let pc_gate_ok = ctrl_profit.is_some();
+                                    if !(ctrl_concrete && pc_gate_ok) {
+                                        eprintln!(
+                                                "[PatchedControlGate] job={} blocked (concrete={} gate_ok={} reason={} grpc_status={})",
+                                                job.job_id,
+                                                ctrl_concrete,
+                                                pc_gate_ok,
+                                                pc_gate_reason,
+                                                ctrl_verdict.grpc_status
+                                            );
+                                    }
+                                    if let Some(ctrl_profit) = ctrl_profit {
+                                        if ctrl_profit > 0.0 {
+                                            let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                         job_id: job.job_id.clone(),
                                                         secondary_tool: sec_tool.clone(),
@@ -8390,19 +8361,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         patched_control: "REPRODUCED_FP".to_string(),
                                                         evidence_tier: "NONE".to_string(),
                                                         net_delta_usd: job.net_delta_usd,
-                                                        patched_profit_usd: Some(ctrl_verdict.net_balance_delta_usd),
+                                                        patched_profit_usd: Some(ctrl_profit),
                                                         bayes_confidence: job.bayes_confidence,
                                                         verifier_signoff: false,
                                                     },
                                                 );
-                                                completed = true;
-                                            } else if ctrl_verdict.net_balance_delta_usd <= 0.0
-                                                && ctrl_verdict.net_balance_delta_usd.is_finite()
-                                                && eff_bayes_ctrl.is_finite()
-                                                && eff_bayes_ctrl >= 0.9346
-                                                && mask.count_ones() >= 2
-                                            {
-                                                let _ = storage_router.complete_validation_job(
+                                            completed = true;
+                                        } else if ctrl_profit <= 0.0
+                                            && eff_bayes_ctrl.is_finite()
+                                            && eff_bayes_ctrl >= 0.9346
+                                            && mask.count_ones() >= 2
+                                        {
+                                            let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                         job_id: job.job_id.clone(),
                                                         secondary_tool: sec_tool.clone(),
@@ -8419,40 +8389,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         verifier_signoff: false,
                                                     },
                                                 );
-                                                completed = true;
-                                            }
+                                            completed = true;
                                         }
                                     }
                                 }
-                                if !completed {
-                                    let pkg_dir = std::path::Path::new(&package);
-                                    let v1_cand = pkg_dir.join("v1.move");
-                                    let v2_cand = pkg_dir.join("v2.move");
-                                    // PKG-148: the version-skew source probes moved from
-                                    // blocking `is_file` to the async metadata probe
-                                    // (tokio::fs), keeping exact `is_file` semantics.
-                                    let v1_present =
-                                        VmExecutionBridge::path_is_file_async(&v1_cand).await;
-                                    let v2_present =
-                                        VmExecutionBridge::path_is_file_async(&v2_cand).await;
-                                    if v1_present && v2_present {
-                                        if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
+                            }
+                            if !completed {
+                                let pkg_dir = std::path::Path::new(&package);
+                                let v1_cand = pkg_dir.join("v1.move");
+                                let v2_cand = pkg_dir.join("v2.move");
+                                // PKG-148: the version-skew source probes moved from
+                                // blocking `is_file` to the async metadata probe
+                                // (tokio::fs), keeping exact `is_file` semantics.
+                                let v1_present =
+                                    VmExecutionBridge::path_is_file_async(&v1_cand).await;
+                                let v2_present =
+                                    VmExecutionBridge::path_is_file_async(&v2_cand).await;
+                                if v1_present && v2_present {
+                                    if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
                                             &job.target_protocol,
                                             &v1_cand,
                                             &v2_cand,
                                         ) {
                                             println!("  [IpcValidationQueue W2_VERSION_SKEW] {}", skew_rep.summary);
                                         }
-                                    }
-                                    // PKG-148: the queue-drain manifest probe moved from
-                                    // blocking `is_file` to the async metadata probe.
-                                    let drain_pkg_has_manifest =
-                                        VmExecutionBridge::path_is_file_async(
-                                            &pkg_dir.join("Move.toml"),
-                                        )
-                                        .await;
-                                    if !disjoint_ok && drain_pkg_has_manifest {
-                                        if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
+                                }
+                                // PKG-148: the queue-drain manifest probe moved from
+                                // blocking `is_file` to the async metadata probe.
+                                let drain_pkg_has_manifest = VmExecutionBridge::path_is_file_async(
+                                    &pkg_dir.join("Move.toml"),
+                                )
+                                .await;
+                                if !disjoint_ok && drain_pkg_has_manifest {
+                                    if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
                                             pkg_dir,
                                             &job.target_module,
                                             &job.target_function,
@@ -8468,10 +8437,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 non_vac = true;
                                             }
                                         }
-                                    }
-                                    // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
-                                    // instead of prematurely stamping UNPROVEN + NOT_RUN.
-                                    let _ = storage_router.complete_validation_job(
+                                }
+                                // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
+                                // instead of prematurely stamping UNPROVEN + NOT_RUN.
+                                let _ = storage_router.complete_validation_job(
                                         &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                             job_id: job.job_id.clone(),
                                             secondary_tool: sec_tool,
@@ -8488,7 +8457,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             verifier_signoff: false,
                                         },
                                     );
-                                }
                             }
                         }
                     }
@@ -8525,6 +8493,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         collected_gate_ptb_raw.as_deref(),
                     );
                 for mut vf in verified_findings {
+                    // Patched-control evidence is finding-local. Never carry a previous
+                    // finding's ZERO_LOSS_PASS/REPRODUCED_FP into a blocked or unrun control.
+                    cycle_patched_control = "NOT_RUN".to_string();
                     // F-42 / F-43: Pass genuine unsigned BCS TransactionData::V1 bytes (never hardcoded None)
                     // and enforce FullForkPtbVerifier's live verdict directly on StrictGateVerdict!
                     let full_fork_verdict =
@@ -8562,11 +8533,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         witness_digests
                             .push(("PARALLAX-Replay".to_string(), vf.package_digest.clone()));
                     }
-                    let mut measured_patched_profit = if !dry_run {
-                        storage_router.get_measured_patched_control_profit(&vf.job_id)
-                    } else {
-                        None
-                    };
+                    // Historical store values are telemetry, never evidence. Only the fresh,
+                    // attested :9006 measurement below may populate this Option.
+                    let mut measured_patched_profit = None;
                     let patched_ctrl_digest = if !dry_run {
                         shadow_rust_controller::mission_filter::resolve_distinct_patched_control_digest(
                             &resolved_ctx.target_name,
@@ -8576,14 +8545,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    if !dry_run
-                        && measured_patched_profit.is_none()
-                        && patched_ctrl_digest.is_none()
-                    {
+                    if !dry_run && patched_ctrl_digest.is_none() {
                         cycle_patched_control = "UNPATCHED_CONTROL_STATE_SKIPPED".to_string();
                     }
                     if !dry_run
-                        && measured_patched_profit.is_none()
                         && patched_ctrl_digest.is_some()
                         && witness_digests.len() >= 2
                         && gate_candidate_bcs.is_some()
@@ -8599,15 +8564,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 gate_candidate_bcs.as_deref(),
                             )
                             .await;
-                        if patched_ctrl_verdict.verified_at_checkpoint > 0
-                            && patched_ctrl_verdict.net_balance_delta_usd.is_finite()
-                        {
-                            if patched_ctrl_verdict.net_balance_delta_usd > 0.0 {
-                                measured_patched_profit =
-                                    Some(patched_ctrl_verdict.net_balance_delta_usd);
-                            } else if patched_ctrl_verdict.net_balance_delta_usd <= 0.0 {
-                                measured_patched_profit = Some(0.0);
-                            }
+                        let (patched_profit, pc_gate_reason) =
+                            shadow_rust_controller::framework_adapters::FullForkPtbVerifier::evaluate_patched_control_measurement(
+                                patched_control_attestation.as_ref(),
+                                &vf.package_digest,
+                                patched_ctrl_verdict.verified_at_checkpoint,
+                                &patched_ctrl_verdict,
+                            );
+                        if let Some(profit) = patched_profit {
+                            measured_patched_profit = Some(profit);
+                        } else {
+                            eprintln!(
+                                "[PatchedControlGate] Gate-D job={} blocked (reason={} grpc_status={} verified_at_checkpoint={})",
+                                vf.job_id,
+                                pc_gate_reason,
+                                patched_ctrl_verdict.grpc_status,
+                                patched_ctrl_verdict.verified_at_checkpoint
+                            );
                         }
                     }
                     let verifier_signed_off = if !dry_run {
@@ -8628,8 +8601,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
                     if patched_reproduced_fp {
                         cycle_patched_control = "REPRODUCED_FP".to_string();
-                    } else if (measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
-                        || (full_fork_verdict.technical_verified && patched_ctrl_digest.is_some()))
+                    } else if measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
                         && cycle_patched_control != "REPRODUCED_FP"
                     {
                         cycle_patched_control = "ZERO_LOSS_PASS".to_string();
@@ -8638,7 +8610,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         measured_patched_profit,
                         full_fork_verdict.technical_verified,
                         &cycle_patched_control,
-                        patched_ctrl_digest.is_some(),
+                        // Resolver state is not an attestation. Without a real measurement the
+                        // technical-witness fallback must not synthesize an effective zero profit.
+                        false,
                         patched_reproduced_fp,
                     );
                     let real_gate = aggregate_framework_validation(
@@ -8765,10 +8739,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         helix_routing.max_similarity,
                         helix_routing.cluster_dedup_score
                     );
-                    merge_helix_storage_routing(
-                        &mut cycle_helix_storage_routing,
-                        helix_routing,
-                    );
+                    merge_helix_storage_routing(&mut cycle_helix_storage_routing, helix_routing);
                     let phi_input =
                         shadow_rust_controller::validation_gate::FullGateEvaluationInput {
                             source_path: &source_hint,
@@ -9592,9 +9563,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     },
                     scalar_score: final_reward,
                 };
-                let helix_map_elites_insert = cycle_helix_storage_routing
-                    .as_ref()
-                    .map_or(true, HelixStorageRoutingDecision::permits_map_elites_archive);
+                let helix_map_elites_insert = cycle_helix_storage_routing.as_ref().map_or(
+                    true,
+                    HelixStorageRoutingDecision::permits_map_elites_archive,
+                );
                 if helix_map_elites_insert {
                     let _ = map_elites_archive.insert_4d_mission(
                         mission_dims,
@@ -10470,7 +10442,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             recorded_at_ms: Utc::now().timestamp_millis(),
                         },
                     );
-                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt) {
+                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt)
+                    {
                         eprintln!(
                             "[ClosedLoopReceipt] Warning persisting receipt '{}': {}",
                             closed_loop_receipt.run_id, e
@@ -11052,10 +11025,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     generation: u32::try_from(bandit.total_steps).unwrap_or(0),
                     package_digest: summary.package_digest.clone(),
                     real_execution: !dry_run
-                        && !matches!(
-                            summary.arm_execution_status,
-                            ExecutionStatus::Unsupported
-                        ),
+                        && !matches!(summary.arm_execution_status, ExecutionStatus::Unsupported),
                     exit_code: None,
                 };
                 let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {

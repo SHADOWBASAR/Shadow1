@@ -1,0 +1,936 @@
+{
+  "schema": "shadow.g0.freeze_manifest.v1",
+  "task_id": "G0-FREEZE-CANDIDATE-MANIFEST",
+  "generated_at": "2026-12-30T22:44:09Z",
+  "author": "shadow-indexer",
+  "requester": "agent:shadow-coordinator:main",
+  "status": "CANDIDATE_READY_FOR_INDEPENDENT_REVIEW / LOCAL_NO_GO_BLOCKERS_CLOSED / NOT_COMMITTED / NOT_PUSHED",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "branch": "feat/g0-unified-freeze",
+    "isolated": true,
+    "main_worktree_untouched": true,
+    "note": "Einziger Writer; keine Writes im Hauptworktree (Shadow1-openclaw-wt), keine Scratch/Dump/DB/Secrets kopiert."
+  },
+  "commit_base": {
+    "origin_main": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+    "cherry_picks": [
+      {
+        "source": "0241059f",
+        "new_commit": "851b5a0b",
+        "subject": "PKG-173: separate Movy public gRPC from local fork RPC",
+        "rebase": false,
+        "conflicts": 0,
+        "files": 9
+      },
+      {
+        "source": "8149e75c",
+        "new_commit": "6ebe582d",
+        "subject": "PKG-173: add report for Movy public/fork gRPC split",
+        "rebase": false,
+        "conflicts": 0,
+        "files": 1
+      }
+    ],
+    "head_after_cherry_picks": "6ebe582d",
+    "candidate_delta_digest_sha256": "d8b234d0294869fa8b9205265c0835c60d9ee8533e4b480c48294cd0aa361d73",
+    "candidate_tree_digest_git_write_tree": "8167e070e18c8ebd2cfc6afb2cacfc7edf7b9247",
+    "candidate_tree_digest_note": "git write-tree ueber temporaeren Index (HEAD + uncommitted delta) EXKLUSIVE dieses Manifest-Files (Zirkularitaet vermieden); realer Index unveraendert (kein git add -A im Repo).",
+    "candidate_delta_digest_scope": "13 integrierte Dateien ohne Manifest; nach path aufsteigend sortierte UTF-8-Zeilen '<sha256><zwei Leerzeichen><path><LF>', inklusive abschliessendem LF; SHA-256 ueber die konkatenierten Bytes."
+  },
+  "files": [
+    {
+      "path": "rust_controller/src/main.rs",
+      "change": "modified",
+      "sha256": "28d0dd1743d76a2da4a27518b41946d134caabb36290a75ca6e6fbd33ffb19c7",
+      "role": "T8 fail-closed: beide Frisch-Control-Pfade, kein persistierter Profit-/ZERO_LOSS_PASS als Evidenz, finding-lokaler Status"
+    },
+    {
+      "path": "rust_controller/src/framework_adapters.rs",
+      "change": "modified",
+      "sha256": "b0292b817f43bc01aeb89da6b8d9af76341527df1b1e8e75aaf7eab44f8b6292",
+      "role": "T8 fail-closed: gemeinsame Measurement-Gates, echter LedgerService/GetServiceInfo-Checkpoint oder 0, kein Port-/Null-Bypass"
+    },
+    {
+      "path": "scripts/inject_kuzu_neo4j_smt_seeds_into_movy_corpus.py",
+      "change": "modified",
+      "sha256": "c4e0bedc6679765a675339d2c5256722d7d308e4dbb941cf231dddd3c5f45f60",
+      "role": "T1c ABI-typed seeds (T1b+T1c-Kette plus strikte ABI-/Witness-Admission aus dem NO-GO-Fix)"
+    },
+    {
+      "path": "rust_controller/tests/pkg175_t8_false_promotion_fix.rs",
+      "change": "added",
+      "sha256": "b7832e8ee48ea0111bed985daf62d8adf7f674fc1b3be1b013ec5536d93c1939",
+      "role": "T8 fail-closed tests (9 Faelle inkl. zweitem Pfad, Checkpoint 0/Mismatch, no_effects/gRPC und Persistenzverbot; VM2-Lauf offen)"
+    },
+    {
+      "path": "docs/plans/2026-12-30-pkg178-unified-architecture-and-execution-plan.md",
+      "change": "added",
+      "sha256": "e761255b1a32ec35951b830c2ea89971164515c5cfeae9b9062ac03899c327a9",
+      "role": "PKG-178 unified architecture + execution plan (G0..G8)"
+    },
+    {
+      "path": "rust_controller/tests/g0_interface_contracts.rs",
+      "change": "added",
+      "sha256": "52c77cfcd952512f5fdf4f9d3e1c6585f6ed5b830b5bac76d82ddeb7f022ad46",
+      "role": "G0 interface contracts (Rust; VM2-Lauf offen)"
+    },
+    {
+      "path": "tests/test_g0_cross_node_contracts.py",
+      "change": "added",
+      "sha256": "22ccf96c687bec3d2964032540192eb45095cd5b4faa8ed4e41b862479d5c583",
+      "role": "G0 cross-node contracts (Python; 15 offline PASS)"
+    },
+    {
+      "path": "tests/test_pkg175_t1c_abi_seed_contracts.py",
+      "change": "added",
+      "sha256": "5483f17ec5576dc71f89fe681d23f2b0f8dadc9392caf6b209952ab54b3d6947",
+      "role": "T1c Python-Harness: 69 Tests; zusammen mit Cross-Node 84 offline PASS, Exit 0 (Coordinator-Readback)"
+    },
+    {
+      "path": "docs/reports/2026-12-30-g0-interface-contract-tests.json",
+      "change": "added",
+      "sha256": "8357f222eac180e488717222cf9315c2aabce1460b76494d22569fb32c595c87",
+      "role": "G0 interface contract test report"
+    },
+    {
+      "path": "docs/reports/2026-12-30-g0-graph-data-manifest.json",
+      "change": "added",
+      "sha256": "6f192b5a6ca0eb5c5b1731221bf926c99510cfcdc73812356a5aa03171870bea",
+      "role": "Live Kuzu/Ladybug-L2 Karte, W1..W11-Nomenklaturdrift, 373740-Korpus-SHA, Graph-Ring, Generation/Pfad-Split"
+    },
+    {
+      "path": "scripts/ops/validate_g0_graph_data_manifest.py",
+      "change": "added",
+      "sha256": "1b3f491f153cff1f4584cb9a70cc8c7c6f271fa95f861051a00220a6d8ecc56f",
+      "role": "G0 graph-data-manifest Validator"
+    },
+    {
+      "path": "docs/reports/2026-12-30-g0-cloud-quality-inventory.json",
+      "change": "added",
+      "sha256": "14579ffd8d27fb75c754fed4922a27836e113da074e9962148daeb190a7c1069",
+      "role": "G0 Cloud/Quality Inventar (ADO/GitLab/CodeRabbit/Sonar/GitHub/Azure-Repos/AI-Search/Cosmos/Foundry/ADX/AST-Gates + externe Blocker)"
+    },
+    {
+      "path": "docs/plans/g0-ci-quality-plan.md",
+      "change": "added",
+      "sha256": "1381877ee2aec32eb926a56dbc966da2bee0b0bb247602f62e881aaafdb9c8f9",
+      "role": "G0 CI/Quality-Plan"
+    }
+  ],
+  "integration_evidence": {
+    "t8_fail_closed": {
+      "method": "Exakte Patches aus den T8-Backups, byte-genau generiert und per git apply angewandt (KEINE ganzen Dirty-Dateien kopiert).",
+      "base_files_origin_main": {
+        "rust_controller/src/main.rs": "26cd83f6b53d0a35d8d9f83a8e65c6b49ed3e240 (git blob; = HEAD des T8-Backups .pkg175_t8_backups/main.rs.pkg175t8.bak)",
+        "rust_controller/src/framework_adapters.rs": "3357b33d79e3ba239087e449a9ff34b543d6e389 (git blob; = .pkg175_t8_fpfix_backups/framework_adapters.rs.prefix.bak)"
+      },
+      "patches": [
+        {
+          "id": "DA",
+          "file": "rust_controller/src/main.rs",
+          "from_blob": "26cd83f6",
+          "to_blob": "61184a38",
+          "diffstat": "+14/-2",
+          "source": ".pkg175_t8_backups/main.rs.pkg175t8.bak -> .pkg175_t8_fpfix_backups/main.rs.prefix.bak",
+          "content": "T8 missing-link wire (smt_primary_planned_secondary)"
+        },
+        {
+          "id": "DB",
+          "file": "rust_controller/src/main.rs",
+          "from_blob": "61184a38",
+          "to_blob": "b5630f1b",
+          "diffstat": "+49/-3",
+          "source": ".pkg175_t8_fpfix_backups/main.rs.prefix.bak -> current dirty main.rs",
+          "content": "T8 false-promotion gate (PatchedControlGate, ctrl_concrete, pc_gate_ok_measured)"
+        },
+        {
+          "id": "DD",
+          "file": "rust_controller/src/framework_adapters.rs",
+          "from_blob": "3357b33d",
+          "to_blob": "72b7741a",
+          "diffstat": "+87/-1",
+          "source": ".pkg175_t8_fpfix_backups/framework_adapters.rs.prefix.bak -> current dirty framework_adapters.rs",
+          "content": "fork_status_is_concrete_effect + evaluate_patched_control_gate + verified_at_checkpoint real-or-zero"
+        }
+      ],
+      "apply_result": "alle 3 Patches: git apply --check rc=0, apply rc=0",
+      "pre_no_go_blobs": {
+        "main_rs": "b5630f1b (== verified T8 final)",
+        "framework_adapters_rs": "72b7741a (== verified T8 final)"
+      },
+      "final_blobs_after_independent_no_go_fixes": {
+        "main_rs": "0c76cc85e79ca6da886783ab8d85c92208482a24",
+        "framework_adapters_rs": "e50ddd64e7a5fc6c7cd202be48894fb3a077b506",
+        "t8_test_rs": "bd9bb4838adf1891e49fbadb3909c67ea5cbfeed",
+        "g0_interface_test_rs": "4de3e5d86c49b0c22f302d13beeb21937d27a5e2"
+      },
+      "no_go_fixes": "Gemeinsames evaluate_patched_control_measurement in Queue+Gate-D; echte GetServiceInfo-Checkpoint-Readbacks; Attestation/Concrete-Effect/Checkpoint/Compiled-Patch/Target verbindlich; keine Port- oder Null-Checkpoint-Bypasses; persistierte patched_profit_usd/ZERO_LOSS_PASS nur Telemetrie und aus Evidence-Callern entfernt; cycle_patched_control finding-lokal.",
+      "coordinator_offline_readback": "PERSISTED_EVIDENCE_CALLS=0, FRESH_MEASUREMENT_CALLS=2; rustfmt --edition 2021 --check ueber main.rs/framework_adapters.rs/pkg175_t8_false_promotion_fix.rs/g0_interface_contracts.rs RC0; git diff --check RC0. Cargo/VM2 bleibt G1.",
+      "report": "docs/reports/2026-12-30-pkg175-t8-patched-control-loop.json (independent_review QUEUE_FALSE_PROMOTION; E2=0/E3=0/full_loop=false)"
+    },
+    "t1c_abi_seed_fix": {
+      "method": "Exakte Patches aus den Seed-Backups, byte-genau, per git apply (KEINE ganze Dirty-Datei kopiert).",
+      "base_origin_main_seed": "4e58f150fef924d59f3e153f7f2f7a8157a3db68 (== .pkg175t1b.bak)",
+      "patches": [
+        {
+          "id": "TB",
+          "from_blob": "4e58f150",
+          "to_blob": "a2dd019b",
+          "diffstat": "+117/-689",
+          "source": ".pkg175t1b.bak -> .pkg175t1c.bak",
+          "content": "PKG175-T1b seed-bridge restructure"
+        },
+        {
+          "id": "TC",
+          "from_blob": "a2dd019b",
+          "to_blob": "4e501f7a",
+          "diffstat": "+54/-81",
+          "source": ".pkg175t1c.bak -> current dirty seed script",
+          "content": "PKG175-T1c ABI-typed seeds"
+        }
+      ],
+      "apply_result": "TB apply rc=0, TC apply rc=0",
+      "pre_no_go_blob": "4e501f7aab0236567a2675b0bd9712f48a6c1d19 (T1c-Zwischenstand vor dem unabhaengigen NO_GO)",
+      "resulting_blob": "13c5bf5deaa29230ba63d2b971f4bce96bcdbf43 (nach T1c-NO-GO-Fix; git hash-object Readback)",
+      "no_go_fix": "Strikte primitive ABI-Typen/Grenzen, kanonische Address, explizite schmale Witness-Projektion, gemeinsame Witness-Admission und fail-closed Objekt-ABI; versioniertes Harness tests/test_pkg175_t1c_abi_seed_contracts.py. Finaler SHA-256 c4e0bedc6679765a675339d2c5256722d7d308e4dbb941cf231dddd3c5f45f60; finaler Git-Blob wird im Abschluss-Readback erneut berechnet.",
+      "offline_test_readback": "python -m pytest -q -p no:cacheprovider tests/test_pkg175_t1c_abi_seed_contracts.py tests/test_g0_cross_node_contracts.py -> 84 passed in 12.85s, Exit 0 (Coordinator)",
+      "dependency_note": "T1c-Kontext haengt von T1b ab (sha_before T1c = T1b-Zustand d37d9c9a). T1c allein ist nicht separierbar; daher wurde die verifizierte Kette T1b+T1c integriert. Multi-Hop-Objekt-ABI-Generatoren bewusst NICHT wiederhergestellt (PKG-178 Plan §7.2/§2).",
+      "report": "docs/reports/2026-12-30-pkg175-t1c-abi-typed-seeds.json (verdict FIXED; coverage 33->63)"
+    },
+    "pkg178_plan": {
+      "source": "docs/plans/2026-12-30-pkg178-unified-architecture-and-execution-plan.md (untracked in main worktree)",
+      "sha256": "e761255b1a32ec35951b830c2ea89971164515c5cfeae9b9062ac03899c327a9"
+    },
+    "g0_contract_tests": {
+      "task": "G0-CONTRACT-TESTS-INTEGRATION",
+      "source_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "files": [
+        {
+          "path": "rust_controller/tests/g0_interface_contracts.rs",
+          "sha256": "f52cc201bee2f4e4e9d120671a6c884aa03ed1917ddd51a6f9beb541686f00a6",
+          "candidate_sha256": "52c77cfcd952512f5fdf4f9d3e1c6585f6ed5b830b5bac76d82ddeb7f022ad46",
+          "copy": "Initial byte-identical; im Kandidaten ausschliesslich rustfmt"
+        },
+        {
+          "path": "tests/test_g0_cross_node_contracts.py",
+          "sha256": "22ccf96c687bec3d2964032540192eb45095cd5b4faa8ed4e41b862479d5c583",
+          "copy": "byte-identical"
+        },
+        {
+          "path": "docs/reports/2026-12-30-g0-interface-contract-tests.json",
+          "sha256": "8357f222eac180e488717222cf9315c2aabce1460b76494d22569fb32c595c87",
+          "copy": "byte-identical"
+        }
+      ],
+      "verification": "Originale Integration war byte-identisch. g0_interface_contracts.rs wurde im Kandidaten nur formatiert; die beiden anderen Dateien bleiben hashgleich.",
+      "status": "Python: 15 offline Tests PASS (laut Coordinator); Rust g0_interface_contracts.rs: VM2-Lauf offen.",
+      "no_other_changes": true
+    },
+    "g0_graph_manifest": {
+      "task": "G0-GRAPH-MANIFEST-INTEGRATION",
+      "source_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "files": [
+        {
+          "path": "docs/reports/2026-12-30-g0-graph-data-manifest.json",
+          "sha256": "6f192b5a6ca0eb5c5b1731221bf926c99510cfcdc73812356a5aa03171870bea",
+          "copy": "byte-identical"
+        },
+        {
+          "path": "scripts/ops/validate_g0_graph_data_manifest.py",
+          "sha256": "1b3f491f153cff1f4584cb9a70cc8c7c6f271fa95f861051a00220a6d8ecc56f",
+          "copy": "byte-identical"
+        }
+      ],
+      "verification": "SHA-256 der Kandidaten-Dateien == Quelldateien im Hauptworktree (alle True).",
+      "no_other_changes": true
+    },
+    "g0_cloud_quality": {
+      "task": "G0-CLOUD-QUALITY-INTEGRATION",
+      "source_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "files": [
+        {
+          "path": "docs/reports/2026-12-30-g0-cloud-quality-inventory.json",
+          "sha256": "14579ffd8d27fb75c754fed4922a27836e113da074e9962148daeb190a7c1069",
+          "copy": "byte-identical"
+        },
+        {
+          "path": "docs/plans/g0-ci-quality-plan.md",
+          "sha256": "1381877ee2aec32eb926a56dbc966da2bee0b0bb247602f62e881aaafdb9c8f9",
+          "copy": "byte-identical"
+        }
+      ],
+      "verification": "SHA-256 der Kandidaten-Dateien == Quelldateien im Hauptworktree (alle True).",
+      "no_other_changes": true
+    }
+  },
+  "data_manifest": {
+    "corpus": {
+      "path": "data/corpus/function_defect_eval_space_373740.jsonl.gz",
+      "cells": 373740,
+      "sha256": "74a5af2915382a84929918729b914031da23d045c86e8fe28adac5c3730f4759",
+      "gitignored": true,
+      "gitignore_reader": ".gitignore:62",
+      "committed": false,
+      "present_in_local_candidate_worktree": false,
+      "restore_reader": "additiv auf VM2 mit SHA 74a5af29... restauriert (PKG-178 Plan §2); Reader-Readback Pflicht bei G1/G3"
+    },
+    "ignored_data_policy": "Ignorierte Daten (data/corpus, data/memory/*, *.arrow, *.sbf, *.sqlite3) werden NICHT committet; nur SHA-Manifest + Reader-Readback."
+  },
+  "checks": {
+    "git_diff_check_unstaged": {
+      "cmd": "git diff --check",
+      "rc": 0
+    },
+    "git_diff_check_cached": {
+      "cmd": "git diff --cached --check",
+      "rc": 0
+    },
+    "staged": false,
+    "f27": {
+      "bound_local_crates_count": 28,
+      "reader": "rust_controller/src/lib.rs:79 (pub const fn bound_local_crates_count() -> usize { 28 }); Test rust_controller/src/lib.rs:88",
+      "pub_mod_monitor": true,
+      "pub_mod_monitor_reader": "rust_controller/src/lib.rs:21",
+      "assertion_reader": "rust_controller/tests/pkg163_main_helix_closure.rs:377 (include_str! lib.rs contains 'pub mod monitor;')"
+    },
+    "no_git_add_A": true,
+    "no_force_push": true,
+    "no_rebase": true,
+    "no_conflict_markers": true
+  },
+  "invariants": {
+    "E1": 0,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "zero_belobog": true,
+    "movy_version": "0.0.4"
+  },
+  "graph_framework_completeness": {
+    "scope_note": "Statuswerte = Kandidaten-Tree (origin/main-Basis) + autoritative Repo-Dokumente (PKG-178 §6.1/§6.2, config/frameworks.json, Ladybug-Skill). Kein Live-Re-Probe; Live-Readback ist G1+.",
+    "kuzu_ladybug": {
+      "kuzu_l1_l2": {
+        "status": "REFERENCE_READONLY_MIGRATION_REQUIRED",
+        "reason": "Kuzu L1/L2 = migrationspflichtiger Bestand, read-only Referenz; NICHT als erledigtes Archiv. Keine Loeschung/Resets (F-28).",
+        "readers": [
+          ".agents/skills/shadow-ladybug-cognitive-graphs-master/SKILL.md:1",
+          "README.md:240",
+          "rust_controller/src/kuzu_cache/mod.rs",
+          "rust_controller/src/storage_router/ladybug_ipc.rs:31 (kuzu_legacy_fallback)"
+        ]
+      },
+      "ladybug_active": {
+        "status": "LIVE_TARGET_WRITER",
+        "reason": "LadybugDB v0.24 (lbug) ist der aktive Ziel-Writer (Single-Writer VM2); VM1 nutzt read-only Projektionen.",
+        "readers": [
+          "edge_memory/ladybug_graph_engine.py",
+          "edge_memory/sync_unified_multi_graph.py",
+          "rust_controller/src/storage_router/ladybug_ipc.rs:4 (LADYBUG_FIRST_GRAPH_HINT_POLICY)",
+          "rust_controller/src/main.rs:2634 (--ladybug-db)"
+        ]
+      },
+      "migration_parity": {
+        "status": "PARTIAL",
+        "rule": "Additiv und idempotent, ohne Loeschung/Reset; Kuzu bleibt historische Referenz bis Quell-/Ziel-Reader identische Inhalte/Wirkungen bestaetigen.",
+        "artifact_reader": "edge_memory/ladybug_graph_engine.py (ladybug_cpg_v27.lbug + lbug_l2_w1_w10.arrow + kuzu_l2_w1_w10_index.json)",
+        "receipt_reader": "MigrationReceiptNode (Ladybug-Schema) + rust_controller/src/storage_router/ladybug_ipc.rs",
+        "parity_matrix": {
+          "db": {
+            "source": "kuzu_db / kuzu_cpg.db / kuzu_l2_db",
+            "target": "ladybug_cpg_v27.lbug",
+            "status": "PARTIAL"
+          },
+          "ast": {
+            "source": "kuzu AST_CHILD",
+            "target": "Ladybug AST_CHILD",
+            "status": "LIVE",
+            "note": "AstNode/AST_CHILD ~919k auf VM2"
+          },
+          "cfg": {
+            "source": "kuzu CFG_NEXT",
+            "target": "Ladybug CFG_NEXT",
+            "status": "PARTIAL",
+            "note": "Scope-Korrektur: aeltere Repo-Dokumente meldeten 0; der separate Live-Snapshot 2026-12-30T21:52:23Z misst auf Ersin5- und EB-VM2 jeweils CFG_NEXT=383. Das belegt Bestand, keine Kuzu-Ziel-Paritaet oder Wirkung."
+          },
+          "cpg": {
+            "source": "kuzu CPG_CALLS/CPG_ACQUIRES",
+            "target": "Ladybug CPG_CALLS/CPG_ACQUIRES",
+            "status": "PARTIAL"
+          },
+          "datadep": {
+            "source": "kuzu DATA_DEP",
+            "target": "Ladybug DATA_DEP",
+            "status": "PARTIAL",
+            "note": "Scope-Korrektur: Live-Snapshot 2026-12-30T21:52:23Z misst auf Ersin5- und EB-VM2 jeweils DATA_DEP=361; keine Paritaets- oder Wirkungsableitung."
+          },
+          "taint": {
+            "source": "kuzu TAINT_SOURCE_OF/TAINT_SINKS_INTO/TAINT_REACHES",
+            "target": "Ladybug TaintFlow",
+            "status": "PARTIAL",
+            "note": "Scope-Korrektur: Live-Snapshot 2026-12-30T21:52:23Z misst auf beiden VM2 TAINT_SOURCE_OF=1 und TAINT_SINKS_INTO=1; TAINT_REACHES und semantische Paritaet bleiben offen."
+          },
+          "upgraded_from": {
+            "source": "kuzu UPGRADED_FROM",
+            "target": "Ladybug UPGRADED_FROM",
+            "status": "PARTIAL",
+            "note": "Scope-Korrektur: Live-Snapshot 2026-12-30T21:52:23Z misst auf beiden VM2 UPGRADED_FROM=3; Quell-/Ziel-Reader-Paritaet und Revela-V1->V2-Wirkung bleiben offen."
+          },
+          "w1_w11": {
+            "source": "kuzu_l2_w1_w10 Arrow",
+            "target": "lbug_l2_w1_w10.arrow",
+            "status": "PARTIAL",
+            "note": "W1..W10 Arrow-Stream; W11 separat"
+          },
+          "cognitive_nodes": {
+            "source": "n/a",
+            "target": "VerifiedBounty/SophiaEpisode/CogneeFeedbackNode/MovyFunctionNode",
+            "status": "MISSING",
+            "note": "Cognitive-Bridge-Tabellen = 0 in ladybug_cpg_v27.lbug -> thin W2/W9 Arrow"
+          }
+        }
+      }
+    },
+    "w_predicates_11": {
+      "arrow_note": "W1..W10 als Arrow-Stream (lbug_l2_w1_w10.arrow); W11_PUBLIC_PACKAGE_ENTRY als separates Discovery-Predicate.",
+      "readers": [
+        "rust_controller/src/invariant_synthesizer.rs:3280",
+        "scripts/shadow_movy_l0_l9_engine.py:1535-2065",
+        "scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py:91",
+        "scripts/ops/hydrate_domain_knowledge_and_kuzu_w.py:987",
+        "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs:2823"
+      ],
+      "items": [
+        {
+          "id": "W1_UNCHECKED_SHARED_OBJECT",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W2_VERSION_SKEW",
+          "arrow": "W1..W10",
+          "status": "PARTIAL",
+          "note": "thin (33-44) wegen fehlender UPGRADED_FROM/Cognitive-Bridges"
+        },
+        {
+          "id": "W3_ROUNDING_FARM",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W4_LAG_WINDOW_BREAKER",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W5_SHARE_INFLATION",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W6_CAPABILITY_LEAK",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W7_SPONSORED_TX_ASSUMPTION",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W8_TYPE_CONFUSION",
+          "arrow": "W1..W10",
+          "status": "PARTIAL",
+          "note": "Namensdrift zu STATIC_INVARIANT/REENTRANCY_HOT_POTATO versionieren"
+        },
+        {
+          "id": "W9_DYNAMIC_FIELD_COLLISION",
+          "arrow": "W1..W10",
+          "status": "PARTIAL",
+          "note": "0-10 Arrow rows (Gap)"
+        },
+        {
+          "id": "W10_OBJECT_WRAPPING_UNVERIFIED",
+          "arrow": "W1..W10",
+          "status": "PARTIAL"
+        },
+        {
+          "id": "W11_PUBLIC_PACKAGE_ENTRY",
+          "arrow": "SEPARATE",
+          "status": "PARTIAL",
+          "reader": "scripts/shadow_movy_l0_l9_engine.py:1673"
+        }
+      ]
+    },
+    "maps_and_graph_models": {
+      "maps_4": {
+        "status": "PARTIAL",
+        "items": [
+          "Program",
+          "State/SharedObject",
+          "Economic/Oracle",
+          "Temporal/Verifier"
+        ],
+        "readers": [
+          ".agents/skills/shadow-ladybug-cognitive-graphs-master/SKILL.md:60-110",
+          "src/sui_audit_workflow/unified_math_prob_core.py"
+        ]
+      },
+      "graph_models_8": {
+        "status": "PARTIAL",
+        "items": [
+          "AST",
+          "CFG",
+          "DFG/CPG",
+          "Call-Graph",
+          "Type-Graph",
+          "Taint-/Relational-Graph",
+          "Dual-Graph",
+          "die 4 Maps"
+        ],
+        "readers": [
+          "edge_memory/ladybug_graph_engine.py",
+          "rust_controller/src/dual_graph.rs",
+          "rust_controller/src/graph-model",
+          "rust_controller/src/graph-store"
+        ]
+      },
+      "edge_types": {
+        "canonical_8": [
+          "WRITES_SHARED",
+          "READS_FEED",
+          "GUARDS",
+          "UPGRADED_FROM",
+          "PINNED_TO",
+          "TAKES_CAP",
+          "CHECKS_SENDER",
+          "WRAPS_OBJECT"
+        ],
+        "extended_5": [
+          "CALLS_CPG",
+          "TAINT_REACHES",
+          "PRODUCER_TO_PROPAGATOR",
+          "PROPAGATOR_TO_MONETIZER",
+          "TESTS_PROPERTY"
+        ],
+        "ast_cfg_cpg_7": [
+          "AST_CHILD",
+          "CFG_NEXT",
+          "DATA_DEP",
+          "CPG_CALLS",
+          "CPG_ACQUIRES",
+          "TAINT_SOURCE_OF",
+          "TAINT_SINKS_INTO"
+        ],
+        "reader": ".agents/skills/shadow-ladybug-cognitive-graphs-master/SKILL.md:22-24"
+      },
+      "node_rel_tables_l2": {
+        "status": "PARTIAL",
+        "note": "L2-Map: 9 Node- und 9 Rel-Tabellen; W1..W10 als Arrow-Stream, W11 separat.",
+        "reader": "PKG-178 Plan §6.1; edge_memory/ladybug_graph_engine.py:60-110"
+      }
+    },
+    "frameworks_15": [
+      {
+        "id": "movy",
+        "status": "LIVE",
+        "reason": "VM1 primary, 10/10 Subcommands, v0.0.4",
+        "reader": "config/frameworks.json:movy; rust_controller/src/vm_execution_bridge.rs"
+      },
+      {
+        "id": "sui-prover",
+        "status": "PARTIAL",
+        "reason": "1.5.3 verifiziert, aber Vollpaket-Timeout >45s (nur Modul-Scoping)",
+        "reader": "config/frameworks.json:sui-prover; rust_controller/src/prover_smt.rs"
+      },
+      {
+        "id": "boogie",
+        "status": "LIVE",
+        "reason": "3.5.8 als Prover-Backend verifiziert",
+        "reader": "config/frameworks.json:boogie"
+      },
+      {
+        "id": "certora-cvlm",
+        "status": "MISSING",
+        "reason": "BLOCKED_BY_MISSING_CERTORA_PROVER (RC=127, honest wrapper, kein Fake-VERIFIED)",
+        "reader": "config/frameworks.json:certora-cvlm; scripts/cvlm_honest_wrapper.py"
+      },
+      {
+        "id": "cvc5",
+        "status": "LIVE",
+        "reason": "1.4.2 verifiziert (QF_BV 256-bit sat/unsat/unknown/tlimit)",
+        "reader": "config/frameworks.json:cvc5; scripts/real_dual_solver_smt_racer.py"
+      },
+      {
+        "id": "z3",
+        "status": "LIVE",
+        "reason": "4.11.2/4.13.4 verifiziert",
+        "reader": "config/frameworks.json:z3; scripts/real_dual_solver_smt_racer.py"
+      },
+      {
+        "id": "revela",
+        "status": "PARTIAL",
+        "reason": "1.0.1-alpha; BAD_MAGIC auf lokalen deadc0de-Builds, OK auf 0xA11CEB0B",
+        "reader": "config/frameworks.json:revela"
+      },
+      {
+        "id": "movescanner",
+        "status": "PARTIAL",
+        "reason": "Custom 12-Template Scanner; kanonisches Repo/Lizenz unresolved",
+        "reader": "config/frameworks.json:movescanner"
+      },
+      {
+        "id": "skry",
+        "status": "PARTIAL",
+        "reason": "verifiziert (SKRY_NO_LLM=1); config-Status pinned_not_installed; alle 154 Violations als FP auditiert",
+        "reader": "config/frameworks.json:skry; .agents/skills/shadow-scanner-skry-knowdit/SKILL.md"
+      },
+      {
+        "id": "knowdit",
+        "status": "LIVE",
+        "reason": "knowdit-parser + engine RC=0 verifiziert",
+        "reader": "config/frameworks.json:knowdit; scripts/knowdit_rex_ityfuzz_graph_engine.py"
+      },
+      {
+        "id": "rex",
+        "status": "MISSING",
+        "reason": "Repo/Revision/CLI unresolved",
+        "reader": "config/frameworks.json:rex"
+      },
+      {
+        "id": "ityfuzz",
+        "status": "PARTIAL",
+        "reason": "CLI OK, Runtime UNSUPPORTED_MOVE_V6_V7_BYTECODE (circuit-broken, 0 Reward)",
+        "reader": "config/frameworks.json:ityfuzz"
+      },
+      {
+        "id": "parallax",
+        "status": "LIVE",
+        "reason": ":9002 unpatched, :9005 standby, :9006 patched overlay",
+        "reader": "config/frameworks.json:parallax; rust_controller/src/parallax_fork.rs"
+      },
+      {
+        "id": "sui-move-lint",
+        "status": "PARTIAL",
+        "reason": "1.69.1 --offline --lint auf historischen Nodes; aktuelle Runtime-Abnahme offen",
+        "reader": "config/frameworks.json:sui-move-lint; rust_controller/src/framework_adapters.rs"
+      },
+      {
+        "id": "belobog",
+        "status": "MISSING",
+        "reason": "EXCLUDED (Zero-Belobog, F-27/F-28); 0 Prozesse",
+        "reader": "config/frameworks.json:belobog"
+      }
+    ],
+    "dependency_components_21": {
+      "note": "Aus PKG-178 Plan §6.2. Jede Komponente braucht Caller -> Output -> Reader -> naechste Entscheidung.",
+      "items": [
+        {
+          "id": "sui",
+          "status": "LIVE",
+          "reader": "config/frameworks.json:sui-move-lint"
+        },
+        {
+          "id": "parallax",
+          "status": "LIVE",
+          "reader": "rust_controller/src/parallax_fork.rs"
+        },
+        {
+          "id": "movy",
+          "status": "LIVE",
+          "reader": "rust_controller/src/vm_execution_bridge.rs"
+        },
+        {
+          "id": "movy_static_analysis",
+          "status": "LIVE",
+          "reader": "external_frameworks/movy/crates/movy-static-analysis"
+        },
+        {
+          "id": "movy_fuzz",
+          "status": "LIVE",
+          "reader": "external_frameworks/movy/crates/movy-fuzz"
+        },
+        {
+          "id": "movy_adapters",
+          "status": "LIVE",
+          "reader": "crates_movy_adapted/movy_adapter_* (7)"
+        },
+        {
+          "id": "revela",
+          "status": "PARTIAL",
+          "reader": "adapters/decompiler"
+        },
+        {
+          "id": "skry",
+          "status": "PARTIAL",
+          "reader": ".agents/skills/shadow-scanner-skry-knowdit/SKILL.md"
+        },
+        {
+          "id": "move-scanner",
+          "status": "PARTIAL",
+          "reader": "config/frameworks.json:movescanner"
+        },
+        {
+          "id": "knowdit",
+          "status": "LIVE",
+          "reader": "scripts/knowdit_rex_ityfuzz_graph_engine.py"
+        },
+        {
+          "id": "boogie",
+          "status": "LIVE",
+          "reader": "adapters/sui-prover"
+        },
+        {
+          "id": "sui-prover",
+          "status": "PARTIAL",
+          "reader": "rust_controller/src/prover_smt.rs"
+        },
+        {
+          "id": "certora-cvlm",
+          "status": "MISSING",
+          "reader": "scripts/cvlm_honest_wrapper.py"
+        },
+        {
+          "id": "z3",
+          "status": "LIVE",
+          "reader": "scripts/real_dual_solver_smt_racer.py"
+        },
+        {
+          "id": "cvc5",
+          "status": "LIVE",
+          "reader": "scripts/real_dual_solver_smt_racer.py"
+        },
+        {
+          "id": "bitwuzla",
+          "status": "PARTIAL",
+          "reader": "config (Triple-SMT; gleiche Solverfamilie zaehlt als ein Zeuge)"
+        },
+        {
+          "id": "rust_controller",
+          "status": "LIVE",
+          "reader": "rust_controller/src/lib.rs"
+        },
+        {
+          "id": "python_feedback",
+          "status": "LIVE",
+          "reader": "edge_memory/sync_unified_multi_graph.py"
+        },
+        {
+          "id": "ladybug",
+          "status": "LIVE",
+          "reader": "edge_memory/ladybug_graph_engine.py"
+        },
+        {
+          "id": "leontief_ucb",
+          "status": "PARTIAL",
+          "reader": "scripts/leontief_ucb_loop.py; src/sui_audit_workflow/unified_math_prob_core.py"
+        },
+        {
+          "id": "jetson_edge",
+          "status": "PARTIAL",
+          "reader": "edge_memory/init_jetson_edge.py; edge_memory/jetson_shadow_daemon.py"
+        }
+      ]
+    },
+    "bound_crates_28": {
+      "status": "LIVE",
+      "count": 28,
+      "composition": "16 crates/* + 7 crates_movy_adapted/* + 5 adapters/*",
+      "reader": "rust_controller/src/lib.rs:_bound_crates; rust_controller/src/lib.rs:79",
+      "members": [
+        "movy_adapter_dof",
+        "movy_adapter_flash",
+        "movy_adapter_graph",
+        "movy_adapter_oracles",
+        "movy_adapter_orchestrator",
+        "movy_adapter_sequence",
+        "movy_adapter_smt",
+        "shadow_adapter_decompiler",
+        "shadow_adapter_rust_fuzz",
+        "shadow_adapter_sui_compiler",
+        "shadow_adapter_sui_prover",
+        "shadow_adapter_sui_simulation",
+        "shadow_campaign_controller",
+        "shadow_capability_registry",
+        "shadow_context_builder",
+        "shadow_domain",
+        "shadow_evidence_store",
+        "shadow_graph_model",
+        "shadow_graph_projection",
+        "shadow_graph_store",
+        "shadow_model_router",
+        "shadow_observability",
+        "shadow_property_backends",
+        "shadow_property_model",
+        "shadow_replay",
+        "shadow_scheduler",
+        "shadow_search_planner",
+        "shadow_validators"
+      ],
+      "no_new_unbound_crates": true
+    },
+    "movy_crates_10": {
+      "status": "LIVE",
+      "reader": "external_frameworks/movy/crates",
+      "members": [
+        "movy",
+        "movy-analysis",
+        "movy-aptos",
+        "movy-fork-tests",
+        "movy-fuzz",
+        "movy-replay",
+        "movy-static-analysis",
+        "movy-sui",
+        "movy-sui-stds",
+        "movy-types"
+      ],
+      "note": "movy-aptos = Stub (offen)"
+    },
+    "external_crates": {
+      "policy": "Jede Komponente LIVE/PARTIAL/MISSING mit Grund/Binary-/Quellpfad/Output/Reader; certora-cvlm, ityfuzz, rex, belobog ehrlich maskiert.",
+      "masked": [
+        "certora-cvlm",
+        "ityfuzz",
+        "rex",
+        "belobog"
+      ]
+    },
+    "pipeline_chain": {
+      "required_chain": "Rust-Decompile/v7-IR -> Python -> Graph -> Leontief/UCB -> Assignment",
+      "status": "PARTIAL",
+      "links": [
+        {
+          "link": "Rust-Decompile (Revela / sui move disassemble / v7-IR)",
+          "status": "PARTIAL",
+          "readers": [
+            "adapters/decompiler",
+            "rust_controller/src/prover_smt.rs",
+            "rust_controller/src/vm_execution_bridge.rs"
+          ],
+          "gap": "scripts/ops/revela_onchain_decompiler_bridge.py MISSING im Kandidaten; v7_source_binding_ir.py / v7_source_binding_fetch.py MISSING (nicht Teil des G0-Kandidaten)"
+        },
+        {
+          "link": "Python-Normalisierung",
+          "status": "LIVE",
+          "readers": [
+            "scripts/knowdit_rex_ityfuzz_graph_engine.py"
+          ]
+        },
+        {
+          "link": "Graph (Ladybug/Neo4j/Sophia/Cognee/Helix)",
+          "status": "PARTIAL",
+          "readers": [
+            "edge_memory/ladybug_graph_engine.py",
+            "edge_memory/sync_unified_multi_graph.py",
+            "scripts/ops/shadow_graph_feedback_loop.py",
+            "rust_controller/src/dual_graph.rs"
+          ]
+        },
+        {
+          "link": "Leontief/UCB",
+          "status": "PARTIAL",
+          "readers": [
+            "src/sui_audit_workflow/unified_math_prob_core.py",
+            "scripts/leontief_ucb_loop.py"
+          ]
+        },
+        {
+          "link": "Assignment",
+          "status": "LIVE",
+          "readers": [
+            "src/sui_audit_workflow/scheduler.py",
+            "ipc_movy_control (SQLite-WAL)"
+          ]
+        }
+      ]
+    },
+    "neo4j_l3": {
+      "healthy_vs_contents": "Neo4j-Container healthy == Dienst laeuft; der SHADOW-L3-Dual-Graph muss zusaetzlich Knoten/Kanten/Reader-Wirkung nachweisen (nicht aus Health allein schliessen).",
+      "status": "PARTIAL",
+      "readers": [
+        "rust_controller/src/storage_router/neo4j_ro.rs",
+        "rust_controller/src/dual_graph.rs",
+        "neo4j-openclaw-ro MCP (get-schema, read-cypher)"
+      ],
+      "local_note": "neo4j-openclaw-ro MCP in dieser Session unreachable (127.0.0.1:17687 refused) -> L3-Inhalts-Readback offen."
+    },
+    "live_graph_manifest_ref": {
+      "manifest_file": "docs/reports/2026-12-30-g0-graph-data-manifest.json",
+      "manifest_sha256": "6f192b5a6ca0eb5c5b1731221bf926c99510cfcdc73812356a5aa03171870bea",
+      "validator": "scripts/ops/validate_g0_graph_data_manifest.py",
+      "validator_sha256": "1b3f491f153cff1f4584cb9a70cc8c7c6f271fa95f861051a00220a6d8ecc56f",
+      "contents": [
+        "live gemessene Kuzu/Ladybug-L2-Karte",
+        "W1..W11-Nomenklaturdrift",
+        "373740-Korpus-SHA",
+        "Graph-Ring",
+        "Generation-/Pfad-Split"
+      ],
+      "validator_results": {
+        "ersin5": "PASS21 / DRIFT7 / EXPECTED_ABSENT1",
+        "eb": "PASS21 / DRIFT6 / EXPECTED_ABSENT2"
+      },
+      "open_divergences": [
+        "AST_OF_FUNCTION 3996 vs 29015582",
+        "Neo4j nicht aktiv"
+      ]
+    }
+  },
+  "open_points": [
+    "Unabhaengige Manifest-Review ergab NO_GO (zweiter T8-Pfad, rustfmt, T1c-Harness). Alle drei Blocker plus die beim Coordinator-Readback gefundene Persistenz-Umgehung sind lokal geschlossen; erneute unabhaengige Abnahme steht aus. KEIN Commit/Push vor GO.",
+    "G1 (native Builds, fmt, Clippy ueber 28-Crate-Workspace, Controller-/Movy-/T8-/Contract-Tests, CodeRabbit/Sonar, GitLab/ADO) noch NICHT auf dem Kandidaten gelaufen.",
+    "T8: VM2-Build/Test-Artefakt aus dem T8-Report (binary_sha256 970fd3b4...) nicht in diesem lokalen Lauf reproduziert (cargo nicht ausgefuehrt).",
+    "Seed-Injektor: T1c-Python-Harness ergaenzt; 69 T1c + 15 Cross-Node Tests offline PASS, Exit 0. VM2-Lauf auf finalem Commit bleibt G1. Multi-Hop-Objekt-ABI-Generatoren bewusst nicht restauriert (PKG-178 Plan §7.2/§2).",
+    "Kuzu->Ladybug-Paritaet unvollstaendig: Live-Snapshot 2026-12-30T21:52:23Z misst auf beiden VM2 CFG_NEXT=383, DATA_DEP=361, TAINT_SOURCE_OF=1, TAINT_SINKS_INTO=1 und UPGRADED_FROM=3. Diese Bestandszaehlungen ersetzen die aelteren Null-Snapshots, belegen aber weder Quell-/Ziel-Paritaet noch vollstaendige semantische/kognitive Bruecken oder Wirkung.",
+    "Pipeline-Kette: revela_onchain_decompiler_bridge.py und v7-IR-Skripte im Kandidaten MISSING.",
+    "Neo4j L3: Health != Inhalt; lokaler L3-Readback offen (MCP unreachable).",
+    "373.740-Korpus nicht im lokalen Kandidaten vorhanden (gitignored); Reader-Readback (SHA 74a5af29...) bei G1/G3 Pflicht.",
+    "certora-cvlm, ityfuzz, rex, belobog bleiben maskiert (MISSING) statt scheinintegriert.",
+    "G0-Contract-Tests: Rust-Test rust_controller/tests/g0_interface_contracts.rs noch NICHT auf VM2 ausgefuehrt (offen); Python-Teil 15 offline PASS.",
+    "G0-Graph-Data-Manifest: offene Divergenzen AST_OF_FUNCTION 3996 vs 29015582; Neo4j L3 nicht aktiv (Validator Ersin5 DRIFT7 / EB DRIFT6).",
+    "373.740-Korpus-SHA nun im G0-Graph-Data-Manifest gebunden (zus. zum Datenmanifest hier).",
+    "G0-Cloud/Quality: externe Blocker (GitHub-Billing-Lock, CodeRabbit-/Sonar-MCP-Login/Docker, Azure-Repos-GCM, Hermes-Key, EastUS2-Quota) dokumentiert in docs/reports/2026-12-30-g0-cloud-quality-inventory.json."
+  ],
+  "g1_readiness": {
+    "ready": false,
+    "basis": "Die drei unabhaengigen NO_GO-Blocker sind lokal geschlossen: zweiter T8-Pfad und Persistenz-Umgehung fail-closed, gezielte rustfmt-Checks RC0, T1c-Harness 84/84 offline PASS. Finale Digests wurden neu berechnet; Commit/G1 erst nach erneutem unabhaengigem GO.",
+    "conditions": [
+      "Erneute unabhaengige Review des finalen Diff- und Digest-Stands mit GO abwarten.",
+      "T1c-Harness und beide Rust-Test-Suiten auf VM2 Ubuntu erneut ausfuehren.",
+      "Commit/Push erst nach Review (origin + gitlab + azure).",
+      "G1-Builds/Tests/Quality auf exakt diesem Commit.",
+      "G0-Contract-Tests Rust-Lauf auf VM2 nachziehen (Teil von G1)."
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "revision_note": "Rev5: unabhaengige NO_GO-Blocker geschlossen (zweiter T8-Pfad, Persistenz-Umgehung, rustfmt, T1c-Harness); Graph-Snapshot-/Scope-Korrektur; 13 Dateien; finale Digests neu berechnet.",
+  "cloud_quality": {
+    "inventory_file": "docs/reports/2026-12-30-g0-cloud-quality-inventory.json",
+    "inventory_sha256": "14579ffd8d27fb75c754fed4922a27836e113da074e9962148daeb190a7c1069",
+    "plan_file": "docs/plans/g0-ci-quality-plan.md",
+    "plan_sha256": "1381877ee2aec32eb926a56dbc966da2bee0b0bb247602f62e881aaafdb9c8f9",
+    "covers": [
+      "Azure DevOps",
+      "GitLab",
+      "CodeRabbit",
+      "SonarQube",
+      "GitHub Actions",
+      "Azure Repos",
+      "AI Search",
+      "Cosmos DB",
+      "Foundry",
+      "ADX",
+      "AST-Gates"
+    ],
+    "open_external_blockers": [
+      "Hermes-Key auf VM1 fehlt (kein Dummy-VAA, keine Key-Ausgabe).",
+      "GitHub-Actions-Billing-Lock (externer Blocker, kein Codefehler).",
+      "CodeRabbit-MCP- / Sonar-MCP-Anmeldung bzw. lokale Docker-Abhaengigkeit (sonarqube MCP: Docker nicht erreichbar).",
+      "Azure-Repos-GCM-Anmeldung unvollstaendig.",
+      "EastUS2-Quota + Owner-Entscheidung fuer zusaetzlichen VM1-Restore."
+    ]
+  }
+}

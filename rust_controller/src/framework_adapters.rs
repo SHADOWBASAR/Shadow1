@@ -1915,6 +1915,127 @@ impl FullForkPtbVerifier {
             .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string())
     }
 
+    /// PKG-175 T8 FALSE-PROMOTION-FIX: a fork verify may only count as a positive
+    /// execution effect when the gRPC status reflects a real execution with concrete
+    /// effects. `grpc_error`, `grpc_unreachable`, `grpc_timeout`, `vm_success_no_effects`,
+    /// `missing_bcs`, `invalid_bcs_v1` and any `vm_status:*` (missing objects, abort) are
+    /// NEVER a positive effect and MUST NEVER become `ZERO_LOSS_PASS`.
+    pub fn fork_status_is_concrete_effect(grpc_status: &str) -> bool {
+        matches!(grpc_status, "vm_success" | "defect_abort_confirmed")
+    }
+
+    /// PKG-175 T8 FALSE-PROMOTION-FIX: fail-closed gate deciding whether a `:9006`
+    /// patched-control verification may be treated as a real `ZERO_LOSS_PASS`. Requires a
+    /// PROVEN, e2-gate-eligible, checkpoint-matched, compiled-patch-bound attestation whose
+    /// target package is bound to the job package digest.
+    pub fn evaluate_patched_control_gate(
+        attestation: Option<&serde_json::Value>,
+        job_package_digest: &str,
+        expected_checkpoint: u64,
+    ) -> (bool, String) {
+        let Some(att) = attestation else {
+            return (false, "patched_control_attestation_missing".to_string());
+        };
+        if !att
+            .get("e2_gate_eligible")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            return (false, "e2_gate_eligible_false".to_string());
+        }
+        let checkpoint_match = att
+            .get("version_guard")
+            .and_then(|v| v.get("checkpoint_match"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !checkpoint_match {
+            return (false, "checkpoint_match_false".to_string());
+        }
+        let compiled_patch = att
+            .get("compiled_patch")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if compiled_patch.is_empty() {
+            return (false, "compiled_patch_digest_empty".to_string());
+        }
+        let target = att
+            .get("target_pkg_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let job = job_package_digest.trim().to_ascii_lowercase();
+        let target_hex = target.trim_start_matches("0x");
+        let job_hex = job.trim_start_matches("0x");
+        let bound = !target_hex.is_empty()
+            && !job_hex.is_empty()
+            && (job_hex == target_hex
+                || job_hex.contains(target_hex)
+                || target_hex.contains(job_hex));
+        if !bound {
+            return (
+                false,
+                "patched_control_target_not_bound_to_job_digest".to_string(),
+            );
+        }
+        let cp9006 = att
+            .get("checkpoint_9006")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        if cp9006 == 0 || expected_checkpoint == 0 {
+            return (false, "patched_control_checkpoint_missing".to_string());
+        }
+        if cp9006 != expected_checkpoint {
+            return (false, "patched_control_checkpoint_mismatch".to_string());
+        }
+        (true, "ok".to_string())
+    }
+
+    /// Couples a patched-control attestation to the actual fork verdict. Both the queue-drain
+    /// and the Gate-D `:9006` path MUST use this helper before creating a measured patched profit.
+    /// The attestation checkpoint and the checkpoint read back from the answering fork must be
+    /// non-zero and identical; a resolver result alone is insufficient. Callers may additionally
+    /// pin an independent expected checkpoint, which must match both values.
+    pub fn evaluate_patched_control_measurement(
+        attestation: Option<&serde_json::Value>,
+        job_package_digest: &str,
+        expected_checkpoint: u64,
+        verdict: &FullForkPtbVerificationRecord,
+    ) -> (Option<f64>, String) {
+        let (gate_ok, gate_reason) = Self::evaluate_patched_control_gate(
+            attestation,
+            job_package_digest,
+            expected_checkpoint,
+        );
+        if !gate_ok {
+            return (None, gate_reason);
+        }
+        if !verdict.technical_verified {
+            return (None, "patched_control_not_technical_verified".to_string());
+        }
+        if !Self::fork_status_is_concrete_effect(&verdict.grpc_status) {
+            return (None, "patched_control_concrete_effect_missing".to_string());
+        }
+        if !verdict.net_balance_delta_usd.is_finite() {
+            return (None, "patched_control_delta_not_finite".to_string());
+        }
+        if verdict.verified_at_checkpoint == 0 {
+            return (
+                None,
+                "patched_control_verified_checkpoint_missing".to_string(),
+            );
+        }
+        if verdict.verified_at_checkpoint != expected_checkpoint {
+            return (
+                None,
+                "patched_control_verified_checkpoint_mismatch".to_string(),
+            );
+        }
+        (Some(verdict.net_balance_delta_usd), "ok".to_string())
+    }
+
     /// Checks whether an execution status or error indicates a targeted defect abort (MoveAbort,
     /// assertion failure, arithmetic overflow, freeze, access control breach, invariant failure)
     /// rather than an infrastructure or setup failure.
@@ -2080,6 +2201,10 @@ impl FullForkPtbVerifier {
         } else {
             GrpcEndpointKind::Custom(endpoint.to_string())
         };
+        // PKG-175 T8 FALSE-PROMOTION-FIX: a port number is not checkpoint evidence. This stays
+        // zero until LedgerService/GetServiceInfo on the SAME answering endpoint returns a real,
+        // non-zero checkpoint after a concrete simulation effect.
+        let mut endpoint_checkpoint: u64 = 0;
 
         // Allow $0.0 non-monetary technical bugs (DoS/freeze/auth-bypass) to run fork replay; only negative/NaN is invalid
         let is_synthetic = candidate_id.trim().is_empty()
@@ -2192,6 +2317,26 @@ impl FullForkPtbVerifier {
             }
         }
 
+        if live_fork_confirmed {
+            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(endpoint)
+                .await
+            {
+                Ok(info) if info.checkpoint_height > 0 => {
+                    endpoint_checkpoint = info.checkpoint_height;
+                }
+                Ok(_) => {
+                    live_fork_confirmed = false;
+                    grpc_status = "checkpoint_readback_zero".to_string();
+                    vm_error_detail = Some("get_service_info_checkpoint_height_zero".to_string());
+                }
+                Err(readback_err) => {
+                    live_fork_confirmed = false;
+                    grpc_status = "checkpoint_readback_error".to_string();
+                    vm_error_detail = Some(sanitize_fork_error_detail(&readback_err.to_string()));
+                }
+            }
+        }
+
         let effective_delta_usd = if live_fork_confirmed {
             fork_verified_delta_usd
         } else {
@@ -2219,7 +2364,11 @@ impl FullForkPtbVerifier {
             ptb_commands_executed: ptb_commands_count,
             kuzu_cfg_edge_updated: technical_verified,
             cognee_feedback_delta: cognee_delta,
-            verified_at_checkpoint: 341905794,
+            verified_at_checkpoint: if technical_verified {
+                endpoint_checkpoint
+            } else {
+                0
+            },
             technical_verified,
             economic_bounty_eligible,
             grpc_status,

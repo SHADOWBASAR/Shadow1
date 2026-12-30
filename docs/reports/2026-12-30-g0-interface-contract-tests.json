@@ -1,0 +1,185 @@
+{
+  "schema": "shadow.g0.interface_contract_tests.v1",
+  "task_id": "G0-INTERFACE-CONTRACT-TESTS-DS",
+  "date": "2026-12-30",
+  "agent": "shadow-framework-engineer",
+  "requester": "agent:shadow-coordinator:main",
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "branch": "feat/openclaw-sync",
+  "head": "8149e75c",
+  "purpose": "Contract/negative tests that pin the G0 cross-node, generation, path, ABI, T8, L2-W, migration, chain and external-reader interfaces WITHOUT fabricating live VM evidence. New files only; no production change; no commit/push.",
+  "honest_scope": {
+    "evidence_tier": "E1 (offline unit/contract) only",
+    "live_inputs_consumed": false,
+    "note": "Every test names the REAL interface/schema it exercises. monkeypatch is used ONLY to simulate an ABSENT dependency (negative fail-closed / honest-MISSING contract), never to fabricate a live pass. tmp_path only; zero production stores touched (F-28).",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "artifacts": [
+    {
+      "path": "rust_controller/tests/g0_interface_contracts.rs",
+      "kind": "rust contract test",
+      "sha256": "f52cc201bee2f4e4e9d120671a6c884aa03ed1917ddd51a6f9beb541686f00a6",
+      "covers": [
+        "object-abi-multi-hop-seeds",
+        "cross-node-seed-dedup",
+        "t8-false-promotion-link"
+      ]
+    },
+    {
+      "path": "tests/test_g0_cross_node_contracts.py",
+      "kind": "python contract test",
+      "sha256": "22ccf96c687bec3d2964032540192eb45095cd5b4faa8ed4e41b862479d5c583",
+      "local_result": "15 passed (offline, Windows)",
+      "covers": [
+        "cross-node-idempotency",
+        "jetson-generation-fail-closed",
+        "canonical-paths",
+        "t8-false-promotion-link",
+        "kuzu-ladybug-l2-w1-w11",
+        "kuzu-to-ladybug-migration-parity",
+        "decompile-ir-to-assignment-chain",
+        "neo4j-l3-effect",
+        "external-reader-honest-missing"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "area": "1_cross_node_observations_receipts_idempotent",
+      "live_interface": "schemas/sqlite_ipc_bus_8tables.sql (ipc_framework_observations.run_id PK, ipc_closed_loop_receipts.run_id PK); rust_controller/src/storage_router/sqlite_bus.rs; rust_controller/src/main.rs (INSERT OR IGNORE); scripts/ops/shadow_control_channel_bridge.py (read_framework_observations); edge_memory/sync_unified_multi_graph.py (normalize_framework_observation)",
+      "tests": [
+        "test_g0_bus_idempotency_anchors_are_run_id_primary_keys",
+        "test_g0_cross_node_observations_and_receipts_are_idempotent",
+        "test_g0_observation_normalization_is_reward_idempotent_and_honest",
+        "test_g0_cross_node_evidence_lanes_are_additive_and_idempotent"
+      ],
+      "negative": "VM1->VM2 re-delivery of the same run_id yields ONE row; non-evidence classes carry delta 0.0; unknown reward_class / broken identity fail closed",
+      "vm2_required": false
+    },
+    {
+      "area": "2_jetson_basis_generation_mismatch_fail_closed",
+      "live_interface": "research/quality_atlas/release_learning.py (compute_leontief_generation_id, write_canonical_leontief_sbf_and_arrow); scripts/ops/run_jetson_cuda_leontief_worker.py (read_canonical_leontief_generation); scripts/ops/sync_jetson_leontief_cross_node.py (export_evidence_lanes generation_check)",
+      "tests": [
+        "test_g0_generation_identity_deterministic_and_mismatch_distinct",
+        "test_g0_jetson_canonical_generation_tamper_fails_closed",
+        "test_g0_cross_node_generation_mismatch_is_fail_closed"
+      ],
+      "negative": "tampered generation_id -> ValueError; snapshot/checkpoint skew -> GENERATION_MISMATCH; exact match -> BOUND (allowed)",
+      "vm2_required": false
+    },
+    {
+      "area": "3_canonical_paths_vs_legacy_split",
+      "live_interface": "config/azure-targets.json isolation_layers; rust_controller/src/storage_router/mod.rs (SHADOW_PROD_ROOT/SHADOW_IPC_ROOT); src/sui_audit_workflow/azure_paths.py (AZURE_MEMORY_ROOT, resolve_ipc_root)",
+      "tests": [
+        "test_g0_canonical_paths_vs_legacy_split"
+      ],
+      "negative": "legacy /opt/shadow/current/data/memory must never be an active default",
+      "vm2_required": false
+    },
+    {
+      "area": "4_object_abi_multi_hop_seeds_bound",
+      "live_interface": "rust_controller/src/parallax_fork.rs (ParallaxForkRunner::build_abi_multistep_ptb_bcs, AbiPtbMoveCallStep, CapabilityGuard, is_structural_transaction_data_v1); rust_controller/src/multi_protocol_aggregator.rs (SynthesizedCrossProtocolPtbSeed, deduplicate_ptb_seeds_with_hdc4096)",
+      "tests": [
+        "g0_abi_multistep_binds_package_module_function_and_threads_result",
+        "g0_abi_multistep_fails_closed_on_unbound_call_target",
+        "g0_seed_checkpoint_binding_and_no_duplicate_seeds"
+      ],
+      "negative": "struct/type-as-function or empty steps never build an unbound PTB; identical seeds dedupe to one",
+      "vm2_required": false
+    },
+    {
+      "area": "5_t8_attestation_false_promotion_blocked_linked",
+      "live_interface": "rust_controller/tests/pkg175_t8_false_promotion_fix.rs (existing owner); rust_controller/src/framework_adapters.rs (evaluate_patched_control_gate, fork_status_is_concrete_effect)",
+      "tests": [
+        "g0_t8_false_promotion_contract_is_linked_not_duplicated",
+        "test_g0_t8_false_promotion_contract_is_linked_not_duplicated"
+      ],
+      "negative": "contract is LINKED (include_str + symbol pointer + file/name assertions), never duplicated",
+      "vm2_required": false
+    },
+    {
+      "area": "l2_kuzu_ladybug_w1_w11",
+      "live_interface": "scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py (CANONICAL_W1_TO_W10_KEYS); scripts/shadow_movy_l0_l9_engine.py (W2/W9 Cypher + _W_QUERY_TO_RELATION)",
+      "tests": [
+        "test_g0_l2_w1_w10_canonical_keys_and_w11_separate",
+        "test_g0_l2_w2_and_w9_require_real_provenance_not_name_heuristic"
+      ],
+      "negative": "W2_VERSION_SKEW requires the real Package->Package upgraded_from relation; W9_DYNAMIC_FIELD_COLLISION requires the real writes_shared edge attributes (user_controlled_key/has_domain_prefix); no name-substring/toLower heuristic; W11_PUBLIC_PACKAGE_ENTRY is separate (OFFEN)",
+      "vm2_required": true
+    },
+    {
+      "area": "kuzu_to_ladybug_migration_parity_additive",
+      "live_interface": "scripts/ops/migrate_kuzu_to_ladybug_parquet.py (migrate_kuzu_to_ladybug)",
+      "tests": [
+        "test_g0_kuzu_to_ladybug_migration_is_additive_and_f28_safe"
+      ],
+      "negative": "F-28 read-only source, target_exists_refusing_overwrite, MIGRATED_PARITY_OK; no DROP/DELETE/CREATE OR REPLACE/DETACH DELETE",
+      "vm2_required": true
+    },
+    {
+      "area": "decompile_ir_to_assignment_chain",
+      "live_interface": "scripts/ops/vm2_static_decompile_loop.py (normalize_finding, disassembled_v7, static_kuzu_facts.jsonl); scripts/ops/shadow_multi_graph_feedback_daemon.py (leontief_ucb1_assignment DDL)",
+      "tests": [
+        "test_g0_decompile_ir_to_assignment_chain_is_generation_bound"
+      ],
+      "negative": "no fabricated rule/function; assignment is generation-bound (PRIMARY KEY(generation_id,rank), FK to leontief_ucb1_generation)",
+      "vm2_required": true
+    },
+    {
+      "area": "neo4j_l3_effect_reader",
+      "live_interface": "src/sui_audit_workflow/memory_graph.py (Neo4jMirrorBridge.execute_anti_fp_cypher_gate, get_verified_bounties, verification_source_status)",
+      "tests": [
+        "test_g0_neo4j_l3_effect_requires_rows_not_container_health"
+      ],
+      "negative": "offline failover -> offline_withheld + [] (no fabricated rows); the L3 effect is a node/edge Cypher gate returning checkpoint/delta fields, NOT a container-health boolean",
+      "vm2_required": true
+    },
+    {
+      "area": "external_reader_honest_missing",
+      "live_interface": "src/sui_audit_workflow/real_framework_runner.py (RealFrameworkRunner.inspect_all_frameworks, check_native_cli_health)",
+      "tests": [
+        "test_g0_external_framework_readers_report_honest_missing"
+      ],
+      "negative": "absent external binaries/crates -> binary_available False + status ToolUnavailable (honest MISSING), never a fabricated Available (silent parity)",
+      "vm2_required": false
+    }
+  ],
+  "expected_vm_commands": {
+    "note": "No build/run is claimed by this package. Run on the VM checkouts (never on the Windows desktop) to produce the live evidence.",
+    "vm1_rust_contract": "cargo test --manifest-path rust_controller/Cargo.toml --test g0_interface_contracts",
+    "vm2_rust_contract": "cargo test -j2 --manifest-path rust_controller/Cargo.toml --test g0_interface_contracts",
+    "vm2_python_contract": "python3 -m pytest -q -p no:cacheprovider tests/test_g0_cross_node_contracts.py",
+    "vm2_live_followups": [
+      "python3 -m pytest -q -p no:cacheprovider tests/test_pkg161_ipc_bus_schema_contract.py tests/test_pkg161_cross_node_evidence_lanes.py tests/test_movy_l0_l9_kuzu_queries.py",
+      "scripts/ops/migrate_kuzu_to_ladybug_parquet.py --source-kuzu <kuzu_db> --target-lbug <new_lbug> --staging-dir <staging> --receipt-out <receipt.json>  # real parity run"
+    ]
+  },
+  "vm2_required_tests": [
+    "test_g0_l2_w1_w10_canonical_keys_and_w11_separate",
+    "test_g0_l2_w2_and_w9_require_real_provenance_not_name_heuristic",
+    "test_g0_kuzu_to_ladybug_migration_is_additive_and_f28_safe",
+    "test_g0_decompile_ir_to_assignment_chain_is_generation_bound",
+    "test_g0_neo4j_l3_effect_requires_rows_not_container_health",
+    "g0_abi_multistep_binds_package_module_function_and_threads_result (cargo)",
+    "g0_seed_checkpoint_binding_and_no_duplicate_seeds (cargo)"
+  ],
+  "constraints_honored": {
+    "new_files_only": [
+      "rust_controller/tests/g0_interface_contracts.rs",
+      "tests/test_g0_cross_node_contracts.py",
+      "docs/reports/2026-12-30-g0-interface-contract-tests.json"
+    ],
+    "production_change": false,
+    "windows_build": false,
+    "commit_push": false,
+    "mainnet_tx": 0,
+    "db_graph_resets": 0,
+    "mocks_as_live_evidence": false
+  },
+  "E1": 0,
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}
