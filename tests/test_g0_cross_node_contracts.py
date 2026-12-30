@@ -467,10 +467,17 @@ def test_g0_neo4j_l3_effect_requires_rows_not_container_health() -> None:
 # ---------------------------------------------------------------------------
 def test_g0_external_framework_readers_report_honest_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     import shutil as _shutil
+    from pathlib import Path as _Path
     from sui_audit_workflow.real_framework_runner import RealFrameworkRunner
 
-    # simulate ABSENT external binaries (negative contract, NOT a live claim)
+    # Simulate ABSENT external binaries (negative contract, NOT a live claim).
+    # `shutil.which=None` alone is not hermetic: inspect_all_frameworks also probes
+    # absolute fallback prefixes such as /usr/local/bin. On VM2 a real sui-prover
+    # installation therefore correctly appeared available despite the mocked PATH.
+    # Patch the file probe as well so the fixture actually represents total absence;
+    # production code and the assertions remain unchanged.
     monkeypatch.setattr(_shutil, "which", lambda _name: None)
+    monkeypatch.setattr(_Path, "is_file", lambda _self: False)
     for env in ("SHADOW_MOVY_BIN", "SHADOW_SUI_PROVER_BIN", "SHADOW_CERTORA_BIN",
                 "SHADOW_REVELA_BIN", "SHADOW_SKRY_BIN", "SHADOW_KNOWDIT_BIN",
                 "SHADOW_MOVESCANNER_BIN", "SHADOW_BOOGIE_BIN", "BOOGIE_EXE", "CERTORAKEY"):
