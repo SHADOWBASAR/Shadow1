@@ -104,11 +104,11 @@ fn object_mappings_switch_to_sui_test_with_type_slash_object() {
 }
 
 /// NEGATIVE: the legacy parameter-name form (`pool` without `::`) fails closed in
-/// the untyped entry point instead of emitting `param=object` again.
+/// the untyped entry point with its documented empty "no spawnable command"
+/// sentinel instead of emitting `param=object` again or panicking.
 #[test]
-#[should_panic(expected = "failed closed")]
 fn legacy_param_name_object_mapping_fails_closed() {
-    let _ = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+    let args = UnifiedFrameworkController::build_movy_autonomous_cli_args(
         &sample_req(),
         341905794,
         "",
@@ -117,6 +117,10 @@ fn legacy_param_name_object_mapping_fails_closed() {
             object_id: SUI_OBJECT.to_string(),
         }],
         &[],
+    );
+    assert!(
+        args.is_empty(),
+        "invalid legacy object mapping must return the fail-closed empty sentinel"
     );
 }
 
