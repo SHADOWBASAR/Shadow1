@@ -494,3 +494,52 @@ def test_base_json_and_sibling_arrow_tamper_cannot_replace_canonical(tmp_path: P
     base_candidate = next(c for c in rejected["candidates"] if c["source"] == "base_ipc")
     assert base_candidate["content_binding"]["canonical_arrow_bound"] is False
     assert rejected["base_arrow_unchanged"] is True
+
+
+def test_control_math_r2_json_arrow_floats_use_explicit_isclose_tolerances(
+    tmp_path: Path,
+) -> None:
+    """R2 (1): the JSON/Arrow content binding compares floats with
+    math.isclose and the explicit module tolerances (rel_tol 1e-9 /
+    abs_tol 1e-12): representation noise still verifies, a real numeric
+    tamper beyond the tolerances fails closed exactly as before."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    memory = tmp_path / "memory"
+    ipc = tmp_path / "ipc"
+    memory.mkdir()
+    ipc.mkdir()
+    _dual_graph(memory / "dual_graph_state.json")
+    base_json = memory / "leontief_atlas_priors.json"
+    base_arrow = memory / "leontief_atlas_priors.arrow"
+    for path in (base_json, base_arrow):
+        path.write_bytes((canonical_root / path.name).read_bytes())
+
+    def _select() -> dict:
+        return select_generation_bound_priors(
+            canonical_export=Path(str(canonical["canonical_export_path"])),
+            memory_dir=memory, ipc_dir=ipc,
+        )
+
+    assert _select()["status"] == "BOUND"
+
+    # WITHIN the explicit tolerances: the base JSON row still verifies
+    # against the unchanged canonical Arrow bytes.
+    document = json.loads(base_json.read_text())
+    document["priors"][0]["primal_effort"] = 1.0 + 5e-13
+    base_json.write_text(json.dumps(document), encoding="utf-8")
+    within = _select()
+    assert within["status"] == "BOUND", within
+    base_candidate = next(c for c in within["candidates"] if c["source"] == "base_memory")
+    assert base_candidate["content_binding"]["verified"] is True
+
+    # NEGATIVE: BEYOND the explicit tolerances the same numeric-tamper
+    # contract as before fails closed (no silent acceptance through a wide
+    # tolerance), and the base Arrow bytes stay untouched.
+    document["priors"][0]["primal_effort"] = 1.0 + 1e-6
+    base_json.write_text(json.dumps(document), encoding="utf-8")
+    beyond = _select()
+    assert beyond["status"] == "CONTENT_MISMATCH_SKIPPED"
+    base_candidate = next(c for c in beyond["candidates"] if c["source"] == "base_memory")
+    assert base_candidate["content_binding"]["verified"] is False
+    assert beyond["base_arrow_unchanged"] is True

@@ -761,7 +761,10 @@ def test_prod_transport_defaults_to_the_service_identity_when_enforced(
     assert result["status"] == "TRANSPORT_OK"
     # the productive run binds to exactly the dedicated service identity
     assert result["peer_ssh_identity"] == str(PROD_PEER_SSH_IDENTITY)
-    assert result["host"]["peer_host"] == PROD_PEER_HOSTS["vm1"]
+    # ERSIN5-CONTROL-MATH-R2 (4): peer_host carries the actual PEER
+    # address (vm2 when running as vm1), never the local role's own address.
+    assert result["host"]["peer_host"] == PROD_PEER_HOSTS["vm2"]
+    assert result["host"]["peer_host"] != PROD_PEER_HOSTS["vm1"]
     # an isolated run keeps NO identity default
     isolated = run_evidence_transport(
         "vm1", ipc_dir=ipc, canonical_export=canonical,
@@ -1380,3 +1383,368 @@ def test_round3_vm2_drains_imported_observations_before_the_assignment_export(
             evidence_root=broken_wire, transfer=False, enforce_production=False,
         )
     assert drain_calls == []
+
+# ---------------------------------------------------------------------------
+# ERSIN5-CONTROL-MATH-R2: Control/Math review round 2 -- one positive and
+# negative test pair per finding, isolated tmp_path fixtures only.
+# ---------------------------------------------------------------------------
+def _r2_control_document(ipc: Path, *, updated_at_ms: int, freshness: int = 0, feed_ids: list[str] | None = None, privilege: list[str] | None = None) -> dict:
+    ipc.mkdir(parents=True, exist_ok=True)
+    document = {
+        "schema_version": "shadow-movy-ipc-v1",
+        "target_name": "scallop",
+        "package_digest": PACKAGE,
+        "checkpoint": CP,
+        "privilege_functions": privilege if privilege is not None else ["pool::liquidate", "pool::swap"],
+        "include_modules": ["pool"],
+        "include_functions": privilege if privilege is not None else ["pool::liquidate", "pool::swap"],
+        "pyth_feed_status": "UNAVAILABLE",
+        "pyth_freshness_epoch_ms": freshness,
+        "pyth_vaa_verified": False,
+        "pyth_feed_ids": feed_ids or [],
+        "updated_at_ms": updated_at_ms,
+    }
+    (ipc / "movy_control_scallop.json").write_text(json.dumps(document), encoding="utf-8")
+    return document
+
+
+def test_control_math_r2_vm2_transport_peer_host_is_the_actual_vm1_peer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    canonical = _canonical(tmp_path / "canonical")
+    vm2_ipc = tmp_path / "vm2" / "ipc"
+    vm2_bus = _bus(vm2_ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(vm2_bus)
+
+    def verify(role, *, metadata=None):
+        return {"role": role, "host": sync.PROD_HOST_ROLES[role]["host"], "imds": "TEST_MOCK"}
+
+    monkeypatch.setattr(sync, "verify_production_host_role", verify)
+    monkeypatch.setattr(
+        sync, "validate_production_evidence_layout",
+        lambda ipc_dir, canonical_export, evidence_root: (Path(ipc_dir), Path(canonical_export), Path(evidence_root)),
+    )
+    result = run_evidence_transport(
+        "vm2", ipc_dir=vm2_ipc, canonical_export=canonical,
+        evidence_root=tmp_path / "wire", transfer=False, enforce_production=True,
+    )
+    assert result["status"] == "TRANSPORT_OK"
+    # R2 (4): peer_host carries the actual PEER address (vm1 for a vm2 run),
+    # never the local vm2 role's own private address.
+    assert result["host"]["peer_host"] == PROD_PEER_HOSTS["vm1"]
+    assert result["host"]["peer_host"] != PROD_PEER_HOSTS["vm2"]
+
+
+def test_control_math_r2_observation_export_is_bounded_and_honest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _bus(tmp_path / "source.sqlite3", package_column=True)
+    for index in range(1, 6):
+        _observation(source, "run-" + str(index), observed_at_ms=index * 100)
+        _receipt(source, "run-" + str(index), GENERATION)
+    lanes = tmp_path / "lanes"
+    monkeypatch.setattr(sync, "OBSERVATION_EXPORT_ROW_LIMIT", 3)
+
+    def _export() -> dict:
+        return export_evidence_lanes(
+            source, lanes, GENERATION, source_generation=GENERATION,
+            package_digest=PACKAGE, lane_allowlist=("observations",), require_bound=True,
+        )
+
+    exported = _export()
+    report = exported["lanes"]["observations"]
+    assert report["status"] == "EXPORTED"
+    assert report["row_count"] == 3
+    assert report["total_source_rows"] == 5
+    assert report["truncated"] is True
+    payload = json.loads((lanes / report["file"]).read_text(encoding="utf-8"))
+    assert payload["row_count"] == 3
+    assert payload["export_bound"] == {
+        "row_limit": 3, "total_source_rows": 5, "truncated": True,
+    }
+    # the bounded window is the NEWEST three observations, newest first
+    assert [row["run_id"] for row in payload["rows"]] == ["run-5", "run-4", "run-3"]
+
+    # an unchanged source stays byte-stable: UNCHANGED, no new lane file
+    assert _export()["lanes"]["observations"]["status"] == "UNCHANGED"
+
+    # the honest bound marker is consumable: the importer accepts the
+    # digest-covered export_bound exactly like any other lane contract
+    target = _bus(tmp_path / "target.sqlite3", package_column=True)
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    (incoming / report["file"]).write_bytes((lanes / report["file"]).read_bytes())
+    imported = import_evidence_lanes(
+        incoming, target, GENERATION, PACKAGE, lane_allowlist=("observations",),
+    )
+    assert imported["status"] == "IMPORTED"
+    assert imported["imported"] == 3
+
+    # NEGATIVE: a flipped truncated flag is a malformed bound marker
+    # (the successful import archived the delivered copy under
+    # incoming/processed/; the tamper template comes from the export dir and
+    # is re-staged as a fresh ACTIVE delivery)
+    tampered = json.loads((lanes / report["file"]).read_text(encoding="utf-8"))
+    tampered["export_bound"]["truncated"] = False
+    (incoming / report["file"]).write_text(
+        json.dumps(tampered, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    malformed = import_evidence_lanes(
+        incoming, target, GENERATION, PACKAGE, lane_allowlist=("observations",),
+    )
+    assert malformed["status"] == "INVALID_LANE"
+    assert "export_bound is malformed" in malformed["error"]
+
+    # NEGATIVE: a shape-consistent but digest-diverging bound marker is a
+    # digest mismatch, never a silently accepted rewrite
+    tampered = json.loads((lanes / report["file"]).read_text(encoding="utf-8"))
+    tampered["export_bound"]["truncated"] = True
+    tampered["export_bound"]["total_source_rows"] = 4
+    (incoming / report["file"]).write_text(
+        json.dumps(tampered, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    digest_tamper = import_evidence_lanes(
+        incoming, target, GENERATION, PACKAGE, lane_allowlist=("observations",),
+    )
+    assert digest_tamper["status"] == "INVALID_LANE"
+    assert "digest mismatch" in digest_tamper["error"]
+
+
+def test_control_math_r2_newer_source_document_same_plan_is_not_replay_conflict(
+    tmp_path: Path,
+) -> None:
+    from scripts.ops import shadow_control_channel_bridge as control
+
+    canonical = _canonical(tmp_path / "canonical")
+    ipc = tmp_path / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    source = _bus(tmp_path / "source.sqlite3")
+    _generation_with_assignments(source)
+    lanes = tmp_path / "lanes"
+    _export_assignments(source, lanes, GENERATION)
+    assert import_evidence_lanes(
+        lanes, bus, GENERATION, PACKAGE, lane_allowlist=("assignments",),
+    )["status"] == "IMPORTED"
+
+    _r2_control_document(ipc, updated_at_ms=1_000)
+    applied = control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=5_000)
+    assert applied["status"] == "EFFECT_APPLIED", applied
+
+    # POSITIVE (R2-3): a strictly NEWER source document with the SAME plan
+    # (changed non-selector material + newer source timestamp) re-applies
+    # legitimately -- never a REPLAY_CONFLICT, never a silent skip.
+    _r2_control_document(ipc, updated_at_ms=2_000, freshness=500, feed_ids=["feed-1"])
+    renewed = control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=6_000)
+    assert renewed["status"] == "NO_SELECTOR_EFFECT", renewed
+    assert renewed["control_rows_updated"] == 1
+    assert renewed["selector_changes"] == 0
+    readback = control.read_rust_compatible_control(bus, "scallop", PACKAGE, CP)
+    assert readback["pyth_freshness_ms"] == 500
+    assert readback["pyth_feed_count"] == 1
+    assert readback["updated_at_ms"] == 2_000
+    assert readback["privilege_functions"] == ["pool::swap", "pool::liquidate"]
+    assert _count(bus, "ipc_movy_control_assignment_provenance") == 1
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute(
+            "SELECT updated_at_ms FROM ipc_movy_control_assignment_provenance"
+            " WHERE target_name='scallop'"
+        ).fetchone()[0] == 6_000
+    finally:
+        con.close()
+
+    # NEGATIVE: the SAME source timestamp with divergent bus material stays
+    # a fail-closed REPLAY_CONFLICT (tamper is never silently healed).
+    con = sqlite3.connect(str(bus))
+    try:
+        con.execute("UPDATE ipc_movy_control SET pyth_feed_count=99 WHERE target_name='scallop'")
+        con.commit()
+        tampered = con.execute("SELECT * FROM ipc_movy_control WHERE target_name='scallop'").fetchone()
+    finally:
+        con.close()
+    with pytest.raises(ValueError, match="REPLAY_CONFLICT"):
+        control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=7_000)
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute("SELECT * FROM ipc_movy_control WHERE target_name='scallop'").fetchone() == tampered
+        con.execute("UPDATE ipc_movy_control SET pyth_feed_count=1 WHERE target_name='scallop'")
+        con.commit()
+    finally:
+        con.close()
+
+    # NEGATIVE: a rewritten bus SOURCE timestamp (below the source document
+    # timestamp) is NOT a newer source generation. With feedback-reordered
+    # selectors the bus state is unexplainable and stays REPLAY_CONFLICT.
+    observation = {
+        "run_id": "r2-feedback-1", "framework_id": "Movy_Concolic",
+        "target_slug": "scallop", "module_fn": "pool::liquidate",
+        "defect_class": "oracle_lag", "reward_class": "CLASS2_COVERAGE",
+        "observed_delta": 1.0, "source_sha256": "d" * 64, "observed_at_ms": 7_500,
+    }
+    con = sqlite3.connect(str(bus), isolation_level=None)
+    try:
+        control._configure_rw(con)
+        feedback = control.apply_observation_feedback(con, [observation])
+    finally:
+        con.close()
+    assert feedback["controls_reordered"] == 1
+    con = sqlite3.connect(str(bus))
+    try:
+        con.execute("UPDATE ipc_movy_control SET updated_at_ms=1_999 WHERE target_name='scallop'")
+        con.commit()
+        timestamp_tampered = con.execute("SELECT * FROM ipc_movy_control WHERE target_name='scallop'").fetchone()
+    finally:
+        con.close()
+    with pytest.raises(ValueError, match="REPLAY_CONFLICT"):
+        control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=8_000)
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute("SELECT * FROM ipc_movy_control WHERE target_name='scallop'").fetchone() == timestamp_tampered
+    finally:
+        con.close()
+
+
+def test_control_math_r2_per_target_plan_selector_overflow_is_bounded_fail_closed(
+    tmp_path: Path,
+) -> None:
+    from scripts.ops import shadow_control_channel_bridge as control
+
+    def _wide_canonical(root: Path, count: int) -> Path:
+        root.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for index in range(count):
+            rows.append({
+                "target_key": "Scallop::pool::fn" + format(index, "03d"),
+                "doc_package_key": "Scallop",
+                "move_package_digest": PACKAGE,
+                "module_fn": "pool::fn" + format(index, "03d"),
+                "primal_effort": 1.0,
+                "adjoint_leverage": 2.0,
+                "e1_prior_raw": 0.1,
+                "spectral_radius_hat": 0.5,
+                "kappa_cond": 2.0,
+                "checkpoint_seq": CP,
+                "generation_id": GENERATION["generation_id"],
+                "imported_at": "2026-12-31T00:00:00+00:00",
+                "imported_at_unix": 1_800_000_000,
+            })
+        path = root / "canonical_vm_leontief_atlas_priors.arrow"
+        write_canonical_leontief_sbf_and_arrow(
+            rows, arrow_path=path, sbf_path=root / "leontief_atlas_priors.sbf",
+            json_compat_path=root / "leontief_atlas_priors.json",
+            checkpoint_seq=CP, snapshot_sha256=SNAPSHOT,
+            generation_id=GENERATION["generation_id"],
+            imported_at="2026-12-31T00:00:00+00:00",
+        )
+        return path
+
+    def _prepared_bus(ipc: Path, count: int) -> Path:
+        bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+        source = _bus(ipc.parent / ("source-" + str(count) + ".sqlite3"))
+        keys = ["Scallop::pool::fn" + format(index, "03d") for index in range(count)]
+        _generation_with_assignments(source, target_keys=keys)
+        lanes = ipc.parent / ("lanes-" + str(count))
+        _export_assignments(source, lanes, GENERATION)
+        assert import_evidence_lanes(
+            lanes, bus, GENERATION, PACKAGE, lane_allowlist=("assignments",),
+        )["status"] == "IMPORTED"
+        return bus
+
+    # NEGATIVE: a plan whose OWN per-target selector list exceeds the fixed
+    # Rust read bound (128) fails closed at the bounded per-target
+    # construction -- repeatable, no partial write, source document intact.
+    canonical = _wide_canonical(tmp_path / "canonical", 130)
+    ipc = tmp_path / "ipc"
+    bus = _prepared_bus(ipc, 130)
+    _r2_control_document(ipc, updated_at_ms=1_000, privilege=[])
+    source_bytes = (ipc / "movy_control_scallop.json").read_bytes()
+    for _ in range(2):
+        with pytest.raises(ValueError, match="exceeds 128 selectors"):
+            control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=5_000)
+        assert _count(bus, "ipc_movy_control") == 0
+        assert _count(bus, "ipc_movy_control_assignment_provenance") == 0
+        assert (ipc / "movy_control_scallop.json").read_bytes() == source_bytes
+
+    # boundary: EXACTLY 128 plan selectors still apply (the bound never
+    # rejects a representable plan)
+    boundary_canonical = _wide_canonical(tmp_path / "boundary", 128)
+    boundary_ipc = tmp_path / "boundary-ipc"
+    boundary_bus = _prepared_bus(boundary_ipc, 128)
+    _r2_control_document(boundary_ipc, updated_at_ms=1_000, privilege=[])
+    applied = control.run_assignment_control_once(
+        boundary_ipc, canonical_export=boundary_canonical, now_ms=5_000,
+    )
+    assert applied["status"] == "EFFECT_APPLIED", applied
+    readback = control.read_rust_compatible_control(boundary_bus, "scallop", PACKAGE, CP)
+    assert len(readback["privilege_functions"]) == 128
+    assert readback["privilege_functions"][0] == "pool::fn000"
+    assert readback["privilege_functions"][-1] == "pool::fn127"
+
+
+def test_control_math_r2_feedback_cancellation_residue_is_not_a_signal(
+    tmp_path: Path,
+) -> None:
+    from scripts.ops import shadow_control_channel_bridge as control
+
+    ipc = tmp_path / "ipc"
+    _r2_control_document(ipc, updated_at_ms=1_000)
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    con = sqlite3.connect(str(bus), isolation_level=None)
+    try:
+        control._configure_rw(con)
+        assert control.publish_control_documents(con, control.load_control_documents(ipc)) == 1
+    finally:
+        con.close()
+
+    def _obs(run_id: str, module_fn: str, reward: str, delta: float, at_ms: int) -> dict:
+        return {
+            "run_id": run_id, "framework_id": "Movy_Concolic",
+            "target_slug": "scallop", "module_fn": module_fn,
+            "defect_class": "oracle_lag", "reward_class": reward,
+            "observed_delta": delta, "source_sha256": "e" * 64, "observed_at_ms": at_ms,
+        }
+
+    # +0.3 coverage then -0.1/-0.2 refutations for the same selector leave a
+    # float cancellation residue (~-2.8e-17): NOT a signal. math.isclose with
+    # the explicit tolerances keeps it out; an exact != 0.0 comparison would
+    # have minted a spurious reorder + feedback receipt.
+    residue = [
+        _obs("r2-res-1", "pool::liquidate", "CLASS2_COVERAGE", 0.3, 1_100),
+        _obs("r2-res-2", "pool::liquidate", "CLASS3_REFUTED", 0.1, 1_200),
+        _obs("r2-res-3", "pool::liquidate", "CLASS3_REFUTED", 0.2, 1_300),
+    ]
+    con = sqlite3.connect(str(bus), isolation_level=None)
+    try:
+        control._configure_rw(con)
+        quiet = control.apply_observation_feedback(con, residue)
+    finally:
+        con.close()
+    assert quiet["controls_reordered"] == 0
+    assert quiet["feedback_receipts"] == 0
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute(
+            "SELECT privilege_fns_csv FROM ipc_movy_control WHERE target_name='scallop'"
+        ).fetchone()[0] == "pool::liquidate,pool::swap"
+        assert con.execute("SELECT COUNT(*) FROM ipc_movy_control_feedback_provenance").fetchone()[0] == 0
+    finally:
+        con.close()
+
+    # a GENUINE measured signal still reorders (the tolerance never swallows it)
+    con = sqlite3.connect(str(bus), isolation_level=None)
+    try:
+        control._configure_rw(con)
+        signal = control.apply_observation_feedback(
+            con, [_obs("r2-sig-1", "pool::swap", "CLASS2_COVERAGE", 0.25, 1_400)],
+        )
+    finally:
+        con.close()
+    assert signal["controls_reordered"] == 1
+    assert signal["feedback_receipts"] == 1
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute(
+            "SELECT privilege_fns_csv FROM ipc_movy_control WHERE target_name='scallop'"
+        ).fetchone()[0] == "pool::swap,pool::liquidate"
+    finally:
+        con.close()

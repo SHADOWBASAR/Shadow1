@@ -37,6 +37,17 @@ VALID_REWARD_CLASSES = {
     "UNPROVEN",
     "CALIBRATION_ONLY",
 }
+# ERSIN5-CONTROL-MATH-R2 (2): the fixed Rust reader bound for every
+# per-target selector list (ipc_movy_control CSV columns).  The bridge
+# enforces it on every input, merged and per-target construction path.
+SELECTOR_LIMIT = 128
+# ERSIN5-CONTROL-MATH-R2 (1): explicit tolerances for the feedback score
+# zero test.  Measured observed deltas are >= 1e-2 in practice while float
+# cancellation residue (e.g. 0.3 - 0.1 - 0.2) stays ~1e-16, so an absolute
+# tolerance of 1e-12 separates them safely; math.isclose replaces the exact
+# ``score != 0.0`` comparison.
+FEEDBACK_SCORE_REL_TOL = 0.0
+FEEDBACK_SCORE_ABS_TOL = 1e-12
 
 # Keep these two statements column-for-column compatible with
 # rust_controller/src/storage_router/sqlite_bus.rs. CREATE IF NOT EXISTS is
@@ -135,8 +146,8 @@ def _selectors(value: object, field: str) -> list[str]:
             raise ValueError(f"{field} contains an invalid selector")
         if item not in result:
             result.append(item)
-        if len(result) > 128:
-            raise ValueError(f"{field} exceeds 128 selectors")
+        if len(result) > SELECTOR_LIMIT:
+            raise ValueError(f"{field} exceeds {SELECTOR_LIMIT} selectors")
     return result
 
 
@@ -753,7 +764,18 @@ def apply_observation_feedback(
             target_scores = {
                 module_fn: score
                 for (score_target, module_fn), score in scores.items()
-                if score_target == target and math.isfinite(score) and score != 0.0
+                if score_target == target
+                and math.isfinite(score)
+                # ERSIN5-CONTROL-MATH-R2 (1): exact float equality against
+                # 0.0 would mis-read cancellation residue as a real signal
+                # and mint a spurious reorder; math.isclose with the explicit
+                # module tolerances keeps only genuine signal.
+                and not math.isclose(
+                    score,
+                    0.0,
+                    rel_tol=FEEDBACK_SCORE_REL_TOL,
+                    abs_tol=FEEDBACK_SCORE_ABS_TOL,
+                )
             }
             if not target_scores:
                 continue
@@ -1092,6 +1114,18 @@ def build_assignment_control_documents(
                 continue
             selector = _selectors([module_functions.pop()], "assignment module_fn")[0]
             if selector not in selectors:
+                # ERSIN5-CONTROL-MATH-R2 (2): bound the per-target selector
+                # list construction.  The plan's own distinct selectors may
+                # never exceed the fixed Rust read bound, so an oversized
+                # plan fails closed HERE instead of accumulating an
+                # unbounded per-target list that only the merged-list
+                # validation below would reject (same fail-closed contract,
+                # bounded construction).
+                if len(selectors) >= SELECTOR_LIMIT:
+                    raise ValueError(
+                        f"assignment selectors for target {target} exceeds"
+                        f" {SELECTOR_LIMIT} selectors"
+                    )
                 selectors.append(selector)
                 applied.append(assignment)
         if not applied:
@@ -1270,7 +1304,41 @@ def publish_assignment_controls(
                     else None
                 )
                 if feedback_receipt is None:
-                    raise ValueError(f"REPLAY_CONFLICT: assignment control replay for {target}")
+                    # ERSIN5-CONTROL-MATH-R2 (3): a strictly NEWER source
+                    # document with the SAME plan (identical assignment
+                    # identity incl. assignment_ids) is a legitimate
+                    # re-application on a new source generation, never
+                    # tamper: the source material (telemetry, mutation
+                    # policy, source selector order, source timestamp) may
+                    # change while the plan stays the same.  The current bus
+                    # state must still be explainable -- either exactly the
+                    # saved assignment state or an additive feedback receipt
+                    # chain -- so a tampered bus row (e.g. a rewritten source
+                    # timestamp without a receipt) stays a fail-closed
+                    # REPLAY_CONFLICT, and so does every same/older source
+                    # timestamp with divergent material.
+                    newer_source_generation = (
+                        existing is not None
+                        and int(existing[11]) < source_updated_at_ms
+                        and list(saved)[:8] == list(provenance_values)[:8]
+                        and (
+                            current_sha == str(saved[8])
+                            or _matching_feedback_receipt(
+                                con,
+                                target=target,
+                                assignment_digest=str(saved[6]),
+                                assignment_control_sha=str(saved[8]),
+                                desired_selectors=desired_selectors,
+                                existing=existing,
+                                current_control_sha=str(current_sha),
+                            )
+                            is not None
+                        )
+                    )
+                    if not newer_source_generation:
+                        raise ValueError(
+                            f"REPLAY_CONFLICT: assignment control replay for {target}"
+                        )
                 if applied_at_ms <= int(saved[11]):
                     # A late worker clock must not undo legitimate feedback;
                     # skip only this stale application, not the whole batch.

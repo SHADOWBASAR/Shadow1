@@ -51,10 +51,36 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+# ADO build 45 evidence: when 'scripts.leontief_ucb_loop' resolves to a
+# stale deployed copy (an older generation whose main() delegates straight
+# to the daemon argparse and has no live-input provisioning), every
+# one-shot contract below fails misleadingly: SystemExit from argparse
+# parsing the entire pytest argv plus AttributeError on
+# _inventory_priors_document.  The contract under test is THIS checkout's
+# module, so the checkout root is forced to the FRONT of sys.path (dropping
+# any later duplicate entry), cached foreign 'scripts.*' imports are
+# dropped, and the resolved module file is pinned: a shadowed import now
+# fails loudly right here instead of producing those misleading failures.
+for _stale_path_entry in [p for p in sys.path if p and Path(p).resolve() == REPO_ROOT]:
+    sys.path.remove(_stale_path_entry)
+sys.path.insert(0, str(REPO_ROOT))
+for _module_name, _module in list(sys.modules.items()):
+    if _module_name == "scripts" or _module_name.startswith("scripts."):
+        _module_file = getattr(_module, "__file__", None)
+        if (
+            _module_file is None
+            or not Path(_module_file).resolve().is_relative_to(REPO_ROOT)
+        ):
+            del sys.modules[_module_name]
 
 import scripts.leontief_ucb_loop as leontief_ucb_loop  # noqa: E402
+
+assert Path(leontief_ucb_loop.__file__).resolve() == (
+    REPO_ROOT / "scripts" / "leontief_ucb_loop.py"
+), (
+    "scripts.leontief_ucb_loop must resolve to this checkout's copy; got "
+    f"{leontief_ucb_loop.__file__!r} (stale/deployed module shadowing)"
+)
 from research.quality_atlas.release_learning import (  # noqa: E402
     compute_leontief_generation_id,
     write_canonical_leontief_sbf_and_arrow,
@@ -800,3 +826,93 @@ def test_jetson_lane_generation_swap_after_verification_never_mixes(
     rebound = original_verified_bind(priors_path)[0]
     assert rebound["bound"] is False
     assert rebound["error"] == "receipt_generation_id_mismatch"
+
+
+# ---------------------------------------------------------------------------
+# ERSIN5-CONTROL-MATH-R2: Control/Math review round 2 -- honest unavailable
+# (never crash, never PASS) for unreadable lane Arrow artifacts, and the
+# explicit isclose tolerances of the measured correlation.
+# ---------------------------------------------------------------------------
+def test_control_math_r2_unreadable_lane_arrow_is_honest_unavailable(
+    tmp_path, monkeypatch
+):
+    """R2 (6): an OSError while hashing/reading the lane Arrow artifacts is
+    an honest structured UNAVAILABLE binding -- the candidate is skipped and
+    the producer fails closed with its exact missing-source identity --
+    never an unhandled crash and never a bound=True PASS."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _jetson_lane(ipc, canonical_root, canonical)
+    _ledger(memory / "verified_findings_ledger.jsonl")
+    jetson = ipc / "jetson"
+    priors_path = jetson / "leontief_atlas_priors.json"
+
+    original_sha = unified_math_inputs._sha256_file
+
+    def unreadable_arrow(path, *args, **kwargs):
+        if Path(path) == jetson / JETSON_LANE_ARROW_FILENAME:
+            raise PermissionError(13, "Permission denied (test-injected)")
+        return original_sha(path, *args, **kwargs)
+
+    monkeypatch.setattr(unified_math_inputs, "_sha256_file", unreadable_arrow)
+    binding = bind_jetson_lane_delivery_receipt(priors_path)
+    assert binding["bound"] is False
+    assert binding["error"].startswith("unreadable_lane_arrow:PermissionError")
+
+    # honest fail-closed producer contract: no crash, no PASS, nothing
+    # written -- the EXACT missing-source identity is raised
+    with pytest.raises(ValueError) as excinfo:
+        compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+    message = str(excinfo.value)
+    assert "missing_measured_source:leontief_atlas_priors" in message
+    assert str(ipc) in message and str(memory) in message
+    assert not (ipc / INPUTS_FILENAME).exists()
+
+    def unreadable_export(path, *args, **kwargs):
+        if Path(path) == jetson / JETSON_CANONICAL_EXPORT_FILENAME:
+            raise PermissionError(13, "Permission denied (test-injected)")
+        return original_sha(path, *args, **kwargs)
+
+    monkeypatch.setattr(unified_math_inputs, "_sha256_file", unreadable_export)
+    export_binding = bind_jetson_lane_delivery_receipt(priors_path)
+    assert export_binding["bound"] is False
+    assert export_binding["error"].startswith(
+        "unreadable_canonical_export:PermissionError"
+    )
+    # NEGATIVE control: without the fault injection the same lane binds
+    monkeypatch.setattr(unified_math_inputs, "_sha256_file", original_sha)
+    healthy = bind_jetson_lane_delivery_receipt(priors_path)
+    assert healthy["bound"] is True
+
+
+def test_control_math_r2_constant_indicator_correlation_stays_co_monotone(tmp_path):
+    """R2 (1): the constant-indicator correlation keeps using math.isclose
+    with the explicit module tolerances: two always co-present measured
+    witness families stay perfectly co-monotone (rho == 1.0)."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _jetson_lane(ipc, canonical_root, canonical)
+    entries = [
+        {
+            "evidence_tier": "E3",
+            "run_id": "run-r2-corr-" + str(index),
+            "frameworks": ["Revela", "Skry"],
+            "detector": "revela_decompiler",
+            "timestamp": 1_800_000_000.0 + index * 1_000.0,
+        }
+        for index in range(3)
+    ]
+    (memory / "verified_findings_ledger.jsonl").write_text(
+        "\n".join(json.dumps(entry) for entry in entries) + "\n", encoding="utf-8"
+    )
+    config = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+    assert config["eckhardt_lee"]["rho"] == 1.0
+    assert config["provenance"]["measured"]["measured_rho"] == 1.0

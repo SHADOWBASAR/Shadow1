@@ -65,6 +65,12 @@ CANONICAL_VALS = [0.18, 0.16, 0.15, 0.12, 0.10, 0.14, 0.11]
 CANONICAL_DIRECT = [1.0, 1.0, 1.0, 1.0, 1.0]
 CANONICAL_COSTS = [1.0, 1.1, 1.2, 1.3, 1.0]
 DECLARED_ALPHA = 0.85
+# ERSIN5-CONTROL-MATH-R2 (1): explicit tolerances for every math.isclose
+# float comparison in this module (constant-indicator means are exact 0.0
+# or 1.0, so the tolerances are hygiene-strict and never widen a measured
+# decision).
+CORRELATION_MEAN_REL_TOL = 1e-9
+CORRELATION_MEAN_ABS_TOL = 1e-12
 
 
 def _sha256_file(path: Path) -> str:
@@ -198,7 +204,18 @@ def _measured_family_correlation(stats: Dict[str, Any], family_a: str, family_b:
     var_y = sum((y - mean_y) ** 2 for y in ys)
     if var_x <= 0.0 or var_y <= 0.0:
         # Both indicators are constant: perfectly co-monotone measurement.
-        return 1.0 if math.isclose(mean_x, mean_y) else 0.0
+        # ERSIN5-CONTROL-MATH-R2 (1): math.isclose with the explicit module
+        # tolerances instead of implicit defaults.
+        return (
+            1.0
+            if math.isclose(
+                mean_x,
+                mean_y,
+                rel_tol=CORRELATION_MEAN_REL_TOL,
+                abs_tol=CORRELATION_MEAN_ABS_TOL,
+            )
+            else 0.0
+        )
     return max(-1.0, min(1.0, cov / math.sqrt(var_x * var_y)))
 
 
@@ -370,8 +387,21 @@ def _bind_jetson_lane_delivery_receipt_verified(
     # in this same single pass, so their verified hashes cannot be detached
     # from the bound receipt by a later swap either.
     priors_json_sha256 = hashlib.sha256(priors_bytes).hexdigest()
-    arrow_sha256 = _sha256_file(arrow_path)
-    canonical_export_sha256 = _sha256_file(canonical_export_path)
+    # ERSIN5-CONTROL-MATH-R2 (6): hashing/reading the lane Arrow artifacts
+    # can fail with OSError (permission, mid-read race, IO error).  An
+    # unreadable artifact is an honest UNAVAILABLE candidate -- a structured
+    # binding error that makes the caller skip the candidate -- never an
+    # unhandled crash of the producer and never a bound=True PASS.
+    try:
+        arrow_sha256 = _sha256_file(arrow_path)
+    except OSError as exc:
+        binding["error"] = f"unreadable_lane_arrow:{type(exc).__name__}"
+        return binding, None
+    try:
+        canonical_export_sha256 = _sha256_file(canonical_export_path)
+    except OSError as exc:
+        binding["error"] = f"unreadable_canonical_export:{type(exc).__name__}"
+        return binding, None
     for field, actual in (
         ("priors_json_sha256", priors_json_sha256),
         ("arrow_sha256", arrow_sha256),

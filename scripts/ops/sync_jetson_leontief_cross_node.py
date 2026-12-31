@@ -96,6 +96,22 @@ ARTIFACT_FILES = (
 CANONICAL_ARTIFACT_FILE = "canonical_vm_leontief_atlas_priors.arrow"
 CROSS_NODE_CANARY_DEFAULT_STEPS = 12
 CROSS_NODE_CANARY_MAX_STEPS = 64
+# ERSIN5-CONTROL-MATH-R2 (1): explicit tolerances for every float comparison
+# between the planner's JSON rows and the canonical Arrow rows.  Both sides
+# parse the same decimal artifact, so these stay far below any real numeric
+# tamper (the tamper tests use >= 1e-6 deltas) while absorbing float
+# representation noise; math.isclose replaces exact float equality.
+JSON_ARROW_FLOAT_REL_TOL = 1e-9
+JSON_ARROW_FLOAT_ABS_TOL = 1e-12
+# ERSIN5-CONTROL-MATH-R2 (5): bound the observation lane export.  The
+# productive transport exports observations every 60 seconds; an unbounded
+# full-table SELECT would re-serialize the ever-growing observation history
+# into a new digest-addressed lane file each cycle.  The export is a bounded
+# NEWEST-first window (observed_at_ms/run_id descending) of at most
+# OBSERVATION_EXPORT_ROW_LIMIT rows, and the lane payload carries an honest,
+# digest-covered export_bound marker (row_limit / total_source_rows /
+# truncated) instead of silently presenting a window as the complete set.
+OBSERVATION_EXPORT_ROW_LIMIT = 5000
 
 
 def validate_cross_node_steps(value: Any = None) -> int:
@@ -419,9 +435,13 @@ def validate_staged_jetson_artifacts(
 # ---------------------------------------------------------------------------
 EVIDENCE_LANE_TABLES = {
     "observations": (
+        # ERSIN5-CONTROL-MATH-R2 (5): bounded NEWEST-first window; the
+        # per-export LIMIT and the honest export_bound marker are added by
+        # export_evidence_lanes (OBSERVATION_EXPORT_ROW_LIMIT).
         "SELECT run_id, framework_id, target_slug, module_fn, defect_class,"
         " reward_class, observed_delta, source_sha256, observed_at_ms"
-        " FROM ipc_framework_observations ORDER BY run_id"
+        " FROM ipc_framework_observations"
+        " ORDER BY observed_at_ms DESC, run_id DESC"
     ),
     "assignments": (
         "SELECT generation_id, rank, target_key, is_exploration, channel"
@@ -541,8 +561,17 @@ def _lane_digest(
     generation_check: Mapping[str, Any],
     rows: list[dict[str, Any]],
     package_digest: str | None = None,
+    export_bound: Mapping[str, Any] | None = None,
 ) -> str:
-    """Recompute the additive lane digest."""
+    """Recompute the additive lane digest.
+
+    ERSIN5-CONTROL-MATH-R2 (5): a TRUNCATED observation lane (bounded
+    newest-first window) carries its export_bound marker (row_limit /
+    total_source_rows / truncated) INSIDE the digest material, so the honest
+    truncation disclosure is tamper-evident exactly like the rows themselves.
+    Lanes without a bound (untruncated complete exports, legacy files, every
+    other lane) digest with the exact legacy formula.
+    """
     identity_base = (
         str(generation_identity["generation_id"])
         + "|" + str(generation_identity["snapshot_sha256"])
@@ -554,6 +583,8 @@ def _lane_digest(
     if generation_check.get("status") != "UNBOUND":
         material += _evidence_canonical_json(generation_check) + "|"
     material += _evidence_canonical_json(rows)
+    if export_bound is not None:
+        material += "|export_bound=" + _evidence_canonical_json(export_bound)
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
@@ -880,6 +911,24 @@ def export_evidence_lanes(
                         " FROM leontief_ucb1_assignment WHERE generation_id = ? ORDER BY",
                     )
                     query_params = (str(source_generation_row["generation_id"]),)
+            export_bound: dict[str, Any] | None = None
+            if lane == "observations":
+                # ERSIN5-CONTROL-MATH-R2 (5): bound the observation export
+                # growth.  The lane is a bounded newest-first window of at
+                # most OBSERVATION_EXPORT_ROW_LIMIT rows; the total source
+                # row count is measured in the SAME deferred read snapshot
+                # and reported honestly (never a silent truncation).
+                row_limit = int(OBSERVATION_EXPORT_ROW_LIMIT)
+                query = query + " LIMIT ?"
+                query_params = (row_limit,)
+                total_source_rows = int(
+                    con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                )
+                export_bound = {
+                    "row_limit": row_limit,
+                    "total_source_rows": total_source_rows,
+                    "truncated": total_source_rows > row_limit,
+                }
             rows = [dict(r) for r in con.execute(query, query_params)]
             if lane in ("observations", "rewards"):
                 # ERSIN5-TRANSPORT-CODERABBIT (1): only a matching receipt
@@ -1002,8 +1051,17 @@ def export_evidence_lanes(
             # overwrite the prior lane under the same digest.  The absent-table
             # UNBOUND case retains the legacy identity+rows digest for additive
             # backwards compatibility; there is no source identity to bind yet.
+            # the honest truncation disclosure travels in the payload and
+            # the digest EXACTLY when the window is actually truncated; a
+            # complete (untruncated) export keeps the exact legacy lane
+            # digest and needs no marker (its row set IS the complete set).
+            bound_marker: Mapping[str, Any] | None = (
+                export_bound
+                if export_bound is not None and bool(export_bound["truncated"])
+                else None
+            )
             digest = _lane_digest(
-                generation_identity, generation_check, rows, bound_package
+                generation_identity, generation_check, rows, bound_package, bound_marker
             )
             payload = {
                 "lane": lane,
@@ -1015,16 +1073,24 @@ def export_evidence_lanes(
             }
             if bound_package is not None:
                 payload["package_digest"] = bound_package
+            if bound_marker is not None:
+                payload["export_bound"] = dict(bound_marker)
             fname = f"evidence_{lane}_{gen_tag}_{digest[:16]}.json"
             fpath = out_dir / fname
             body = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+            lane_result: dict[str, Any] = {
+                "file": fname, "digest": digest, "row_count": len(rows),
+            }
+            if export_bound is not None:
+                lane_result["total_source_rows"] = export_bound["total_source_rows"]
+                lane_result["truncated"] = export_bound["truncated"]
             if fpath.is_file() and fpath.read_text(encoding="utf-8") == body:
-                lanes[lane] = {"status": "UNCHANGED", "file": fname, "digest": digest, "row_count": len(rows)}
+                lanes[lane] = {"status": "UNCHANGED", **lane_result}
             else:
                 tmp = out_dir / f".{fname}.tmp.{os.getpid()}"
                 tmp.write_text(body, encoding="utf-8")
                 os.replace(tmp, fpath)
-                lanes[lane] = {"status": "EXPORTED", "file": fname, "digest": digest, "row_count": len(rows)}
+                lanes[lane] = {"status": "EXPORTED", **lane_result}
         if binding_ledger_path is not None and new_binding_ledger_entries:
             # ERSIN5-TRANSPORT-CODERABBIT R2 (2): persist every NEW
             # bootstrap attribution additively and atomically; existing
@@ -1103,7 +1169,33 @@ def read_evidence_lane(
         raise _LaneValidationError("INVALID_LANE", "lane rows must be a list of objects")
     if payload.get("row_count") != len(rows):
         raise _LaneValidationError("INVALID_LANE", "lane row_count does not match rows")
-    digest = _lane_digest(actual, check, rows, expected_package)
+    export_bound = payload.get("export_bound")
+    if export_bound is not None:
+        # ERSIN5-CONTROL-MATH-R2 (5): the honest truncation marker is part
+        # of the authenticated lane contract: only the observations lane may
+        # carry it, its shape is validated and it is covered by the digest
+        # recomputation below (a flipped truncated flag is a digest
+        # mismatch, never a silently accepted rewrite).
+        if payload["lane"] != "observations" or not isinstance(export_bound, dict):
+            raise _LaneValidationError("INVALID_LANE", "lane export_bound is malformed")
+        row_limit = export_bound.get("row_limit")
+        total_source_rows = export_bound.get("total_source_rows")
+        if (
+            isinstance(row_limit, bool)
+            or not isinstance(row_limit, int)
+            or row_limit <= 0
+            or isinstance(total_source_rows, bool)
+            or not isinstance(total_source_rows, int)
+            or total_source_rows < 0
+            or not isinstance(export_bound.get("truncated"), bool)
+            or export_bound["truncated"] != (total_source_rows > row_limit)
+        ):
+            raise _LaneValidationError("INVALID_LANE", "lane export_bound is malformed")
+        if len(rows) > row_limit:
+            raise _LaneValidationError(
+                "INVALID_LANE", "lane rows exceed the declared export bound"
+            )
+    digest = _lane_digest(actual, check, rows, expected_package, export_bound)
     if str(payload.get("digest") or "") != digest:
         raise _LaneValidationError("INVALID_LANE", "lane digest mismatch")
     gen_tag = (actual["snapshot_sha256"] or actual["generation_id"] or "unbound")[:8]
@@ -2024,12 +2116,20 @@ def _json_arrow_content_binding(document: Mapping[str, Any], json_path: Path, ar
                     return result
                 json_value = json_row[key]
                 if isinstance(arrow_value, float):
+                    # ERSIN5-CONTROL-MATH-R2 (1): math.isclose with the
+                    # explicit module tolerances replaces exact float
+                    # equality between the JSON and Arrow representations.
                     matches = (
                         isinstance(json_value, (int, float))
                         and not isinstance(json_value, bool)
                         and math.isfinite(float(json_value))
                         and math.isfinite(arrow_value)
-                        and float(json_value) == arrow_value
+                        and math.isclose(
+                            float(json_value),
+                            arrow_value,
+                            rel_tol=JSON_ARROW_FLOAT_REL_TOL,
+                            abs_tol=JSON_ARROW_FLOAT_ABS_TOL,
+                        )
                     )
                 else:
                     matches = json_value == arrow_value
@@ -2537,7 +2637,11 @@ def run_evidence_transport(
         # runs (enforce_production=False) keep no identity default.
         if ssh_key is None:
             ssh_key = str(PROD_PEER_SSH_IDENTITY)
-        host = dict(host, peer_host=PROD_PEER_HOSTS[role])
+        # ERSIN5-CONTROL-MATH-R2 (4): peer_host must carry the actual PEER
+        # address -- the remote role this cycle transfers to -- never the
+        # local role's own private address.
+        peer_role = "vm2" if role == "vm1" else "vm1"
+        host = dict(host, peer_host=PROD_PEER_HOSTS[peer_role])
     bus = ipc_dir / "shadow_ipc_bus.sqlite3"
     if not bus.is_file() or bus.is_symlink():
         raise ValueError("evidence transport source/target bus is missing")
