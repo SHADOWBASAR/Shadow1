@@ -183,6 +183,48 @@ def _run_xfw_bridge_sweep(*, node_id: str, ipc_dir: Path, memory_dir: Path, max_
     return run_cross_framework_bridge(**kwargs)
 
 
+def _run_cross_node_effect_step(*, ipc_dir: Path, memory_dir: Path) -> dict:
+    """Execute one explicitly configured, isolated cross-node canary.
+
+    This path is intentionally environment-gated.  It never starts/stops a
+    service and never selects a production bus on its own: the caller must
+    provide the canonical export, package binding and (for evidence import)
+    the lane directory plus its independent evidence binding.
+    """
+    from scripts.ops.cross_framework_orchestration_bridge import run_cross_node_ucb_effect
+
+    canonical_raw = (
+        os.environ.get("SHADOW_CROSS_NODE_CANONICAL_EXPORT", "").strip()
+        or os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip()
+    )
+    if not canonical_raw:
+        return {"status": "GENERATION_MISSING", "error": "SHADOW_CROSS_NODE_CANONICAL_EXPORT is required", "exit_code": 2, "E2": 0, "E3": 0}
+    evidence_raw = os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_DIR", "").strip()
+    evidence_generation = None
+    evidence_generation_raw = os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_GENERATION", "").strip()
+    if evidence_generation_raw:
+        evidence_generation = json.loads(evidence_generation_raw)
+    target_raw = os.environ.get("SHADOW_CROSS_NODE_TARGET_BUS", "").strip()
+    steps_raw = os.environ.get("SHADOW_CROSS_NODE_STEPS", "").strip()
+    from scripts.ops.sync_jetson_leontief_cross_node import validate_cross_node_steps
+    try:
+        steps = validate_cross_node_steps(steps_raw if steps_raw else None)
+    except ValueError as exc:
+        return {"status": "INVALID_STEPS", "error": str(exc), "exit_code": 2, "E2": 0, "E3": 0}
+    return run_cross_node_ucb_effect(
+        ipc_dir=ipc_dir,
+        memory_dir=memory_dir,
+        canonical_export=Path(canonical_raw),
+        package_digest=os.environ.get("SHADOW_CROSS_NODE_PACKAGE_DIGEST", "").strip() or None,
+        evidence_dir=Path(evidence_raw) if evidence_raw else None,
+        evidence_generation=evidence_generation,
+        evidence_package_digest=os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_PACKAGE_DIGEST", "").strip() or None,
+        target_bus=Path(target_raw) if target_raw else None,
+        reader_id=os.environ.get("SHADOW_CROSS_NODE_READER_ID", "cross-node-reader"),
+        steps=steps,
+    )
+
+
 def _xfw_sweep_log_line(result: dict, *, phase: str = "periodic") -> str:
     return json.dumps(
         {
@@ -258,6 +300,49 @@ def main() -> int:
         os.environ.get("SHADOW_NODE_ID", "").strip()
         or f"leontief-ucb-loop-{socket.gethostname()}"
     )
+    # Bounded native canary entrypoint.  It is deliberately separate from
+    # daemon_main(): no running service is restarted or reconfigured, and a
+    # failed generation/package/read-back check returns non-zero.
+    if os.environ.get("SHADOW_CROSS_NODE_EFFECT_ONCE", "").strip() == "1":
+        try:
+            ipc_raw = (
+                os.environ.get("SHADOW_CROSS_NODE_IPC_DIR", "").strip()
+                or os.environ.get("SHADOW_IPC_DIR", "").strip()
+            )
+            memory_raw = (
+                os.environ.get("SHADOW_CROSS_NODE_MEMORY_DIR", "").strip()
+                or os.environ.get("SHADOW_MEMORY_DIR", "").strip()
+            )
+            if not ipc_raw or not memory_raw:
+                raise ValueError(
+                    "explicit SHADOW_CROSS_NODE_IPC_DIR and "
+                    "SHADOW_CROSS_NODE_MEMORY_DIR are required"
+                )
+            ipc_dir = _validated_runtime_dir(ipc_raw, name="cross_node_ipc", create=False)
+            memory_dir = _validated_runtime_dir(memory_raw, name="cross_node_memory", create=False)
+            result = _run_cross_node_effect_step(ipc_dir=ipc_dir, memory_dir=memory_dir)
+        except ValueError as exc:
+            message = str(exc)
+            result = {
+                "status": "CANARY_PATH_REJECTED" if any(token in message for token in ("path", "required", "isolated", "production", "default")) else "ERROR",
+                "error": message,
+                "exit_code": 2,
+                "E2": 0,
+                "E3": 0,
+                "full_loop_accepted": False,
+            }
+        except Exception as exc:  # noqa: BLE001 - fail-closed CLI boundary
+            result = {
+                "status": "ERROR",
+                "error": f"{type(exc).__name__}: {exc}",
+                "exit_code": 2,
+                "E2": 0,
+                "E3": 0,
+                "full_loop_accepted": False,
+            }
+        print(json.dumps({"event": "cross_node_reader_effect", **result}, default=str), flush=True)
+        return int(result.get("exit_code", 2) or 0)
+
     ipc_dir, memory_dir = _xfw_bridge_dirs()
 
     stop_event = None
