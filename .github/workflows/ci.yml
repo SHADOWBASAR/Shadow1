@@ -56,6 +56,8 @@ jobs:
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
           # ERSIN5-CI-REGISTRATION (2026-12-31): cross-node / Jetson full-chain + fixture tests below.
+          # ERSIN5-CI-TEST-REGISTRATION (2026-12-31): six committed Ersin5/Sonar/tree-sitter fix
+          # suites below; uncommitted future V7 verifier suites stay unregistered.
           # CONTRACT-ONLY: GitHub Actions billing is blocked for this org; these registrations mirror
           # GitLab CI / Azure Pipelines and are NOT a claim of executed or passing CI.
           python -m pytest \
@@ -177,6 +179,12 @@ jobs:
             tests/test_g0_cross_node_contracts.py \
             tests/test_pkg157_control_channel.py \
             tests/test_pkg157_jetson_generation.py \
+            tests/test_move_tree_sitter_grammar_deploy.py \
+            tests/test_ersin5_prometheus_inventory.py \
+            tests/test_sonar_runtime_scheduler_fixes.py \
+            tests/test_ersin5_canonical_root_deploy.py \
+            tests/test_ersin5_leontief_live_inputs.py \
+            tests/test_sonar_cli_path_injection_fixes.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \
