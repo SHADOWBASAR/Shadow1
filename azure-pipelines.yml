@@ -162,7 +162,8 @@ stages:
           # Every test stage must import the exact Build.SourceVersion.  Without
           # this checkout the self-hosted agent can reuse a stale workspace.
           - checkout: self
-            fetchDepth: 1
+            # PKG159 and the worktree importer verify ancestor commits.
+            fetchDepth: 0
           - task: UsePythonVersion@0
             inputs:
               versionSpec: $(PYTHON_VERSION)
@@ -171,6 +172,20 @@ stages:
               python -m pip install --upgrade pip
               pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt
             displayName: Install
+          - bash: |
+              set -euo pipefail
+              python - <<'PY'
+              from pathlib import Path
+              import scripts.monitoring.shadow_prometheus_exporter as exporter
+
+              expected = (Path.cwd() / "scripts" / "monitoring" / "shadow_prometheus_exporter.py").resolve()
+              actual = Path(exporter.__file__).resolve()
+              assert actual == expected, f"stale/third-party exporter import: {actual} != {expected}"
+              assert hasattr(exporter, "resolve_movy_target_inventory")
+              assert hasattr(exporter, "get_movy_metrics_lines")
+              print(f"Exact exporter import verified: {actual}")
+              PY
+            displayName: Verify exact source and exporter import
           - bash: |
               set -euo pipefail
               # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,

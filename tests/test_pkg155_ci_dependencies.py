@@ -90,7 +90,14 @@ def test_azure_python_job_checks_out_the_exact_source_before_pytest() -> None:
     checkout = python_stage.find("          - checkout: self")
     pytest = python_stage.find("python -m pytest")
     assert 0 <= checkout < pytest, "Python stage needs checkout: self before pytest"
-    assert "fetchDepth: 1" in python_stage[checkout:pytest]
+    assert "fetchDepth: 0" in python_stage[checkout:pytest]
+    assert "Verify exact source and exporter import" in python_stage
+
+
+def test_repository_scripts_package_cannot_be_shadowed_by_site_packages() -> None:
+    """A third-party regular ``scripts`` package must not hide repo modules."""
+    assert (REPO_ROOT / "scripts" / "__init__.py").is_file()
+    assert (REPO_ROOT / "scripts" / "monitoring" / "__init__.py").is_file()
 
 
 def test_ci_lists_cover_pkg163_python_and_native_contracts() -> None:
