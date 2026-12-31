@@ -159,6 +159,10 @@ stages:
             demands:
               - Agent.OS -equals Linux
         steps:
+          # Every test stage must import the exact Build.SourceVersion.  Without
+          # this checkout the self-hosted agent can reuse a stale workspace.
+          - checkout: self
+            fetchDepth: 1
           - task: UsePythonVersion@0
             inputs:
               versionSpec: $(PYTHON_VERSION)

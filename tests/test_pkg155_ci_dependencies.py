@@ -83,6 +83,16 @@ def test_ci_lists_cover_pkg162_python_and_native_contracts() -> None:
             )
 
 
+def test_azure_python_job_checks_out_the_exact_source_before_pytest() -> None:
+    """ADO47 regression: the Python stage must not reuse a stale agent tree."""
+    pipelines = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    python_stage = pipelines.split("  - stage: Python", 1)[1].split("  - stage: Infra", 1)[0]
+    checkout = python_stage.find("          - checkout: self")
+    pytest = python_stage.find("python -m pytest")
+    assert 0 <= checkout < pytest, "Python stage needs checkout: self before pytest"
+    assert "fetchDepth: 1" in python_stage[checkout:pytest]
+
+
 def test_ci_lists_cover_pkg163_python_and_native_contracts() -> None:
     """PKG-163 CI coverage fix (2026-12-29): every existing PKG163 Python test
     file and every existing rust_controller/tests/pkg163_*.rs integration test

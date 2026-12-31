@@ -1590,7 +1590,8 @@ def test_control_math_r2_newer_source_document_same_plan_is_not_replay_conflict(
     assert feedback["controls_reordered"] == 1
     con = sqlite3.connect(str(bus))
     try:
-        con.execute("UPDATE ipc_movy_control SET updated_at_ms=1_999 WHERE target_name='scallop'")
+        # SQL numeric literals do not accept Python-style underscores.
+        con.execute("UPDATE ipc_movy_control SET updated_at_ms=1999 WHERE target_name='scallop'")
         con.commit()
         timestamp_tampered = con.execute("SELECT * FROM ipc_movy_control WHERE target_name='scallop'").fetchone()
     finally:

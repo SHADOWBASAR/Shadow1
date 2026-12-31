@@ -1751,7 +1751,10 @@ class TestConcurrentBaseLockAndSummaryHardening:
         # a PATH that genuinely has no python3: only the bash coreutils
         # directory plus the fake bin (which deliberately omits the shim)
         core = subprocess.run(
-            [bash, "-c", 'd="$(dirname "$(command -v rm)")"; cygpath -w "$d"'],
+            # cygpath is Windows-only; POSIX already supplies the path form
+            # required by the minimal PATH used below.  The assertion and the
+            # missing-python3 fault injection remain unchanged.
+            [bash, "-c", 'd="$(dirname "$(command -v rm)")"; if command -v cygpath >/dev/null 2>&1; then cygpath -w "$d"; else printf "%s" "$d"; fi'],
             capture_output=True,
             text=True,
             timeout=60,
