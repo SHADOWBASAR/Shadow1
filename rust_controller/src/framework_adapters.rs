@@ -1887,6 +1887,19 @@ fn normalized_package_binding(value: &str) -> String {
     value.trim().trim_start_matches("0x").to_ascii_lowercase()
 }
 
+fn canonical_package_id(value: &str) -> Option<String> {
+    let normalized = normalized_package_binding(value);
+    if normalized.is_empty()
+        || normalized.len() > 64
+        || !normalized
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    Some(format!("{normalized:0>64}"))
+}
+
 fn required_ptb_metadata<'a>(doc: &'a serde_json::Value, key: &str) -> Result<&'a str, String> {
     doc.get(key)
         .and_then(|value| value.as_str())
@@ -2142,13 +2155,10 @@ impl FullForkPtbVerifier {
             .trim()
             .to_ascii_lowercase();
         let job = job_package_digest.trim().to_ascii_lowercase();
-        let target_hex = target.trim_start_matches("0x");
-        let job_hex = job.trim_start_matches("0x");
-        let bound = !target_hex.is_empty()
-            && !job_hex.is_empty()
-            && (job_hex == target_hex
-                || job_hex.contains(target_hex)
-                || target_hex.contains(job_hex));
+        let bound = match (canonical_package_id(&target), canonical_package_id(&job)) {
+            (Some(target), Some(job)) => target == job,
+            _ => false,
+        };
         if !bound {
             return (
                 false,

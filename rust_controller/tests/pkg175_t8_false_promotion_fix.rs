@@ -194,6 +194,29 @@ fn pkg175_t8_gate_accepts_a_real_target_bound_control() {
 }
 
 #[test]
+fn pkg175_t8_gate_requires_exact_canonical_package_identity() {
+    let mut attestation = target_bound_attestation();
+    attestation["target_pkg_id"] = json!("0x2");
+    let full_two = format!("0x{:0>64}", "2");
+    assert!(
+        F::evaluate_patched_control_gate(Some(&attestation), &full_two, 341905796).0,
+        "a short package ID must match only its fully zero-padded representation"
+    );
+
+    for wrong_job in ["0x12", "0x3", "0x2222222222222222"] {
+        let (ok, reason) =
+            F::evaluate_patched_control_gate(Some(&attestation), wrong_job, 341905796);
+        assert!(!ok, "substring package identity must fail for {wrong_job}");
+        assert_eq!(reason, "patched_control_target_not_bound_to_job_digest");
+    }
+
+    let (ok, reason) =
+        F::evaluate_patched_control_gate(Some(&attestation), "not-a-package-id", 341905796);
+    assert!(!ok);
+    assert_eq!(reason, "patched_control_target_not_bound_to_job_digest");
+}
+
+#[test]
 fn pkg175_t8_only_concrete_effects_are_positive() {
     for ok in [
         "vm_success",
