@@ -39,8 +39,24 @@
 # skips. An explicit SHADOW_REVELA_V7_SKIP_TESTS=1 waives G6/G7/G8 and is recorded
 # separately in the JSON summary (tests.waived=true) instead of counting as OK.
 #
+# Concurrency (R2 hardening): invocations sharing the same BASE are
+# serialised by an atomic mkdir lock at '<BASE>.lock' - a sibling OUTSIDE the
+# reset tree, so it survives the rm -rf. A second invocation is REJECTED
+# before any rm -rf while the recorded holder is alive (exit 9, BASE_LOCKED,
+# nothing deleted); a lock whose holder process is verifiably dead (crashed
+# run) is reclaimed atomically; the holder releases the lock on exit/INT/TERM.
+#
 # The JSON summary is written with python3 json.dump from environment-passed values
-# (CodeRabbit finding 3), so any quoting in build paths is safe.
+# (CodeRabbit finding 3), so any quoting in build paths is safe. A
+# python3/write failure of the summary is itself a gate failure
+# (summary_write): the build result is FAIL and the exit code is 1 - a
+# missing or broken python3 can never produce RESULT=OK.
+#
+# The shared cargo build lock (G4) derives from the CONFIGURED staging root
+# (REVELA_V7_STAGING_ROOT, resolved exactly like the G0 guard sees it; env
+# override REVELA_V7_CARGO_LOCK) instead of a hardcoded /srv/shadow/staging
+# path, and a missing/unwritable lock directory or a missing flock is
+# reported as the actual cause - never as a cargo failure.
 #
 # Modes: REVELA_V7_REUSE_BINARY=<path or bare command name> skips clone/patch/build
 #       (G1-G4b recorded as REUSED, not OK) and runs the readback + corpus gates
@@ -63,7 +79,6 @@ set -uo pipefail
 REVELA_V7_UPSTREAM_PIN="8332be6f8a1f37e2ceff9b7a57fc6be7cf913215"
 REVELA_V7_UPSTREAM_URL="https://github.com/verichains/revela.git"
 REVELA_V7_EXPECTED_VERSION="revela 1.0.1-alpha"
-REVELA_V7_CARGO_LOCK="/srv/shadow/staging/.ersin5-cargo.lock"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -141,6 +156,14 @@ else
   exit 9
 fi
 
+# The shared cargo build lock derives from the CONFIGURED staging root
+# (resolved exactly like the G0 guard sees it, so a relative or
+# differently-spelled REVELA_V7_STAGING_ROOT yields one canonical lock path)
+# instead of a hardcoded /srv/shadow/staging path; G4 checks its availability
+# honestly. REVELA_V7_CARGO_LOCK explicitly overrides the derived path.
+REVELA_V7_CARGO_LOCK="${REVELA_V7_CARGO_LOCK:-$STAGING_RESOLVED/.ersin5-cargo.lock}"
+echo "CARGO_LOCK=$REVELA_V7_CARGO_LOCK"
+
 if [ "$GUARD_ONLY" = "1" ]; then
   echo "GUARD_ONLY_OK (no rm -rf, no clone, no build executed)"
   exit 0
@@ -197,6 +220,88 @@ if [ -n "$REUSE_BINARY" ]; then
   BIN="$BIN_RESOLVED"
   echo "REUSE_BINARY_RESOLVED $BIN (requested '$REUSE_BINARY')"
 fi
+
+# ---- G0b: concurrent-invocation guard (shared BASE) - BEFORE any rm -rf ----
+# Two invocations sharing the same BASE would race their rm -rf resets and
+# every later build/test output. The lock lives at '<BASE>.lock' - a sibling
+# OUTSIDE the reset tree, so it survives the rm -rf - and is taken atomically
+# via mkdir BEFORE anything is deleted. A second invocation is rejected
+# (exit 9, nothing deleted) while the recorded holder is alive; a lock whose
+# holder process is verifiably dead (crashed run) is reclaimed atomically.
+# The holder releases the lock on exit and on INT/TERM.
+BASE_LOCK_DIR="$BASE_RESOLVED.lock"
+BASE_LOCK_HELD="false"
+BASE_LOCK_TAKEOVER="false"
+_release_base_lock() {
+  if [ "$BASE_LOCK_HELD" = "true" ]; then
+    BASE_LOCK_HELD="false"
+    rm -rf -- "$BASE_LOCK_DIR"
+  fi
+}
+trap _release_base_lock EXIT
+trap '_release_base_lock; exit 130' INT
+trap '_release_base_lock; exit 143' TERM
+_base_lock_holder_alive() {
+  # empty or unreadable pid -> treat as alive: never rm -rf concurrently
+  [ -n "$1" ] || return 0
+  kill -0 "$1" 2>/dev/null
+}
+_acquire_base_lock() {
+  # rc 0 = lock acquired; rc 1 = a live holder keeps the lock (reject);
+  # rc 2 = the lock itself cannot be created (reject; never rm -rf unguarded)
+  mkdir -p -- "$(dirname -- "$BASE_RESOLVED")" 2>/dev/null || return 2
+  if mkdir -- "$BASE_LOCK_DIR" 2>/dev/null; then
+    if printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BASE_LOCK_DIR/holder" 2>/dev/null; then
+      BASE_LOCK_HELD="true"
+      return 0
+    fi
+    rm -rf -- "$BASE_LOCK_DIR"
+    return 2
+  fi
+  HOLDER_PID="$(awk 'NR==1{print $1; exit}' "$BASE_LOCK_DIR/holder" 2>/dev/null)"
+  if [ -z "$HOLDER_PID" ]; then
+    # the creator may sit between its mkdir and the holder write: retry briefly
+    for _lock_wait in 1 2 3; do
+      sleep 1
+      HOLDER_PID="$(awk 'NR==1{print $1; exit}' "$BASE_LOCK_DIR/holder" 2>/dev/null)"
+      [ -n "$HOLDER_PID" ] && break
+    done
+  fi
+  if [ -z "$HOLDER_PID" ] || _base_lock_holder_alive "$HOLDER_PID"; then
+    return 1
+  fi
+  BASE_LOCK_STALE="$BASE_LOCK_DIR.stale.$$"
+  if mv -- "$BASE_LOCK_DIR" "$BASE_LOCK_STALE" 2>/dev/null; then
+    rm -rf -- "$BASE_LOCK_STALE"
+    if mkdir -- "$BASE_LOCK_DIR" 2>/dev/null; then
+      if printf '%s %s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$BASE_LOCK_DIR/holder" 2>/dev/null; then
+        BASE_LOCK_HELD="true"
+        BASE_LOCK_TAKEOVER="true"
+        echo "BASE_LOCK_TAKEOVER stale-holder pid=$HOLDER_PID reclaimed (dead holder; recorded in JSON summary)"
+        return 0
+      fi
+      rm -rf -- "$BASE_LOCK_DIR"
+      return 2
+    fi
+  fi
+  return 1
+}
+_acquire_base_lock
+BASE_LOCK_RC=$?
+if [ "$BASE_LOCK_RC" -ne 0 ]; then
+  if [ "$BASE_LOCK_RC" -eq 2 ]; then
+    echo "BASE_LOCK_UNAVAILABLE $BASE_LOCK_DIR (cannot be created; refusing an unguarded BASE reset - nothing deleted)"
+  else
+    BASE_LOCK_HOLDER_INFO="unreadable"
+    if [ -f "$BASE_LOCK_DIR/holder" ]; then
+      BASE_LOCK_HOLDER_INFO="$(tr '\n' ' ' < "$BASE_LOCK_DIR/holder" 2>/dev/null)"
+    fi
+    echo "BASE_LOCKED $BASE_LOCK_DIR (a concurrent invocation holds BASE '$BASE_RESOLVED'; holder pid/start: $BASE_LOCK_HOLDER_INFO; nothing deleted - wait for the holder or remove its lock only after verifying the holder process is gone)"
+  fi
+  echo "REFUSING_CONCURRENT_BASE (nothing deleted, no rm -rf executed)"
+  exit 9
+fi
+echo "BASE_LOCK_HELD $BASE_LOCK_DIR pid=$$"
 
 rm -rf "$BASE_RESOLVED"
 mkdir -p "$BASE_RESOLVED"
@@ -256,12 +361,17 @@ else
   export CARGO_TARGET_DIR="$TARGET"
   export CARGO_NET_GIT_FETCH_WITH_CLI=true
   BUILD_OK=FAIL
+  CARGO_LOCK_DIR="$(dirname -- "$REVELA_V7_CARGO_LOCK")"
   if cd "$SRC"; then
-    if flock "$REVELA_V7_CARGO_LOCK" -c 'cargo build --release -p revela -j2'; then
-      gate_result G4_build OK "cargo build --release -p revela -j2 rc=0 (cwd=$SRC)"
+    if ! command -v flock >/dev/null 2>&1; then
+      gate_result G4_build FAIL "flock unavailable: the shared cargo lock '$REVELA_V7_CARGO_LOCK' (derived from REVELA_V7_STAGING_ROOT='$STAGING_ROOT') cannot be taken"
+    elif [ ! -d "$CARGO_LOCK_DIR" ] || [ ! -w "$CARGO_LOCK_DIR" ]; then
+      gate_result G4_build FAIL "cargo lock unavailable: '$REVELA_V7_CARGO_LOCK' (directory '$CARGO_LOCK_DIR' missing or unwritable; derived from REVELA_V7_STAGING_ROOT='$STAGING_ROOT')"
+    elif flock "$REVELA_V7_CARGO_LOCK" -c 'cargo build --release -p revela -j2'; then
+      gate_result G4_build OK "cargo build --release -p revela -j2 rc=0 (cwd=$SRC, cargo lock=$REVELA_V7_CARGO_LOCK)"
       BUILD_OK=OK
     else
-      gate_result G4_build FAIL "cargo build rc!=0 (cwd=$SRC)"
+      gate_result G4_build FAIL "cargo build rc!=0 under shared cargo lock '$REVELA_V7_CARGO_LOCK' (cwd=$SRC)"
     fi
   else
     gate_result G4_build FAIL "cd $SRC failed"
@@ -460,6 +570,9 @@ R7_G8_TOTAL="$G8_TOTAL" \
 R7_G8_OK="$G8_OK" \
 R7_G8_FAIL="$G8_FAIL" \
 R7_G8_NONENUM="$G8_NONENUM" \
+R7_CARGO_LOCK="$REVELA_V7_CARGO_LOCK" \
+R7_BASE_LOCK="$BASE_LOCK_DIR" \
+R7_BASE_LOCK_TAKEOVER="$BASE_LOCK_TAKEOVER" \
 python3 - <<'R7PYEOF'
 import json
 import os
@@ -488,11 +601,14 @@ summary = {
         "resolved": env("R7_BASE_RESOLVED"),
         "staging_root": env("R7_STAGING_RESOLVED"),
         "explicit_override": env("R7_BASE_OVERRIDE") == "true",
+        "lock": env("R7_BASE_LOCK"),
+        "lock_takeover": env("R7_BASE_LOCK_TAKEOVER") == "true",
         "guard": "OK",
     },
     "build": {
         "mode": env("R7_MODE"),
         "reuse_requested": env("R7_REUSE_REQUESTED") or None,
+        "cargo_lock": env("R7_CARGO_LOCK"),
         "binary": env("R7_BINARY"),
         "sha256": env("R7_SHA"),
         "version": env("R7_VERSION"),
@@ -520,6 +636,12 @@ with open(os.environ["R7_SUMMARY_PATH"], "w", encoding="utf-8") as handle:
     json.dump(summary, handle, indent=2, sort_keys=True)
     handle.write("\n")
 R7PYEOF
+SUMMARY_PY_RC=$?
+if [ "$SUMMARY_PY_RC" -eq 0 ] && [ -s "$BASE_RESOLVED/build_revela_sui_v7.json" ]; then
+  gate_result summary_write OK "$BASE_RESOLVED/build_revela_sui_v7.json (python3 rc=0)"
+else
+  gate_result summary_write FAIL "python3 JSON summary write failed rc=$SUMMARY_PY_RC (path=$BASE_RESOLVED/build_revela_sui_v7.json) - the build result is FAIL"
+fi
 
 echo "BINARY=$BIN"
 echo "BINARY_SHA256=$BIN_SHA"

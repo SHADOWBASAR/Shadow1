@@ -27,6 +27,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -807,7 +808,18 @@ class TestCanonicalPatchArtifacts:
             "SHADOW_REVELA_V7_GUARD_ONLY",
             "git apply --check",
             "--reverse --check",
-            "/srv/shadow/staging/.ersin5-cargo.lock",
+            # the cargo lock path is DERIVED from the configured staging root
+            # (backward-compatible default: /srv/shadow/staging/.ersin5-cargo.lock)
+            "REVELA_V7_CARGO_LOCK",
+            "STAGING_RESOLVED/.ersin5-cargo.lock",
+            "CARGO_LOCK=",
+            "BASE_LOCK_HELD",
+            "BASE_LOCKED",
+            "BASE_LOCK_TAKEOVER",
+            "summary_write",
+            "flock unavailable",
+            "cargo lock unavailable",
+            "R7_CARGO_LOCK",
             "CARGO_INCREMENTAL=0",
             "-C debuginfo=0",
             "cargo build --release -p revela -j2",
@@ -1546,3 +1558,434 @@ class TestReuseBinaryResolutionHardening:
         assert g8["nonenum_fail"] == 4
         assert summary["status"] == "FAIL"
         assert summary["gate_failures"] == 5
+
+
+# ---- build_revela_sui_v7.sh lock/summary/cargo-lock hardening (R2 round) ----
+
+
+def _slow_revela_sh(directory: Path, seconds: int, name: str = "revela-slow") -> Path:
+    """Reuse-mode fake whose --version stalls, keeping a run holding the BASE
+    lock long enough for a concurrent invocation to observe it."""
+    p = directory / name
+    _write_lf(
+        p,
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        "  --version) sleep " + str(seconds) + '; echo "revela 1.0.1-alpha"; exit 0;;\n'
+        '  --bytecode) echo "fake-revela: fixture cannot decode bytecode" >&2; exit 1;;\n'
+        '  *) echo "fake-revela: unsupported invocation: $1" >&2; exit 2;;\n'
+        "esac\n",
+    )
+    p.chmod(0o755)
+    return p
+
+
+def _failing_python3_sh(fakebin: Path, rc: int = 3) -> None:
+    """`python3` stand-in whose summary write fails (writer failure)."""
+    _write_lf(fakebin / "python3", "#!/bin/sh\nexit " + str(rc) + "\n")
+    (fakebin / "python3").chmod(0o755)
+
+
+def _broken_python3_sh(fakebin: Path) -> None:
+    """`python3` stand-in that cannot be executed at all (bad interpreter)."""
+    _write_lf(fakebin / "python3", "#!/nonexistent/python3-interpreter\nexit 0\n")
+    (fakebin / "python3").chmod(0o755)
+
+
+class TestConcurrentBaseLockAndSummaryHardening:
+    """R2 findings on build_revela_sui_v7.sh:
+
+    * a python3 failure of the JSON summary writer must fail the whole build
+      (RESULT=FAIL, rc=1) - a missing or broken summary can never read as OK;
+    * concurrent invocations sharing BASE are locked/rejected BEFORE the
+      rm -rf reset (live holder -> reject, dead holder -> honest takeover,
+      two simultaneous runs -> exactly one proceeds);
+    * the shared cargo build lock path derives from the configured
+      REVELA_V7_STAGING_ROOT and is reported in every run instead of a
+      hardcoded /srv/shadow/staging path.
+
+    All binaries are explicit fakes; no real Revela capability is claimed.
+    """
+
+    def _fakebin(self, tmp_path: Path) -> Path:
+        fakebin = tmp_path / "fakebin"
+        fakebin.mkdir(parents=True, exist_ok=True)
+        _fake_revela_sh(fakebin)
+        _python3_shim(fakebin)
+        return fakebin
+
+    def _env(self, tmp_path: Path, fakebin: Path | None = None, **extra: str) -> dict[str, str]:
+        # Full inheritance keeps TMP/TEMP consistent between the cygpath
+        # helper bash and the script bash (MSYS maps /tmp from TMP/TEMP); the
+        # script's own knobs are neutralised so ambient values can never skew
+        # the mechanics tests (same rationale as the reuse-round class above).
+        path = os.environ.get("PATH", os.defpath)
+        if fakebin is not None:
+            path = str(fakebin) + os.pathsep + path
+        env = dict(os.environ)
+        env.update(
+            {
+                "PATH": path,
+                "HOME": os.environ.get("HOME", str(Path.home())),
+                "REVELA_V7_STAGING_ROOT": _posix_for_bash(tmp_path / "stg"),
+                "REVELA_V7_BASE": _posix_for_bash(tmp_path / "stg" / "out"),
+                "REVELA_V7_REUSE_BINARY": "",
+                "REVELA_V7_SOURCE_DIR": "",
+                "REVELA_V7_ALLOW_ANY_BASE": "0",
+                "REVELA_V7_CARGO_LOCK": "",
+                "REVELA_V7_CORPUS_ROOT": "",
+                "SHADOW_REVELA_V7_GUARD_ONLY": "0",
+                "SHADOW_REVELA_V7_SKIP_TESTS": "0",
+                "SHADOW_REVELA_V7_FULL_CORPUS": "0",
+                "SHADOW_REVELA_V7_EXPECTED_SHA256": "",
+            }
+        )
+        env.update(extra)
+        return env
+
+    def _run(self, tmp_path: Path, env: dict[str, str], cwd: Path | None = None):
+        bash = _bash_exe()
+        assert bash is not None
+        return subprocess.run(
+            [bash, _posix_for_bash(BUILD_SCRIPT_PATH)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+            cwd=str(cwd if cwd is not None else tmp_path),
+        )
+
+    def _summary_path(self, tmp_path: Path) -> Path:
+        return tmp_path / "stg" / "out" / "build_revela_sui_v7.json"
+
+    def _lock_dir(self, tmp_path: Path) -> Path:
+        return tmp_path / "stg" / "out.lock"
+
+    def _cargo_lock_line(self, stdout: str) -> str:
+        for line in stdout.splitlines():
+            if line.startswith("CARGO_LOCK="):
+                return line
+        return ""
+
+    def test_build_script_passes_bash_n(self):
+        _require_bash_tools()
+        bash = _bash_exe()
+        assert bash is not None
+        proc = subprocess.run(
+            [bash, "-n", _posix_for_bash(BUILD_SCRIPT_PATH)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert proc.returncode == 0, proc.stderr
+
+    def test_summary_python3_failure_fails_the_build(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        # baseline: identical run with a WORKING python3 - the shell-script
+        # fake fails exactly one gate (G5a: a script fake is never an ELF)
+        # and the summary is written honestly
+        baseline = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        assert baseline.returncode == 1
+        assert baseline.stdout.count("GATE_FAIL") == 1
+        assert "GATE_FAIL G5a_elf" in baseline.stdout
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in baseline.stdout
+        assert self._summary_path(tmp_path).exists()
+        # now ONLY python3 breaks: the summary writer failure must surface as
+        # its own gate failure and must fail the build (never RESULT=OK)
+        _failing_python3_sh(fakebin, rc=3)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        assert proc.returncode == 1
+        assert proc.stdout.count("GATE_FAIL") == 2
+        assert "GATE_FAIL G5a_elf" in proc.stdout
+        assert "GATE_FAIL summary_write" in proc.stdout
+        assert "BUILD_REVELA_SUI_V7_RESULT=FAIL" in proc.stdout
+        assert "BUILD_REVELA_SUI_V7_RESULT=OK" not in proc.stdout
+        assert not self._summary_path(tmp_path).exists()
+        # the failure path still released the BASE lock
+        assert not self._lock_dir(tmp_path).exists()
+
+    def test_summary_unexecutable_python3_fails_the_build(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        _broken_python3_sh(fakebin)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        # exactly two honest gate failures: G5a (script fake, no ELF) and the
+        # unexecutable python3 summary writer - the build result is FAIL
+        assert proc.returncode == 1
+        assert proc.stdout.count("GATE_FAIL") == 2
+        assert "GATE_FAIL summary_write" in proc.stdout
+        assert "BUILD_REVELA_SUI_V7_RESULT=FAIL" in proc.stdout
+        assert not self._summary_path(tmp_path).exists()
+
+    def test_summary_missing_python3_fails_the_build(self, tmp_path):
+        _require_bash_tools()
+        bash = _bash_exe()
+        assert bash is not None
+        fakebin = self._fakebin(tmp_path)
+        (fakebin / "python3").unlink()
+        # a PATH that genuinely has no python3: only the bash coreutils
+        # directory plus the fake bin (which deliberately omits the shim)
+        core = subprocess.run(
+            [bash, "-c", 'd="$(dirname "$(command -v rm)")"; cygpath -w "$d"'],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert core.returncode == 0, core.stderr
+        minimal_path = core.stdout.strip() + os.pathsep + str(fakebin)
+        probe = subprocess.run(
+            [bash, "-c", "command -v python3"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env={**os.environ, "PATH": minimal_path},
+        )
+        if probe.stdout.strip():
+            pytest.skip("host coreutils directory provides python3 (POSIX host)")
+        env = self._env(
+            tmp_path,
+            fakebin=fakebin,
+            REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+            SHADOW_REVELA_V7_SKIP_TESTS="1",
+        )
+        env["PATH"] = minimal_path
+        proc = self._run(tmp_path, env)
+        # command-not-found (rc 127) is an honest summary_write failure too
+        assert proc.returncode == 1
+        assert proc.stdout.count("GATE_FAIL") == 2
+        assert "GATE_FAIL summary_write" in proc.stdout
+        assert "BUILD_REVELA_SUI_V7_RESULT=FAIL" in proc.stdout
+        assert "BUILD_REVELA_SUI_V7_RESULT=OK" not in proc.stdout
+        assert not self._summary_path(tmp_path).exists()
+
+    def test_live_lock_holder_is_rejected_before_base_reset(self, tmp_path):
+        _require_bash_tools()
+        bash = _bash_exe()
+        assert bash is not None
+        fakebin = self._fakebin(tmp_path)
+        pidfile = tmp_path / "holder.pid"
+        holder = subprocess.Popen(
+            [
+                bash,
+                "-c",
+                'printf "%s" "$$" > "$1"; exec sleep 60',
+                "_",
+                _posix_for_bash(pidfile),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while not pidfile.is_file() and time.monotonic() < deadline:
+                time.sleep(0.1)
+            holder_pid = pidfile.read_text(encoding="ascii").strip()
+            assert holder_pid
+            base = tmp_path / "stg" / "out"
+            base.mkdir(parents=True, exist_ok=True)
+            (base / "marker.txt").write_text("must survive", encoding="utf-8")
+            lockdir = self._lock_dir(tmp_path)
+            lockdir.mkdir(parents=True, exist_ok=True)
+            (lockdir / "holder").write_text(
+                holder_pid + " 2026-01-01T00:00:00Z\n", encoding="ascii"
+            )
+            proc = self._run(
+                tmp_path,
+                self._env(
+                    tmp_path,
+                    fakebin=fakebin,
+                    REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                    SHADOW_REVELA_V7_SKIP_TESTS="1",
+                ),
+            )
+            assert proc.returncode == 9
+            out = proc.stdout + proc.stderr
+            assert "BASE_LOCKED" in out
+            assert "REFUSING_CONCURRENT_BASE" in out
+            assert "BASE_LOCK_TAKEOVER" not in out
+            # rejected BEFORE the BASE reset: nothing was deleted
+            assert (base / "marker.txt").read_text(encoding="utf-8") == "must survive"
+            assert not self._summary_path(tmp_path).exists()
+            # the holder's lock is untouched and the holder is still alive
+            recorded = (lockdir / "holder").read_text(encoding="ascii").split()[0]
+            assert recorded == holder_pid
+            assert holder.poll() is None
+        finally:
+            holder.kill()
+            holder.wait()
+
+    def test_dead_holder_lock_is_reclaimed_and_run_proceeds(self, tmp_path):
+        _require_bash_tools()
+        bash = _bash_exe()
+        assert bash is not None
+        dead = subprocess.run(
+            [bash, "-c", 'printf "%s" "$$"'],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        dead_pid = dead.stdout.strip()
+        assert dead_pid.isdigit()
+        base = tmp_path / "stg" / "out"
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "marker.txt").write_text("stale leftovers", encoding="utf-8")
+        lockdir = self._lock_dir(tmp_path)
+        lockdir.mkdir(parents=True, exist_ok=True)
+        (lockdir / "holder").write_text(
+            dead_pid + " 2025-01-01T00:00:00Z\n", encoding="ascii"
+        )
+        fakebin = self._fakebin(tmp_path)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        # the shell-script fake still fails G5a honestly - rc=1, never a crash
+        assert proc.returncode == 1
+        assert "BASE_LOCK_TAKEOVER" in proc.stdout
+        assert "BASE_LOCK_HELD" in proc.stdout
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in proc.stdout
+        # the takeover unlocked the reset: the stale BASE content is gone
+        assert not (base / "marker.txt").exists()
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        assert summary["base"]["lock_takeover"] is True
+        assert summary["base"]["lock"].endswith("out.lock")
+        assert summary["status"] == "FAIL"
+        assert summary["gate_failures"] == 1
+        # the reclaimed lock was released again on exit
+        assert not lockdir.exists()
+
+    def test_concurrent_same_base_runs_exactly_one_proceeds(self, tmp_path):
+        _require_bash_tools()
+        bash = _bash_exe()
+        assert bash is not None
+        fakebin = self._fakebin(tmp_path)
+        slow = _slow_revela_sh(fakebin, seconds=15)
+        env = self._env(
+            tmp_path,
+            fakebin=fakebin,
+            REVELA_V7_REUSE_BINARY=_posix_for_bash(slow),
+            SHADOW_REVELA_V7_SKIP_TESTS="1",
+        )
+        procs = [
+            subprocess.Popen(
+                [bash, _posix_for_bash(BUILD_SCRIPT_PATH)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=env,
+                cwd=str(tmp_path),
+            )
+            for _ in range(2)
+        ]
+        try:
+            results = [p.communicate(timeout=240) for p in procs]
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+        outs = [results[i][0] + results[i][1] for i in range(2)]
+        rcs = sorted(p.returncode for p in procs)
+        # exactly one invocation won the BASE lock and completed its gates
+        # (rc=1: the slow fake is a shell script, G5a fails honestly); the
+        # other was rejected before any rm -rf (rc=9)
+        assert rcs == [1, 9]
+        assert sum("BASE_LOCKED" in out for out in outs) == 1
+        assert sum("BASE_LOCK_HELD" in out for out in outs) == 1
+        winner = outs[0] if "BASE_LOCK_HELD" in outs[0] else outs[1]
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in winner
+        assert "GATE_FAIL summary_write" not in winner
+        # only the winner wrote the summary; no interleaved double reset
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        assert summary["mode"] == "reused_binary"
+        assert summary["base"]["lock_takeover"] is False
+        # both exited: the lock is released
+        assert not self._lock_dir(tmp_path).exists()
+
+    def test_cargo_lock_derives_from_configured_staging_root(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        assert proc.returncode == 1
+        line = self._cargo_lock_line(proc.stdout)
+        assert line, proc.stdout
+        assert line.startswith("CARGO_LOCK=/")
+        assert line.endswith("/stg/.ersin5-cargo.lock")
+        assert "/srv/shadow/staging" not in line
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        # identity, not form: MSYS may record the Windows form of the same
+        # path in the JSON (env conversion for the native python process)
+        assert summary["build"]["cargo_lock"].endswith("/stg/.ersin5-cargo.lock")
+        assert "/srv/shadow/staging" not in summary["build"]["cargo_lock"]
+
+    def test_cargo_lock_env_override_and_default_staging_root(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+                REVELA_V7_CARGO_LOCK="/custom/ersin5-cargo.lock",
+            ),
+        )
+        assert proc.returncode == 1
+        assert self._cargo_lock_line(proc.stdout) == "CARGO_LOCK=/custom/ersin5-cargo.lock"
+        # an unset staging root keeps the documented production default,
+        # now DERIVED from the default root instead of hardcoded
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fakebin / "revela"),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+                REVELA_V7_STAGING_ROOT="",
+                REVELA_V7_ALLOW_ANY_BASE="1",
+            ),
+        )
+        assert proc.returncode == 1
+        assert (
+            self._cargo_lock_line(proc.stdout)
+            == "CARGO_LOCK=/srv/shadow/staging/.ersin5-cargo.lock"
+        )
