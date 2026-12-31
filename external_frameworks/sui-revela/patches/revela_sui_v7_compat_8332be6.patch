@@ -1,0 +1,445 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index e8a0bc3..8d25fbd 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -2,186 +2,6 @@
+ resolver = "2"
+
+ members = [
+-    "api",
+-    "api/openapi-spec-generator",
+-    "api/test-context",
+-    "api/types",
+-    "aptos-move/aptos-abstract-gas-usage",
+-    "aptos-move/aptos-aggregator",
+-    "aptos-move/aptos-debugger",
+-    "aptos-move/aptos-e2e-comparison-testing",
+-    "aptos-move/aptos-gas-algebra",
+-    "aptos-move/aptos-gas-calibration",
+-    "aptos-move/aptos-gas-meter",
+-    "aptos-move/aptos-gas-profiling",
+-    "aptos-move/aptos-gas-schedule",
+-    "aptos-move/aptos-gas-schedule-updator",
+-    "aptos-move/aptos-memory-usage-tracker",
+-    "aptos-move/aptos-native-interface",
+-    "aptos-move/aptos-release-builder",
+-    "aptos-move/aptos-resource-viewer",
+-    "aptos-move/aptos-sdk-builder",
+-    "aptos-move/aptos-transaction-benchmarks",
+-    "aptos-move/aptos-transactional-test-harness",
+-    "aptos-move/aptos-validator-interface",
+-    "aptos-move/aptos-vm",
+-    "aptos-move/aptos-vm-benchmarks",
+-    "aptos-move/aptos-vm-logging",
+-    "aptos-move/aptos-vm-profiling",
+-    "aptos-move/aptos-vm-types",
+-    "aptos-move/block-executor",
+-    "aptos-move/e2e-move-tests",
+-    "aptos-move/e2e-tests",
+-    "aptos-move/e2e-testsuite",
+-    "aptos-move/framework",
+-    "aptos-move/framework/cached-packages",
+-    "aptos-move/framework/table-natives",
+-    "aptos-move/move-examples",
+-    "aptos-move/mvhashmap",
+-    "aptos-move/package-builder",
+-    "aptos-move/vm-genesis",
+-    "aptos-move/writeset-transaction-generator",
+-    "aptos-node",
+-    "aptos-utils",
+-    "config",
+-    "config/global-constants",
+-    "consensus",
+-    "consensus/consensus-types",
+-    "consensus/safety-rules",
+-    "crates/aptos",
+-    "crates/aptos-admin-service",
+-    "crates/aptos-api-tester",
+-    "crates/aptos-bcs-utils",
+-    "crates/aptos-bitvec",
+-    "crates/aptos-build-info",
+-    "crates/aptos-compression",
+-    "crates/aptos-crypto",
+-    "crates/aptos-crypto-derive",
+-    "crates/aptos-debugger",
+-    "crates/aptos-dkg",
+-    "crates/aptos-drop-helper",
+-    "crates/aptos-enum-conversion-derive",
+-    "crates/aptos-faucet/cli",
+-    "crates/aptos-faucet/core",
+-    "crates/aptos-faucet/metrics-server",
+-    "crates/aptos-faucet/service",
+-    "crates/aptos-genesis",
+-    "crates/aptos-github-client",
+-    "crates/aptos-id-generator",
+-    "crates/aptos-infallible",
+-    "crates/aptos-inspection-service",
+-    "crates/aptos-jwk-consensus",
+-    "crates/aptos-keygen",
+-    "crates/aptos-ledger",
+-    "crates/aptos-log-derive",
+-    "crates/aptos-logger",
+-    "crates/aptos-metrics-core",
+-    "crates/aptos-network-checker",
+-    "crates/aptos-node-identity",
+-    "crates/aptos-openapi",
+-    "crates/aptos-profiler",
+-    "crates/aptos-proptest-helpers",
+-    "crates/aptos-push-metrics",
+-    "crates/aptos-rate-limiter",
+-    "crates/aptos-rest-client",
+-    "crates/aptos-retrier",
+-    "crates/aptos-rosetta",
+-    "crates/aptos-rosetta-cli",
+-    "crates/aptos-runtimes",
+-    "crates/aptos-speculative-state-helper",
+-    "crates/aptos-telemetry",
+-    "crates/aptos-telemetry-service",
+-    "crates/aptos-temppath",
+-    "crates/aptos-time-service",
+-    "crates/aptos-warp-webserver",
+-    "crates/bounded-executor",
+-    "crates/channel",
+-    "crates/crash-handler",
+-    "crates/fallible",
+-    "crates/indexer",
+-    "crates/node-resource-metrics",
+-    "crates/num-variants",
+-    "crates/proxy",
+-    "crates/reliable-broadcast",
+-    "crates/short-hex-str",
+-    "crates/transaction-emitter",
+-    "crates/transaction-emitter-lib",
+-    "crates/transaction-generator-lib",
+-    "crates/validator-transaction-pool",
+-    "devtools/aptos-cargo-cli",
+-    "dkg",
+-    "ecosystem/indexer-grpc/indexer-grpc-cache-worker",
+-    "ecosystem/indexer-grpc/indexer-grpc-data-access",
+-    "ecosystem/indexer-grpc/indexer-grpc-data-service",
+-    "ecosystem/indexer-grpc/indexer-grpc-file-store",
+-    "ecosystem/indexer-grpc/indexer-grpc-fullnode",
+-    "ecosystem/indexer-grpc/indexer-grpc-integration-tests",
+-    "ecosystem/indexer-grpc/indexer-grpc-server-framework",
+-    "ecosystem/indexer-grpc/indexer-grpc-table-info",
+-    "ecosystem/indexer-grpc/indexer-grpc-utils",
+-    "ecosystem/nft-metadata-crawler-parser",
+-    "ecosystem/node-checker",
+-    "ecosystem/node-checker/fn-check-client",
+-    "execution/block-partitioner",
+-    "execution/executor",
+-    "execution/executor-benchmark",
+-    "execution/executor-service",
+-    "execution/executor-test-helpers",
+-    "execution/executor-types",
+-    "experimental/execution/ptx-executor",
+-    "experimental/runtimes",
+-    "mempool",
+-    "network/benchmark",
+-    "network/builder",
+-    "network/discovery",
+-    "network/framework",
+-    "network/memsocket",
+-    "network/netcore",
+-    "peer-monitoring-service/client",
+-    "peer-monitoring-service/server",
+-    "peer-monitoring-service/types",
+-    "protos/rust",
+-    "sdk",
+-    "secure/net",
+-    "secure/storage",
+-    "secure/storage/vault",
+-    "state-sync/aptos-data-client",
+-    "state-sync/data-streaming-service",
+-    "state-sync/inter-component/consensus-notifications",
+-    "state-sync/inter-component/event-notifications",
+-    "state-sync/inter-component/mempool-notifications",
+-    "state-sync/inter-component/storage-service-notifications",
+-    "state-sync/state-sync-driver",
+-    "state-sync/storage-service/client",
+-    "state-sync/storage-service/server",
+-    "state-sync/storage-service/types",
+-    "storage/accumulator",
+-    "storage/aptosdb",
+-    "storage/backup/backup-cli",
+-    "storage/backup/backup-service",
+-    "storage/db-tool",
+-    "storage/executable-store",
+-    "storage/indexer",
+-    "storage/jellyfish-merkle",
+-    "storage/rocksdb-options",
+-    "storage/schemadb",
+-    "storage/scratchpad",
+-    "storage/storage-interface",
+-    "testsuite/aptos-fuzzer",
+-    "testsuite/aptos-fuzzer/fuzz",
+-    "testsuite/dos/http_test",
+-    "testsuite/dos/listener",
+-    "testsuite/dos/sender",
+-    "testsuite/forge",
+-    "testsuite/forge-cli",
+-    "testsuite/fuzzer",
+-    "testsuite/fuzzer/fuzz",
+-    "testsuite/generate-format",
+-    "testsuite/module-publish",
+-    "testsuite/smoke-test",
+-    "testsuite/testcases",
+-
+-    # third_party/move
+     "third_party/move/extensions/async/move-async-vm",
+     "third_party/move/extensions/move-table-extension",
+     "third_party/move/move-analyzer",
+@@ -237,8 +57,6 @@ members = [
+     "third_party/move/tools/move-resource-viewer",
+     "third_party/move/tools/move-unit-test",
+     "third_party/move/tools/revela",
+-    "types",
+-    "vm-validator",
+ ]
+
+ # NOTE: default-members is the complete list of binaries that form the "production Aptos codebase". These members should
+@@ -246,20 +64,7 @@ members = [
+ # test-only code included.
+ #
+ # For more, see the "Conditional compilation for tests" section in documentation/coding_guidelines.md.
+-default-members = [
+-    "aptos-node",
+-    "consensus/safety-rules",
+-    "crates/aptos",
+-    "crates/aptos-debugger",
+-    "crates/aptos-faucet/service",
+-    "crates/aptos-keygen",
+-    "crates/aptos-rate-limiter",
+-    "crates/aptos-rosetta",
+-    "crates/transaction-emitter",
+-    "aptos-move/framework",
+-    "storage/backup/backup-cli",
+-    "ecosystem/node-checker",
+-]
++
+
+ # All workspace members should inherit these keys
+ # for package declarations.
+diff --git a/third_party/move/move-binary-format/src/deserializer.rs b/third_party/move/move-binary-format/src/deserializer.rs
+index e08231e..3b3e7e3 100644
+--- a/third_party/move/move-binary-format/src/deserializer.rs
++++ b/third_party/move/move-binary-format/src/deserializer.rs
+@@ -10,6 +10,18 @@ use move_core_types::{
+ use serde::Serialize;
+ use std::{collections::HashSet, convert::TryInto, io::Read};
+
++/// ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 adds the enum table
++/// kinds 0x11..0x14 which upstream Aptos does not know.
++fn table_type_from_kind_sui_v7(kind: u8) -> BinaryLoaderResult<TableType> {
++    match kind {
++        0x11 => Ok(TableType::ENUM_DEFS),
++        0x12 => Ok(TableType::ENUM_DEF_INST),
++        0x13 => Ok(TableType::VARIANT_HANDLES),
++        0x14 => Ok(TableType::VARIANT_INST_HANDLES),
++        _ => TableType::from_u8(kind),
++    }
++}
++
+ impl CompiledScript {
+     /// Deserializes a &[u8] slice into a `CompiledScript` instance.
+     pub fn deserialize(binary: &[u8]) -> BinaryLoaderResult<Self> {
+@@ -42,6 +54,37 @@ impl CompiledModule {
+         Self::deserialize_with_config(binary, &config)
+     }
+
++    /// ERSIN5-V7-VERIFIER-REPAIR (staging build): deserialize a *Sui* bytecode
++    /// v7 module.  Sui v7 (enums) keeps the v6 layout for struct-only modules;
++    /// modules that actually use enum datatypes are rejected fail-closed with
++    /// `SUI_V7_ENUM_UNSUPPORTED` by the table loader because this Aptos-lineage
++    /// binary format has no enum representation.
++    pub fn deserialize_sui_v7(binary: &[u8]) -> BinaryLoaderResult<Self> {
++        // ERSIN5-V7-VERIFIER-REPAIR: Sui >= 7 flavors the 4-byte little-endian
++        // version header with the Sui chain flavor (top byte 0x05; mainnet v7
++        // modules carry 0x0500_0007).  This Aptos-lineage loader speaks the
++        // unflavored spec version, so the flavor byte is masked in-memory
++        // before the standard path runs; every byte after the header is
++        // flavor-independent.  Any other non-zero flavor is rejected
++        // fail-closed.
++        const SUI_FLAVOR_BYTE: u8 = 0x05;
++        let flavor_byte = binary.get(7).copied().unwrap_or(0);
++        let mut unflavored: Vec<u8> = Vec::new();
++        let payload: &[u8] = if flavor_byte == 0 {
++            binary
++        } else {
++            if flavor_byte != SUI_FLAVOR_BYTE || binary.len() < 8 {
++                return Err(PartialVMError::new(StatusCode::UNKNOWN_VERSION)
++                    .with_message("unsupported Move binary flavor".to_string()));
++            }
++            unflavored = binary.to_vec();
++            unflavored[7] = 0;
++            &unflavored
++        };
++        let config = DeserializerConfig::new(VERSION_MAX, IDENTIFIER_SIZE_MAX);
++        Self::deserialize_with_config(payload, &config)
++    }
++
+     /// Deserialize a &[u8] slice into a `CompiledModule` instance, up to the specified version.
+     pub fn deserialize_with_config(
+         binary: &[u8],
+@@ -450,7 +493,7 @@ fn read_table(cursor: &mut VersionedCursor) -> BinaryLoaderResult<Table> {
+     };
+     let table_offset = load_table_offset(cursor)?;
+     let count = load_table_size(cursor)?;
+-    Ok(Table::new(TableType::from_u8(kind)?, table_offset, count))
++    Ok(Table::new(table_type_from_kind_sui_v7(kind)?, table_offset, count))
+ }
+
+ fn read_table_contents<'a>(
+@@ -655,6 +698,21 @@ fn build_common_tables(
+             | TableType::STRUCT_DEF_INST
+             | TableType::FIELD_HANDLE
+             | TableType::FIELD_INST => continue,
++            TableType::ENUM_DEFS
++            | TableType::ENUM_DEF_INST
++            | TableType::VARIANT_HANDLES
++            | TableType::VARIANT_INST_HANDLES => {
++                // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 enum
++                // tables.  This Aptos-lineage build has no enum/datatype
++                // representation; a module that actually uses enums is rejected
++                // fail-closed instead of silently dropping its enums.
++                if table.count > 0 {
++                    return Err(PartialVMError::new(StatusCode::MALFORMED).with_message(
++                        "SUI_V7_ENUM_UNSUPPORTED: module uses Move enum datatypes which this Revela build cannot represent".to_string(),
++                    ));
++                }
++                continue;
++            },
+             TableType::FRIEND_DECLS => {
+                 // friend declarations do not exist before VERSION_2
+                 if binary.version() < VERSION_2 {
+@@ -695,6 +753,21 @@ fn build_module_tables(
+             TableType::FRIEND_DECLS => {
+                 load_module_handles(binary, table, &mut module.friend_decls)?;
+             },
++            TableType::ENUM_DEFS
++            | TableType::ENUM_DEF_INST
++            | TableType::VARIANT_HANDLES
++            | TableType::VARIANT_INST_HANDLES => {
++                // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 enum
++                // tables.  This Aptos-lineage build has no enum/datatype
++                // representation; a module that actually uses enums is rejected
++                // fail-closed instead of silently dropping its enums.
++                if table.count > 0 {
++                    return Err(PartialVMError::new(StatusCode::MALFORMED).with_message(
++                        "SUI_V7_ENUM_UNSUPPORTED: module uses Move enum datatypes which this Revela build cannot represent".to_string(),
++                    ));
++                }
++                continue;
++            },
+             TableType::MODULE_HANDLES
+             | TableType::STRUCT_HANDLES
+             | TableType::FUNCTION_HANDLES
+@@ -730,6 +803,20 @@ fn build_script_tables(
+             | TableType::METADATA => {
+                 continue;
+             },
++            // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 enum tables
++            // are invalid payload in a script; empty ones may be present and
++            // are skipped, non-empty ones are rejected fail-closed.
++            TableType::ENUM_DEFS
++            | TableType::ENUM_DEF_INST
++            | TableType::VARIANT_HANDLES
++            | TableType::VARIANT_INST_HANDLES => {
++                if table.count > 0 {
++                    return Err(PartialVMError::new(StatusCode::MALFORMED).with_message(
++                        "SUI_V7_ENUM_UNSUPPORTED: script uses Move enum datatypes which this Revela build cannot represent".to_string(),
++                    ));
++                }
++                continue;
++            },
+             TableType::STRUCT_DEFS
+             | TableType::STRUCT_DEF_INST
+             | TableType::FUNCTION_DEFS
+@@ -802,7 +889,9 @@ fn load_function_handles(
+         let type_parameters =
+             load_ability_sets(&mut cursor, AbilitySetPosition::FunctionTypeParameters)?;
+
+-        let accesses = if binary.version() >= VERSION_7 {
++        // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui v7 modules carry no Aptos access
++        // specifiers; keep that parsing for hypothetical v8+ only.
++        let accesses = if binary.version() > VERSION_7 {
+             load_access_specifiers(&mut cursor)?
+         } else {
+             None
+@@ -1552,6 +1641,24 @@ fn load_code_unit(cursor: &mut VersionedCursor) -> BinaryLoaderResult<CodeUnit>
+     };
+
+     load_code(cursor, &mut code_unit.code)?;
++    // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 always appends the
++    // variant jump tables (ULEB count, then entries) after the code of every
++    // code unit.  This Aptos-lineage build has no enum representation, so a
++    // non-zero count (variant switches) is rejected fail-closed with
++    // SUI_V7_ENUM_UNSUPPORTED; a zero count is consumed and ignored.
++    if cursor.version() >= VERSION_7 {
++        let jump_table_count = cursor
++            .read_uleb128_as_u64()
++            .map_err(|_| {
++                PartialVMError::new(StatusCode::MALFORMED)
++                    .with_message("Unexpected EOF".to_string())
++            })?;
++        if jump_table_count != 0 {
++            return Err(PartialVMError::new(StatusCode::MALFORMED).with_message(
++                "SUI_V7_ENUM_UNSUPPORTED: code uses variant jump tables (Move enums) which this Revela build cannot represent".to_string(),
++            ));
++        }
++    }
+     Ok(code_unit)
+ }
+
+diff --git a/third_party/move/move-binary-format/src/file_format_common.rs b/third_party/move/move-binary-format/src/file_format_common.rs
+index 278247a..dcd4566 100644
+--- a/third_party/move/move-binary-format/src/file_format_common.rs
++++ b/third_party/move/move-binary-format/src/file_format_common.rs
+@@ -104,6 +104,11 @@ pub enum TableType {
+     FIELD_INST              = 0xE,
+     FRIEND_DECLS            = 0xF,
+     METADATA                = 0x10,
++    // ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 enum tables.
++    ENUM_DEFS               = 0x11,
++    ENUM_DEF_INST           = 0x12,
++    VARIANT_HANDLES         = 0x13,
++    VARIANT_INST_HANDLES    = 0x14,
+ }
+
+ /// Constants for signature blob values.
+@@ -477,7 +482,9 @@ pub const VERSION_MAX: u32 = VERSION_7;
+ ///
+ /// This is currently set to VERSION_7, the next major version, and should be updated once
+ /// this version is ready for production.
+-pub const VERSION_NEXT: u32 = VERSION_7;
++// ERSIN5-V7-VERIFIER-REPAIR (staging): Sui bytecode v7 (enums) is a released
++// production version; the experimental slot moves to v8.
++pub const VERSION_NEXT: u32 = VERSION_7 + 1;
+
+ // Mark which oldest version is supported.
+ // TODO(#145): finish v4 compatibility; as of now, only metadata is implemented
+diff --git a/third_party/move/tools/revela/Cargo.toml b/third_party/move/tools/revela/Cargo.toml
+index 8da4baa..2043b2c 100644
+--- a/third_party/move/tools/revela/Cargo.toml
++++ b/third_party/move/tools/revela/Cargo.toml
+@@ -30,7 +30,6 @@ clap = { version = "3.1.8", features = ["derive"] }
+
+ [dev-dependencies]
+ datatest-stable = "0.1.1"
+-aptos-framework = { workspace = true }
+ uuid = { version = "1.4.1", features = ["v4"] }
+
+ [features]
+diff --git a/third_party/move/tools/revela/src/main.rs b/third_party/move/tools/revela/src/main.rs
+index c3f9b52..840e86a 100644
+--- a/third_party/move/tools/revela/src/main.rs
++++ b/third_party/move/tools/revela/src/main.rs
+@@ -55,7 +55,7 @@ fn main() {
+                     },
+                 ))
+             } else {
+-                CompiledBinary::Module(CompiledModule::deserialize(&bytecode_bytes).unwrap_or_else(
++                CompiledBinary::Module(CompiledModule::deserialize_sui_v7(&bytecode_bytes).unwrap_or_else(
+                     |err| {
+                         panic!("Error: failed to deserialize module blob: {}", err);
+                     },

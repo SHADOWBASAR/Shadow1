@@ -3,9 +3,12 @@
 
 - Validates Move bytecode magic header (0xA11CEB0B little-endian: b"\\xa1\\x1c\\xeb\\x0b")
   and reads the bytecode version byte (v6 vs v7).
-- Batch-decompiles Move v6 .mv modules with `revela --bytecode` into BOTH
-  `<target>/revela_decompiled/` and `/srv/shadow/prod/ipc/revela_decompiled/<target>/`.
-- Disassembles Move v7 (and any `revela` UNKNOWN_VERSION/failure) .mv modules natively
+- Batch-decompiles Move bytecode (v6, and v7 once the deployed `revela` binary
+  proves real v7 decompile capability via a live single-module probe) with
+  `revela --bytecode` into BOTH `<target>/revela_decompiled/` and
+  `/srv/shadow/prod/ipc/revela_decompiled/<target>/`.
+- Disassembles any `revela`-unsupported bytecode (UNKNOWN_VERSION/failure and
+  unproven-v7 binaries) .mv modules natively
   by copying the standalone `.mv` to an isolated temp directory (no parent Move.toml)
   so `sui move disassemble` takes the standalone `CompiledModule::deserialize_with_defaults`
   + `Disassembler::from_module` path, writing `/srv/shadow/prod/ipc/disassembled_v7/<target>/<mod>.mv.asm`
@@ -92,6 +95,117 @@ MOVESCANNER_BIN = "/usr/local/bin/move-scanner"
 MOVESCANNER_MAX_BYTECODE_VERSION = 6
 MOVESCANNER_RUN_RETENTION_COUNT = 4
 MOVESCANNER_RUN_MIN_AGE_SECONDS = 24 * 60 * 60
+
+# ERSIN5-V7-VERIFIER-REPAIR: native bytecode-v7 capability of the deployed
+# binaries is proven per binary identity by a real single-module probe below
+# (probe_revela_v7_capability / probe_movescanner_v7_capability).  The legacy
+# floor MOVESCANNER_MAX_BYTECODE_VERSION = 6 stays the fail-closed default; a
+# v7 module is only ever routed to a native tool after the probe succeeded on
+# a real v7 module of the current batch.  Probes never fabricate success: any
+# non-zero rc, missing binary, UNKNOWN_VERSION or panic keeps v7 on the
+# honest sui-disassembly fallback with detector_attempted = False.
+REVELA_V7_PROBE_TIMEOUT = 25
+MOVESCANNER_V7_PROBE_TIMEOUT = 60
+_V7_PROBE_CACHE: dict[tuple, dict[str, Any]] = {}
+
+
+def _binary_identity(bin_path: str) -> tuple | None:
+    """Return (path, mtime_ns, size) for the probed binary, None if missing."""
+    try:
+        st = os.stat(bin_path)
+    except OSError:
+        return None
+    return (bin_path, st.st_mtime_ns, st.st_size)
+
+
+def probe_revela_v7_capability(sample_mv: Path) -> dict[str, Any]:
+    """Really run the deployed Revela binary once on a real Move v7 module."""
+    ident = _binary_identity(REVELA_BIN)
+    if ident is None:
+        return {
+            "tool": "revela",
+            "capable": False,
+            "probed": False,
+            "rc": None,
+            "status": "BINARY_MISSING",
+            "err_tail": "",
+        }
+    cached = _V7_PROBE_CACHE.get(("revela", ident))
+    if cached is not None:
+        return cached
+    r = run_safe(
+        [REVELA_BIN, "--bytecode", str(Path(sample_mv).resolve())],
+        timeout=REVELA_V7_PROBE_TIMEOUT,
+    )
+    capable = (
+        r["rc"] == 0
+        and bool(r["stdout"].strip())
+        and r["out_len"] > 20
+        and "UNKNOWN_VERSION" not in r["stderr"]
+        and "panicked at " not in r["stderr"]
+    )
+    result = {
+        "tool": "revela",
+        "capable": capable,
+        "probed": True,
+        "rc": r["rc"],
+        "out_len": r["out_len"],
+        "status": "OK" if capable else "NOT_V7_CAPABLE",
+        "err_tail": _bounded_skry_error(r["err_tail"]),
+    }
+    _V7_PROBE_CACHE[("revela", ident)] = result
+    return result
+
+
+def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
+    """Really run the deployed MoveScanner detector once on a real v7 module."""
+    ident = _binary_identity(MOVESCANNER_BIN)
+    if ident is None:
+        return {
+            "tool": "movescanner",
+            "capable": False,
+            "probed": False,
+            "rc": None,
+            "detector_output": False,
+            "status": "BINARY_MISSING",
+            "err_tail": "",
+        }
+    cached = _V7_PROBE_CACHE.get(("movescanner", ident))
+    if cached is not None:
+        return cached
+    with tempfile.TemporaryDirectory(prefix="shadow_ms_v7probe_") as tmp:
+        tmp_dir = Path(tmp).resolve()
+        shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)
+        det_out = tmp_dir / "probe_detector.json"
+        r = run_safe(
+            [
+                MOVESCANNER_BIN,
+                "-p",
+                str(tmp_dir),
+                "-o",
+                str(det_out),
+                "--skip-build",
+                "-n",
+                "detector",
+            ],
+            timeout=MOVESCANNER_V7_PROBE_TIMEOUT,
+            cwd=str(tmp_dir),
+        )
+        produced = det_out.is_file() and det_out.stat().st_size > 2
+        stdout_json = "{" in (r["stdout"] or "")[:2000]
+        capable = r["rc"] == 0 and (produced or stdout_json)
+        result = {
+            "tool": "movescanner",
+            "capable": capable,
+            "probed": True,
+            "rc": r["rc"],
+            "detector_output": produced,
+            "stdout_json": stdout_json,
+            "status": "OK" if capable else "NOT_V7_CAPABLE",
+            "err_tail": _bounded_skry_error(r["err_tail"]),
+        }
+    _V7_PROBE_CACHE[("movescanner", ident)] = result
+    return result
 
 MOVE_MAGIC_BYTES = b"\xa1\x1c\xeb\x0b"
 IR_TYPES = ["sb", "cm", "cfg", "du", "fs", "cg"]
@@ -497,6 +611,16 @@ def decompile_target_mvs(
     fns_by_mod: dict[str, set[str]] = {}
 
     selected_mv_files = mv_files if max_per_cycle is None else mv_files[:max(0, int(max_per_cycle))]
+    # ERSIN5-V7-VERIFIER-REPAIR: prove per binary identity whether the deployed
+    # Revela really decompiles Move v7 before routing any v7 module to it.
+    revela_v7 = {"tool": "revela", "capable": False, "probed": False, "status": "NOT_PROBED_NO_V7"}
+    v7_sample = next(
+        (mv for mv in selected_mv_files if inspect_mv_header(mv)[1] == 7),
+        None,
+    )
+    if v7_sample is not None:
+        revela_v7 = probe_revela_v7_capability(v7_sample)
+    revela_max_version = 7 if revela_v7.get("capable") else 6
     for mv in selected_mv_files:
         valid, ver = inspect_mv_header(mv)
         if not valid:
@@ -519,8 +643,16 @@ def decompile_target_mvs(
                 fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(txt))
                 continue
 
-        # Fast-path cached valid disassembly output (reject old error messages!)
-        if out_dis.exists() and out_dis.stat().st_size > 40:
+        # Fast-path cached valid disassembly output (reject old error messages!).
+        # ERSIN5-V7-VERIFIER-REPAIR: once the deployed Revela has *proven* v7
+        # capability, a cached v7 disassembly no longer short-circuits the
+        # module; Revela gets a real chance to upgrade the corpus artifact and
+        # its own cached output becomes the fast path from the next cycle on.
+        if (
+            out_dis.exists()
+            and out_dis.stat().st_size > 40
+            and not (ver == 7 and revela_max_version >= 7)
+        ):
             txt = out_dis.read_text(encoding="utf-8", errors="ignore")
             if is_valid_disasm_text(txt):
                 if not ipc_dis.exists() or ipc_dis.stat().st_size != out_dis.stat().st_size:
@@ -529,8 +661,9 @@ def decompile_target_mvs(
                 fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(txt))
                 continue
 
-        # Move v6 -> try Revela first; Move v7+ -> direct standalone disassembly
-        if ver <= 6:
+        # Move <= proven Revela capability -> try Revela first; anything newer
+        # (or any Revela failure below) -> direct standalone disassembly.
+        if ver <= revela_max_version:
             # Revela receives an absolute existing .mv path, also when tdir is relative.
             r = run_safe([REVELA_BIN, "--bytecode", str(mv.resolve())], timeout=15)
             rev_ok = (
@@ -566,6 +699,7 @@ def decompile_target_mvs(
         "disasm_v7": disasm_v7,
         "invalid_magic": invalid_magic,
         "failed": failed,
+        "revela_v7_capability": revela_v7,
         "modules_indexed": len(fns_by_mod),
         "fns_by_mod": {k: sorted(v)[:50] for k, v in fns_by_mod.items()},
     }
@@ -1111,12 +1245,15 @@ def _prune_movescanner_run_dirs(
 
 
 def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
-    """Run native MoveScanner on v6 and honest Sui disassembly on v7+.
+    """Run native MoveScanner on supported bytecode and honest Sui disassembly on v7+.
 
-    MoveScanner's v6 deserializer cannot consume the v7 bytecode produced by
-    Sui 1.85.2.  Such modules are never reported as a successful zero-finding
-    scan: native findings stay unknown and the real disassembly fallback is
-    persisted with per-module return codes and byte counts.
+    The deployed MoveScanner historically understands v6 only.  Since
+    ERSIN5-V7-VERIFIER-REPAIR a real single-module detector probe on a v7
+    module of this batch decides per binary identity whether v7 modules join
+    the native run.  Without a proven probe (or on any native failure) v7
+    modules are never reported as a successful zero-finding scan: native
+    findings stay unknown and the real disassembly fallback is persisted with
+    per-module return codes and byte counts.
     """
     bc_dir = (tdir / "bytecode_modules").resolve()
     mv_files = sorted(bc_dir.glob("*.mv")) if bc_dir.exists() else []
@@ -1148,6 +1285,21 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         else:
             unsupported.append((mv, version))
 
+    # ERSIN5-V7-VERIFIER-REPAIR: promote v7 modules into the native run only
+    # after the deployed binary really detected a v7 module (rc == 0 with real
+    # detector output).  The probe result is cached per binary identity, so a
+    # v6-only binary keeps the fail-closed fallback at zero extra cost.
+    ms_v7 = {"tool": "movescanner", "capable": False, "probed": False, "status": "NOT_PROBED_NO_V7"}
+    promoted_v7: list[Path] = []
+    if unsupported:
+        first_v7 = next((mv for mv, ver in unsupported if ver == 7), None)
+        if first_v7 is not None:
+            ms_v7 = probe_movescanner_v7_capability(first_v7)
+        if ms_v7.get("capable"):
+            promoted_v7 = [mv for mv, ver in unsupported if ver == 7]
+            supported.extend(promoted_v7)
+            unsupported = [(mv, ver) for mv, ver in unsupported if ver != 7]
+
     run_root = IR_WORK_DIR / tdir.name
     run_root.mkdir(parents=True, exist_ok=True)
     out_dir = Path(tempfile.mkdtemp(prefix="run_", dir=run_root))
@@ -1176,7 +1328,18 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
     fallback_results: list[dict[str, Any]] = []
     fallback_files = 0
     fallback_bytes = 0
-    for mv, version in unsupported:
+    # A promoted v7 module whose native detector run failed must not be
+    # reported as a successful native zero-findings scan; it falls back to the
+    # honest per-module disassembly evidence like any unproven module.
+    native_failed = bool(supported) and str(native.get("detector_status") or "NOT_RUN") not in {
+        "OK",
+        "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+        "NOT_RUN_NO_SUPPORTED_BYTECODE",
+    }
+    fallback_targets: list[tuple[Path, int]] = list(unsupported)
+    if promoted_v7 and native_failed:
+        fallback_targets.extend((mv, 7) for mv in promoted_v7)
+    for mv, version in fallback_targets:
         try:
             disassembled = disassemble_standalone_mv(mv, timeout=30)
         except Exception as exc:
@@ -1223,22 +1386,23 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         )
         errors.append(f"{item['file']}:{reason}:{item['error']}")
     fallback_status = "NOT_REQUESTED"
-    if unsupported:
+    if fallback_targets:
         fallback_status = "OK" if all(item["status"] == "OK" for item in fallback_results) else "ERROR"
     native_status = str(native.get("detector_status") or "NOT_RUN")
+    native_mode = "movescanner_native_v7" if promoted_v7 else "movescanner_native_v6"
     if unsupported:
         first_version = unsupported[0][1]
         status = f"UNSUPPORTED_BYTECODE_V{first_version}"
-        mode = "sui_disassemble_v7_fallback"
+        mode = native_mode if supported else "sui_disassemble_v7_fallback"
     elif invalid:
         status = "INVALID_BYTECODE"
-        mode = "movescanner_native_v6" if supported else "unavailable"
+        mode = native_mode if supported else "unavailable"
     elif native_status != "OK":
         status = native_status
-        mode = "movescanner_native_v6"
+        mode = native_mode
     else:
         status = "OK"
-        mode = "movescanner_native_v6"
+        mode = native_mode
     technical_error = bool(invalid) or native_status not in {
         "OK",
         "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
@@ -1267,16 +1431,22 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         "irs": native.get("irs") or {},
         "graph_nodes": native.get("graph_nodes"),
         "graph_edges": native.get("graph_edges"),
+        "v7_capability": ms_v7,
         "bytecode": {
             "total": len(mv_files),
-            "native_v6": len(supported),
+            "native_v6": len(supported) - len(promoted_v7),
+            "native_v7": len(promoted_v7),
             "unsupported": [{"file": mv.name, "version": version} for mv, version in unsupported],
             "invalid": invalid,
-            "sui_contract": "Sui 1.85.2 bytecode v7; MoveScanner native maximum v6",
+            "sui_contract": (
+                "Sui 1.85.2 bytecode v7; MoveScanner native maximum v7 (probed on a real v7 module)"
+                if ms_v7.get("capable")
+                else "Sui 1.85.2 bytecode v7; MoveScanner native maximum v6 (v7 unproven)"
+            ),
         },
         "fallback": {
             "status": fallback_status,
-            "mode": "sui_disassemble_v7_fallback" if unsupported else None,
+            "mode": "sui_disassemble_v7_fallback" if fallback_targets else None,
             "files": fallback_files,
             "bytes": fallback_bytes,
             "results": fallback_results,
@@ -2125,6 +2295,7 @@ def process_target(tdir: Path) -> dict[str, Any]:
             "detector_rc": ms_res["detector_rc"],
             "detector_attempted": ms_res.get("detector_attempted"),
             "detector_status": ms_res.get("detector_status"),
+            "v7_capability": ms_res.get("v7_capability"),
             "findings_count": ms_findings_count,
             "enqueued_high": enq_ms,
             "graph_nodes": ms_res.get("graph_nodes", 0),
@@ -2235,6 +2406,7 @@ def _main_impl() -> None:
                         "movescanner_findings": res["move_scanner"]["findings_count"],
                         "movescanner_status": res["move_scanner"]["status"],
                         "movescanner_mode": res["move_scanner"]["mode"],
+                        "movescanner_v7_status": (res["move_scanner"].get("v7_capability") or {}).get("status"),
                         "movescanner_error": res["move_scanner"]["error"],
                         "movescanner_fallback": res["move_scanner"].get("fallback"),
                         "movescanner_output_dir": res["move_scanner"].get("output_dir"),
@@ -2244,6 +2416,7 @@ def _main_impl() -> None:
                         "enqueue_status": res["enqueue_status"],
                         "enqueue_errors": res["enqueue_errors"],
                         "revela_ok": dec["revela_ok"],
+                        "revela_v7_status": (dec.get("revela_v7_capability") or {}).get("status"),
                         "disasm_v7": dec["disasm_v7"],
                         "tree_sitter_status": tree_sitter_res["status"],
                         "knowdit_neo4j": res["knowdit_neo4j"],
