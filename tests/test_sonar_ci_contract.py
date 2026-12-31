@@ -51,6 +51,7 @@ def test_sonar_runs_on_supported_pushes_and_internal_prs_with_read_permissions(w
         "main",
         "feat/openclaw-sync",
         "feat/movy-01-06-integration",
+        "feat/g0-unified-freeze",
     ]
     assert "pull_request" in workflow["on"]
     assert "pull_request_target" not in workflow["on"]
@@ -59,6 +60,7 @@ def test_sonar_runs_on_supported_pushes_and_internal_prs_with_read_permissions(w
     assert "refs/heads/main" in sonar["if"]
     assert "refs/heads/feat/openclaw-sync" in sonar["if"]
     assert "refs/heads/feat/movy-01-06-integration" in sonar["if"]
+    assert "refs/heads/feat/g0-unified-freeze" in sonar["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in sonar["if"]
     assert sonar["permissions"] == {"contents": "read"}
     assert 0 < sonar["timeout-minutes"] <= 15

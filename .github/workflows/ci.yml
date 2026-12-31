@@ -10,6 +10,7 @@ name: CI
       - main
       - feat/openclaw-sync
       - feat/movy-01-06-integration
+      - feat/g0-unified-freeze
   pull_request:
 
 concurrency:
@@ -226,7 +227,8 @@ jobs:
       (github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' ||
           github.ref == 'refs/heads/feat/openclaw-sync' ||
-          github.ref == 'refs/heads/feat/movy-01-06-integration')) ||
+          github.ref == 'refs/heads/feat/movy-01-06-integration' ||
+          github.ref == 'refs/heads/feat/g0-unified-freeze')) ||
       (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository)
     needs: python
