@@ -943,6 +943,14 @@ def _normalized_control_target(value: object) -> str:
     return str(value or "").strip().lower().replace("-", "_")
 
 
+def _normalized_assignment_target_key(value: object) -> str:
+    """Normalize only the protocol alias; Move module/function stay exact."""
+    parts = str(value or "").strip().split("::")
+    if len(parts) < 3 or not all(parts):
+        return ""
+    return "::".join((_normalized_control_target(parts[0]), *parts[1:]))
+
+
 def _control_sha256(document: Mapping[str, Any]) -> str:
     material = {
         key: value for key, value in document.items()
@@ -1044,7 +1052,9 @@ def build_assignment_control_documents(
     checkpoint = int(generation["checkpoint_seq"])
     canonical_by_key: dict[str, list[Mapping[str, Any]]] = {}
     for row in canonical_rows:
-        canonical_by_key.setdefault(str(row.get("target_key") or ""), []).append(row)
+        target_key = _normalized_assignment_target_key(row.get("target_key"))
+        if target_key:
+            canonical_by_key.setdefault(target_key, []).append(row)
     canonical_packages = {
         str(row.get("move_package_digest") or "").strip() for row in canonical_rows
     }
@@ -1060,7 +1070,9 @@ def build_assignment_control_documents(
         selectors: list[str] = []
         for assignment in ordered_assignments:
             candidates = [
-                row for row in canonical_by_key.get(str(assignment.get("target_key") or ""), [])
+                row for row in canonical_by_key.get(
+                    _normalized_assignment_target_key(assignment.get("target_key")), []
+                )
                 if int(row["checkpoint_seq"]) == checkpoint
                 and str(row["move_package_digest"]).strip() == str(base["package_digest"])
                 and _normalized_control_target(

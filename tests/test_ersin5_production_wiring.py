@@ -184,6 +184,68 @@ def _count(bus: Path, table: str) -> int:
         con.close()
 
 
+def _alias_control_fixture(ipc: Path) -> None:
+    legacy = _legacy_control(ipc)
+    legacy["target_name"] = "scallop_protocol"
+    (ipc / "movy_control_scallop_protocol.json").write_text(json.dumps(legacy), encoding="utf-8")
+    (ipc / "movy_control_scallop.json").unlink()
+
+
+def test_ersin5_assignment_target_protocol_alias_preserves_exact_move_binding(
+    tmp_path: Path,
+) -> None:
+    ipc = tmp_path / "ipc"
+    _alias_control_fixture(ipc)
+    assignments = [{
+        "rank": 1,
+        "target_key": "Scallop_Protocol::pool::swap",
+        "assignment_id": "assignment-alias-1",
+    }]
+    canonical_rows = [{
+        "target_key": "scallop-protocol::pool::swap",
+        "doc_package_key": "scallop-protocol",
+        "move_package_digest": PACKAGE,
+        "module_fn": "pool::swap",
+        "checkpoint_seq": CP,
+    }]
+    documents, skipped = control.build_assignment_control_documents(
+        ipc, assignments, canonical_rows, GENERATION, PACKAGE, now_ms=1_000,
+    )
+    assert skipped == []
+    assert len(documents) == 1
+    assert documents[0]["privilege_functions"] == ["pool::swap", "pool::liquidate"]
+    assert documents[0]["include_functions"] == ["pool::swap", "pool::liquidate"]
+
+
+@pytest.mark.parametrize(
+    "target_key",
+    [
+        "Scallop_Protocol::pool::liquidate",
+        "Bucket_Protocol::pool::swap",
+        "scallop-protocol",
+        "",
+    ],
+)
+def test_ersin5_assignment_target_alias_never_relaxes_module_protocol_or_shape(
+    tmp_path: Path, target_key: str,
+) -> None:
+    ipc = tmp_path / "ipc"
+    _alias_control_fixture(ipc)
+    assignments = [{"rank": 1, "target_key": target_key, "assignment_id": "assignment-negative"}]
+    canonical_rows = [{
+        "target_key": "scallop-protocol::pool::swap",
+        "doc_package_key": "scallop-protocol",
+        "move_package_digest": PACKAGE,
+        "module_fn": "pool::swap",
+        "checkpoint_seq": CP,
+    }]
+    documents, skipped = control.build_assignment_control_documents(
+        ipc, assignments, canonical_rows, GENERATION, PACKAGE, now_ms=1_000,
+    )
+    assert documents == []
+    assert skipped == [{"target_name": "scallop_protocol", "status": "NO_CANONICAL_ASSIGNMENT"}]
+
+
 def test_ersin5_directional_transport_to_one_control_row_and_t_plus_one(tmp_path: Path) -> None:
     canonical = _canonical(tmp_path / "canonical")
     vm1_ipc = tmp_path / "vm1" / "ipc"
