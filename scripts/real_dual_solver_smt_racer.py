@@ -34,8 +34,17 @@ from sui_audit_workflow.azure_paths import is_azure_or_vm_host, resolve_bin_dir,
 IS_VM = is_azure_or_vm_host(REPO_ROOT)
 BASE_DIR = resolve_data_root(REPO_ROOT)
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
-RUNTIME_DIR = os.environ.get("SHADOW_RUNTIME_DIR", "").strip() or os.path.join(BASE_DIR, "runtime")
-DEFAULT_GROUNDED_SMT_QUEUE_DIR = os.path.join(RUNTIME_DIR, "grounded_smt_queue")
+_RUNTIME_DIR_OVERRIDE = os.environ.get("SHADOW_RUNTIME_DIR", "").strip()
+_DATA_ROOT_OVERRIDE = (
+    os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR") or ""
+).strip()
+RUNTIME_DIR = _RUNTIME_DIR_OVERRIDE or os.path.join(BASE_DIR, "runtime")
+# The no-env queue is a deployment contract, never a checkout/site-packages path.
+DEFAULT_GROUNDED_SMT_QUEUE_DIR = (
+    os.path.join(RUNTIME_DIR, "grounded_smt_queue")
+    if _RUNTIME_DIR_OVERRIDE or _DATA_ROOT_OVERRIDE
+    else "/srv/shadow/prod/runtime/grounded_smt_queue"
+)
 _DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
 SHM_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
     _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")

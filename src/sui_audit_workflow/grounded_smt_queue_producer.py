@@ -36,9 +36,16 @@ from .azure_paths import resolve_data_root
 GROUNDED_MARKER = ";; [BYTECODE_GROUNDED_SMT2]"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASE_DIR = resolve_data_root(REPO_ROOT)
-RUNTIME_DIR = os.environ.get("SHADOW_RUNTIME_DIR", "").strip() or os.path.join(BASE_DIR, "runtime")
-DEFAULT_QUEUE_DIR = os.environ.get("SHADOW_GROUNDED_SMT_QUEUE", "").strip() or os.path.join(
-    RUNTIME_DIR, "grounded_smt_queue"
+_RUNTIME_DIR_OVERRIDE = os.environ.get("SHADOW_RUNTIME_DIR", "").strip()
+_DATA_ROOT_OVERRIDE = (
+    os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR") or ""
+).strip()
+RUNTIME_DIR = _RUNTIME_DIR_OVERRIDE or os.path.join(BASE_DIR, "runtime")
+# The no-env queue is a deployment contract, never a checkout/site-packages path.
+DEFAULT_QUEUE_DIR = os.environ.get("SHADOW_GROUNDED_SMT_QUEUE", "").strip() or (
+    os.path.join(RUNTIME_DIR, "grounded_smt_queue")
+    if _RUNTIME_DIR_OVERRIDE or _DATA_ROOT_OVERRIDE
+    else "/srv/shadow/prod/runtime/grounded_smt_queue"
 )
 
 _SPEC_AT_RE = re.compile(r"at \./sources/([A-Za-z0-9_]+)\.move:\d+:\s*([A-Za-z0-9_]+)")
