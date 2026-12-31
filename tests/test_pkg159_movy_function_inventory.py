@@ -41,6 +41,7 @@ MOVY_MAIN = CRATES / "movy" / "src" / "main.rs"
 
 HEAD_COMMIT = "de3307f63c5d376ec8a4f048bd967a17903d1f5a"
 G1_SOURCE_REANCHOR_COMMIT = "63c710481b4c236e01c2c1327b6ca6b7a610e5c0"
+FREEZE_SOURCE_REANCHOR_COMMIT = "39a1930f383f1e3d91c65938e805c9cf1279b30e"
 
 
 def _lines(path: Path) -> list[str]:
@@ -83,6 +84,7 @@ class TestReportContract:
         assert "PKG159-MOVY-INVENTORY" in text
         assert HEAD_COMMIT in text
         assert G1_SOURCE_REANCHOR_COMMIT in text
+        assert FREEZE_SOURCE_REANCHOR_COMMIT in text
         assert "E2=0" in text and "E3=0" in text
         assert "full_loop_accepted=false" in text
         assert "0.0.4" in text
@@ -418,9 +420,9 @@ class TestTreeTracer:
 
     def test_trace_tx_uses_treetracer(self):
         trace = CRATES / "movy" / "src" / "sui" / "trace.rs"
-        _line_has(trace, 17, "pub struct SuiTraceArgs")
-        _line_has(trace, 27, "pub async fn run")
-        _line_has(trace, 73, "fn preceding_checkpoint")
+        _line_has(trace, 20, "pub struct SuiTraceArgs")
+        _line_has(trace, 30, "pub async fn run")
+        _line_has(trace, 82, "fn preceding_checkpoint")
         text = trace.read_text(encoding="utf-8")
         assert "TreeTracer::new()" in text
         assert "cannot trace a transaction at genesis checkpoint 0" in text

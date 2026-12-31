@@ -125,24 +125,31 @@ EOF
 # 6. shadow-leontief-ucb-loop.service (canonical scripts/leontief_ucb_loop.py -> real multi-graph feedback daemon; no dummy heartbeat)
 ${SUDO} tee "${SYSTEMD_DIR}/shadow-leontief-ucb-loop.service" >/dev/null <<EOF
 [Unit]
-Description=SHADOW Leontief, UCB1 & 9-DB Cognitive Feedback Loop (${SHADOW_ROLE})
+Description=SHADOW Leontief, UCB1 & Multi-Graph Feedback Loop (measured-input producer + canonical dual-graph rehydration)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=${SHADOW_USER}
-WorkingDirectory=${SHADOW_CURRENT}
-Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
-Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
-Environment=SHADOW_MEMORY_DIR=${SHADOW_ROOT}/data/memory
-Environment=SHADOW_FEEDBACK_INTERVAL_SECS=${SHADOW_FEEDBACK_INTERVAL_SECS:-120}
-Environment=PYTHONPATH=${SHADOW_CURRENT}/src:${SHADOW_CURRENT}
+User=azureuser
+Group=azureuser
+# ERSIN5-VM1-LEONTIEF-UNIT / PKG-165 T6 canonical template: VM1/VM2 parity unit
+# for the Leontief UCB loop. Single-role service: runs scripts/leontief_ucb_loop.py
+# only (measured-input producer + canonical dual-graph rehydration, delegating to
+# the multi-graph feedback daemon). Contract source: live VM2 readback 2026-12-31.
+# Activation on a VM is owned by the VM runbook; this file stores no credentials
+# (node-local secrets come from the optional shadow-env file).
 EnvironmentFile=-/srv/shadow/prod/shadow-env
-EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/leontief_ucb_loop.py
-Restart=on-failure
-RestartSec=30
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/leontief_ucb_loop.py
+Restart=always
+RestartSec=15s
+MemoryMax=6G
+Nice=5
 
 [Install]
 WantedBy=multi-user.target
