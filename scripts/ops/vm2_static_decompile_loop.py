@@ -106,7 +106,31 @@ MOVESCANNER_RUN_MIN_AGE_SECONDS = 24 * 60 * 60
 # honest sui-disassembly fallback with detector_attempted = False.
 REVELA_V7_PROBE_TIMEOUT = 25
 MOVESCANNER_V7_PROBE_TIMEOUT = 60
+# ERSIN5-V7-VERIFIER-REPAIR (CodeRabbit): how many real v7 modules the Revela
+# probe tries before concluding from the version gate alone.
+V7_PROBE_CANDIDATES = 4
 _V7_PROBE_CACHE: dict[tuple, dict[str, Any]] = {}
+
+
+def _v7_probe_tmp_root() -> str:
+    """Private temp root for v7 probe sandboxes (never the system /tmp).
+
+    Precedence: SHADOW_IPC_ROOT, SHADOW_IPC_DIR, then the canonical production
+    IPC root /srv/shadow/prod/ipc.  Probe sandboxes inside it are created with
+    mode 0700; if the root cannot be created the caller fails closed instead of
+    silently falling back to a world-readable /tmp.
+    """
+    root = (
+        os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+        or "/srv/shadow/prod/ipc"
+    )
+    path = Path(root)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise RuntimeError(f"v7 probe temp root unavailable: {root}: {exc}") from exc
+    return str(path)
 
 
 def _binary_identity(bin_path: str) -> tuple | None:
@@ -118,65 +142,166 @@ def _binary_identity(bin_path: str) -> tuple | None:
     return (bin_path, st.st_mtime_ns, st.st_size)
 
 
-def probe_revela_v7_capability(sample_mv: Path) -> dict[str, Any]:
-    """Really run the deployed Revela binary once on a real Move v7 module."""
+def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]") -> dict[str, Any]:
+    """Prove per binary identity whether the deployed Revela decompiles Move v7.
+
+    ERSIN5-V7-VERIFIER-REPAIR (CodeRabbit): the probe tries several real v7
+    candidate modules and classifies every outcome instead of globally
+    condemning the binary for one module's problem:
+
+    * a successful decompile proves capability (hard-cached, with the proving
+      module recorded);
+    * a failure carrying UNKNOWN_VERSION is a *global* version error and the
+      only negative outcome that is hard-cached as binary incapability;
+    * SUI_V7_ENUM_UNSUPPORTED is module-specific (that error is only reachable
+      after the v7 version gate passed): the probe continues with the next
+      candidate, and if every candidate fails that way the version gate is
+      still proven passed, so the binary counts as capable while the affected
+      modules keep their per-module fail-closed fallback;
+    * timeouts (rc -1), launcher errors (-2/-3) or unrelated panics are never
+      cached: the result stays UNPROVEN and is retried next cycle, so a
+      transient or module-specific problem can never permanently hide a
+      capable binary.
+    """
+    if isinstance(sample_mv, (str, Path)):
+        candidates = [Path(sample_mv)]
+    else:
+        candidates = [Path(p) for p in sample_mv]
     ident = _binary_identity(REVELA_BIN)
     if ident is None:
         return {
             "tool": "revela",
             "capable": False,
             "probed": False,
+            "hard": False,
             "rc": None,
             "status": "BINARY_MISSING",
             "err_tail": "",
         }
     cached = _V7_PROBE_CACHE.get(("revela", ident))
-    if cached is not None:
+    if cached is not None and cached.get("hard"):
         return cached
-    r = run_safe(
-        [REVELA_BIN, "--bytecode", str(Path(sample_mv).resolve())],
-        timeout=REVELA_V7_PROBE_TIMEOUT,
-    )
-    capable = (
-        r["rc"] == 0
-        and bool(r["stdout"].strip())
-        and r["out_len"] > 20
-        and "UNKNOWN_VERSION" not in r["stderr"]
-        and "panicked at " not in r["stderr"]
-    )
-    result = {
+    saw_enum_limitation = False
+    last: dict[str, Any] = {}
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        r = run_safe(
+            [REVELA_BIN, "--bytecode", str(candidate.resolve())],
+            timeout=REVELA_V7_PROBE_TIMEOUT,
+        )
+        stderr = r["stderr"] or ""
+        positive = (
+            r["rc"] == 0
+            and bool(r["stdout"].strip())
+            and r["out_len"] > 20
+            and "UNKNOWN_VERSION" not in stderr
+            and "panicked at " not in stderr
+        )
+        if positive:
+            result = {
+                "tool": "revela",
+                "capable": True,
+                "probed": True,
+                "hard": True,
+                "rc": 0,
+                "out_len": r["out_len"],
+                "proving_module": candidate.name,
+                "status": "OK",
+                "err_tail": "",
+            }
+            _V7_PROBE_CACHE[("revela", ident)] = result
+            return result
+        if r["rc"] != 0 and "UNKNOWN_VERSION" in stderr:
+            result = {
+                "tool": "revela",
+                "capable": False,
+                "probed": True,
+                "hard": True,
+                "rc": r["rc"],
+                "proving_module": candidate.name,
+                "status": "NOT_V7_CAPABLE",
+                "err_tail": _bounded_skry_error(r["err_tail"]),
+            }
+            _V7_PROBE_CACHE[("revela", ident)] = result
+            return result
+        if "SUI_V7_ENUM_UNSUPPORTED" in stderr:
+            saw_enum_limitation = True
+            last = r
+            continue
+        last = r
+    if saw_enum_limitation:
+        result = {
+            "tool": "revela",
+            "capable": True,
+            "probed": True,
+            "hard": True,
+            "rc": None,
+            "proving_module": None,
+            "status": "OK_V7_ENUM_ONLY_SAMPLES",
+            "err_tail": "SUI_V7_ENUM_UNSUPPORTED on every probe candidate; the v7 version gate is proven passed",
+        }
+        _V7_PROBE_CACHE[("revela", ident)] = result
+        return result
+    return {
         "tool": "revela",
-        "capable": capable,
+        "capable": False,
         "probed": True,
-        "rc": r["rc"],
-        "out_len": r["out_len"],
-        "status": "OK" if capable else "NOT_V7_CAPABLE",
-        "err_tail": _bounded_skry_error(r["err_tail"]),
+        "hard": False,
+        "rc": (last or {}).get("rc"),
+        "proving_module": None,
+        "status": "UNPROVEN",
+        "err_tail": _bounded_skry_error((last or {}).get("err_tail", "no decisive probe candidate")),
     }
-    _V7_PROBE_CACHE[("revela", ident)] = result
-    return result
 
 
 def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
-    """Really run the deployed MoveScanner detector once on a real v7 module."""
+    """Really run the deployed MoveScanner detector once on a real v7 module.
+
+    ERSIN5-V7-VERIFIER-REPAIR (CodeRabbit): a v7-capable detector proves itself
+    via rc 0 plus *any* real output - the findings JSON file, JSON on stdout,
+    or a structurally valid detector_graph.json (nodes/edges), mirroring the
+    graph_only mode _run_movescanner_native already accepts; rc 0 without any
+    of these stays incapable.  The sandbox lives under the private IPC root
+    (SHADOW_IPC_ROOT / SHADOW_IPC_DIR, canonical /srv/shadow/prod/ipc) with
+    mode 0700 and never in the system /tmp; if that root is unavailable the
+    probe reports PROBE_TMP_ROOT_UNAVAILABLE (fail-closed, uncached) instead
+    of falling back to /tmp.  Timeouts and launcher errors are never cached.
+    """
     ident = _binary_identity(MOVESCANNER_BIN)
     if ident is None:
         return {
             "tool": "movescanner",
             "capable": False,
             "probed": False,
+            "hard": False,
             "rc": None,
             "detector_output": False,
             "status": "BINARY_MISSING",
             "err_tail": "",
         }
     cached = _V7_PROBE_CACHE.get(("movescanner", ident))
-    if cached is not None:
+    if cached is not None and cached.get("hard"):
         return cached
-    with tempfile.TemporaryDirectory(prefix="shadow_ms_v7probe_") as tmp:
+    try:
+        tmp_root = _v7_probe_tmp_root()
+    except RuntimeError as exc:
+        return {
+            "tool": "movescanner",
+            "capable": False,
+            "probed": False,
+            "hard": False,
+            "rc": None,
+            "detector_output": False,
+            "status": "PROBE_TMP_ROOT_UNAVAILABLE",
+            "err_tail": _bounded_skry_error(str(exc)),
+        }
+    with tempfile.TemporaryDirectory(prefix="shadow_ms_v7probe_", dir=tmp_root) as tmp:
         tmp_dir = Path(tmp).resolve()
+        os.chmod(tmp_dir, 0o700)
         shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)
         det_out = tmp_dir / "probe_detector.json"
+        graph_out = tmp_dir / "detector_graph.json"
         r = run_safe(
             [
                 MOVESCANNER_BIN,
@@ -193,18 +318,38 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
         )
         produced = det_out.is_file() and det_out.stat().st_size > 2
         stdout_json = "{" in (r["stdout"] or "")[:2000]
-        capable = r["rc"] == 0 and (produced or stdout_json)
+        graph_valid = False
+        if graph_out.is_file():
+            try:
+                graph = json.loads(graph_out.read_text(encoding="utf-8", errors="strict"))
+                graph_valid = (
+                    isinstance(graph, dict)
+                    and "nodes" in graph
+                    and "edges" in graph
+                    and isinstance(graph["nodes"], (list, dict))
+                    and isinstance(graph["edges"], (list, dict))
+                )
+            except Exception:
+                graph_valid = False
+        capable = r["rc"] == 0 and (produced or stdout_json or graph_valid)
+        # Only real binary exit codes produce cacheable verdicts; timeouts
+        # (rc -1) and launcher errors (-2/-3) stay uncached for re-probing.
+        hard = r["rc"] not in (-1, -2, -3)
         result = {
             "tool": "movescanner",
             "capable": capable,
             "probed": True,
+            "hard": hard,
             "rc": r["rc"],
             "detector_output": produced,
             "stdout_json": stdout_json,
+            "graph_valid": graph_valid,
+            "sandbox_root": tmp_root,
             "status": "OK" if capable else "NOT_V7_CAPABLE",
             "err_tail": _bounded_skry_error(r["err_tail"]),
         }
-    _V7_PROBE_CACHE[("movescanner", ident)] = result
+    if hard:
+        _V7_PROBE_CACHE[("movescanner", ident)] = result
     return result
 
 MOVE_MAGIC_BYTES = b"\xa1\x1c\xeb\x0b"
@@ -613,13 +758,18 @@ def decompile_target_mvs(
     selected_mv_files = mv_files if max_per_cycle is None else mv_files[:max(0, int(max_per_cycle))]
     # ERSIN5-V7-VERIFIER-REPAIR: prove per binary identity whether the deployed
     # Revela really decompiles Move v7 before routing any v7 module to it.
-    revela_v7 = {"tool": "revela", "capable": False, "probed": False, "status": "NOT_PROBED_NO_V7"}
-    v7_sample = next(
-        (mv for mv in selected_mv_files if inspect_mv_header(mv)[1] == 7),
-        None,
-    )
-    if v7_sample is not None:
-        revela_v7 = probe_revela_v7_capability(v7_sample)
+    revela_v7 = {
+        "tool": "revela",
+        "capable": False,
+        "probed": False,
+        "hard": False,
+        "status": "NOT_PROBED_NO_V7",
+    }
+    v7_candidates = [
+        mv for mv in selected_mv_files if inspect_mv_header(mv)[1] == 7
+    ][:V7_PROBE_CANDIDATES]
+    if v7_candidates:
+        revela_v7 = probe_revela_v7_capability(v7_candidates)
     revela_max_version = 7 if revela_v7.get("capable") else 6
     for mv in selected_mv_files:
         valid, ver = inspect_mv_header(mv)

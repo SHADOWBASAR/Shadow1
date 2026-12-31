@@ -78,6 +78,87 @@ def _fixture_binary(tmp_path: Path, name: str, stdout: str = "", stderr: str = "
     return p
 
 
+def _fixture_dispatch_binary(
+    tmp_path: Path,
+    name: str,
+    rules: list[tuple[str, str, str, int]],
+) -> Path:
+    """Real subprocess fixture dispatching on the probed module filename.
+
+    Each rule is (filename, stdout, stderr, rc); an unmatched module gets a
+    successful decompile answer.  Only used to exercise probe classification -
+    never to claim a real tool success.
+    """
+    default_stdout = "module 0x2::demo { public fun ok(): u64 { 1 } }"
+    if os.name == "nt":
+        lines = ["@echo off", "set ARG=%~nx2"]
+        for needle, stdout, stderr, rc in rules:
+            lines.append('if "%ARG%"=="' + needle + '" (')
+            if stdout:
+                lines.append("  echo " + stdout)
+            if stderr:
+                lines.append("  echo " + stderr + " 1>&2")
+            lines.append("  exit /b " + str(rc) + ")")
+        lines.append("echo " + default_stdout)
+        lines.append("exit /b 0")
+        p = tmp_path / (name + ".cmd")
+        p.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
+        return p
+    lines = ["#!/bin/sh", 'arg="$(basename "$2")"', 'case "$arg" in']
+    for needle, stdout, stderr, rc in rules:
+        lines.append("  " + needle + ")")
+        if stdout:
+            lines.append('    echo "' + stdout + '"')
+        if stderr:
+            lines.append('    echo "' + stderr + '" >&2')
+        lines.append("    exit " + str(rc) + ";;")
+    lines.append("  *)")
+    lines.append('    echo "' + default_stdout + '"')
+    lines.append("    exit 0;;")
+    lines.append("esac")
+    p = tmp_path / name
+    p.write_text("\n".join(lines) + "\n", encoding="ascii")
+    p.chmod(0o755)
+    return p
+
+
+def _fixture_sleep_binary(tmp_path: Path, name: str, seconds: int) -> Path:
+    """Real subprocess fixture that hangs for 'seconds' (timeout training)."""
+    if os.name == "nt":
+        p = tmp_path / (name + ".cmd")
+        p.write_text("@echo off\r\nping -n " + str(seconds + 1) + " 127.0.0.1 >nul\r\nexit /b 0\r\n", encoding="ascii")
+        return p
+    p = tmp_path / name
+    p.write_text("#!/bin/sh\nsleep " + str(seconds) + "\nexit 0\n", encoding="ascii")
+    p.chmod(0o755)
+    return p
+
+
+def _fixture_graph_binary(tmp_path: Path, name: str, graph: str | None) -> Path:
+    """Real subprocess fixture writing a detector_graph.json into its cwd."""
+    if os.name == "nt":
+        p = tmp_path / (name + ".cmd")
+        lines = ["@echo off"]
+        if graph is not None:
+            lines.append("echo " + graph + "> detector_graph.json")
+        lines.append("exit /b 0")
+        p.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
+        return p
+    p = tmp_path / name
+    lines = ["#!/bin/sh"]
+    if graph is not None:
+        lines.append("echo '" + graph + "' > detector_graph.json")
+    lines.append("exit 0")
+    p.write_text("\n".join(lines) + "\n", encoding="ascii")
+    p.chmod(0o755)
+    return p
+
+
+def _require_vm2_build_env() -> None:
+    if os.environ.get("SHADOW_V7_TEST_REVELA_BUILD") != "1":
+        pytest.skip("set SHADOW_V7_TEST_REVELA_BUILD=1 on the VM2 staging host")
+
+
 class TestFailClosedDefaults:
     """v7 stays on the honest fallback unless a real probe proved capability."""
 
@@ -130,20 +211,30 @@ class TestFailClosedDefaults:
         monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
         probe = loop.probe_revela_v7_capability(target / "bytecode_modules" / "demo.mv")
         assert probe["capable"] is False
+        assert probe["hard"] is True
         assert probe["rc"] == 101
         assert probe["status"] == "NOT_V7_CAPABLE"
+        assert probe["proving_module"] == "demo.mv"
         assert "UNKNOWN_VERSION" in probe["err_tail"]
+        # the proven global version error is hard-cached per binary identity
+        cached = loop._V7_PROBE_CACHE[("revela", loop._binary_identity(str(fake)))]
+        assert cached["capable"] is False
 
     def test_movescanner_probe_rejects_failing_detector(self, tmp_path, monkeypatch):
         _reset_probe_cache()
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(tmp_path / "ipc_root"))
         target = _target_with_bytecode(tmp_path, "demo", 7)
         fake = _fixture_binary(tmp_path, "fake_movescanner_rc2", stderr="deserialization error", rc=2)
         monkeypatch.setattr(loop, "MOVESCANNER_BIN", str(fake))
         probe = loop.probe_movescanner_v7_capability(target / "bytecode_modules" / "demo.mv")
         assert probe["capable"] is False
+        assert probe["hard"] is True
         assert probe["rc"] == 2
         assert probe["detector_output"] is False
+        assert probe["stdout_json"] is False
+        assert probe["graph_valid"] is False
         assert probe["status"] == "NOT_V7_CAPABLE"
+        assert probe["sandbox_root"] == str(tmp_path / "ipc_root")
 
     def test_probe_result_cached_per_binary_identity(self, tmp_path, monkeypatch):
         _reset_probe_cache()
@@ -166,9 +257,245 @@ class TestFailClosedDefaults:
         p1 = loop.probe_revela_v7_capability(sample)
         p2 = loop.probe_revela_v7_capability(sample)
         assert p1["capable"] is True
+        assert p1["hard"] is True
+        assert p1["proving_module"] == "demo.mv"
         assert p2["capable"] is True
         assert p2 == p1
         assert calls["n"] == 1
+
+
+class TestRevelaProbeClassification:
+    """CodeRabbit finding 4: module-specific failures must never masquerade as
+    global binary incapability, and timeouts must never be cached."""
+
+    def _v7_files(self, tmp_path: Path, *names: str) -> list[Path]:
+        bc = tmp_path / "bytecode_modules"
+        bc.mkdir(parents=True, exist_ok=True)
+        out = []
+        for n in names:
+            p = bc / n
+            p.write_bytes(loop.MOVE_MAGIC_BYTES + bytes([7, 0, 0, 0]) + b"\x00" * 24)
+            out.append(p)
+        return out
+
+    def test_enum_first_candidate_falls_through_to_alternative(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        fake = _fixture_dispatch_binary(
+            tmp_path,
+            "fake_revela_enum_first",
+            [(
+                "enum_demo.mv",
+                "",
+                "SUI_V7_ENUM_UNSUPPORTED: module uses Move enum datatypes which this Revela build cannot represent",
+                101,
+            )],
+        )
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        enum_mv, alt_mv = self._v7_files(tmp_path, "enum_demo.mv", "alt_demo.mv")
+        probe = loop.probe_revela_v7_capability([enum_mv, alt_mv])
+        assert probe["capable"] is True
+        assert probe["hard"] is True
+        assert probe["status"] == "OK"
+        assert probe["proving_module"] == "alt_demo.mv"
+        cached = loop._V7_PROBE_CACHE[("revela", loop._binary_identity(str(fake)))]
+        assert cached["proving_module"] == "alt_demo.mv"
+
+    def test_unknown_version_shortcircuits_globally(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        calls = {"n": 0}
+        real_run_safe = loop.run_safe
+
+        def counting_run_safe(cmd, **kw):
+            calls["n"] += 1
+            return real_run_safe(cmd, **kw)
+
+        monkeypatch.setattr(loop, "run_safe", counting_run_safe)
+        fake = _fixture_binary(
+            tmp_path,
+            "fake_revela_v6only",
+            stderr="Error: failed to deserialize module blob: PartialVMError with status UNKNOWN_VERSION",
+            rc=101,
+        )
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        a, b = self._v7_files(tmp_path, "a_demo.mv", "b_demo.mv")
+        probe = loop.probe_revela_v7_capability([a, b])
+        assert probe["capable"] is False
+        assert probe["hard"] is True
+        assert probe["status"] == "NOT_V7_CAPABLE"
+        # the proven global version error stops the candidate loop immediately
+        assert calls["n"] == 1
+
+    def test_all_enum_candidates_still_prove_the_v7_gate(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        enum_err = "SUI_V7_ENUM_UNSUPPORTED: module uses Move enum datatypes which this Revela build cannot represent"
+        fake = _fixture_dispatch_binary(
+            tmp_path,
+            "fake_revela_enum_only",
+            [
+                ("enum_one.mv", "", enum_err, 101),
+                ("enum_two.mv", "", enum_err, 101),
+            ],
+        )
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        one, two = self._v7_files(tmp_path, "enum_one.mv", "enum_two.mv")
+        probe = loop.probe_revela_v7_capability([one, two])
+        assert probe["capable"] is True
+        assert probe["hard"] is True
+        assert probe["status"] == "OK_V7_ENUM_ONLY_SAMPLES"
+
+    def test_timeout_is_never_cached(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        monkeypatch.setattr(loop, "REVELA_V7_PROBE_TIMEOUT", 1)
+        calls = {"n": 0}
+        real_run_safe = loop.run_safe
+
+        def counting_run_safe(cmd, **kw):
+            calls["n"] += 1
+            return real_run_safe(cmd, **kw)
+
+        monkeypatch.setattr(loop, "run_safe", counting_run_safe)
+        fake = _fixture_sleep_binary(tmp_path, "fake_revela_hang", 5)
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        (sample,) = self._v7_files(tmp_path, "hang_demo.mv")
+        p1 = loop.probe_revela_v7_capability([sample])
+        p2 = loop.probe_revela_v7_capability([sample])
+        assert p1["capable"] is False
+        assert p1["hard"] is False
+        assert p1["status"] == "UNPROVEN"
+        assert ("revela", loop._binary_identity(str(fake))) not in loop._V7_PROBE_CACHE
+        # uncached: the next probe re-runs the binary instead of reusing a
+        # transient timeout verdict
+        assert calls["n"] == 2
+
+    def test_unrelated_panic_is_unproven_and_uncached(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        fake = _fixture_binary(
+            tmp_path,
+            "fake_revela_unrelated_panic",
+            stderr="thread 'main' panicked at src/decompiler/mod.rs:12:3: unrelated decompiler bug",
+            rc=101,
+        )
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        (sample,) = self._v7_files(tmp_path, "panic_demo.mv")
+        probe = loop.probe_revela_v7_capability([sample])
+        assert probe["capable"] is False
+        assert probe["hard"] is False
+        assert probe["status"] == "UNPROVEN"
+        assert ("revela", loop._binary_identity(str(fake))) not in loop._V7_PROBE_CACHE
+
+    def test_supported_modules_decompile_when_first_module_is_enum(self, tmp_path, monkeypatch):
+        """Routing proof: an enum module first in the batch must not cost the
+        other modules their real Revela decompilation."""
+        _reset_probe_cache()
+        enum_err = "SUI_V7_ENUM_UNSUPPORTED: module uses Move enum datatypes which this Revela build cannot represent"
+        fake = _fixture_dispatch_binary(
+            tmp_path,
+            "fake_revela_mixed",
+            [("enum_demo.mv", "", enum_err, 101)],
+        )
+        monkeypatch.setattr(loop, "REVELA_BIN", str(fake))
+        monkeypatch.setattr(loop, "SUI_BIN", str(tmp_path / "missing-sui"))
+        target = tmp_path / "mixed"
+        bc = target / "bytecode_modules"
+        bc.mkdir(parents=True)
+        (bc / "enum_demo.mv").write_bytes(loop.MOVE_MAGIC_BYTES + bytes([7, 0, 0, 0]) + b"\x00" * 24)
+        (bc / "supported_demo.mv").write_bytes(loop.MOVE_MAGIC_BYTES + bytes([7, 0, 0, 0]) + b"\x00" * 24)
+        monkeypatch.setattr(
+            loop,
+            "disassemble_standalone_mv",
+            lambda mv, timeout=30: {
+                "ok": True,
+                "rc": 0,
+                "stdout": "// Move bytecode v7\nmodule 0x2::demo {\n\n}\n",
+                "version": 7,
+                "err": "",
+            },
+        )
+        dec = loop.decompile_target_mvs(
+            target,
+            ipc_revela_root=tmp_path / "ipc_rev",
+            ipc_disasm_root=tmp_path / "ipc_dis",
+        )
+        assert dec["revela_v7_capability"]["capable"] is True
+        assert dec["revela_v7_capability"]["proving_module"] == "supported_demo.mv"
+        assert dec["revela_ok"] == 1
+        assert dec["disasm_v7"] == 1
+        assert dec["failed"] == 0
+        assert (target / "revela_decompiled" / "supported_demo.move").is_file()
+        assert (target / "disassembled_v7" / "enum_demo.mv.asm").is_file()
+
+
+class TestMovescannerProbeGraphAndSandbox:
+    """CodeRabbit findings 5+6: graph-only detector proof and a private,
+    0700, non-/tmp probe sandbox."""
+
+    def test_graph_only_output_proves_capability(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(tmp_path / "ipc_root"))
+        target = _target_with_bytecode(tmp_path, "demo", 7)
+        fake = _fixture_graph_binary(
+            tmp_path,
+            "fake_movescanner_graph_only",
+            '{"nodes": [{"id": 1}], "edges": []}',
+        )
+        monkeypatch.setattr(loop, "MOVESCANNER_BIN", str(fake))
+        probe = loop.probe_movescanner_v7_capability(target / "bytecode_modules" / "demo.mv")
+        assert probe["capable"] is True
+        assert probe["hard"] is True
+        assert probe["graph_valid"] is True
+        assert probe["detector_output"] is False
+        assert probe["stdout_json"] is False
+        assert probe["status"] == "OK"
+        assert probe["sandbox_root"] == str(tmp_path / "ipc_root")
+
+    def test_rc0_without_any_output_stays_incapable(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(tmp_path / "ipc_root"))
+        target = _target_with_bytecode(tmp_path, "demo", 7)
+        fake = _fixture_graph_binary(tmp_path, "fake_movescanner_silent", None)
+        monkeypatch.setattr(loop, "MOVESCANNER_BIN", str(fake))
+        probe = loop.probe_movescanner_v7_capability(target / "bytecode_modules" / "demo.mv")
+        assert probe["capable"] is False
+        assert probe["rc"] == 0
+        assert probe["graph_valid"] is False
+        assert probe["detector_output"] is False
+        assert probe["stdout_json"] is False
+        assert probe["status"] == "NOT_V7_CAPABLE"
+
+    def test_sandbox_never_uses_system_tmp(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        private_root = tmp_path / "private_ipc"
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(private_root))
+        target = _target_with_bytecode(tmp_path, "demo", 7)
+        fake = _fixture_graph_binary(tmp_path, "fake_movescanner_root_check", '{"nodes": [], "edges": []}')
+        monkeypatch.setattr(loop, "MOVESCANNER_BIN", str(fake))
+        probe = loop.probe_movescanner_v7_capability(target / "bytecode_modules" / "demo.mv")
+        assert probe["capable"] is True
+        assert probe["sandbox_root"] == str(private_root)
+        assert private_root.is_dir()
+
+    def test_unavailable_ipc_root_fails_closed_without_tmp(self, tmp_path, monkeypatch):
+        _reset_probe_cache()
+        blocker = tmp_path / "blocker"
+        blocker.write_text("not a directory", encoding="utf-8")
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(blocker))
+        calls = {"n": 0}
+
+        def refusing_run_safe(cmd, **kw):
+            calls["n"] += 1
+            raise AssertionError("probe must not execute the binary when the sandbox root is unavailable")
+
+        monkeypatch.setattr(loop, "run_safe", refusing_run_safe)
+        target = _target_with_bytecode(tmp_path, "demo", 7)
+        fake = _fixture_binary(tmp_path, "fake_movescanner_unused", stdout="{}")
+        monkeypatch.setattr(loop, "MOVESCANNER_BIN", str(fake))
+        probe = loop.probe_movescanner_v7_capability(target / "bytecode_modules" / "demo.mv")
+        assert probe["capable"] is False
+        assert probe["probed"] is False
+        assert probe["hard"] is False
+        assert probe["status"] == "PROBE_TMP_ROOT_UNAVAILABLE"
+        assert ("movescanner", loop._binary_identity(str(fake))) not in loop._V7_PROBE_CACHE
+        assert calls["n"] == 0
 
 
 class TestPromotionRouting:
@@ -272,6 +599,7 @@ class TestPromotionRouting:
 
     def test_unproven_binary_keeps_pure_fallback_labels(self, tmp_path, monkeypatch):
         _reset_probe_cache()
+        monkeypatch.setenv("SHADOW_IPC_ROOT", str(tmp_path / "ipc_root"))
         target = _target_with_bytecode(tmp_path, "demo", 7)
         monkeypatch.setattr(loop, "IR_WORK_DIR", tmp_path / "irs")
         monkeypatch.setattr(loop, "SUI_BIN", str(tmp_path / "missing-sui"))
@@ -468,6 +796,12 @@ class TestCanonicalPatchArtifacts:
         text = BUILD_SCRIPT_PATH.read_text(encoding="utf-8")
         for marker in (
             "8332be6f8a1f37e2ceff9b7a57fc6be7cf913215",
+            "realpath -m",
+            "G0_base_guard",
+            "REVELA_V7_STAGING_ROOT",
+            "REVELA_V7_ALLOW_ANY_BASE",
+            "REVELA_V7_REUSE_BINARY",
+            "SHADOW_REVELA_V7_GUARD_ONLY",
             "git apply --check",
             "--reverse --check",
             "/srv/shadow/staging/.ersin5-cargo.lock",
@@ -480,27 +814,35 @@ class TestCanonicalPatchArtifacts:
             "ac_table.mv",
             "allowance.mv",
             "build_revela_sui_v7.json",
+            "json.dump",
+            "R7_SUMMARY_PATH",
             "/usr/local",
             "/srv/shadow/prod",
             "G8_full_corpus",
+            "SHADOW_REVELA_V7_SKIP_TESTS=1",
         ):
             assert marker in text, marker
+        # the shell heredoc JSON writer is gone (quote-safety via python json.dump)
+        assert "<<JSON_SUMMARY" not in text
 
 
 class TestReproBuildScriptIntegration:
-    """Opt-in: run scripts/ops/build_revela_sui_v7.sh end-to-end (VM2 host).
+    """Opt-in canonical run: full fresh-clone build with G8, a quoted build
+    path (CodeRabbit finding 3) and the private staging-root guard."""
 
-    Enable with SHADOW_V7_TEST_REVELA_BUILD=1 (and optionally
-    SHADOW_REVELA_V7_FULL_CORPUS=1 for the 141-module corpus gate G8)."""
-
-    def test_fresh_clone_gated_build(self, tmp_path):
-        if os.environ.get("SHADOW_V7_TEST_REVELA_BUILD") != "1":
-            pytest.skip("set SHADOW_V7_TEST_REVELA_BUILD=1 on the VM2 staging host")
+    def test_fresh_clone_gated_build_with_quoted_path(self, tmp_path):
+        _require_vm2_build_env()
         import subprocess
 
-        base = tmp_path / "repro"
+        base = tmp_path / "repro'quoted"
         env = dict(os.environ)
-        env["REVELA_V7_BASE"] = str(base)
+        env.update(
+            {
+                "REVELA_V7_STAGING_ROOT": str(tmp_path),
+                "REVELA_V7_BASE": str(base),
+                "SHADOW_REVELA_V7_FULL_CORPUS": "1",
+            }
+        )
         proc = subprocess.run(
             ["bash", str(BUILD_SCRIPT_PATH)],
             capture_output=True,
@@ -509,11 +851,218 @@ class TestReproBuildScriptIntegration:
             timeout=1800,
             cwd=str(tmp_path),
         )
-        assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
+        assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
         summary = json.loads((base / "build_revela_sui_v7.json").read_text(encoding="utf-8"))
         assert summary["status"] == "OK"
+        assert summary["mode"] == "fresh_clone"
         assert summary["upstream_pin"] == "8332be6f8a1f37e2ceff9b7a57fc6be7cf913215"
-        assert summary["binary_version"] == "revela 1.0.1-alpha"
-        assert len(summary["binary_sha256"]) == 64
-        if os.environ.get("SHADOW_REVELA_V7_FULL_CORPUS") == "1":
-            assert "GATE_OK G8_full_corpus" in proc.stdout
+        assert summary["build"]["version"] == "revela 1.0.1-alpha"
+        assert len(summary["build"]["sha256"]) == 64
+        assert summary["base"]["resolved"] == str(base.resolve())
+        assert summary["tests"]["g8_full_corpus"]["status"] == "OK"
+        assert summary["tests"]["g8_full_corpus"]["ok"] == 137
+        assert summary["tests"]["g8_full_corpus"]["fail"] == 4
+        assert summary["tests"]["g8_full_corpus"]["nonenum_fail"] == 0
+        assert "GATE_OK G8_full_corpus" in proc.stdout
+
+
+class TestReproBuildScriptGuardAndCorpus:
+    """CodeRabbit findings 1+2+3 proven natively on the VM2 host.
+
+    Enable with SHADOW_V7_TEST_REVELA_BUILD=1.  The corpus cases additionally
+    need SHADOW_V7_TEST_REUSE_BINARY (an already built revela binary, reuse
+    mode - fast) and use SHADOW_V7_TEST_CORPUS_SOURCE (default
+    /srv/shadow/ref/move_targets) as the source for real sample copies."""
+
+    def _run_script(self, tmp_path: Path, env_extra: dict[str, str]):
+        import subprocess
+
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": os.environ.get("HOME", "/home/azureuser"),
+        }
+        env.update(env_extra)
+        return subprocess.run(
+            ["bash", str(BUILD_SCRIPT_PATH)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=900,
+            cwd=str(tmp_path),
+        )
+
+    def _guard_env(self, tmp_path: Path, base: str, **extra: str) -> dict[str, str]:
+        env = {
+            "REVELA_V7_STAGING_ROOT": str(tmp_path / "stg"),
+            "REVELA_V7_BASE": base,
+            "SHADOW_REVELA_V7_GUARD_ONLY": "1",
+        }
+        env.update(extra)
+        return env
+
+    def test_guard_refuses_production_tree(self, tmp_path):
+        _require_vm2_build_env()
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, "/srv/shadow/prod/evil"))
+        assert proc.returncode != 0
+        assert "REFUSING_BASE" in proc.stdout + proc.stderr
+        assert "GATE_OK" not in proc.stdout
+
+    def test_guard_refuses_staging_root_itself_and_ancestors(self, tmp_path):
+        _require_vm2_build_env()
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, str(tmp_path / "stg")))
+        assert proc.returncode != 0
+        assert "REFUSING_BASE" in proc.stdout + proc.stderr
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, str(tmp_path)))
+        assert proc.returncode != 0
+        combined = proc.stdout + proc.stderr
+        assert "staging root itself" in combined or "ancestor" in combined
+
+    def test_guard_refuses_dotdot_and_symlink_escapes(self, tmp_path):
+        _require_vm2_build_env()
+        stg = tmp_path / "stg"
+        stg.mkdir(parents=True, exist_ok=True)
+        canary_dir = tmp_path / "prodcanary"
+        canary_dir.mkdir()
+        canary = canary_dir / "canary.txt"
+        canary.write_text("alive", encoding="utf-8")
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, str(stg / ".." / "prodcanary")))
+        assert proc.returncode != 0
+        assert "REFUSING_BASE" in proc.stdout + proc.stderr
+        assert canary.read_text(encoding="utf-8") == "alive"
+        link = stg / "link"
+        link.symlink_to(canary_dir, target_is_directory=True)
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, str(link)))
+        assert proc.returncode != 0
+        assert canary.read_text(encoding="utf-8") == "alive"
+
+    def test_guard_accepts_fresh_staging_child_and_explicit_override(self, tmp_path):
+        _require_vm2_build_env()
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, str(tmp_path / "stg" / "child")))
+        assert proc.returncode == 0
+        assert "GUARD_ONLY_OK" in proc.stdout
+        scratch = str(tmp_path / "scratch" / "x")
+        proc = self._run_script(tmp_path, self._guard_env(tmp_path, scratch))
+        assert proc.returncode != 0
+        proc = self._run_script(
+            tmp_path,
+            self._guard_env(tmp_path, scratch, REVELA_V7_ALLOW_ANY_BASE="1"),
+        )
+        assert proc.returncode == 0
+        assert "GUARD_ONLY_OK" in proc.stdout
+
+    def _reuse_env(self, tmp_path: Path, **extra: str) -> dict[str, str]:
+        reuse = os.environ.get("SHADOW_V7_TEST_REUSE_BINARY", "")
+        if not reuse:
+            pytest.skip("set SHADOW_V7_TEST_REUSE_BINARY to a built revela binary")
+        env = {
+            "REVELA_V7_STAGING_ROOT": str(tmp_path / "stg"),
+            "REVELA_V7_BASE": str(tmp_path / "stg" / "out"),
+            "REVELA_V7_REUSE_BINARY": reuse,
+        }
+        env.update(extra)
+        return env
+
+    def _summary(self, tmp_path: Path) -> dict:
+        return json.loads(
+            (tmp_path / "stg" / "out" / "build_revela_sui_v7.json").read_text(encoding="utf-8")
+        )
+
+    def _corpus_source(self) -> Path:
+        return Path(os.environ.get("SHADOW_V7_TEST_CORPUS_SOURCE", "/srv/shadow/ref/move_targets"))
+
+    def _copy_v6_module(self, dest_dir: Path) -> bool:
+        for p in sorted(self._corpus_source().glob("*/bytecode_modules/*.mv")):
+            data = p.read_bytes()
+            if data[:4] == loop.MOVE_MAGIC_BYTES and data[4] == 6:
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, dest_dir / p.name)
+                return True
+        return False
+
+    def test_missing_corpus_root_is_a_hard_failure(self, tmp_path):
+        _require_vm2_build_env()
+        proc = self._run_script(
+            tmp_path,
+            self._reuse_env(tmp_path, REVELA_V7_CORPUS_ROOT=str(tmp_path / "missing_corpus")),
+        )
+        assert proc.returncode != 0
+        assert "GATE_FAIL G6_v7_sample" in proc.stdout
+        assert "GATE_FAIL G6b_enum_failclosed" in proc.stdout
+        assert "GATE_FAIL G7_v6_regression" in proc.stdout
+        summary = self._summary(tmp_path)
+        assert summary["mode"] == "reused_binary"
+        assert summary["tests"]["waived"] is False
+        assert summary["tests"]["g6_v7_sample"]["status"] == "FAIL"
+
+    def test_missing_v7_sample_is_a_hard_failure(self, tmp_path):
+        _require_vm2_build_env()
+        src = self._corpus_source()
+        corpus = tmp_path / "corpus"
+        (corpus / "query" / "bytecode_modules").mkdir(parents=True)
+        shutil.copy2(
+            src / "query" / "bytecode_modules" / "allowance.mv",
+            corpus / "query" / "bytecode_modules" / "allowance.mv",
+        )
+        assert self._copy_v6_module(corpus / "deps" / "bytecode_modules")
+        proc = self._run_script(tmp_path, self._reuse_env(tmp_path, REVELA_V7_CORPUS_ROOT=str(corpus)))
+        assert proc.returncode != 0
+        assert "GATE_FAIL G6_v7_sample" in proc.stdout
+        # the present enum + v6 samples must still pass honestly
+        assert "GATE_OK G6b_enum_failclosed" in proc.stdout
+        assert "GATE_OK G7_v6_regression" in proc.stdout
+        summary = self._summary(tmp_path)
+        assert summary["tests"]["g6_v7_sample"]["status"] == "FAIL"
+        assert summary["tests"]["g6b_enum_failclosed"]["status"] == "OK"
+        assert summary["tests"]["g7_v6_regression"]["status"] == "OK"
+
+    def test_missing_v6_module_is_a_hard_failure(self, tmp_path):
+        _require_vm2_build_env()
+        src = self._corpus_source()
+        corpus = tmp_path / "corpus"
+        qdir = corpus / "query" / "bytecode_modules"
+        qdir.mkdir(parents=True)
+        shutil.copy2(src / "query" / "bytecode_modules" / "ac_table.mv", qdir / "ac_table.mv")
+        shutil.copy2(src / "query" / "bytecode_modules" / "allowance.mv", qdir / "allowance.mv")
+        proc = self._run_script(tmp_path, self._reuse_env(tmp_path, REVELA_V7_CORPUS_ROOT=str(corpus)))
+        assert proc.returncode != 0
+        assert "GATE_OK G6_v7_sample" in proc.stdout
+        assert "GATE_OK G6b_enum_failclosed" in proc.stdout
+        assert "GATE_FAIL G7_v6_regression" in proc.stdout
+        summary = self._summary(tmp_path)
+        assert summary["tests"]["g7_v6_regression"]["status"] == "FAIL"
+
+    def test_missing_query_corpus_fails_requested_g8(self, tmp_path):
+        _require_vm2_build_env()
+        corpus = tmp_path / "corpus"
+        assert self._copy_v6_module(corpus / "deps" / "bytecode_modules")
+        proc = self._run_script(
+            tmp_path,
+            self._reuse_env(
+                tmp_path,
+                REVELA_V7_CORPUS_ROOT=str(corpus),
+                SHADOW_REVELA_V7_FULL_CORPUS="1",
+            ),
+        )
+        assert proc.returncode != 0
+        assert "GATE_FAIL G8_full_corpus" in proc.stdout
+        assert "GATE_FAIL G6_v7_sample" in proc.stdout
+        summary = self._summary(tmp_path)
+        assert summary["tests"]["g8_full_corpus"]["status"] == "FAIL"
+        assert summary["tests"]["g8_full_corpus"]["requested"] is True
+
+    def test_explicit_skip_tests_waiver_is_recorded_separately(self, tmp_path):
+        _require_vm2_build_env()
+        proc = self._run_script(
+            tmp_path,
+            self._reuse_env(tmp_path, SHADOW_REVELA_V7_SKIP_TESTS="1"),
+        )
+        assert proc.returncode == 0
+        assert "TESTS_WAIVED" in proc.stdout
+        summary = self._summary(tmp_path)
+        assert summary["status"] == "OK"
+        assert summary["gate_failures"] == 0
+        assert summary["tests"]["waived"] is True
+        assert summary["tests"]["waiver"] == "SHADOW_REVELA_V7_SKIP_TESTS=1"
+        assert summary["tests"]["g6_v7_sample"]["status"] == "WAIVED"
+        assert summary["tests"]["g7_v6_regression"]["status"] == "WAIVED"
+        assert summary["tests"]["g8_full_corpus"]["status"] == "WAIVED"

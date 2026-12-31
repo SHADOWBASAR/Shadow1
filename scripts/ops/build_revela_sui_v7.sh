@@ -8,11 +8,20 @@
 # external_frameworks/sui-revela/patches/.
 #
 # Gates:
+#   G0  BASE guard: realpath-resolved BASE must be a fresh child of the staging
+#       root (REVELA_V7_STAGING_ROOT, default /srv/shadow/staging) - never the
+#       root, the staging root itself, an ancestor of it, a protected tree
+#       (prod/ref/runs/backups/upstream_frameworks, /usr, /etc, /boot, /root,
+#       /var, /opt, /proc, /sys, /dev, /bin, /sbin, /lib*) and never a symlink/
+#       `..` escape out of it. REVELA_V7_ALLOW_ANY_BASE=1 explicitly overrides the
+#       staging-child requirement (still refusing protected trees and staging
+#       ancestors) and is recorded in the JSON summary. The guard runs BEFORE any
+#       rm -rf; on failure the script exits without deleting anything.
 #   G1  fresh clone HEAD == exact pin and working tree pristine
 #   G2  git apply --check succeeds AND --reverse --check fails (pure forward patch)
 #   G3  after apply exactly the five patched files are dirty (no other mutation)
 #   G4  cargo build --release -p revela -j2 rc=0 under the shared staging cargo lock
-#   G4b Cargo.lock byte-identical after the build (pinned dependency resolution)
+#   G4b Cargo.lock byte-identical after a successful build (pinned resolution)
 #   G5  binary readback: ELF, `revela 1.0.1-alpha`, sha256 recorded
 #       (hard gate when SHADOW_REVELA_V7_EXPECTED_SHA256 is set)
 #   G6  real v7 sample (ac_table.mv) rc=0 with >20 bytes and no UNKNOWN_VERSION;
@@ -21,17 +30,22 @@
 #   G8  (SHADOW_REVELA_V7_FULL_CORPUS=1) target 'query' corpus: 137/141 rc=0 and
 #       exactly 4 failures, every failure carrying SUI_V7_ENUM_UNSUPPORTED
 #
-# This script NEVER writes production paths: clone/build/outputs stay under
-# REVELA_V7_BASE (default /srv/shadow/staging/revela_v7_repro); /usr/local/bin is
-# never touched - deployment remains a separate, ops-gated step.
+# Fail-hard test semantics (CodeRabbit finding 1): when tests are requested
+# (SHADOW_REVELA_V7_SKIP_TESTS unset/0), a missing CORPUS_ROOT or missing v7/enum/v6
+# samples (or, for G8, a missing/empty query corpus) are GATE FAILURES, never silent
+# skips. An explicit SHADOW_REVELA_V7_SKIP_TESTS=1 waives G6/G7/G8 and is recorded
+# separately in the JSON summary (tests.waived=true) instead of counting as OK.
 #
-# Environment:
-#   REVELA_V7_BASE                   output base dir (default /srv/shadow/staging/revela_v7_repro)
-#   REVELA_V7_SOURCE_DIR             optional local source repo to clone from (still pin-verified)
-#   REVELA_V7_CORPUS_ROOT            reference corpus root (default /srv/shadow/ref/move_targets)
-#   SHADOW_REVELA_V7_EXPECTED_SHA256 optional hard sha256 gate
-#   SHADOW_REVELA_V7_SKIP_TESTS=1    skip G6/G7/G8
-#   SHADOW_REVELA_V7_FULL_CORPUS=1   run G8
+# The JSON summary is written with python3 json.dump from environment-passed values
+# (CodeRabbit finding 3), so any quoting in build paths is safe.
+#
+# Modes: REVELA_V7_REUSE_BINARY=<path> skips clone/patch/build (G1-G4b recorded as
+# REUSED, not OK) and runs the readback + corpus gates against the given binary -
+# for fast negative corpus tests; SHADOW_REVELA_V7_GUARD_ONLY=1 exits right after
+# the G0 guard (no rm -rf, no clone) for guard testing.
+#
+# This script NEVER writes production paths: outputs stay under REVELA_V7_BASE;
+# /usr/local/bin is never touched - deployment remains a separate, ops-gated step.
 
 set -uo pipefail
 
@@ -46,6 +60,10 @@ PATCH="$REPO_ROOT/external_frameworks/sui-revela/patches/revela_sui_v7_compat_83
 LOCK="$REPO_ROOT/external_frameworks/sui-revela/patches/revela_sui_v7_compat_8332be6.Cargo.lock"
 
 BASE="${REVELA_V7_BASE:-/srv/shadow/staging/revela_v7_repro}"
+STAGING_ROOT="${REVELA_V7_STAGING_ROOT:-/srv/shadow/staging}"
+ALLOW_ANY_BASE="${REVELA_V7_ALLOW_ANY_BASE:-0}"
+REUSE_BINARY="${REVELA_V7_REUSE_BINARY:-}"
+GUARD_ONLY="${SHADOW_REVELA_V7_GUARD_ONLY:-0}"
 SOURCE_DIR="${REVELA_V7_SOURCE_DIR:-}"
 CORPUS_ROOT="${REVELA_V7_CORPUS_ROOT:-/srv/shadow/ref/move_targets}"
 EXPECTED_SHA="${SHADOW_REVELA_V7_EXPECTED_SHA256:-}"
@@ -56,98 +74,163 @@ FAILURES=0
 gate_result() {
   if [ "$2" = "OK" ]; then echo "GATE_OK $1 :: $3"; else echo "GATE_FAIL $1 :: $3"; FAILURES=$((FAILURES+1)); fi
 }
+note_result() {
+  echo "GATE_NOTE $1 :: $2"
+}
 
 echo "=== REVELA SUI-V7 REPRO BUILD START $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 echo "REPO_ROOT=$REPO_ROOT"
 echo "BASE=$BASE"
+echo "STAGING_ROOT=$STAGING_ROOT"
 echo "PATCH=$PATCH"
 echo "LOCK=$LOCK"
 
-case "$BASE" in
-  /usr/local*|/srv/shadow/prod*|/srv/shadow/ref*|/etc*|/boot*)
-    echo "REFUSING_BASE: $BASE overlaps production/system paths"
+# ---- G0: BASE guard (CodeRabbit finding 2) - BEFORE any rm -rf ----
+G0_STATUS=FAIL
+G0_DETAIL="unresolved"
+BASE_REQUESTED="$BASE"
+BASE_RESOLVED=""
+BASE_OVERRIDE="false"
+if [ -z "$BASE" ] || [ "${BASE#/}" = "$BASE" ]; then
+  G0_DETAIL="BASE must be an absolute path: '$BASE'"
+else
+  BASE_RESOLVED="$(realpath -m "$BASE" 2>/dev/null)" || BASE_RESOLVED=""
+  STAGING_RESOLVED="$(realpath -m "$STAGING_ROOT" 2>/dev/null)" || STAGING_RESOLVED=""
+  if [ -z "$BASE_RESOLVED" ] || [ -z "$STAGING_RESOLVED" ]; then
+    G0_DETAIL="realpath resolution failed (BASE='$BASE' STAGING_ROOT='$STAGING_ROOT')"
+  elif [ "$BASE_RESOLVED" = "/" ] || [ "$BASE_RESOLVED" = "$STAGING_RESOLVED" ]; then
+    G0_DETAIL="BASE resolves to '$BASE_RESOLVED' (filesystem root or the staging root itself)"
+  elif [ "${STAGING_RESOLVED#"$BASE_RESOLVED"/}" != "$STAGING_RESOLVED" ]; then
+    G0_DETAIL="BASE '$BASE_RESOLVED' is an ancestor of the staging root '$STAGING_RESOLVED'"
+  else
+    case "$BASE_RESOLVED" in
+      /srv/shadow/prod|/srv/shadow/prod/*|/srv/shadow/ref|/srv/shadow/ref/*|/srv/shadow/runs|/srv/shadow/runs/*|/srv/shadow/backups|/srv/shadow/backups/*|/srv/shadow/upstream_frameworks|/srv/shadow/upstream_frameworks/*|/srv|/srv/shadow|/usr|/usr/*|/etc|/etc/*|/boot|/boot/*|/root|/root/*|/var|/var/*|/opt|/opt/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/bin|/bin/*|/sbin|/sbin/*|/lib|/lib/*|/lib64|/lib64/*|/home|/home/*)
+        G0_DETAIL="BASE resolves into a protected tree: '$BASE_RESOLVED'"
+        ;;
+      *)
+        if [ "${BASE_RESOLVED#"$STAGING_RESOLVED"/}" != "$BASE_RESOLVED" ]; then
+          G0_STATUS=OK
+          G0_DETAIL="fresh child of staging root '$STAGING_RESOLVED' (resolved '$BASE_RESOLVED')"
+        elif [ "$ALLOW_ANY_BASE" = "1" ]; then
+          G0_STATUS=OK
+          BASE_OVERRIDE="true"
+          G0_DETAIL="explicit REVELA_V7_ALLOW_ANY_BASE=1 override accepted (resolved '$BASE_RESOLVED')"
+        else
+          G0_DETAIL="BASE must be a fresh child of '$STAGING_RESOLVED' (resolved '$BASE_RESOLVED'); set REVELA_V7_ALLOW_ANY_BASE=1 to override explicitly"
+        fi
+        ;;
+    esac
+  fi
+fi
+if [ "$G0_STATUS" = "OK" ]; then
+  gate_result G0_base_guard OK "$G0_DETAIL"
+else
+  echo "GATE_FAIL G0_base_guard :: $G0_DETAIL"
+  echo "REFUSING_BASE (nothing deleted, no rm -rf executed)"
+  exit 9
+fi
+
+if [ "$GUARD_ONLY" = "1" ]; then
+  echo "GUARD_ONLY_OK (no rm -rf, no clone, no build executed)"
+  exit 0
+fi
+
+if [ -z "$REUSE_BINARY" ]; then
+  [ -f "$PATCH" ] || { echo "PATCH_MISSING $PATCH"; exit 9; }
+  [ -f "$LOCK" ] || { echo "LOCK_MISSING $LOCK"; exit 9; }
+fi
+
+rm -rf "$BASE_RESOLVED"
+mkdir -p "$BASE_RESOLVED"
+SRC="$BASE_RESOLVED/revela-src"
+TARGET="$BASE_RESOLVED/revela-target"
+
+BUILD_MODE="fresh_clone"
+BIN=""
+if [ -n "$REUSE_BINARY" ]; then
+  BUILD_MODE="reused_binary"
+  if [ ! -x "$REUSE_BINARY" ]; then
+    echo "REUSE_BINARY_NOT_EXECUTABLE $REUSE_BINARY"
     exit 9
-    ;;
-esac
-
-[ -f "$PATCH" ] || { echo "PATCH_MISSING $PATCH"; exit 9; }
-[ -f "$LOCK" ] || { echo "LOCK_MISSING $LOCK"; exit 9; }
-
-rm -rf "$BASE"
-mkdir -p "$BASE"
-SRC="$BASE/revela-src"
-TARGET="$BASE/revela-target"
-
-# G1: fresh clone, exact pin, pristine tree
-if [ -n "$SOURCE_DIR" ]; then
-  git clone --quiet "$SOURCE_DIR" "$SRC"; CLONE_RC=$?
-else
-  git clone --quiet "$REVELA_V7_UPSTREAM_URL" "$SRC"; CLONE_RC=$?
-fi
-if [ "$CLONE_RC" -ne 0 ]; then echo "CLONE_FAIL rc=$CLONE_RC"; exit 9; fi
-git -C "$SRC" checkout --quiet --detach "$REVELA_V7_UPSTREAM_PIN" || { echo "PIN_CHECKOUT_FAIL"; exit 9; }
-HEAD_SHA="$(git -C "$SRC" rev-parse HEAD)"
-DIRTY_COUNT="$(git -C "$SRC" status --porcelain | wc -l)"
-if [ "$HEAD_SHA" = "$REVELA_V7_UPSTREAM_PIN" ] && [ "$DIRTY_COUNT" -eq 0 ]; then
-  gate_result G1_pin OK "head=$HEAD_SHA dirty=0"
-else
-  gate_result G1_pin FAIL "head=$HEAD_SHA dirty=$DIRTY_COUNT"
-fi
-
-# G2: patch must apply forward and must NOT be already applied
-if git -C "$SRC" apply --check "$PATCH" 2>/dev/null; then FWD=OK; else FWD=FAIL; fi
-if git -C "$SRC" apply --reverse --check "$PATCH" 2>/dev/null; then REV=FAIL; else REV=OK; fi
-if [ "$FWD" = "OK" ] && [ "$REV" = "OK" ]; then
-  gate_result G2_patch_check OK "forward-apply ok; reverse-check fails as expected"
-else
-  gate_result G2_patch_check FAIL "forward=$FWD reverse=$REV"
-fi
-git -C "$SRC" apply "$PATCH" || { echo "PATCH_APPLY_HARD_FAIL"; exit 8; }
-
-# G3: exactly the five patched files are dirty
-DIRTY_FILES="$(git -C "$SRC" status --porcelain | awk '{print $2}' | sort | tr '\n' ' ')"
-EXPECTED_DIRTY="Cargo.toml third_party/move/move-binary-format/src/deserializer.rs third_party/move/move-binary-format/src/file_format_common.rs third_party/move/tools/revela/Cargo.toml third_party/move/tools/revela/src/main.rs "
-if [ "$DIRTY_FILES" = "$EXPECTED_DIRTY" ]; then
-  gate_result G3_patch_scope OK "$DIRTY_FILES"
-else
-  gate_result G3_patch_scope FAIL "$DIRTY_FILES"
-fi
-
-# pinned dependency resolution
-cp "$LOCK" "$SRC/Cargo.lock"
-
-# G4: build under the shared staging cargo lock (from inside the patched source tree)
-export CARGO_INCREMENTAL=0
-export RUSTFLAGS='-C debuginfo=0'
-export CARGO_TARGET_DIR="$TARGET"
-export CARGO_NET_GIT_FETCH_WITH_CLI=true
-BUILD_OK=FAIL
-if cd "$SRC"; then
-  if flock "$REVELA_V7_CARGO_LOCK" -c 'cargo build --release -p revela -j2'; then
-    gate_result G4_build OK "cargo build --release -p revela -j2 rc=0 (cwd=$SRC)"
-    BUILD_OK=OK
-  else
-    gate_result G4_build FAIL "cargo build rc!=0 (cwd=$SRC)"
   fi
+  BIN="$REUSE_BINARY"
+  note_result G1_pin "REUSED (REVELA_V7_REUSE_BINARY set)"
+  note_result G2_patch_check "REUSED"
+  note_result G3_patch_scope "REUSED"
+  note_result G4_build "REUSED"
+  note_result G4b_lock_pinned "REUSED"
 else
-  gate_result G4_build FAIL "cd $SRC failed"
-fi
-
-# G4b: the pinned lock survived a successful build byte-identically
-if [ "$BUILD_OK" = "OK" ]; then
-  if cmp -s "$LOCK" "$SRC/Cargo.lock"; then
-    gate_result G4b_lock_pinned OK "Cargo.lock byte-identical after build"
+  # G1: fresh clone, exact pin, pristine tree
+  if [ -n "$SOURCE_DIR" ]; then
+    git clone --quiet "$SOURCE_DIR" "$SRC"; CLONE_RC=$?
   else
-    gate_result G4b_lock_pinned FAIL "Cargo.lock changed during build"
+    git clone --quiet "$REVELA_V7_UPSTREAM_URL" "$SRC"; CLONE_RC=$?
   fi
-else
-  echo "GATE_SKIP G4b_lock_pinned :: build failed"
+  if [ "$CLONE_RC" -ne 0 ]; then echo "CLONE_FAIL rc=$CLONE_RC"; exit 9; fi
+  git -C "$SRC" checkout --quiet --detach "$REVELA_V7_UPSTREAM_PIN" || { echo "PIN_CHECKOUT_FAIL"; exit 9; }
+  HEAD_SHA="$(git -C "$SRC" rev-parse HEAD)"
+  DIRTY_COUNT="$(git -C "$SRC" status --porcelain | wc -l)"
+  if [ "$HEAD_SHA" = "$REVELA_V7_UPSTREAM_PIN" ] && [ "$DIRTY_COUNT" -eq 0 ]; then
+    gate_result G1_pin OK "head=$HEAD_SHA dirty=0"
+  else
+    gate_result G1_pin FAIL "head=$HEAD_SHA dirty=$DIRTY_COUNT"
+  fi
+
+  # G2: patch must apply forward and must NOT be already applied
+  if git -C "$SRC" apply --check "$PATCH" 2>/dev/null; then FWD=OK; else FWD=FAIL; fi
+  if git -C "$SRC" apply --reverse --check "$PATCH" 2>/dev/null; then REV=FAIL; else REV=OK; fi
+  if [ "$FWD" = "OK" ] && [ "$REV" = "OK" ]; then
+    gate_result G2_patch_check OK "forward-apply ok; reverse-check fails as expected"
+  else
+    gate_result G2_patch_check FAIL "forward=$FWD reverse=$REV"
+  fi
+  git -C "$SRC" apply "$PATCH" || { echo "PATCH_APPLY_HARD_FAIL"; exit 8; }
+
+  # G3: exactly the five patched files are dirty
+  DIRTY_FILES="$(git -C "$SRC" status --porcelain | awk '{print $2}' | sort | tr '\n' ' ')"
+  EXPECTED_DIRTY="Cargo.toml third_party/move/move-binary-format/src/deserializer.rs third_party/move/move-binary-format/src/file_format_common.rs third_party/move/tools/revela/Cargo.toml third_party/move/tools/revela/src/main.rs "
+  if [ "$DIRTY_FILES" = "$EXPECTED_DIRTY" ]; then
+    gate_result G3_patch_scope OK "$DIRTY_FILES"
+  else
+    gate_result G3_patch_scope FAIL "$DIRTY_FILES"
+  fi
+
+  # pinned dependency resolution
+  cp "$LOCK" "$SRC/Cargo.lock"
+
+  # G4: build under the shared staging cargo lock (inside the patched source tree)
+  export CARGO_INCREMENTAL=0
+  export RUSTFLAGS='-C debuginfo=0'
+  export CARGO_TARGET_DIR="$TARGET"
+  export CARGO_NET_GIT_FETCH_WITH_CLI=true
+  BUILD_OK=FAIL
+  if cd "$SRC"; then
+    if flock "$REVELA_V7_CARGO_LOCK" -c 'cargo build --release -p revela -j2'; then
+      gate_result G4_build OK "cargo build --release -p revela -j2 rc=0 (cwd=$SRC)"
+      BUILD_OK=OK
+    else
+      gate_result G4_build FAIL "cargo build rc!=0 (cwd=$SRC)"
+    fi
+  else
+    gate_result G4_build FAIL "cd $SRC failed"
+  fi
+
+  # G4b: the pinned lock survived a successful build byte-identically
+  if [ "$BUILD_OK" = "OK" ]; then
+    if cmp -s "$LOCK" "$SRC/Cargo.lock"; then
+      gate_result G4b_lock_pinned OK "Cargo.lock byte-identical after build"
+    else
+      gate_result G4b_lock_pinned FAIL "Cargo.lock changed during build"
+    fi
+  else
+    note_result G4b_lock_pinned "SKIPPED (build failed)"
+  fi
+
+  BIN="$TARGET/release/revela"
+  [ -x "$BIN" ] || { echo "BINARY_MISSING $BIN"; exit 7; }
 fi
 
-BIN="$TARGET/release/revela"
-[ -x "$BIN" ] || { echo "BINARY_MISSING $BIN"; exit 7; }
-
-# G5: readback
+# G5: readback (fresh and reused mode)
 FILE_OUT="$(file -b "$BIN")"
 case "$FILE_OUT" in
   ELF*) gate_result G5a_elf OK "$FILE_OUT" ;;
@@ -168,89 +251,219 @@ if [ -n "$EXPECTED_SHA" ]; then
     gate_result G5c_expected_sha FAIL "$BIN_SHA != $EXPECTED_SHA"
   fi
 else
-  echo "GATE_SKIP G5c_expected_sha :: SHADOW_REVELA_V7_EXPECTED_SHA256 not set (recorded $BIN_SHA)"
+  note_result G5c_expected_sha "SKIPPED (SHADOW_REVELA_V7_EXPECTED_SHA256 not set; recorded $BIN_SHA)"
 fi
 
-# G6/G7/G8: real corpus evidence (only when a corpus root exists)
-if [ -d "$CORPUS_ROOT" ] && [ "$SKIP_TESTS" != "1" ]; then
+# ---- G6/G7/G8: fail-hard corpus semantics (CodeRabbit finding 1) ----
+G6_STATUS="FAIL"; G6_DETAIL=""
+G6B_STATUS="FAIL"; G6B_DETAIL=""
+G7_STATUS="FAIL"; G7_DETAIL=""
+G8_STATUS="NOT_REQUESTED"; G8_DETAIL="not requested (SHADOW_REVELA_V7_FULL_CORPUS!=1)"
+G8_REQUESTED="0"
+G8_TOTAL="null"; G8_OK="null"; G8_FAIL="null"; G8_NONENUM="null"
+TESTS_WAIVED="false"
+TEST_WAIVER=""
+
+if [ "$SKIP_TESTS" = "1" ]; then
+  TESTS_WAIVED="true"
+  TEST_WAIVER="SHADOW_REVELA_V7_SKIP_TESTS=1"
+  G6_STATUS="WAIVED"; G6_DETAIL="$TEST_WAIVER"
+  G6B_STATUS="WAIVED"; G6B_DETAIL="$TEST_WAIVER"
+  G7_STATUS="WAIVED"; G7_DETAIL="$TEST_WAIVER"
+  G8_STATUS="WAIVED"; G8_DETAIL="$TEST_WAIVER"
+  echo "TESTS_WAIVED $TEST_WAIVER (recorded separately in JSON; not counted as OK)"
+else
   V7_SAMPLE="$CORPUS_ROOT/query/bytecode_modules/ac_table.mv"
   ENUM_SAMPLE="$CORPUS_ROOT/query/bytecode_modules/allowance.mv"
-  if [ -f "$V7_SAMPLE" ]; then
-    "$BIN" --bytecode "$V7_SAMPLE" > "$BASE/ac_table.move" 2> "$BASE/ac_table.err"; V7RC=$?
-    V7BYTES="$(wc -c < "$BASE/ac_table.move")"
-    if [ "$V7RC" -eq 0 ] && [ "$V7BYTES" -gt 20 ] && ! grep -q UNKNOWN_VERSION "$BASE/ac_table.err"; then
-      gate_result G6_v7_sample OK "ac_table.mv rc=0 bytes=$V7BYTES"
-    else
-      gate_result G6_v7_sample FAIL "rc=$V7RC bytes=$V7BYTES"
-    fi
+  QUERY_DIR="$CORPUS_ROOT/query/bytecode_modules"
+  if [ "$FULL_CORPUS" = "1" ]; then G8_REQUESTED="1"; fi
+  if [ ! -d "$CORPUS_ROOT" ]; then
+    G6_DETAIL="CORPUS_ROOT missing: $CORPUS_ROOT (tests requested)"
+    G6B_DETAIL="$G6_DETAIL"
+    G7_DETAIL="$G6_DETAIL"
+    if [ "$G8_REQUESTED" = "1" ]; then G8_STATUS="FAIL"; G8_DETAIL="$G6_DETAIL"; fi
+    gate_result G6_v7_sample FAIL "$G6_DETAIL"
+    gate_result G6b_enum_failclosed FAIL "$G6B_DETAIL"
+    gate_result G7_v6_regression FAIL "$G7_DETAIL"
+    if [ "$G8_REQUESTED" = "1" ]; then gate_result G8_full_corpus FAIL "$G8_DETAIL"; fi
   else
-    echo "GATE_SKIP G6_v7_sample :: $V7_SAMPLE missing"
-  fi
-  if [ -f "$ENUM_SAMPLE" ]; then
-    "$BIN" --bytecode "$ENUM_SAMPLE" > "$BASE/allowance.move" 2> "$BASE/allowance.err"; ENUMRC=$?
-    if [ "$ENUMRC" -ne 0 ] && grep -q SUI_V7_ENUM_UNSUPPORTED "$BASE/allowance.err"; then
-      gate_result G6b_enum_failclosed OK "allowance.mv rc=$ENUMRC fail-closed SUI_V7_ENUM_UNSUPPORTED"
-    else
-      gate_result G6b_enum_failclosed FAIL "rc=$ENUMRC (must fail closed with SUI_V7_ENUM_UNSUPPORTED)"
-    fi
-  else
-    echo "GATE_SKIP G6b_enum_failclosed :: $ENUM_SAMPLE missing"
-  fi
-  V6_SAMPLE=""
-  for f in "$CORPUS_ROOT"/*/bytecode_modules/*.mv; do
-    V="$(od -An -tu1 -j4 -N1 "$f" | tr -d ' ')"
-    if [ "$V" = "6" ]; then V6_SAMPLE="$f"; break; fi
-  done
-  if [ -n "$V6_SAMPLE" ]; then
-    "$BIN" --bytecode "$V6_SAMPLE" > "$BASE/v6_regression.move" 2> "$BASE/v6_regression.err"; V6RC=$?
-    V6BYTES="$(wc -c < "$BASE/v6_regression.move")"
-    if [ "$V6RC" -eq 0 ] && [ "$V6BYTES" -gt 20 ]; then
-      gate_result G7_v6_regression OK "$(basename "$V6_SAMPLE") rc=0 bytes=$V6BYTES"
-    else
-      gate_result G7_v6_regression FAIL "rc=$V6RC bytes=$V6BYTES"
-    fi
-  else
-    echo "GATE_SKIP G7_v6_regression :: no v6 module found under $CORPUS_ROOT"
-  fi
-  if [ "$FULL_CORPUS" = "1" ]; then
-    mkdir -p "$BASE/corpus"
-    OK_COUNT=0; FAIL_COUNT=0; NONENUM_FAIL=0
-    for f in "$CORPUS_ROOT"/query/bytecode_modules/*.mv; do
-      OUT="$BASE/corpus/$(basename "$f" .mv).move"
-      ERR="$OUT.err"
-      "$BIN" --bytecode "$f" > "$OUT" 2> "$ERR"; FRC=$?
-      if [ "$FRC" -eq 0 ] && [ "$(wc -c < "$OUT")" -gt 20 ]; then
-        OK_COUNT=$((OK_COUNT+1))
-        rm -f "$ERR"
+    # G6: real v7 sample
+    if [ -f "$V7_SAMPLE" ]; then
+      "$BIN" --bytecode "$V7_SAMPLE" > "$BASE_RESOLVED/ac_table.move" 2> "$BASE_RESOLVED/ac_table.err"; V7RC=$?
+      V7BYTES="$(wc -c < "$BASE_RESOLVED/ac_table.move")"
+      if [ "$V7RC" -eq 0 ] && [ "$V7BYTES" -gt 20 ] && ! grep -q UNKNOWN_VERSION "$BASE_RESOLVED/ac_table.err"; then
+        G6_STATUS="OK"; G6_DETAIL="ac_table.mv rc=0 bytes=$V7BYTES"
+        gate_result G6_v7_sample OK "$G6_DETAIL"
       else
-        FAIL_COUNT=$((FAIL_COUNT+1))
-        grep -q SUI_V7_ENUM_UNSUPPORTED "$ERR" || NONENUM_FAIL=$((NONENUM_FAIL+1))
+        G6_DETAIL="ac_table.mv rc=$V7RC bytes=$V7BYTES"
+        gate_result G6_v7_sample FAIL "$G6_DETAIL"
       fi
-    done
-    TOTAL_COUNT="$(ls "$CORPUS_ROOT"/query/bytecode_modules/*.mv | wc -l)"
-    if [ "$OK_COUNT" -eq 137 ] && [ "$FAIL_COUNT" -eq 4 ] && [ "$NONENUM_FAIL" -eq 0 ]; then
-      gate_result G8_full_corpus OK "total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT all-failures=SUI_V7_ENUM_UNSUPPORTED"
     else
-      gate_result G8_full_corpus FAIL "total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT non-enum-failures=$NONENUM_FAIL"
+      G6_DETAIL="v7 sample missing: $V7_SAMPLE (tests requested)"
+      gate_result G6_v7_sample FAIL "$G6_DETAIL"
+    fi
+    # G6b: enum module must fail closed
+    if [ -f "$ENUM_SAMPLE" ]; then
+      "$BIN" --bytecode "$ENUM_SAMPLE" > "$BASE_RESOLVED/allowance.move" 2> "$BASE_RESOLVED/allowance.err"; ENUMRC=$?
+      if [ "$ENUMRC" -ne 0 ] && grep -q SUI_V7_ENUM_UNSUPPORTED "$BASE_RESOLVED/allowance.err"; then
+        G6B_STATUS="OK"; G6B_DETAIL="allowance.mv rc=$ENUMRC fail-closed SUI_V7_ENUM_UNSUPPORTED"
+        gate_result G6b_enum_failclosed OK "$G6B_DETAIL"
+      else
+        G6B_DETAIL="allowance.mv rc=$ENUMRC (must fail closed with SUI_V7_ENUM_UNSUPPORTED)"
+        gate_result G6b_enum_failclosed FAIL "$G6B_DETAIL"
+      fi
+    else
+      G6B_DETAIL="enum sample missing: $ENUM_SAMPLE (tests requested)"
+      gate_result G6b_enum_failclosed FAIL "$G6B_DETAIL"
+    fi
+    # G7: v6 regression on a real v6 module
+    V6_SAMPLE=""
+    for f in "$CORPUS_ROOT"/*/bytecode_modules/*.mv; do
+      [ -f "$f" ] || continue
+      V="$(od -An -tu1 -j4 -N1 "$f" | tr -d ' ')"
+      if [ "$V" = "6" ]; then V6_SAMPLE="$f"; break; fi
+    done
+    if [ -n "$V6_SAMPLE" ]; then
+      "$BIN" --bytecode "$V6_SAMPLE" > "$BASE_RESOLVED/v6_regression.move" 2> "$BASE_RESOLVED/v6_regression.err"; V6RC=$?
+      V6BYTES="$(wc -c < "$BASE_RESOLVED/v6_regression.move")"
+      if [ "$V6RC" -eq 0 ] && [ "$V6BYTES" -gt 20 ]; then
+        G7_STATUS="OK"; G7_DETAIL="$(basename "$V6_SAMPLE") rc=0 bytes=$V6BYTES"
+        gate_result G7_v6_regression OK "$G7_DETAIL"
+      else
+        G7_DETAIL="$(basename "$V6_SAMPLE") rc=$V6RC bytes=$V6BYTES"
+        gate_result G7_v6_regression FAIL "$G7_DETAIL"
+      fi
+    else
+      G7_DETAIL="no v6 module found under $CORPUS_ROOT (regression sample missing, tests requested)"
+      gate_result G7_v6_regression FAIL "$G7_DETAIL"
+    fi
+    # G8: optional full corpus
+    if [ "$G8_REQUESTED" = "1" ]; then
+      if [ -d "$QUERY_DIR" ] && ls "$QUERY_DIR"/*.mv >/dev/null 2>&1; then
+        mkdir -p "$BASE_RESOLVED/corpus"
+        OK_COUNT=0; FAIL_COUNT=0; NONENUM_FAIL=0
+        for f in "$QUERY_DIR"/*.mv; do
+          OUT="$BASE_RESOLVED/corpus/$(basename "$f" .mv).move"
+          ERR="$OUT.err"
+          "$BIN" --bytecode "$f" > "$OUT" 2> "$ERR"; FRC=$?
+          if [ "$FRC" -eq 0 ] && [ "$(wc -c < "$OUT")" -gt 20 ]; then
+            OK_COUNT=$((OK_COUNT+1))
+            rm -f "$ERR"
+          else
+            FAIL_COUNT=$((FAIL_COUNT+1))
+            grep -q SUI_V7_ENUM_UNSUPPORTED "$ERR" || NONENUM_FAIL=$((NONENUM_FAIL+1))
+          fi
+        done
+        TOTAL_COUNT="$(ls "$QUERY_DIR"/*.mv | wc -l)"
+        G8_TOTAL=$TOTAL_COUNT; G8_OK=$OK_COUNT; G8_FAIL=$FAIL_COUNT; G8_NONENUM=$NONENUM_FAIL
+        if [ "$OK_COUNT" -eq 137 ] && [ "$FAIL_COUNT" -eq 4 ] && [ "$NONENUM_FAIL" -eq 0 ]; then
+          G8_STATUS="OK"
+          G8_DETAIL="total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT all-failures=SUI_V7_ENUM_UNSUPPORTED"
+          gate_result G8_full_corpus OK "$G8_DETAIL"
+        else
+          G8_DETAIL="total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT non-enum-failures=$NONENUM_FAIL"
+          gate_result G8_full_corpus FAIL "$G8_DETAIL"
+        fi
+      else
+        G8_STATUS="FAIL"
+        G8_DETAIL="query corpus dir missing or empty: $QUERY_DIR (G8 requested)"
+        gate_result G8_full_corpus FAIL "$G8_DETAIL"
+      fi
     fi
   fi
-else
-  echo "GATE_SKIP G6/G7/G8 :: corpus root missing or SHADOW_REVELA_V7_SKIP_TESTS=1"
 fi
 
-cat > "$BASE/build_revela_sui_v7.json" <<JSON_SUMMARY
-{
-  "ts": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "upstream_pin": "$REVELA_V7_UPSTREAM_PIN",
-  "patch": "$PATCH",
-  "lock": "$LOCK",
-  "binary": "$BIN",
-  "binary_sha256": "$BIN_SHA",
-  "binary_version": "$VER_OUT",
-  "gate_failures": $FAILURES,
-  "status": "$([ "$FAILURES" -eq 0 ] && echo OK || echo FAIL)"
+# ---- JSON summary via python3 json.dump (CodeRabbit finding 3) ----
+R7_SUMMARY_PATH="$BASE_RESOLVED/build_revela_sui_v7.json" \
+R7_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+R7_MODE="$BUILD_MODE" \
+R7_PIN="$REVELA_V7_UPSTREAM_PIN" \
+R7_PATCH="$PATCH" \
+R7_LOCK="$LOCK" \
+R7_BASE_REQUESTED="$BASE_REQUESTED" \
+R7_BASE_RESOLVED="$BASE_RESOLVED" \
+R7_STAGING_RESOLVED="$(realpath -m "$STAGING_ROOT" 2>/dev/null)" \
+R7_BASE_OVERRIDE="$BASE_OVERRIDE" \
+R7_BINARY="$BIN" \
+R7_SHA="$BIN_SHA" \
+R7_VERSION="$VER_OUT" \
+R7_ELF="$FILE_OUT" \
+R7_FAILURES="$FAILURES" \
+R7_TESTS_WAIVED="$TESTS_WAIVED" \
+R7_TEST_WAIVER="$TEST_WAIVER" \
+R7_CORPUS_ROOT="$CORPUS_ROOT" \
+R7_G6="$G6_STATUS" \
+R7_G6_DETAIL="$G6_DETAIL" \
+R7_G6B="$G6B_STATUS" \
+R7_G6B_DETAIL="$G6B_DETAIL" \
+R7_G7="$G7_STATUS" \
+R7_G7_DETAIL="$G7_DETAIL" \
+R7_G8="$G8_STATUS" \
+R7_G8_DETAIL="$G8_DETAIL" \
+R7_G8_REQUESTED="$G8_REQUESTED" \
+R7_G8_TOTAL="$G8_TOTAL" \
+R7_G8_OK="$G8_OK" \
+R7_G8_FAIL="$G8_FAIL" \
+R7_G8_NONENUM="$G8_NONENUM" \
+python3 - <<'R7PYEOF'
+import json
+import os
+
+
+def env(key, default=""):
+    value = os.environ.get(key, default)
+    return value if value not in ("", "null") else default
+
+
+def env_int(key):
+    value = os.environ.get(key, "null")
+    return None if value in ("null", "") else int(value)
+
+
+summary = {
+    "ts": env("R7_TS"),
+    "status": "OK" if env("R7_FAILURES", "0") == "0" else "FAIL",
+    "gate_failures": int(env("R7_FAILURES", "0") or 0),
+    "mode": env("R7_MODE"),
+    "upstream_pin": env("R7_PIN"),
+    "patch": env("R7_PATCH"),
+    "lock": env("R7_LOCK"),
+    "base": {
+        "requested": env("R7_BASE_REQUESTED"),
+        "resolved": env("R7_BASE_RESOLVED"),
+        "staging_root": env("R7_STAGING_RESOLVED"),
+        "explicit_override": env("R7_BASE_OVERRIDE") == "true",
+        "guard": "OK",
+    },
+    "build": {
+        "mode": env("R7_MODE"),
+        "binary": env("R7_BINARY"),
+        "sha256": env("R7_SHA"),
+        "version": env("R7_VERSION"),
+        "elf": env("R7_ELF"),
+    },
+    "tests": {
+        "waived": env("R7_TESTS_WAIVED") == "true",
+        "waiver": env("R7_TEST_WAIVER") or None,
+        "corpus_root": env("R7_CORPUS_ROOT"),
+        "g6_v7_sample": {"status": env("R7_G6"), "detail": env("R7_G6_DETAIL")},
+        "g6b_enum_failclosed": {"status": env("R7_G6B"), "detail": env("R7_G6B_DETAIL")},
+        "g7_v6_regression": {"status": env("R7_G7"), "detail": env("R7_G7_DETAIL")},
+        "g8_full_corpus": {
+            "status": env("R7_G8"),
+            "requested": env("R7_G8_REQUESTED") == "1",
+            "detail": env("R7_G8_DETAIL"),
+            "total": env_int("R7_G8_TOTAL"),
+            "ok": env_int("R7_G8_OK"),
+            "fail": env_int("R7_G8_FAIL"),
+            "nonenum_fail": env_int("R7_G8_NONENUM"),
+        },
+    },
 }
-JSON_SUMMARY
+with open(os.environ["R7_SUMMARY_PATH"], "w", encoding="utf-8") as handle:
+    json.dump(summary, handle, indent=2, sort_keys=True)
+    handle.write("\n")
+R7PYEOF
 
 echo "BINARY=$BIN"
 echo "BINARY_SHA256=$BIN_SHA"
