@@ -444,7 +444,7 @@
         "tenant_id": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
         "cloud_fabric_deployment": "shadow-cloud-fabric-ersin5-20261229 Succeeded (suffix chd3hcrbvel3u); DCR/RBAC/LAW completion NOT claimed"
       },
-      "operational_status": "ERSIN5_RUNNING_PKG164_SERVICE_SUITE_20261230 (E1 SSH readback 2026-12-30 by PKG-165 T8: 15 active shadow units - shadow-pkg164-movy-fuzz@1..4 + op02..op10 all 10 Movy subcommands + shadow-pkg164-rust-controller + shadow-prometheus-exporter; 11 movy processes; nvme1n1 + 16G swapfile active; /srv/shadow/prod/repo + shadow-env ABSENT, T6 pending; staging bundle without .git; E2=0, E3=0, full_loop_accepted=false; unit presence is E1, not role/throughput acceptance)",
+      "operational_status": "ERSIN5_RUNNING_PKG164_SERVICE_SUITE_20261230 (E1 SSH readback 2026-12-30 by PKG-165 T8: 15 active shadow units - shadow-pkg164-movy-fuzz@1..4 + op02..op10 all 10 Movy subcommands + shadow-pkg164-rust-controller + shadow-prometheus-exporter; 11 movy processes; nvme1n1 + 16G swapfile active; /srv/shadow/prod/repo LIVE at prod HEAD b872f582a5620f8be69ff5f4985208aa69753c11 + shadow-env present (ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31: supersedes the 2026-12-30 ABSENT/T6-pending claim; VM1 coordinator-verified 2026-12-31 via SSH/IMDS/git); canonical-root migration + candidate 2a1440ad NOT applied; E2=0, E3=0, full_loop_accepted=false; unit presence is E1, not role/throughput acceptance)",
       "pkg162_role_contract": {
         "desired_role": "movy_only_primary",
         "desired_role_note": "all Movy workloads dedicated to VM1 (all 10 Movy subcommands, 6 fuzz workers, 100% Warm-RAM Movy 30-45+ GiB, 0 timer-kills); controller/formal/static not desired on VM1; leontief+prometheus remain auxiliary services",
@@ -477,7 +477,7 @@
       "previous_primary": "172.191.172.47 (rollback origin in 40b755f7 ReadOnlyDisabledSubscription; untouched per F-28)",
       "reachability_note": "Live SSH verified as azureuser@20.7.147.218 (vm2_key.pem) on 2026-12-29 (E1 staging readback by shadow-knowledge-engineer subagent; staging dirs + bundle manifests verified; no unit/service claims)",
       "role": "Active Azure Primary Multi-Role Node in basar.ersin5@web.de (shadow-vm1, Standard_E8bds_v6, 8 vCPU/64 GiB, single 512-GiB Premium_LRS boot disk root ext4 ~495 GiB on /srv/shadow, eastus2 Z1, SHADOW_NODE_ROLE=azure_primary_multirole; APPLICATION STAGING ONLY per runbook section 6 - no productive units)",
-      "verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "verified_commit": "b872f582a5620f8be69ff5f4985208aa69753c11 (live prod HEAD /srv/shadow/prod/repo, coordinator-verified 2026-12-31 via SSH/IMDS/git; canonical-root migration NOT applied)",
       "verified_controller_sha256": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
       "verified_mainnet_fork_checkpoint": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
       "verified_movy_sha256": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
@@ -523,7 +523,7 @@
         "shadow-otlp-acceptance.timer"
       ],
       "host": "shadow-vm2 (public IP 20.84.49.17, private 10.40.1.4, azureuser, eastus Z1, RG rg-shadow-prod, Sub f0378b3f-2882-43e9-97ee-c07cd45d0ae6, Tenant fa8d125a-ecdd-4f88-abd4-377aa1a76090, vmId ffd213ef-2df1-4871-9e7f-d099ac2e10ba, MI 1ab1eb97-b6d7-453a-b0b7-4f22aff74510)",
-      "operational_status": "ERSIN5_RUNNING_PKG164_VERIFIER_SUITE_20261230 (E1 SSH readback 2026-12-30 by PKG-165 T8: 9 active shadow units, MOVY_UNIT_COUNT=0 - parallax-9002/9005/9006, dual-solver-smt-racer (Z3+cvc5+Bitwuzla), leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter; ADO agent vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci active/running; nvme0n1 + 16G swapfile; /srv/shadow/prod/repo + shadow-env ABSENT, T6 pending; E2=0, E3=0, full_loop_accepted=false; unit presence is E1, not role/throughput acceptance)",
+      "operational_status": "ERSIN5_RUNNING_PKG164_VERIFIER_SUITE_20261230 (E1 SSH readback 2026-12-30 by PKG-165 T8: 9 active shadow units, MOVY_UNIT_COUNT=0 - parallax-9002/9005/9006, dual-solver-smt-racer (Z3+cvc5+Bitwuzla), leontief-ucb-loop, multi-graph-feedback-daemon, vm2-static-decompile-loop, prometheus-exporter; ADO agent vsts.agent.basarersin5.Default.shadow-vm2-ersin5-ci active/running; nvme0n1 + 16G swapfile; /srv/shadow/prod/repo LIVE at prod HEAD b872f582a5620f8be69ff5f4985208aa69753c11 + shadow-env present (E1 SSH readback 2026-12-31 by shadow-lead-dev on shadow-vm2; 12 dirty entries measured); canonical-root migration + candidate 2a1440ad NOT applied; E2=0, E3=0, full_loop_accepted=false; unit presence is E1, not role/throughput acceptance)",
       "pkg162_role_contract": {
         "desired_role": "orthogonal_frameworks_graphs_zero_production_movy",
         "desired_role_note": "ZERO ALL Movy on VM2 (fuzz AND non-fuzz; PKG162 corrected contract 2026-12-29 - not only fuzz); 7 orthogonal frameworks + PARALLAX :9002/:9005/:9006 + 8 graphs dedicated; VM2 Cargo build/test is isolated staging only, not production Movy acceptance",
@@ -555,7 +555,7 @@
       "role": "Active Azure Heavy Verifier & Non-Fuzz Node in basar.ersin5@web.de (shadow-vm2, Standard_E8nds_v6, 8 vCPU/64 GiB, single 512-GiB Premium_LRS boot disk root ext4 ~495 GiB on /srv/shadow, eastus Z1, SHADOW_NODE_ROLE=azure_heavy_verifier, desired ZERO ALL Movy incl. one-shots; CANONICAL GRAPH WRITER per runbook section 6.1.1; APPLICATION STAGING ONLY - no productive units)",
       "rollback_note": "Pre-migration secondary VM is preserved untouched per F-28; historical, NOT an active or rollback deployment target.",
       "rollback_origin": "shadowvm2 20.121.136.17 (RG hk, Sub 61167f2b-f822-4b41-9d3e-c9f9efa99e4b, running untouched per F-28)",
-      "verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "verified_commit": "b872f582a5620f8be69ff5f4985208aa69753c11 (live prod HEAD /srv/shadow/prod/repo; E1 SSH readback 2026-12-31 by shadow-lead-dev on shadow-vm2: git rev-parse HEAD; 12 dirty entries: 5 modified Move.lock + 7 untracked; canonical-root migration NOT applied)",
       "verified_mainnet_fork_checkpoint": "NOT_MEASURED_ON_ERSIN5_STAGING_ONLY",
       "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
       "managed_identity": "1ab1eb97-b6d7-453a-b0b7-4f22aff74510",
@@ -691,6 +691,11 @@
       "prod_memory_root": "/srv/shadow/prod/data/memory",
       "prod_ipc_root": "/srv/shadow/prod/ipc",
       "prod_tmp_root": "/srv/shadow/prod/tmp",
+      "prod_root_canonical": "/srv/shadow/prod (SHADOW_ROOT; EIN kanonischer Root per ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31)",
+      "prod_venv_root": "/srv/shadow/prod/venv",
+      "prod_runtime_root": "/srv/shadow/prod/runtime",
+      "prod_backups_root": "/srv/shadow/prod/backups",
+      "venv_compat_symlink": "/srv/shadow/venvs/shadow -> /srv/shadow/prod/venv (migration-only compatibility symlink; never a second canonical root)",
       "volatile_shm_root": "/dev/shm (volatile caches only)",
       "nvme_scratch_root": "/mnt/nvme-scratch (cache/Cargo/temp corpora only; no primary databases)",
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync",
@@ -703,7 +708,7 @@
   },
   "schema_version": "2026-11-27",
   "schemas_dir": "schemas",
-  "updated_at": "2026-12-30T11:37:52+00:00",
+  "updated_at": "2026-12-31T18:00:59+00:00",
   "pkg162_ersin5_active_config_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-ACTIVE-CONFIG-SYNC",
     "executed_at_utc": "2026-12-29T15:13:51+00:00",
@@ -863,5 +868,84 @@
     "E3": 0,
     "full_loop_accepted": false,
     "mainnet_transactions": 0
+  },
+  "ersin5_canonical_root_deploy_2026_12_31": {
+    "task_id": "ERSIN5-CANONICAL-ROOT-DEPLOY",
+    "executed_at_utc": "2026-12-31T18:00:59+00:00",
+    "executed_by": "agent:shadow-lead-dev:subagent:267c1349-786d-4530-a200-b137fd3ac099 (dispatched by shadow-coordinator)",
+    "supersedes": "active prod-repo/venv facts dated 2026-12-29/30 (pkg162/pkg165 blocks and dated sub-blocks preserved untouched)",
+    "canonical_root": {
+      "shadow_root": "/srv/shadow/prod",
+      "repo_root": "/srv/shadow/prod/repo",
+      "venv_root": "/srv/shadow/prod/venv",
+      "memory_root": "/srv/shadow/prod/data/memory",
+      "ipc_root": "/srv/shadow/prod/ipc",
+      "runtime_root": "/srv/shadow/prod/runtime",
+      "backups_root": "/srv/shadow/prod/backups",
+      "tmp_root": "/srv/shadow/prod/tmp",
+      "compat_symlink_rule": "/srv/shadow/venvs/shadow remains ONLY as a compatibility symlink to /srv/shadow/prod/venv during migration; never a second canonical root"
+    },
+    "live_prod_head": "b872f582a5620f8be69ff5f4985208aa69753c11 on BOTH VMs (VM2: E1 SSH readback 2026-12-31 by shadow-lead-dev, git -C /srv/shadow/prod/repo rev-parse HEAD; VM1: coordinator-verified 2026-12-31 via SSH/IMDS/git - same HEAD)",
+    "deployment_candidate": "2a1440ad90951ddeacb7fcb09662bd0de57cbc98 (g0-freeze-20261230 base; NOT deployed)",
+    "integration_candidate_head": "379411c404ddeb27afe08e8efd3d506147bb16a1 (published integration HEAD 2026-12-31; 2a1440ad90951ddeacb7fcb09662bd0de57cbc98 is ancestor; NOT deployed)",
+    "apply_gates": [
+      "fresh-clone-swap default: existing checkout incl. foreign dirty data moved UNMODIFIED into the pre-deploy backup, clean fresh clone promoted (option SHADOW_DEPLOY_PROMOTE_MODE=existing-clean requires a clean checkout)",
+      "dirty preserve: foreign dirty data is never cleaned/reset/deleted (owner rule 2026-12-31)",
+      "VM1+VM2 readback gate: both /srv/shadow/prod/repo HEADs measured E1 (local + cross-node SSH via shadow_cross_node_ed25519) before any mutation; hard gate, values in readback JSON"
+    ],
+    "deployment_status": "NOT_DEPLOYED (repo templates/configs updated only; no prod migration, no unit install/start, no service restart by this task)",
+    "measured_2026_12_31_vm2": {
+      "repo_head": "b872f582a5620f8be69ff5f4985208aa69753c11",
+      "repo_dirty_files": 12,
+      "repo_dirty_note": "5 modified Move.lock files under external_frameworks/sui-lending-protocol + 7 untracked entries (external_frameworks/skry clone, Published.toml, move_targets, navi_prime_defensive_audit + shadow_canary_pkg Move.lock/build artifacts); foreign dirty data is PRESERVED (owner rule 2026-12-31: never cleanup/reset); deploy default = fresh-clone-swap: the dirty checkout moves unmodified into the pre-deploy backup and a clean fresh clone is promoted",
+      "venv_state": "/srv/shadow/venvs/shadow is a real directory (compat symlink migration pending; measured E1 2026-12-31)",
+      "prod_root_entries": "backup-units-20261230T1143Z, backups, data, ipc, movescanner_ir, movy_runs, parallax, pkg175_t9, prover_specs, real_dual_solver_racer.out, repo, runs, shadow-env, tmp, tmp_prover (no venv/, no runtime/ yet)",
+      "active_shadow_services": 8,
+      "movy_cargo_lock_sha256": "c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92 (external_frameworks/movy/Cargo.lock at prod HEAD; new setup pin)",
+      "tools": "flock /usr/bin/flock; bash /usr/bin/bash; python3 3.12.3 (system; no pytest module -> unittest runner)"
+    },
+    "role_units": {
+      "vm1": [
+        "shadow-movy-orchestrator.service",
+        "shadow-rust-controller.service",
+        "shadow-otlp-acceptance.service",
+        "shadow-otlp-acceptance.timer",
+        "shadow-prometheus-exporter.service",
+        "shadow-vm1-cross-node-control-bridge.service",
+        "shadow-vm1-cross-node-control-bridge.timer",
+        "shadow-vm1-cross-node-evidence-transport.service",
+        "shadow-vm1-cross-node-evidence-transport.timer"
+      ],
+      "vm2": [
+        "shadow-parallax-9002.service",
+        "shadow-parallax-9005.service",
+        "shadow-parallax-9006.service",
+        "shadow-dual-solver-smt-racer.service",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-multi-graph-feedback-daemon.service",
+        "shadow-vm2-static-decompile-loop.service",
+        "shadow-vm2-cross-node-evidence-transport.service",
+        "shadow-vm2-cross-node-evidence-transport.timer",
+        "shadow-otlp-acceptance.service",
+        "shadow-otlp-acceptance.timer",
+        "shadow-prometheus-exporter.service"
+      ],
+      "basis": "E1 readbacks (pkg165_live_readback_2026_12_30: VM1 15 / VM2 9 active units; measured 2026-12-31 VM2: 8 active shadow services) + template naming vm1-*/vm2-* + runbook section 1 (VM1 = Movy, VM2 = ZERO ALL Movy); movy/controller VM1-only; owner decision 2026-12-31: VM1 = 0 PARALLAX, PARALLAX :9002/:9005/:9006 exclusively VM2 (E1 readbacks agree; AGENTS.md VM1-parallax mention superseded)"
+    },
+    "deploy_script": "scripts/ops/deploy_ersin5_dual_vm.sh (dry-run default; --apply and --start separated; --rollback; gates: flock /srv/shadow/staging/.ersin5-cargo.lock + CARGO_INCREMENTAL=0 + RUSTFLAGS=-C debuginfo=0 + -j2; 3-remote source selection origin/gitlab/azure; hash-locked dependencies as supported; role-correct unit installation; fresh-clone-swap default with dirty-preserve; VM1+VM2 readback gate before mutation)",
+    "focused_test": "tests/test_ersin5_canonical_root_deploy.py",
+    "remotes": {
+      "origin": "https://github.com/SHADOWBASAR/Shadow1.git",
+      "gitlab": "https://gitlab.com/shadow7780953/Shadow1.git",
+      "azure": "https://dev.azure.com/basarersin5/shadow/_git/shadow"
+    },
+    "superseded_active_values_2026_12_31": {
+      "PRODUCTION_AZURE_PRIMARY.verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "PRODUCTION_AZURE_SECONDARY.verified_commit": "NONE_STAGING_ONLY (bundle base 56d5a0b3405e8de6d2ace829f735f929f68fa5b6 + 187 hash-verified overlay files; no deployment)",
+      "PRODUCTION_AZURE_PRIMARY.operational_status_repo_clause": "/srv/shadow/prod/repo + shadow-env ABSENT, T6 pending; staging bundle without .git (full previous string preserved in git at 2a1440ad)",
+      "PRODUCTION_AZURE_SECONDARY.operational_status_repo_clause": "/srv/shadow/prod/repo + shadow-env ABSENT, T6 pending (full previous string preserved in git at 2a1440ad)"
+    },
+    "honesty": "No deployment/migration/unit-install/service-start performed by this task; E1 readback only on VM2; E2=0, E3=0, full_loop_accepted=false unchanged; F-27/F-28 respected; no secrets",
+    "gates": "runbook sections 6 and 8; build/test on the old Ersin5 Ubuntu VMs only in isolated staging"
   }
 }

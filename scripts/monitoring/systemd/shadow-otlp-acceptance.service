@@ -11,4 +11,4 @@ Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
 Environment=SHADOW_IPC_ROOT=/srv/shadow/prod/ipc
 Environment=SHADOW_TMP_ROOT=/srv/shadow/prod/tmp
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/monitoring/shadow_otlp_acceptance_exporter.py --status-file /srv/shadow/prod/ipc/multi_graph_feedback_status.json --out-file /srv/shadow/prod/ipc/otlp_acceptance_last.json --env prod --telemetry-mode direct_otlp_ga --json
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/monitoring/shadow_otlp_acceptance_exporter.py --status-file /srv/shadow/prod/ipc/multi_graph_feedback_status.json --out-file /srv/shadow/prod/ipc/otlp_acceptance_last.json --env prod --telemetry-mode direct_otlp_ga --json

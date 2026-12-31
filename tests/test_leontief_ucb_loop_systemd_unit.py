@@ -23,7 +23,7 @@ BOOTSTRAP_PATH = ROOT / BOOTSTRAP_REL
 
 PROD = "/srv/shadow/prod"
 REPO = f"{PROD}/repo"
-VENV_PYTHON = "/srv/shadow/venvs/shadow/bin/python3"
+VENV_PYTHON = "/srv/shadow/prod/venv/bin/python3"
 EXEC_START = f"{VENV_PYTHON} {REPO}/scripts/leontief_ucb_loop.py"
 ENVIRONMENT_FILE = f"-{PROD}/shadow-env"
 EXPECTED_ENVIRONMENT = {

@@ -13,7 +13,7 @@ Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
 Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --assignment-control --ipc-dir /srv/shadow/prod/ipc --canonical-export /srv/shadow/prod/ipc/jetson/canonical_vm_leontief_atlas_priors.arrow --require-production-role vm1
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --assignment-control --ipc-dir /srv/shadow/prod/ipc --canonical-export /srv/shadow/prod/ipc/jetson/canonical_vm_leontief_atlas_priors.arrow --require-production-role vm1
 TimeoutStartSec=90
 
 [Install]

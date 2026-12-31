@@ -8,7 +8,9 @@
 # Installs + documents (real version/import readbacks -> log + readback JSON):
 #   [1]  apt build prerequisites (PARALLAX/sui-fork toolchain: clang/llvm/cmake/protoc/ssl)
 #   [2]  Rust stable + Cargo (+ rustfmt) via official rustup
-#   [3]  Python 3.12 venv /srv/shadow/venvs/shadow with repo .[graph,test]
+#   [3]  Python 3.12 venv /srv/shadow/prod/venv (ERSIN5-CANONICAL-ROOT-DEPLOY
+#        2026-12-31: EIN kanonischer Root /srv/shadow/prod; /srv/shadow/venvs/shadow
+#        bleibt NUR Kompatibilitaets-Symlink) with repo .[graph,test]
 #        (pyarrow, Ladybug>=0.24, numpy/scipy/duckdb/polars/tree-sitter/neo4j/z3-solver, pytest)
 #   [4]  venv import readbacks
 #   [5]  .NET 8 SDK (official dotnet-install.sh)
@@ -46,10 +48,14 @@
 # =============================================================================
 set -uo pipefail
 
-REPO="/srv/shadow/staging/pkg162-ersin5-20261229/repo"
-STAGING_DIR="/srv/shadow/staging/pkg162-ersin5-20261229"
-LOGDIR="$STAGING_DIR/setup-logs"
-VENV="/srv/shadow/venvs/shadow"
+# ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31: EIN kanonischer Root SHADOW_ROOT.
+SHADOW_ROOT="/srv/shadow/prod"
+REPO="${SHADOW_ROOT}/repo"
+RUNTIME_DIR="${SHADOW_ROOT}/runtime"
+LOGDIR="${RUNTIME_DIR}/setup-logs"
+VENV="${SHADOW_ROOT}/venv"
+VENV_COMPAT_LINK="/srv/shadow/venvs/shadow"
+# Isoliertes externes Framework-Venv (SKRY) - KEIN zweiter kanonischer App-Venv.
 SKRY_VENV="/srv/shadow/venvs/skry"
 UPSTREAM="/srv/shadow/upstream_frameworks"
 DOTNET_DIR="$HOME/.dotnet"
@@ -86,8 +92,8 @@ if [ "$(hostname)" != "shadow-vm2" ]; then
   log "REFUSED: host '$(hostname)' is not shadow-vm2 (VM2-only setup; VM1 is the Movy engine)."
   exit 2
 fi
-if [ ! -d "$REPO" ]; then
-  log "REFUSED: staging repo missing: $REPO"
+if [[ ! -d "$REPO" ]]; then
+  log "REFUSED: canonical repo missing: $REPO"
   exit 2
 fi
 if ! sudo -n true 2>/dev/null; then
@@ -144,15 +150,45 @@ if [ -x "$VENV/bin/python" ]; then
   "$VENV/bin/pip" install --upgrade pip setuptools wheel >/dev/null 2>&1; rc=$?
   record venv-pip-upgrade $rc "pip/setuptools/wheel upgrade"
   ver VENV_PYTHON "$("$VENV/bin/python" --version 2>&1)"
-  log "pip install -e repo[graph,test] (full dependency set; several minutes)"
-  "$VENV/bin/pip" install -e "$REPO[graph,test]"; rc=$?
+  # ERSIN5-CANONICAL-ROOT-DEPLOY: kein Editable-Install mehr (wuerde .egg-info in
+  # den kanonischen Checkout schreiben und ihn dirty machen). Stattdessen Kopie von
+  # pyproject.toml + src/ nach /srv/shadow/build/ersin5-vm2/py-pkg (Muster wie
+  # VM1-Setup); der kanonische Repo-Checkout bleibt dadurch clean.
+  PYBUILD_DIR="/srv/shadow/build/ersin5-vm2/py-pkg"
+  rm -rf "$PYBUILD_DIR"
+  mkdir -p "$PYBUILD_DIR"
+  cp "$REPO/pyproject.toml" "$PYBUILD_DIR/pyproject.toml"
+  cp -a "$REPO/src" "$PYBUILD_DIR/src"
+  log "pip install pybuild-copy [graph,test] (non-editable; kanonischer Checkout bleibt clean; several minutes)"
+  "$VENV/bin/pip" install "$PYBUILD_DIR[graph,test]"; rc=$?
   if [ $rc -eq 0 ]; then
-    record venv-repo-extras 0 "pip install -e repo[graph,test] ok"
+    record venv-repo-extras 0 "pip install $PYBUILD_DIR[graph,test] ok (non-editable; repo stays clean)"
   else
-    record venv-repo-extras 1 "pip install -e repo[graph,test] FAILED (see $MAIN_LOG)"
+    record venv-repo-extras 1 "pip install $PYBUILD_DIR[graph,test] FAILED (see $MAIN_LOG)"
   fi
 else
   record venv-repo-extras 1 "venv python missing - extras not installed"
+fi
+# ---------- [3b] venv compat symlink (ERSIN5-CANONICAL-ROOT-DEPLOY) ----------
+# $VENV ist der EINE kanonische Venv-Pfad; /srv/shadow/venvs/shadow bleibt NUR
+# als Migrationssymlink erhalten und ist nie ein zweiter kanonischer Root.
+if [[ -L "$VENV_COMPAT_LINK" ]]; then
+  if [[ "$(readlink "$VENV_COMPAT_LINK")" != "$VENV" ]]; then
+    record venv-compat-symlink 1 "compat symlink $VENV_COMPAT_LINK points to $(readlink "$VENV_COMPAT_LINK"), expected $VENV"
+  else
+    record venv-compat-symlink 0 "compat symlink already correct: $VENV_COMPAT_LINK -> $VENV"
+  fi
+elif [[ -d "$VENV_COMPAT_LINK" ]]; then
+  legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$legacy_backup"
+  mv "$VENV_COMPAT_LINK" "$legacy_backup/shadow" && ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
+  record venv-compat-symlink $rc "legacy venv dir moved to $legacy_backup/shadow; compat symlink $VENV_COMPAT_LINK -> $VENV"
+elif [[ -e "$VENV_COMPAT_LINK" ]]; then
+  record venv-compat-symlink 1 "unexpected file type at $VENV_COMPAT_LINK (neither symlink nor directory)"
+else
+  mkdir -p "$(dirname "$VENV_COMPAT_LINK")"
+  ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
+  record venv-compat-symlink $rc "compat symlink created: $VENV_COMPAT_LINK -> $VENV"
 fi
 
 # ---------- [4] import readbacks ----------
@@ -421,7 +457,7 @@ fi
 import datetime
 import json
 
-BASE = "/srv/shadow/staging/pkg162-ersin5-20261229/setup-logs"
+BASE = "/srv/shadow/prod/runtime/setup-logs"
 
 
 def load_kv(path):
@@ -452,7 +488,7 @@ out = {
     "task_id": "PKG162-ERSIN5-VM2-FULL-FRAMEWORK-SETUP",
     "generated_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "host": "shadow-vm2",
-    "repo": "/srv/shadow/staging/pkg162-ersin5-20261229/repo",
+    "repo": "/srv/shadow/prod/repo",
     "role_contract": "azure_heavy_verifier = ZERO ALL Movy (movy NOT installed/built/run on VM2)",
     "versions": load_kv(BASE + "/versions.env"),
     "steps": steps,

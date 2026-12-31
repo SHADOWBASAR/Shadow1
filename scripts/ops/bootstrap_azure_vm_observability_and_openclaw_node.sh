@@ -112,7 +112,7 @@ Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
+ExecStart=/srv/shadow/prod/venv/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
 KillMode=control-group
 TimeoutStopSec=30
 Restart=on-failure
@@ -145,7 +145,7 @@ Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
 Environment=SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory
 Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/leontief_ucb_loop.py
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/leontief_ucb_loop.py
 Restart=always
 RestartSec=15s
 MemoryMax=6G

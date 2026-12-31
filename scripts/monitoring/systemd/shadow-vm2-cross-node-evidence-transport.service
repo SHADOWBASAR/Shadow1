@@ -20,13 +20,13 @@ Environment=SHADOW_AZURE_SSH_KEY=/home/azureuser/.ssh/shadow_cross_node_ed25519
 Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/ops/sync_jetson_leontief_cross_node.py --production-evidence-transport vm2 --ssh-connect-timeout 15
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/sync_jetson_leontief_cross_node.py --production-evidence-transport vm2 --ssh-connect-timeout 15
 # Safety net: the transport itself already drains freshly imported VM1 rows
 # through the existing bounded VM2 graph/Leontief chain (limit 32) right
 # after the successful import and BEFORE the assignment export, so an
 # unverified generation can never leave imported rows hanging. ExecStartPost
 # keeps one bounded catch-up pass for leftovers.
-ExecStartPost=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --drain-observation-events --ipc-dir /srv/shadow/prod/ipc --observation-memory-dir /srv/shadow/prod/data/memory
+ExecStartPost=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --drain-observation-events --ipc-dir /srv/shadow/prod/ipc --observation-memory-dir /srv/shadow/prod/data/memory
 TimeoutStartSec=180
 
 [Install]

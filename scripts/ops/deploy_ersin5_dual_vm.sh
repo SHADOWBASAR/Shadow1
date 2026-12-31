@@ -1,0 +1,656 @@
+#!/usr/bin/env bash
+# =============================================================================
+# deploy_ersin5_dual_vm.sh - ERSIN5-CANONICAL-ROOT-DEPLOY (2026-12-31)
+# Kanonisches Dual-VM-Deploy fuer basar.ersin5 (VM1 movy_only_primary,
+# VM2 azure_heavy_verifier / ZERO ALL Movy; Runbook §1).
+#
+# EIN kanonischer Root (Owner-Regel 2026-12-31, TASK_ID=ERSIN5-CANONICAL-ROOT-DEPLOY):
+#   SHADOW_ROOT=/srv/shadow/prod
+#   repo=${SHADOW_ROOT}/repo, venv=${SHADOW_ROOT}/venv,
+#   memory=${SHADOW_ROOT}/data/memory, ipc=${SHADOW_ROOT}/ipc,
+#   runtime=${SHADOW_ROOT}/runtime, backups=${SHADOW_ROOT}/backups,
+#   tmp=${SHADOW_ROOT}/tmp.
+#   /srv/shadow/venvs/shadow bleibt NUR Kompatibilitaets-Symlink auf
+#   ${SHADOW_ROOT}/venv (Migration), nie ein zweiter kanonischer Root.
+#
+# Quelle: exakter Commit + 3-Remote-Auswahl (origin=GitHub SHADOWBASAR/Shadow1,
+#   gitlab=shadow7780953/Shadow1, azure=basarersin5/shadow). Der Deploy stirbt
+#   ab, wenn der gewaehlte Remote den exakten Commit nicht liefert.
+# Gates (Runbook §6/§8): isoliertes Staging-Clone, bash -n, fokussierter
+#   Python-Test (tests/test_ersin5_canonical_root_deploy.py) und Cargo-Gate
+#   unter flock /srv/shadow/staging/.ersin5-cargo.lock mit
+#   CARGO_INCREMENTAL=0, RUSTFLAGS='-C debuginfo=0', -j2.
+# Rollen-Units (role-correct installation): SSOT config/environments.json
+#   ersin5_canonical_root_deploy_2026_12_31.role_units.{vm1,vm2}.
+#
+# Sicherheitsmodell:
+#   - DRY-RUN ist der Default: Plan + read-only Preflight, KEINE Mutation
+#     (keine mkdirs, kein Lock-File, kein ls-remote-Schreiben).
+#   - --apply  = Mutation: VM1+VM2-Readback-Gate (beide Prod-Heads E1 messen;
+#                hartes Gate) -> Backup VOR jeder Aenderung -> Gates im Staging
+#                -> Repo-Promote Default FRESH-CLONE-SWAP mit Dirty-Preserve
+#                (bestehender Checkout inkl. fremder Dirty-Daten unveraendert
+#                ins Backup verschoben; KEIN Cleanup/Reset jemals; Option
+#                SHADOW_DEPLOY_PROMOTE_MODE=existing-clean verlangt clean) ->
+#                kanonischer Venv -> Compat-Symlink -> Units install+enable
+#                (NICHT start) -> Reader-Readback (JSON).
+#   - --start  = separater Schritt: systemctl start der Rollen-Units
+#     (start auf bereits aktiven Units ist no-op; KEINE Restart-Semantik).
+#   - --rollback <backup-dir> = Restore der mutierten Flaechen aus dem Backup.
+# Kein Swarm-Kill, keine Mainnet-TX, keine DB-/Graph-Resets, keine Secrets,
+# keine Credential-/Gateway-/Model-Aenderungen; F-27/F-28; E2=0/E3=0;
+# full_loop_accepted=false. Interface: caller -> output (Readback-JSON) ->
+# reader -> naechste Entscheidung. Keine Stub-/Mock-Erfolge.
+#
+# Usage:
+#   bash scripts/ops/deploy_ersin5_dual_vm.sh                                  # Dry-Run
+#   bash scripts/ops/deploy_ersin5_dual_vm.sh --commit <sha> --remote gitlab   # Dry-Run
+#   bash scripts/ops/deploy_ersin5_dual_vm.sh --apply                          # Migration
+#   bash scripts/ops/deploy_ersin5_dual_vm.sh --start                          # Units starten
+#   bash scripts/ops/deploy_ersin5_dual_vm.sh --rollback <backup-dir>
+# Exit: 0 ok | 2 Usage-/Rollen-Fehler | 1 sonst (Details in Readback-JSON).
+# =============================================================================
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_SRC="${SCRIPT_DIR%/scripts/ops}"   # Repo, in dem dieses Skript liegt (Kandidat)
+
+SHADOW_ROOT="${SHADOW_ROOT:-/srv/shadow/prod}"
+REPO_ROOT="${SHADOW_ROOT}/repo"
+VENV_ROOT="${SHADOW_ROOT}/venv"
+MEMORY_ROOT="${SHADOW_ROOT}/data/memory"
+IPC_ROOT="${SHADOW_ROOT}/ipc"
+RUNTIME_ROOT="${SHADOW_ROOT}/runtime"
+BACKUPS_ROOT="${SHADOW_ROOT}/backups"
+TMP_ROOT="${SHADOW_ROOT}/tmp"
+VENV_COMPAT_LINK="/srv/shadow/venvs/shadow"
+STAGING_ROOT="${STAGING_ROOT:-/srv/shadow/staging}"
+CARGO_LOCK_FILE="${STAGING_ROOT}/.ersin5-cargo.lock"
+PYBUILD_DIR="/srv/shadow/build/ersin5-deploy/py-pkg"
+CANDIDATE_COMMIT="2a1440ad90951ddeacb7fcb09662bd0de57cbc98"
+CARGO_JOBS="${CARGO_JOBS:-2}"
+
+COMMIT="${CANDIDATE_COMMIT}"
+REMOTE_NAME="origin"
+ROLE="auto"
+APPLY=0
+START=0
+ROLLBACK_DIR=""
+
+log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+die() { log "FATAL: $*"; log "hint: Readback-JSON der letzten Aktion sehen; kein Stub-Erfolg."; exit 1; }
+usage_die() { printf 'Usage: %s [--commit <sha>] [--remote origin|gitlab|azure] [--role vm1|vm2] [--apply] [--start] [--rollback <dir>]\n' "$0" >&2; exit 2; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --commit) [ ${#:-0} -ge 2 ] || usage_die; COMMIT="$2"; shift 2 ;;
+    --remote) [ ${#:-0} -ge 2 ] || usage_die; REMOTE_NAME="$2"; shift 2 ;;
+    --role)   [ ${#:-0} -ge 2 ] || usage_die; ROLE="$2"; shift 2 ;;
+    --apply)  APPLY=1; shift ;;
+    --start)  START=1; shift ;;
+    --rollback) [ ${#:-0} -ge 2 ] || usage_die; ROLLBACK_DIR="$2"; shift 2 ;;
+    -h|--help) sed -n '2,60p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) usage_die ;;
+  esac
+done
+
+remote_url() {
+  case "$1" in
+    origin) printf '%s' "${SHADOW_DEPLOY_REMOTE_URL:-https://github.com/SHADOWBASAR/Shadow1.git}" ;;
+    gitlab) printf '%s' "https://gitlab.com/shadow7780953/Shadow1.git" ;;
+    azure)  printf '%s' "https://dev.azure.com/basarersin5/shadow/_git/shadow" ;;
+    *) die "unbekannter Remote '$1' (erlaubt: origin|gitlab|azure)" ;;
+  esac
+}
+REMOTE_URL="$(remote_url "$REMOTE_NAME")"
+
+require_tools() {
+  local missing=() t
+  for t in git python3 sha256sum flock systemctl find xargs awk ssh; do
+    command -v "$t" >/dev/null 2>&1 || missing+=("$t")
+  done
+  if [ "${#missing[@]}" -gt 0 ]; then die "fehlende Werkzeuge: ${missing[*]}"; fi
+}
+
+detect_role() {
+  if [ "$ROLE" = "vm1" ] || [ "$ROLE" = "vm2" ]; then printf '%s' "$ROLE"; return 0; fi
+  case "$(hostname)" in
+    shadow-vm1) printf 'vm1' ;;
+    shadow-vm2) printf 'vm2' ;;
+    *) return 1 ;;
+  esac
+}
+
+# role_units aus dem SSOT (config/environments.json) lesen; $1 = repo-tree, $2 = Rolle
+load_role_units() {
+  python3 - "$1/config/environments.json" "$2" <<'PYEOF'
+import json, sys
+tree, role = sys.argv[1], sys.argv[2]
+d = json.load(open(tree, encoding="utf-8"))
+try:
+    units = d["ersin5_canonical_root_deploy_2026_12_31"]["role_units"][role]
+except KeyError as exc:
+    print("SSOT-Key fehlt: %s" % exc, file=sys.stderr)
+    sys.exit(1)
+for u in units:
+    print(u)
+PYEOF
+}
+
+emit_readback() {  # $1 = Ausgabedatei ("-" = nur stdout)
+  local rb_names
+  rb_names="$(compgen -v | grep '^DEPLOY_RB_' || true)"
+  if [ -n "$rb_names" ]; then
+    # shellcheck disable=SC2086
+    export $rb_names
+  fi
+  python3 - "$1" <<'PYEOF'
+import datetime, json, os, sys
+out = {}
+for k, v in os.environ.items():
+    if k.startswith("DEPLOY_RB_") and v != "":
+        out[k[len("DEPLOY_RB_"):].lower()] = v
+out.setdefault("generated_at_utc", datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"))
+out.setdefault("e2", "0")
+out.setdefault("e3", "0")
+out.setdefault("full_loop_accepted", "false")
+out.setdefault("mainnet_transactions", "0")
+out["task_id"] = "ERSIN5-CANONICAL-ROOT-DEPLOY"
+text = json.dumps(out, indent=2, sort_keys=True)
+target = sys.argv[1] if len(sys.argv) > 1 else "-"
+if target and target != "-":
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(text + "\n")
+print(text)
+PYEOF
+}
+
+cross_vm_readback() {  # Apply-Gate: beide Prod-Heads E1 messen (lokal + Peer per Cross-Node-SSH)
+  local peer_ip local_head peer_head
+  case "${ROLE}" in
+    vm1) peer_ip="${SHADOW_CROSS_NODE_PEER:-10.40.1.4}" ;;
+    vm2) peer_ip="${SHADOW_CROSS_NODE_PEER:-10.41.1.4}" ;;
+    *)   peer_ip="${SHADOW_CROSS_NODE_PEER:-}" ;;
+  esac
+  local_head="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+  if ! printf '%s' "${local_head}" | grep -qE '^[0-9a-f]{40}$'; then
+    log "readback gate: lokaler prod-repo HEAD nicht messbar (${REPO_ROOT})"
+    return 1
+  fi
+  if [ -z "${peer_ip}" ]; then
+    log "readback gate: keine Peer-IP (Rolle ${ROLE}, SHADOW_CROSS_NODE_PEER ungesetzt)"
+    return 1
+  fi
+  peer_head="$(ssh -i "${SHADOW_CROSS_NODE_SSH_KEY:-/home/azureuser/.ssh/shadow_cross_node_ed25519}" \
+    -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
+    "azureuser@${peer_ip}" 'git -C /srv/shadow/prod/repo rev-parse HEAD 2>/dev/null' 2>/dev/null || true)"
+  peer_head="$(printf '%s' "${peer_head}" | tr -d '[:space:]')"
+  if ! printf '%s' "${peer_head}" | grep -qE '^[0-9a-f]{40}$'; then
+    log "readback gate: Peer-Readback (${peer_ip}) nicht messbar"
+    return 1
+  fi
+  CROSS_VM_LOCAL_HEAD="${local_head}"
+  CROSS_VM_PEER_HEAD="${peer_head}"
+  CROSS_VM_PEER_IP="${peer_ip}"
+  log "readback gate OK: local=${local_head:0:12} peer(${peer_ip})=${peer_head:0:12}"
+  if [ "${local_head}" != "${peer_head}" ]; then
+    log "WARN: Prod-Heads weichen ab (gestufter Rollout moeglich; Reader entscheidet)"
+  fi
+  return 0
+}
+
+manifest_tree() {  # $1 = root, $2 = outfile (find+sha256, nur Lesen)
+  if [ -d "$1" ]; then
+    (cd "$1" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$2" 2>/dev/null || true
+  else
+    printf 'ABSENT %s\n' "$1" > "$2"
+  fi
+}
+
+backup_current_state() {  # VOLLSTAENDIGES Backup aller mutierten Flaechen VOR Mutation
+  BACKUP_DIR="${BACKUPS_ROOT}/pre-deploy-${TS}"
+  mkdir -p "${BACKUP_DIR}/units" "${BACKUP_DIR}/config" "${BACKUP_DIR}/venv" "${BACKUP_DIR}/manifests"
+  if [ -d "${REPO_ROOT}/.git" ]; then
+    git -C "${REPO_ROOT}" rev-parse HEAD > "${BACKUP_DIR}/repo-head.txt" 2>&1 || true
+    git -C "${REPO_ROOT}" status --porcelain > "${BACKUP_DIR}/repo-status.txt" 2>&1 || true
+  else
+    printf 'ABSENT\n' > "${BACKUP_DIR}/repo-head.txt"
+  fi
+  local u
+  for u in ${ROLE_UNITS[@]}; do
+    if sudo test -f "/etc/systemd/system/${u}"; then
+      sudo cat "/etc/systemd/system/${u}" > "${BACKUP_DIR}/units/${u}"
+    fi
+  done
+  if [ -f "${REPO_ROOT}/config/environments.json" ]; then
+    cp "${REPO_ROOT}/config/environments.json" "${BACKUP_DIR}/config/environments.json"
+  fi
+  if [ -f "${REPO_ROOT}/config/azure-targets.json" ]; then
+    cp "${REPO_ROOT}/config/azure-targets.json" "${BACKUP_DIR}/config/azure-targets.json"
+  fi
+  if [ -x "${VENV_ROOT}/bin/pip" ]; then
+    "${VENV_ROOT}/bin/pip" freeze > "${BACKUP_DIR}/venv/pip-freeze.txt" 2>&1 || true
+  elif [ -d "${VENV_COMPAT_LINK}" ] && [ ! -L "${VENV_COMPAT_LINK}" ] && [ -x "${VENV_COMPAT_LINK}/bin/pip" ]; then
+    "${VENV_COMPAT_LINK}/bin/pip" freeze > "${BACKUP_DIR}/venv/pip-freeze.txt" 2>&1 || true
+  else
+    printf 'ABSENT\n' > "${BACKUP_DIR}/venv/pip-freeze.txt"
+  fi
+  if [ -L "${VENV_COMPAT_LINK}" ]; then
+    printf 'symlink:%s\n' "$(readlink "${VENV_COMPAT_LINK}")" > "${BACKUP_DIR}/venv/compat-link-before.txt"
+  elif [ -d "${VENV_COMPAT_LINK}" ]; then
+    printf 'dir\n' > "${BACKUP_DIR}/venv/compat-link-before.txt"
+  else
+    printf 'absent\n' > "${BACKUP_DIR}/venv/compat-link-before.txt"
+  fi
+  manifest_tree "${MEMORY_ROOT}" "${BACKUP_DIR}/manifests/memory.sha256"
+  manifest_tree "${IPC_ROOT}" "${BACKUP_DIR}/manifests/ipc.sha256"
+  manifest_tree "${RUNTIME_ROOT}" "${BACKUP_DIR}/manifests/runtime.sha256"
+  manifest_tree "${TMP_ROOT}" "${BACKUP_DIR}/manifests/tmp.sha256"
+  python3 - "${BACKUP_DIR}" <<'PYEOF'
+import hashlib, json, os, sys
+b = sys.argv[1]
+files = {}
+for root, _dirs, names in os.walk(b):
+    for n in names:
+        p = os.path.join(root, n)
+        rel = os.path.relpath(p, b)
+        if rel == "MANIFEST.json":
+            continue
+        with open(p, "rb") as fh:
+            files[rel] = hashlib.sha256(fh.read()).hexdigest()
+json.dump({"backup_dir": b, "files_sha256": files}, open(os.path.join(b, "MANIFEST.json"), "w", encoding="utf-8"), indent=2, sort_keys=True)
+PYEOF
+  log "backup komplett: ${BACKUP_DIR} (units/config/venv/manifeste + MANIFEST.json)"
+}
+
+attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Flaechen
+  log "ROLLBACK aus ${BACKUP_DIR:-?} (best effort)"
+  local u rc=0
+  if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR}/units" ]; then
+    for u in ${ROLE_UNITS[@]}; do
+      if [ -f "${BACKUP_DIR}/units/${u}" ]; then
+        sudo install -m 0644 "${BACKUP_DIR}/units/${u}" "/etc/systemd/system/${u}" || rc=1
+      else
+        sudo systemctl disable "${u}" >/dev/null 2>&1 || true
+        sudo rm -f "/etc/systemd/system/${u}" || rc=1
+      fi
+    done
+    sudo systemctl daemon-reload || rc=1
+  fi
+  if [ "${MUTATED_REPO:-0}" = "1" ]; then
+    if [ -d "${BACKUP_DIR}/repo-preserved-dirty" ]; then
+      # Fresh-Clone-Swap-Rollback: unser frischer Checkout wird entfernt,
+      # der bewahrte (ggf. fremd-dirty) Original-Checkout kommt zurueck.
+      rm -rf "${REPO_ROOT}"
+      mv "${BACKUP_DIR}/repo-preserved-dirty" "${REPO_ROOT}" || rc=1
+    elif [ -s "${BACKUP_DIR}/repo-head.txt" ] \
+       && head -1 "${BACKUP_DIR}/repo-head.txt" | grep -qE '^[0-9a-f]{40}$'; then
+      git -C "${REPO_ROOT}" checkout --detach "$(head -1 "${BACKUP_DIR}/repo-head.txt")" || rc=1
+    else
+      rm -rf "${REPO_ROOT}" || rc=1   # Repo entstand erst durch diesen Deploy
+    fi
+  fi
+  if [ "${MUTATED_COMPAT:-0}" = "1" ] && [ -f "${BACKUP_DIR}/venv/compat-link-before.txt" ]; then
+    local before
+    before="$(head -1 "${BACKUP_DIR}/venv/compat-link-before.txt")"
+    case "$before" in
+      dir)
+        rm -f "${VENV_COMPAT_LINK}"
+        [ -d "${BACKUP_DIR}/legacy-venvs-shadow/shadow" ] \
+          && mv "${BACKUP_DIR}/legacy-venvs-shadow/shadow" "${VENV_COMPAT_LINK}" || rc=1
+        ;;
+      symlink:*)
+        rm -f "${VENV_COMPAT_LINK}"
+        ln -s "${before#symlink:}" "${VENV_COMPAT_LINK}" || rc=1
+        ;;
+      absent) rm -f "${VENV_COMPAT_LINK}" || rc=1 ;;
+    esac
+  fi
+  if [ "${MUTATED_VENV:-0}" = "1" ] && [ -x "${VENV_ROOT}/bin/python" ]; then
+    rm -rf "${VENV_ROOT}" || rc=1
+  fi
+  ROLLBACK_RC="$rc"
+}
+
+run_gates() {  # isoliertes Staging; stirbt bei jedem Gate-Fehler (kein Stub-Erfolg)
+  mkdir -p "${STAGING_ROOT}"
+  touch "${CARGO_LOCK_FILE}"
+  GATE_DIR="${STAGING_ROOT}/deploy-gate-${TS}"
+  log "GATE clone $REMOTE_URL -> ${GATE_DIR}"
+  git clone --quiet "${REMOTE_URL}" "${GATE_DIR}"
+  git -C "${GATE_DIR}" checkout --quiet --detach "${COMMIT}"
+  local head
+  head="$(git -C "${GATE_DIR}" rev-parse HEAD)"
+  [ "$head" = "$COMMIT" ] || die "Remote '$REMOTE_NAME' lieferte nicht den exakten Commit ${COMMIT} (HEAD=$head)"
+  git -C "${GATE_DIR}" status --porcelain | head -3
+  # Gate 1: bash -n Syntax-Gate fuer alle Ops-Skripte
+  local s
+  for s in setup_ersin5_vm1_movy.sh setup_ersin5_vm2_frameworks.sh deploy_ersin5_dual_vm.sh; do
+    bash -n "${GATE_DIR}/scripts/ops/$s" || die "bash -n FAILED: $s"
+    log "GATE bash -n OK: $s"
+  done
+  # Gate 2: fokussierter Python-Test (unittest, stdlib-only)
+  ( cd "${GATE_DIR}" && python3 tests/test_ersin5_canonical_root_deploy.py ) \
+    || die "fokussierter Test FAILED: tests/test_ersin5_canonical_root_deploy.py"
+  log "GATE focused python test OK (tests/test_ersin5_canonical_root_deploy.py)"
+  # Gate 3: Cargo-Gate unter flock (exklusiver Slot, Owner-Regel)
+  [ -f "${GATE_DIR}/rust_controller/Cargo.toml" ] || die "rust_controller/Cargo.toml fehlt im Kandidaten"
+  [ -f "${GATE_DIR}/rust_controller/Cargo.lock" ] || die "rust_controller/Cargo.lock fehlt im Kandidaten (--locked)"
+  export CARGO_INCREMENTAL=0
+  export RUSTFLAGS='-C debuginfo=0'
+  export GATE_RUST_DIR="${GATE_DIR}/rust_controller"
+  flock "${CARGO_LOCK_FILE}" bash -c 'cd "$GATE_RUST_DIR" && cargo check --workspace --locked -j2' \
+    || die "cargo check --workspace --locked -j2 FAILED (flock ${CARGO_LOCK_FILE})"
+  log "GATE cargo check --workspace --locked -j2 OK (CARGO_INCREMENTAL=0, RUSTFLAGS='-C debuginfo=0')"
+  if [ "${SHADOW_DEPLOY_CARGO_TEST:-0}" = "1" ]; then
+    flock "${CARGO_LOCK_FILE}" bash -c 'cd "$GATE_RUST_DIR" && cargo test --workspace --locked -j2' \
+      || die "cargo test --workspace --locked -j2 FAILED (SHADOW_DEPLOY_CARGO_TEST=1)"
+    log "GATE cargo test --workspace --locked -j2 OK (Eskalationsmodus)"
+  fi
+}
+
+promote_repo() {
+  # Owner-Entscheidung 2026-12-31 (Follow-up ERSIN5-CANONICAL-ROOT-DEPLOY):
+  # Default = Fresh-Clone-Swap mit Dirty-Preserve. Fremde Dirty-Daten im
+  # bestaehenden Checkout werden NIE gecleaned/resetted/geloescht, sondern
+  # unveraendert ins Pre-Deploy-Backup verschoben. Option
+  # SHADOW_DEPLOY_PROMOTE_MODE=existing-clean nutzt den bestaehenden Checkout
+  # und verlangt dann hart einen cleanen Stand.
+  local mode="${SHADOW_DEPLOY_PROMOTE_MODE:-fresh-clone-swap}"
+  if [ "${mode}" = "existing-clean" ] && [ -d "${REPO_ROOT}/.git" ]; then
+    local dirty
+    dirty="$(git -C "${REPO_ROOT}" status --porcelain | wc -l | tr -d ' ')"
+    [ "$dirty" = "0" ] || { log "existing-clean verlangt cleanen Checkout: ${dirty} dirty Datei(en) gemessen; Default-Pfad fresh-clone-swap bewahrt diese Daten unveraendert."; return 1; }
+    git -C "${REPO_ROOT}" fetch "${REMOTE_URL}" '+refs/heads/*:refs/remotes/deploy-src/*' --tags --quiet
+    git -C "${REPO_ROOT}" cat-file -e "${COMMIT}^{commit}" 2>/dev/null \
+      || { log "Commit ${COMMIT} auf Remote '${REMOTE_NAME}' (existing checkout) nicht verfuegbar."; return 1; }
+    git -C "${REPO_ROOT}" checkout --quiet --detach "${COMMIT}"
+    CLONE_MODE="existing-clean-checkout"
+  else
+    local fresh="${REPO_ROOT}.fresh-${TS}"
+    [ ! -e "${fresh}" ] || { log "fresh-Pfad bereits belegt: ${fresh}"; return 1; }
+    mkdir -p "${SHADOW_ROOT}"
+    git clone --quiet "${REMOTE_URL}" "${fresh}"
+    git -C "${fresh}" checkout --quiet --detach "${COMMIT}"
+    local fhead
+    fhead="$(git -C "${fresh}" rev-parse HEAD)"
+    [ "${fhead}" = "${COMMIT}" ] || { log "fresh clone HEAD-Mismatch: ${fhead} (erwartet ${COMMIT})"; rm -rf "${fresh}"; return 1; }
+    if [ -e "${REPO_ROOT}" ]; then
+      mkdir -p "${BACKUP_DIR}"
+      mv "${REPO_ROOT}" "${BACKUP_DIR}/repo-preserved-dirty" \
+        || { log "Dirty-Preserve fehlgeschlagen (mv ${REPO_ROOT} -> ${BACKUP_DIR}/repo-preserved-dirty)"; return 1; }
+      MUTATED_REPO_PRESERVE=1
+      log "Dirty-Preserve: bestaehender Checkout (inkl. fremder Dirty-Daten) unveraendert nach ${BACKUP_DIR}/repo-preserved-dirty verschoben"
+    fi
+    mv "${fresh}" "${REPO_ROOT}" || { log "fresh-Promove nach ${REPO_ROOT} fehlgeschlagen"; return 1; }
+    CLONE_MODE="fresh-clone-swap"
+  fi
+  MUTATED_REPO=1
+  local head
+  head="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  [ "$head" = "$COMMIT" ] || { log "Repo-Promote HEAD-Mismatch: $head"; return 1; }
+  log "repo promoted (${CLONE_MODE}): ${REPO_ROOT} @ ${COMMIT}"
+}
+
+install_canonical_venv() {
+  if [ ! -x "${VENV_ROOT}/bin/python" ]; then
+    ( python3.12 -m venv "${VENV_ROOT}" 2>/dev/null || python3 -m venv "${VENV_ROOT}" ) \
+      || { log "venv create failed"; return 1; }
+    VENV_CREATED=1
+  fi
+  MUTATED_VENV="${VENV_CREATED:-0}"
+  "${VENV_ROOT}/bin/pip" install --upgrade pip setuptools wheel >/dev/null \
+    || { log "pip upgrade failed"; return 1; }
+  local hash_lockfile="${SHADOW_PIP_HASH_LOCKFILE:-}"
+  [ -n "$hash_lockfile" ] || hash_lockfile="${REPO_ROOT}/requirements-hashes.txt"
+  if [ -n "$hash_lockfile" ] && [ -f "$hash_lockfile" ]; then
+    "${VENV_ROOT}/bin/pip" install --require-hashes -r "$hash_lockfile" \
+      || { log "pip install --require-hashes FAILED ($hash_lockfile)"; return 1; }
+    PIP_HASH_LOCKING="require-hashes:${hash_lockfile}"
+  else
+    # Kein hash-locked Lockfile im Repo (gemessen 2026-12-31): Install aus
+    # pyproject+src-Kopie (non-editable), damit der Checkout clean bleibt
+    # (Muster wie setup_ersin5_vm1_movy.sh Phase 3).
+    rm -rf "${PYBUILD_DIR}"
+    mkdir -p "${PYBUILD_DIR}"
+    cp "${REPO_ROOT}/pyproject.toml" "${PYBUILD_DIR}/pyproject.toml"
+    cp -a "${REPO_ROOT}/src" "${PYBUILD_DIR}/src"
+    "${VENV_ROOT}/bin/pip" install "${PYBUILD_DIR}[graph,test]" \
+      || { log "pip install ${PYBUILD_DIR}[graph,test] FAILED"; return 1; }
+    PIP_HASH_LOCKING="not-supported-no-hashed-lockfile (pybuild-copy install; gemessene Repo-Situation 2026-12-31)"
+  fi
+  mkdir -p "${RUNTIME_ROOT}"
+  "${VENV_ROOT}/bin/pip" freeze > "${RUNTIME_ROOT}/venv-freeze-${TS}.txt"
+  log "kanonischer venv ok: ${VENV_ROOT} (${PIP_HASH_LOCKING})"
+}
+
+enforce_compat_symlink() {
+  if [ -L "${VENV_COMPAT_LINK}" ]; then
+    local cur
+    cur="$(readlink "${VENV_COMPAT_LINK}")"
+    [ "$cur" = "${VENV_ROOT}" ] || { log "compat symlink zeigt auf $cur (erwartet ${VENV_ROOT})"; return 1; }
+    log "compat symlink bereits korrekt: ${VENV_COMPAT_LINK} -> ${VENV_ROOT}"
+  elif [ -d "${VENV_COMPAT_LINK}" ]; then
+    mkdir -p "${BACKUP_DIR}/legacy-venvs-shadow"
+    mv "${VENV_COMPAT_LINK}" "${BACKUP_DIR}/legacy-venvs-shadow/shadow" \
+      || { log "legacy venv move failed"; return 1; }
+    MUTATED_COMPAT=1
+    ln -s "${VENV_ROOT}" "${VENV_COMPAT_LINK}" || { log "symlink create failed"; return 1; }
+    log "legacy venv-dir gesichert nach ${BACKUP_DIR}/legacy-venvs-shadow/shadow; compat symlink gesetzt"
+  elif [ -e "${VENV_COMPAT_LINK}" ]; then
+    log "unerwarteter Dateityp: ${VENV_COMPAT_LINK}"; return 1
+  else
+    mkdir -p "$(dirname "${VENV_COMPAT_LINK}")"
+    ln -s "${VENV_ROOT}" "${VENV_COMPAT_LINK}" || { log "symlink create failed"; return 1; }
+    MUTATED_COMPAT=1
+    log "compat symlink neu erstellt: ${VENV_COMPAT_LINK} -> ${VENV_ROOT}"
+  fi
+  [ -L "${VENV_COMPAT_LINK}" ] && [ "$(readlink "${VENV_COMPAT_LINK}")" = "${VENV_ROOT}" ] \
+    || { log "compat symlink Verifikation fehlgeschlagen"; return 1; }
+}
+
+install_units() {
+  local u src
+  for u in ${ROLE_UNITS[@]}; do
+    src="${REPO_ROOT}/scripts/monitoring/systemd/${u}"
+    [ -f "$src" ] || { log "Unit-Template fehlt: $src"; return 1; }
+    sudo install -m 0644 "$src" "/etc/systemd/system/${u}" || { log "unit install failed: $u"; return 1; }
+  done
+  sudo systemctl daemon-reload || { log "daemon-reload failed"; return 1; }
+  for u in ${ROLE_UNITS[@]}; do
+    sudo systemctl enable "${u}" >/dev/null 2>&1 || { log "unit enable failed: $u"; return 1; }
+  done
+  log "units installiert+enabled (NICHT gestartet): ${ROLE_UNITS[*]}"
+}
+
+do_rollback_cmd() {
+  [ -d "${ROLLBACK_DIR}" ] || die "rollback dir fehlt: ${ROLLBACK_DIR}"
+  [ -f "${ROLLBACK_DIR}/MANIFEST.json" ] || die "kein Backup-Manifest in ${ROLLBACK_DIR}"
+  BACKUP_DIR="${ROLLBACK_DIR}"
+  python3 - "${BACKUP_DIR}" <<'PYEOF'
+import hashlib, json, os, sys
+b = sys.argv[1]
+m = json.load(open(os.path.join(b, "MANIFEST.json"), encoding="utf-8"))
+bad = []
+for rel, sha in m.get("files_sha256", {}).items():
+    p = os.path.join(b, rel)
+    if not os.path.exists(p):
+        bad.append("missing:" + rel)
+        continue
+    with open(p, "rb") as fh:
+        if hashlib.sha256(fh.read()).hexdigest() != sha:
+            bad.append("sha-mismatch:" + rel)
+if bad:
+    print("BACKUP_INCONSISTENT " + ",".join(bad[:10]), file=sys.stderr)
+    sys.exit(1)
+print("BACKUP_CONSISTENT files=%d" % len(m.get("files_sha256", {})))
+PYEOF
+  ROLE_UNITS_SRC="$(load_role_units "${REPO_SRC}" "${ROLE}")" \
+    || die "role_units SSOT nicht lesbar fuer Rollback (Rolle ${ROLE})"
+  mapfile -t ROLE_UNITS <<<"${ROLE_UNITS_SRC}"
+  MUTATED_COMPAT=1
+  if grep -q '^ABSENT$' "${BACKUP_DIR}/venv/pip-freeze.txt" 2>/dev/null; then
+    MUTATED_VENV=1   # venv entstand erst durch den Deploy -> zurueckrollen
+  else
+    MUTATED_VENV=0   # venv bestand vorher -> nicht loeschen (Rebuild via pip-freeze.txt)
+  fi
+  MUTATED_REPO=1   # Rollback-Zweige: repo-preserved-dirty zurueckverschieben;
+                   # repo-head.txt-SHA -> alten HEAD checken; sonst Deploy-only-Repo entfernen
+  attempt_rollback
+  log "ROLLBACK abgeschlossen (rc=${ROLLBACK_RC:-0}); Reader: systemctl + git readback empfohlen"
+  DEPLOY_RB_MODE="rollback"
+  DEPLOY_RB_BACKUP_DIR="${BACKUP_DIR}"
+  DEPLOY_RB_ROLLBACK_RC="${ROLLBACK_RC:-0}"
+  emit_readback "-"
+  [ "${ROLLBACK_RC:-0}" = "0" ] || exit 1
+  exit 0
+}
+
+# ============================ Hauptablauf ====================================
+require_tools
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+ROLE_RESOLVED="$(detect_role)" || die "Rolle nicht ermittelbar (hostname) und nicht mit --role gesetzt (vm1|vm2)"
+ROLE="$ROLE_RESOLVED"
+
+if [ -n "$ROLLBACK_DIR" ]; then
+  do_rollback_cmd
+fi
+
+ROLE_UNITS_SRC="$(load_role_units "${REPO_SRC}" "$ROLE")" \
+  || die "role_units SSOT nicht lesbar in ${REPO_SRC}/config/environments.json"
+mapfile -t ROLE_UNITS <<<"${ROLE_UNITS_SRC}"
+[ "${#ROLE_UNITS[@]}" -gt 0 ] || die "role_units leer fuer Rolle $ROLE"
+
+MODE="dry-run"
+if [ "$APPLY" = "1" ]; then MODE="apply"; fi
+if [ "$START" = "1" ]; then MODE="start"; fi
+if [ "$APPLY" = "1" ] && [ "$START" = "1" ]; then die "--apply und --start sind GETRENNTE Schritte (erst --apply, spaeter --start)"; fi
+
+# --- Plan (immer) ---
+log "MODE=$MODE role=$ROLE host=$(hostname) commit=${COMMIT} remote=${REMOTE_NAME} (${REMOTE_URL})"
+log "SHADOW_ROOT=${SHADOW_ROOT} (repo=${REPO_ROOT}, venv=${VENV_ROOT}, memory=${MEMORY_ROOT}, ipc=${IPC_ROOT}, runtime=${RUNTIME_ROOT}, backups=${BACKUPS_ROOT}, tmp=${TMP_ROOT})"
+log "compat-symlink-Regel: ${VENV_COMPAT_LINK} -> ${VENV_ROOT} (nur Migration, nie 2. kanonischer Root)"
+log "role_units ($ROLE): ${ROLE_UNITS[*]}"
+if [ -d "${REPO_ROOT}/.git" ]; then
+  log "bestehendes prod-repo HEAD=$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo NO_GIT) dirty=$(git -C "${REPO_ROOT}" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+else
+  log "prod-repo ${REPO_ROOT}: ABSENT -> Fresh-Clone geplant"
+fi
+if [ -L "${VENV_COMPAT_LINK}" ]; then
+  log "venv-compat: Symlink -> $(readlink "${VENV_COMPAT_LINK}")"
+elif [ -d "${VENV_COMPAT_LINK}" ]; then
+  log "venv-compat: echtes Verzeichnis (Migration noetig; wird ins Backup gesichert und dann gesymlinkt)"
+fi
+
+if [ "$MODE" = "dry-run" ]; then
+  log "DRY-RUN: keine Mutation. Geplante Schritte bei --apply:"
+  log "  0) VM1+VM2 readback gate (beide Prod-Heads E1 messen; hartes Gate)"
+  log "  1) Backup -> ${BACKUPS_ROOT}/pre-deploy-${TS} (units/config/venv/manifeste VOR jeder Aenderung)"
+  log "  2) Gates im isolierten Staging ${STAGING_ROOT}/deploy-gate-${TS} (bash -n + focused test + cargo check unter flock ${CARGO_LOCK_FILE}, CARGO_INCREMENTAL=0, RUSTFLAGS='-C debuginfo=0', -j2)"
+  log "  3) Repo-Promote Default Fresh-Clone-Swap mit Dirty-Preserve (fremde Dirty-Daten unveraendert ins Backup; kein Cleanup/Reset; Option existing-clean) @ ${COMMIT}"
+  log "  4) kanonischer Venv ${VENV_ROOT} + Compat-Symlink ${VENV_COMPAT_LINK}"
+  log "  5) Units install+enable (NICHT start): ${ROLE_UNITS[*]}"
+  log "  6) Reader-Readback-JSON -> ${RUNTIME_ROOT}/deploy-readback-${TS}.json + stdout"
+  if git ls-remote --heads "${REMOTE_URL}" >/dev/null 2>&1; then
+    log "read-only ls-remote OK: ${REMOTE_NAME} erreichbar"
+  else
+    log "WARN read-only ls-remote NICHT erreichbar: ${REMOTE_URL} (bei --apply hartes Gate)"
+  fi
+  if cross_vm_readback; then
+    log "readback gate (info im Dry-Run): local=${CROSS_VM_LOCAL_HEAD:0:12} peer(${CROSS_VM_PEER_IP})=${CROSS_VM_PEER_HEAD:0:12}"
+  else
+    log "WARN readback gate im Dry-Run nicht messbar (bei --apply hartes Gate)"
+  fi
+  DEPLOY_RB_MODE="dry-run"
+  DEPLOY_RB_ROLE="$ROLE"
+  DEPLOY_RB_COMMIT="$COMMIT"
+  DEPLOY_RB_REMOTE_NAME="$REMOTE_NAME"
+  DEPLOY_RB_REMOTE_URL="$REMOTE_URL"
+  DEPLOY_RB_SHADOW_ROOT="$SHADOW_ROOT"
+  DEPLOY_RB_WOULD_MUTATE="false"
+  DEPLOY_RB_ROLE_UNITS="${ROLE_UNITS[*]}"
+  DEPLOY_RB_LIVE_PROD_HEAD="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo ABSENT)"
+  DEPLOY_RB_LOCAL_PROD_HEAD="${CROSS_VM_LOCAL_HEAD:-}"
+  DEPLOY_RB_PEER_PROD_HEAD="${CROSS_VM_PEER_HEAD:-}"
+  DEPLOY_RB_PEER_IP="${CROSS_VM_PEER_IP:-}"
+  DEPLOY_RB_DEPLOYMENT_STATUS="NOT_DEPLOYED_dry_run_only"
+  emit_readback "-"
+  log "DRY-RUN COMPLETE rc=0 (keine Mutation; --apply/--start bleiben explizit)"
+  exit 0
+fi
+
+if [ "$MODE" = "start" ]; then
+  head_now="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
+  [ -n "$head_now" ] || die "kein prod-repo unter ${REPO_ROOT}; erst --apply ausfuehren"
+  log "start: prod-repo @ ${head_now} (erwarteter Kandidat ${COMMIT}; Abweichung = Operator-Entscheidung)"
+  START_RESULTS=""
+  for u in ${ROLE_UNITS[@]}; do
+    if sudo systemctl start "$u" 2>/dev/null; then
+      state="$(systemctl is-active "$u" 2>/dev/null || echo unknown)"
+      START_RESULTS="${START_RESULTS}${u}:${state} "
+      log "START ${u} -> ${state}"
+    else
+      log "START FAILED: ${u}"; DEPLOY_RB_MODE="start"; DEPLOY_RB_ROLE="$ROLE"; DEPLOY_RB_START_FAILED="$u"
+      emit_readback "-"; exit 1
+    fi
+  done
+  DEPLOY_RB_MODE="start"
+  DEPLOY_RB_ROLE="$ROLE"
+  DEPLOY_RB_REPO_HEAD="${head_now}"
+  DEPLOY_RB_START_RESULTS="${START_RESULTS}"
+  DEPLOY_RB_NOTE="systemctl start is no-op on already-active units; no restart semantics"
+  emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
+  log "START COMPLETE rc=0; Reader: is-active-Werte im Readback pruefen"
+  exit 0
+fi
+
+# --- MODE=apply ---
+sudo -n true || die "passwordless sudo erforderlich (Unit-Install + daemon-reload)"
+log "APPLY: VM1+VM2 readback gate (beide Prod-Heads E1 messen; hartes Gate)"
+if ! cross_vm_readback; then
+  DEPLOY_RB_MODE="apply"
+  DEPLOY_RB_RESULT="failed-readback-gate"
+  emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"
+  die "VM1+VM2 readback gate fehlgeschlagen (keine Mutation ausgefuehrt)"
+fi
+log "APPLY: Backup VOR jeder Mutation"
+BACKUP_DIR=""
+MUTATED_REPO=0; MUTATED_COMPAT=0; MUTATED_VENV=0; VENV_CREATED=0
+backup_current_state
+log "APPLY: Gates im isolierten Staging"
+run_gates
+if ! promote_repo; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-promote-repo"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "promote_repo fehlgeschlagen (Rollback versucht)"; fi
+if ! install_canonical_venv; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-venv"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "install_canonical_venv fehlgeschlagen (Rollback versucht)"; fi
+if ! enforce_compat_symlink; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-compat-symlink"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "enforce_compat_symlink fehlgeschlagen (Rollback versucht)"; fi
+if ! install_units; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-units"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "install_units fehlgeschlagen (Rollback versucht)"; fi
+
+ENABLE_STATES=""
+for u in ${ROLE_UNITS[@]}; do
+  ENABLE_STATES="${ENABLE_STATES}${u}:$(systemctl is-enabled "$u" 2>/dev/null || echo unknown) "
+done
+DEPLOY_RB_MODE="apply"
+DEPLOY_RB_ROLE="$ROLE"
+DEPLOY_RB_RESULT="ok"
+DEPLOY_RB_COMMIT="$COMMIT"
+DEPLOY_RB_REPO_HEAD="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+DEPLOY_RB_REPO_DIRTY="$(git -C "${REPO_ROOT}" status --porcelain | wc -l | tr -d ' ')"
+DEPLOY_RB_CLONE_MODE="${CLONE_MODE:-}"
+DEPLOY_RB_PROMOTE_MODE="${SHADOW_DEPLOY_PROMOTE_MODE:-fresh-clone-swap}"
+DEPLOY_RB_LOCAL_PROD_HEAD_PRE="${CROSS_VM_LOCAL_HEAD:-}"
+DEPLOY_RB_PEER_PROD_HEAD_PRE="${CROSS_VM_PEER_HEAD:-}"
+DEPLOY_RB_PEER_IP="${CROSS_VM_PEER_IP:-}"
+DEPLOY_RB_REMOTE_NAME="$REMOTE_NAME"
+DEPLOY_RB_REMOTE_URL="$REMOTE_URL"
+DEPLOY_RB_VENV_PYTHON="$(${VENV_ROOT}/bin/python --version 2>&1)"
+DEPLOY_RB_PIP_HASH_LOCKING="${PIP_HASH_LOCKING:-}"
+DEPLOY_RB_COMPAT_LINK="${VENV_COMPAT_LINK} -> $(readlink "${VENV_COMPAT_LINK}")"
+DEPLOY_RB_BACKUP_DIR="${BACKUP_DIR}"
+DEPLOY_RB_GATE_DIR="${GATE_DIR}"
+DEPLOY_RB_ENABLE_STATES="${ENABLE_STATES}"
+DEPLOY_RB_UNITS_STARTED="false (start ist separater Schritt --start)"
+DEPLOY_RB_DEPLOYMENT_STATUS="APPLIED (units enabled, NICHT gestartet; --start separat)"
+DEPLOY_RB_NEXT_STEPS="1) Reader prueft Readback-JSON (repo_head, enable_states, compat_link) 2) bei GO: --start 3) sonst --rollback ${BACKUP_DIR}"
+emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"
+log "APPLY COMPLETE rc=0 (units enabled, nicht gestartet); Reader-Readback siehe oben + ${RUNTIME_ROOT}/deploy-readback-${TS}.json"
+exit 0
