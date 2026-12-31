@@ -242,6 +242,7 @@ stages:
                 tests/test_pkg163_single_ssd_paths.py \
                 tests/test_pkg163_tree_sitter_batch.py \
                 tests/test_ersin5_production_wiring.py \
+                tests/test_ersin5_pyth_control_compatibility.py \
                 tests/test_leontief_ucb_loop_systemd_unit.py \
                 tests/test_ersin5_cross_node_review_fixes.py \
                 tests/test_pkg85_jetson_cross_node_receipt.py \
