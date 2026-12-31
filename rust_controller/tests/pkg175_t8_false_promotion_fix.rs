@@ -3,10 +3,17 @@
 // compiled-patch-bound control whose target is bound to the job package digest.
 use serde_json::json;
 use shadow_rust_controller::framework_adapters::{
-    FullForkPtbVerificationRecord, FullForkPtbVerifier as F,
+    validate_harvested_ptb_job_binding, FullForkPtbVerificationRecord, FullForkPtbVerifier as F,
+    HarvestedPtbJobBinding,
 };
+use shadow_rust_controller::vm_execution_bridge::GrpcServiceInfoResponse;
 
 const CETUS: &str = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
+const PATCH_DIGEST: &str = "5aa1c0ffee0000000000000000000000000000000000000000000000000000abcd";
+
+fn compiled_patch(digest: &str) -> serde_json::Value {
+    json!({ "expected_patch_digest": digest })
+}
 
 /// The REAL :9006 calibration attestation that produced the 32 QUEUE_FALSE_PROMOTION rows.
 fn real_calibration_attestation() -> serde_json::Value {
@@ -29,7 +36,7 @@ fn target_bound_attestation() -> serde_json::Value {
         "e2_gate_eligible": true,
         "target_pkg_id": CETUS,
         "checkpoint_9006": 341905796,
-        "compiled_patch": "0x5aa1c0ffee0000000000000000000000000000000000000000000000000000abcd",
+        "compiled_patch": compiled_patch(PATCH_DIGEST),
         "version_guard": { "checkpoint_match": true }
     })
 }
@@ -56,6 +63,17 @@ fn patched_verdict(
         vm_error_detail: None,
         gas_computation_cost: 1,
         events_count: if grpc_status == "vm_success" { 1 } else { 0 },
+    }
+}
+
+fn service_info(checkpoint_height: u64) -> GrpcServiceInfoResponse {
+    GrpcServiceInfoResponse {
+        chain_id: "35834a8a".to_string(),
+        chain: "mainnet".to_string(),
+        epoch: 900,
+        checkpoint_height,
+        server: "offline-fixture".to_string(),
+        duration_ms: 0,
     }
 }
 
@@ -87,7 +105,7 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
     );
     assert_eq!(
         F::evaluate_patched_control_gate(
-            Some(&mk(false, true, json!("0xabc"), CETUS, 341905796)),
+            Some(&mk(false, true, compiled_patch("abc"), CETUS, 341905796)),
             CETUS,
             341905796
         )
@@ -96,7 +114,7 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
     );
     assert_eq!(
         F::evaluate_patched_control_gate(
-            Some(&mk(true, false, json!("0xabc"), CETUS, 341905796)),
+            Some(&mk(true, false, compiled_patch("abc"), CETUS, 341905796)),
             CETUS,
             341905796
         )
@@ -105,7 +123,7 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
     );
     assert_eq!(
         F::evaluate_patched_control_gate(
-            Some(&mk(true, true, json!(""), CETUS, 341905796)),
+            Some(&mk(true, true, compiled_patch(""), CETUS, 341905796)),
             CETUS,
             341905796
         )
@@ -114,7 +132,13 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
     );
     assert_eq!(
         F::evaluate_patched_control_gate(
-            Some(&mk(true, true, json!("0xabc"), "0xdeadbeef", 341905796)),
+            Some(&mk(
+                true,
+                true,
+                compiled_patch("abc"),
+                "0xdeadbeef",
+                341905796
+            )),
             CETUS,
             341905796
         )
@@ -123,7 +147,7 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
     );
     assert_eq!(
         F::evaluate_patched_control_gate(
-            Some(&mk(true, true, json!("0xabc"), CETUS, 341905804)),
+            Some(&mk(true, true, compiled_patch("abc"), CETUS, 341905804)),
             CETUS,
             341905796
         )
@@ -133,12 +157,35 @@ fn pkg175_t8_gate_fails_closed_on_each_missing_condition() {
 }
 
 #[test]
+fn pkg175_t8_compiled_patch_requires_the_producer_object_digest() {
+    for invalid in [
+        serde_json::Value::Null,
+        json!(PATCH_DIGEST),
+        json!({}),
+        json!({ "expected_patch_digest": null }),
+        json!({ "expected_patch_digest": "  " }),
+    ] {
+        let mut att = target_bound_attestation();
+        att["compiled_patch"] = invalid;
+        let (ok, reason) = F::evaluate_patched_control_gate(Some(&att), CETUS, 341905796);
+        assert!(!ok);
+        assert_eq!(reason, "compiled_patch_digest_empty");
+    }
+    let att = target_bound_attestation();
+    assert_eq!(
+        att["compiled_patch"]["expected_patch_digest"].as_str(),
+        Some(PATCH_DIGEST)
+    );
+    assert!(F::evaluate_patched_control_gate(Some(&att), CETUS, 341905796).0);
+}
+
+#[test]
 fn pkg175_t8_gate_accepts_a_real_target_bound_control() {
     let att = json!({
         "e2_gate_eligible": true,
         "target_pkg_id": CETUS,
         "checkpoint_9006": 341905796,
-        "compiled_patch": "0x5aa1c0ffee0000000000000000000000000000000000000000000000000000abcd",
+        "compiled_patch": compiled_patch(PATCH_DIGEST),
         "version_guard": { "checkpoint_match": true }
     });
     let (ok, reason) = F::evaluate_patched_control_gate(Some(&att), CETUS, 341905796);
@@ -148,7 +195,11 @@ fn pkg175_t8_gate_accepts_a_real_target_bound_control() {
 
 #[test]
 fn pkg175_t8_only_concrete_effects_are_positive() {
-    for ok in ["vm_success", "defect_abort_confirmed"] {
+    for ok in [
+        "vm_success",
+        "property_violation_confirmed",
+        "defect_abort_confirmed",
+    ] {
         assert!(
             F::fork_status_is_concrete_effect(ok),
             "{ok} must be a concrete effect"
@@ -236,6 +287,20 @@ fn pkg175_t8_second_path_measurement_fails_closed_on_zero_or_mismatched_checkpoi
 }
 
 #[test]
+fn pkg175_t8_measurement_blocks_attestation_and_verdict_on_b_but_job_on_a() {
+    let mut att = target_bound_attestation();
+    att["checkpoint_9006"] = json!(341905804);
+    let verdict = patched_verdict(true, "property_violation_confirmed", 341905804, 0.0);
+    let (profit, reason) =
+        F::evaluate_patched_control_measurement(Some(&att), CETUS, 341905796, &verdict);
+    assert_eq!(
+        profit, None,
+        "A != B must fail even when attestation and verdict agree on B"
+    );
+    assert_eq!(reason, "patched_control_checkpoint_mismatch");
+}
+
+#[test]
 fn pkg175_t8_second_path_measurement_rejects_no_effects_and_grpc_errors() {
     let att = target_bound_attestation();
     for grpc_status in ["vm_success_no_effects", "grpc_error"] {
@@ -265,6 +330,127 @@ fn pkg175_t8_second_path_measurement_accepts_a_real_target_bound_control() {
             "a real target-bound control must remain measurable"
         );
         assert_eq!(reason, "ok");
+    }
+}
+
+#[test]
+fn pkg175_t8_simulation_rejects_missing_or_changed_snapshot_identity() {
+    let pre = service_info(341905796);
+    assert_eq!(
+        F::validate_simulation_snapshot_identity(&pre, &pre),
+        Ok(341905796)
+    );
+    let mut chain_id_changed = pre.clone();
+    chain_id_changed.chain_id = "deadbeef".to_string();
+    assert!(F::validate_simulation_snapshot_identity(&pre, &chain_id_changed).is_err());
+    let mut chain_changed = pre.clone();
+    chain_changed.chain = "testnet".to_string();
+    assert!(F::validate_simulation_snapshot_identity(&pre, &chain_changed).is_err());
+    let mut epoch_changed = pre.clone();
+    epoch_changed.epoch += 1;
+    assert!(F::validate_simulation_snapshot_identity(&pre, &epoch_changed).is_err());
+    let checkpoint_changed = service_info(341905804);
+    assert!(F::validate_simulation_snapshot_identity(&pre, &checkpoint_changed).is_err());
+    let mut missing = pre.clone();
+    missing.chain_id.clear();
+    assert_eq!(
+        F::validate_simulation_snapshot_identity(&pre, &missing),
+        Err("simulation_snapshot_identity_missing".to_string())
+    );
+}
+
+#[test]
+fn pkg175_t8_plain_success_is_control_measurement_not_violation_witness() {
+    let normal_events = [json!({"event_type": "coin_received", "amount": 1})];
+    assert!(!F::has_explicit_property_bound_violation(
+        &normal_events,
+        "PROP_SWAP"
+    ));
+    assert!(!F::fork_status_is_independent_violation_witness(
+        "vm_success"
+    ));
+    assert!(F::has_explicit_property_bound_violation(
+        &[json!({"property_id": "PROP_SWAP", "violation": true})],
+        "PROP_SWAP"
+    ));
+    assert!(!F::has_explicit_property_bound_violation(
+        &[json!({"property_id": "OTHER", "violation": true})],
+        "PROP_SWAP"
+    ));
+    assert!(F::fork_status_is_independent_violation_witness(
+        "property_violation_confirmed"
+    ));
+    assert!(F::fork_status_is_independent_violation_witness(
+        "defect_abort_confirmed"
+    ));
+
+    let att = target_bound_attestation();
+    let normal_success = patched_verdict(false, "vm_success", 341905796, 0.0);
+    let (profit, reason) =
+        F::evaluate_patched_control_measurement(Some(&att), CETUS, 341905796, &normal_success);
+    assert_eq!(
+        profit,
+        Some(0.0),
+        "patched SUCCESS remains a negative control"
+    );
+    assert_eq!(reason, "ok");
+}
+
+#[test]
+fn pkg175_t8_harvested_ptb_requires_exact_job_and_witness_binding() {
+    let expected = HarvestedPtbJobBinding::new(CETUS, "pool", "swap", "PROP_SWAP", "JOB-42");
+    let valid = json!({
+        "package_digest": CETUS,
+        "target_module": "pool",
+        "target_function": "swap",
+        "property_id": "PROP_SWAP",
+        "witness_id": "JOB-42",
+        "sequence": {"inputs": [], "commands": [
+            {"MoveCall": {"package": CETUS, "module": "pool", "function": "swap"}}
+        ]}
+    });
+    let valid_raw = serde_json::to_string(&valid).unwrap();
+    assert_eq!(
+        validate_harvested_ptb_job_binding(&valid_raw, &expected),
+        Ok(())
+    );
+
+    let mut wrong_call = valid.clone();
+    wrong_call["sequence"]["commands"][0]["MoveCall"]["function"] = json!("bar");
+    assert_eq!(
+        validate_harvested_ptb_job_binding(&serde_json::to_string(&wrong_call).unwrap(), &expected),
+        Err("harvested_ptb_call_target_mismatch".to_string()),
+        "a foo job must never harvest a bar PTB"
+    );
+    for (field, wrong) in [
+        ("package_digest", "0xdeadbeef"),
+        ("target_module", "other"),
+        ("target_function", "other"),
+        ("property_id", "OTHER"),
+        ("witness_id", "OTHER-JOB"),
+    ] {
+        let mut mismatch = valid.clone();
+        mismatch[field] = json!(wrong);
+        assert!(validate_harvested_ptb_job_binding(
+            &serde_json::to_string(&mismatch).unwrap(),
+            &expected
+        )
+        .is_err());
+    }
+    for field in [
+        "package_digest",
+        "target_module",
+        "target_function",
+        "property_id",
+        "witness_id",
+    ] {
+        let mut missing = valid.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(validate_harvested_ptb_job_binding(
+            &serde_json::to_string(&missing).unwrap(),
+            &expected
+        )
+        .is_err());
     }
 }
 

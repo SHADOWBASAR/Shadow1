@@ -143,8 +143,23 @@ fn g0_seed_checkpoint_binding_and_no_duplicate_seeds() {
         shared_object_ids: vec![SHARED_OBJ.to_string()],
         bcs_ready: true,
     };
-    // checkpoint is a first-class binding field on the seed (no unbound seed)
-    assert_eq!(mk(G0_CHECKPOINT).checkpoint, G0_CHECKPOINT);
+    // Behavior on the generated seeds: changing ONLY the checkpoint binding keeps both seeds,
+    // while the identical VM1->VM2 redelivery below still deduplicates to one.
+    let distinct_checkpoints = MultiProtocolAggregator::deduplicate_ptb_seeds_with_hdc4096(
+        vec![mk(G0_CHECKPOINT), mk(G0_CHECKPOINT + 1)],
+        640,
+    );
+    assert_eq!(
+        distinct_checkpoints.len(),
+        2,
+        "different checkpoint bindings must not collapse into one replay seed"
+    );
+    assert!(distinct_checkpoints
+        .iter()
+        .any(|seed| seed.checkpoint == G0_CHECKPOINT));
+    assert!(distinct_checkpoints
+        .iter()
+        .any(|seed| seed.checkpoint == G0_CHECKPOINT + 1));
     // VM1->VM2 double delivery of the SAME seed dedupes to exactly ONE
     let delivered_twice = vec![mk(G0_CHECKPOINT), mk(G0_CHECKPOINT)];
     let deduped = MultiProtocolAggregator::deduplicate_ptb_seeds_with_hdc4096(delivered_twice, 640);
