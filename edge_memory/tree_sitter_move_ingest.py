@@ -34,6 +34,7 @@ from edge_memory.ladybug_graph_engine import (
     LadybugGraphEngine,
 )
 from scripts.indexing.move_tree_sitter_probe import (
+    CANONICAL_MOVE_GRAMMAR,
     MoveTreeSitterUnavailable,
     build_language as _probe_build_language,
     build_parser,
@@ -43,10 +44,7 @@ from scripts.indexing.move_tree_sitter_probe import (
 )
 from scripts.ops.monotonic_bus_and_lbug_sync import private_flock
 
-DEFAULT_MOVE_GRAMMAR = Path(
-    "/opt/shadow/tools/skry/third-party/sui/external-crates/move/"
-    "tooling/tree-sitter/build/move.so"
-)
+DEFAULT_MOVE_GRAMMAR = Path(CANONICAL_MOVE_GRAMMAR)
 DEFAULT_LADYBUG_DB = Path("/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug")
 DEFAULT_IPC_ROOT = Path("/srv/shadow/prod/ipc")
 GROUNDED_EVIDENCE_TOOLS = {
@@ -1047,7 +1045,16 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--db-path", type=Path, default=Path(os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH") or DEFAULT_LADYBUG_DB))
-    parser.add_argument("--grammar", type=Path, default=None, help="Defaults to SHADOW_TREE_SITTER_MOVE_SO or the Skry Move move.so")
+    parser.add_argument(
+        "--grammar",
+        type=Path,
+        default=None,
+        help=(
+            "Defaults to SHADOW_TREE_SITTER_MOVE_SO, then "
+            + CANONICAL_MOVE_GRAMMAR
+            + ", then backward-compatible discovery fallbacks"
+        ),
+    )
     parser.add_argument("--ipc-root", type=Path, default=None)
     parser.add_argument("--target", default=None)
     parser.add_argument("--source-tool", default="TreeSitterMove", help="Use a Movy-bearing name only for genuine Movy records")
