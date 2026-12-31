@@ -35,8 +35,15 @@
 #                SHADOW_DEPLOY_PROMOTE_MODE=existing-clean verlangt clean) ->
 #                kanonischer Venv -> Compat-Symlink -> Units install+enable
 #                (NICHT start) -> Reader-Readback (JSON).
-#   - --start  = separater Schritt: systemctl start der Rollen-Units
-#     (start auf bereits aktiven Units ist no-op; KEINE Restart-Semantik).
+#   - --start  = separater Schritt: systemctl start der Rollen-Units mit
+#     strikter Verifikation (jede Unit danach is-active=active, sonst Exit != 0;
+#     start auf bereits aktiven Units ist no-op; KEINE Restart-Semantik).
+#     Fuer shadow-movy-fork-9002.service: kontrollierter Handover des
+#     nachgewiesenen Legacy-Forks (Identitaet via /proc: Binary/cmdline/UID/
+#     Checkpoint/RPC; nur diese PID(en) einzeln per TERM; kein kill -9, kein
+#     Swarm-Kill; Fremdprozess/blockierter Port => hart fehlschlagen) und
+#     Post-Start-Verifikation des echten Loopback-Listeners 127.0.0.1:9002
+#     (CodeRabbit-Finding 6, 2026-12-31).
 #   - --rollback <backup-dir> = Restore der mutierten Flaechen aus dem Backup.
 # Kein Swarm-Kill, keine Mainnet-TX, keine DB-/Graph-Resets, keine Secrets,
 # keine Credential-/Gateway-/Model-Aenderungen; F-27/F-28; E2=0/E3=0;
@@ -68,6 +75,21 @@ VENV_COMPAT_LINK="/srv/shadow/venvs/shadow"
 # Unit-Ziel (Default kanonisch; SHADOW_DEPLOY_SYSTEMD_DIR ist NUR ein
 # Testability-Override fuer die Fault-Injection-Tests, kein Gate-Parameter).
 SYSTEMD_TARGET_DIR="${SHADOW_DEPLOY_SYSTEMD_DIR:-/etc/systemd/system}"
+# CodeRabbit-Finding 6 (2026-12-31): dedizierter VM1-Movy-Fork + Handover-Vertrag
+MOVY_FORK_UNIT="shadow-movy-fork-9002.service"
+MOVY_FORK_BIN="/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork"
+MOVY_FORK_RPC="127.0.0.1:9002"
+MOVY_FORK_CHECKPOINT="341905794"
+MOVY_FORK_PORT_WAIT_SECS="${MOVY_FORK_PORT_WAIT_SECS:-30}"
+# /proc-Root (Default echt; SHADOW_DEPLOY_PROC_ROOT ist NUR ein
+# Testability-Override fuer die Fault-Injection-Tests, kein Gate-Parameter).
+PROC_ROOT="${SHADOW_DEPLOY_PROC_ROOT:-/proc}"
+# Externes kill-Binary (Default /usr/bin/kill; bewusst NICHT das bash-Builtin,
+# damit der Aufruf deterministisch per PATH/Absolutpfad aufgeloest und fuer die
+# Fault-Injection-Tests stubbar ist). SHADOW_DEPLOY_KILL_BIN ist NUR ein
+# Testability-Override; im Betrieb gilt /usr/bin/kill. Ausschliesslich TERM;
+# kein kill -9, kein Swarm-Kill (CodeRabbit-Finding 6, 2026-12-31).
+KILL_BIN="${SHADOW_DEPLOY_KILL_BIN:-/usr/bin/kill}"
 STAGING_ROOT="${STAGING_ROOT:-/srv/shadow/staging}"
 CARGO_LOCK_FILE="${STAGING_ROOT}/.ersin5-cargo.lock"
 PYBUILD_DIR="/srv/shadow/build/ersin5-deploy/py-pkg"
@@ -201,6 +223,81 @@ cross_vm_readback() {  # Apply-Gate: beide Prod-Heads E1 messen (lokal + Peer pe
   if [ "${local_head}" != "${peer_head}" ]; then
     log "WARN: Prod-Heads weichen ab (gestufter Rollout moeglich; Reader entscheidet)"
   fi
+  return 0
+}
+
+port_9002_pids() {  # PIDs mit Listener auf :9002 (leer = Port frei)
+  sudo ss -ltnp 2>/dev/null | awk '$4 ~ /:9002$/ {print}' \
+    | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true
+}
+
+pid_identity_proven() {  # $1 = PID; wahr NUR fuer den exakt erwarteten Legacy-Fork
+  local pid="$1" exe cmdline uid want_uid tok
+  [ -d "${PROC_ROOT}/${pid}" ] || return 1
+  exe="$(sudo readlink "${PROC_ROOT}/${pid}/exe" 2>/dev/null || true)"
+  [ "${exe}" = "${MOVY_FORK_BIN}" ] || return 1
+  cmdline=" $(sudo tr '\0' ' ' < "${PROC_ROOT}/${pid}/cmdline" 2>/dev/null || true) "
+  for tok in "${MOVY_FORK_BIN}" start --network mainnet --checkpoint "${MOVY_FORK_CHECKPOINT}" --rpc-addr "${MOVY_FORK_RPC}"; do
+    case "${cmdline}" in
+      *" ${tok} "*) ;;
+      *) return 1 ;;
+    esac
+  done
+  want_uid="$(id -u azureuser 2>/dev/null || true)"
+  [ -n "${want_uid}" ] || return 1
+  uid="$(awk '/^Uid:/ {print $2; exit}' "${PROC_ROOT}/${pid}/status" 2>/dev/null || true)"
+  [ "${uid}" = "${want_uid}" ] || return 1
+  return 0
+}
+
+legacy_fork_handover() {  # kontrollierter TERM-Handover; Fremdprozess/Portblock => hart fehlschlagen
+  local pids pid i
+  pids="$(port_9002_pids)"
+  if [ -z "${pids}" ]; then
+    log "movy-fork handover: kein Listener auf :9002 (Port frei, kein Legacy-Prozess)"
+    return 0
+  fi
+  # Pass 1: JEDE PID auf :9002 nachweisen (all-or-nothing; keine andere PID wird je beendet)
+  for pid in ${pids}; do
+    if ! pid_identity_proven "${pid}"; then
+      log "movy-fork handover: PID ${pid} auf :9002 entspricht NICHT dem nachgewiesenen Legacy-Fork (Binary/cmdline/UID/Checkpoint/RPC) -> wird NICHT beendet"
+      return 1
+    fi
+  done
+  # Pass 2: nur die nachgewiesenen alten sui-fork-PIDs kontrolliert per TERM beenden
+  for pid in ${pids}; do
+    log "movy-fork handover: nachgewiesener Legacy-Fork PID ${pid} -> TERM (kontrolliert; kein kill -9; kein Swarm-Kill)"
+    "${KILL_BIN}" -TERM "${pid}" || return 1
+  done
+  for i in $(seq 1 "${MOVY_FORK_PORT_WAIT_SECS}"); do
+    pids="$(port_9002_pids)"
+    if [ -z "${pids}" ]; then
+      log "movy-fork handover: Port :9002 frei nach ${i}s"
+      return 0
+    fi
+    sleep 1
+  done
+  log "movy-fork handover: Port :9002 nach ${MOVY_FORK_PORT_WAIT_SECS}s weiterhin belegt -> hart fehlschlagen"
+  return 1
+}
+
+movy_fork_listener_ok() {  # echter Loopback-Listener 127.0.0.1:9002 nach Unit-Start
+  sudo ss -ltn 2>/dev/null | awk '$4 == "127.0.0.1:9002" {found=1} END {exit found?0:1}'
+}
+
+start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER inaktiver Unit
+  local u="$1" state
+  if ! sudo systemctl start "${u}" 2>/dev/null; then
+    log "START FAILED: ${u}"
+    return 1
+  fi
+  state="$(systemctl is-active "${u}" 2>/dev/null || echo unknown)"
+  if [ "${state}" != "active" ]; then
+    log "START FAILED (inactive): ${u} -> state=${state} (Exit 0 bei inaktiver Unit ist verboten)"
+    return 1
+  fi
+  START_RESULTS="${START_RESULTS}${u}:${state} "
+  log "START ${u} -> ${state}"
   return 0
 }
 
@@ -636,22 +733,53 @@ if [ "$MODE" = "start" ]; then
   head_now="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
   [ -n "$head_now" ] || die "kein prod-repo unter ${REPO_ROOT}; erst --apply ausfuehren"
   log "start: prod-repo @ ${head_now} (erwarteter Kandidat ${COMMIT}; Abweichung = Operator-Entscheidung)"
+  # CodeRabbit-Finding 6 (2026-12-31): kontrollierter Legacy-Fork-Handover NUR
+  # fuer die movy-fork-Unit (Identitaet per /proc; nur diese eine PID per TERM;
+  # kein kill -9; kein Swarm-Kill; Fremdprozess/blockierter Port => Fehler).
+  case " ${ROLE_UNITS[*]} " in
+    *" ${MOVY_FORK_UNIT} "*)
+      if ! legacy_fork_handover; then
+        DEPLOY_RB_MODE="start"
+        DEPLOY_RB_ROLE="$ROLE"
+        DEPLOY_RB_START_FAILED="$MOVY_FORK_UNIT"
+        DEPLOY_RB_START_FAILED_REASON="legacy-fork-handover"
+        emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
+        die "movy-fork handover fehlgeschlagen (kein Unit-Start ausgefuehrt)"
+      fi
+      ;;
+  esac
   START_RESULTS=""
   for u in ${ROLE_UNITS[@]}; do
-    if sudo systemctl start "$u" 2>/dev/null; then
-      state="$(systemctl is-active "$u" 2>/dev/null || echo unknown)"
-      START_RESULTS="${START_RESULTS}${u}:${state} "
-      log "START ${u} -> ${state}"
-    else
-      log "START FAILED: ${u}"; DEPLOY_RB_MODE="start"; DEPLOY_RB_ROLE="$ROLE"; DEPLOY_RB_START_FAILED="$u"
-      emit_readback "-"; exit 1
+    if ! start_unit_verified "$u"; then
+      DEPLOY_RB_MODE="start"
+      DEPLOY_RB_ROLE="$ROLE"
+      DEPLOY_RB_START_FAILED="$u"
+      DEPLOY_RB_START_RESULTS="${START_RESULTS}"
+      emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
+      exit 1
     fi
   done
+  # Post-Start: tatsaechlicher Loopback-Listener fuer die movy-fork-Unit
+  case " ${ROLE_UNITS[*]} " in
+    *" ${MOVY_FORK_UNIT} "*)
+      if ! movy_fork_listener_ok; then
+        log "START FAILED: ${MOVY_FORK_UNIT} ist aktiv, aber 127.0.0.1:9002 lauscht nicht (Loopback-Listener fehlt)"
+        DEPLOY_RB_MODE="start"
+        DEPLOY_RB_ROLE="$ROLE"
+        DEPLOY_RB_START_FAILED="$MOVY_FORK_UNIT"
+        DEPLOY_RB_START_FAILED_REASON="no-loopback-listener"
+        DEPLOY_RB_START_RESULTS="${START_RESULTS}"
+        emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
+        exit 1
+      fi
+      log "movy-fork listener OK: 127.0.0.1:9002 (Loopback)"
+      ;;
+  esac
   DEPLOY_RB_MODE="start"
   DEPLOY_RB_ROLE="$ROLE"
   DEPLOY_RB_REPO_HEAD="${head_now}"
   DEPLOY_RB_START_RESULTS="${START_RESULTS}"
-  DEPLOY_RB_NOTE="systemctl start is no-op on already-active units; no restart semantics"
+  DEPLOY_RB_NOTE="systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork loopback listener 127.0.0.1:9002 verified"
   emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
   log "START COMPLETE rc=0; Reader: is-active-Werte im Readback pruefen"
   exit 0

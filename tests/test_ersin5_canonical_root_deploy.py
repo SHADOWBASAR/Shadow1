@@ -144,6 +144,23 @@ if [ "$1" = "is-enabled" ]; then
   if [ "$2" = "shadow-fi-a.service" ]; then echo "disabled"; exit 0; fi
   exit 1
 fi
+if [ "$1" = "is-active" ]; then
+  cat "$IS_ACTIVE_FILE" 2>/dev/null || echo unknown
+  exit 0
+fi
+exit 0
+STUB
+cat > "$SB/bin/kill" <<'STUB'
+#!/usr/bin/env bash
+echo "kill $*" >> "$KILL_LOG"
+if [ "$KILL_FREES_PORT" = "1" ] && [ "$1" = "-TERM" ]; then
+  : > "$SS_STATE"
+fi
+exit 0
+STUB
+cat > "$SB/bin/ss" <<'STUB'
+#!/usr/bin/env bash
+cat "$SS_STATE" 2>/dev/null
 exit 0
 STUB
 cat > "$SB/bin/mv" <<'STUB'
@@ -156,13 +173,19 @@ if [ "$n" = "$MV_FAIL_AT" ]; then
 fi
 exec /usr/bin/mv "$@"
 STUB
-chmod +x "$SB/bin/sudo" "$SB/bin/systemctl" "$SB/bin/mv"
+chmod +x "$SB/bin/sudo" "$SB/bin/systemctl" "$SB/bin/kill" "$SB/bin/ss" "$SB/bin/mv"
 export PATH="$SB/bin:$PATH"
 export SYSTEMCTL_LOG="$SB/systemctl.log"; : > "$SYSTEMCTL_LOG"
 export MV_LOG="$SB/mv.log"; : > "$MV_LOG"; export MV_FAIL_AT=999999
 export SHADOW_DEPLOY_SOURCE_ONLY=1
 export SHADOW_ROOT="$SB/prod"
 export SHADOW_DEPLOY_SYSTEMD_DIR="$SB/systemd"
+export SHADOW_DEPLOY_PROC_ROOT="$SB/proc"
+export SHADOW_DEPLOY_KILL_BIN="$SB/bin/kill"
+export SS_STATE="$SB/ss-state.txt"; : > "$SS_STATE"
+export KILL_LOG="$SB/kill.log"; : > "$KILL_LOG"
+export KILL_FREES_PORT=0
+export IS_ACTIVE_FILE="$SB/is-active.txt"; echo active > "$IS_ACTIVE_FILE"
 
 source "$DEPLOY"
 
@@ -239,6 +262,72 @@ grep -q "disable shadow-fi-a.service" "$SYSTEMCTL_LOG" || fail "F3: enable-state
 grep -q "disable shadow-fi-b.service" "$SYSTEMCTL_LOG" || fail "F3: neue Unit nicht disabled"
 if grep -q "enable shadow-fi-a.service" "$SYSTEMCTL_LOG"; then fail "F3: Rollback hat faelschlich enabled"; fi
 ok "F3 (Finding 3): Unit-Datei + Enable-Zustand exakt restauriert"
+
+echo "=== F4: fremder Prozess auf :9002 wird NIE beendet ==="
+rm -rf "$SB/proc"; mkdir -p "$SB/proc/4242"
+AZUID="$(id -u azureuser 2>/dev/null || echo 1000)"
+ln -s "/usr/bin/foreign-bin" "$SB/proc/4242/exe"
+echo "/usr/bin/foreign-bin start --network mainnet --checkpoint 341905794 --rpc-addr 127.0.0.1:9002" > "$SB/proc/4242/cmdline"
+echo "Name: foreign" > "$SB/proc/4242/status"
+echo "Uid: $AZUID $AZUID $AZUID $AZUID" >> "$SB/proc/4242/status"
+echo 'LISTEN 0 128 127.0.0.1:9002 0.0.0.0:* users:(("foreign",pid=4242,fd=9))' > "$SS_STATE"
+: > "$KILL_LOG"
+set +e; legacy_fork_handover; F4RC=$?; set -e
+[ "$F4RC" -ne 0 ] || fail "F4: Fremdprozess haette hart fehlschlagen muessen (rc=0)"
+[ ! -s "$KILL_LOG" ] || fail "F4: fremder Prozess wurde dennoch beendet"
+ok "F4: fremder Prozess (falsches Binary) wird nie beendet; hartes Fehlschlagen"
+rm -f "$SB/proc/4242/exe"
+ln -s "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork" "$SB/proc/4242/exe"
+echo "/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork start --network mainnet --checkpoint 341905794 --data-dir /srv/shadow/runs/legacy-fork-data --rpc-addr 127.0.0.1:9002" > "$SB/proc/4242/cmdline"
+echo "Name: sui-fork" > "$SB/proc/4242/status"
+echo "Uid: 0 0 0 0" >> "$SB/proc/4242/status"
+: > "$KILL_LOG"
+set +e; legacy_fork_handover; F4BRC=$?; set -e
+[ "$F4BRC" -ne 0 ] || fail "F4b: UID-Fremdprozess haette fehlschlagen muessen"
+[ ! -s "$KILL_LOG" ] || fail "F4b: UID-Fremdprozess wurde dennoch beendet"
+ok "F4b: richtiges Binary, falscher UID -> kein kill, hartes Fehlschlagen"
+
+echo "=== F5: belegter Port blockiert (TERM ok, Port bleibt busy) ==="
+echo "Name: sui-fork" > "$SB/proc/4242/status"
+echo "Uid: $AZUID $AZUID $AZUID $AZUID" >> "$SB/proc/4242/status"
+echo 'LISTEN 0 128 127.0.0.1:9002 0.0.0.0:* users:(("sui-fork",pid=4242,fd=9))' > "$SS_STATE"
+: > "$KILL_LOG"; export KILL_FREES_PORT=0
+MOVY_FORK_PORT_WAIT_SECS=2
+set +e; legacy_fork_handover; F5RC=$?; set -e
+MOVY_FORK_PORT_WAIT_SECS=30
+[ "$F5RC" -ne 0 ] || fail "F5: belegter Port haette hart fehlschlagen muessen (rc=0)"
+grep -q "kill -TERM 4242" "$KILL_LOG" || fail "F5: korrekter Legacy-Fork wurde nicht per TERM beendet"
+ok "F5: korrekter Fork per TERM beendet; Port bleibt belegt -> hartes Fehlschlagen"
+
+echo "=== F6: korrekter Legacy-Fork wird per TERM beendet, Port wird frei ==="
+export KILL_FREES_PORT=1
+: > "$KILL_LOG"
+set +e; legacy_fork_handover; F6RC=$?; set -e
+export KILL_FREES_PORT=0
+[ "$F6RC" -eq 0 ] || fail "F6: Handover des korrekten Forks haette OK sein muessen"
+grep -q "kill -TERM 4242" "$KILL_LOG" || fail "F6: kein kontrolliertes TERM"
+if grep -q "kill -9" "$KILL_LOG" 2>/dev/null; then fail "F6: kill -9 wurde verwendet"; fi
+ok "F6: nachgewiesener Legacy-Fork per TERM beendet; Port-frei erkannt"
+
+echo "=== F7: inaktiver Unit-Start liefert Fehler (kein Exit 0) ==="
+START_RESULTS=""
+echo failed > "$IS_ACTIVE_FILE"
+set +e; start_unit_verified "shadow-fi-a.service"; F7RC=$?; set -e
+[ "$F7RC" -ne 0 ] || fail "F7: inaktive Unit haette nonzero liefern muessen"
+echo active > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-a.service"; F7OKRC=$?; set -e
+[ "$F7OKRC" -eq 0 ] || fail "F7: aktive Unit haette OK liefern muessen"
+grep -q "systemctl start shadow-fi-a.service" "$SYSTEMCTL_LOG" || fail "F7: systemctl start wurde nicht ausgefuehrt"
+ok "F7: inaktive Unit -> Fehler; aktive Unit -> OK (is-active verifiziert)"
+
+echo "=== F7b: Loopback-Listener-Verifikation ==="
+: > "$SS_STATE"
+set +e; movy_fork_listener_ok; F7LRC=$?; set -e
+[ "$F7LRC" -ne 0 ] || fail "F7b: fehlender Listener haette fehlschlagen muessen"
+echo 'LISTEN 0 128 127.0.0.1:9002 0.0.0.0:*' > "$SS_STATE"
+movy_fork_listener_ok || fail "F7b: vorhandener Loopback-Listener nicht erkannt"
+ok "F7b: Loopback-Listener-Verifikation (127.0.0.1:9002) greift"
 
 echo "FAULT-HARNESS ALL-OK"
 """
@@ -435,6 +524,34 @@ class DeployScriptContractTest(unittest.TestCase):
         self.assertIn("SHADOW_DEPLOY_SYSTEMD_DIR", t)
         self.assertIn("/etc/systemd/system", t)
 
+    def test_start_path_hardening_finding_6(self):
+        t = _text(DEPLOY_SH)
+        # Kontrollierter Legacy-Fork-Handover (Identitaet, nur TERM)
+        self.assertIn("MOVY_FORK_UNIT", t)
+        self.assertIn("MOVY_FORK_BIN", t)
+        self.assertIn("/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork", t)
+        self.assertIn("legacy_fork_handover", t)
+        self.assertIn("pid_identity_proven", t)
+        self.assertIn("KILL_BIN", t)
+        self.assertIn("SHADOW_DEPLOY_KILL_BIN", t)
+        self.assertIn("/usr/bin/kill", t)
+        self.assertIn('-TERM "${' + 'pid}"', t)
+        self.assertNotIn('kill -9 "', t)
+        self.assertNotIn("killall", t)
+        self.assertNotIn("pkill", t)
+        self.assertIn("SHADOW_DEPLOY_PROC_ROOT", t)
+        # Strikte Unit-Start-Verifikation (Exit != 0 bei inaktiver Unit)
+        self.assertIn("start_unit_verified", t)
+        self.assertIn('if [ "${' + 'state}" != "active" ]', t)
+        self.assertIn("no-loopback-listener", t)
+        self.assertIn("127.0.0.1:9002", t)
+        # Reihenfolge: Handover VOR Unit-Start, Listener-Check NACH der Schleife
+        i_handover = t.index("legacy_fork_handover; then")
+        i_loop = t.index('start_unit_verified "$u"')
+        i_listener = t.index("movy_fork_listener_ok; then")
+        self.assertLess(i_handover, i_loop)
+        self.assertLess(i_loop, i_listener)
+
     @unittest.skipIf(not BASH_FUNCTIONAL, "bash not available/functional (native run on VM2 required)")
     def test_bash_syntax(self):
         for sh in (DEPLOY_SH, SETUP_VM1, SETUP_VM2):
@@ -587,6 +704,12 @@ class FaultInjectionTests(unittest.TestCase):
                 "FAULT-HARNESS OK: F1",
                 "FAULT-HARNESS OK: F2",
                 "FAULT-HARNESS OK: F3",
+                "FAULT-HARNESS OK: F4",
+                "FAULT-HARNESS OK: F4b",
+                "FAULT-HARNESS OK: F5",
+                "FAULT-HARNESS OK: F6",
+                "FAULT-HARNESS OK: F7",
+                "FAULT-HARNESS OK: F7b",
                 "FAULT-HARNESS ALL-OK",
             ):
                 self.assertIn(marker, proc.stdout)

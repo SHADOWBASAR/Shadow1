@@ -19,6 +19,11 @@ Group=azureuser
 # Kanonischer Ziel-Data-Dir: /srv/shadow/prod/movy-fork/9002; die Migration des
 # Legacy-Data-Dir ist Pre-Deploy-Preflight/Owner-Sache. 0 Mainnet-TX (read-only
 # Chain-State am festen Checkpoint); F-27/F-28; keine Secrets.
+# Start-Vertrag (CodeRabbit-Finding 6, 2026-12-31): deploy --start prueft vor
+# diesem Unit-Start die Listener-/Prozess-Identitaet auf 127.0.0.1:9002 und
+# beendet NUR den per /proc nachgewiesenen Legacy-Fork kontrolliert per TERM
+# (kein kill -9, kein Swarm-Kill; Fremdprozess/blockierter Port => Fehler)
+# und verifiziert danach is-active + den echten Loopback-Listener.
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 ExecStart=/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork start --network mainnet --checkpoint 341905794 --data-dir /srv/shadow/prod/movy-fork/9002 --rpc-addr 127.0.0.1:9002
 Restart=always
