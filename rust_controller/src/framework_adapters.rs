@@ -2571,7 +2571,8 @@ impl FullForkPtbVerifier {
         } else {
             0.0
         };
-        let fork_executed = simulation_attempted
+        // Supplied but structurally invalid BCS is a completed rejection, not a pending replay.
+        let fork_executed = (simulation_attempted || grpc_status == "invalid_bcs_v1")
             && !matches!(
                 grpc_status.as_str(),
                 "missing_bcs"
