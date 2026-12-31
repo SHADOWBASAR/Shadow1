@@ -1069,7 +1069,8 @@ def build_assignment_control_documents(
         applied: list[Mapping[str, Any]] = []
         selectors: list[str] = []
         for assignment in ordered_assignments:
-            candidates = [
+            raw_target_key = str(assignment.get("target_key") or "")
+            alias_candidates = [
                 row for row in canonical_by_key.get(
                     _normalized_assignment_target_key(assignment.get("target_key")), []
                 )
@@ -1079,6 +1080,13 @@ def build_assignment_control_documents(
                     row.get("doc_package_key") or row.get("protocol_slug")
                 ) == _normalized_control_target(target)
             ]
+            # Prefer the old exact-key match. An alias-only collision with
+            # different Move functions remains ambiguous and fail-closed.
+            exact_candidates = [
+                row for row in alias_candidates
+                if str(row.get("target_key") or "") == raw_target_key
+            ]
+            candidates = exact_candidates or alias_candidates
             module_functions = {str(row.get("module_fn") or "").strip() for row in candidates}
             if len(module_functions) != 1:
                 continue

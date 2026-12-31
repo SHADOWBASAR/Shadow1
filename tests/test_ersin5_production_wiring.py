@@ -217,6 +217,43 @@ def test_ersin5_assignment_target_protocol_alias_preserves_exact_move_binding(
     assert documents[0]["include_functions"] == ["pool::swap", "pool::liquidate"]
 
 
+@pytest.mark.parametrize("has_exact_key", [True, False])
+def test_ersin5_alias_collision_prefers_exact_or_fails_closed(
+    tmp_path: Path, has_exact_key: bool,
+) -> None:
+    ipc = tmp_path / "ipc"
+    _alias_control_fixture(ipc)
+    assignment_key = "Scallop_Protocol::pool::swap"
+    canonical_rows = [
+        {
+            "target_key": (assignment_key if has_exact_key else "scallop_protocol::pool::swap"),
+            "doc_package_key": "scallop-protocol",
+            "move_package_digest": PACKAGE,
+            "module_fn": "pool::swap",
+            "checkpoint_seq": CP,
+        },
+        {
+            "target_key": "scallop-protocol::pool::swap",
+            "doc_package_key": "scallop-protocol",
+            "move_package_digest": PACKAGE,
+            "module_fn": "pool::mint",
+            "checkpoint_seq": CP,
+        },
+    ]
+    documents, skipped = control.build_assignment_control_documents(
+        ipc, [{"rank": 1, "target_key": assignment_key, "assignment_id": "collision"}],
+        canonical_rows, GENERATION, PACKAGE, now_ms=1_000,
+    )
+    if has_exact_key:
+        assert skipped == []
+        assert len(documents) == 1
+        assert documents[0]["privilege_functions"][0] == "pool::swap"
+        assert "pool::mint" not in documents[0]["include_functions"]
+    else:
+        assert documents == []
+        assert skipped == [{"target_name": "scallop_protocol", "status": "NO_CANONICAL_ASSIGNMENT"}]
+
+
 @pytest.mark.parametrize(
     "target_key",
     [
