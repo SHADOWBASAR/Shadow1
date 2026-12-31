@@ -6143,6 +6143,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                                 &pers1_ipc_dir,
                                                                 &pers1_property,
                                                                 &pers1_witness,
+                                                                "smt",
                                                                 Some(pers1_seed_path.as_path()),
                                                                 &pers1_wit_u64,
                                                                 &pers1_wit_hex,
@@ -6483,10 +6484,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 let pers2_ctx = resolved_ctx.clone();
                                                 let pers2_seed = active_seed.clone();
                                                 let pers2_ipc_dir = effective_ipc_dir.clone();
-                                                let pers2_property = format!(
-                                                    "{}_concolic",
-                                                    compiled_artifacts.property_id
-                                                );
+                                                // R2 (2026-12-31): persist the CANONICAL
+                                                // property id; the concolic artifact name is
+                                                // derived inside the persist fn from the
+                                                // explicit artifact kind (file naming only).
+                                                let pers2_property = compiled_artifacts.property_id.clone();
                                                 let pers2_witness = mission_key.clone();
                                                 let pers2_raw_seed = raw_seed_opt.clone();
                                                 let pers2_wit_u64 = wit_u64.clone();
@@ -6497,6 +6499,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     &pers2_ipc_dir,
                                                     &pers2_property,
                                                     &pers2_witness,
+                                                    "concolic",
                                                     pers2_raw_seed.as_deref(),
                                                     &pers2_wit_u64,
                                                     &[],
@@ -6998,6 +7001,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                                     &pers3_ipc_dir,
                                                                     &pers3_property,
                                                                     &pers3_witness,
+                                                                    "smt",
                                                                     Some(pers3_seed_path.as_path()),
                                                                     &pers3_wit_u64,
                                                                     &pers3_wit_hex,
@@ -8258,13 +8262,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 };
                                 let (mut ctrl_raw, _) = {
                                     let drain_ptb_ctx = job_ctx.clone();
-                                    let drain_ptb_binding = HarvestedPtbJobBinding::new(
-                                        job.package_digest.clone(),
-                                        job.target_module.clone(),
-                                        job.target_function.clone(),
-                                        job.property_id.clone(),
-                                        job.job_id.clone(),
-                                    );
+                                    // R2 (2026-12-31): bind the harvest to the ORIGINAL
+                                    // witness id (the producing mission key, under which
+                                    // the seed docs are persisted) - never the validation
+                                    // job id, which no persisted doc carries.
+                                    let drain_ptb_binding =
+                                        HarvestedPtbJobBinding::for_original_witness(
+                                            job.package_digest.clone(),
+                                            job.target_module.clone(),
+                                            job.target_function.clone(),
+                                            job.property_id.clone(),
+                                            mission_key.clone(),
+                                        );
                                     tokio::task::spawn_blocking(move || {
                                         collect_concrete_candidate_ptb_for_target(
                                             &drain_ptb_ctx,
@@ -8289,13 +8298,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     };
                                     ctrl_raw = {
                                         let mod_ptb_ctx = mod_ctx.clone();
-                                        let mod_ptb_binding = HarvestedPtbJobBinding::new(
-                                            job.package_digest.clone(),
-                                            job.target_module.clone(),
-                                            job.target_function.clone(),
-                                            job.property_id.clone(),
-                                            job.job_id.clone(),
-                                        );
+                                        // R2 (2026-12-31): original-witness binding (see
+                                        // drain_ptb_binding above) - never the validation
+                                        // job id.
+                                        let mod_ptb_binding =
+                                            HarvestedPtbJobBinding::for_original_witness(
+                                                job.package_digest.clone(),
+                                                job.target_module.clone(),
+                                                job.target_function.clone(),
+                                                job.property_id.clone(),
+                                                mission_key.clone(),
+                                            );
                                         tokio::task::spawn_blocking(move || {
                                             collect_concrete_candidate_ptb_for_target(
                                                 &mod_ptb_ctx,
@@ -8332,17 +8345,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     Some(raw_bcs),
                                                 )
                                                 .await;
-                                        if unpatched_verdict.technical_verified
-                                                && shadow_rust_controller::framework_adapters::FullForkPtbVerifier::fork_status_is_concrete_effect(
-                                                    &unpatched_verdict.grpc_status,
-                                                )
-                                                && unpatched_verdict.net_balance_delta_usd.is_finite()
-                                            {
+                                        // R2 (2026-12-31): the unpatched secondary
+                                        // replay is only a disjoint second witness when it
+                                        // is checkpoint-bound to the queue job's pinned
+                                        // checkpoint (extracted, wired queue-verification
+                                        // predicate; no new crate).
+                                        if shadow_rust_controller::framework_adapters::FullForkPtbVerifier::unpatched_secondary_witness_bound_to_job_checkpoint(
+                                            &unpatched_verdict,
+                                            job.checkpoint,
+                                        ) {
                                                 sec_tool = Some("PARALLAX_Fork_Replay".to_string());
                                                 sec_fam = Some("parallax".to_string());
                                                 mask |= witness_family_bit("parallax");
                                                 non_vac = true;
                                                 disjoint_ok = true;
+                                            } else {
+                                                eprintln!(
+                                                    "[SecondaryWitnessBinding] job={} blocked (grpc_status={} verified_at_checkpoint={} job_checkpoint={})",
+                                                    job.job_id,
+                                                    unpatched_verdict.grpc_status,
+                                                    unpatched_verdict.verified_at_checkpoint,
+                                                    job.checkpoint
+                                                );
                                             }
                                     }
                                 }
@@ -8522,17 +8546,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .await
                 .unwrap_or_default();
                 for mut vf in verified_findings {
-                    // Gate-D harvest is finding-local: witness_id and property_id must not be
-                    // borrowed from another finding or from the ambient mission.
+                    // Gate-D harvest is finding-local: property_id and package_digest come
+                    // from the finding itself. R2 (2026-12-31): the witness id is the
+                    // ORIGINAL witness id (the producing mission key - verified_findings in
+                    // this cycle are exactly the current mission's candidate, and its seed
+                    // docs are persisted under that key), never the validation job id; and
+                    // the module name is resolved from the finding's qualified
+                    // 'protocol::module::function' id to the bare module the persisted
+                    // docs carry.
                     let (collected_gate_ptb_raw, _gate_ptb_cnt) = {
                         let gate_ptb_ctx = resolved_ctx.clone();
-                        let gate_ptb_binding = HarvestedPtbJobBinding::new(
-                            vf.package_digest.clone(),
-                            vf.target_module.clone(),
-                            active_seed.target_function.clone(),
-                            vf.property_id.clone(),
-                            vf.job_id.clone(),
-                        );
+                        let gate_module = shadow_rust_controller::framework_adapters::FullForkPtbVerifier::bare_module_from_qualified_module_id(&vf.target_module).to_string();
+                        let gate_ptb_binding =
+                            HarvestedPtbJobBinding::for_original_witness(
+                                vf.package_digest.clone(),
+                                gate_module,
+                                active_seed.target_function.clone(),
+                                vf.property_id.clone(),
+                                mission_key.clone(),
+                            );
                         tokio::task::spawn_blocking(move || {
                             collect_concrete_candidate_ptb_for_target(
                                 &gate_ptb_ctx,
@@ -13348,12 +13380,22 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
     effective_ipc_dir: &std::path::Path,
     property_id: &str,
     witness_id: &str,
+    artifact_kind: &str,
     raw_seed_path: Option<&std::path::Path>,
     witness_u64: &[u64],
     witness_hex: &[String],
     storage_isolated: bool,
 ) -> Vec<std::path::PathBuf> {
+    // R2 (2026-12-31): separate the CANONICAL property id (persisted in every doc
+    // field and the only id queue/Gate-D bindings match) from the CONCOLIC ARTIFACT
+    // name (file naming only). The artifact kind is an explicit parameter; the
+    // provenance is never sniffed from a property-id suffix.
     let prop_tag = sanitize_seed_tag(property_id);
+    let artifact_tag = if artifact_kind.eq_ignore_ascii_case("concolic") {
+        format!("{prop_tag}_concolic")
+    } else {
+        prop_tag.clone()
+    };
     let target_pkg_for_seed = VmExecutionBridge::read_move_toml_package_name(&ctx.package_path)
         .unwrap_or_else(|| seed.package_digest.clone());
     let json_seed_path_opt = raw_seed_path.and_then(|p| {
@@ -13454,11 +13496,12 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
         );
         doc.insert("property_id".to_string(), serde_json::json!(property_id));
         doc.insert("witness_id".to_string(), serde_json::json!(witness_id));
+        doc.insert("artifact_kind".to_string(), serde_json::json!(artifact_kind));
     }
     let valid_movy_input_json =
         serde_json::to_string_pretty(&valid_movy_input_doc).unwrap_or(valid_movy_input_json);
 
-    let file_name = format!("sat_{}.movy_input.json", prop_tag);
+    let file_name = format!("sat_{}.movy_input.json", artifact_tag);
     let mut pool_targets = vec![
         worker_out.join("seeds").join(&file_name),
         worker_out.join("queue").join(&file_name),
@@ -13485,11 +13528,14 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
         }
     }
 
-    let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", prop_tag));
+    let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", artifact_tag));
     let ipc_payload = serde_json::json!({
         "grounded": true,
-        // A TreeTracer inversion is a concrete trace, not a bytecode-grounded SMT proof.
-        "provenance": if property_id.ends_with("_concolic") { "CONCOLIC" } else { "BYTECODE_GROUNDED_SMT2" },
+        // A TreeTracer inversion is a concrete trace, not a bytecode-grounded SMT
+        // proof. R2 (2026-12-31): the provenance comes from the EXPLICIT artifact
+        // kind, never from sniffing a property-id suffix.
+        "provenance": if artifact_kind.eq_ignore_ascii_case("concolic") { "CONCOLIC" } else { "BYTECODE_GROUNDED_SMT2" },
+        "artifact_kind": artifact_kind,
         "target": ctx.target_name,
         "target_protocol": seed.target_protocol,
         "target_module": seed.target_module,
@@ -13523,6 +13569,7 @@ fn persist_sat_witness_and_replay_seed_to_target_pool(
     effective_ipc_dir: &std::path::Path,
     property_id: &str,
     witness_id: &str,
+    artifact_kind: &str,
     raw_seed_path: Option<&std::path::Path>,
     witness_u64: &[u64],
     witness_hex: &[String],
@@ -13536,6 +13583,7 @@ fn persist_sat_witness_and_replay_seed_to_target_pool(
         effective_ipc_dir,
         property_id,
         witness_id,
+        artifact_kind,
         raw_seed_path,
         witness_u64,
         witness_hex,
@@ -15296,6 +15344,7 @@ mod candidate_input_tests {
             &ipc_dir,
             "PROP_CETUS_001",
             "WITNESS-TEST",
+            "smt",
             Some(&raw_bcs),
             &[424242],
             &["0xdeadbeef".to_string()],

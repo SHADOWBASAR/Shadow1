@@ -1870,6 +1870,28 @@ impl HarvestedPtbJobBinding {
         }
     }
 
+    /// R2 (2026-12-31): verification-side harvest binding (queue drain + Gate-D).
+    /// The witness id MUST be the ORIGINAL witness id under which the seed/witness
+    /// docs were persisted (the producing mission key) - NEVER the validation job
+    /// id: no persisted doc carries a validation job id as its witness id, so a
+    /// job-id binding can never match and the coupled verification would silently
+    /// never run.
+    pub fn for_original_witness(
+        package_digest: impl Into<String>,
+        target_module: impl Into<String>,
+        target_function: impl Into<String>,
+        property_id: impl Into<String>,
+        original_witness_id: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            package_digest,
+            target_module,
+            target_function,
+            property_id,
+            original_witness_id,
+        )
+    }
+
     fn is_complete(&self) -> bool {
         [
             &self.package_digest,
@@ -1950,7 +1972,31 @@ pub fn validate_harvested_ptb_job_binding(
             && parts[2].trim() == expected.target_function.trim()
     });
     if !call_matches {
-        return Err("harvested_ptb_call_target_mismatch".to_string());
+        // R2 (2026-12-31): harvest native crash/trace PTB candidates WITHOUT weakening
+        // the required binding. Native crash/trace docs carry an explicit embedded BCS
+        // TransactionData::V1 payload instead of encoded sequence/commands. They remain
+        // bound through the SAME strict five-field metadata contract above
+        // (package/module/function/property/witness, exact match, none optional) plus a
+        // structurally valid unsigned transaction payload. Docs WITH encoded commands
+        // keep the exact MoveCall-target check unchanged.
+        let has_encoded_commands = doc
+            .pointer("/sequence/commands")
+            .or_else(|| doc.get("commands"))
+            .and_then(|value| value.as_array())
+            .is_some_and(|commands| !commands.is_empty());
+        if has_encoded_commands {
+            return Err("harvested_ptb_call_target_mismatch".to_string());
+        }
+        let native_bcs_bound = crate::parallax_fork::ParallaxForkRunner::
+            build_unsigned_bcs_transaction_data_v1_from_seed_json(raw_seed_or_trace.as_bytes())
+                .is_some_and(|bcs| {
+                    crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(
+                        &bcs,
+                    )
+                });
+        if !native_bcs_bound {
+            return Err("harvested_ptb_call_target_mismatch".to_string());
+        }
     }
     Ok(())
 }
@@ -2197,8 +2243,18 @@ impl FullForkPtbVerifier {
         if !gate_ok {
             return (None, gate_reason);
         }
-        // A normal patched SUCCESS is the negative control, not an independent vulnerability
-        // witness. Other concrete statuses still require a verified violation/abort verdict.
+        // R2 (2026-12-31): the patched control is the NEGATIVE control. A :9006 run that
+        // still confirms the property violation or a targeted defect abort proves the
+        // patch is NOT clean, so it must never be accepted as a measured patched control
+        // (no ZERO_LOSS_PASS / REPRODUCED_FP promotion from an ineffective patch).
+        if Self::fork_status_is_independent_violation_witness(&verdict.grpc_status) {
+            return (
+                None,
+                "patched_control_violation_status_not_clean".to_string(),
+            );
+        }
+        // A normal patched SUCCESS is the negative control, not an independent
+        // vulnerability witness.
         if !verdict.technical_verified && verdict.grpc_status != "vm_success" {
             return (None, "patched_control_not_technical_verified".to_string());
         }
@@ -2221,6 +2277,34 @@ impl FullForkPtbVerifier {
             );
         }
         (Some(verdict.net_balance_delta_usd), "ok".to_string())
+    }
+
+    /// R2 (2026-12-31): the queue-drain UNPATCHED secondary fork replay
+    /// (the planned '<job>_smt_parallax_secondary' PARALLAX replay) only forms the
+    /// disjoint second witness for a queue job when it is technically verified, shows
+    /// a concrete execution effect, reports a finite delta AND is checkpoint-bound to
+    /// the queue job's pinned checkpoint (non-zero and exactly equal). A secondary
+    /// replay answered at any other checkpoint never forms the job's two-witness pair.
+    pub fn unpatched_secondary_witness_bound_to_job_checkpoint(
+        verdict: &FullForkPtbVerificationRecord,
+        job_checkpoint: u64,
+    ) -> bool {
+        verdict.technical_verified
+            && Self::fork_status_is_concrete_effect(&verdict.grpc_status)
+            && verdict.net_balance_delta_usd.is_finite()
+            && job_checkpoint != 0
+            && verdict.verified_at_checkpoint == job_checkpoint
+    }
+
+    /// R2 (2026-12-31): NormalizedResult::target_module carries the controller's
+    /// qualified 'protocol::module::function' module id (or a bare module name). The
+    /// harvested seed docs persist the BARE module name, so the Gate-D harvest binding
+    /// must resolve the finding-local bare module segment (the second-to-last '::'
+    /// segment; the whole trimmed string when unqualified) instead of passing the
+    /// qualified triple, which can never match a persisted doc.
+    pub fn bare_module_from_qualified_module_id(qualified_module_or_triple: &str) -> &str {
+        let trimmed = qualified_module_or_triple.trim();
+        trimmed.rsplit("::").nth(1).unwrap_or(trimmed)
     }
 
     /// Checks whether an execution status or error indicates a targeted defect abort (MoveAbort,

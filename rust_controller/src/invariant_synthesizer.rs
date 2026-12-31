@@ -4359,6 +4359,11 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
 
 /// Extracts numeric fields from one unambiguous state struct declaration.
 /// Ambiguous modules, duplicate declarations, block comments and strings fail closed.
+/// R2 (2026-12-31): the MODULE IDENTITY of the state type is preserved - a qualified
+/// state type ('addr::module::Struct<..>' / 'module::Struct<..>') only binds to the
+/// struct declared in this source when its module segment matches the source's single
+/// module declaration; a foreign module's same-named struct fails closed instead of
+/// silently rebinding to the local leaf name.
 fn extract_numeric_state_fields(source_code: &str, state_type: &str) -> Option<Vec<String>> {
     let mut ty = state_type.trim();
     if let Some(rest) = ty.strip_prefix('&') {
@@ -4367,7 +4372,11 @@ fn extract_numeric_state_fields(source_code: &str, state_type: &str) -> Option<V
     if let Some(rest) = ty.strip_prefix("mut ") {
         ty = rest.trim_start();
     }
-    let struct_name = ty.split('<').next()?.rsplit("::").next()?.trim();
+    let type_head = ty.split('<').next()?.trim();
+    let (type_module, struct_name) = match type_head.rsplit_once("::") {
+        Some((module_path, leaf)) => (Some(module_path.trim()), leaf.trim()),
+        None => (None, type_head),
+    };
     if struct_name.is_empty()
         || !struct_name
             .bytes()
@@ -4376,8 +4385,23 @@ fn extract_numeric_state_fields(source_code: &str, state_type: &str) -> Option<V
         return None;
     }
     let cleaned = strip_move_comments(source_code);
-    if module_declarations(&cleaned).len() != 1 {
+    let declarations = module_declarations(&cleaned);
+    if declarations.len() != 1 {
         return None;
+    }
+    if let Some(type_module) = type_module {
+        let declared_leaf = declarations[0]
+            .rsplit("::")
+            .next()
+            .unwrap_or(declarations[0].as_str())
+            .trim();
+        let type_module_leaf = type_module.rsplit("::").next().unwrap_or(type_module).trim();
+        if declared_leaf.is_empty()
+            || type_module_leaf.is_empty()
+            || type_module_leaf != declared_leaf
+        {
+            return None;
+        }
     }
     let needle = format!("struct {struct_name}");
     let mut declarations = Vec::new();
@@ -5862,6 +5886,34 @@ mod tests {
 }
 "#;
         assert!(extract_numeric_state_fields(source, "&mut Pool").is_none());
+    }
+
+    #[test]
+    fn qualified_state_type_preserves_module_identity() {
+        let source = "module cetus::pool {
+    public struct Pool { reserve: u64, fee_bps: u64 }
+    public fun swap(pool: &mut Pool) { pool.reserve; }
+}
+";
+        // a qualified state type of THIS module binds to the local struct
+        assert_eq!(
+            extract_numeric_state_fields(source, "cetus::pool::Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
+        assert_eq!(
+            extract_numeric_state_fields(source, "0x1eab::pool::Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
+        // a FOREIGN module's same-named struct must fail closed (identity preserved,
+        // never silently rebound to the local leaf name)
+        assert!(extract_numeric_state_fields(source, "0x2::balance::Pool").is_none());
+        assert!(extract_numeric_state_fields(source, "&mut 0x2::balance::Pool").is_none());
+        assert!(extract_numeric_state_fields(source, "vault::Pool").is_none());
+        // an unqualified local state type keeps binding (current behavior)
+        assert_eq!(
+            extract_numeric_state_fields(source, "&mut Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
     }
 
     #[test]
