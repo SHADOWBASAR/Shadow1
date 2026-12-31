@@ -21,6 +21,13 @@ Contract properties asserted here:
   (canonical_generation_bound + generation identity + SHA-256 of priors
   JSON / lane Arrow / canonical VM export, each checked exactly against the
   staged files; reference: select_generation_bound_priors);
+- ERSIN5-LEONTIEF-TOCTOU (CodeRabbit): the receipt binding captures the
+  priors bytes ONCE and the producer parses + provenance-hashes EXACTLY
+  those verified bytes (no second unverified read of the lane file): a
+  generation swap landing between verification and parse either keeps the
+  OLD verified bytes consistently bound or fails closed -- new file values
+  are never mixed with the old bound receipt, and the lane Arrow /
+  canonical export hashes stay bound to the same verified pass;
 - generation/checkpoint/package guards: a divergent canonical export or a
   wrong package digest fails closed without touching the staged base Arrow;
 - zero-overwrite dual-graph rehydration from the canonical 174/99 anchors;
@@ -52,6 +59,7 @@ from research.quality_atlas.release_learning import (  # noqa: E402
     compute_leontief_generation_id,
     write_canonical_leontief_sbf_and_arrow,
 )
+import research.quality_atlas.unified_math_measured_inputs as unified_math_inputs  # noqa: E402
 from research.quality_atlas.unified_math_measured_inputs import (  # noqa: E402
     INPUTS_FILENAME,
     JETSON_CANONICAL_EXPORT_FILENAME,
@@ -658,3 +666,137 @@ def test_jetson_lane_with_bound_receipt_is_bound_and_constants_mirror_delivery(t
     assert JETSON_DELIVERY_RECEIPT_FILENAME == "jetson_delivery_receipt.json"
     assert JETSON_LANE_ARROW_FILENAME in ARTIFACT_FILES
     assert JETSON_CANONICAL_EXPORT_FILENAME == CANONICAL_ARTIFACT_FILE
+
+
+def test_jetson_lane_generation_swap_after_verification_never_mixes(
+    tmp_path, monkeypatch
+):
+    """CodeRabbit TOCTOU: a generation swap between verification and parse
+    must never mix new lane values with the old bound receipt.
+
+    Fault injection: the REAL receipt binding of generation A runs first;
+    the complete lane artifact set is then swapped to a REAL next-generation
+    delivery (generation B, different snapshot/generation id and different
+    measured row values) BEFORE the producer parses the priors.  The
+    producer must use EXACTLY the old verified bytes consistently (or fail
+    closed) -- it must never combine generation B file values with the
+    generation A receipt under bound=true.
+    """
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _ledger(memory / "verified_findings_ledger.jsonl")
+    _jetson_lane(ipc, canonical_root, canonical)
+    jetson = ipc / "jetson"
+    priors_path = jetson / "leontief_atlas_priors.json"
+
+    # Pre-swap sanity: the public report form of the binding is compact and
+    # JSON-serializable (the live-input report embeds it verbatim) and
+    # carries no captured payload.
+    public_binding = bind_jetson_lane_delivery_receipt(priors_path)
+    assert public_binding["bound"] is True
+    assert json.dumps(public_binding)
+    assert "priors_document" not in public_binding
+
+    # A REAL next-generation delivery (generation B): different snapshot,
+    # different generation id and different measured row values, so any
+    # mixed artifact is detectable in the values, not just the hashes.
+    other_root = tmp_path / "other"
+    row_b = _prior_row(OTHER_SNAPSHOT)
+    row_b.update(
+        {"module_fn": "pool::swap_gen_b", "primal_effort": 9.0, "adjoint_leverage": 9.0}
+    )
+    write_canonical_leontief_sbf_and_arrow(
+        [row_b],
+        arrow_path=other_root / "leontief_atlas_priors.arrow",
+        sbf_path=other_root / "leontief_atlas_priors.sbf",
+        json_compat_path=other_root / "leontief_atlas_priors.json",
+        checkpoint_seq=CP,
+        snapshot_sha256=OTHER_SNAPSHOT,
+        generation_id=compute_leontief_generation_id(OTHER_SNAPSHOT, CP),
+        imported_at="2026-12-31T00:00:00+00:00",
+    )
+
+    verified_a_bytes = priors_path.read_bytes()
+    generation_a = compute_leontief_generation_id(SNAPSHOT, CP)
+    arrow_a_sha256 = sha256_file(jetson / JETSON_LANE_ARROW_FILENAME)
+    export_a_sha256 = sha256_file(jetson / JETSON_CANONICAL_EXPORT_FILENAME)
+
+    original_verified_bind = (
+        unified_math_inputs._bind_jetson_lane_delivery_receipt_verified
+    )
+
+    def swap_generation_after_verification(path):
+        binding, verified_document = original_verified_bind(path)
+        if binding.get("bound"):
+            # The swap lands AFTER the receipt verification of generation A
+            # and BEFORE the producer parses the priors: the complete lane
+            # artifact set is replaced by the generation B delivery (the
+            # receipt rewrite has not landed yet -- the exact TOCTOU window
+            # the CodeRabbit review flagged).
+            (jetson / "leontief_atlas_priors.json").write_bytes(
+                (other_root / "leontief_atlas_priors.json").read_bytes()
+            )
+            (jetson / JETSON_LANE_ARROW_FILENAME).write_bytes(
+                (other_root / "leontief_atlas_priors.arrow").read_bytes()
+            )
+            (jetson / JETSON_CANONICAL_EXPORT_FILENAME).write_bytes(
+                (other_root / "leontief_atlas_priors.arrow").read_bytes()
+            )
+        return binding, verified_document
+
+    monkeypatch.setattr(
+        unified_math_inputs,
+        "_bind_jetson_lane_delivery_receipt_verified",
+        swap_generation_after_verification,
+    )
+
+    config = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+
+    # The swap really happened: the on-disk lane is generation B now, so a
+    # mixed artifact (new values + old receipt) would be observable.
+    assert priors_path.read_bytes() == (
+        other_root / "leontief_atlas_priors.json"
+    ).read_bytes()
+
+    priors_source = config["provenance"]["sources"]["leontief_atlas_priors"]
+    receipt_block = priors_source["delivery_receipt"]
+    # bound=true goes with the OLD verified generation A ONLY: every
+    # recorded identity and hash belongs to the verified byte capture,
+    # never to the swapped on-disk generation B.
+    assert priors_source["source"] == "jetson_lane"
+    assert receipt_block["bound"] is True
+    assert priors_source["sha256"] == hashlib.sha256(verified_a_bytes).hexdigest()
+    assert priors_source["snapshot_sha256"] == SNAPSHOT
+    assert priors_source["generation_id"] == generation_a
+    assert priors_source["checkpoint_seq"] == CP
+    assert receipt_block["priors_json_sha256"] == hashlib.sha256(
+        verified_a_bytes
+    ).hexdigest()
+    assert receipt_block["arrow_sha256"] == arrow_a_sha256
+    assert receipt_block["canonical_export_sha256"] == export_a_sha256
+    # ...and NONE of the recorded hashes matches the swapped on-disk files
+    # (the Arrow / canonical export checks stay bound to the verified pass).
+    assert priors_source["sha256"] != sha256_file(priors_path)
+    assert receipt_block["arrow_sha256"] != sha256_file(
+        jetson / JETSON_LANE_ARROW_FILENAME
+    )
+    assert receipt_block["canonical_export_sha256"] != sha256_file(
+        jetson / JETSON_CANONICAL_EXPORT_FILENAME
+    )
+    # The measured model VALUES come from the same verified generation A
+    # bytes; generation B's row never enters the measured model.
+    measured = config["provenance"]["measured"]
+    assert measured["measured_prior_rows"] == 1
+    assert measured["top_measured_targets"][0]["module_fn"] == "pool::swap"
+    assert measured["top_measured_targets"][0]["stage_effort_x"] == 1.0
+    assert measured["top_measured_targets"][0]["adjoint_y"] == 2.0
+    # Any LATER independent re-verification of the swapped lane fails
+    # closed (generation B is never re-bound against the generation A
+    # receipt).
+    rebound = original_verified_bind(priors_path)[0]
+    assert rebound["bound"] is False
+    assert rebound["error"] == "receipt_generation_id_mismatch"
