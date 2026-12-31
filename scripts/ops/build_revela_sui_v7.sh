@@ -28,7 +28,10 @@
 #       enum module allowance.mv must FAIL CLOSED with SUI_V7_ENUM_UNSUPPORTED
 #   G7  v6 regression: first v6 module of the reference corpus decompiles rc=0
 #   G8  (SHADOW_REVELA_V7_FULL_CORPUS=1) target 'query' corpus: 137/141 rc=0 and
-#       exactly 4 failures, every failure carrying SUI_V7_ENUM_UNSUPPORTED
+#       exactly 4 failures, every failure carrying SUI_V7_ENUM_UNSUPPORTED; a
+#       requested-but-failing G8 (missing corpus or count mismatch) is always
+#       recorded as status=FAIL in stdout and the JSON summary - never as
+#       NOT_REQUESTED
 #
 # Fail-hard test semantics (CodeRabbit finding 1): when tests are requested
 # (SHADOW_REVELA_V7_SKIP_TESTS unset/0), a missing CORPUS_ROOT or missing v7/enum/v6
@@ -39,10 +42,18 @@
 # The JSON summary is written with python3 json.dump from environment-passed values
 # (CodeRabbit finding 3), so any quoting in build paths is safe.
 #
-# Modes: REVELA_V7_REUSE_BINARY=<path> skips clone/patch/build (G1-G4b recorded as
-# REUSED, not OK) and runs the readback + corpus gates against the given binary -
-# for fast negative corpus tests; SHADOW_REVELA_V7_GUARD_ONLY=1 exits right after
-# the G0 guard (no rm -rf, no clone) for guard testing.
+# Modes: REVELA_V7_REUSE_BINARY=<path or bare command name> skips clone/patch/build
+#       (G1-G4b recorded as REUSED, not OK) and runs the readback + corpus gates
+#       against the given binary - for fast negative corpus tests. The reuse value
+#       is resolved exactly ONCE to a single absolute path BEFORE the BASE reset:
+#       a bare name (no '/') is looked up via `command -v` (PATH), any path value
+#       canonicalises via `realpath -m`, and that one absolute path is then used
+#       for every check (-x, --version, file, sha256sum, corpus gates) so a bare
+#       `revela` can never mix a PATH hit with a different local file. A resolved
+#       reuse binary located inside BASE is rejected BEFORE the rm -rf BASE reset
+#       (REUSE_BINARY_INSIDE_BASE, exit 9): copy it outside BASE first - the input
+#       binary is never destroyed. SHADOW_REVELA_V7_GUARD_ONLY=1 exits right after
+#       the G0 guard (no rm -rf, no clone) for guard testing.
 #
 # This script NEVER writes production paths: outputs stay under REVELA_V7_BASE;
 # /usr/local/bin is never touched - deployment remains a separate, ops-gated step.
@@ -140,21 +151,62 @@ if [ -z "$REUSE_BINARY" ]; then
   [ -f "$LOCK" ] || { echo "LOCK_MISSING $LOCK"; exit 9; }
 fi
 
+# ---- Reuse-binary resolution (CodeRabbit findings 1+2): ONE absolute path ----
+# REVELA_V7_REUSE_BINARY is resolved exactly once, BEFORE the BASE reset: a
+# bare name (no '/') resolves through PATH via `command -v`, any path value
+# canonicalises via `realpath -m`. The resulting single absolute path is then
+# the only binary reference used for -x, --version, file, sha256sum and the
+# corpus gates (no PATH/local-file mismatch), and a reuse input located inside
+# BASE is rejected BEFORE the rm -rf BASE reset - the input is never destroyed.
+BUILD_MODE="fresh_clone"
+BIN=""
+if [ -n "$REUSE_BINARY" ]; then
+  BUILD_MODE="reused_binary"
+  BIN_RESOLVED=""
+  case "$REUSE_BINARY" in
+    -*)
+      echo "REUSE_BINARY_UNRESOLVED $REUSE_BINARY (reuse value must not start with '-')"
+      exit 9
+      ;;
+    */*|[A-Za-z]:[\\/]*)
+      BIN_RESOLVED="$(realpath -m -- "$REUSE_BINARY" 2>/dev/null)" || BIN_RESOLVED=""
+      ;;
+    *)
+      REUSE_COMMAND_V="$(command -v "$REUSE_BINARY" 2>/dev/null)" || REUSE_COMMAND_V=""
+      if [ -n "$REUSE_COMMAND_V" ]; then
+        BIN_RESOLVED="$(realpath -m -- "$REUSE_COMMAND_V" 2>/dev/null)" || BIN_RESOLVED=""
+      fi
+      if [ -z "$BIN_RESOLVED" ]; then
+        echo "REUSE_BINARY_NOT_ON_PATH $REUSE_BINARY (bare name with no executable PATH match; pass an absolute path instead)"
+        exit 9
+      fi
+      ;;
+  esac
+  if [ -z "$BIN_RESOLVED" ] || [ "${BIN_RESOLVED#/}" = "$BIN_RESOLVED" ]; then
+    echo "REUSE_BINARY_UNRESOLVED $REUSE_BINARY (resolved '$BIN_RESOLVED' is not an absolute path)"
+    exit 9
+  fi
+  if [ "$BIN_RESOLVED" = "$BASE_RESOLVED" ] || [ "${BIN_RESOLVED#"$BASE_RESOLVED"/}" != "$BIN_RESOLVED" ]; then
+    echo "REUSE_BINARY_INSIDE_BASE $BIN_RESOLVED (BASE=$BASE_RESOLVED is reset by this run; refusing to destroy the input - copy the binary outside BASE and re-run)"
+    exit 9
+  fi
+  if [ ! -f "$BIN_RESOLVED" ] || [ ! -x "$BIN_RESOLVED" ]; then
+    echo "REUSE_BINARY_NOT_EXECUTABLE $BIN_RESOLVED (requested '$REUSE_BINARY'; needs a regular executable file)"
+    exit 9
+  fi
+  BIN="$BIN_RESOLVED"
+  echo "REUSE_BINARY_RESOLVED $BIN (requested '$REUSE_BINARY')"
+fi
+
 rm -rf "$BASE_RESOLVED"
 mkdir -p "$BASE_RESOLVED"
 SRC="$BASE_RESOLVED/revela-src"
 TARGET="$BASE_RESOLVED/revela-target"
 
-BUILD_MODE="fresh_clone"
-BIN=""
 if [ -n "$REUSE_BINARY" ]; then
-  BUILD_MODE="reused_binary"
-  if [ ! -x "$REUSE_BINARY" ]; then
-    echo "REUSE_BINARY_NOT_EXECUTABLE $REUSE_BINARY"
-    exit 9
-  fi
-  BIN="$REUSE_BINARY"
-  note_result G1_pin "REUSED (REVELA_V7_REUSE_BINARY set)"
+  # G1-G4b recorded as REUSED (not OK); every readback/corpus gate below uses
+  # the single resolved absolute path $BIN - never a PATH or cwd-relative name.
+  note_result G1_pin "REUSED (REVELA_V7_REUSE_BINARY='$REUSE_BINARY' resolved to $BIN)"
   note_result G2_patch_check "REUSED"
   note_result G3_patch_scope "REUSED"
   note_result G4_build "REUSED"
@@ -361,6 +413,8 @@ else
           G8_DETAIL="total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT all-failures=SUI_V7_ENUM_UNSUPPORTED"
           gate_result G8_full_corpus OK "$G8_DETAIL"
         else
+          # a requested G8 with a count mismatch is FAIL - never NOT_REQUESTED
+          G8_STATUS="FAIL"
           G8_DETAIL="total=$TOTAL_COUNT ok=$OK_COUNT fail=$FAIL_COUNT non-enum-failures=$NONENUM_FAIL"
           gate_result G8_full_corpus FAIL "$G8_DETAIL"
         fi
@@ -377,6 +431,7 @@ fi
 R7_SUMMARY_PATH="$BASE_RESOLVED/build_revela_sui_v7.json" \
 R7_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 R7_MODE="$BUILD_MODE" \
+R7_REUSE_REQUESTED="$REUSE_BINARY" \
 R7_PIN="$REVELA_V7_UPSTREAM_PIN" \
 R7_PATCH="$PATCH" \
 R7_LOCK="$LOCK" \
@@ -437,6 +492,7 @@ summary = {
     },
     "build": {
         "mode": env("R7_MODE"),
+        "reuse_requested": env("R7_REUSE_REQUESTED") or None,
         "binary": env("R7_BINARY"),
         "sha256": env("R7_SHA"),
         "version": env("R7_VERSION"),

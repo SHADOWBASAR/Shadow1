@@ -21,9 +21,12 @@ routing outcome; no stub or mock is ever used to claim a tool success.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -820,6 +823,14 @@ class TestCanonicalPatchArtifacts:
             "/srv/shadow/prod",
             "G8_full_corpus",
             "SHADOW_REVELA_V7_SKIP_TESTS=1",
+            "command -v",
+            "realpath -m --",
+            "REUSE_BINARY_RESOLVED",
+            "REUSE_BINARY_INSIDE_BASE",
+            "REUSE_BINARY_NOT_ON_PATH",
+            "REUSE_BINARY_NOT_EXECUTABLE",
+            "R7_REUSE_REQUESTED",
+            'G8_STATUS="FAIL"',
         ):
             assert marker in text, marker
         # the shell heredoc JSON writer is gone (quote-safety via python json.dump)
@@ -1066,3 +1077,472 @@ class TestReproBuildScriptGuardAndCorpus:
         assert summary["tests"]["g6_v7_sample"]["status"] == "WAIVED"
         assert summary["tests"]["g7_v6_regression"]["status"] == "WAIVED"
         assert summary["tests"]["g8_full_corpus"]["status"] == "WAIVED"
+
+
+# ---- build_revela_sui_v7.sh reuse-binary mechanics (CodeRabbit reuse round) ----
+
+_BASH_EXE_CACHE: dict[str, str | None] = {}
+
+_BASH_PROBE_SCRIPT = (
+    "command -v realpath >/dev/null && command -v sha256sum >/dev/null"
+    " && command -v od >/dev/null && printf '%s' \"${OSTYPE:-}\""
+)
+
+
+def _bash_exe() -> str | None:
+    """A bash that can address this host's paths and run POSIX coreutils.
+
+    Prefers `bash` on PATH when it actually works (POSIX hosts, MSYS on
+    PATH); on Windows it also tries the standard Git for Windows install
+    locations. A broken relay or a WSL bash that cannot address the
+    Windows-side repo/tmp paths is rejected via the OSTYPE/coreutils probe.
+    """
+    if "exe" in _BASH_EXE_CACHE:
+        return _BASH_EXE_CACHE["exe"]
+    candidates: list[str] = []
+    which = shutil.which("bash")
+    if which:
+        candidates.append(which)
+    if os.name == "nt":
+        for var in ("ProgramFiles", "ProgramFiles(x86)"):
+            base = os.environ.get(var)
+            if base:
+                candidates += [
+                    os.path.join(base, "Git", "bin", "bash.exe"),
+                    os.path.join(base, "Git", "usr", "bin", "bash.exe"),
+                ]
+    chosen = None
+    for candidate in candidates:
+        if not os.path.isfile(candidate):
+            continue
+        try:
+            probe = subprocess.run(
+                [candidate, "-c", _BASH_PROBE_SCRIPT],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode != 0:
+            continue
+        ostype = probe.stdout.strip()
+        if os.name == "nt" and "msys" not in ostype and "cygwin" not in ostype:
+            continue
+        chosen = candidate
+        break
+    _BASH_EXE_CACHE["exe"] = chosen
+    return chosen
+
+
+def _require_bash_tools() -> None:
+    if _bash_exe() is None:
+        pytest.skip(
+            "no usable bash with coreutils (POSIX host or Git Bash) available"
+            " for build_revela_sui_v7.sh mechanics tests"
+        )
+
+
+def _posix_for_bash(path: Path | str) -> str:
+    """Path form that bash/realpath canonicalise identically (MSYS-aware)."""
+    value = str(path)
+    bash = _bash_exe()
+    if bash is None:
+        return value.replace("\\", "/")
+    try:
+        proc = subprocess.run(
+            [
+                bash,
+                "-c",
+                'command -v cygpath >/dev/null 2>&1 && cygpath -u "$1" || printf "%s" "$1"',
+                "_",
+                value,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return value.replace("\\", "/")
+    if proc.returncode == 0 and proc.stdout.strip():
+        return proc.stdout.strip()
+    return value.replace("\\", "/")
+
+
+def _write_lf(path: Path, text: str) -> None:
+    """Write LF-only text (shebang fixtures must never carry CRLF)."""
+    with open(path, "w", encoding="ascii", newline="\n") as handle:
+        handle.write(text)
+
+
+def _fake_revela_sh(directory: Path, name: str = "revela") -> Path:
+    """POSIX-sh stand-in executed by bash inside the build script.
+
+    It is an explicit fake: its outputs are only ever asserted as script
+    MECHANICS (single resolved path, readback consistency, honest gate
+    statuses) - never as real Revela capability.
+    """
+    p = directory / name
+    _write_lf(
+        p,
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        '  --version) echo "revela 1.0.1-alpha"; exit 0;;\n'
+        '  --bytecode) echo "fake-revela: fixture cannot decode bytecode" >&2; exit 1;;\n'
+        '  *) echo "fake-revela: unsupported invocation: $1" >&2; exit 2;;\n'
+        "esac\n",
+    )
+    p.chmod(0o755)
+    return p
+
+
+def _decoy_revela_sh(directory: Path) -> Path:
+    """A different executable file named `revela` in the invocation cwd."""
+    p = directory / "revela"
+    _write_lf(
+        p,
+        "#!/bin/sh\n"
+        'echo "decoy-local-revela 0.0.0 (must never be used)"\n',
+    )
+    p.chmod(0o755)
+    return p
+
+
+def _python3_shim(fakebin: Path) -> None:
+    """Deterministic `python3` for the bash env (JSON summary writer).
+
+    Execs this pytest interpreter; on MSYS hosts the summary path is
+    cygpath-converted so the Windows-side test can read the JSON back.
+    """
+    exe = sys.executable.replace("\\", "/")
+    _write_lf(
+        fakebin / "python3",
+        "#!/bin/sh\n"
+        'if command -v cygpath >/dev/null 2>&1 && [ -n "$R7_SUMMARY_PATH" ]; then\n'
+        '  R7_SUMMARY_PATH="$(cygpath -w "$R7_SUMMARY_PATH")"\n'
+        "  export R7_SUMMARY_PATH\n"
+        "fi\n"
+        'exec "' + exe + '" "$@"\n',
+    )
+    (fakebin / "python3").chmod(0o755)
+
+
+def _sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class TestReuseBinaryResolutionHardening:
+    """CodeRabbit findings on REVELA_V7_REUSE_BINARY (reuse-mode round):
+
+    * a bare reuse name must resolve to ONE absolute path used consistently
+      for -x, --version, file and sha256sum (no PATH/local-file mismatch);
+    * a reuse binary inside BASE must be rejected BEFORE the BASE reset -
+      the input binary is never destroyed;
+    * a requested full-corpus gate that fails must be status=FAIL in the
+      JSON summary, never NOT_REQUESTED.
+
+    All binaries are explicit fakes; no real Revela capability is claimed.
+    """
+
+    def _fakebin(self, tmp_path: Path) -> Path:
+        fakebin = tmp_path / "fakebin"
+        fakebin.mkdir(parents=True, exist_ok=True)
+        _fake_revela_sh(fakebin)
+        _python3_shim(fakebin)
+        return fakebin
+
+    def _env(self, tmp_path: Path, fakebin: Path | None = None, **extra: str) -> dict[str, str]:
+        # Full inheritance keeps TMP/TEMP consistent between the cygpath
+        # helper bash and the script bash (MSYS maps /tmp from TMP/TEMP,
+        # so a stripped env would silently remap /tmp and break the
+        # resolved reuse paths). The script's own knobs are neutralised so
+        # ambient values can never skew the mechanics tests.
+        path = os.environ.get("PATH", os.defpath)
+        if fakebin is not None:
+            path = str(fakebin) + os.pathsep + path
+        env = dict(os.environ)
+        env.update(
+            {
+                "PATH": path,
+                "HOME": os.environ.get("HOME", str(Path.home())),
+                "REVELA_V7_STAGING_ROOT": _posix_for_bash(tmp_path / "stg"),
+                "REVELA_V7_BASE": _posix_for_bash(tmp_path / "stg" / "out"),
+                "REVELA_V7_REUSE_BINARY": "",
+                "REVELA_V7_SOURCE_DIR": "",
+                "REVELA_V7_ALLOW_ANY_BASE": "0",
+                "REVELA_V7_CORPUS_ROOT": "",
+                "SHADOW_REVELA_V7_GUARD_ONLY": "0",
+                "SHADOW_REVELA_V7_SKIP_TESTS": "0",
+                "SHADOW_REVELA_V7_FULL_CORPUS": "0",
+                "SHADOW_REVELA_V7_EXPECTED_SHA256": "",
+            }
+        )
+        env.update(extra)
+        return env
+
+    def _run(self, tmp_path: Path, env: dict[str, str], cwd: Path | None = None):
+        bash = _bash_exe()
+        assert bash is not None
+        return subprocess.run(
+            [bash, _posix_for_bash(BUILD_SCRIPT_PATH)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+            cwd=str(cwd if cwd is not None else tmp_path),
+        )
+
+    def _summary_path(self, tmp_path: Path) -> Path:
+        return tmp_path / "stg" / "out" / "build_revela_sui_v7.json"
+
+    def _sha_via_bash(self, bash_path: str) -> str:
+        bash = _bash_exe()
+        assert bash is not None
+        proc = subprocess.run(
+            [bash, "-c", 's="$(sha256sum -- "$1")"; echo "${s%% *}"', "_", bash_path],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout.strip()
+
+    def _resolved_line(self, stdout: str) -> str:
+        for line in stdout.splitlines():
+            if line.startswith("REUSE_BINARY_RESOLVED "):
+                return line.split()[1]
+        return ""
+
+    def test_bare_name_resolves_to_one_absolute_path(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        fixture = fakebin / "revela"
+        workdir = tmp_path / "workdir"
+        workdir.mkdir()
+        decoy = _decoy_revela_sh(workdir)
+        fixture_sha = _sha256_of(fixture)
+        decoy_sha = _sha256_of(decoy)
+        assert fixture_sha != decoy_sha  # the exact mix-up the old code allowed
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY="revela",
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+            cwd=workdir,
+        )
+        # honest overall failure: the fake is not an ELF (G5a) - nothing else fails
+        assert proc.returncode == 1
+        assert "GATE_FAIL G5a_elf" in proc.stdout
+        # --version executed the resolved PATH binary ...
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in proc.stdout
+        # ... and file/sha256sum examined the very same file, never the cwd decoy
+        assert f"BINARY_SHA256={fixture_sha}" in proc.stdout
+        assert f"BINARY_SHA256={decoy_sha}" not in proc.stdout
+        resolved = self._resolved_line(proc.stdout)
+        assert resolved, proc.stdout
+        assert resolved != _posix_for_bash(decoy)
+        assert self._sha_via_bash(resolved) == fixture_sha
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        assert summary["mode"] == "reused_binary"
+        assert summary["build"]["reuse_requested"] == "revela"
+        # identity, not form: MSYS may record the Windows form of the same file
+        assert self._sha_via_bash(summary["build"]["binary"]) == fixture_sha
+        assert summary["build"]["sha256"] == fixture_sha
+        assert summary["build"]["version"] == "revela 1.0.1-alpha"
+        assert summary["tests"]["waived"] is True
+        assert summary["gate_failures"] == 1
+        assert summary["status"] == "FAIL"
+
+    def test_relative_reuse_path_is_canonicalised_to_one_absolute_path(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        fixture = _fake_revela_sh(tools)
+        fixture_sha = _sha256_of(fixture)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY="./tools/revela",
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+            cwd=tmp_path,
+        )
+        assert proc.returncode == 1
+        resolved = self._resolved_line(proc.stdout)
+        assert resolved, proc.stdout
+        assert resolved.startswith("/")  # canonicalised, never left relative
+        assert self._sha_via_bash(resolved) == fixture_sha
+        assert f"BINARY_SHA256={fixture_sha}" in proc.stdout
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in proc.stdout
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        assert summary["build"]["reuse_requested"] == "./tools/revela"
+        # identity, not form: MSYS may record the Windows form of the same file
+        assert self._sha_via_bash(summary["build"]["binary"]) == fixture_sha
+        assert summary["build"]["sha256"] == fixture_sha
+
+    def test_bare_name_not_on_path_fails_before_base_reset(self, tmp_path):
+        _require_bash_tools()
+        base = tmp_path / "stg" / "out"
+        base.mkdir(parents=True)
+        marker = base / "marker.txt"
+        marker.write_text("must survive", encoding="utf-8")
+        proc = self._run(
+            tmp_path,
+            self._env(tmp_path, REVELA_V7_REUSE_BINARY="no_such_revela_anywhere"),
+        )
+        assert proc.returncode == 9
+        out = proc.stdout + proc.stderr
+        assert "REUSE_BINARY_NOT_ON_PATH no_such_revela_anywhere" in out
+        assert "REUSE_BINARY_RESOLVED" not in out
+        # rejected BEFORE the BASE reset: nothing was deleted
+        assert marker.read_text(encoding="utf-8") == "must survive"
+        assert not self._summary_path(tmp_path).exists()
+
+    def test_reuse_binary_inside_base_is_rejected_before_deletion(self, tmp_path):
+        _require_bash_tools()
+        base = tmp_path / "stg" / "out"
+        inner = base / "revela-target" / "release"
+        inner.mkdir(parents=True)
+        fixture = _fake_revela_sh(inner)
+        original = fixture.read_bytes()
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fixture),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        assert proc.returncode == 9
+        out = proc.stdout + proc.stderr
+        assert "REUSE_BINARY_INSIDE_BASE" in out
+        assert "REUSE_BINARY_RESOLVED" not in out
+        # the input binary was NOT destroyed by the BASE reset
+        assert fixture.is_file()
+        assert fixture.read_bytes() == original
+        assert not self._summary_path(tmp_path).exists()
+
+    def test_relative_reuse_path_inside_base_is_rejected_too(self, tmp_path):
+        _require_bash_tools()
+        base = tmp_path / "stg" / "out"
+        inner = base / "bin"
+        inner.mkdir(parents=True)
+        fixture = _fake_revela_sh(inner)
+        original = fixture.read_bytes()
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                REVELA_V7_REUSE_BINARY="./out/bin/revela",
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+            cwd=tmp_path / "stg",
+        )
+        assert proc.returncode == 9
+        assert "REUSE_BINARY_INSIDE_BASE" in proc.stdout + proc.stderr
+        assert fixture.is_file()
+        assert fixture.read_bytes() == original
+
+    def test_reuse_binary_symlinked_into_base_is_rejected(self, tmp_path):
+        _require_bash_tools()
+        base = tmp_path / "stg" / "out"
+        inner = base / "revela-target" / "release"
+        inner.mkdir(parents=True)
+        fixture = _fake_revela_sh(inner)
+        original = fixture.read_bytes()
+        links = tmp_path / "links"
+        links.mkdir()
+        link = links / "revela"
+        try:
+            link.symlink_to(fixture)
+        except OSError as exc:
+            pytest.skip(f"symlink creation not permitted on this host: {exc}")
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(link),
+                SHADOW_REVELA_V7_SKIP_TESTS="1",
+            ),
+        )
+        assert proc.returncode == 9
+        assert "REUSE_BINARY_INSIDE_BASE" in proc.stdout + proc.stderr
+        # realpath resolved the symlink INTO BASE: rejecting protects the target
+        assert fixture.is_file()
+        assert fixture.read_bytes() == original
+
+    def test_non_binary_reuse_inputs_are_rejected_before_base_reset(self, tmp_path):
+        _require_bash_tools()
+        base = tmp_path / "stg" / "out"
+        base.mkdir(parents=True)
+        marker = base / "marker.txt"
+        marker.write_text("must survive", encoding="utf-8")
+        # a directory is not a regular binary (the old code only tested -x)
+        directory_input = tmp_path / "stg" / "release_dir"
+        directory_input.mkdir(parents=True)
+        for bad in (directory_input, tmp_path / "stg" / "absent_revela"):
+            proc = self._run(
+                tmp_path,
+                self._env(tmp_path, REVELA_V7_REUSE_BINARY=_posix_for_bash(bad)),
+            )
+            assert proc.returncode == 9, proc.stdout + proc.stderr
+            assert "REUSE_BINARY_NOT_EXECUTABLE" in proc.stdout + proc.stderr
+            assert marker.read_text(encoding="utf-8") == "must survive"
+        # option-like reuse values are refused unresolved, never executed
+        proc = self._run(
+            tmp_path,
+            self._env(tmp_path, REVELA_V7_REUSE_BINARY="-x"),
+        )
+        assert proc.returncode == 9
+        assert "REUSE_BINARY_UNRESOLVED" in proc.stdout + proc.stderr
+        assert marker.read_text(encoding="utf-8") == "must survive"
+        assert not self._summary_path(tmp_path).exists()
+
+    def test_requested_g8_count_mismatch_is_fail_not_not_requested(self, tmp_path):
+        _require_bash_tools()
+        fakebin = self._fakebin(tmp_path)
+        fixture = fakebin / "revela"
+        corpus = tmp_path / "corpus"
+        qdir = corpus / "query" / "bytecode_modules"
+        qdir.mkdir(parents=True)
+        for name in ("ac_table.mv", "allowance.mv", "extra_one.mv", "extra_two.mv"):
+            (qdir / name).write_bytes(loop.MOVE_MAGIC_BYTES + bytes([7, 0, 0, 0]) + b"\x00" * 32)
+        proc = self._run(
+            tmp_path,
+            self._env(
+                tmp_path,
+                fakebin=fakebin,
+                REVELA_V7_REUSE_BINARY=_posix_for_bash(fixture),
+                REVELA_V7_CORPUS_ROOT=_posix_for_bash(corpus),
+                SHADOW_REVELA_V7_FULL_CORPUS="1",
+            ),
+        )
+        # five honest gate failures: G5a (fake is no ELF), G6/G6b/G7 (fake
+        # corpus cannot decode) and G8 (count mismatch) - rc=1, never a crash
+        assert proc.returncode == 1
+        for gate in (
+            "GATE_FAIL G5a_elf",
+            "GATE_FAIL G6_v7_sample",
+            "GATE_FAIL G6b_enum_failclosed",
+            "GATE_FAIL G7_v6_regression",
+            "GATE_FAIL G8_full_corpus",
+        ):
+            assert gate in proc.stdout, gate
+        assert "GATE_OK G5b_version :: revela 1.0.1-alpha" in proc.stdout
+        summary = json.loads(self._summary_path(tmp_path).read_text(encoding="utf-8"))
+        g8 = summary["tests"]["g8_full_corpus"]
+        # the fixed field: a requested-but-failing G8 is FAIL, never NOT_REQUESTED
+        assert g8["status"] == "FAIL"
+        assert g8["requested"] is True
+        assert g8["total"] == 4
+        assert g8["ok"] == 0
+        assert g8["fail"] == 4
+        assert g8["nonenum_fail"] == 4
+        assert summary["status"] == "FAIL"
+        assert summary["gate_failures"] == 5

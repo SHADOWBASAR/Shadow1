@@ -32,6 +32,7 @@
 from __future__ import annotations
 
 import contextvars
+import errno
 import gc
 import hashlib
 import json
@@ -112,13 +113,41 @@ V7_PROBE_CANDIDATES = 4
 _V7_PROBE_CACHE: dict[tuple, dict[str, Any]] = {}
 
 
+def _validate_existing_probe_root(path: Path) -> None:
+    """Safely validate an existing probe root WITHOUT touching its mode.
+
+    An already existing root may be an operator-configured, intentionally
+    shared directory (the canonical production IPC root hosts status writers,
+    the sqlite bus and the arrow readers next to each other): re-chmod-ing it
+    - tightening to 0700 or loosening - would break that explicit shared-root
+    semantics.  Validation only proves that this process can actually use it
+    as a sandbox parent (writable and searchable).
+    """
+    if not os.access(path, os.W_OK | os.X_OK):
+        raise OSError(
+            errno.EACCES,
+            "existing probe root is not writable/searchable",
+            str(path),
+        )
+
+
 def _v7_probe_tmp_root() -> str:
     """Private temp root for v7 probe sandboxes (never the system /tmp).
 
     Precedence: SHADOW_IPC_ROOT, SHADOW_IPC_DIR, then the canonical production
-    IPC root /srv/shadow/prod/ipc.  Probe sandboxes inside it are created with
-    mode 0700; if the root cannot be created the caller fails closed instead of
-    silently falling back to a world-readable /tmp.
+    IPC root /srv/shadow/prod/ipc.
+
+    A root that does not exist yet is created PRIVATE (mode 0700, mirroring
+    the repo-wide Sonar S5443 private-lockdir convention): a probe-only root
+    must not become a world-readable directory.  mkdir's mode argument is
+    still umask-filtered, so the exact private mode is re-enforced right after
+    the fresh creation (POSIX only, best effort - Windows ignores the mode).
+    An EXISTING root keeps its own permission semantics - including explicit
+    shared-root configurations - and is only validated, never chmod-ed;
+    per-sandbox privacy is applied by the caller to the freshly created
+    TemporaryDirectory itself.  If the root cannot be created or validated the
+    caller fails closed instead of silently falling back to a world-readable
+    /tmp.
     """
     root = (
         os.environ.get("SHADOW_IPC_ROOT")
@@ -127,7 +156,27 @@ def _v7_probe_tmp_root() -> str:
     )
     path = Path(root)
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        if path.is_dir():
+            # Existing root: validate only, never re-chmod a configured
+            # (potentially shared) directory.
+            _validate_existing_probe_root(path)
+            return str(path)
+        try:
+            # Brand-new probe root: create it privately (0700).
+            path.mkdir(mode=0o700, parents=True, exist_ok=False)
+        except FileExistsError:
+            # Lost a creation race, or a non-directory occupies the root.
+            if not path.is_dir():
+                raise
+            # A concurrent creator just made it a directory: treat it like
+            # an existing (potentially shared) root - validate, never chmod.
+            _validate_existing_probe_root(path)
+            return str(path)
+        if os.name != "nt":
+            # Defeat umask owner-bit stripping on the leaf we just created
+            # (repo convention for private 0700 lock/sandbox dirs).
+            with suppress(OSError):
+                os.chmod(path, 0o700)
     except OSError as exc:
         raise RuntimeError(f"v7 probe temp root unavailable: {root}: {exc}") from exc
     return str(path)
@@ -155,9 +204,11 @@ def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]")
       only negative outcome that is hard-cached as binary incapability;
     * SUI_V7_ENUM_UNSUPPORTED is module-specific (that error is only reachable
       after the v7 version gate passed): the probe continues with the next
-      candidate, and if every candidate fails that way the version gate is
-      still proven passed, so the binary counts as capable while the affected
-      modules keep their per-module fail-closed fallback;
+      candidate, and if every candidate fails that way - and only that way -
+      the version gate is still proven passed, so the binary counts as capable
+      while the affected modules keep their per-module fail-closed fallback;
+      a mixed batch (enum plus timeout, launcher error or any other failure)
+      proves nothing about the gate and stays UNPROVEN and uncached;
     * timeouts (rc -1), launcher errors (-2/-3) or unrelated panics are never
       cached: the result stays UNPROVEN and is retried next cycle, so a
       transient or module-specific problem can never permanently hide a
@@ -182,6 +233,7 @@ def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]")
     if cached is not None and cached.get("hard"):
         return cached
     saw_enum_limitation = False
+    saw_other_failure = False
     last: dict[str, Any] = {}
     for candidate in candidates:
         if not candidate.is_file():
@@ -229,8 +281,13 @@ def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]")
             saw_enum_limitation = True
             last = r
             continue
+        # Any other non-positive outcome (timeout rc -1, launcher error
+        # -2/-3, an unrelated panic or rc 0 without usable output) is NOT
+        # enum evidence: mixed with enum failures it must leave the binary
+        # UNPROVEN instead of hard-caching a capability verdict.
+        saw_other_failure = True
         last = r
-    if saw_enum_limitation:
+    if saw_enum_limitation and not saw_other_failure:
         result = {
             "tool": "revela",
             "capable": True,
@@ -251,8 +308,31 @@ def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]")
         "rc": (last or {}).get("rc"),
         "proving_module": None,
         "status": "UNPROVEN",
+        "mixed_enum_and_other_failures": bool(saw_enum_limitation and saw_other_failure),
         "err_tail": _bounded_skry_error((last or {}).get("err_tail", "no decisive probe candidate")),
     }
+
+
+def _movescanner_probe_unavailable(reason: str, sandbox_root: str | None = None) -> dict[str, Any]:
+    """Fail-closed, uncached MoveScanner probe result for sandbox problems.
+
+    Covers both an unavailable private root and a sandbox that cannot be
+    created inside an available root: the binary is never executed, nothing
+    is cached, and the next cycle retries honestly.
+    """
+    result: dict[str, Any] = {
+        "tool": "movescanner",
+        "capable": False,
+        "probed": False,
+        "hard": False,
+        "rc": None,
+        "detector_output": False,
+        "status": "PROBE_TMP_ROOT_UNAVAILABLE",
+        "err_tail": _bounded_skry_error(reason),
+    }
+    if sandbox_root is not None:
+        result["sandbox_root"] = sandbox_root
+    return result
 
 
 def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
@@ -264,9 +344,11 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
     graph_only mode _run_movescanner_native already accepts; rc 0 without any
     of these stays incapable.  The sandbox lives under the private IPC root
     (SHADOW_IPC_ROOT / SHADOW_IPC_DIR, canonical /srv/shadow/prod/ipc) with
-    mode 0700 and never in the system /tmp; if that root is unavailable the
+    mode 0700 and never in the system /tmp; if that root is unavailable - or
+    a sandbox cannot be created inside it (TemporaryDirectory OSError) - the
     probe reports PROBE_TMP_ROOT_UNAVAILABLE (fail-closed, uncached) instead
-    of falling back to /tmp.  Timeouts and launcher errors are never cached.
+    of falling back to /tmp or crashing the loop.  Timeouts and launcher
+    errors are never cached.
     """
     ident = _binary_identity(MOVESCANNER_BIN)
     if ident is None:
@@ -286,17 +368,18 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
     try:
         tmp_root = _v7_probe_tmp_root()
     except RuntimeError as exc:
-        return {
-            "tool": "movescanner",
-            "capable": False,
-            "probed": False,
-            "hard": False,
-            "rc": None,
-            "detector_output": False,
-            "status": "PROBE_TMP_ROOT_UNAVAILABLE",
-            "err_tail": _bounded_skry_error(str(exc)),
-        }
-    with tempfile.TemporaryDirectory(prefix="shadow_ms_v7probe_", dir=tmp_root) as tmp:
+        return _movescanner_probe_unavailable(str(exc))
+    try:
+        # CodeRabbit: sandbox creation itself can fail (EACCES, ENOSPC, a
+        # vanished root); that must fail closed exactly like an unavailable
+        # root instead of crashing the static loop with an unhandled OSError.
+        sandbox = tempfile.TemporaryDirectory(prefix="shadow_ms_v7probe_", dir=tmp_root)
+    except OSError as exc:
+        return _movescanner_probe_unavailable(
+            f"v7 probe sandbox unavailable under {tmp_root}: {exc}",
+            sandbox_root=tmp_root,
+        )
+    with sandbox as tmp:
         tmp_dir = Path(tmp).resolve()
         os.chmod(tmp_dir, 0o700)
         shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)

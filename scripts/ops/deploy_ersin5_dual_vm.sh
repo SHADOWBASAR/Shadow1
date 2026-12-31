@@ -40,10 +40,12 @@
 #     start auf bereits aktiven Units ist no-op; KEINE Restart-Semantik).
 #     Fuer shadow-movy-fork-9002.service: kontrollierter Handover des
 #     nachgewiesenen Legacy-Forks (Identitaet via /proc: Binary/cmdline/UID/
-#     Checkpoint/RPC; nur diese PID(en) einzeln per TERM; kein kill -9, kein
-#     Swarm-Kill; Fremdprozess/blockierter Port => hart fehlschlagen) und
-#     Post-Start-Verifikation des echten Loopback-Listeners 127.0.0.1:9002
-#     (CodeRabbit-Finding 6, 2026-12-31).
+#     Option-Wert-Paare Checkpoint/RPC; nur diese PID(en) einzeln per TERM;
+#     kein kill -9, kein Swarm-Kill; Fremdprozess/blockierter Port/ss-
+#     Messfehler => hart fehlschlagen); ein bereits systemd-manageder Fork
+#     bleibt laufen (Listener-Verifikation statt TERM). Post-Start wird der
+#     echte Loopback-Listener 127.0.0.1:9002 begrenzt gepollt; verlaesst die
+#     Unit 'active', bricht das Warten sofort ab (CodeRabbit 2026-12-31).
 #   - --rollback <backup-dir> = Restore der mutierten Flaechen aus dem Backup.
 # Kein Swarm-Kill, keine Mainnet-TX, keine DB-/Graph-Resets, keine Secrets,
 # keine Credential-/Gateway-/Model-Aenderungen; F-27/F-28; E2=0/E3=0;
@@ -226,20 +228,33 @@ cross_vm_readback() {  # Apply-Gate: beide Prod-Heads E1 messen (lokal + Peer pe
   return 0
 }
 
-port_9002_pids() {  # PIDs mit Listener auf :9002 (leer = Port frei)
-  sudo ss -ltnp 2>/dev/null | awk '$4 ~ /:9002$/ {print}' \
+port_9002_pids() {  # stdout: PIDs mit Listener auf :9002 (leer = Port frei NUR bei messbarem ss)
+  local out
+  # CodeRabbit (2026-12-31): ein ss-/sudo-Messfehler darf NIE als 'Port frei'
+  # gewertet werden -> fail-closed: Messfehler liefert Exit != 0 und jeder
+  # Aufrufer schlaegt hart fehl, statt einen ungeprueften Start zuzulassen.
+  if ! out="$(sudo ss -ltnp 2>/dev/null)"; then
+    return 1
+  fi
+  printf '%s\n' "${out}" | awk '$4 ~ /:9002$/ {print}' \
     | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u || true
+  return 0
 }
 
 pid_identity_proven() {  # $1 = PID; wahr NUR fuer den exakt erwarteten Legacy-Fork
-  local pid="$1" exe cmdline uid want_uid tok
+  local pid="$1" exe cmdline uid want_uid pair
   [ -d "${PROC_ROOT}/${pid}" ] || return 1
   exe="$(sudo readlink "${PROC_ROOT}/${pid}/exe" 2>/dev/null || true)"
   [ "${exe}" = "${MOVY_FORK_BIN}" ] || return 1
   cmdline=" $(sudo tr '\0' ' ' < "${PROC_ROOT}/${pid}/cmdline" 2>/dev/null || true) "
-  for tok in "${MOVY_FORK_BIN}" start --network mainnet --checkpoint "${MOVY_FORK_CHECKPOINT}" --rpc-addr "${MOVY_FORK_RPC}"; do
+  # CodeRabbit (2026-12-31): Option/Wert-PAARE statt einzelner Token:
+  # '--checkpoint' MUSS unmittelbar vom erwarteten Checkpoint gefolgt werden
+  # (analog --network/--rpc-addr). Ein space-delimited Vorkommen des Wertes an
+  # ANDERER Stelle der cmdline (z. B. als Wert einer anderen Option) ist KEIN
+  # Identitaetsnachweis.
+  for pair in " ${MOVY_FORK_BIN} " " start " " --network mainnet " " --checkpoint ${MOVY_FORK_CHECKPOINT} " " --rpc-addr ${MOVY_FORK_RPC} "; do
     case "${cmdline}" in
-      *" ${tok} "*) ;;
+      *"${pair}"*) ;;
       *) return 1 ;;
     esac
   done
@@ -250,9 +265,62 @@ pid_identity_proven() {  # $1 = PID; wahr NUR fuer den exakt erwarteten Legacy-F
   return 0
 }
 
-legacy_fork_handover() {  # kontrollierter TERM-Handover; Fremdprozess/Portblock => hart fehlschlagen
-  local pids pid i
-  pids="$(port_9002_pids)"
+movy_fork_listener_ok() {  # wahr NUR bei messbarem ss UND echtem Loopback-Listener 127.0.0.1:9002
+  local out
+  # CodeRabbit (2026-12-31): ein ss-/sudo-Messfehler ist KEIN 'Listener fehlt'-
+  # Befund mit Erfolgs-Semantik: fail-closed (Exit != 0), nie ein Erfolgs-Claim.
+  if ! out="$(sudo ss -ltn 2>/dev/null)"; then
+    return 1
+  fi
+  printf '%s\n' "${out}" | awk '$4 == "127.0.0.1:9002" {found=1} END {exit found?0:1}'
+}
+
+movy_fork_listener_wait() {  # begrenzt warten, bis 127.0.0.1:9002 lauscht; Unit verlaesst 'active' => SOFORT-Abbruch
+  local waited=0 state
+  # CodeRabbit (2026-12-31): Type=simple garantiert nach systemctl start KEINE
+  # Bereitschaft (is-active belegt nur den geforkten Prozess). Der Loopback-
+  # Listener wird daher begrenzt (MOVY_FORK_PORT_WAIT_SECS) gepollt; verlaesst
+  # die Unit den active-Zustand (Crash/Failed), wird SOFORT abgebrochen statt
+  # den vollen Timeout abzuwarten.
+  while :; do
+    state="$(systemctl is-active "${MOVY_FORK_UNIT}" 2>/dev/null || echo unknown)"
+    if [ "${state}" != "active" ]; then
+      log "movy-fork listener-wait: ${MOVY_FORK_UNIT} verliess 'active' (state=${state}) nach ${waited}s -> SOFORT-Abbruch statt Timeout"
+      return 1
+    fi
+    if movy_fork_listener_ok; then
+      log "movy-fork listener-wait: 127.0.0.1:9002 (Loopback) verfuegbar nach ${waited}s"
+      return 0
+    fi
+    if [ "${waited}" -ge "${MOVY_FORK_PORT_WAIT_SECS}" ]; then
+      break
+    fi
+    sleep 1
+    waited=$((waited+1))
+  done
+  log "movy-fork listener-wait: 127.0.0.1:9002 nach ${MOVY_FORK_PORT_WAIT_SECS}s nicht verfuegbar (Unit weiterhin active)"
+  return 1
+}
+
+legacy_fork_handover() {  # kontrollierter TERM-Handover; systemd-managed Fork bleibt laufen; Fremdprozess/Portblock/Messfehler => hart fehlschlagen
+  local pids pid i unit_state
+  # CodeRabbit (2026-12-31): bereits systemd-manageden Fork UNTERSCHEIDEN:
+  # laeuft die Unit selbst bereits (is-active=active), gehoert der :9002-
+  # Listener zum systemd-verwalteten Fork -> NICHT per TERM beenden (systemctl
+  # start ist auf aktiven Units ein no-op); stattdessen Listener-Verifikation.
+  unit_state="$(systemctl is-active "${MOVY_FORK_UNIT}" 2>/dev/null || echo unknown)"
+  if [ "${unit_state}" = "active" ]; then
+    log "movy-fork handover: ${MOVY_FORK_UNIT} bereits aktiv (systemd-managed) -> Fork laeuft WEITER (KEIN TERM); Listener-Verifikation statt TERM"
+    if movy_fork_listener_wait; then
+      return 0
+    fi
+    log "movy-fork handover: systemd-managed Fork: Listener 127.0.0.1:9002 nicht verifizierbar -> kein TERM; hart fehlschlagen"
+    return 1
+  fi
+  if ! pids="$(port_9002_pids)"; then
+    log "movy-fork handover: ss-Messung auf :9002 fehlgeschlagen -> fail-closed (Messfehler wird NIE als 'Port frei' gewertet)"
+    return 1
+  fi
   if [ -z "${pids}" ]; then
     log "movy-fork handover: kein Listener auf :9002 (Port frei, kein Legacy-Prozess)"
     return 0
@@ -270,7 +338,10 @@ legacy_fork_handover() {  # kontrollierter TERM-Handover; Fremdprozess/Portblock
     "${KILL_BIN}" -TERM "${pid}" || return 1
   done
   for i in $(seq 1 "${MOVY_FORK_PORT_WAIT_SECS}"); do
-    pids="$(port_9002_pids)"
+    if ! pids="$(port_9002_pids)"; then
+      log "movy-fork handover: ss-Messung auf :9002 nach TERM fehlgeschlagen -> fail-closed (Messfehler wird NIE als 'Port frei' gewertet)"
+      return 1
+    fi
     if [ -z "${pids}" ]; then
       log "movy-fork handover: Port :9002 frei nach ${i}s"
       return 0
@@ -279,10 +350,6 @@ legacy_fork_handover() {  # kontrollierter TERM-Handover; Fremdprozess/Portblock
   done
   log "movy-fork handover: Port :9002 nach ${MOVY_FORK_PORT_WAIT_SECS}s weiterhin belegt -> hart fehlschlagen"
   return 1
-}
-
-movy_fork_listener_ok() {  # echter Loopback-Listener 127.0.0.1:9002 nach Unit-Start
-  sudo ss -ltn 2>/dev/null | awk '$4 == "127.0.0.1:9002" {found=1} END {exit found?0:1}'
 }
 
 start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER inaktiver Unit
@@ -299,6 +366,18 @@ start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER inaktiver 
   START_RESULTS="${START_RESULTS}${u}:${state} "
   log "START ${u} -> ${state}"
   return 0
+}
+
+start_readback_note() {  # ehrlicher Readback-Note: 9002-Claim NUR nach echter Listener-Verifikation
+  # CodeRabbit (2026-12-31): der Readback-Note darf 127.0.0.1:9002 als
+  # verifiziert ausweisen NUR, wenn der Listener-Poll tatsaechlich erfolgreich
+  # war (MOVY_FORK_LISTENER_VERIFIED=1). Ohne movy-fork-Unit in den role_units
+  # der Rolle wird KEIN 9002-Claim gestellt.
+  if [ "${MOVY_FORK_LISTENER_VERIFIED:-0}" = "1" ]; then
+    printf '%s' "systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork loopback listener 127.0.0.1:9002 verified (bounded poll)"
+  else
+    printf '%s' "systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork unit not in role_units of this role (no 127.0.0.1:9002 listener claim)"
+  fi
 }
 
 manifest_tree() {  # $1 = root, $2 = outfile (find+sha256, nur Lesen)
@@ -759,11 +838,15 @@ if [ "$MODE" = "start" ]; then
       exit 1
     fi
   done
-  # Post-Start: tatsaechlicher Loopback-Listener fuer die movy-fork-Unit
+  # Post-Start (CodeRabbit 2026-12-31): Type=simple garantiert nach systemctl
+  # start KEINE Bereitschaft (is-active belegt nur den geforkten Prozess). Der
+  # echte Loopback-Listener wird daher begrenzt gepollt; verlaesst die Unit
+  # 'active' (Crash/Failed), bricht das Warten SOFORT ab.
+  MOVY_FORK_LISTENER_VERIFIED=0
   case " ${ROLE_UNITS[*]} " in
     *" ${MOVY_FORK_UNIT} "*)
-      if ! movy_fork_listener_ok; then
-        log "START FAILED: ${MOVY_FORK_UNIT} ist aktiv, aber 127.0.0.1:9002 lauscht nicht (Loopback-Listener fehlt)"
+      if ! movy_fork_listener_wait; then
+        log "START FAILED: ${MOVY_FORK_UNIT}: 127.0.0.1:9002 nach begrenztem Listener-Poll nicht verifiziert"
         DEPLOY_RB_MODE="start"
         DEPLOY_RB_ROLE="$ROLE"
         DEPLOY_RB_START_FAILED="$MOVY_FORK_UNIT"
@@ -772,14 +855,14 @@ if [ "$MODE" = "start" ]; then
         emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
         exit 1
       fi
-      log "movy-fork listener OK: 127.0.0.1:9002 (Loopback)"
+      MOVY_FORK_LISTENER_VERIFIED=1
       ;;
   esac
   DEPLOY_RB_MODE="start"
   DEPLOY_RB_ROLE="$ROLE"
   DEPLOY_RB_REPO_HEAD="${head_now}"
   DEPLOY_RB_START_RESULTS="${START_RESULTS}"
-  DEPLOY_RB_NOTE="systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork loopback listener 127.0.0.1:9002 verified"
+  DEPLOY_RB_NOTE="$(start_readback_note)"
   emit_readback "${RUNTIME_ROOT}/deploy-start-readback-${TS}.json"
   log "START COMPLETE rc=0; Reader: is-active-Werte im Readback pruefen"
   exit 0
