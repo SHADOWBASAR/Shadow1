@@ -184,6 +184,11 @@ def control_from_document(path: Path, doc: dict[str, Any]) -> dict[str, Any]:
         "HERMES_STALE": "STALE",
         "HERMES_AUTH_REQUIRED_401": "AUTH_REQUIRED_401",
         "HERMES_UNAVAILABLE": "UNAVAILABLE",
+        # Real VM1 documents (e.g. movy_control_suilend.json) report absent
+        # Hermes telemetry as PYTH_TELEMETRY_MISSING with zero feeds and no
+        # VAA. Map it only to the already contract-allowed UNAVAILABLE row
+        # status, never to a verified state; unknown statuses stay fail-closed.
+        "PYTH_TELEMETRY_MISSING": "UNAVAILABLE",
     }.get(raw_status, raw_status)
     if status not in {"VERIFIED_149B", "STALE", "AUTH_REQUIRED_401", "UNAVAILABLE"}:
         raise ValueError("invalid pyth status")
