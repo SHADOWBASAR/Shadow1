@@ -27,17 +27,25 @@
 #   - DRY-RUN ist der Default: Plan + read-only Preflight, KEINE Mutation
 #     (keine mkdirs, kein Lock-File, kein ls-remote-Schreiben).
 #   - --apply  = Mutation: VM1+VM2-Readback-Gate (beide Prod-Heads E1 messen;
-#                hartes Gate) -> Backup VOR jeder Aenderung (Units inkl.
-#                Enable-Zustaenden, Venv-VOLLBACKUP tar.gz) -> Gates im Staging
-#                -> Repo-Promote Default FRESH-CLONE-SWAP mit Dirty-Preserve
-#                (bestehender Checkout inkl. fremder Dirty-Daten unveraendert
-#                ins Backup verschoben; KEIN Cleanup/Reset jemals; Option
-#                SHADOW_DEPLOY_PROMOTE_MODE=existing-clean verlangt clean) ->
-#                kanonischer Venv -> Compat-Symlink -> Units install+enable
-#                (NICHT start) -> Reader-Readback (JSON).
-#   - --start  = separater Schritt: systemctl start der Rollen-Units mit
-#     strikter Verifikation (jede Unit danach is-active=active, sonst Exit != 0;
-#     start auf bereits aktiven Units ist no-op; KEINE Restart-Semantik).
+#                hartes Gate; ein ABSENTes prod-repo ist ein messbarer
+#                Fresh-Clone-Zustand, KEIN Gate-Fehler) -> Backup VOR jeder
+#                Aenderung (Units inkl. Enable-/Active-Zustaenden, Venv-
+#                VOLLBACKUP tar.gz) -> Gates im Staging -> Repo-Promote Default
+#                FRESH-CLONE-SWAP mit Dirty-Preserve (bestehender Checkout inkl.
+#                fremder Dirty-Daten unveraendert ins Backup verschoben; KEIN
+#                Cleanup/Reset jemals; Option SHADOW_DEPLOY_PROMOTE_MODE=
+#                existing-clean verlangt clean) -> kanonischer Venv -> Compat-
+#                Symlink -> Units install+enable (NICHT start) -> Alt-Units
+#                ausserhalb des neuen role_units-Sets (deployter Stand +
+#                shadow-pkg[0-9]*-Generation) stop+disable+rm -> Reader-
+#                Readback (JSON).
+#   - --start  = separater Schritt: systemctl start der Rollen-Units (Set
+#     aus dem DEPLOYTEN Commit, nicht dem Caller-Checkout) mit strikter
+#     Verifikation: Type=simple/andere -> is-active=active, sonst Exit != 0;
+#     Type=oneshot -> systemctl show Result=success (inaktiv nach Erfolg ist
+#     gueltig; NIE RemainAfterExit als Workaround); bereits aktive Units
+#     werden als already-active(no-restart) gemeldet, NICHT als gestartet
+#     (kein Restart/Handover ohne explizite Operator-Entscheidung).
 #     Fuer shadow-movy-fork-9002.service: kontrollierter Handover des
 #     nachgewiesenen Legacy-Forks (Identitaet via /proc: Binary/cmdline/UID/
 #     Option-Wert-Paare Checkpoint/RPC; nur diese PID(en) einzeln per TERM;
@@ -95,7 +103,14 @@ KILL_BIN="${SHADOW_DEPLOY_KILL_BIN:-/usr/bin/kill}"
 STAGING_ROOT="${STAGING_ROOT:-/srv/shadow/staging}"
 CARGO_LOCK_FILE="${STAGING_ROOT}/.ersin5-cargo.lock"
 PYBUILD_DIR="/srv/shadow/build/ersin5-deploy/py-pkg"
-CANDIDATE_COMMIT="2a1440ad90951ddeacb7fcb09662bd0de57cbc98"
+# CodeRabbit-R2 (2026-12-31): Default-Kandidat = HEAD des Repos, in dem dieses
+# Skript liegt (umfasst per Definition das AKTUELLE Deploy-Skript + die
+# fokussierten Tests; ein statischer Pin veraltete und enthielt Skript/Tests
+# teils gar nicht). Fallback-Pin nur, falls REPO_SRC kein Git-Repo ist; der
+# Pin MUSS einen Stand bezeichnen, der dieses Skript + Test enthaelt
+# (tests/test_ersin5_canonical_root_deploy.py erzwingt das).
+CANDIDATE_COMMIT_DEFAULT_PIN="ad1de7cad1e79cd825aa2c16e7bdd4df161ccc2b"
+CANDIDATE_COMMIT="$(git -C "${REPO_SRC}" rev-parse HEAD 2>/dev/null || printf '%s' "${CANDIDATE_COMMIT_DEFAULT_PIN}")"
 CARGO_JOBS="${CARGO_JOBS:-2}"
 
 COMMIT="${CANDIDATE_COMMIT}"
@@ -104,6 +119,13 @@ ROLE="auto"
 APPLY=0
 START=0
 ROLLBACK_DIR=""
+# CodeRabbit-R2 (2026-12-31): Alt-/Stale-Unit-Verwaltung (Units der deployten
+# Generation/Config duerfen bei geaendertem role_units-Set nicht bestehen
+# bleiben; Restore-Basis ist der deployte Stand, nicht der Caller-Checkout).
+STALE_UNIT_GLOB='shadow-pkg[0-9]*'
+DEPLOYED_SNAPSHOT_UNITS=()
+STALE_UNITS=()
+STALE_UNITS_REMOVED=""
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "FATAL: $*"; log "hint: Readback-JSON der letzten Aktion sehen; kein Stub-Erfolg."; exit 1; }
@@ -195,27 +217,44 @@ PYEOF
 }
 
 cross_vm_readback() {  # Apply-Gate: beide Prod-Heads E1 messen (lokal + Peer per Cross-Node-SSH)
-  local peer_ip local_head peer_head
+  local peer_ip local_raw local_head peer_raw peer_head
   case "${ROLE}" in
     vm1) peer_ip="${SHADOW_CROSS_NODE_PEER:-10.40.1.4}" ;;
     vm2) peer_ip="${SHADOW_CROSS_NODE_PEER:-10.41.1.4}" ;;
     *)   peer_ip="${SHADOW_CROSS_NODE_PEER:-}" ;;
   esac
-  local_head="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
-  if ! printf '%s' "${local_head}" | grep -qE '^[0-9a-f]{40}$'; then
-    log "readback gate: lokaler prod-repo HEAD nicht messbar (${REPO_ROOT})"
-    return 1
+  # CodeRabbit-R2 (2026-12-31): (a) ein ABSENTes prod-repo (lokal wie Peer) ist
+  # ein messbarer Fresh-Clone-Zustand (Erst-Deploy), KEIN Gate-Fehler;
+  # (b) stderr wird mitgefasst (2>&1), damit unbekannte Remote-/Git-Fehler
+  # begrenzt im Log SICHTBAR sind statt nur 'nicht messbar' (stdout-only
+  # Capture verwirft die Fehlerursache).
+  if [ -d "${REPO_ROOT}/.git" ]; then
+    local_raw="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>&1 || true)"
+    local_head="$(printf '%s
+' "${local_raw}" | grep -oE '^[0-9a-f]{40}$' | head -1 || true)"
+    if [ -z "${local_head}" ]; then
+      log "readback gate: lokaler prod-repo HEAD nicht messbar (${REPO_ROOT}); roh: $(printf '%s' "${local_raw}" | head -c 200)"
+      return 1
+    fi
+  else
+    local_head="ABSENT"
+    log "readback gate: lokales prod-repo ABSENT (${REPO_ROOT}) -> Fresh-Clone geplant (messbarer Zustand, kein Gate-Fehler)"
   fi
   if [ -z "${peer_ip}" ]; then
     log "readback gate: keine Peer-IP (Rolle ${ROLE}, SHADOW_CROSS_NODE_PEER ungesetzt)"
     return 1
   fi
-  peer_head="$(ssh -i "${SHADOW_CROSS_NODE_SSH_KEY:-/home/azureuser/.ssh/shadow_cross_node_ed25519}" \
+  peer_raw="$(ssh -i "${SHADOW_CROSS_NODE_SSH_KEY:-/home/azureuser/.ssh/shadow_cross_node_ed25519}" \
     -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-    "azureuser@${peer_ip}" 'git -C /srv/shadow/prod/repo rev-parse HEAD 2>/dev/null' 2>/dev/null || true)"
-  peer_head="$(printf '%s' "${peer_head}" | tr -d '[:space:]')"
-  if ! printf '%s' "${peer_head}" | grep -qE '^[0-9a-f]{40}$'; then
-    log "readback gate: Peer-Readback (${peer_ip}) nicht messbar"
+    "azureuser@${peer_ip}" 'if [ -d /srv/shadow/prod/repo/.git ]; then git -C /srv/shadow/prod/repo rev-parse HEAD 2>&1; else printf ABSENT; fi' 2>&1 || true)"
+  peer_head="$(printf '%s
+' "${peer_raw}" | grep -oE '^[0-9a-f]{40}$' | head -1 || true)"
+  if [ -z "${peer_head}" ] && printf '%s
+' "${peer_raw}" | grep -qx 'ABSENT'; then
+    peer_head="ABSENT"
+  fi
+  if [ -z "${peer_head}" ]; then
+    log "readback gate: Peer-Readback (${peer_ip}) nicht messbar; roh: $(printf '%s' "${peer_raw}" | head -c 200)"
     return 1
   fi
   CROSS_VM_LOCAL_HEAD="${local_head}"
@@ -352,10 +391,39 @@ legacy_fork_handover() {  # kontrollierter TERM-Handover; systemd-managed Fork b
   return 1
 }
 
-start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER inaktiver Unit
-  local u="$1" state
+start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER nicht verifiziertem Zustand
+  local u="$1" state pre_state utype result
+  pre_state="$(systemctl is-active "${u}" 2>/dev/null || true)"
   if ! sudo systemctl start "${u}" 2>/dev/null; then
     log "START FAILED: ${u}"
+    return 1
+  fi
+  # CodeRabbit-R2 (2026-12-31): bereits-AKTIVE Units werden durch systemctl
+  # start NICHT angefasst (no-op): sie laufen moeglicherweise noch ALTEN Code
+  # und duerfen NICHT als "erfolgreich gestartet" gemeldet werden -> expliziter
+  # already-active-Marker; Restart/Handover ist eine Operator-Entscheidung.
+  if [ "${pre_state}" = "active" ]; then
+    START_RESULTS="${START_RESULTS}${u}:already-active(no-restart) "
+    log "START ${u} -> BEREITS AKTIV (systemctl start = no-op): KEIN Restart/Handover ausgefuehrt; laeuft evtl. noch ALTEN Code (explizite Operator-Entscheidung noetig)"
+    return 0
+  fi
+  # CodeRabbit-R2 (2026-12-31): Type=oneshot-Units enden nach Erfolg INAKTIV;
+  # Verifikation via systemctl show Result=success (NIE RemainAfterExit als
+  # Workaround). Type=simple/andere bleiben strikt is-active=active.
+  utype="$(systemctl show "${u}" -p Type 2>/dev/null | cut -d= -f2 || true)"
+  if [ -z "${utype}" ]; then
+    log "START FAILED (messbar): ${u} -> systemctl show -p Type nicht messbar (fail-closed)"
+    return 1
+  fi
+  if [ "${utype}" = "oneshot" ]; then
+    result="$(systemctl show "${u}" -p Result 2>/dev/null | cut -d= -f2 || true)"
+    if [ "${result}" = "success" ]; then
+      state="$(systemctl is-active "${u}" 2>/dev/null || echo unknown)"
+      START_RESULTS="${START_RESULTS}${u}:oneshot-success(state=${state}) "
+      log "START ${u} -> Type=oneshot Result=success (state=${state}; inaktiv nach Erfolg ist gueltig; KEIN RemainAfterExit-Workaround)"
+      return 0
+    fi
+    log "START FAILED (oneshot): ${u} -> Result=${result:-unbekannt} (Exit 0 nur bei Result=success)"
     return 1
   fi
   state="$(systemctl is-active "${u}" 2>/dev/null || echo unknown)"
@@ -373,10 +441,15 @@ start_readback_note() {  # ehrlicher Readback-Note: 9002-Claim NUR nach echter L
   # verifiziert ausweisen NUR, wenn der Listener-Poll tatsaechlich erfolgreich
   # war (MOVY_FORK_LISTENER_VERIFIED=1). Ohne movy-fork-Unit in den role_units
   # der Rolle wird KEIN 9002-Claim gestellt.
+  # CodeRabbit-R2 (2026-12-31): bereits-aktive Units werden als
+  # already-active(no-restart) gemeldet (NICHT als gestartet; kein
+  # Restart/Handover ohne Operator-Entscheidung); Type=oneshot-Units werden
+  # via systemctl show Result=success verifiziert (inaktiv nach Erfolg ist
+  # gueltig; kein RemainAfterExit-Workaround).
   if [ "${MOVY_FORK_LISTENER_VERIFIED:-0}" = "1" ]; then
-    printf '%s' "systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork loopback listener 127.0.0.1:9002 verified (bounded poll)"
+    printf '%s' "systemctl start is no-op on already-active units (reported as already-active(no-restart), never as started; no restart semantics); simple units verified is-active=active; Type=oneshot units verified via systemctl show Result=success (inactive after success is valid; no RemainAfterExit); movy-fork loopback listener 127.0.0.1:9002 verified (bounded poll)"
   else
-    printf '%s' "systemctl start is no-op on already-active units; no restart semantics; every unit verified is-active=active; movy-fork unit not in role_units of this role (no 127.0.0.1:9002 listener claim)"
+    printf '%s' "systemctl start is no-op on already-active units (reported as already-active(no-restart), never as started; no restart semantics); simple units verified is-active=active; Type=oneshot units verified via systemctl show Result=success (inactive after success is valid; no RemainAfterExit); movy-fork unit not in role_units of this role (no 127.0.0.1:9002 listener claim)"
   fi
 }
 
@@ -397,16 +470,29 @@ backup_current_state() {  # VOLLSTAENDIGES Backup aller mutierten Flaechen VOR M
   else
     printf 'ABSENT\n' > "${BACKUP_DIR}/repo-head.txt"
   fi
-  local u state
+  local u state active m managed=" "
+  # CodeRabbit-R2 (2026-12-31): Backup-Set = role_units (Kandidat) UNION
+  # Alt-Unit-Snapshot (deployter Stand + shadow-pkg[0-9]*-Generation): auch
+  # Units, die dieser Deploy spater ENTFERNT, erhalten einen exakten
+  # Pre-Deploy-Zustand (Datei+Enable+Active) fuer den Rollback.
+  for m in ${ROLE_UNITS[@]:-}; do
+    case "${managed}" in *" ${m} "*) ;; *) managed="${managed}${m} " ;; esac
+  done
+  for m in ${DEPLOYED_SNAPSHOT_UNITS[@]:-}; do
+    case "${managed}" in *" ${m} "*) ;; *) managed="${managed}${m} " ;; esac
+  done
   : > "${BACKUP_DIR}/units/enable-states.tsv"
-  for u in ${ROLE_UNITS[@]}; do
+  for u in ${managed}; do
     if sudo test -f "${SYSTEMD_TARGET_DIR}/${u}"; then
       sudo cat "${SYSTEMD_TARGET_DIR}/${u}" > "${BACKUP_DIR}/units/${u}"
     fi
     # CodeRabbit-Finding 3 (2026-12-31): Enable-Zustand JEDER Unit vor apply
-    # erfassen, damit der Rollback ihn exakt restaurieren kann.
+    # erfassen, damit der Rollback ihn exakt restaurieren kann; zusaetzlich
+    # (CodeRabbit-R2) den Active-Zustand als E1-Nachweis: der Rollback
+    # restartet zuvor AKTIVE Units (Restore des Laufzustands).
     state="$(systemctl is-enabled "${u}" 2>/dev/null || echo absent)"
-    printf '%s\t%s\n' "${u}" "${state}" >> "${BACKUP_DIR}/units/enable-states.tsv"
+    active="$(systemctl is-active "${u}" 2>&1 || true)"
+    printf '%s\t%s\t%s\n' "${u}" "${state}" "${active}" >> "${BACKUP_DIR}/units/enable-states.tsv"
   done
   if [ -f "${REPO_ROOT}/config/environments.json" ]; then
     cp "${REPO_ROOT}/config/environments.json" "${BACKUP_DIR}/config/environments.json"
@@ -458,10 +544,20 @@ PYEOF
 
 attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Flaechen
   log "ROLLBACK aus ${BACKUP_DIR:-?} (best effort)"
-  local u rc=0
-  if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR}/units" ]; then
-    local before
-    for u in ${ROLE_UNITS[@]}; do
+  local u rc=0 units_src=""
+  # CodeRabbit-R2 (2026-12-31): Unit-Restore-Set aus dem BACKUP
+  # (enable-states.tsv = deployter Stand zum Backup-Zeitpunkt), NICHT aus dem
+  # Caller-Checkout (der zwischenzeitlich driften kann); Fallback ROLE_UNITS
+  # nur bei unvollstaendigem Backup.
+  if [ -n "${BACKUP_DIR:-}" ] && [ -f "${BACKUP_DIR}/units/enable-states.tsv" ]; then
+    units_src="$(awk -F'\t' '$1 != "" {print $1}' "${BACKUP_DIR}/units/enable-states.tsv" 2>/dev/null || true)"
+  fi
+  if [ -z "${units_src}" ]; then
+    units_src="${ROLE_UNITS[*]:-}"
+  fi
+  if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR}/units" ] && [ -n "${units_src}" ]; then
+    local before active_before
+    for u in ${units_src}; do
       if [ -f "${BACKUP_DIR}/units/${u}" ]; then
         sudo install -m 0644 "${BACKUP_DIR}/units/${u}" "${SYSTEMD_TARGET_DIR}/${u}" || rc=1
         # CodeRabbit-Finding 3 (2026-12-31): Enable-Zustand EXAKT restaurieren
@@ -473,11 +569,28 @@ attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Fl
           *) : ;;  # static/indirect/absent/unknown: Datei restauriert, Enable unveraendert
         esac
       else
+        # CodeRabbit-R2 (2026-12-31): neu durch DIESEN Deploy eingefuehrte
+        # Units (kein Pre-Deploy-Zustand im Backup) werden GESTOPPT (nicht nur
+        # disabled), deaktiviert und entfernt. Kein destruktives DB-/Graph-
+        # Vorgehen: keine Datenflaeche wird angeruehrt (stop/disable/rm nur auf
+        # die Unit-Datei selbst).
+        sudo systemctl stop "${u}" >/dev/null 2>&1 || rc=1
         sudo systemctl disable "${u}" >/dev/null 2>&1 || true
         sudo rm -f "${SYSTEMD_TARGET_DIR}/${u}" || rc=1
       fi
     done
     sudo systemctl daemon-reload || rc=1
+    # Pass 2 (NACH daemon-reload): zuvor AKTIVE Units wieder starten (Restore
+    # des Laufzustands; zuvor inaktive Units bleiben inaktiv; startfehler
+    # werden ehrlich als rc=1 gemeldet, nie als Erfolg).
+    for u in ${units_src}; do
+      if [ -f "${BACKUP_DIR}/units/${u}" ]; then
+        active_before="$(awk -F'\t' -v unit="${u}" '$1==unit {print $3; exit}' "${BACKUP_DIR}/units/enable-states.tsv" 2>/dev/null || true)"
+        if [ "${active_before:-}" = "active" ]; then
+          sudo systemctl start "${u}" || { log "ROLLBACK: zuvor aktive Unit ${u} nicht wieder startbar"; rc=1; }
+        fi
+      fi
+    done
   fi
   if [ "${MUTATED_REPO:-0}" = "1" ]; then
     if [ -d "${BACKUP_DIR}/repo-preserved-dirty" ]; then
@@ -520,7 +633,9 @@ attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Fl
   if [ -f "${BACKUP_DIR}/venv/canonical-venv.tar.gz" ]; then
     rm -rf "${VENV_ROOT}" || rc=1
     tar -xzf "${BACKUP_DIR}/venv/canonical-venv.tar.gz" -C "${SHADOW_ROOT}" || rc=1
-  elif [ "${MUTATED_VENV:-0}" = "1" ] && [ -x "${VENV_ROOT}/bin/python" ]; then
+  elif [ "${MUTATED_VENV:-0}" = "1" ] && [ -d "${VENV_ROOT}" ]; then
+    # CodeRabbit-R2 (2026-12-31): auch PARTIELLE deploy-erzeugte Venvs
+    # (fehlgeschlagene Erzeugung, ggf. ohne bin/python) restlos entfernen.
     rm -rf "${VENV_ROOT}" || rc=1
   fi
   ROLLBACK_RC="$rc"
@@ -613,11 +728,17 @@ promote_repo() {
 
 install_canonical_venv() {
   if [ ! -x "${VENV_ROOT}/bin/python" ]; then
+    # CodeRabbit-R2 (2026-12-31): Mutations-Markierung VOR dem Erzeugungs-
+    # versuch: schlaegt python -m venv ab (auch PARTIELLL, z. B. ohne
+    # bin/python), entfernt der Rollback die Truemmer, statt sie als
+    # scheinbar praesistent stehen zu lassen.
+    MUTATED_VENV=1
     ( python3.12 -m venv "${VENV_ROOT}" 2>/dev/null || python3 -m venv "${VENV_ROOT}" ) \
       || { log "venv create failed"; return 1; }
     VENV_CREATED=1
+  else
+    MUTATED_VENV=0
   fi
-  MUTATED_VENV="${VENV_CREATED:-0}"
   "${VENV_ROOT}/bin/pip" install --upgrade pip setuptools wheel >/dev/null \
     || { log "pip upgrade failed"; return 1; }
   local hash_lockfile="${SHADOW_PIP_HASH_LOCKFILE:-}"
@@ -682,6 +803,93 @@ install_units() {
   log "units installiert+enabled (NICHT gestartet): ${ROLE_UNITS[*]}"
 }
 
+snapshot_deployed_units() {  # setzt DEPLOYED_SNAPSHOT_UNITS = Alt-Unit-Basis (VOR Backup/Promote)
+  # CodeRabbit-R2 (2026-12-31): Alt-Basis = role_units des DEPLOYTEN Commits
+  # (REPO_ROOT, nur wenn lesbar; aeltere Deploy-Staende ohne SSOT-Key werden
+  # ehrlich verwarnt) + alle installierten/geladenen Units der Generations-
+  # Familie shadow-pkg[0-9]* (z. B. die live gemessene shadow-pkg164-Suite;
+  # pkgNNN-Units sind per Namenskonvention generationsscoped). Nur LESSEN.
+  DEPLOYED_SNAPSHOT_UNITS=()
+  local src lu f snap_files snap_loaded
+  if [ -d "${REPO_ROOT}/.git" ]; then
+    src="$(load_role_units "${REPO_ROOT}" "${ROLE}" 2>/dev/null || true)"
+    if [ -n "${src}" ]; then
+      while IFS= read -r lu; do [ -n "${lu}" ] && DEPLOYED_SNAPSHOT_UNITS+=("${lu}"); done <<<"${src}"
+    else
+      log "WARN: role_units des deployten Commits nicht lesbar (${REPO_ROOT}/config/environments.json; aelterer Stand?) -> Alt-Set nur aus Installations-Snapshot (${STALE_UNIT_GLOB})"
+    fi
+  fi
+  if ! snap_files="$(find "${SYSTEMD_TARGET_DIR}" -maxdepth 1 -name "${STALE_UNIT_GLOB}" 2>/dev/null | sed 's|.*/||' | sort -u)"; then
+    log "WARN: Installations-Snapshot (find) fehlgeschlagen -> Alt-Set moeglicherweise unvollstaendig"
+  fi
+  if ! snap_loaded="$(systemctl list-units --all --no-legend "${STALE_UNIT_GLOB}" 2>/dev/null | awk '{print $1}' | grep -v '^$' | sort -u)"; then
+    log "WARN: list-units-Snapshot fehlgeschlagen (systemctl) -> Alt-Set moeglicherweise unvollstaendig"
+  fi
+  while IFS= read -r f; do [ -n "$f" ] && DEPLOYED_SNAPSHOT_UNITS+=("$f"); done <<<"${snap_files:-}"
+  while IFS= read -r f; do [ -n "$f" ] && DEPLOYED_SNAPSHOT_UNITS+=("$f"); done <<<"${snap_loaded:-}"
+  local uniq=() s seen=" "
+  for s in ${DEPLOYED_SNAPSHOT_UNITS[@]:-}; do
+    case "${seen}" in *" ${s} "*) ;; *) seen="${seen}${s} "; uniq+=("${s}") ;; esac
+  done
+  if [ "${#uniq[@]}" -gt 0 ]; then
+    DEPLOYED_SNAPSHOT_UNITS=("${uniq[@]}")
+  else
+    DEPLOYED_SNAPSHOT_UNITS=()
+  fi
+  return 0
+}
+
+compute_stale_units() {  # $* = neues role_units-Set; setzt STALE_UNITS = Alt-Units NICHT im neuen Set
+  local u new_set=" $* "
+  STALE_UNITS=()
+  for u in ${DEPLOYED_SNAPSHOT_UNITS[@]:-}; do
+    case "${new_set}" in
+      *" ${u} "*) ;;   # im neuen Set -> kein Stale
+      *) STALE_UNITS+=("${u}") ;;
+    esac
+  done
+  return 0
+}
+
+remove_stale_units() {  # Alt-Units ausserhalb des neuen Sets: stop+disable+rm (NACH install_units)
+  # CodeRabbit-R2 (2026-12-31): stale Units (z. B. shadow-pkg164-* der live
+  # gemessenen Alt-Generation) duerfen bei geaendertem role_units-Set NICHT
+  # bestehen bleiben (liefen sonst alten Code parallel zur neuen Suite).
+  # Vollstaendig Backup-restaurierbar; kein destruktives DB-/Graph-Vorgehen.
+  local u state rc=0
+  if [ "${#STALE_UNITS[@]}" -eq 0 ]; then
+    log "keine Alt-Units ausserhalb des role_units-Sets -> nichts zu entfernen"
+    STALE_UNITS_REMOVED="none"
+    return 0
+  fi
+  for u in ${STALE_UNITS[@]}; do
+    state="$(systemctl is-active "${u}" 2>/dev/null || true)"
+    if [ -z "${state}" ]; then
+      log "STALE-UNIT ${u}: is-active nicht messbar -> fail-closed (kein blindes Entfernen)"
+      rc=1
+      continue
+    fi
+    case "${state}" in
+      active|activating|reloading|deactivating)
+        log "STALE-UNIT stoppe (lief noch alten Code/Generation): ${u} (state=${state})"
+        sudo systemctl stop "${u}" || { log "STALE-UNIT stop fehlgeschlagen: ${u}"; rc=1; }
+        ;;
+      *)
+        log "STALE-UNIT nicht aktiv (state=${state}) -> kein stop noetig: ${u}"
+        ;;
+    esac
+    sudo systemctl disable "${u}" >/dev/null 2>&1 || true
+    if [ -f "${SYSTEMD_TARGET_DIR}/${u}" ]; then
+      sudo rm -f "${SYSTEMD_TARGET_DIR}/${u}" || { log "STALE-UNIT rm fehlgeschlagen: ${u}"; rc=1; }
+    fi
+  done
+  sudo systemctl daemon-reload || rc=1
+  [ "${rc}" = "0" ] || { log "remove_stale_units mit Fehlern"; return 1; }
+  STALE_UNITS_REMOVED="${STALE_UNITS[*]}"
+  log "Alt-Units entfernt (stop+disable+rm; vollstaendig Backup-restaurierbar): ${STALE_UNITS[*]}"
+  return 0
+}
+
 do_rollback_cmd() {
   [ -d "${ROLLBACK_DIR}" ] || die "rollback dir fehlt: ${ROLLBACK_DIR}"
   [ -f "${ROLLBACK_DIR}/MANIFEST.json" ] || die "kein Backup-Manifest in ${ROLLBACK_DIR}"
@@ -704,9 +912,11 @@ if bad:
     sys.exit(1)
 print("BACKUP_CONSISTENT files=%d" % len(m.get("files_sha256", {})))
 PYEOF
-  ROLE_UNITS_SRC="$(load_role_units "${REPO_SRC}" "${ROLE}")" \
-    || die "role_units SSOT nicht lesbar fuer Rollback (Rolle ${ROLE})"
-  mapfile -t ROLE_UNITS <<<"${ROLE_UNITS_SRC}"
+  # CodeRabbit-R2 (2026-12-31): Rollback-Unit-Set kommt ausschliesslich aus
+  # dem Backup (enable-states.tsv = deployter Stand zum Backup-Zeitpunkt;
+  # attempt_rollback liest es), NICHT aus dem Caller-Checkout, der seit dem
+  # Backup driften kann.
+  log "ROLLBACK: Unit-Restore-Set aus ${BACKUP_DIR}/units/enable-states.tsv (deployter Stand zum Backup-Zeitpunkt; kein Caller-Checkout)"
   MUTATED_COMPAT=1
   if [ -f "${BACKUP_DIR}/venv/canonical-venv.tar.gz" ]; then
     MUTATED_VENV=0   # praesistente Venv: vollstaendige Restaurierung aus Tarball (Finding 2)
@@ -750,6 +960,18 @@ ROLE_UNITS_SRC="$(load_role_units "${REPO_SRC}" "$ROLE")" \
 mapfile -t ROLE_UNITS <<<"${ROLE_UNITS_SRC}"
 [ "${#ROLE_UNITS[@]}" -gt 0 ] || die "role_units leer fuer Rolle $ROLE"
 
+# CodeRabbit-R2 (2026-12-31): ehrlicher Hinweis bei dirtyem Caller-Checkout,
+# dessen HEAD als Default-Kandidat dient: Gates/Promote testen den COMMIT,
+# NICHT die uncommitteten lokalen Aenderungen (Operator muss commit-ten).
+CANDIDATE_DIRTY_N="0"
+if git -C "${REPO_SRC}" rev-parse --git-dir >/dev/null 2>&1; then
+  CANDIDATE_DIRTY_N="$(git -C "${REPO_SRC}" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+fi
+if [ "${CANDIDATE_DIRTY_N}" != "0" ] && [ "${COMMIT}" = "$(git -C "${REPO_SRC}" rev-parse HEAD 2>/dev/null || printf '%s' x-unverfuegbar)" ]; then
+  log "WARN: Caller-Checkout dirty (${CANDIDATE_DIRTY_N} Eintraege) und COMMIT=${COMMIT:0:12} = Checkout-HEAD: Gates/Promote testen den COMMIT, NICHT die uncommitteten Aenderungen"
+fi
+DEPLOY_RB_CANDIDATE_SOURCE_DIRTY_N="${CANDIDATE_DIRTY_N}"
+
 MODE="dry-run"
 if [ "$APPLY" = "1" ]; then MODE="apply"; fi
 if [ "$START" = "1" ]; then MODE="start"; fi
@@ -779,7 +1001,15 @@ if [ "$MODE" = "dry-run" ]; then
   log "  3) Repo-Promote Default Fresh-Clone-Swap mit Dirty-Preserve (fremde Dirty-Daten unveraendert ins Backup; kein Cleanup/Reset; Option existing-clean) @ ${COMMIT}"
   log "  4) kanonischer Venv ${VENV_ROOT} + Compat-Symlink ${VENV_COMPAT_LINK}"
   log "  5) Units install+enable (NICHT start): ${ROLE_UNITS[*]}"
+  log "  5b) Alt-Units ausserhalb des role_units-Sets stop+disable+rm (deployter Stand + ${STALE_UNIT_GLOB}-Generation; vollstaendig Backup-restaurierbar)"
   log "  6) Reader-Readback-JSON -> ${RUNTIME_ROOT}/deploy-readback-${TS}.json + stdout"
+  snapshot_deployed_units
+  compute_stale_units "${ROLE_UNITS[@]}"
+  if [ "${#STALE_UNITS[@]}" -gt 0 ]; then
+    log "DRY-RUN STALE-UNITS (wuerden bei --apply gestoppt+disabled+entfernt): ${STALE_UNITS[*]}"
+  else
+    log "DRY-RUN: keine Alt-Units ausserhalb des role_units-Sets (keine Stale-Entfernung noetig)"
+  fi
   if git ls-remote --heads "${REMOTE_URL}" >/dev/null 2>&1; then
     log "read-only ls-remote OK: ${REMOTE_NAME} erreichbar"
   else
@@ -798,6 +1028,8 @@ if [ "$MODE" = "dry-run" ]; then
   DEPLOY_RB_SHADOW_ROOT="$SHADOW_ROOT"
   DEPLOY_RB_WOULD_MUTATE="false"
   DEPLOY_RB_ROLE_UNITS="${ROLE_UNITS[*]}"
+  DEPLOY_RB_ROLE_UNITS_SOURCE="caller-checkout (Plan; massgeblich bei --apply: Gate-Clone @ ${COMMIT})"
+  DEPLOY_RB_WOULD_REMOVE_STALE_UNITS="${STALE_UNITS[*]:-none}"
   DEPLOY_RB_LIVE_PROD_HEAD="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || echo ABSENT)"
   DEPLOY_RB_LOCAL_PROD_HEAD="${CROSS_VM_LOCAL_HEAD:-}"
   DEPLOY_RB_PEER_PROD_HEAD="${CROSS_VM_PEER_HEAD:-}"
@@ -812,6 +1044,14 @@ if [ "$MODE" = "start" ]; then
   head_now="$(git -C "${REPO_ROOT}" rev-parse HEAD 2>/dev/null || true)"
   [ -n "$head_now" ] || die "kein prod-repo unter ${REPO_ROOT}; erst --apply ausfuehren"
   log "start: prod-repo @ ${head_now} (erwarteter Kandidat ${COMMIT}; Abweichung = Operator-Entscheidung)"
+  # CodeRabbit-R2 (2026-12-31): --start wirkt auf den DEPLOYTEN Commit:
+  # role_units aus REPO_ROOT lesen (nicht aus dem Caller-Checkout, der
+  # zwischenzeitlich driften kann).
+  START_UNITS_SRC="$(load_role_units "${REPO_ROOT}" "${ROLE}")" \
+    || die "role_units SSOT des deployten Commits nicht lesbar (${REPO_ROOT}/config/environments.json, Rolle ${ROLE})"
+  mapfile -t ROLE_UNITS <<<"${START_UNITS_SRC}"
+  [ "${#ROLE_UNITS[@]}" -gt 0 ] || die "role_units leer (deployter Commit) fuer Rolle $ROLE"
+  log "start: role_units aus deploytem Commit ${head_now}: ${ROLE_UNITS[*]}"
   # CodeRabbit-Finding 6 (2026-12-31): kontrollierter Legacy-Fork-Handover NUR
   # fuer die movy-fork-Unit (Identitaet per /proc; nur diese eine PID per TERM;
   # kein kill -9; kein Swarm-Kill; Fremdprozess/blockierter Port => Fehler).
@@ -877,16 +1117,38 @@ if ! cross_vm_readback; then
   emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"
   die "VM1+VM2 readback gate fehlgeschlagen (keine Mutation ausgefuehrt)"
 fi
+# CodeRabbit-R2 (2026-12-31): Alt-Unit-Snapshot VOR Backup/Promote erfassen
+# (deployter Stand + shadow-pkg[0-9]*-Generation): Basis fuer Stale-Entfernung
+# UND fuer den vollstaendigen Unit-Zustand im Backup (Rollback-Restore).
+log "APPLY: Alt-Unit-Snapshot (deployter Stand; VOR Backup/Promote)"
+snapshot_deployed_units
+compute_stale_units "${ROLE_UNITS[@]}"
+if [ "${#STALE_UNITS[@]}" -gt 0 ]; then
+  log "APPLY: STALE-UNITS geplant (stop+disable+rm NACH install_units): ${STALE_UNITS[*]}"
+fi
 log "APPLY: Backup VOR jeder Mutation"
 BACKUP_DIR=""
 MUTATED_REPO=0; MUTATED_COMPAT=0; MUTATED_VENV=0; VENV_CREATED=0
 backup_current_state
 log "APPLY: Gates im isolierten Staging"
 run_gates
+# CodeRabbit-R2 (2026-12-31): massgebliches role_units-Set fuer die
+# Installation kommt aus dem KANDIDATEN-COMMIT (Gate-Clone @ ${COMMIT}),
+# nicht aus dem Caller-Checkout; bei Drift wird gewarnt und der KANDIDAT
+# installiert; Stale-Set wird gegen den Kandidaten neu berechnet.
+GATE_ROLE_UNITS_SRC="$(load_role_units "${GATE_DIR}" "${ROLE}")" \
+  || { attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-role-units-gate"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "role_units SSOT im Kandidaten ${COMMIT} nicht lesbar (Gate-Clone ${GATE_DIR}; Rollback versucht)"; }
+mapfile -t GATE_ROLE_UNITS <<<"${GATE_ROLE_UNITS_SRC}"
+if [ "${GATE_ROLE_UNITS[*]}" != "${ROLE_UNITS[*]}" ]; then
+  log "WARN role_units-Drift: Caller-Checkout (${ROLE_UNITS[*]}) != Kandidat ${COMMIT} (${GATE_ROLE_UNITS[*]}); installiert wird der KANDIDAT"
+fi
+ROLE_UNITS=("${GATE_ROLE_UNITS[@]}")
+compute_stale_units "${ROLE_UNITS[@]}"
 if ! promote_repo; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-promote-repo"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "promote_repo fehlgeschlagen (Rollback versucht)"; fi
 if ! install_canonical_venv; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-venv"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "install_canonical_venv fehlgeschlagen (Rollback versucht)"; fi
 if ! enforce_compat_symlink; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-compat-symlink"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "enforce_compat_symlink fehlgeschlagen (Rollback versucht)"; fi
 if ! install_units; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-units"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "install_units fehlgeschlagen (Rollback versucht)"; fi
+if ! remove_stale_units; then attempt_rollback; DEPLOY_RB_MODE="apply"; DEPLOY_RB_RESULT="failed-stale-units"; emit_readback "${RUNTIME_ROOT}/deploy-readback-${TS}.json"; die "remove_stale_units fehlgeschlagen (Rollback versucht)"; fi
 
 ENABLE_STATES=""
 for u in ${ROLE_UNITS[@]}; do
@@ -911,6 +1173,8 @@ DEPLOY_RB_COMPAT_LINK="${VENV_COMPAT_LINK} -> $(readlink "${VENV_COMPAT_LINK}")"
 DEPLOY_RB_BACKUP_DIR="${BACKUP_DIR}"
 DEPLOY_RB_GATE_DIR="${GATE_DIR}"
 DEPLOY_RB_ENABLE_STATES="${ENABLE_STATES}"
+DEPLOY_RB_STALE_UNITS_REMOVED="${STALE_UNITS_REMOVED:-none}"
+DEPLOY_RB_ROLE_UNITS_SOURCE="gate-clone@${COMMIT}"
 DEPLOY_RB_UNITS_STARTED="false (start ist separater Schritt --start)"
 DEPLOY_RB_DEPLOYMENT_STATUS="APPLIED (units enabled, NICHT gestartet; --start separat)"
 DEPLOY_RB_NEXT_STEPS="1) Reader prueft Readback-JSON (repo_head, enable_states, compat_link) 2) bei GO: --start 3) sonst --rollback ${BACKUP_DIR}"

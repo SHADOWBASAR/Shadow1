@@ -33,6 +33,23 @@ the dual-VM deploy contract WITHOUT performing any deployment:
      an ss measurement failure is fail-closed (never "port free"); the
      readback note claims 127.0.0.1:9002 only after an actually successful
      listener check (fault tests F8-F12).
+  8. R2 hardening (2026-12-31): stale deployed units (shadow-pkg[0-9]*
+     generation + deployed-commit role_units) are stopped/disabled/removed
+     when role_units change, fully backup-restorable (F14); rollback
+     restores the deployed backup state, stops newly introduced units and
+     restarts previously active ones, driven by the backup manifest, not
+     the caller checkout (F14/F15); a missing prod repo (local + peer) is a
+     measurable ABSENT fresh-clone state, not a gate failure (F16/F17);
+     peer/git stderr is captured and surfaced bounded instead of discarded
+     (F17); the venv mutation flag is set BEFORE creation so partial venvs
+     are rolled back (F13); --start reads role_units from the deployed
+     commit and --apply installs the candidate commit's set (gate clone);
+     already-active units are reported as already-active(no-restart),
+     never as successfully started (F19); Type=oneshot units are accepted
+     via systemctl show Result=success while simple units require
+     is-active=active, never a RemainAfterExit workaround (F18); the
+     default CANDIDATE_COMMIT is the script repo's HEAD with a fallback
+     pin that must contain the deploy script and this test.
 """
 
 import json
@@ -107,17 +124,50 @@ def _text(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
 
-def _bash_functional():
-    if shutil.which("bash") is None:
-        return False
-    try:
-        probe = subprocess.run(["bash", "-c", "echo ok"], capture_output=True, text=True, timeout=60)
-    except Exception:
-        return False
-    return probe.returncode == 0 and "WSL" not in (probe.stderr or "")
+def _resolve_bash():
+    """Funktionsfaehigen bash-Interpreter finden. VM2/Linux: 'bash'. Auf
+    Windows-Dev-Hosts kann ein bare 'bash' durch die System32-WSL-Abdeckung
+    (kaputtes WSL) laufen: dann explizit git-bash nutzen (gleiche Semantik);
+    SHADOW_TEST_BASH erzwingt einen Interpreter."""
+    candidates = []
+    env_bash = os.environ.get("SHADOW_TEST_BASH", "")
+    if env_bash:
+        candidates.append(env_bash)
+    candidates.append("bash")
+    for g in (
+        r"C:\Program Files\Git\bin\bash.exe",
+        r"C:\Program Files (x86)\Git\bin\bash.exe",
+        r"C:\Program Files\Git\usr\bin\bash.exe",
+    ):
+        if os.path.isfile(g) and g not in candidates:
+            candidates.append(g)
+    for cand in candidates:
+        try:
+            probe = subprocess.run([cand, "-c", "echo ok"], capture_output=True, text=True, timeout=60)
+        except Exception:
+            continue
+        if probe.returncode == 0 and "WSL" not in (probe.stderr or ""):
+            return cand
+    return None
 
 
-BASH_FUNCTIONAL = _bash_functional()
+BASH = _resolve_bash()
+BASH_FUNCTIONAL = BASH is not None
+
+
+def _bash_child_env():
+    """Kind-Prozessen git-bash usr/bin voranstellen, wenn ein absoluter
+    git-bash-Pfad genutzt wird (mktemp/awk/sed/find/... im Fault-Harness)."""
+    env = dict(os.environ)
+    if BASH and os.path.sep in BASH:
+        for usrbin in (
+            os.path.join(os.path.dirname(os.path.dirname(BASH)), "usr", "bin"),
+            os.path.dirname(BASH),
+        ):
+            if os.path.isfile(os.path.join(usrbin, "mktemp.exe")) or os.path.isfile(os.path.join(usrbin, "mktemp")):
+                env["PATH"] = usrbin + os.pathsep + env.get("PATH", "")
+                break
+    return env
 
 # Fault-Injection-Harness (CodeRabbit-Findings 1-3 + Start-Hardening,
 # 2026-12-31): laeuft nativ mit bash in einer mktemp-Sandbox, sourced das
@@ -136,16 +186,39 @@ BASH_FUNCTIONAL = _bash_functional()
 #   F10 bereits systemd-manageder Fork bleibt laufen (Listener statt TERM)
 #   F11 Identitaet nur bei exakten Option/Wert-Paaren (--checkpoint <wert>)
 #   F12 ss-Messfehler ist fail-closed (nie 'Port frei', nie Listener-Claim)
+#   R2 (2026-12-31):
+#   F13 venv-Mutation VOR Erzeugung markiert -> Rollback entfernt auch
+#       PARTIELLE venv-Truemmer (fehlgeschlagene Erzeugung ohne bin/python)
+#   F14 stale Alt-Units (shadow-pkg164-Generation + deployte role_units)
+#       werden stop+disable+rm entfernt; Set-Units bleiben; Rollback
+#       restauriert Dateien/Enable-/Active-Zustaende vollstaendig
+#   F15 --rollback nutzt das Backup-tsv (deployter Stand), NICHT den
+#       Caller-Checkout; fremde Caller-Drift-Units bleiben unberuehrt
+#   F16 Fresh-Clone-Promote ohne vorhandenes prod-repo; Rollback entfernt
+#       das deploy-erzeugte repo wieder
+#   F17 readback gate: ABSENT (lokal + Peer) ist messbar (Fresh-VM); Peer-
+#       Fehler (stderr) wird captured und begrenzt sichtbar gemacht
+#   F18 Type=oneshot via systemctl show Result=success akzeptiert (inaktiv
+#       nach Erfolg ist gueltig); Result=failed -> Fehler; simple bleibt
+#       strikt is-active=active (kein RemainAfterExit)
+#   F19 bereits-aktive Unit: already-active(no-restart)-Marker, KEIN
+#       Start-Erfolgs-Claim, kein Restart/Handover
 # Keine Produktivpfade: SHADOW_ROOT/SHADOW_DEPLOY_SYSTEMD_DIR zeigen in die
 # Sandbox; sudo/systemctl/kill/ss/mv/id/sleep/readlink sind Sandbox-Stubs
 # (id/readlink emulieren nur die azureuser-/proc-Umgebung und liefern auf
 # VM2 semantisch identische Ergebnisse wie die nativen Aufrufe).
 _FAULT_HARNESS = """
 #!/usr/bin/env bash
-# ERSIN5-CANONICAL-ROOT-DEPLOY Fault-Injection-Harness (Findings 1-3 + Start-Hardening F4-F12)
+# ERSIN5-CANONICAL-ROOT-DEPLOY Fault-Injection-Harness (Findings 1-3 + Start-Hardening F4-F12 + R2 F13-F19)
 set -uo pipefail
 DEPLOY="$DEPLOY_SCRIPT"
 [ -n "$DEPLOY" ] || { echo "DEPLOY_SCRIPT env required"; exit 2; }
+# Graceful Skip statt Fehler, wenn die bash-Umgebung Kern-Werkzeuge nicht
+# bereitstellt (kanonischer Lauf: VM2 nativ; Dev-Host: git-bash + python3).
+for t in git mktemp awk sed sort find wc head grep cut tr chmod install; do
+  command -v "$t" >/dev/null 2>&1 || { echo "FAULT-HARNESS SKIP: $t fehlt im bash-PATH"; exit 0; }
+done
+python3 -c 'import sys; sys.exit(0)' >/dev/null 2>&1 || { echo "FAULT-HARNESS SKIP: python3 nicht funktional im bash-PATH"; exit 0; }
 SB="$(mktemp -d /tmp/ersin5-fi.XXXXXX)"
 trap 'rm -rf "$SB"' EXIT
 fail() { echo "FAULT-HARNESS FAIL: $*"; exit 1; }
@@ -156,6 +229,11 @@ mkdir -p "$SB/bin"
 # azureuser-UID; andere Hosts: Fallback 1000). Der id-Stub replayt exakt diesen
 # Wert, damit pid_identity_proven deterministisch pruefbar bleibt.
 FI_AZURE_UID="$(id -u azureuser 2>/dev/null || echo 1000)"
+# CodeRabbit-R2 (2026-12-31): echte python3-/python3.12-Interpreter VOR dem
+# PATH-Override bestimmen; die Stubs pass-through fuer Nicht-venv-Aufrufe und
+# injizieren fuer '-m venv' einen PARTIELLEN Fehlschlag (F13).
+FI_REAL_PY3="$(command -v python3 || true)"
+FI_REAL_PY312="$(command -v python3.12 || true)"
 cat > "$SB/bin/sudo" <<'STUB'
 #!/usr/bin/env bash
 exec "$@"
@@ -163,9 +241,40 @@ STUB
 cat > "$SB/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 echo "systemctl $*" >> "$SYSTEMCTL_LOG"
+if [ "$1" = "start" ] && [ "$2" = "shadow-fi-flip.service" ]; then
+  # F18e: gezielter Zustandswechsel inactive->active fuer den simple-Erfolgspfad
+  echo active > "$IS_ACTIVE_FILE"
+fi
 if [ "$1" = "is-enabled" ]; then
-  if [ "$2" = "shadow-fi-a.service" ]; then echo "disabled"; exit 0; fi
-  exit 1
+  # CodeRabbit-R2 (2026-12-31): dateibasierte Enable-Zustaende (F14/F15:
+  # gemischte enabled/disabled-Staende statt nur fi-a=disabled).
+  if grep -qx "$2" "$ENABLED_UNITS_FILE" 2>/dev/null; then
+    echo "enabled"
+  else
+    echo "disabled"
+  fi
+  exit 0
+fi
+if [ "$1" = "show" ]; then
+  # CodeRabbit-R2 (2026-12-31): -p Type/-p Result pro Unit (F18).
+  unit="$2"; prop=""
+  shift 2
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -p) prop="$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  case "$prop" in
+    Type)   echo "Type=$(cat "$UNIT_TYPE_DIR/$unit" 2>/dev/null || echo simple)" ;;
+    Result) echo "Result=$(cat "$UNIT_RESULT_DIR/$unit" 2>/dev/null || echo success)" ;;
+  esac
+  exit 0
+fi
+if [ "$1" = "list-units" ]; then
+  # CodeRabbit-R2 (2026-12-31): geladene Units der Alt-Generation (F14).
+  cat "$LIST_UNITS_FILE" 2>/dev/null
+  exit 0
 fi
 if [ "$1" = "is-active" ]; then
   # Unit-bewusst: die Movy-Fork-Unit hat einen eigenen Zustand (F8/F10/F12),
@@ -236,7 +345,39 @@ case "$1" in
 esac
 exec /usr/bin/readlink "$@"
 STUB
-chmod +x "$SB/bin/sudo" "$SB/bin/systemctl" "$SB/bin/kill" "$SB/bin/ss" "$SB/bin/mv" "$SB/bin/id" "$SB/bin/sleep" "$SB/bin/readlink"
+cat > "$SB/bin/python3" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+  if [ "${FI_VENV_FAULT:-0}" = "1" ]; then
+    mkdir -p "${SHADOW_ROOT}/venv/bin"
+    exit 1
+  fi
+  exit 0
+fi
+if [ -n "$FI_REAL_PY3" ]; then exec "$FI_REAL_PY3" "$@"; fi
+exit 127
+STUB
+cat > "$SB/bin/python3.12" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+  if [ "${FI_VENV_FAULT:-0}" = "1" ]; then
+    mkdir -p "${SHADOW_ROOT}/venv/bin"
+    exit 1
+  fi
+  exit 0
+fi
+if [ -n "$FI_REAL_PY312" ]; then exec "$FI_REAL_PY312" "$@"; fi
+exit 127
+STUB
+cat > "$SB/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+# CodeRabbit-R2 (2026-12-31): Peer-SSH-Emulation (F17): Antwort via
+# SSH_PEER_OUT_FILE (SHA / ABSENT / Fehlertext), Aufrufe geloggt.
+echo "ssh $*" >> "$SSH_LOG"
+cat "$SSH_PEER_OUT_FILE" 2>/dev/null
+exit 0
+STUB
+chmod +x "$SB/bin/sudo" "$SB/bin/systemctl" "$SB/bin/kill" "$SB/bin/ss" "$SB/bin/mv" "$SB/bin/id" "$SB/bin/sleep" "$SB/bin/readlink" "$SB/bin/python3" "$SB/bin/python3.12" "$SB/bin/ssh"
 export PATH="$SB/bin:$PATH"
 export SYSTEMCTL_LOG="$SB/systemctl.log"; : > "$SYSTEMCTL_LOG"
 export MV_LOG="$SB/mv.log"; : > "$MV_LOG"; export MV_FAIL_AT=999999
@@ -256,8 +397,24 @@ export MOVY_UNIT_ACTIVE_FILE="$SB/movy-unit-active.txt"; echo inactive > "$MOVY_
 export SLEEP_LOG="$SB/sleep.log"; : > "$SLEEP_LOG"
 export SLEEP_FLIP_AFTER=""; export SLEEP_FLIP_STATE="failed"
 export FI_AZURE_UID="$FI_AZURE_UID"
+# CodeRabbit-R2 (2026-12-31): Harness-Umgebung fuer F13-F19
+export FI_REAL_PY3="$FI_REAL_PY3"
+export FI_REAL_PY312="$FI_REAL_PY312"
+export FI_VENV_FAULT=0
+export ENABLED_UNITS_FILE="$SB/enabled-units.txt"; : > "$ENABLED_UNITS_FILE"
+export LIST_UNITS_FILE="$SB/list-units.txt"; : > "$LIST_UNITS_FILE"
+export UNIT_TYPE_DIR="$SB/unit-type"; mkdir -p "$UNIT_TYPE_DIR"
+export UNIT_RESULT_DIR="$SB/unit-result"; mkdir -p "$UNIT_RESULT_DIR"
+export SSH_LOG="$SB/ssh.log"; : > "$SSH_LOG"
+export SSH_PEER_OUT_FILE="$SB/ssh-peer-out.txt"; echo ABSENT > "$SSH_PEER_OUT_FILE"
 
 source "$DEPLOY"
+
+# CodeRabbit-R2 (2026-12-31): VENV_COMPAT_LINK auf die Sandbox umlenken
+# (Original: echter Systempfad /srv/shadow/venvs/shadow): F15 (do_rollback_cmd)
+# setzt MUTATED_COMPAT=1 -> attempt_rollback wuerde sonst den REALEN
+# Compat-Link anfassen; Backups taren so auch nie das reale Legacy-Venv.
+VENV_COMPAT_LINK="$SB/compat-venvs/shadow"
 
 echo "=== F1: fehlgeschlagenes Promove restauriert das Original ==="
 rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod/repo" "$SB/systemd"
@@ -514,6 +671,178 @@ echo inactive > "$MOVY_UNIT_ACTIVE_FILE"
 MOVY_FORK_PORT_WAIT_SECS=30
 ok "F12: ss-Messfehler -> hartes Fehlschlagen (nie 'Port frei', nie Listener-Claim)"
 
+echo "=== F13: venv-Erzeugung schlaegt PARTIELLL fehl -> Rollback entfernt Truemmer ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod" "$SB/systemd"
+ROLE_UNITS=()
+TS=F13
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""; ROLLBACK_RC=""
+backup_current_state || fail "F13: backup_current_state rc!=0"
+export FI_VENV_FAULT=1
+set +e; install_canonical_venv; F13RC=$?; set -e
+export FI_VENV_FAULT=0
+[ "$F13RC" -ne 0 ] || fail "F13: install_canonical_venv haette fehlschlagen muessen (partielle Erzeugung)"
+[ "${MUTATED_VENV:-0}" = "1" ] || fail "F13: MUTATED_VENV muss VOR der Erzeugung markiert sein (auch bei Fehlschlag)"
+[ -d "$SB/prod/venv" ] || fail "F13: partielle venv-Truemmer erwartet (Testaufbau)"
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F13: rollback rc!=0"
+[ ! -d "$SB/prod/venv" ] || fail "F13: partielle venv-Truemmer wurden NICHT entfernt (MUTATED_VENV vor Erzeugung)"
+ok "F13 (R2): venv-Mutation VOR Erzeugung markiert; Rollback entfernt auch partielle venvs"
+
+echo "=== F14: stale shadow-pkg164-Units entfernt; Set-Units bleiben; Rollback restauriert ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod/repo/config" "$SB/systemd"
+echo '{"ersin5_canonical_root_deploy_2026_12_31": {"role_units": {"vm1": ["shadow-legacy-gen.service"]}}}' > "$SB/prod/repo/config/environments.json"
+( cd "$SB/prod/repo" && git init -q . && git config user.email fi@t && git config user.name fi && git add -A && git commit -qm f14 ) >/dev/null 2>&1 || fail "F14: prod-repo-Setup fehlgeschlagen"
+echo "PKG164-TEMPLATE" > "$SB/systemd/shadow-pkg164-movy-fuzz@.service"
+echo "PKG164-RC" > "$SB/systemd/shadow-pkg164-rust-controller.service"
+echo "PROM-ORIGINAL" > "$SB/systemd/shadow-prometheus-exporter.service"
+echo "shadow-pkg164-movy-fuzz@1.service loaded active running u" > "$LIST_UNITS_FILE"
+echo "shadow-pkg164-movy-fuzz@2.service loaded active running u" >> "$LIST_UNITS_FILE"
+echo "shadow-prometheus-exporter.service" > "$ENABLED_UNITS_FILE"
+echo active > "$IS_ACTIVE_FILE"
+ROLE=vm1
+ROLE_UNITS=("shadow-rust-controller.service" "shadow-prometheus-exporter.service")
+TS=F14
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""; ROLLBACK_RC=""; STALE_UNITS=(); STALE_UNITS_REMOVED=""
+DEPLOYED_SNAPSHOT_UNITS=()
+snapshot_deployed_units || fail "F14: snapshot_deployed_units rc!=0"
+compute_stale_units "${ROLE_UNITS[@]}"
+for exp in shadow-legacy-gen.service shadow-pkg164-movy-fuzz@.service shadow-pkg164-rust-controller.service shadow-pkg164-movy-fuzz@1.service shadow-pkg164-movy-fuzz@2.service; do
+  case " ${STALE_UNITS[*]} " in *" $exp "*) ;; *) fail "F14: $exp fehlt in STALE_UNITS (${STALE_UNITS[*]})";; esac
+done
+case " ${STALE_UNITS[*]} " in *" shadow-prometheus-exporter.service "*) fail "F14: Set-Unit prometheus darf NICHT stale sein";; esac
+backup_current_state || fail "F14: backup_current_state rc!=0"
+echo "NEW-UNIT-RUST" > "$SB/systemd/shadow-rust-controller.service"
+echo "PROM-NEW" > "$SB/systemd/shadow-prometheus-exporter.service"
+: > "$SYSTEMCTL_LOG"
+remove_stale_units || fail "F14: remove_stale_units rc!=0"
+[ ! -e "$SB/systemd/shadow-pkg164-rust-controller.service" ] || fail "F14: stale Unit-Datei (pkg164-rust-controller) nicht entfernt"
+[ ! -e "$SB/systemd/shadow-pkg164-movy-fuzz@.service" ] || fail "F14: stale Template nicht entfernt"
+[ -e "$SB/systemd/shadow-prometheus-exporter.service" ] || fail "F14: Set-Unit prometheus versehentlich entfernt"
+grep -q "stop shadow-pkg164-rust-controller.service" "$SYSTEMCTL_LOG" || fail "F14: laufende stale Unit nicht gestoppt"
+grep -q "stop shadow-pkg164-movy-fuzz@1.service" "$SYSTEMCTL_LOG" || fail "F14: geladene Instanz @1 nicht gestoppt"
+grep -q "stop shadow-pkg164-movy-fuzz@2.service" "$SYSTEMCTL_LOG" || fail "F14: geladene Instanz @2 nicht gestoppt"
+case "${STALE_UNITS_REMOVED}" in *shadow-pkg164-rust-controller.service*) ;; *) fail "F14: STALE_UNITS_REMOVED unvollstaendig";; esac
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F14: rollback rc!=0"
+grep -q "PKG164-RC" "$SB/systemd/shadow-pkg164-rust-controller.service" || fail "F14: stale Unit nicht vollstaendig restauriert"
+grep -q "PKG164-TEMPLATE" "$SB/systemd/shadow-pkg164-movy-fuzz@.service" || fail "F14: stale Template nicht restauriert"
+grep -q "PROM-ORIGINAL" "$SB/systemd/shadow-prometheus-exporter.service" || fail "F14: Set-Unit prometheus nicht restauriert"
+[ ! -e "$SB/systemd/shadow-rust-controller.service" ] || fail "F14: neu eingefuehrte Unit-Datei nicht entfernt"
+grep -q "stop shadow-rust-controller.service" "$SYSTEMCTL_LOG" || fail "F14: neu eingefuehrte Unit im Rollback nicht GESTOPPT"
+grep -q "start shadow-pkg164-rust-controller.service" "$SYSTEMCTL_LOG" || fail "F14: zuvor aktive stale Unit nicht wieder gestartet"
+grep -q "start shadow-prometheus-exporter.service" "$SYSTEMCTL_LOG" || fail "F14: zuvor aktive Set-Unit nicht wieder gestartet"
+if grep -q "start shadow-legacy-gen.service" "$SYSTEMCTL_LOG"; then fail "F14: legacy-gen (kein Backup-File) darf nicht gestartet werden"; fi
+ok "F14 (R2): stale pkg164-Generation entfernt; Set-Units bleiben; Rollback restauriert vollstaendig (Datei/Enable/Aktiv)"
+
+echo "=== F15: --rollback nutzt Backup-tsv (deployter Stand), NICHT den Caller-Checkout ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod/repo" "$SB/systemd"
+echo "FI-A-ORIGINAL" > "$SB/systemd/shadow-fi-a.service"
+: > "$ENABLED_UNITS_FILE"
+echo active > "$IS_ACTIVE_FILE"
+: > "$LIST_UNITS_FILE"
+ROLE_UNITS=("shadow-fi-a.service")
+DEPLOYED_SNAPSHOT_UNITS=(); STALE_UNITS=(); STALE_UNITS_REMOVED=""
+TS=F15
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""; ROLLBACK_RC=""
+backup_current_state || fail "F15: backup_current_state rc!=0"
+echo "MUTIERT" > "$SB/systemd/shadow-fi-a.service"
+echo "NEU-CALLER" > "$SB/systemd/shadow-fi-b.service"
+ROLE_UNITS=("shadow-fi-b.service" "shadow-drifted.service")
+: > "$SYSTEMCTL_LOG"
+ROLLBACK_DIR="$SB/prod/backups/pre-deploy-F15"
+# do_rollback_cmd endet intern mit exit -> rc AUSSERHALB der Subshell
+# sichern (exit beendet die Subshell; $? der Subshell = exit-code des CMD).
+( set +e; do_rollback_cmd >"$SB/f15.out" 2>&1 )
+echo "F15RC=$?" >"$SB/f15.rc"
+[ -s "$SB/f15.rc" ] || fail "F15: kein rc geschrieben"
+F15RC="$(cat "$SB/f15.rc")"
+[ "$F15RC" = "F15RC=0" ] || fail "F15: do_rollback_cmd rc!=0 ($(tail -5 "$SB/f15.out"))"
+grep -q "FI-A-ORIGINAL" "$SB/systemd/shadow-fi-a.service" || fail "F15: fi-a (Backup-tsv-Set) nicht restauriert"
+grep -q "disable shadow-fi-a.service" "$SYSTEMCTL_LOG" || fail "F15: fi-a Enable-Zustand (disabled) nicht exakt restauriert"
+if grep -q "enable shadow-fi-a.service" "$SYSTEMCTL_LOG"; then fail "F15: fi-a faelschlich enabled"; fi
+if grep -q "shadow-drifted.service" "$SYSTEMCTL_LOG"; then fail "F15: Caller-Drift-Unit wurde beruehrt (Backup-tsv ist massgeblich, nicht der Caller)"; fi
+if grep -q "shadow-fi-b.service" "$SYSTEMCTL_LOG"; then fail "F15: fremde fi-b wurde beruehrt (nicht Teil des gerollbackten Deploys)"; fi
+grep -q "NEU-CALLER" "$SB/systemd/shadow-fi-b.service" || fail "F15: fremde fi-b-Datei unveraendert erwartet"
+ok "F15 (R2): Rollback-Set aus Backup-tsv; Caller-Drift-Units unberuehrt"
+
+echo "=== F16: Fresh-Clone-Promote ohne vorhandenes prod-repo; Rollback entfernt es ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/systemd"
+ROLE_UNITS=()
+DEPLOYED_SNAPSHOT_UNITS=(); STALE_UNITS=(); STALE_UNITS_REMOVED=""
+TS=F16
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""; ROLLBACK_RC=""
+REMOTE_URL="$SB/remote"
+COMMIT="$FI_COMMIT"
+backup_current_state || fail "F16: backup_current_state rc!=0"
+set +e; promote_repo; F16RC=$?; set -e
+[ "$F16RC" -eq 0 ] || fail "F16: promote ohne vorhandenes prod-repo fehlgeschlagen (Fresh-Clone muss bei ABSENT funktionieren)"
+[ -d "$SB/prod/repo/.git" ] || fail "F16: frisches prod-repo fehlt"
+[ "$(git -C "$SB/prod/repo" rev-parse HEAD)" = "$FI_COMMIT" ] || fail "F16: fresh HEAD != Kandidat"
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F16: rollback rc!=0"
+[ ! -e "$SB/prod/repo" ] || fail "F16: deploy-erzeugtes repo wurde im Rollback nicht entfernt"
+ok "F16 (R2): Fresh-Clone ohne prod-repo OK; Rollback entfernt deploy-erzeugtes repo"
+
+echo "=== F17: readback gate verkraftet ABSENT (Fresh-VM); Peer-stderr wird captured ==="
+rm -rf "$SB/prod"; mkdir -p "$SB/prod/repo"
+( cd "$SB/prod/repo" && git init -q . && git config user.email fi@t && git config user.name fi && echo x > f && git add f && git commit -qm f17 ) >/dev/null 2>&1 || fail "F17: lokales prod-repo-Setup fehlgeschlagen"
+ROLE=vm1
+echo ABSENT > "$SSH_PEER_OUT_FILE"
+F17A_OUT="$( set +e; cross_vm_readback 2>&1; echo "RC=$?" )"
+case "$F17A_OUT" in *RC=0*) ;; *) fail "F17a: Gate mit Peer-ABSENT haette OK sein muessen";; esac
+case "$F17A_OUT" in *"readback gate OK"*) ;; *) fail "F17a: Gate-OK-Log fehlt";; esac
+rm -rf "$SB/prod"
+echo ABSENT > "$SSH_PEER_OUT_FILE"
+F17B_OUT="$( set +e; cross_vm_readback 2>&1; echo "RC=$?" )"
+case "$F17B_OUT" in *RC=0*) ;; *) fail "F17b: Fresh-VM (lokal ABSENT + Peer ABSENT) haette OK sein muessen";; esac
+case "$F17B_OUT" in *ABSENT*) ;; *) fail "F17b: ABSENT-Messung nicht im Log";; esac
+echo "ssh: connect to host 10.40.1.4 port 22: Connection refused" > "$SSH_PEER_OUT_FILE"
+F17C_OUT="$( set +e; cross_vm_readback 2>&1; echo "RC=$?" )"
+case "$F17C_OUT" in *RC=1*) ;; *) fail "F17c: Peer-Fehler haette rc=1 liefern muessen";; esac
+case "$F17C_OUT" in *"Connection refused"*) ;; *) fail "F17c: Peer-stderr (Fehlerursache) nicht captured/sichtbar";; esac
+ok "F17 (R2): ABSENT (lokal+Peer) messbar; Peer-Fehler mit stderr-Snippet sichtbar"
+
+echo "=== F18: Type=oneshot via Result=success; simple bleibt is-active-strikt ==="
+echo oneshot > "$UNIT_TYPE_DIR/shadow-fi-oneshot.service"
+echo success > "$UNIT_RESULT_DIR/shadow-fi-oneshot.service"
+echo inactive > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-oneshot.service"; F18ARC=$?; set -e
+[ "$F18ARC" -eq 0 ] || fail "F18a: oneshot Result=success (inaktiv) haette OK sein muessen (kein RemainAfterExit)"
+case "$START_RESULTS" in *"shadow-fi-oneshot.service:oneshot-success"*) ;; *) fail "F18a: oneshot-Marker fehlt ($START_RESULTS)";; esac
+echo failed > "$UNIT_RESULT_DIR/shadow-fi-oneshot.service"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-oneshot.service"; F18BRC=$?; set -e
+[ "$F18BRC" -ne 0 ] || fail "F18b: oneshot Result=failed haette Fehler liefern muessen"
+echo inactive > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-a.service"; F18CRC=$?; set -e
+[ "$F18CRC" -ne 0 ] || fail "F18c: simple+inactive haette Fehler liefern muessen (strikt unveraendert)"
+echo active > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-a.service"; F18DRC=$?; set -e
+[ "$F18DRC" -eq 0 ] || fail "F18d: simple+active haette OK sein muessen"
+echo inactive > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-flip.service"; F18ERC=$?; set -e
+[ "$F18ERC" -eq 0 ] || fail "F18e: inactive->start->active (simple, frisch gestartet) haette OK sein muessen"
+case "$START_RESULTS" in *"shadow-fi-flip.service:active "*) ;; *) fail "F18e: simple-Erfolgs-Marker fehlt ($START_RESULTS)";; esac
+rm -f "$UNIT_TYPE_DIR/shadow-fi-oneshot.service" "$UNIT_RESULT_DIR/shadow-fi-oneshot.service"
+echo active > "$IS_ACTIVE_FILE"
+ok "F18 (R2): oneshot Result=success akzeptiert (inaktiv gueltig); simple strikt active"
+
+echo "=== F19: bereits-aktive Unit wird NICHT als erfolgreich gestartet gemeldet ==="
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-a.service"; F19RC=$?; set -e
+[ "$F19RC" -eq 0 ] || fail "F19: already-active (start=no-op) rc=0 erwartet"
+case "$START_RESULTS" in *"shadow-fi-a.service:already-active(no-restart)"*) ;; *) fail "F19: already-active-Marker fehlt ($START_RESULTS)";; esac
+case "$START_RESULTS" in *"shadow-fi-a.service:active "*) fail "F19: already-active darf NICHT als ':active' (erfolgreich gestartet) gemeldet werden";; esac
+ok "F19 (R2): already-active = no-op + expliziter Marker (kein Restart, kein Start-Erfolgs-Claim)"
+
 echo "FAULT-HARNESS ALL-OK"
 """
 
@@ -627,7 +956,13 @@ class DeployScriptContractTest(unittest.TestCase):
         self.assertIn('case "$1" in', self.t)
         self.assertIn("nicht den exakten Commit", self.t)
         self.assertIn('cat-file -e "$' + "{COMMIT}" + '^{commit}"', self.t)
-        self.assertIn(CAND, self.t)
+        # CodeRabbit-R2 (2026-12-31): der Default-Kandidat ist dynamisch (HEAD
+        # des Skript-Repos -> umfasst per Definition das aktuelle Deploy-Skript
+        # + die fokussierten Tests); der veraltete statische Pin (enthielt
+        # Skript/Tests NICHT) darf nicht mehr vorkommen.
+        self.assertNotIn(CAND, self.t)
+        self.assertIn('CANDIDATE_COMMIT="$(git -C "${REPO_SRC}" rev-parse HEAD', self.t)
+        self.assertIn('CANDIDATE_COMMIT_DEFAULT_PIN="', self.t)
 
     def test_gates_owner_rules(self):
         self.assertIn('STAGING_ROOT="$' + "{STAGING_ROOT" + ':-/srv/shadow/staging}"', self.t)
@@ -764,9 +1099,99 @@ class DeployScriptContractTest(unittest.TestCase):
     def test_bash_syntax(self):
         for sh in (DEPLOY_SH, SETUP_VM1, SETUP_VM2):
             proc = subprocess.run(
-                ["bash", "-n", str(sh)], capture_output=True, text=True, timeout=120
+                [BASH, "-n", str(sh)], capture_output=True, text=True, timeout=120
             )
             self.assertEqual(proc.returncode, 0, "bash -n failed for " + str(sh) + ": " + proc.stderr)
+
+
+class DeployScriptR2HardeningTest(unittest.TestCase):
+    """CodeRabbit-R2-Befunde (2026-12-31): stale Alt-Units bei geaendertem
+    role_units-Set, Fresh-Clone ohne prod-repo, stderr-Capture, venv-
+    Mutations-Markierung VOR Erzeugung, Rollback-Stop neu eingefuehrter
+    Units, role_units aus deploytem Stand (nicht Caller-Checkout),
+    already-active/oneshot-Start-Semantik, dynamischer Default-Kandidat mit
+    Pin-Verifikation (Pin muss Skript + Test enthalten)."""
+
+    def setUp(self):
+        self.t = _text(DEPLOY_SH)
+
+    def test_r2_stale_unit_lifecycle(self):
+        t = self.t
+        self.assertIn("snapshot_deployed_units", t)
+        self.assertIn("compute_stale_units", t)
+        self.assertIn("remove_stale_units", t)
+        self.assertIn("shadow-pkg[0-9]*", t)
+        self.assertIn("DEPLOY_RB_STALE_UNITS_REMOVED", t)
+        self.assertIn("DEPLOY_RB_WOULD_REMOVE_STALE_UNITS", t)
+        # Reihenfolge: Snapshot VOR Backup; Entfernung NACH install_units
+        i_snap = t.index('log "APPLY: Alt-Unit-Snapshot')
+        i_backup = t.index("APPLY: Backup VOR jeder Mutation")
+        i_units = t.index("if ! install_units; then")
+        i_stale = t.index("if ! remove_stale_units; then")
+        self.assertLess(i_snap, i_backup)
+        self.assertLess(i_units, i_stale)
+        # Rollback stoppt neu eingefuehrte Units (kein destruktives DB/Graph)
+        self.assertIn('sudo systemctl stop "${u}"', t)
+
+    def test_r2_fresh_clone_absent_and_stderr_capture(self):
+        t = self.t
+        # ABSENT (lokal + Peer) ist messbarer Fresh-Clone-Zustand, kein Fehler
+        self.assertIn('local_head="ABSENT"', t)
+        self.assertIn("printf ABSENT", t)
+        # stderr wird mitgefasst (2>&1) und begrenzt sichtbar gemacht
+        i_ssh = t.index('peer_raw="$(ssh')
+        self.assertIn("2>&1", t[i_ssh:i_ssh + 900])
+        self.assertIn("head -c 200", t)
+        self.assertIn("roh:", t)
+
+    def test_r2_venv_mutation_marked_before_creation(self):
+        t = self.t
+        i_mark = t.index("MUTATED_VENV=1")
+        i_create = t.index("python3.12 -m venv")
+        self.assertLess(i_mark, i_create)
+        # Rollback entfernt auch partielle venvs (Verzeichnis-Check, nicht bin/python)
+        i_venv_rb = t.index('elif [ "${MUTATED_VENV:-0}" = "1" ]')
+        seg = t[i_venv_rb:i_venv_rb + 200]
+        self.assertIn('[ -d "${VENV_ROOT}" ]', seg)
+        self.assertNotIn('[ -x "${VENV_ROOT}/bin/python" ]', seg)
+
+    def test_r2_role_units_from_deployed_state_not_caller(self):
+        t = self.t
+        # --start liest role_units aus dem deployten Commit (REPO_ROOT)
+        self.assertIn('load_role_units "${REPO_ROOT}"', t)
+        # --apply installiert das Set des Kandidaten-Commits (Gate-Clone)
+        self.assertIn('load_role_units "${GATE_DIR}"', t)
+        # Rollback: Unit-Set aus Backup-tsv; Caller-Checkout nur noch 1x (Plan)
+        self.assertEqual(t.count('load_role_units "${REPO_SRC}"'), 1)
+        self.assertIn("enable-states.tsv", t)
+
+    def test_r2_start_semantics_oneshot_and_already_active(self):
+        t = self.t
+        self.assertIn("already-active(no-restart)", t)
+        self.assertIn("-p Type", t)
+        self.assertIn("-p Result", t)
+        self.assertIn("Result=success", t)
+        self.assertNotIn("RemainAfterExit=", t)
+        self.assertIn("no RemainAfterExit", t)
+        self.assertIn('if [ "${state}" != "active" ]', t)
+        self.assertIn("pre_state", t)
+
+    def test_r2_default_candidate_pin_contains_script_and_tests(self):
+        # Der Fallback-Pin MUSS einen Repo-Stand bezeichnen, der das aktuelle
+        # Deploy-Skript UND den fokussierten Test enthaelt (sonst wuerde der
+        # pathologische Fallback wieder auf einen Skript/Tests-freien Stand
+        # zeigen).
+        m = re.search(r'CANDIDATE_COMMIT_DEFAULT_PIN="([0-9a-f]{40})"', self.t)
+        self.assertIsNotNone(m, "CANDIDATE_COMMIT_DEFAULT_PIN fehlt")
+        pin = m.group(1)
+        if shutil.which("git") is None:
+            self.skipTest("git not available for pin verification")
+        for rel in ("scripts/ops/deploy_ersin5_dual_vm.sh", "tests/test_ersin5_canonical_root_deploy.py"):
+            proc = subprocess.run(
+                ["git", "-C", str(REPO), "cat-file", "-e", pin + ":" + rel],
+                capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(proc.returncode, 0, "pin %s lacks %s" % (pin, rel))
 
 
 class SetupScriptsCanonicalTest(unittest.TestCase):
@@ -910,9 +1335,11 @@ class FaultInjectionTests(unittest.TestCase):
             fh.write(_FAULT_HARNESS)
             harness_path = fh.name
         try:
-            env = dict(os.environ)
+            env = _bash_child_env()
             env["DEPLOY_SCRIPT"] = str(DEPLOY_SH)
-            proc = subprocess.run(["bash", harness_path], capture_output=True, text=True, timeout=900, env=env)
+            proc = subprocess.run([BASH, harness_path], capture_output=True, text=True, timeout=900, env=env)
+            if "FAULT-HARNESS SKIP:" in proc.stdout:
+                self.skipTest(proc.stdout.strip().splitlines()[-1])
             self.assertEqual(proc.returncode, 0, "fault harness failed:\n" + proc.stdout + "\n--- stderr ---\n" + proc.stderr)
             for marker in (
                 "FAULT-HARNESS OK: F1",
@@ -929,6 +1356,13 @@ class FaultInjectionTests(unittest.TestCase):
                 "FAULT-HARNESS OK: F10",
                 "FAULT-HARNESS OK: F11",
                 "FAULT-HARNESS OK: F12",
+                "FAULT-HARNESS OK: F13",
+                "FAULT-HARNESS OK: F14",
+                "FAULT-HARNESS OK: F15",
+                "FAULT-HARNESS OK: F16",
+                "FAULT-HARNESS OK: F17",
+                "FAULT-HARNESS OK: F18",
+                "FAULT-HARNESS OK: F19",
                 "FAULT-HARNESS ALL-OK",
             ):
                 self.assertIn(marker, proc.stdout)
