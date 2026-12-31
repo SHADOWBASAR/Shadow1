@@ -14,6 +14,17 @@ idempotent (INSERT OR IGNORE + job-id dedup) and fail-soft: a bridge error
 is logged as JSON and NEVER kills the canonical feedback loop. It also feeds
 the persistent 4D MAP-Elites archive / 10D Pareto front and runs the Petri
 closure queue step. No synthetic rewards or pulls are ever produced here.
+
+ERSIN5-LEONTIEF-LIVE-INPUTS: the one-shot cross-node canary
+('SHADOW_CROSS_NODE_EFFECT_ONCE=1') provisions its REAL live inputs inside
+the validated isolated staging dirs BEFORE the writer runs: canonical
+174/99 dual-graph rehydration (strictly zero-overwrite), the PKG165-T5
+measured-input artifact compiled from the staged real sources only, and a
+generation/checkpoint/package identity inventory of every pkg148 writer
+input. Missing inputs are reported with their EXACT identity - never as a
+measured zero ('SHADOW_CROSS_NODE_AUTO_LIVE_INPUTS=0' keeps pure manual
+staging). The canonical writer/reader contract is reused unchanged; no
+parallel math pipeline is created here.
 """
 
 from __future__ import annotations
@@ -225,6 +236,191 @@ def _run_cross_node_effect_step(*, ipc_dir: Path, memory_dir: Path) -> dict:
     )
 
 
+def _reject_repo_checkout_canary_dirs(ipc_dir: Path, memory_dir: Path) -> None:
+    """The repo checkout itself is never an isolated canary directory.
+
+    ERSIN5-LEONTIEF-LIVE-INPUTS guard: the live-input provisioning below
+    writes only into the validated isolated canary dirs, so those dirs must
+    be strictly OUTSIDE the repo checkout (equal to, above or below
+    REPO_ROOT would pollute the shared worktree).
+    """
+    root = REPO_ROOT.resolve()
+    for directory in (ipc_dir.resolve(), memory_dir.resolve()):
+        if directory == root or root in directory.parents or directory in root.parents:
+            raise ValueError(
+                "cross-node canary path must be outside the repo checkout:"
+                f" {directory}"
+            )
+
+
+def _cross_node_priors_candidate_paths(ipc_dir: Path, memory_dir: Path) -> tuple:
+    """Priors candidate paths in the pkg148 selection's exact order."""
+    return (
+        (memory_dir / "leontief_atlas_priors.json", "base_memory"),
+        (ipc_dir / "leontief_atlas_priors.json", "base_ipc"),
+        (ipc_dir / "jetson" / "leontief_atlas_priors.json", "jetson"),
+    )
+
+
+def _inventory_priors_document(path: Path, source: str) -> dict:
+    """Read-only generation/checkpoint/package identity of one priors candidate."""
+    entry: dict = {"source": source, "path": str(path), "present": path.is_file()}
+    if not entry["present"]:
+        return entry
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        entry["readable"] = False
+        entry["error"] = f"{type(exc).__name__}: {exc}"
+        return entry
+    rows = document.get("priors") if isinstance(document, dict) else None
+    entry.update(
+        {
+            "readable": True,
+            "snapshot_sha256": document.get("snapshot_sha256"),
+            "checkpoint_seq": document.get("checkpoint_seq"),
+            "generation_id": document.get("generation_id"),
+            "package_digest": document.get("package_digest"),
+            "priors_rows": len(rows) if isinstance(rows, list) else None,
+            "arrow_sibling_present": (path.parent / "leontief_atlas_priors.arrow").is_file(),
+        }
+    )
+    return entry
+
+
+def _inventory_canonical_export() -> dict:
+    """Read-only identity of the canonical Jetson Arrow export (no substitute)."""
+    raw = (
+        os.environ.get("SHADOW_CROSS_NODE_CANONICAL_EXPORT", "").strip()
+        or os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip()
+    )
+    if not raw:
+        return {
+            "status": "MISSING",
+            "missing_input": "SHADOW_CROSS_NODE_CANONICAL_EXPORT",
+        }
+    path = Path(raw).expanduser()
+    if not path.is_file():
+        return {"status": "MISSING", "missing_input": "canonical_export_file", "path": str(path)}
+    try:
+        from scripts.ops.run_jetson_cuda_leontief_worker import (
+            read_canonical_leontief_generation,
+        )
+
+        identity = read_canonical_leontief_generation(path)
+    except Exception as exc:  # noqa: BLE001 - identity report, never a bypass
+        return {
+            "status": "INVALID",
+            "missing_input": "canonical_export_identity",
+            "path": str(path),
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    return {"status": "PRESENT", **identity}
+
+
+def _inventory_target_bus(ipc_dir: Path) -> dict:
+    """Read-only identity of the explicit isolated target bus."""
+    raw = os.environ.get("SHADOW_CROSS_NODE_TARGET_BUS", "").strip()
+    if not raw:
+        return {"status": "MISSING", "missing_input": "SHADOW_CROSS_NODE_TARGET_BUS"}
+    path = Path(raw).expanduser()
+    try:
+        inside = path.parent.resolve() == Path(ipc_dir).resolve()
+    except OSError:
+        inside = False
+    return {
+        "status": "PRESENT" if path.is_file() else "ABSENT_WRITER_CREATES",
+        "path": str(path),
+        "inside_isolated_ipc_dir": inside,
+    }
+
+
+def _prepare_cross_node_live_inputs(*, ipc_dir: Path, memory_dir: Path) -> dict:
+    """ERSIN5-LEONTIEF-LIVE-INPUTS: provision + inventory the canary live inputs.
+
+    Exact traced chain (the canonical pkg148 contract is reused unchanged;
+    no parallel math pipeline is created):
+      this one-shot caller -> canonical Jetson Arrow export identity ->
+      generation-bound priors candidate (base memory/ipc pair or the
+      receipt-bound ipc/jetson/ lane) -> dual_graph_state.json ->
+      measured input JSON (unified_math_prob_inputs.json) ->
+      research.quality_atlas.release_learning.plan_next_audit_assignments
+      (pkg148 Leontief-UCB1 writer, STRICT SQLite WAL bus) ->
+      load_verified_leontief_ucb1_next_assignments_from_bus (fail-closed
+      generation-bound reader) -> assignments.
+
+    A fresh isolated staging dir previously ALWAYS failed as
+    SKIPPED_LIVE_INPUTS_MISSING ("dual_graph_state.json is missing") before
+    the writer could run, because the one-shot had no live-input
+    provisioning. This step closes exactly that wiring gap:
+
+    - dual_graph_state.json is rehydrated from the canonical 174/99 anchors
+      STRICTLY zero-overwrite (an existing live snapshot is never touched;
+      the rehydration provenance records the canonical origin, so it is
+      never presented as a measurement).
+    - unified_math_prob_inputs.json is compiled by the PKG165-T5 producer
+      from the staged REAL sources only; a missing source is reported as
+      MISSING with its exact identity - never as a measured zero, never
+      fabricated (missing != measured_zero).
+    - every writer input is inventoried with its generation/checkpoint/
+      package identity, so a failed canary reports the EXACT remaining
+      missing input instead of a generic skip.
+
+    All writes stay inside the already-validated isolated canary dirs
+    (production/default and repo-checkout paths were rejected before this
+    step runs).
+    """
+    report: dict = {}
+    try:
+        from research.quality_atlas.unified_math_measured_inputs import (
+            rehydrate_canonical_dual_graph_if_missing,
+        )
+
+        report["dual_graph"] = rehydrate_canonical_dual_graph_if_missing(memory_dir)
+    except Exception as exc:  # noqa: BLE001 - provisioning stays fail-soft
+        report["dual_graph"] = {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
+    try:
+        from research.quality_atlas.unified_math_measured_inputs import (
+            publish_unified_math_measured_inputs,
+        )
+
+        report["measured_inputs"] = publish_unified_math_measured_inputs(
+            ipc_dir=ipc_dir, memory_dir=memory_dir
+        )
+    except ValueError as exc:
+        # Fail-closed producer contract: report the exact missing measured
+        # source (missing != measured_zero); nothing is written.
+        report["measured_inputs"] = {"status": "MISSING_MEASURED_INPUTS", "error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - provisioning stays fail-soft
+        report["measured_inputs"] = {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
+    report["priors_candidates"] = [
+        _inventory_priors_document(path, source)
+        for path, source in _cross_node_priors_candidate_paths(ipc_dir, memory_dir)
+    ]
+    report["canonical_export"] = _inventory_canonical_export()
+    report["target_bus"] = _inventory_target_bus(ipc_dir)
+    missing: list = []
+    if str((report.get("dual_graph") or {}).get("status")) not in (
+        "ALREADY_PRESENT",
+        "REHYDRATED",
+    ):
+        missing.append("dual_graph_state.json")
+    if str((report.get("measured_inputs") or {}).get("status")) != "PUBLISHED":
+        missing.append("unified_math_prob_inputs.json")
+    if not any(candidate.get("present") for candidate in report["priors_candidates"]):
+        # The writer needs exactly ONE generation-bound priors source; the
+        # selection validates which candidate binds. Only the total absence
+        # of every candidate is a missing input (exact identity below).
+        missing.append("priors_candidates:none_of(base_memory,base_ipc,jetson)")
+    if str((report.get("canonical_export") or {}).get("status")) != "PRESENT":
+        missing.append("canonical_export")
+    if str((report.get("target_bus") or {}).get("status")) == "MISSING":
+        missing.append("target_bus")
+    report["status"] = "COMPLETE" if not missing else "PARTIAL_MISSING_INPUTS"
+    report["missing_inputs"] = missing
+    return report
+
+
 def _xfw_sweep_log_line(result: dict, *, phase: str = "periodic") -> str:
     return json.dumps(
         {
@@ -304,6 +500,7 @@ def main() -> int:
     # daemon_main(): no running service is restarted or reconfigured, and a
     # failed generation/package/read-back check returns non-zero.
     if os.environ.get("SHADOW_CROSS_NODE_EFFECT_ONCE", "").strip() == "1":
+        live_inputs = None
         try:
             ipc_raw = (
                 os.environ.get("SHADOW_CROSS_NODE_IPC_DIR", "").strip()
@@ -320,6 +517,35 @@ def main() -> int:
                 )
             ipc_dir = _validated_runtime_dir(ipc_raw, name="cross_node_ipc", create=False)
             memory_dir = _validated_runtime_dir(memory_raw, name="cross_node_memory", create=False)
+            # ERSIN5-LEONTIEF-LIVE-INPUTS: reject repo-checkout and
+            # production/default canary paths BEFORE any provisioning write
+            # (the effect step re-validates the isolated layout idempotently).
+            _reject_repo_checkout_canary_dirs(ipc_dir, memory_dir)
+            from scripts.ops.sync_jetson_leontief_cross_node import (
+                validate_cross_node_canary_layout,
+            )
+
+            canonical_raw = (
+                os.environ.get("SHADOW_CROSS_NODE_CANONICAL_EXPORT", "").strip()
+                or os.environ.get("SHADOW_LEONTIEF_CANONICAL_EXPORT", "").strip()
+            )
+            target_raw = os.environ.get("SHADOW_CROSS_NODE_TARGET_BUS", "").strip()
+            evidence_raw = os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_DIR", "").strip()
+            validate_cross_node_canary_layout(
+                ipc_dir=ipc_dir,
+                memory_dir=memory_dir,
+                target_bus=Path(target_raw) if target_raw else None,
+                canonical_export=Path(canonical_raw) if canonical_raw else None,
+                evidence_dir=Path(evidence_raw) if evidence_raw else None,
+            )
+            if os.environ.get("SHADOW_CROSS_NODE_AUTO_LIVE_INPUTS", "1").strip() != "0":
+                # ERSIN5-LEONTIEF-LIVE-INPUTS: provision + inventory the real
+                # live inputs (canonical dual-graph rehydration, measured
+                # input JSON, exact missing-input identities) BEFORE the
+                # writer -> reader effect; '0' keeps pure manual staging.
+                live_inputs = _prepare_cross_node_live_inputs(
+                    ipc_dir=ipc_dir, memory_dir=memory_dir
+                )
             result = _run_cross_node_effect_step(ipc_dir=ipc_dir, memory_dir=memory_dir)
         except ValueError as exc:
             message = str(exc)
@@ -340,6 +566,8 @@ def main() -> int:
                 "E3": 0,
                 "full_loop_accepted": False,
             }
+        if live_inputs is not None:
+            result["live_inputs"] = live_inputs
         print(json.dumps({"event": "cross_node_reader_effect", **result}, default=str), flush=True)
         return int(result.get("exit_code", 2) or 0)
 

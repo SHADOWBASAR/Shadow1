@@ -251,17 +251,35 @@ def compile_unified_math_measured_inputs(
     sources: Dict[str, Dict[str, Any]] = {}
 
     priors_path = None
-    for candidate in (ipc / "leontief_atlas_priors.json", memory / "leontief_atlas_priors.json"):
+    priors_source = None
+    # ERSIN5-LEONTIEF-LIVE-INPUTS: the canonical Jetson lane under
+    # ipc/jetson/ is a REAL generation-bound measured priors source on the
+    # VM nodes (bound by its pkg157 delivery receipt); it is the only staged
+    # priors copy in an isolated cross-node canary, so it is accepted as the
+    # last fallback AFTER the base copies. Base candidate order, semantics
+    # and the fail-closed missing-source error are unchanged; a missing
+    # source stays MISSING (its exact identity is reported), never a
+    # measured zero.
+    for candidate, source_kind in (
+        (ipc / "leontief_atlas_priors.json", "base_ipc"),
+        (memory / "leontief_atlas_priors.json", "base_memory"),
+        (ipc / "jetson" / "leontief_atlas_priors.json", "jetson_lane"),
+    ):
         if candidate.is_file():
             priors_path = candidate
+            priors_source = source_kind
             break
     if priors_path is None:
-        raise ValueError(f"missing_measured_source:leontief_atlas_priors:{ipc}|{memory}")
+        raise ValueError(
+            "missing_measured_source:leontief_atlas_priors:"
+            f"{ipc}|{memory}|{ipc / 'jetson'}"
+        )
     priors = _read_json(priors_path)
     if not isinstance(priors, dict):
         raise ValueError("invalid_measured_source:leontief_atlas_priors")
     sources["leontief_atlas_priors"] = {
         "path": str(priors_path), "sha256": _sha256_file(priors_path),
+        "source": priors_source,
         "snapshot_sha256": priors.get("snapshot_sha256"),
         "checkpoint_seq": priors.get("checkpoint_seq"),
         "generation_id": priors.get("generation_id"),
