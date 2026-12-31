@@ -37,13 +37,14 @@ impl SuiTraceArgs {
             .ok_or_else(|| eyre!("transaction {} not found by GraphQL", self.tx))?;
         let tx_ckpt = tx.checkpoint;
         let fork_ckpt = preceding_checkpoint(tx_ckpt)?;
-        let (_fork_tx_ckpt, fork_tx_ckpt_summary) = graphql
+        let (_fork_tx_ckpt, _fork_tx_ckpt_summary) = graphql
             .query_checkpoint(Some(fork_ckpt))
             .await?
             .ok_or_else(|| eyre!("fail to fectch ckpt {}", fork_ckpt))?;
         let execution_epoch = tx.effects.executed_epoch();
         let epoch_data = graphql.query_epoches(vec![execution_epoch]).await?;
-        let (execution_epoch, protocol_version) = execution_context(&tx.effects, &epoch_data)?;
+        let (execution_epoch, protocol_version, epoch_timestamp_ms) =
+            execution_context(&tx.effects, &epoch_data)?;
 
         let graphql_db = GraphQlDatabase::new_client(graphql.clone(), fork_ckpt);
         let cache_db = CachedStore::new(graphql_db);
@@ -54,7 +55,7 @@ impl SuiTraceArgs {
         let results = executor.run_tx_trace(
             tx.tx,
             execution_epoch,
-            fork_tx_ckpt_summary.timestamp_ms,
+            epoch_timestamp_ms,
             Some(MovySuiTracerWrapper::from(&mut tracer)),
         )?;
         ensure_replayed_effects_match(&tx.effects, &results.effects)?;
@@ -125,10 +126,21 @@ fn ensure_replayed_effects_match(
 fn execution_context(
     effects: &TransactionEffects,
     epochs: &[EpochData],
-) -> Result<(u64, u64), MovyError> {
+) -> Result<(u64, u64, u64), MovyError> {
     let execution_epoch = effects.executed_epoch();
     let protocol_version = historical_protocol_version(execution_epoch, epochs)?;
-    Ok((execution_epoch, protocol_version))
+    let epoch = epochs
+        .iter()
+        .find(|epoch| epoch.epoch == execution_epoch)
+        .ok_or_else(|| {
+            eyre!(
+                "no protocol metadata returned for epoch {}",
+                execution_epoch
+            )
+        })?;
+    let epoch_timestamp_ms = u64::try_from(epoch.start_timestamp.timestamp_millis())
+        .map_err(|_| eyre!("epoch {} starts before the Unix epoch", execution_epoch))?;
+    Ok((execution_epoch, protocol_version, epoch_timestamp_ms))
 }
 
 #[cfg(test)]
@@ -204,10 +216,23 @@ mod tests {
             None,
             vec![],
         );
-        let (epoch, protocol) = execution_context(&effects, &[epoch_data(42, 111)]).unwrap();
+        let mut metadata = epoch_data(42, 111);
+        metadata.start_timestamp = "1970-01-01T00:00:01.234Z".parse().unwrap();
+        let (epoch, protocol, epoch_timestamp_ms) =
+            execution_context(&effects, &[metadata]).unwrap();
 
         assert_eq!(epoch, 42);
         assert_eq!(protocol, 111);
+        assert_eq!(epoch_timestamp_ms, 1_234);
         assert!(execution_context(&effects, &[epoch_data(41, 111)]).is_err());
+    }
+
+    #[test]
+    fn pre_unix_epoch_timestamp_is_rejected() {
+        let effects = TransactionEffects::default();
+        let mut metadata = epoch_data(0, 111);
+        metadata.start_timestamp = "1969-12-31T23:59:59Z".parse().unwrap();
+
+        assert!(execution_context(&effects, &[metadata]).is_err());
     }
 }
