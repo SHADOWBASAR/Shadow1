@@ -212,19 +212,31 @@ CANONICAL_PROTOCOLS_17 = [
     "deepbook",
     "scallop_protocol",
     "suilend",
-    "bucket",
-    "pyth",
-    "haedal",
-    "volo",
-    "aftermath",
-    "bluefin",
-    "typus",
+    "x_oracle",
     "turbos",
+    "bucket",
+    "aftermath",
+    "wormhole_bridge",
     "kriya",
     "flowx",
+    "bluefin",
+    "haedal",
+    "volo",
+    "typus",
     "nemo",
-    "wormhole_bridge",
 ]
+
+# Canonical cross-protocol worker registry (kept in parity with the orchestrator's
+# CROSS_PROTOCOL_TRIPLET_SPECS).  triplet4 is a four-protocol family by design;
+# its historical name is retained as the stable target/metric identity.
+CANONICAL_TRIPLET_TARGETS = [
+    "triplet1_cetus_navi_deepbook",
+    "triplet2_scallop_suilend_xoracle",
+    "triplet3_kriya_flowx_bluefin",
+    "triplet4_haedal_volo_nemo_typus",
+]
+
+MOVY_ORCHESTRATOR_STATUS_FILENAME = "movy_sync_orchestrator_status.json"
 
 
 def get_ram_used_bytes():
@@ -745,6 +757,7 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
 
         exec_count = 0
         has_eval_exec_total = False
+        has_executions = False
         instructions_sum = 0
         coverage_hits = 0
         code_fb_edges_hit = 0
@@ -783,6 +796,7 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
                 if "executions_total" in edata and edata["executions_total"] is not None:
                     exec_count = int(edata["executions_total"])
                     has_eval_exec_total = True
+                    has_executions = True
                 instructions_sum = int(edata.get("instructions_sum", 0) or 0)
                 coverage_hits = int(edata.get("coverage_hits", 0) or 0)
                 if "code_fb_edges_hit" in edata and edata["code_fb_edges_hit"] is not None:
@@ -824,6 +838,7 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
                         if jdata.get("executions_total") is not None:
                             exec_count = int(jdata["executions_total"])
                             has_eval_exec_total = True
+                            has_executions = True
                         if instructions_sum == 0:
                             instructions_sum = int(jdata.get("instructions_sum", 0) or 0)
                         if coverage_hits == 0:
@@ -848,16 +863,18 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
                     m = re.search(r"executions:\s*(\d+)", line)
                     if m:
                         exec_count = max(exec_count, int(m.group(1)))
+                        has_executions = True
                     m2 = re.search(r"objectives:\s*(\d+)", line)
                     if m2:
                         obj_count = max(obj_count, int(m2.group(1)))
-                    if exec_count > 0:
+                    if has_executions:
                         break
             except Exception:
                 pass
 
         stats[target] = {
             "executions": exec_count,
+            "executions_present": has_executions,
             "instructions_sum": instructions_sum,
             "coverage_hits": coverage_hits,
             "code_fb_edges_hit": code_fb_edges_hit,
@@ -870,8 +887,105 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
     return stats
 
 
-def get_movy_stats(live_output_dirs=None):
-    return _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
+def _missing_movy_target_stats():
+    """Typed missing values for inventory entries without any target evidence."""
+    return {
+        "executions": 0,
+        "executions_present": False,
+        "instructions_sum": 0,
+        "coverage_hits": 0,
+        "code_fb_edges_hit": 0,
+        "abort_seeds": 0,
+        "objectives": 0,
+        "queue": 0,
+        "lcov_lines": 0,
+        "eval_fresh": False,
+    }
+
+
+def resolve_movy_target_inventory(runs_dir=None, status_path=None, snapshot=None):
+    """Return the deterministic union of configured, orchestrated and live targets.
+
+    The legacy twelve names remain a compatibility floor, while the canonical
+    protocol/triplet registry prevents stale-only coverage.  The orchestrator's
+    fuzz plan and exact native-worker output directories add the actual fleet.
+    Orchestrator ``RUNNING`` labels are deliberately not a liveness input.
+    """
+    effective_runs_dir = MOVY_DIR if runs_dir is None else str(runs_dir)
+    targets = set(MOVY_TARGETS)
+    targets.update(CANONICAL_PROTOCOLS_17)
+    targets.update(CANONICAL_TRIPLET_TARGETS)
+
+    def add_target(value):
+        name = str(value or "").strip()
+        if re.fullmatch(r"[a-z0-9][a-z0-9_]{0,127}", name):
+            targets.add(name)
+
+    configured_status = os.environ.get("SHADOW_MOVY_ORCHESTRATOR_STATUS", "").strip()
+    effective_status = (
+        status_path
+        or configured_status
+        or os.path.join(effective_runs_dir, MOVY_ORCHESTRATOR_STATUS_FILENAME)
+    )
+    try:
+        with open(effective_status, "r", encoding="utf-8") as status_fh:
+            status = json.load(status_fh)
+    except (OSError, ValueError, TypeError):
+        status = {}
+    if not isinstance(status, dict):
+        status = {}
+
+    processes = status.get("processes")
+    if not isinstance(processes, dict):
+        processes = {}
+    vm1_fleet = processes.get("_vm1_fleet")
+    if not isinstance(vm1_fleet, dict):
+        vm1_fleet = {}
+    rotation_meta = vm1_fleet.get("rotation_meta")
+    if not isinstance(rotation_meta, dict):
+        rotation_meta = {}
+    for values in (
+        vm1_fleet.get("fuzz_active_targets"),
+        rotation_meta.get("active_targets"),
+    ):
+        if isinstance(values, (list, tuple)):
+            for value in values:
+                add_target(value)
+
+    # VM2/legacy status shape: accept only explicit worker-plan entries, never
+    # arbitrary process names such as the solver racer or analysis one-shots.
+    movy_fleet = processes.get("_movy_fleet")
+    if not isinstance(movy_fleet, dict):
+        movy_fleet = {}
+    worker_plan = movy_fleet.get("movy_worker_plan")
+    if isinstance(worker_plan, (list, tuple)):
+        for item in worker_plan:
+            if isinstance(item, dict):
+                add_target(item.get("target") or item.get("name"))
+            else:
+                add_target(item)
+
+    # A native worker contributes its target only through an exact
+    # <target>/output_latest path.  Its process name alone proves nothing.
+    if isinstance(snapshot, dict):
+        for output_dir in snapshot.values():
+            if not output_dir:
+                continue
+            normalized = os.path.normpath(str(output_dir))
+            if os.path.basename(normalized) != "output_latest":
+                continue
+            add_target(os.path.basename(os.path.dirname(normalized)))
+
+    return sorted(targets)
+
+
+def get_movy_stats(live_output_dirs=None, targets=None):
+    effective_targets = (
+        resolve_movy_target_inventory(runs_dir=MOVY_DIR)
+        if targets is None
+        else list(targets)
+    )
+    return _collect_movy_target_stats(effective_targets, MOVY_DIR, live_output_dirs)
 
 
 def _prom_escape_label(val):
@@ -1739,6 +1853,118 @@ def get_movy_target_liveness(snapshot, runs_dir, targets):
             for target in targets}
 
 
+_MOVY_SNAPSHOT_UNSET = object()
+
+
+def _collect_movy_metrics_view(snapshot=_MOVY_SNAPSHOT_UNSET, status_path=None):
+    """Collect Movy lines and the exact stats consumed by later dataflow metrics."""
+    if snapshot is _MOVY_SNAPSHOT_UNSET:
+        snapshot = get_movy_process_snapshot()
+    output = []
+
+    # FRAMEWORK 1: Movy v0.0.4 Telemetry (strict eval/missing separation).
+    output.append("# HELP shadow_movy_status Status of Movy instance per target (1=running, 0=down)")
+    output.append("# TYPE shadow_movy_status gauge")
+    output.append("# HELP shadow_movy_executions_total Total Movy executions per target")
+    output.append("# TYPE shadow_movy_executions_total counter")
+    output.append("# HELP shadow_movy_executions_present Whether executions_total was measured (1) or is missing (0)")
+    output.append("# TYPE shadow_movy_executions_present gauge")
+    output.append("# HELP movy_fuzz_executions_total Total Movy fuzzing executions per target (low-cardinality)")
+    output.append("# TYPE movy_fuzz_executions_total counter")
+    output.append("# HELP shadow_movy_instructions_sum Total Move VM instructions executed per target")
+    output.append("# TYPE shadow_movy_instructions_sum counter")
+    output.append("# HELP shadow_movy_coverage_hits Cumulative coverage edge hits per target")
+    output.append("# TYPE shadow_movy_coverage_hits counter")
+    output.append("# HELP shadow_movy_code_fb_edges_hit Code feedback edges hit per target from eval.json/eval.jsonl")
+    output.append("# TYPE shadow_movy_code_fb_edges_hit gauge")
+    output.append("# HELP shadow_movy_abort_seeds_total Total aborted seed executions per target")
+    output.append("# TYPE shadow_movy_abort_seeds_total counter")
+    output.append("# HELP shadow_movy_crashes_total Total Movy crashes/objectives found per target")
+    output.append("# TYPE shadow_movy_crashes_total counter")
+    output.append("# HELP shadow_movy_queue_seeds Corpus queue seeds per target")
+    output.append("# TYPE shadow_movy_queue_seeds gauge")
+    output.append("# HELP shadow_movy_lcov_instrumented_lines Instrumented lines in LCOV per target")
+    output.append("# TYPE shadow_movy_lcov_instrumented_lines gauge")
+    output.append("# HELP shadow_movy_treetracer_status TreeTracer/eval telemetry active (1=active, 0=inactive)")
+    output.append("# TYPE shadow_movy_treetracer_status gauge")
+    output.append("# HELP shadow_movy_oracles_active Total native oracle modules present while Movy is active")
+    output.append("# TYPE shadow_movy_oracles_active gauge")
+
+    movy_targets = resolve_movy_target_inventory(
+        runs_dir=MOVY_DIR,
+        status_path=status_path,
+        snapshot=snapshot,
+    )
+    live_output_dirs = {}
+    if snapshot is not None:
+        for output_dir in snapshot.values():
+            if not output_dir:
+                continue
+            normalized = os.path.normpath(output_dir)
+            parent = os.path.basename(os.path.dirname(normalized))
+            if parent in movy_targets:
+                live_output_dirs[parent] = normalized
+    movy_stats = get_movy_stats(live_output_dirs, targets=movy_targets)
+    liveness = get_movy_target_liveness(snapshot, MOVY_DIR, movy_targets)
+    if snapshot is not None:
+        # Authoritative /proc-derived liveness: exact live worker output dirs (never log-inferred).
+        liveness = {target: int(target in live_output_dirs) for target in movy_targets}
+    active_count = len(snapshot) if snapshot is not None else float("nan")
+    output.append("# HELP shadow_movy_process_probe_up Whether the native process snapshot is complete")
+    output.append("# TYPE shadow_movy_process_probe_up gauge")
+    output.append(f"shadow_movy_process_probe_up {int(snapshot is not None)}")
+    any_treetracer_signal = False
+    for target in movy_targets:
+        st = movy_stats.get(target) or _missing_movy_target_stats()
+        is_running = liveness[target]
+        if is_running == 1 and (st["eval_fresh"] or st["lcov_lines"] > 0 or st["coverage_hits"] > 0):
+            any_treetracer_signal = True
+        executions_present = bool(st.get("executions_present", True))
+        executions = st["executions"] if executions_present else None
+        output.append(f'shadow_movy_status{{target="{target}"}} {fmt_val(is_running)}')
+        output.append(f'shadow_movy_executions_present{{target="{target}"}} {int(executions_present)}')
+        output.append(f'shadow_movy_executions_total{{target="{target}"}} {fmt_val(executions)}')
+        output.append(f'movy_fuzz_executions_total{{target="{target}"}} {fmt_val(executions)}')
+        output.append(f'shadow_movy_instructions_sum{{target="{target}"}} {st["instructions_sum"]}')
+        output.append(f'shadow_movy_coverage_hits{{target="{target}"}} {st["coverage_hits"]}')
+        output.append(f'shadow_movy_code_fb_edges_hit{{target="{target}"}} {st.get("code_fb_edges_hit", 0)}')
+        output.append(f'shadow_movy_abort_seeds_total{{target="{target}"}} {st["abort_seeds"]}')
+        output.append(f'shadow_movy_crashes_total{{target="{target}"}} {st["objectives"]}')
+        output.append(f'shadow_movy_queue_seeds{{target="{target}"}} {st["queue"]}')
+        output.append(f'shadow_movy_lcov_instrumented_lines{{target="{target}"}} {st["lcov_lines"]}')
+
+    output.append("# HELP shadow_movy_protocol17_status Status of Movy across all 17 canonical DeFi protocols (1=running, 0=idle)")
+    output.append("# TYPE shadow_movy_protocol17_status gauge")
+    output.append("# HELP shadow_movy_protocol17_executions_total Total Movy executions across all 17 canonical DeFi protocols")
+    output.append("# TYPE shadow_movy_protocol17_executions_total counter")
+    proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17, MOVY_DIR, live_output_dirs)
+    proto17_liveness = get_movy_target_liveness(snapshot, MOVY_DIR, CANONICAL_PROTOCOLS_17)
+    if snapshot is not None:
+        proto17_liveness = {proto: int(proto in live_output_dirs) for proto in CANONICAL_PROTOCOLS_17}
+    for proto in CANONICAL_PROTOCOLS_17:
+        p_live = proto17_liveness.get(proto, 0) if isinstance(proto17_liveness, dict) else 0
+        p_stats = proto17_stats.get(proto) or _missing_movy_target_stats()
+        p_exec = p_stats["executions"] if p_stats.get("executions_present", True) else None
+        output.append(f'shadow_movy_protocol17_status{{protocol="{proto}"}} {fmt_val(p_live)}')
+        output.append(f'shadow_movy_protocol17_executions_total{{protocol="{proto}"}} {fmt_val(p_exec)}')
+
+    output.append("# HELP shadow_movy_active_processes Total native Movy sui fuzz processes (including unassociated targets)")
+    output.append("# TYPE shadow_movy_active_processes gauge")
+    output.append(f"shadow_movy_active_processes {fmt_val(active_count)}")
+
+    treetracer_up = float("nan") if snapshot is None else int(active_count > 0 and any_treetracer_signal)
+    movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/opt/shadow/current/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
+    oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and movy_bin) else 0
+    output.append(f"shadow_movy_treetracer_status {fmt_val(treetracer_up)}")
+    output.append(f"shadow_movy_oracles_active {oracles_active}")
+    return {"lines": output, "stats": movy_stats}
+
+
+def get_movy_metrics_lines(snapshot=_MOVY_SNAPSHOT_UNSET, status_path=None):
+    """Collect only Movy metrics, suitable for an isolated read-only one-shot."""
+    return _collect_movy_metrics_view(snapshot=snapshot, status_path=status_path)["lines"]
+
+
 # ---------------------------------------------------------------------------
 # PKG161 Stage D - Fuenf-Sichten-Monitoring-Cockpit (frische Implementierung).
 #
@@ -2373,88 +2599,10 @@ def get_metrics_text():
     output.append("# TYPE shadow_ram_used_bytes gauge")
     output.append(f"shadow_ram_used_bytes {get_ram_used_bytes()}")
 
-    # 1. FRAMEWORK 1: Movy v0.0.4 Telemetry (Strictly separated eval.json metrics; low-cardinality labels)
-    output.append("# HELP shadow_movy_status Status of Movy instance per target (1=running, 0=down)")
-    output.append("# TYPE shadow_movy_status gauge")
-    output.append("# HELP shadow_movy_executions_total Total Movy executions per target")
-    output.append("# TYPE shadow_movy_executions_total counter")
-    output.append("# HELP shadow_movy_instructions_sum Total Move VM instructions executed per target")
-    output.append("# TYPE shadow_movy_instructions_sum counter")
-    output.append("# HELP shadow_movy_coverage_hits Cumulative coverage edge hits per target")
-    output.append("# TYPE shadow_movy_coverage_hits counter")
-    output.append("# HELP shadow_movy_code_fb_edges_hit Code feedback edges hit per target from eval.json/eval.jsonl")
-    output.append("# TYPE shadow_movy_code_fb_edges_hit gauge")
-    output.append("# HELP shadow_movy_abort_seeds_total Total aborted seed executions per target")
-    output.append("# TYPE shadow_movy_abort_seeds_total counter")
-    output.append("# HELP shadow_movy_crashes_total Total Movy crashes/objectives found per target")
-    output.append("# TYPE shadow_movy_crashes_total counter")
-    output.append("# HELP shadow_movy_queue_seeds Corpus queue seeds per target")
-    output.append("# TYPE shadow_movy_queue_seeds gauge")
-    output.append("# HELP shadow_movy_lcov_instrumented_lines Instrumented lines in LCOV per target")
-    output.append("# TYPE shadow_movy_lcov_instrumented_lines gauge")
-    output.append("# HELP shadow_movy_treetracer_status TreeTracer/eval telemetry active (1=active, 0=inactive)")
-    output.append("# TYPE shadow_movy_treetracer_status gauge")
-    output.append("# HELP shadow_movy_oracles_active Total native oracle modules present while Movy is active")
-    output.append("# TYPE shadow_movy_oracles_active gauge")
-
-    snapshot = get_movy_process_snapshot()
-    live_output_dirs = {}
-    if snapshot is not None:
-        for output_dir in snapshot.values():
-            if not output_dir:
-                continue
-            normalized = os.path.normpath(output_dir)
-            parent = os.path.basename(os.path.dirname(normalized))
-            if parent in MOVY_TARGETS:
-                live_output_dirs[parent] = normalized
-    movy_stats = get_movy_stats(live_output_dirs)
-    liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
-    if snapshot is not None:
-        # Authoritative /proc-derived liveness: exact live worker output dirs (never log-inferred).
-        liveness = {target: int(target in live_output_dirs) for target in MOVY_TARGETS}
-    active_count = len(snapshot) if snapshot is not None else float("nan")
-    output.append("# HELP shadow_movy_process_probe_up Whether the native process snapshot is complete")
-    output.append("# TYPE shadow_movy_process_probe_up gauge")
-    output.append(f"shadow_movy_process_probe_up {int(snapshot is not None)}")
-    any_treetracer_signal = False
-    for target in MOVY_TARGETS:
-        st = movy_stats[target]
-        is_running = liveness[target]
-        if is_running == 1 and (st["eval_fresh"] or st["lcov_lines"] > 0 or st["coverage_hits"] > 0):
-            any_treetracer_signal = True
-        output.append(f'shadow_movy_status{{target="{target}"}} {fmt_val(is_running)}')
-        output.append(f'shadow_movy_executions_total{{target="{target}"}} {st["executions"]}')
-        output.append(f'shadow_movy_instructions_sum{{target="{target}"}} {st["instructions_sum"]}')
-        output.append(f'shadow_movy_coverage_hits{{target="{target}"}} {st["coverage_hits"]}')
-        output.append(f'shadow_movy_code_fb_edges_hit{{target="{target}"}} {st.get("code_fb_edges_hit", 0)}')
-        output.append(f'shadow_movy_abort_seeds_total{{target="{target}"}} {st["abort_seeds"]}')
-        output.append(f'shadow_movy_crashes_total{{target="{target}"}} {st["objectives"]}')
-        output.append(f'shadow_movy_queue_seeds{{target="{target}"}} {st["queue"]}')
-        output.append(f'shadow_movy_lcov_instrumented_lines{{target="{target}"}} {st["lcov_lines"]}')
-
-    output.append("# HELP shadow_movy_protocol17_status Status of Movy across all 17 canonical DeFi protocols (1=running, 0=idle)")
-    output.append("# TYPE shadow_movy_protocol17_status gauge")
-    output.append("# HELP shadow_movy_protocol17_executions_total Total Movy executions across all 17 canonical DeFi protocols")
-    output.append("# TYPE shadow_movy_protocol17_executions_total counter")
-    proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17, MOVY_DIR, live_output_dirs)
-    proto17_liveness = get_movy_target_liveness(snapshot, MOVY_DIR, CANONICAL_PROTOCOLS_17)
-    if snapshot is not None:
-        proto17_liveness = {proto: int(proto in live_output_dirs) for proto in CANONICAL_PROTOCOLS_17}
-    for proto in CANONICAL_PROTOCOLS_17:
-        p_live = proto17_liveness.get(proto, 0) if isinstance(proto17_liveness, dict) else 0
-        p_exec = (proto17_stats.get(proto) or {}).get("executions", 0)
-        output.append(f'shadow_movy_protocol17_status{{protocol="{proto}"}} {fmt_val(p_live)}')
-        output.append(f'shadow_movy_protocol17_executions_total{{protocol="{proto}"}} {p_exec}')
-
-    output.append("# HELP shadow_movy_active_processes Total native Movy sui fuzz processes (including unassociated targets)")
-    output.append("# TYPE shadow_movy_active_processes gauge")
-    output.append(f"shadow_movy_active_processes {fmt_val(active_count)}")
-
-    treetracer_up = float("nan") if snapshot is None else int(active_count > 0 and any_treetracer_signal)
-    movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/opt/shadow/current/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
-    oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and movy_bin) else 0
-    output.append(f"shadow_movy_treetracer_status {fmt_val(treetracer_up)}")
-    output.append(f"shadow_movy_oracles_active {oracles_active}")
+    # 1. FRAMEWORK 1: Movy v0.0.4 Telemetry
+    movy_view = _collect_movy_metrics_view()
+    movy_stats = movy_view["stats"]
+    output.extend(movy_view["lines"])
 
     # 2. FRAMEWORK 2: PARALLAX & sui-fork-real (:9002 & :9005)
     output.append("# HELP shadow_sui_fork_real_up sui-fork-real RPC server status (1=up, 0=down)")
@@ -2930,14 +3078,8 @@ def get_metrics_text():
     output.append(f"shadow_preserved_pocs_total {poc_count}")
 
     # 11. GMP / OTLP Low-Cardinality Metrics (NO session_id / run_id / seed labels)
-    output.append("# HELP movy_fuzz_executions_total Total Movy fuzzing executions per target (low-cardinality)")
-    output.append("# TYPE movy_fuzz_executions_total counter")
     output.append("# HELP shadow_shm_free_bytes Available free bytes in /dev/shm tmpfs")
     output.append("# TYPE shadow_shm_free_bytes gauge")
-
-    for target in MOVY_TARGETS:
-        st = movy_stats[target]
-        output.append(f'movy_fuzz_executions_total{{target="{target}"}} {st["executions"]}')
 
     try:
         st_shm = os.statvfs(SHM_DIR)
