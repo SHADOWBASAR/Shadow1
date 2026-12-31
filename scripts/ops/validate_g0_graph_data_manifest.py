@@ -11,6 +11,10 @@ docs/reports/2026-12-30-g0-graph-data-manifest.json:
   * Ladybug write-generation match
   * Jetson/Basis generation presence
 
+The manifest's own nested contract is validated before any host check runs,
+using the project's Draft 2020-12 jsonschema convention (jsonschema is an
+existing project dependency, not a new one).
+
 Semantics (missing != measured_zero):
   PASS            value matches the manifest
   FAIL            present but mismatched
@@ -38,6 +42,7 @@ DEFAULT_MANIFEST = os.path.normpath(
                  "docs", "reports", "2026-12-30-g0-graph-data-manifest.json")
 )
 DEFAULT_VENV_PY = "/srv/shadow/venvs/shadow/bin/python3"
+MANIFEST_SCHEMA_ID = "shadow.g0.graph-data-manifest.v1"
 
 # arrow file name -> key in manifest["arrow_readers"]
 ARROW_MAP = {
@@ -73,6 +78,111 @@ for path in sys.argv[1:]:
         out[path] = {"error": repr(e)}
 print(json.dumps(out))
 '''
+
+# Nested contract consumed by this validator, expressed with the project's
+# Draft 2020-12 convention (see scripts/ci/validate_5_main_jsons.py).
+# jsonschema is an existing project dependency (pyproject.toml), not a new
+# one.  Every section this validator consumes must exist and be well typed so
+# no host check crashes or is silently skipped on a malformed manifest.
+_VM_FILE_SPEC = {
+    "type": "object",
+    "properties": {
+        "sha256": {"type": "string", "minLength": 1},
+        "size_bytes": {"type": "integer", "minimum": 0},
+        "volatile": {"type": "boolean"},
+        "present": {"type": "boolean"},
+    },
+}
+_ARROW_READER_SPEC = {
+    "type": "object",
+    "properties": {
+        "rows": {"type": "integer", "minimum": 0},
+        "cols": {"type": "integer", "minimum": 0},
+        "schema": {"type": "array", "items": {"type": "string"}},
+    },
+}
+MANIFEST_SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "G0 graph-data manifest nested contract",
+    "type": "object",
+    "required": [
+        "schema", "canonical_paths", "corpus_373740", "graph_ring_files",
+        "arrow_readers", "generations", "leontief_ucb",
+    ],
+    "properties": {
+        "schema": {"const": MANIFEST_SCHEMA_ID},
+        "canonical_paths": {
+            "type": "object",
+            "required": ["graph_ring_dir", "repo_memory_dir", "corpus_dir"],
+            "properties": {
+                "graph_ring_dir": {"type": "string", "minLength": 1},
+                "repo_memory_dir": {"type": "string", "minLength": 1},
+                "corpus_dir": {"type": "string", "minLength": 1},
+            },
+        },
+        "corpus_373740": {
+            "type": "object",
+            "required": ["canonical_path", "sha256", "jsonl_line_count"],
+            "properties": {
+                "canonical_path": {"type": "string", "minLength": 1},
+                "sha256": {"type": "string", "minLength": 1},
+                "jsonl_line_count": {"type": "integer", "minimum": 0},
+            },
+        },
+        "graph_ring_files": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "object",
+                "required": ["canonical"],
+                "properties": {
+                    "canonical": {"type": "string", "minLength": 1},
+                    "ersin5": _VM_FILE_SPEC,
+                    "eb": _VM_FILE_SPEC,
+                },
+            },
+        },
+        "arrow_readers": {
+            "type": "object",
+            "properties": {
+                key: _ARROW_READER_SPEC for key in sorted(set(ARROW_MAP.values()))
+            },
+        },
+        "generations": {
+            "type": "object",
+            "required": ["ladybug_write_generation"],
+            "properties": {
+                "ladybug_write_generation": {
+                    "type": "object",
+                    "required": ["committed_generation"],
+                    "properties": {
+                        "committed_generation": {"type": "integer"},
+                    },
+                },
+            },
+        },
+        "leontief_ucb": {
+            "type": "object",
+            "required": ["jetson_receipt"],
+            "properties": {
+                "jetson_receipt": {
+                    "type": "object",
+                    "required": ["ersin5", "eb"],
+                    "properties": {
+                        vm: {
+                            "type": "object",
+                            "required": ["generation"],
+                            "properties": {
+                                "generation": {"type": "integer"},
+                                "generation_id": {"type": "string"},
+                            },
+                        }
+                        for vm in ("ersin5", "eb")
+                    },
+                },
+            },
+        },
+    },
+}
 
 
 class Runner:
@@ -217,6 +327,43 @@ def _sanitize_local_write_path(path, root=None):
     return candidate
 
 
+def validate_manifest_contract(manifest):
+    """Validate the manifest's nested contract before any host check runs.
+
+    Uses the project's existing Draft 2020-12 jsonschema convention;
+    jsonschema is an existing project dependency (pyproject.toml), not a new
+    one.  Raises ValueError with bounded, precise errors, or returns None
+    when the manifest satisfies the contract.
+    """
+    try:
+        from jsonschema import Draft202012Validator
+    except ImportError as exc:
+        # Fail closed: host checks never run against an unvalidated manifest.
+        raise ValueError(
+            "jsonschema (existing project dependency) is required to validate "
+            "the manifest contract before host checks: %r" % (exc,)
+        ) from exc
+    Draft202012Validator.check_schema(MANIFEST_SCHEMA)
+    validator = Draft202012Validator(MANIFEST_SCHEMA)
+    errors = sorted(validator.iter_errors(manifest),
+                    key=lambda error: list(error.absolute_path))
+    problems = ["%s: %s" % (error.json_path, error.message) for error in errors[:12]]
+    if len(errors) > 12:
+        problems.append("(%d more schema errors)" % (len(errors) - 12))
+    files = manifest.get("graph_ring_files") if isinstance(manifest, dict) else None
+    ladybug = files.get("ladybug_cpg_v27.lbug") if isinstance(files, dict) else None
+    if (not isinstance(ladybug, dict)
+            or not isinstance(ladybug.get("canonical"), str)
+            or not ladybug.get("canonical")):
+        problems.append(
+            "$.graph_ring_files['ladybug_cpg_v27.lbug'].canonical: must be declared "
+            "because the write-generation and Jetson receipt checks are derived "
+            "from this path"
+        )
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def res(check_id, kind, status, expected=None, actual=None, detail=None):
     return {"id": check_id, "kind": kind, "status": status,
             "expected": expected, "actual": actual, "detail": detail}
@@ -250,10 +397,18 @@ def check_files(manifest, runner, vm, results):
         exp_sha = per_vm.get("sha256")
         exp_size = per_vm.get("size_bytes")
         act_size = runner.size(path)
-        if exp_size is not None and act_size is not None and act_size != exp_size:
-            results.append(res("file:" + name, "file", drift_or_fail, expected={"size": exp_size}, actual={"size": act_size},
-                               detail=path + (" (volatile live artifact)" if volatile else "")))
-            continue
+        if exp_size is not None:
+            if act_size is None:
+                # A declared size that cannot be measured is a verification
+                # gap: never a silent pass, never mere drift.
+                results.append(res("file:" + name, "file", "FAIL",
+                                   expected={"size": exp_size}, actual={"size": None},
+                                   detail="declared size could not be measured (stat unavailable): " + path))
+                continue
+            if act_size != exp_size:
+                results.append(res("file:" + name, "file", drift_or_fail, expected={"size": exp_size}, actual={"size": act_size},
+                                   detail=path + (" (volatile live artifact)" if volatile else "")))
+                continue
         if exp_sha:
             act_sha = runner.sha256(path)
             if act_sha is None:
@@ -516,8 +671,16 @@ def main(argv=None):
         except ValueError as exc:
             ap.error(str(exc))
 
-    with open(args.manifest, "r", encoding="utf-8") as fh:
-        manifest = json.load(fh)
+    try:
+        with open(args.manifest, "r", encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, ValueError) as exc:
+        ap.error("cannot read manifest %s: %s" % (args.manifest, exc))
+
+    try:
+        validate_manifest_contract(manifest)
+    except ValueError as exc:
+        ap.error("manifest contract invalid: %s" % exc)
 
     runner = Runner(host=args.host, user=args.user, key=args.key)
     results = []

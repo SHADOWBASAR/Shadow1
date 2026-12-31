@@ -12,6 +12,12 @@ v7_source_binding_ir.py:
 Pagination, response size, module count, module bytes, and member count are
 bounded. A failed page or invalid module never becomes a successful partial
 package index.
+
+The output directory is validated against an allowed root before any write
+(and before the first GraphQL call): the root is the explicit --out-root /
+allowed_root argument, then $V7_FETCH_OUT_ROOT, then the invocation
+directory. Absolute, relative, and symlink escapes outside that root are
+rejected without creating a single directory.
 """
 from __future__ import annotations
 
@@ -43,6 +49,7 @@ MAX_MODULES = 512
 MAX_PAGES = 128
 MAX_MEMBERS = 20000
 DEFAULT_TIMEOUT = 90
+OUT_ROOT_ENV = "V7_FETCH_OUT_ROOT"
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _ADDRESS = re.compile(r"^(?:0[xX])?[0-9a-fA-F]+$")
 
@@ -108,6 +115,50 @@ def _normalize_address(value: Any) -> str:
     if len(digits) > 64:
         _fail("INVALID_ADDRESS", "Sui package address exceeds 32 bytes")
     return "0x" + (digits.lstrip("0").lower() or "0")
+
+
+def _validate_out_dir(outdir: str | os.PathLike, allowed_root: Optional[str] = None) -> Path:
+    """Resolve the output directory and require it strictly below an allowed root.
+
+    Root precedence: the explicit argument, then $OUT_ROOT_ENV, then the
+    invocation directory (the same convention the G0 manifest validator uses
+    for its local write paths).  Everything is resolved before any write, so
+    absolute, relative, and symlink escapes outside the root are rejected
+    without creating a single directory.
+    """
+    if outdir is None:
+        _fail("INVALID_OUT_DIR", "output directory must be a non-empty path")
+    try:
+        raw = os.fspath(outdir)
+    except TypeError:
+        _fail("INVALID_OUT_DIR", "output directory must be a path-like value")
+    if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
+        _fail("INVALID_OUT_DIR", "output directory must be a non-empty NUL-free path string")
+    root_raw: Optional[str]
+    if allowed_root is not None:
+        if not isinstance(allowed_root, str) or not allowed_root.strip() or "\0" in allowed_root:
+            _fail("INVALID_OUT_DIR", "allowed output root must be a non-empty NUL-free string")
+        root_raw = allowed_root
+    else:
+        env_root = os.environ.get(OUT_ROOT_ENV)
+        root_raw = env_root if env_root is not None and env_root.strip() else None
+    root_real = os.path.realpath(root_raw if root_raw is not None else os.getcwd())
+    if not os.path.isdir(root_real):
+        _fail("INVALID_OUT_DIR", f"allowed output root is not a directory: {root_real}")
+    raw_path = raw if os.path.isabs(raw) else os.path.join(root_real, raw)
+    candidate = os.path.realpath(raw_path)
+    root_cmp = os.path.normcase(root_real)
+    try:
+        common = os.path.normcase(os.path.commonpath([root_real, candidate]))
+    except ValueError:
+        _fail("OUT_DIR_OUTSIDE_ROOT",
+              f"output directory must stay below the allowed root {root_real}")
+    if common != root_cmp or os.path.normcase(candidate) == root_cmp:
+        _fail("OUT_DIR_OUTSIDE_ROOT",
+              f"output directory must name a directory strictly below {root_real}")
+    if os.path.exists(candidate) and not os.path.isdir(candidate):
+        _fail("INVALID_OUT_DIR", f"output path exists and is not a directory: {candidate}")
+    return Path(candidate)
 
 
 def _version(raw: bytes, require_v7: bool = True) -> int:
@@ -206,11 +257,12 @@ def page_fns(addr: str, mod: str, kind: str, *,
     if kind not in ("functions", "structs"):
         _fail("INVALID_MEMBER_KIND", "kind must be functions or structs")
     _name(mod)
+    requested_address = _normalize_address(addr)
     request = post_func or post
     result: List[str] = []
     after: Optional[str] = None
     for _ in range(max_pages):
-        data = request(FNS_Q, {"addr": addr, "mod": mod, "first": 50, "after": after})
+        data = request(FNS_Q, {"addr": requested_address, "mod": mod, "first": 50, "after": after})
         package = _package(data)
         module = package.get("module")
         if not isinstance(module, dict):
@@ -358,9 +410,16 @@ def _commit(staging: Path, output: Path, index: Dict[str, Any]) -> None:
 def fetch_package(addr: str, outdir: str, *, require_v7: bool = True,
                   max_modules: int = MAX_MODULES, max_pages: int = MAX_PAGES,
                   timeout: int = DEFAULT_TIMEOUT,
-                  post_func: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """Fetch and validate a complete package before writing its source index."""
+                  post_func: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None,
+                  allowed_root: Optional[str] = None) -> Dict[str, Any]:
+    """Fetch and validate a complete package before writing its source index.
+
+    ``outdir`` must resolve strictly below ``allowed_root`` (falling back to
+    $V7_FETCH_OUT_ROOT and then the invocation directory) and is validated
+    before the first GraphQL call and before any write.
+    """
     requested_address = _normalize_address(addr)
+    output = _validate_out_dir(outdir, allowed_root)
     try:
         max_modules = max(1, min(int(max_modules), MAX_MODULES))
         max_pages = max(1, min(int(max_pages), MAX_PAGES))
@@ -372,7 +431,7 @@ def fetch_package(addr: str, outdir: str, *, require_v7: bool = True,
     after: Optional[str] = None
     total_bytes = 0
     for page in range(max_pages):
-        data = request(MODULES_Q, {"addr": addr, "first": 50, "after": after})
+        data = request(MODULES_Q, {"addr": requested_address, "first": 50, "after": after})
         package = _package(data)
         response_address = package.get("address")
         if not response_address or not package.get("digest"):
@@ -401,8 +460,8 @@ def fetch_package(addr: str, outdir: str, *, require_v7: bool = True,
             total_bytes += len(raw)
             if total_bytes > MAX_PACKAGE_BYTES:
                 _fail("PACKAGE_TOO_LARGE", "package bytecode exceeds the configured bound", "REJECT_SOURCE")
-            functions = _remaining_members(addr, name, "functions", node.get("functions"), request, max_pages)
-            structs = _remaining_members(addr, name, "structs", node.get("structs"), request, max_pages)
+            functions = _remaining_members(requested_address, name, "functions", node.get("functions"), request, max_pages)
+            structs = _remaining_members(requested_address, name, "structs", node.get("structs"), request, max_pages)
             modules.append({
                 "name": name, "raw": raw, "version": version, "disassembly": disassembly,
                 "functions": functions, "structs": structs,
@@ -418,7 +477,6 @@ def fetch_package(addr: str, outdir: str, *, require_v7: bool = True,
     if not modules or package_meta is None:
         _fail("PACKAGE_EMPTY", "Move package contains no modules", "REJECT_SOURCE")
 
-    output = Path(outdir)
     output.parent.mkdir(parents=True, exist_ok=True)
     # No destination file is touched until every network page and module has
     # passed validation. The temporary directory is always isolated.
@@ -468,13 +526,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--max-modules", type=int, default=MAX_MODULES)
     parser.add_argument("--max-pages", type=int, default=MAX_PAGES)
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
+    parser.add_argument("--out-root", default=None,
+                        help="allowed output root (default: $%s, then the invocation directory)" % OUT_ROOT_ENV)
     parser.add_argument("--allow-non-v7", action="store_true",
                         help="fetch metadata for other versions; IR build still rejects them")
     args = parser.parse_args(argv)
     try:
         index = fetch_package(args.address, args.outdir, require_v7=not args.allow_non_v7,
                               max_modules=args.max_modules, max_pages=args.max_pages,
-                              timeout=args.timeout)
+                              timeout=args.timeout, allowed_root=args.out_root)
         print(json.dumps({
             "status": index["status"], "package": index["address"],
             "version": index["version"], "digest": index["digest"],
