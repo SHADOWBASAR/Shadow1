@@ -111,6 +111,12 @@ MOVESCANNER_V7_PROBE_TIMEOUT = 60
 # probe tries before concluding from the version gate alone.
 V7_PROBE_CANDIDATES = 4
 _V7_PROBE_CACHE: dict[tuple, dict[str, Any]] = {}
+# ERSIN5-STATIC-PROBE-R2 (CodeRabbit): an EXISTING IPC root may host v7
+# probe sandboxes directly only while it is provably private (owner-only).
+# The canonical production IPC root is an intentionally shared directory,
+# so probes sandbox inside this PRIVATE subroot below it instead - the
+# shared production root itself is never chmod-ed.
+PROBE_SUBROOT_NAME = "v7_probes"
 
 
 def _validate_existing_probe_root(path: Path) -> None:
@@ -131,6 +137,80 @@ def _validate_existing_probe_root(path: Path) -> None:
         )
 
 
+def _probe_dir_is_private(path: Path) -> bool:
+    """True when an existing directory is provably owner-only.
+
+    POSIX: real permission-bit check - no group or other access bits may be
+    set (the low 0o077 mask; setuid/sticky bits grant no directory access).
+    Windows cannot express directory privacy through mode bits, so privacy
+    is never provable there and existing roots always resolve to the private
+    probe subroot instead.
+    """
+    if os.name == "nt":
+        return False
+    try:
+        return (os.stat(path).st_mode & 0o077) == 0
+    except OSError:
+        return False
+
+
+def _validate_existing_probe_subroot(subroot: Path) -> None:
+    """Validate an EXISTING private probe subroot WITHOUT touching its mode."""
+    _validate_existing_probe_root(subroot)
+    if os.name != "nt" and not _probe_dir_is_private(subroot):
+        # Never chmod an operator-visible subroot into privacy: a subroot
+        # that lost its owner-only mode must fail closed instead.
+        raise OSError(
+            errno.EACCES,
+            "existing private probe subroot is not owner-only",
+            str(subroot),
+        )
+
+
+def _existing_probe_root_sandbox_parent(path: Path) -> str:
+    """Resolve the sandbox parent directory for an EXISTING probe root.
+
+    The root itself is only validated - NEVER chmod-ed: it may be an
+    operator-configured, intentionally shared directory (the canonical
+    production IPC root hosts status writers, the sqlite bus and the arrow
+    readers next to each other).  Probes may place sandboxes directly into
+    it only while it is PROVABLY private (owner-only); a shared root - or,
+    on Windows, any existing root whose privacy is not provable - hosts
+    them in the PRIVATE 0700 probe subroot PROBE_SUBROOT_NAME below it
+    instead, so a shared production root is never chmod-ed and never hosts
+    probe sandboxes itself.
+    """
+    _validate_existing_probe_root(path)
+    if _probe_dir_is_private(path):
+        return str(path)
+    subroot = path / PROBE_SUBROOT_NAME
+    if subroot.exists():
+        if not subroot.is_dir():
+            raise OSError(
+                errno.ENOTDIR,
+                "private probe subroot is occupied by a non-directory",
+                str(subroot),
+            )
+        _validate_existing_probe_subroot(subroot)
+        return str(subroot)
+    try:
+        # Brand-new private probe subroot (0700), mirroring the fresh-root
+        # convention above.
+        subroot.mkdir(mode=0o700, exist_ok=False)
+    except FileExistsError:
+        # Lost a creation race to a concurrent probe: validate it like an
+        # existing subroot instead of failing the cycle.
+        if not subroot.is_dir():
+            raise
+        _validate_existing_probe_subroot(subroot)
+        return str(subroot)
+    if os.name != "nt":
+        # Defeat umask owner-bit stripping on the leaf we just created.
+        with suppress(OSError):
+            os.chmod(subroot, 0o700)
+    return str(subroot)
+
+
 def _v7_probe_tmp_root() -> str:
     """Private temp root for v7 probe sandboxes (never the system /tmp).
 
@@ -143,11 +223,15 @@ def _v7_probe_tmp_root() -> str:
     still umask-filtered, so the exact private mode is re-enforced right after
     the fresh creation (POSIX only, best effort - Windows ignores the mode).
     An EXISTING root keeps its own permission semantics - including explicit
-    shared-root configurations - and is only validated, never chmod-ed;
-    per-sandbox privacy is applied by the caller to the freshly created
-    TemporaryDirectory itself.  If the root cannot be created or validated the
-    caller fails closed instead of silently falling back to a world-readable
-    /tmp.
+    shared-root configurations - and is only validated, never chmod-ed.  It
+    may host probe sandboxes directly only while it is PROVABLY private
+    (owner-only); a shared root (e.g. the canonical production IPC root) -
+    or, on Windows, any existing root whose privacy is not provable - hosts
+    them inside the PRIVATE 0700 probe subroot PROBE_SUBROOT_NAME below it
+    instead, so the shared production root is never chmod-ed and never hosts
+    probe sandboxes itself.  If the root or subroot cannot be created or
+    validated the caller fails closed instead of silently falling back to a
+    world-readable /tmp.
     """
     root = (
         os.environ.get("SHADOW_IPC_ROOT")
@@ -158,9 +242,9 @@ def _v7_probe_tmp_root() -> str:
     try:
         if path.is_dir():
             # Existing root: validate only, never re-chmod a configured
-            # (potentially shared) directory.
-            _validate_existing_probe_root(path)
-            return str(path)
+            # (potentially shared) directory; shared roots resolve to the
+            # private probe subroot below them.
+            return _existing_probe_root_sandbox_parent(path)
         try:
             # Brand-new probe root: create it privately (0700).
             path.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -169,9 +253,9 @@ def _v7_probe_tmp_root() -> str:
             if not path.is_dir():
                 raise
             # A concurrent creator just made it a directory: treat it like
-            # an existing (potentially shared) root - validate, never chmod.
-            _validate_existing_probe_root(path)
-            return str(path)
+            # an existing (potentially shared) root - validate, never chmod,
+            # and resolve the sandbox parent (subroot for shared roots).
+            return _existing_probe_root_sandbox_parent(path)
         if os.name != "nt":
             # Defeat umask owner-bit stripping on the leaf we just created
             # (repo convention for private 0700 lock/sandbox dirs).
@@ -316,9 +400,10 @@ def probe_revela_v7_capability(sample_mv: "Path | str | list[Path] | list[str]")
 def _movescanner_probe_unavailable(reason: str, sandbox_root: str | None = None) -> dict[str, Any]:
     """Fail-closed, uncached MoveScanner probe result for sandbox problems.
 
-    Covers both an unavailable private root and a sandbox that cannot be
-    created inside an available root: the binary is never executed, nothing
-    is cached, and the next cycle retries honestly.
+    Covers an unavailable private root, a sandbox that cannot be created
+    inside an available root (TemporaryDirectory OSError) and a sandbox
+    whose preparation fails afterwards (chmod/copy2 OSError): the binary is
+    never executed, nothing is cached, and the next cycle retries honestly.
     """
     result: dict[str, Any] = {
         "tool": "movescanner",
@@ -343,12 +428,18 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
     or a structurally valid detector_graph.json (nodes/edges), mirroring the
     graph_only mode _run_movescanner_native already accepts; rc 0 without any
     of these stays incapable.  The sandbox lives under the private IPC root
-    (SHADOW_IPC_ROOT / SHADOW_IPC_DIR, canonical /srv/shadow/prod/ipc) with
-    mode 0700 and never in the system /tmp; if that root is unavailable - or
-    a sandbox cannot be created inside it (TemporaryDirectory OSError) - the
-    probe reports PROBE_TMP_ROOT_UNAVAILABLE (fail-closed, uncached) instead
-    of falling back to /tmp or crashing the loop.  Timeouts and launcher
-    errors are never cached.
+    (SHADOW_IPC_ROOT / SHADOW_IPC_DIR, canonical /srv/shadow/prod/ipc) -
+    directly while that root is provably private (owner-only), otherwise
+    inside the PRIVATE 0700 probe subroot below a shared root - and never in
+    the system /tmp; if that root is unavailable, a sandbox cannot be created
+    inside it (TemporaryDirectory OSError) or sandbox preparation fails
+    afterwards (chmod/copy2 OSError), the probe reports
+    PROBE_TMP_ROOT_UNAVAILABLE (fail-closed, uncached) instead of falling
+    back to /tmp or crashing the loop.  Caching follows the R2 rule: only a
+    proven capability or a proven GLOBAL version error (UNKNOWN_VERSION or a
+    deserialization failure of the header-verified v7 sample) is hard-cached;
+    module-specific failures, rc 0 without any output, timeouts and launcher
+    errors stay uncached and allow further candidates and an honest retry.
     """
     ident = _binary_identity(MOVESCANNER_BIN)
     if ident is None:
@@ -381,8 +472,20 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
         )
     with sandbox as tmp:
         tmp_dir = Path(tmp).resolve()
-        os.chmod(tmp_dir, 0o700)
-        shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)
+        try:
+            # ERSIN5-STATIC-PROBE-R2 (CodeRabbit): preparing the sandbox
+            # (privacy enforcement and sample staging) can also fail with
+            # OSError - EACCES/ENOSPC on chmod, a vanished or unreadable
+            # sample on copy2.  That fails closed exactly like sandbox
+            # creation: uncached PROBE_TMP_ROOT_UNAVAILABLE, and the binary
+            # is never executed for that attempt.
+            os.chmod(tmp_dir, 0o700)
+            shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)
+        except OSError as exc:
+            return _movescanner_probe_unavailable(
+                f"v7 probe sandbox preparation failed under {tmp_root}: {exc}",
+                sandbox_root=tmp_root,
+            )
         det_out = tmp_dir / "probe_detector.json"
         graph_out = tmp_dir / "detector_graph.json"
         r = run_safe(
@@ -415,9 +518,23 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
             except Exception:
                 graph_valid = False
         capable = r["rc"] == 0 and (produced or stdout_json or graph_valid)
-        # Only real binary exit codes produce cacheable verdicts; timeouts
-        # (rc -1) and launcher errors (-2/-3) stay uncached for re-probing.
-        hard = r["rc"] not in (-1, -2, -3)
+        stderr_text = r["stderr"] or ""
+        # ERSIN5-STATIC-PROBE-R2 (CodeRabbit): only a PROVEN GLOBAL version
+        # error may hard-cache a negative verdict.  A real non-zero exit
+        # code whose stderr carries the version-gate signature -
+        # UNKNOWN_VERSION, or a deserialization failure of the
+        # header-verified v7 sample (the binary cannot even read v7
+        # bytecode) - is that proven global error.  Every other failure
+        # stays uncached: module-specific detector errors/panics, rc 0
+        # without any output, timeouts (rc -1) and launcher errors (-2/-3)
+        # prove nothing about the binary as a whole and must allow further
+        # candidates and an honest retry next cycle.
+        real_failure_rc = r["rc"] != 0 and r["rc"] not in (-1, -2, -3)
+        version_gate_error = real_failure_rc and (
+            "UNKNOWN_VERSION" in stderr_text
+            or "deserializ" in stderr_text.lower()
+        )
+        hard = capable or version_gate_error
         result = {
             "tool": "movescanner",
             "capable": capable,
@@ -427,6 +544,7 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
             "detector_output": produced,
             "stdout_json": stdout_json,
             "graph_valid": graph_valid,
+            "version_gate_error": version_gate_error,
             "sandbox_root": tmp_root,
             "status": "OK" if capable else "NOT_V7_CAPABLE",
             "err_tail": _bounded_skry_error(r["err_tail"]),
@@ -1525,9 +1643,19 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
     ms_v7 = {"tool": "movescanner", "capable": False, "probed": False, "status": "NOT_PROBED_NO_V7"}
     promoted_v7: list[Path] = []
     if unsupported:
-        first_v7 = next((mv for mv, ver in unsupported if ver == 7), None)
-        if first_v7 is not None:
-            ms_v7 = probe_movescanner_v7_capability(first_v7)
+        # ERSIN5-STATIC-PROBE-R2 (CodeRabbit): a module-specific probe
+        # failure (hard=False) never condemns the binary globally - the loop
+        # moves on to the next real v7 candidate, and an all-soft batch
+        # stays uncached for an honest retry next cycle.  Only a decisive
+        # verdict (proven capability or a hard-cached global version error)
+        # stops the candidate loop.
+        v7_probe_candidates = [
+            mv for mv, ver in unsupported if ver == 7
+        ][:V7_PROBE_CANDIDATES]
+        for candidate in v7_probe_candidates:
+            ms_v7 = probe_movescanner_v7_capability(candidate)
+            if ms_v7.get("capable") or ms_v7.get("hard"):
+                break
         if ms_v7.get("capable"):
             promoted_v7 = [mv for mv, ver in unsupported if ver == 7]
             supported.extend(promoted_v7)
