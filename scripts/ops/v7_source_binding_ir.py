@@ -76,6 +76,12 @@ RE_FUNC = re.compile(
     rf"(?P<end>[{{;])\s*$"
 )
 _OPCODE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*")
+RE_CANONICAL_ADDRESS = re.compile(r"0x(?:0|[1-9a-f][0-9a-f]*)")
+
+# Scratch directories for tool invocations live under this private root when
+# configured; published artifacts stay inside SHADOW_IR_OUT_ROOT when it is set.
+SHADOW_IPC_ROOT_ENV = "SHADOW_IPC_ROOT"
+SHADOW_IR_OUT_ROOT_ENV = "SHADOW_IR_OUT_ROOT"
 
 
 class BindingError(ValueError):
@@ -103,6 +109,76 @@ def _fail(code: str, message: str, next_decision: str = "REJECT_INPUT") -> None:
 def _bounded_text(value: str, limit: int = 600) -> str:
     value = value.replace("\x00", "\\0")
     return value if len(value) <= limit else value[:limit] + "..."
+
+
+def _canonical_address(
+    value: Any, field: str = "address", code: str = "INVALID_ADDRESS",
+    next_decision: str = "REJECT_INPUT",
+) -> str:
+    """Normalise a Sui address to one identity: 0x-prefixed, lowercase, and
+    free of leading zeros, so 0x2, 0x02, 2, and 0X-free spellings of the same
+    address compare by identity instead of by spelling."""
+    if not isinstance(value, str) or not re.fullmatch(_ADDRESS, value.strip()):
+        _fail(code, f"invalid {field}: {value!r}", next_decision)
+    text = value.strip()
+    digits = text[2:] if text.startswith("0x") else text
+    digits = digits.lower().lstrip("0")
+    return "0x" + (digits or "0")
+
+
+def _validated_out_dir(out_dir: Any) -> Path:
+    """Resolve out_dir and confine it to the allowed root before mutation.
+
+    Every write path calls this first: no directory is created, invalidated,
+    or cleaned before out_dir itself has been validated.
+    """
+    if isinstance(out_dir, str):
+        if not out_dir.strip():
+            _fail("INVALID_OUT_DIR", "out_dir must be a non-empty path string")
+        candidate = Path(out_dir)
+    elif isinstance(out_dir, os.PathLike):
+        if not str(out_dir).strip():
+            _fail("INVALID_OUT_DIR", "out_dir must be a non-empty path")
+        candidate = Path(out_dir)
+    else:
+        _fail("INVALID_OUT_DIR", "out_dir must be a path string or Path object")
+    if ".." in candidate.parts:
+        _fail("UNSAFE_OUT_DIR", "out_dir must not contain '..'")
+    try:
+        resolved = candidate.resolve()
+    except OSError as exc:
+        _fail("INVALID_OUT_DIR", f"cannot resolve out_dir: {_bounded_text(str(exc))}")
+    if resolved.parent == resolved:
+        _fail("UNSAFE_OUT_DIR", "out_dir must not be a filesystem root")
+    allowed = os.environ.get(SHADOW_IR_OUT_ROOT_ENV)
+    if allowed:
+        try:
+            allowed_root = Path(allowed).resolve()
+        except OSError as exc:
+            _fail("INVALID_OUT_DIR",
+                  f"cannot resolve {SHADOW_IR_OUT_ROOT_ENV}: {_bounded_text(str(exc))}")
+        if resolved != allowed_root and not resolved.is_relative_to(allowed_root):
+            _fail("UNSAFE_OUT_DIR",
+                  f"out_dir {resolved} is outside the allowed root {allowed_root}")
+    return resolved
+
+
+def _private_temp_dir(prefix: str) -> str:
+    """Create a private 0700 scratch directory under SHADOW_IPC_ROOT."""
+    base = os.environ.get(SHADOW_IPC_ROOT_ENV)
+    if base:
+        root = Path(base)
+        if not root.is_dir():
+            _fail("IPC_ROOT_UNAVAILABLE",
+                  f"{SHADOW_IPC_ROOT_ENV} is not a directory: {base}")
+        path = tempfile.mkdtemp(prefix=prefix, dir=str(root))
+    else:
+        path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass  # Windows: mkdtemp is private through the user profile ACL
+    return path
 
 
 def _read_limited(path: Path, limit: int, code: str) -> bytes:
@@ -222,21 +298,34 @@ def disassemble_mv(
     mv_path: str,
     sui_bin: Optional[str] = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
+    *,
+    raw: Optional[bytes] = None,
 ) -> str:
-    """Disassemble one validated v7 module in an isolated temporary directory."""
+    """Disassemble one validated v7 module in an isolated private directory.
+
+    When `raw` is supplied it is the single authoritative module payload:
+    header validation, the tool input, and every digest derived from this call
+    bind to exactly those bytes and mv_path is never re-read. Callers that
+    already read the module once pass those bytes so disassembly, hashes, and
+    the managed bytecode copy cannot diverge (no read/validate/write TOCTOU).
+    """
     path = Path(mv_path)
-    raw = _read_limited(path, MAX_MODULE_BYTES, "MODULE_READ_FAILED")
+    if raw is None:
+        raw = _read_limited(path, MAX_MODULE_BYTES, "MODULE_READ_FAILED")
+    elif not isinstance(raw, bytes):
+        _fail("INVALID_MODULE_BYTES", "raw module payload must be bytes")
     module_version(raw)
     binary = sui_bin or os.environ.get("SUI_BIN", SUI)
     try:
         timeout = max(1, min(int(timeout), MAX_TIMEOUT_SECONDS))
     except (TypeError, ValueError):
         _fail("INVALID_TIMEOUT", "disassembly timeout must be an integer")
-    with tempfile.TemporaryDirectory(prefix="shadow-v7-disassemble-") as temp:
+    temp = _private_temp_dir("shadow-v7-disassemble-")
+    try:
         work = Path(temp)
         local_module = work / "module.mv"
+        local_module.write_bytes(raw)
         try:
-            shutil.copyfile(path, local_module)
             returncode, stdout_bytes, stderr_bytes = _run_bounded_process(
                 [binary, "move", "disassemble", local_module.name], cwd=str(work),
                 timeout=timeout, stdout_limit=MAX_DISASSEMBLY_BYTES,
@@ -274,6 +363,8 @@ def disassemble_mv(
             f"sui produced no disassembly: {_bounded_text(stderr_text)}",
             "REJECT_INPUT",
         )
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
     raise AssertionError("unreachable")
 
 
@@ -521,8 +612,12 @@ def _parse_function(lines: List[str], start: int) -> Tuple[Dict[str, Any], int]:
             }
             calls = []
             for call in RE_CALL.finditer(op_text):
+                call_address = call.group("address")
                 edge = {
-                    "address": call.group("address"),
+                    "address": (
+                        _canonical_address(call_address, "call address")
+                        if call_address else None
+                    ),
                     "module": call.group("module"),
                     "function": call.group("function"),
                     "instruction_offset": offset,
@@ -596,7 +691,7 @@ def parse_disassembly(text: str, expected_version: int = SUPPORTED_BYTECODE_VERS
             if not module:
                 _fail("MISSING_MODULE", f"expected one module declaration, got: {line}")
             module_seen = True
-            ir["self_address"] = module.group("address")
+            ir["self_address"] = _canonical_address(module.group("address"), "module address")
             ir["module"] = module.group("name")
             index += 1
             continue
@@ -609,7 +704,7 @@ def parse_disassembly(text: str, expected_version: int = SUPPORTED_BYTECODE_VERS
         use = RE_USE.match(line)
         if use:
             ir["imports"].append({
-                "address": use.group("address"),
+                "address": _canonical_address(use.group("address"), "import address"),
                 "module": use.group("module"),
                 "alias": use.group("alias"),
             })
@@ -654,8 +749,11 @@ def _json_bytes(value: Any) -> bytes:
 
 
 def _write_json_atomic(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     data = _json_bytes(value)
+    if len(data) > MAX_JSON_BYTES:
+        _fail("IR_JSON_TOO_LARGE",
+              f"{path.name} would exceed the {MAX_JSON_BYTES}-byte JSON bound")
+    path.parent.mkdir(parents=True, exist_ok=True)
     temporary: Optional[str] = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -753,6 +851,292 @@ def _safe_name(value: Any, field: str = "module") -> str:
     return value
 
 
+def _check_object(value: Any, where: str,
+                  fields: Dict[str, Callable[[Any, str], None]],
+                  required: Tuple[str, ...] = ()) -> None:
+    if not isinstance(value, dict):
+        _fail("ARTIFACT_SCHEMA_INVALID", f"{where} must be an object", "REJECT_ARTIFACT")
+    for key in required:
+        if key not in value:
+            _fail("ARTIFACT_SCHEMA_INVALID", f"{where}.{key} is missing", "REJECT_ARTIFACT")
+    for key, checker in fields.items():
+        if key in value:
+            checker(value[key], f"{where}.{key}")
+
+
+def _check_str(value: Any, where: str) -> None:
+    if not isinstance(value, str):
+        _fail("ARTIFACT_SCHEMA_INVALID", f"{where} must be a string", "REJECT_ARTIFACT")
+
+
+def _check_bool(value: Any, where: str) -> None:
+    if not isinstance(value, bool):
+        _fail("ARTIFACT_SCHEMA_INVALID", f"{where} must be a boolean", "REJECT_ARTIFACT")
+
+
+def _check_int(value: Any, where: str, minimum: int = 0) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        _fail("ARTIFACT_SCHEMA_INVALID",
+              f"{where} must be an integer >= {minimum}", "REJECT_ARTIFACT")
+
+
+def _check_name(value: Any, where: str) -> None:
+    _check_str(value, where)
+    if not re.fullmatch(_NAME, value):
+        _fail("ARTIFACT_SCHEMA_INVALID",
+              f"{where} is not a safe name: {value!r}", "REJECT_ARTIFACT")
+
+
+def _check_alias(value: Any, where: str) -> None:
+    _check_str(value, where)
+    if not re.fullmatch(r"[A-Za-z0-9_]+", value):
+        _fail("ARTIFACT_SCHEMA_INVALID",
+              f"{where} is not a valid import alias: {value!r}", "REJECT_ARTIFACT")
+
+
+def _check_canonical_address(value: Any, where: str) -> None:
+    _check_str(value, where)
+    if not RE_CANONICAL_ADDRESS.fullmatch(value):
+        _fail("ARTIFACT_SCHEMA_INVALID",
+              f"{where} is not a canonical address "
+              f"(0x, lowercase, no leading zeros): {value!r}", "REJECT_ARTIFACT")
+
+
+def _check_hex64(value: Any, where: str) -> None:
+    _check_str(value, where)
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        _fail("ARTIFACT_SCHEMA_INVALID",
+              f"{where} is not a lowercase SHA-256 digest", "REJECT_ARTIFACT")
+
+
+def _check_list_of(item: Callable[[Any, str], None]) -> Callable[[Any, str], None]:
+    def checker(value: Any, where: str) -> None:
+        if not isinstance(value, list):
+            _fail("ARTIFACT_SCHEMA_INVALID", f"{where} must be a list", "REJECT_ARTIFACT")
+        for position, entry in enumerate(value):
+            item(entry, f"{where}[{position}]")
+    return checker
+
+
+def _check_nullable(item: Callable[[Any, str], None]) -> Callable[[Any, str], None]:
+    def checker(value: Any, where: str) -> None:
+        if value is not None:
+            item(value, where)
+    return checker
+
+
+def _check_choice(*options: str) -> Callable[[Any, str], None]:
+    def checker(value: Any, where: str) -> None:
+        if value not in options:
+            _fail("ARTIFACT_SCHEMA_INVALID",
+                  f"{where} must be one of {options}", "REJECT_ARTIFACT")
+    return checker
+
+
+def _check_str_int_map(value: Any, where: str) -> None:
+    if not isinstance(value, dict):
+        _fail("ARTIFACT_SCHEMA_INVALID", f"{where} must be an object", "REJECT_ARTIFACT")
+    for key, item in value.items():
+        _check_int(item, f"{where}[{key!r}]")
+
+
+def _check_import(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "address": _check_canonical_address,
+        "module": _check_name,
+        "alias": _check_nullable(_check_alias),
+    }, required=("address", "module", "alias"))
+
+
+def _check_field(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "name": _check_name,
+        "type": _check_str,
+    }, required=("name", "type"))
+
+
+def _check_local(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "slot": _check_int,
+        "name": _check_name,
+        "type": _check_str,
+    }, required=("slot", "name", "type"))
+
+
+def _check_struct_entry(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "name": _check_name,
+        "header": _check_str,
+        "fields": _check_list_of(_check_field),
+        "variants": _check_list_of(_check_str),
+    }, required=("name", "header", "fields"))
+
+
+def _check_constant(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "index": _check_int,
+        "type": _check_str,
+        "value": _check_str,
+    }, required=("index", "type", "value"))
+
+
+def _check_call(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "address": _check_nullable(_check_canonical_address),
+        "module": _check_name,
+        "function": _check_name,
+        "instruction_offset": _check_int,
+    }, required=("address", "module", "function", "instruction_offset"))
+
+
+def _check_instruction(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "offset": _check_int,
+        "opcode": _check_str,
+        "text": _check_str,
+        "calls": _check_list_of(_check_call),
+        "call": _check_call,
+    }, required=("offset", "opcode", "text"))
+
+
+def _check_block(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "label": _check_str,
+        "instructions": _check_list_of(_check_instruction),
+    }, required=("label", "instructions"))
+
+
+def _check_jump_variant(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "variant": _check_str,
+        "jump": _check_int,
+    }, required=("variant", "jump"))
+
+
+def _check_jump_table(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "index": _check_int,
+        "kind": _check_str,
+        "type": _check_str,
+        "variants": _check_list_of(_check_jump_variant),
+    }, required=("index", "kind", "type", "variants"))
+
+
+def _check_function_entry(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "name": _check_name,
+        "visibility": _check_str,
+        "type_params": _check_str,
+        "params": _check_list_of(_check_field),
+        "returns": _check_list_of(_check_str),
+        "header": _check_str,
+        "native": _check_bool,
+        "locals": _check_list_of(_check_local),
+        "blocks": _check_list_of(_check_block),
+        "jump_tables": _check_list_of(_check_jump_table),
+        "calls": _check_list_of(_check_call),
+        "instruction_count": _check_int,
+    }, required=("name", "visibility", "type_params", "params", "returns", "header",
+                 "native", "locals", "blocks", "jump_tables", "calls"))
+
+
+def _check_source(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "kind": _check_str,
+        "file": _check_str,
+        "bytes": _check_int,
+        "sha256": _check_nullable(_check_hex64),
+        "parser": _check_str,
+        "parser_version": _check_nullable(_check_str),
+    }, required=("kind", "file", "bytes", "sha256", "parser", "parser_version"))
+
+
+def _check_reader(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "entrypoint": _check_str,
+        "artifact_pattern": _check_str,
+        "bytecode_pattern": _check_str,
+    }, required=("entrypoint", "artifact_pattern"))
+
+
+def _validate_ir_structure(ir: Dict[str, Any]) -> None:
+    """Validate every nested IR field the reader consumes.
+
+    Deliberately stdlib-only: scripts/ops carries no runtime dependencies, so
+    the nested artifact schema is expressed with the small checker DSL above
+    instead of introducing a new (unwired) msgspec/jsonschema import.
+    """
+    _check_object(ir, "ir", {
+        "schema_version": _check_int,
+        "kind": _check_str,
+        "bytecode_version": _check_int,
+        "bytecode_version_byte": _check_nullable(_check_int),
+        "module": _check_name,
+        "module_id": _check_str,
+        "self_address": _check_canonical_address,
+        "imports": _check_list_of(_check_import),
+        "structs": _check_list_of(_check_struct_entry),
+        "enums": _check_list_of(_check_struct_entry),
+        "constants": _check_list_of(_check_constant),
+        "functions": _check_list_of(_check_function_entry),
+        "module_sha256": _check_nullable(_check_hex64),
+        "disassembly_sha256": _check_hex64,
+        "source_binding": _check_choice("bytecode_sha256", "disassembly_only"),
+        "source": _check_source,
+        "content_sha256": _check_hex64,
+    }, required=("schema_version", "kind", "bytecode_version", "module", "module_id",
+                 "self_address", "imports", "structs", "enums", "constants",
+                 "functions", "disassembly_sha256", "source_binding", "source"))
+
+
+def _check_module_summary(value: Any, where: str) -> None:
+    _check_object(value, where, {
+        "module": _check_name,
+        "self_address": _check_canonical_address,
+        "bytecode_version": _check_int,
+        "structs": _check_int,
+        "enums": _check_int,
+        "constants": _check_int,
+        "functions": _check_int,
+        "function_names": _check_list_of(_check_name),
+        "call_edges": _check_int,
+        "instruction_count": _check_int,
+        "module_sha256": _check_nullable(_check_hex64),
+        "source_binding": _check_choice("bytecode_sha256", "disassembly_only"),
+        "content_sha256": _check_hex64,
+    }, required=("module", "self_address", "bytecode_version", "structs", "enums",
+                 "constants", "functions", "function_names", "call_edges",
+                 "instruction_count", "module_sha256", "source_binding",
+                 "content_sha256"))
+
+
+def _validate_index_structure(index: Dict[str, Any]) -> None:
+    """Validate the nested index structure (invalidated indexes included)."""
+    _check_object(index, "index", {
+        "schema_version": _check_int,
+        "kind": _check_str,
+        "status": _check_str,
+        "source_mode": _check_str,
+        "supported_bytecode_version": _check_int,
+        "module_count": _check_int,
+        "modules": _check_list_of(_check_module_summary),
+        "bytecode_versions": _check_str_int_map,
+        "total_functions": _check_int,
+        "total_call_edges": _check_int,
+        "reader": _check_reader,
+        "next_decision": _check_str,
+    }, required=("schema_version", "kind", "status", "supported_bytecode_version",
+                 "module_count", "modules", "bytecode_versions", "total_functions",
+                 "total_call_edges", "reader", "next_decision"))
+
+
+def _content_sha256(ir: Dict[str, Any]) -> str:
+    """Digest over the full serialised IR content (every field except the
+    digest itself), binding nested artifacts beyond summary-level counts."""
+    payload = {key: value for key, value in ir.items() if key != "content_sha256"}
+    return hashlib.sha256(_json_bytes(payload)).hexdigest()
+
+
 def _summary(ir: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "module": ir["module"],
@@ -769,6 +1153,7 @@ def _summary(ir: Dict[str, Any]) -> Dict[str, Any]:
         ),
         "module_sha256": ir.get("module_sha256"),
         "source_binding": ir.get("source_binding", "disassembly_only"),
+        "content_sha256": ir.get("content_sha256"),
     }
 
 
@@ -796,7 +1181,7 @@ def build(
 ) -> Dict[str, Any]:
     """Build a complete IR index, publishing it only after every module passes."""
     source = Path(src_dir)
-    output = Path(out_dir)
+    output = _validated_out_dir(out_dir)
     old_modules = _invalidate_old_index(output)
     if not source.is_dir():
         _fail("SOURCE_NOT_DIRECTORY", f"source directory does not exist: {source}")
@@ -825,7 +1210,10 @@ def build(
             raw = _read_limited(path, MAX_MODULE_BYTES, "MODULE_READ_FAILED")
             version = module_version(raw)
             if disassembler is None:
-                disassembly = disassemble_mv(str(path), sui_bin=sui_bin, timeout=timeout)
+                # Bind disassembly, digests, and the managed bytecode copy to
+                # the bytes read once above: no second read, no TOCTOU window.
+                disassembly = disassemble_mv(str(path), sui_bin=sui_bin,
+                                             timeout=timeout, raw=raw)
             else:
                 disassembly = disassembler(str(path))
             ir = parse_disassembly(disassembly)
@@ -862,6 +1250,7 @@ def build(
                 "parser": "sui move disassemble text",
                 "parser_version": None,
             }
+        ir["content_sha256"] = _content_sha256(ir)
         if ir["module"] in seen_modules:
             _fail("DUPLICATE_MODULE", f"duplicate module {ir['module']}")
         seen_modules.add(ir["module"])
@@ -898,6 +1287,7 @@ def _load_index(out_dir: str) -> Dict[str, Any]:
     index = _load_json(Path(out_dir) / "ir_index.json")
     if index.get("kind") != INDEX_KIND or index.get("schema_version") != SCHEMA_VERSION:
         _fail("ARTIFACT_SCHEMA_UNSUPPORTED", "unsupported IR index schema", "REJECT_ARTIFACT")
+    _validate_index_structure(index)
     if index.get("supported_bytecode_version") != SUPPORTED_BYTECODE_VERSION:
         _fail("ARTIFACT_VERSION_UNSUPPORTED", "IR index is not v7-only", "REJECT_ARTIFACT")
     if index.get("status") not in ("ready", "unbound"):
@@ -912,10 +1302,18 @@ def _load_module(out_dir: str, module: str) -> Dict[str, Any]:
     ir = _load_json(Path(out_dir) / "ir" / (module + ".json"))
     if ir.get("kind") != IR_KIND or ir.get("schema_version") != SCHEMA_VERSION:
         _fail("ARTIFACT_SCHEMA_UNSUPPORTED", f"unsupported IR schema for {module}", "REJECT_ARTIFACT")
+    _validate_ir_structure(ir)
+    if ir.get("module") != module:
+        _fail("ARTIFACT_MODULE_MISMATCH", f"invalid IR module identity for {module}", "REJECT_ARTIFACT")
+    stored_digest = ir.get("content_sha256")
+    if not isinstance(stored_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", stored_digest):
+        _fail("ARTIFACT_CONTENT_UNBOUND",
+              f"{module} has no full-content integrity binding", "REJECT_ARTIFACT")
+    if _content_sha256(ir) != stored_digest:
+        _fail("ARTIFACT_CONTENT_HASH_MISMATCH",
+              f"{module}: IR content does not match its digest", "REJECT_ARTIFACT")
     if ir.get("bytecode_version") != SUPPORTED_BYTECODE_VERSION:
         _fail("ARTIFACT_VERSION_UNSUPPORTED", f"{module} is not bytecode v7", "REJECT_ARTIFACT")
-    if ir.get("module") != module or not isinstance(ir.get("functions"), list):
-        _fail("ARTIFACT_MODULE_MISMATCH", f"invalid IR module identity for {module}", "REJECT_ARTIFACT")
     binding = ir.get("source_binding")
     if binding not in ("bytecode_sha256", "disassembly_only"):
         _fail("ARTIFACT_BINDING_MISSING", f"{module} has no declared source binding", "REJECT_ARTIFACT")
@@ -941,6 +1339,44 @@ def _require_bytecode_binding(out_dir: str, module: str, ir: Dict[str, Any]) -> 
         _fail("ARTIFACT_BYTECODE_HASH_MISMATCH", f"{module}: source metadata hash mismatch", "REJECT_ARTIFACT")
 
 
+def _import_identities(ir: Dict[str, Any]) -> Tuple[Dict[str, List[str]], Dict[str, str]]:
+    """Map imported module names and aliases to canonical identities."""
+    by_module: Dict[str, List[str]] = {}
+    by_alias: Dict[str, str] = {}
+    for imported in ir["imports"]:
+        identity = f"{imported['address']}::{imported['module']}"
+        by_module.setdefault(imported["module"], []).append(identity)
+        alias = imported.get("alias")
+        if alias:
+            by_alias[alias] = identity
+    return by_module, by_alias
+
+
+def _call_identity(ir: Dict[str, Any], call: Dict[str, Any],
+                   imports_by_module: Dict[str, List[str]],
+                   imports_by_alias: Dict[str, str]) -> Optional[str]:
+    """Canonical address::module identity of a call edge, resolved through the
+    explicit address, the import aliases, the imports, or the module itself.
+
+    A namesake module at another address is never credited with the call, and
+    ambiguous imports stay unresolved instead of guessing."""
+    address = call.get("address")
+    if address:
+        return (
+            f"{_canonical_address(address, 'call address', code='ARTIFACT_SCHEMA_INVALID', next_decision='REJECT_ARTIFACT')}"
+            f"::{call['module']}"
+        )
+    aliased = imports_by_alias.get(call["module"])
+    if aliased:
+        return aliased
+    candidates = imports_by_module.get(call["module"], [])
+    if len(candidates) == 1:
+        return candidates[0]
+    if not candidates and call["module"] == ir["module"]:
+        return f"{ir['self_address']}::{ir['module']}"
+    return None
+
+
 def _validate_index_bindings(out_dir: str, index: Dict[str, Any]) -> None:
     for summary in index["modules"]:
         if not isinstance(summary, dict):
@@ -959,6 +1395,7 @@ def _validate_index_bindings(out_dir: str, index: Dict[str, Any]) -> None:
 
 def resolve(out_dir: str, target: str, *, _check_ready: bool = True) -> Dict[str, Any]:
     """Read one module/function from a validated artifact and state the next action."""
+    out = _validated_out_dir(out_dir)
     if not isinstance(target, str) or not target:
         _fail("INVALID_TARGET", "target must be module or module::function", "REJECT_UNKNOWN_TARGET")
     parts = target.split("::")
@@ -973,12 +1410,16 @@ def resolve(out_dir: str, target: str, *, _check_ready: bool = True) -> Dict[str
     _safe_name(module)
     if function is not None:
         _safe_name(function, "function")
-    index = _load_index(out_dir)
+    if address is not None:
+        address = _canonical_address(address, "target address",
+                                     code="INVALID_TARGET",
+                                     next_decision="REJECT_UNKNOWN_TARGET")
+    index = _load_index(out)
     summaries = {m.get("module"): m for m in index["modules"] if isinstance(m, dict)}
     if module not in summaries:
         return {"resolved": False, "status": "not_found", "reason": "module not found",
                 "module": module, "next_decision": "REJECT_UNKNOWN_TARGET"}
-    ir = _load_module(out_dir, module)
+    ir = _load_module(out, module)
     expected_summary = _summary(ir)
     for key, value in expected_summary.items():
         if summaries[module].get(key) != value:
@@ -987,7 +1428,7 @@ def resolve(out_dir: str, target: str, *, _check_ready: bool = True) -> Dict[str
         return {"resolved": False, "status": "not_found", "reason": "address mismatch",
                 "module": module, "next_decision": "REJECT_UNKNOWN_TARGET"}
     if _check_ready:
-        _validate_index_bindings(out_dir, index)
+        _validate_index_bindings(out, index)
     if function is None:
         return {
             "resolved": True, "status": index["status"], "module": module,
@@ -1015,7 +1456,8 @@ def resolve(out_dir: str, target: str, *, _check_ready: bool = True) -> Dict[str
 def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[str] = None,
            timeout: int = DEFAULT_TIMEOUT_SECONDS) -> Dict[str, Any]:
     """Verify index/IR consistency and optionally re-derive every source module."""
-    index = _load_index(out_dir)
+    out = _validated_out_dir(out_dir)
+    index = _load_index(out)
     errors: List[str] = []
     summaries = {}
     for summary in index["modules"]:
@@ -1026,7 +1468,7 @@ def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[
             module = _safe_name(summary.get("module"))
             if module in summaries:
                 _fail("DUPLICATE_MODULE", module, "REJECT_ARTIFACT")
-            ir = _load_module(out_dir, module)
+            ir = _load_module(out, module)
             expected = _summary(ir)
             for key, value in expected.items():
                 if summary.get(key) != value:
@@ -1042,7 +1484,7 @@ def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[
                         if not isinstance(instruction.get("offset"), int) or not instruction.get("opcode"):
                             errors.append(f"{module}::{function.get('name')}: invalid instruction")
             if index["status"] == "ready":
-                _require_bytecode_binding(out_dir, module, ir)
+                _require_bytecode_binding(out, module, ir)
             elif ir.get("source_binding") != "disassembly_only":
                 _fail("ARTIFACT_STATUS_MISMATCH", f"{module}: unbound index contains bytecode-bound IR", "REJECT_ARTIFACT")
             summaries[module] = summary
@@ -1052,7 +1494,8 @@ def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[
                 module_version(raw)
                 if hashlib.sha256(raw).hexdigest() != ir.get("module_sha256"):
                     errors.append(f"{module}: source SHA-256 mismatch")
-                fresh_text = disassemble_mv(str(source_path), sui_bin=sui_bin, timeout=timeout)
+                fresh_text = disassemble_mv(str(source_path), sui_bin=sui_bin,
+                                            timeout=timeout, raw=raw)
                 if hashlib.sha256(fresh_text.encode("utf-8")).hexdigest() != ir.get("disassembly_sha256"):
                     errors.append(f"{module}: disassembly SHA-256 mismatch")
                 fresh = parse_disassembly(fresh_text)
@@ -1072,20 +1515,30 @@ def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[
             continue
         for name in summary.get("function_names", []):
             try:
-                if not resolve(out_dir, f"{module}::{name}", _check_ready=False).get("resolved"):
+                if not resolve(out, f"{module}::{name}", _check_ready=False).get("resolved"):
                     all_functions_resolve = False
             except BindingError:
                 all_functions_resolve = False
     cross_module: List[Dict[str, str]] = []
+    identities: Dict[str, Dict[str, Any]] = {}
+    for summary in index["modules"]:
+        if isinstance(summary, dict):
+            identity = (
+                f"{_canonical_address(summary.get('self_address'), 'index self_address', code='ARTIFACT_SCHEMA_INVALID', next_decision='REJECT_ARTIFACT')}"
+                f"::{summary.get('module')}"
+            )
+            identities[identity] = summary
     for module in summaries:
-        ir = _load_module(out_dir, module)
+        ir = _load_module(out, module)
+        imports_by_module, imports_by_alias = _import_identities(ir)
         for function in ir["functions"]:
             for call in function["calls"]:
-                target = summaries.get(call["module"])
+                identity = _call_identity(ir, call, imports_by_module, imports_by_alias)
+                target = identities.get(identity) if identity else None
                 if target and call["function"] in target.get("function_names", []):
                     cross_module.append({
-                        "from": f"{module}::{function['name']}",
-                        "to": f"{call['module']}::{call['function']}",
+                        "from": f"{ir['self_address']}::{module}::{function['name']}",
+                        "to": f"{identity}::{call['function']}",
                     })
     if index.get("module_count") != len(index["modules"]):
         errors.append("index module_count mismatch")
@@ -1118,8 +1571,9 @@ def verify(out_dir: str, source_dir: Optional[str] = None, *, sui_bin: Optional[
 
 def next_decision(out_dir: str) -> Dict[str, Any]:
     try:
-        index = _load_index(out_dir)
-        proof = verify(out_dir)
+        out = _validated_out_dir(out_dir)
+        index = _load_index(out)
+        proof = verify(out)
     except BindingError as exc:
         return {
             "status": "rejected", "modules": 0,
