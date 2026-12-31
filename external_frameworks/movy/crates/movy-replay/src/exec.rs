@@ -175,18 +175,33 @@ where
                     mutability: _,
                 } => match self.db.get_object(&id) {
                     Some(object) => {
-                        if initial_shared_version == object.owner.start_version().unwrap() {
-                            objects.push(ObjectReadResult::new(
-                                objref,
-                                ObjectReadResultKind::Object(object),
-                            ));
-                        } else {
-                            return Err(eyre!(
-                                "mismatched input: {:?} vs {}",
-                                &object,
-                                initial_shared_version
-                            )
-                            .into());
+                        // Fail closed instead of unwrapping: objects that are neither
+                        // shared nor consensus-owned have no start version and must abort
+                        // replay with a typed error instead of panicking on a mismatch.
+                        match object.owner.start_version() {
+                            Some(start_version) if initial_shared_version == start_version => {
+                                objects.push(ObjectReadResult::new(
+                                    objref,
+                                    ObjectReadResultKind::Object(object),
+                                ));
+                            }
+                            Some(_) => {
+                                return Err(eyre!(
+                                    "mismatched input: {:?} vs {}",
+                                    &object,
+                                    initial_shared_version
+                                )
+                                .into());
+                            }
+                            None => {
+                                return Err(eyre!(
+                                    "input object {} is referenced as shared (initial version {}) but has non-shared owner {:?}",
+                                    id,
+                                    initial_shared_version,
+                                    object.owner
+                                )
+                                .into());
+                            }
                         }
                     }
                     None => {
@@ -394,16 +409,22 @@ where
         tracer: Option<R>,
     ) -> Result<ExecutionTracedResults<R>, MovyError> {
         let gas_id = ObjectID::random();
+        // Fail closed on the gas coin type tag parse instead of unwrapping, so a drifting
+        // literal surfaces as a typed MovyError rather than a panic.
+        let gas_coin_type = TypeTag::from_str("0x2::sui::SUI")
+            .map_err(|e| eyre!("invalid gas coin type tag: {}", e))?;
         self.db.mint_coin_id(
-            TypeTag::from_str("0x2::sui::SUI").unwrap().into(),
+            gas_coin_type.into(),
             MoveOwner::AddressOwner(sender.into()),
             gas_id.into(),
             very_big_gas(),
         )?;
+        // Fail closed if the freshly minted gas coin cannot be read back (e.g. a store that
+        // commits without exposing the object); this used to unwrap and panic.
         let gas_ref = self
             .db
             .get_move_object_info(gas_id.into())
-            .unwrap()
+            .map_err(|e| eyre!("minted gas coin {} is unreadable: {}", gas_id, e))?
             .sui_reference();
 
         self.run_ptb_with_gas(ptb, epoch, epoch_ms, sender, gas_ref.0, tracer)
