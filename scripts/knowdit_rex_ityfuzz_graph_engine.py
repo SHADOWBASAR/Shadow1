@@ -1578,12 +1578,67 @@ def scan_all_move_targets_to_ipc(
     }
 
 
+def _cvlm_wrapper_allowed_roots() -> set[Path]:
+    """Canonical roots for the CVLM wrapper executable (S8705).
+
+    The wrapper is executable code, not data: only the repo itself, the
+    resolved SHADOW bin dir and explicitly allowed SHADOW roots qualify --
+    never the temp dir or other attacker-writable default locations.
+    """
+    roots = {ROOT_DIR.resolve(), Path(resolve_bin_dir(ROOT_DIR)).resolve()}
+    value = os.environ.get("SHADOW_ALLOWED_LOCAL_ROOTS", "").strip()
+    if value:
+        roots.update(Path(item).expanduser().resolve() for item in value.split(os.pathsep) if item.strip())
+    return roots
+
+
+def _cvlm_probe_allowed_roots() -> set[Path]:
+    """Canonical allowed roots for CVLM probe inputs (S8705).
+
+    Same convention as _resolve_cli_output_path: repo, cwd, data root, temp
+    dir, SHM IPC/snapshot dirs plus explicit SHADOW_ALLOWED_LOCAL_ROOTS entries.
+    """
+    roots = {
+        ROOT_DIR.resolve(),
+        Path.cwd().resolve(),
+        Path(DATA_ROOT).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path(SHM_IPC).resolve(),
+        Path(SHM_SNAPSHOTS).resolve(),
+    }
+    for key in ("SHADOW_ALLOWED_LOCAL_ROOTS", "SHADOW_DATA_ROOT"):
+        value = os.environ.get(key, "").strip()
+        if value:
+            roots.update(Path(item).expanduser().resolve() for item in value.split(os.pathsep) if item.strip())
+    return roots
+
+
+def _resolve_cvlm_probe_path(raw: str | Path, *, label: str, roots: set[Path]) -> Path:
+    """Resolve a CVLM probe input inside allowed SHADOW roots (S8705).
+
+    Option-like values, null bytes and paths that resolve outside the allowed
+    roots are rejected before any subprocess or filesystem effect.
+    """
+    text = str(raw or "").strip()
+    if not text or "\x00" in text:
+        raise ValueError(f"{label} must be non-empty and free of null bytes")
+    if text.startswith("-"):
+        raise ValueError(f"{label} must not look like a CLI option: {text[:64]}")
+    resolved = Path(text).expanduser().resolve()
+    if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
+        raise ValueError(f"{label} outside allowed SHADOW roots rejected: {resolved}")
+    return resolved
+
+
 def _probe_cvlm_wrapper(package_dir: Path) -> dict[str, Any]:
     """PKG-165-T3: run the honest CVLM wrapper once and return its real status.
 
     The wrapper refuses to fabricate formal verdicts when certoraSuiProver or
     CERTORAKEY is unavailable; its parse-only exit code (127) and parsed rule/
-    assert counts are carried through unchanged.
+    assert counts are carried through unchanged.  Wrapper executable and
+    package path are validated against canonical allowed roots before any
+    subprocess runs (Sonar pythonsecurity:S8705); a rejected probe reports
+    PROBE_INPUT_REJECTED honestly instead of fabricating a verdict.
     """
     candidates = [
         os.environ.get("SHADOW_CVLM_WRAPPER_BIN", ""),
@@ -1602,12 +1657,26 @@ def _probe_cvlm_wrapper(package_dir: Path) -> dict[str, Any]:
     }
     if not wrapper:
         return result
+    try:
+        wrapper_path = _resolve_cvlm_probe_path(
+            wrapper, label="wrapper path", roots=_cvlm_wrapper_allowed_roots()
+        )
+        if not wrapper_path.is_file():
+            raise ValueError("wrapper path is not a regular file: " + str(wrapper_path))
+        package_path = _resolve_cvlm_probe_path(
+            package_dir, label="package path", roots=_cvlm_probe_allowed_roots()
+        )
+    except ValueError as exc:
+        result["status"] = "PROBE_INPUT_REJECTED"
+        result["rejection"] = str(exc)[:200]
+        return result
+    result["wrapper"] = str(wrapper_path)
     result["invoked"] = True
     try:
         with tempfile.TemporaryDirectory(prefix="shadow_cvlm_probe_") as tmp:
             out = Path(tmp) / "cvlm_status.json"
             proc = subprocess.run(
-                [sys.executable, wrapper, "verify", "--package", str(package_dir), "--output-json", str(out)],
+                [sys.executable, str(wrapper_path), "verify", "--package", str(package_path), "--output-json", str(out)],
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
