@@ -163,3 +163,44 @@ def test_unavailable_proc_probe_is_unknown_not_down_or_zero(
     assert "\nshadow_movy_active_processes " not in f"\n{text}"
     # Missing liveness does not erase independently measured eval evidence.
     assert 'shadow_movy_executions_total{target="typus"} 1242289\n' in text
+
+
+def test_only_exact_output_latest_is_associated_with_a_live_target(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    runs_dir = tmp_path / "movy_runs"
+    custom_out = runs_dir / "cetus_clmm" / "custom_output"
+    exact_out = runs_dir / "deepbook" / "output_latest"
+    custom_out.mkdir(parents=True)
+    exact_out.mkdir(parents=True)
+    (custom_out / "eval.json").write_text(
+        json.dumps({"executions_total": 777}), encoding="utf-8"
+    )
+    (exact_out / "eval.json").write_text(
+        json.dumps({"executions_total": 888}), encoding="utf-8"
+    )
+    status_path = runs_dir / "movy_sync_orchestrator_status.json"
+    status_path.write_text(
+        json.dumps({"processes": {"_vm1_fleet": {"fuzz_active_targets": []}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(exporter, "MOVY_DIR", str(runs_dir))
+
+    text = exporter._join_prometheus_lines(
+        exporter.get_movy_metrics_lines(
+            snapshot={9001: str(custom_out), 9002: str(exact_out)},
+            status_path=str(status_path),
+        )
+    )
+
+    # Fault injection: a matching parent name is insufficient for liveness or
+    # stats selection when the native worker uses a noncanonical output leaf.
+    assert 'shadow_movy_status{target="cetus_clmm"} 0\n' in text
+    assert 'shadow_movy_executions_present{target="cetus_clmm"} 0\n' in text
+    assert 'shadow_movy_executions_total{target="cetus_clmm"}' not in text
+
+    assert 'shadow_movy_status{target="deepbook"} 1\n' in text
+    assert 'shadow_movy_executions_present{target="deepbook"} 1\n' in text
+    assert 'shadow_movy_executions_total{target="deepbook"} 888\n' in text
+    assert "shadow_movy_active_processes 2\n" in text

@@ -1901,6 +1901,8 @@ def _collect_movy_metrics_view(snapshot=_MOVY_SNAPSHOT_UNSET, status_path=None):
             if not output_dir:
                 continue
             normalized = os.path.normpath(output_dir)
+            if os.path.basename(normalized) != "output_latest":
+                continue
             parent = os.path.basename(os.path.dirname(normalized))
             if parent in movy_targets:
                 live_output_dirs[parent] = normalized
