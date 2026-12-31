@@ -44,6 +44,18 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 SCHEMA_VERSION = "pkg165-unified-math-measured-inputs-v1"
 INPUTS_FILENAME = "unified_math_prob_inputs.json"
 
+# ERSIN5-LEONTIEF-REVIEW-HARDENING (CodeRabbit MAJOR b): the ipc/jetson/
+# lane is a REAL measured priors source ONLY when its pkg157 delivery
+# receipt binds it.  The lane file names mirror the canonical Jetson
+# delivery contract (scripts/ops/sync_jetson_leontief_cross_node.py:
+# ARTIFACT_FILES / CANONICAL_ARTIFACT_FILE / write_receipt_atomically;
+# scripts/ops/shadow_multi_graph_feedback_daemon.py:
+# DEFAULT_JETSON_CANONICAL_EXPORT).  tests/test_ersin5_leontief_live_inputs.py
+# asserts the constants stay equal to that contract (drift guard).
+JETSON_DELIVERY_RECEIPT_FILENAME = "jetson_delivery_receipt.json"
+JETSON_LANE_ARROW_FILENAME = "leontief_atlas_priors.arrow"
+JETSON_CANONICAL_EXPORT_FILENAME = "canonical_vm_leontief_atlas_priors.arrow"
+
 # Canonical 5-protocol cross-contagion model (identical to the daemon's
 # 4-maps step; the only live part is the measured witness-count boost).
 CANONICAL_PROTOCOL_LABELS = ["Cetus", "Scallop", "Suilend", "NAVI_Prime", "DeepBook_v3"]
@@ -239,6 +251,127 @@ def _graph_distances() -> List[float]:
     return [float(d) for d in distances]
 
 
+def bind_jetson_lane_delivery_receipt(priors_path: Path | str) -> Dict[str, Any]:
+    """Bind the ipc/jetson priors JSON to its delivery receipt (read-only).
+
+    ERSIN5-LEONTIEF-REVIEW-HARDENING: mirrors the Jetson branch of
+    scripts.ops.sync_jetson_leontief_cross_node.select_generation_bound_priors.
+    The receipt in the SAME directory as the priors JSON must bind
+    canonical_generation_bound, the exact generation identity
+    (generation_id, snapshot_sha256, checkpoint_seq) and the SHA-256 of the
+    priors JSON, the lane Arrow and the canonical VM export -- every value
+    is read from the REAL receipt / recomputed from the REAL staged files,
+    never synthesized.  A missing or deviating receipt leaves the candidate
+    unusable: 'bound' is False and the structured reason is returned so the
+    caller can skip the candidate (fail-closed; the pkg148 writer's own
+    generation-bound selection stays the authoritative binding).
+    """
+    lane_priors = Path(priors_path)
+    lane_dir = lane_priors.parent
+    receipt_path = lane_dir / JETSON_DELIVERY_RECEIPT_FILENAME
+    arrow_path = lane_dir / JETSON_LANE_ARROW_FILENAME
+    canonical_export_path = lane_dir / JETSON_CANONICAL_EXPORT_FILENAME
+    binding: Dict[str, Any] = {
+        "source": "jetson_lane",
+        "priors_path": str(lane_priors),
+        "receipt_path": str(receipt_path),
+        "bound": False,
+    }
+    if not receipt_path.is_file():
+        binding["error"] = f"missing_receipt:{JETSON_DELIVERY_RECEIPT_FILENAME}"
+        return binding
+    try:
+        receipt = _read_json(receipt_path)
+    except (OSError, ValueError) as exc:
+        binding["error"] = f"unreadable_receipt:{type(exc).__name__}"
+        return binding
+    if not isinstance(receipt, dict):
+        binding["error"] = "receipt_root_not_object"
+        binding["receipt_root_type"] = type(receipt).__name__
+        return binding
+    if receipt.get("canonical_generation_bound") is not True:
+        binding["error"] = "receipt_not_canonical_generation_bound"
+        return binding
+    try:
+        document = _read_json(lane_priors)
+    except (OSError, ValueError) as exc:
+        binding["error"] = f"unreadable_priors_document:{type(exc).__name__}"
+        return binding
+    if not isinstance(document, dict):
+        binding["error"] = "priors_document_root_not_object"
+        binding["document_root_type"] = type(document).__name__
+        return binding
+    document_generation_id = str(document.get("generation_id") or "").strip()
+    document_snapshot = str(document.get("snapshot_sha256") or "").strip().lower()
+    document_checkpoint = document.get("checkpoint_seq")
+    if (
+        not document_generation_id
+        or len(document_snapshot) != 64
+        or any(ch not in "0123456789abcdef" for ch in document_snapshot)
+        or isinstance(document_checkpoint, bool)
+        or not isinstance(document_checkpoint, int)
+    ):
+        binding["error"] = "priors_document_generation_identity_missing"
+        return binding
+    receipt_generation_id = str(receipt.get("generation_id") or "").strip()
+    receipt_snapshot = str(receipt.get("snapshot_sha256") or "").strip().lower()
+    receipt_checkpoint = receipt.get("checkpoint_seq")
+    if receipt_generation_id != document_generation_id:
+        binding["error"] = "receipt_generation_id_mismatch"
+        binding["receipt_generation_id"] = receipt_generation_id or None
+        binding["priors_document_generation_id"] = document_generation_id
+        return binding
+    if receipt_snapshot != document_snapshot:
+        binding["error"] = "receipt_snapshot_sha256_mismatch"
+        binding["receipt_snapshot_sha256"] = receipt_snapshot or None
+        binding["priors_document_snapshot_sha256"] = document_snapshot
+        return binding
+    if (
+        isinstance(receipt_checkpoint, bool)
+        or not isinstance(receipt_checkpoint, int)
+        or receipt_checkpoint != document_checkpoint
+    ):
+        binding["error"] = "receipt_checkpoint_seq_mismatch"
+        binding["receipt_checkpoint_seq"] = receipt_checkpoint
+        binding["priors_document_checkpoint_seq"] = document_checkpoint
+        return binding
+    if not arrow_path.is_file():
+        binding["error"] = f"missing_lane_arrow:{JETSON_LANE_ARROW_FILENAME}"
+        return binding
+    if not canonical_export_path.is_file():
+        binding["error"] = f"missing_canonical_export:{JETSON_CANONICAL_EXPORT_FILENAME}"
+        return binding
+    priors_json_sha256 = _sha256_file(lane_priors)
+    arrow_sha256 = _sha256_file(arrow_path)
+    canonical_export_sha256 = _sha256_file(canonical_export_path)
+    for field, actual in (
+        ("priors_json_sha256", priors_json_sha256),
+        ("arrow_sha256", arrow_sha256),
+        ("canonical_export_sha256", canonical_export_sha256),
+    ):
+        declared = str(receipt.get(field) or "").strip().lower()
+        if declared != actual:
+            binding["error"] = f"receipt_{field}_mismatch"
+            binding[f"receipt_{field}"] = declared or None
+            binding[f"actual_{field}"] = actual
+            return binding
+    binding.update(
+        {
+            "bound": True,
+            "generation_id": document_generation_id,
+            "snapshot_sha256": document_snapshot,
+            "checkpoint_seq": document_checkpoint,
+            "receipt_schema_version": receipt.get("schema_version"),
+            "priors_json_sha256": priors_json_sha256,
+            "arrow_sha256": arrow_sha256,
+            "canonical_export_sha256": canonical_export_sha256,
+            "arrow_path": str(arrow_path),
+            "canonical_export_path": str(canonical_export_path),
+        }
+    )
+    return binding
+
+
 def compile_unified_math_measured_inputs(
     *,
     ipc_dir: Path | str,
@@ -252,6 +385,7 @@ def compile_unified_math_measured_inputs(
 
     priors_path = None
     priors_source = None
+    jetson_receipt_binding: Optional[Dict[str, Any]] = None
     # ERSIN5-LEONTIEF-LIVE-INPUTS: the canonical Jetson lane under
     # ipc/jetson/ is a REAL generation-bound measured priors source on the
     # VM nodes (bound by its pkg157 delivery receipt); it is the only staged
@@ -260,15 +394,30 @@ def compile_unified_math_measured_inputs(
     # and the fail-closed missing-source error are unchanged; a missing
     # source stays MISSING (its exact identity is reported), never a
     # measured zero.
+    # ERSIN5-LEONTIEF-REVIEW-HARDENING (CodeRabbit MAJOR b): presence
+    # alone never authorizes the Jetson fallback.  Before it is used, its
+    # delivery receipt in the SAME directory must bind
+    # canonical_generation_bound, the exact generation identity and the
+    # SHA-256 of the priors JSON, the lane Arrow and the canonical VM
+    # export against the staged files (bind_jetson_lane_delivery_receipt,
+    # reference: select_generation_bound_priors).  A missing or deviating
+    # receipt SKIPS the candidate; with no remaining source the
+    # fail-closed missing_measured_source error below is raised with its
+    # unchanged exact identity.
     for candidate, source_kind in (
         (ipc / "leontief_atlas_priors.json", "base_ipc"),
         (memory / "leontief_atlas_priors.json", "base_memory"),
         (ipc / "jetson" / "leontief_atlas_priors.json", "jetson_lane"),
     ):
-        if candidate.is_file():
-            priors_path = candidate
-            priors_source = source_kind
-            break
+        if not candidate.is_file():
+            continue
+        if source_kind == "jetson_lane":
+            jetson_receipt_binding = bind_jetson_lane_delivery_receipt(candidate)
+            if not jetson_receipt_binding.get("bound"):
+                continue
+        priors_path = candidate
+        priors_source = source_kind
+        break
     if priors_path is None:
         raise ValueError(
             "missing_measured_source:leontief_atlas_priors:"
@@ -277,13 +426,26 @@ def compile_unified_math_measured_inputs(
     priors = _read_json(priors_path)
     if not isinstance(priors, dict):
         raise ValueError("invalid_measured_source:leontief_atlas_priors")
-    sources["leontief_atlas_priors"] = {
+    priors_source_entry: Dict[str, Any] = {
         "path": str(priors_path), "sha256": _sha256_file(priors_path),
         "source": priors_source,
         "snapshot_sha256": priors.get("snapshot_sha256"),
         "checkpoint_seq": priors.get("checkpoint_seq"),
         "generation_id": priors.get("generation_id"),
     }
+    if priors_source == "jetson_lane" and jetson_receipt_binding is not None:
+        # The Jetson fallback was authorized by its bound delivery receipt;
+        # the provenance records the REAL receipt identity (no synthetic
+        # values).
+        priors_source_entry["delivery_receipt"] = {
+            "bound": True,
+            "path": jetson_receipt_binding.get("receipt_path"),
+            "schema_version": jetson_receipt_binding.get("receipt_schema_version"),
+            "canonical_export_sha256": jetson_receipt_binding.get(
+                "canonical_export_sha256"
+            ),
+        }
+    sources["leontief_atlas_priors"] = priors_source_entry
 
     ledger_path = memory / "verified_findings_ledger.jsonl"
     entries = _load_ledger_entries(ledger_path)

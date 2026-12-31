@@ -263,7 +263,15 @@ def _cross_node_priors_candidate_paths(ipc_dir: Path, memory_dir: Path) -> tuple
 
 
 def _inventory_priors_document(path: Path, source: str) -> dict:
-    """Read-only generation/checkpoint/package identity of one priors candidate."""
+    """Read-only generation/checkpoint/package identity of one priors candidate.
+
+    ERSIN5-LEONTIEF-REVIEW-HARDENING (CodeRabbit a): a JSON root of []/null
+    is a STRUCTURED inventory error, never an AttributeError.  The mapping
+    is validated before any .get(); the candidate is reported as present
+    but structurally unusable (valid_root=False + inventory_error), so the
+    live-input report and the canary below keep running and main processes
+    the exact identity (missing != measured_zero).
+    """
     entry: dict = {"source": source, "path": str(path), "present": path.is_file()}
     if not entry["present"]:
         return entry
@@ -273,18 +281,54 @@ def _inventory_priors_document(path: Path, source: str) -> dict:
         entry["readable"] = False
         entry["error"] = f"{type(exc).__name__}: {exc}"
         return entry
-    rows = document.get("priors") if isinstance(document, dict) else None
-    entry.update(
-        {
-            "readable": True,
-            "snapshot_sha256": document.get("snapshot_sha256"),
-            "checkpoint_seq": document.get("checkpoint_seq"),
-            "generation_id": document.get("generation_id"),
-            "package_digest": document.get("package_digest"),
-            "priors_rows": len(rows) if isinstance(rows, list) else None,
-            "arrow_sibling_present": (path.parent / "leontief_atlas_priors.arrow").is_file(),
-        }
-    )
+    if not isinstance(document, dict):
+        entry.update(
+            {
+                "readable": True,
+                "valid_root": False,
+                "inventory_error": "priors_document_root_not_object",
+                "root_type": type(document).__name__,
+                "snapshot_sha256": None,
+                "checkpoint_seq": None,
+                "generation_id": None,
+                "package_digest": None,
+                "priors_rows": None,
+                "arrow_sibling_present": (path.parent / "leontief_atlas_priors.arrow").is_file(),
+            }
+        )
+    else:
+        rows = document.get("priors")
+        entry.update(
+            {
+                "readable": True,
+                "valid_root": True,
+                "snapshot_sha256": document.get("snapshot_sha256"),
+                "checkpoint_seq": document.get("checkpoint_seq"),
+                "generation_id": document.get("generation_id"),
+                "package_digest": document.get("package_digest"),
+                "priors_rows": len(rows) if isinstance(rows, list) else None,
+                "arrow_sibling_present": (path.parent / "leontief_atlas_priors.arrow").is_file(),
+            }
+        )
+    if source == "jetson":
+        # ERSIN5-LEONTIEF-REVIEW-HARDENING (CodeRabbit b): the Jetson lane
+        # is usable only with its bound delivery receipt; the read-only
+        # binding status (with the exact structured reason) is part of the
+        # candidate identity.  Fail-soft: an inventory problem never kills
+        # the report or the canary.
+        try:
+            from research.quality_atlas.unified_math_measured_inputs import (
+                bind_jetson_lane_delivery_receipt,
+            )
+
+            entry["delivery_receipt"] = bind_jetson_lane_delivery_receipt(path)
+        except Exception as exc:  # noqa: BLE001 - inventory stays fail-soft
+            entry["delivery_receipt"] = {
+                "source": "jetson_lane",
+                "priors_path": str(path),
+                "bound": False,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
     return entry
 
 
@@ -407,10 +451,20 @@ def _prepare_cross_node_live_inputs(*, ipc_dir: Path, memory_dir: Path) -> dict:
         missing.append("dual_graph_state.json")
     if str((report.get("measured_inputs") or {}).get("status")) != "PUBLISHED":
         missing.append("unified_math_prob_inputs.json")
-    if not any(candidate.get("present") for candidate in report["priors_candidates"]):
+    if not any(
+        candidate.get("present")
+        and candidate.get("readable")
+        and candidate.get("valid_root")
+        for candidate in report["priors_candidates"]
+    ):
         # The writer needs exactly ONE generation-bound priors source; the
         # selection validates which candidate binds. Only the total absence
-        # of every candidate is a missing input (exact identity below).
+        # of every STRUCTURALLY USABLE candidate is a missing input (exact
+        # identity below): a present candidate whose JSON root is not an
+        # object (CodeRabbit a) or that is unreadable is reported as its own
+        # structured inventory error and counts as absent here -- never as a
+        # measured zero. Generation/package/receipt binding stays the
+        # writer's authoritative guard.
         missing.append("priors_candidates:none_of(base_memory,base_ipc,jetson)")
     if str((report.get("canonical_export") or {}).get("status")) != "PRESENT":
         missing.append("canonical_export")

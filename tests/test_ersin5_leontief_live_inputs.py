@@ -13,6 +13,14 @@ Traced chain under test (scripts/leontief_ucb_loop.py, one-shot canary
 Contract properties asserted here:
 - missing != measured_zero: a missing live input is reported with its EXACT
   identity and never written as a zero/fabricated value;
+- ERSIN5-LEONTIEF-REVIEW-HARDENING (a): a priors JSON root of []/null is a
+  structured inventory error (never an AttributeError) and the live-input
+  report plus the canary keep running;
+- ERSIN5-LEONTIEF-REVIEW-HARDENING (b): the ipc/jetson fallback is accepted
+  ONLY with its delivery receipt bound in the same directory
+  (canonical_generation_bound + generation identity + SHA-256 of priors
+  JSON / lane Arrow / canonical VM export, each checked exactly against the
+  staged files; reference: select_generation_bound_priors);
 - generation/checkpoint/package guards: a divergent canonical export or a
   wrong package digest fails closed without touching the staged base Arrow;
 - zero-overwrite dual-graph rehydration from the canonical 174/99 anchors;
@@ -46,6 +54,10 @@ from research.quality_atlas.release_learning import (  # noqa: E402
 )
 from research.quality_atlas.unified_math_measured_inputs import (  # noqa: E402
     INPUTS_FILENAME,
+    JETSON_CANONICAL_EXPORT_FILENAME,
+    JETSON_DELIVERY_RECEIPT_FILENAME,
+    JETSON_LANE_ARROW_FILENAME,
+    bind_jetson_lane_delivery_receipt,
     compile_unified_math_measured_inputs,
 )
 from scripts.ops.run_jetson_cuda_leontief_worker import (  # noqa: E402
@@ -94,18 +106,35 @@ def _canonical(root: Path, *, snapshot: str = SNAPSHOT) -> dict:
 
 
 def _jetson_lane(ipc: Path, canonical_root: Path, canonical: dict) -> None:
-    """Stage the receipt-bound canonical Jetson lane exactly like a delivery."""
+    """Stage the receipt-bound canonical Jetson lane exactly like a delivery.
+
+    The lane carries the SAME artifact set as a real pkg157 delivery in ONE
+    directory: priors JSON + lane Arrow + canonical VM export + the delivery
+    receipt (real pkg157-v2 receipt envelope fields; every hash is computed
+    from the actually staged files -- no synthetic values).
+    """
     jetson = ipc / "jetson"
     jetson.mkdir(parents=True, exist_ok=True)
     for name in ("leontief_atlas_priors.arrow", "leontief_atlas_priors.json"):
         (jetson / name).write_bytes((canonical_root / name).read_bytes())
-    (jetson / "jetson_delivery_receipt.json").write_text(
+    # The immutable canonical VM generation anchor travels in the same lane
+    # directory (CANONICAL_ARTIFACT_FILE); the receipt binds its SHA-256.
+    (jetson / JETSON_CANONICAL_EXPORT_FILENAME).write_bytes(
+        (canonical_root / "leontief_atlas_priors.arrow").read_bytes()
+    )
+    (jetson / JETSON_DELIVERY_RECEIPT_FILENAME).write_text(
         json.dumps(
             {
+                "schema_version": "pkg157-jetson-delivery-receipt-v2",
                 "canonical_generation_bound": True,
                 "generation_id": canonical["generation_id"],
                 "snapshot_sha256": canonical["snapshot_sha256"],
+                "checkpoint": CP,
                 "checkpoint_seq": CP,
+                "source_host": "or@192.168.178.36",
+                "arrow_rows": 1,
+                "valid_guard_rows": 1,
+                "delivered_at_utc": "2026-12-31T00:00:00+00:00",
                 "canonical_export_sha256": canonical["canonical_export_sha256"],
                 "arrow_sha256": sha256_file(jetson / "leontief_atlas_priors.arrow"),
                 "priors_json_sha256": sha256_file(jetson / "leontief_atlas_priors.json"),
@@ -113,6 +142,14 @@ def _jetson_lane(ipc: Path, canonical_root: Path, canonical: dict) -> None:
         ),
         encoding="utf-8",
     )
+
+
+def _patch_lane_receipt(jetson: Path, **changes) -> None:
+    """Fault injection: rewrite fields of the staged lane receipt."""
+    receipt_path = jetson / JETSON_DELIVERY_RECEIPT_FILENAME
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    receipt.update(changes)
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
 
 
 def _ledger(path: Path) -> None:
@@ -221,6 +258,9 @@ def test_one_shot_provisions_live_inputs_and_reader_verifies_effect(
     # receipt-bound jetson lane is the only staged priors copy here).
     assert live["measured_inputs"]["status"] == "PUBLISHED"
     assert (ipc / INPUTS_FILENAME).is_file()
+    # The lane candidate inventory carries its read-only receipt binding.
+    jetson_candidate = [c for c in live["priors_candidates"] if c["source"] == "jetson"][0]
+    assert jetson_candidate["delivery_receipt"]["bound"] is True
     measured = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
     assert (
         measured["provenance"]["sources"]["leontief_atlas_priors"]["source"]
@@ -395,14 +435,226 @@ def test_measured_inputs_producer_reports_exact_missing_source(tmp_path):
 
 def test_measured_inputs_producer_prefers_base_and_accepts_jetson_lane(tmp_path):
     canonical_root = tmp_path / "canonical"
-    _canonical(canonical_root)
+    canonical = _canonical(canonical_root)
     ipc = tmp_path / "ipc"
     memory = tmp_path / "memory"
-    (ipc / "jetson").mkdir(parents=True)
+    ipc.mkdir()
     memory.mkdir()
     _ledger(memory / "verified_findings_ledger.jsonl")
-    for target in (memory, ipc / "jetson"):
-        for name in ("leontief_atlas_priors.json", "leontief_atlas_priors.arrow"):
-            (target / name).write_bytes((canonical_root / name).read_bytes())
+    _jetson_lane(ipc, canonical_root, canonical)
+    for name in ("leontief_atlas_priors.json", "leontief_atlas_priors.arrow"):
+        (memory / name).write_bytes((canonical_root / name).read_bytes())
+    # Base copies win over the receipt-bound jetson lane (unchanged order).
     config = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
     assert config["provenance"]["sources"]["leontief_atlas_priors"]["source"] == "base_memory"
+    # Without the base copies the RECEIPT-BOUND jetson lane is the accepted
+    # last fallback (previously it was accepted without any receipt).
+    for name in ("leontief_atlas_priors.json", "leontief_atlas_priors.arrow"):
+        (memory / name).unlink()
+    config = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+    assert config["provenance"]["sources"]["leontief_atlas_priors"]["source"] == "jetson_lane"
+    assert (
+        config["provenance"]["sources"]["leontief_atlas_priors"]["delivery_receipt"]["bound"]
+        is True
+    )
+
+
+def test_inventory_priors_document_non_object_root_is_structured(tmp_path):
+    """CodeRabbit (a): JSON roots []/null are structured, never AttributeError."""
+    jetson = tmp_path / "ipc" / "jetson"
+    jetson.mkdir(parents=True)
+    document = jetson / "leontief_atlas_priors.json"
+    for root_payload, root_type in (("[]", "list"), ("null", "NoneType")):
+        document.write_text(root_payload, encoding="utf-8")
+        entry = leontief_ucb_loop._inventory_priors_document(document, "jetson")
+        assert entry["present"] is True
+        assert entry["readable"] is True
+        assert entry["valid_root"] is False
+        assert entry["inventory_error"] == "priors_document_root_not_object"
+        assert entry["root_type"] == root_type
+        assert entry["snapshot_sha256"] is None
+        assert entry["priors_rows"] is None
+        # No receipt staged: the lane binding reports the exact reason too.
+        assert entry["delivery_receipt"]["bound"] is False
+        assert entry["delivery_receipt"]["error"].startswith("missing_receipt")
+
+
+def test_one_shot_non_object_priors_root_preserves_report_and_canary(
+    tmp_path, monkeypatch, capsys
+):
+    """CodeRabbit (a): the AttributeError must not kill report + canary."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _jetson_lane(ipc, canonical_root, canonical)
+    _ledger(memory / "verified_findings_ledger.jsonl")
+    # Fault injection: the staged lane priors JSON root becomes [].
+    (ipc / "jetson" / "leontief_atlas_priors.json").write_text("[]", encoding="utf-8")
+    target_bus = ipc / "canary_bus.sqlite3"
+    _one_shot_env(
+        monkeypatch,
+        ipc=ipc,
+        memory=memory,
+        canonical_export=canonical_root / "leontief_atlas_priors.arrow",
+        target_bus=target_bus,
+    )
+
+    result, code = _run_one_shot(capsys)
+
+    # The canary still runs and fails closed in the WRITER's generation
+    # guard; the live-input report survives with the structured inventory
+    # error -- never an AttributeError crash.
+    assert code == 2, result
+    assert "AttributeError" not in json.dumps(result)
+    assert result["status"] == "GENERATION_MISMATCH_SKIPPED", result
+    live = result["live_inputs"]
+    assert live["status"] == "PARTIAL_MISSING_INPUTS"
+    assert "priors_candidates:none_of(base_memory,base_ipc,jetson)" in live["missing_inputs"]
+    assert "unified_math_prob_inputs.json" in live["missing_inputs"]
+    assert live["measured_inputs"]["status"] == "MISSING_MEASURED_INPUTS"
+    assert "missing_measured_source:leontief_atlas_priors" in live["measured_inputs"]["error"]
+    jetson_entry = [c for c in live["priors_candidates"] if c["source"] == "jetson"][0]
+    assert jetson_entry["valid_root"] is False
+    assert jetson_entry["inventory_error"] == "priors_document_root_not_object"
+    assert jetson_entry["root_type"] == "list"
+    assert jetson_entry["delivery_receipt"]["bound"] is False
+    assert jetson_entry["delivery_receipt"]["error"] == "priors_document_root_not_object"
+    # Nothing fabricated: no measured artifact, no bus.
+    assert not (ipc / INPUTS_FILENAME).exists()
+    assert not target_bus.exists()
+
+
+@pytest.mark.parametrize(
+    "mutate_lane,expected_error",
+    [
+        (
+            lambda j: (j / JETSON_DELIVERY_RECEIPT_FILENAME).unlink(),
+            "missing_receipt:jetson_delivery_receipt.json",
+        ),
+        (
+            lambda j: (j / JETSON_DELIVERY_RECEIPT_FILENAME).write_text(
+                "[]", encoding="utf-8"
+            ),
+            "receipt_root_not_object",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, canonical_generation_bound=False),
+            "receipt_not_canonical_generation_bound",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, generation_id="gen-1-" + "0" * 13),
+            "receipt_generation_id_mismatch",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, snapshot_sha256="0" * 64),
+            "receipt_snapshot_sha256_mismatch",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, checkpoint_seq=CP + 1),
+            "receipt_checkpoint_seq_mismatch",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, priors_json_sha256="0" * 64),
+            "receipt_priors_json_sha256_mismatch",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, arrow_sha256="0" * 64),
+            "receipt_arrow_sha256_mismatch",
+        ),
+        (
+            lambda j: _patch_lane_receipt(j, canonical_export_sha256="0" * 64),
+            "receipt_canonical_export_sha256_mismatch",
+        ),
+        (
+            lambda j: (j / JETSON_LANE_ARROW_FILENAME).unlink(),
+            "missing_lane_arrow:leontief_atlas_priors.arrow",
+        ),
+        (
+            lambda j: (j / JETSON_CANONICAL_EXPORT_FILENAME).unlink(),
+            "missing_canonical_export:canonical_vm_leontief_atlas_priors.arrow",
+        ),
+        (
+            lambda j: (j / "leontief_atlas_priors.json").write_text(
+                "null", encoding="utf-8"
+            ),
+            "priors_document_root_not_object",
+        ),
+    ],
+)
+def test_jetson_lane_without_bound_receipt_is_skipped(
+    tmp_path, mutate_lane, expected_error
+):
+    """CodeRabbit (b): every receipt fault skips the jetson fallback exactly."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _jetson_lane(ipc, canonical_root, canonical)
+    jetson = ipc / "jetson"
+    mutate_lane(jetson)
+
+    binding = bind_jetson_lane_delivery_receipt(jetson / "leontief_atlas_priors.json")
+    assert binding["bound"] is False
+    assert binding["error"] == expected_error
+
+    # Fail-closed producer contract: the unbound lane is SKIPPED, so with no
+    # other source the EXACT missing_measured_source identity is raised
+    # (unchanged error, never a measured zero, never fabricated priors).
+    with pytest.raises(ValueError) as excinfo:
+        compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+    message = str(excinfo.value)
+    assert "missing_measured_source:leontief_atlas_priors" in message
+    assert str(ipc) in message and str(memory) in message
+    assert str(ipc / "jetson") in message
+    assert not (ipc / INPUTS_FILENAME).exists()
+
+
+def test_jetson_lane_with_bound_receipt_is_bound_and_constants_mirror_delivery(tmp_path):
+    """CodeRabbit (b) positive: a fully bound lane is the accepted fallback."""
+    canonical_root = tmp_path / "canonical"
+    canonical = _canonical(canonical_root)
+    ipc = tmp_path / "ipc"
+    memory = tmp_path / "memory"
+    ipc.mkdir()
+    memory.mkdir()
+    _jetson_lane(ipc, canonical_root, canonical)
+    _ledger(memory / "verified_findings_ledger.jsonl")
+    jetson = ipc / "jetson"
+
+    binding = bind_jetson_lane_delivery_receipt(jetson / "leontief_atlas_priors.json")
+    assert binding["bound"] is True
+    assert binding["receipt_schema_version"] == "pkg157-jetson-delivery-receipt-v2"
+    assert binding["generation_id"] == canonical["generation_id"]
+    assert binding["snapshot_sha256"] == canonical["snapshot_sha256"]
+    assert binding["checkpoint_seq"] == CP
+    assert binding["priors_json_sha256"] == sha256_file(
+        jetson / "leontief_atlas_priors.json"
+    )
+    assert binding["arrow_sha256"] == sha256_file(jetson / JETSON_LANE_ARROW_FILENAME)
+    assert binding["canonical_export_sha256"] == sha256_file(
+        jetson / JETSON_CANONICAL_EXPORT_FILENAME
+    )
+
+    config = compile_unified_math_measured_inputs(ipc_dir=ipc, memory_dir=memory)
+    priors_source = config["provenance"]["sources"]["leontief_atlas_priors"]
+    assert priors_source["source"] == "jetson_lane"
+    assert priors_source["delivery_receipt"]["bound"] is True
+    assert priors_source["delivery_receipt"]["schema_version"] == (
+        "pkg157-jetson-delivery-receipt-v2"
+    )
+
+    # Drift guard: the producer's lane file-name contract must mirror the
+    # canonical Jetson delivery contract exactly.
+    from scripts.ops.sync_jetson_leontief_cross_node import (
+        ARTIFACT_FILES,
+        CANONICAL_ARTIFACT_FILE,
+    )
+
+    assert JETSON_DELIVERY_RECEIPT_FILENAME == "jetson_delivery_receipt.json"
+    assert JETSON_LANE_ARROW_FILENAME in ARTIFACT_FILES
+    assert JETSON_CANONICAL_EXPORT_FILENAME == CANONICAL_ARTIFACT_FILE
