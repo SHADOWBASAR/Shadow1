@@ -14405,6 +14405,7 @@ mod candidate_input_tests {
         extract_measured_execution_metrics, normalize_witness_tool_and_family, parse_bounties_json,
         select_next_adaptive_mission_idx, verify_causal_witness_match, FormalVerdict,
     };
+    use shadow_rust_controller::framework_adapters::HarvestedPtbJobBinding;
     use shadow_rust_controller::scheduler::ToolArm;
     use shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext;
 
