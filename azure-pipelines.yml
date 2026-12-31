@@ -172,8 +172,8 @@ stages:
               # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
               # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
               # ERSIN5-CI-REGISTRATION (2026-12-31): cross-node / Jetson full-chain + fixture tests below.
-              # ERSIN5-CI-TEST-REGISTRATION (2026-12-31): six committed Ersin5/Sonar/tree-sitter fix
-              # suites below; uncommitted future V7 verifier suites stay unregistered.
+              # ERSIN5-CI-TEST-REGISTRATION (2026-12-31): seven committed Ersin5/Sonar/tree-sitter fix
+              # suites below; the committed V7 verifier suite is included.
               python -m pytest \
                 tests/test_ci_stage_summary.py \
                 tests/test_memory_preservation.py \
@@ -253,6 +253,7 @@ stages:
                 tests/test_pkg157_control_channel.py \
                 tests/test_pkg157_jetson_generation.py \
                 tests/test_move_tree_sitter_grammar_deploy.py \
+                tests/test_ersin5_v7_verifiers.py \
                 tests/test_ersin5_prometheus_inventory.py \
                 tests/test_sonar_runtime_scheduler_fixes.py \
                 tests/test_ersin5_canonical_root_deploy.py \
