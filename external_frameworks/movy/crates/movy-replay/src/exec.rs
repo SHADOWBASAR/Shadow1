@@ -48,6 +48,20 @@ pub fn testing_proto() -> ProtocolConfig {
     ProtocolConfig::get_for_version(ProtocolVersion::max(), Chain::Mainnet)
 }
 
+pub fn protocol_config_for_version(protocol_version: u64) -> Result<ProtocolConfig, MovyError> {
+    let version = ProtocolVersion::new(protocol_version);
+    ProtocolConfig::get_for_version_if_supported(version, Chain::Mainnet).ok_or_else(|| {
+        eyre!(
+            "protocol version {} is unsupported by this Sui build (supported {}..={}); refusing to substitute max protocol {}",
+            protocol_version,
+            ProtocolVersion::MIN.as_u64(),
+            ProtocolVersion::MAX_ALLOWED.as_u64(),
+            ProtocolVersion::max().as_u64()
+        )
+        .into()
+    })
+}
+
 pub fn very_big_gas() -> u64 {
     100_000_000_000_000_000_00
 }
@@ -85,7 +99,15 @@ where
     T: ObjectStore + BackingStore + ObjectSuiStoreCommit + ObjectStoreMintObject + ObjectStoreInfo,
 {
     pub fn new_with_cheats_storage(db: T) -> Result<Self, MovyError> {
-        let protocol_config = testing_proto();
+        Self::new_with_protocol_config(db, testing_proto())
+    }
+
+    pub fn new_with_protocol_version(db: T, protocol_version: u64) -> Result<Self, MovyError> {
+        let protocol_config = protocol_config_for_version(protocol_version)?;
+        Self::new_with_protocol_config(db, protocol_config)
+    }
+
+    fn new_with_protocol_config(db: T, protocol_config: ProtocolConfig) -> Result<Self, MovyError> {
         let registry = prometheus::Registry::new();
         let metrics = Arc::new(LimitsMetrics::new(&registry));
         let movevm = Arc::new(
@@ -698,5 +720,34 @@ impl ExecutionMode for SuiFuzzMode {
     }
     fn skip_conservation_checks() -> bool {
         Normal::skip_conservation_checks()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{protocol_config_for_version, testing_proto};
+    use sui_types::committee::ProtocolVersion;
+
+    #[test]
+    fn historical_protocol_selection_does_not_alias_max() {
+        let historical_version = ProtocolVersion::max().as_u64() - 1;
+        let historical = protocol_config_for_version(historical_version).unwrap();
+
+        assert_eq!(historical.version.as_u64(), historical_version);
+        assert_ne!(historical.version, testing_proto().version);
+    }
+
+    #[test]
+    fn unsupported_protocol_is_rejected_without_max_fallback() {
+        let unsupported_version = ProtocolVersion::max().as_u64() + 1;
+        let error = protocol_config_for_version(unsupported_version).unwrap_err();
+        let message = error.to_string();
+
+        assert!(message.contains("unsupported"), "{message}");
+        assert!(
+            message.contains(&unsupported_version.to_string()),
+            "{message}"
+        );
+        assert!(message.contains("refusing to substitute max"), "{message}");
     }
 }

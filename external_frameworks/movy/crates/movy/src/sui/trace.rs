@@ -8,10 +8,13 @@ use movy_replay::{
 };
 use movy_sui::{
     database::{cache::CachedStore, graphql::GraphQlDatabase},
-    rpc::graphql::GraphQlClient,
+    rpc::graphql::{EpochData, GraphQlClient},
 };
 use movy_types::error::MovyError;
-use sui_types::{digests::TransactionDigest, effects::TransactionEffectsAPI};
+use sui_types::{
+    digests::TransactionDigest,
+    effects::{TransactionEffects, TransactionEffectsAPI},
+};
 
 #[derive(Args)]
 pub struct SuiTraceArgs {
@@ -38,18 +41,23 @@ impl SuiTraceArgs {
             .query_checkpoint(Some(fork_ckpt))
             .await?
             .ok_or_else(|| eyre!("fail to fectch ckpt {}", fork_ckpt))?;
+        let execution_epoch = tx.effects.executed_epoch();
+        let epoch_data = graphql.query_epoches(vec![execution_epoch]).await?;
+        let (execution_epoch, protocol_version) = execution_context(&tx.effects, &epoch_data)?;
 
         let graphql_db = GraphQlDatabase::new_client(graphql.clone(), fork_ckpt);
         let cache_db = CachedStore::new(graphql_db);
-        let executor = SuiExecutor::new(Arc::new(cache_db))?;
+        let executor =
+            SuiExecutor::new_with_protocol_version(Arc::new(cache_db), protocol_version)?;
 
         let mut tracer = TreeTracer::new();
         let results = executor.run_tx_trace(
             tx.tx,
-            fork_tx_ckpt_summary.epoch,
+            execution_epoch,
             fork_tx_ckpt_summary.timestamp_ms,
             Some(MovySuiTracerWrapper::from(&mut tracer)),
         )?;
+        ensure_replayed_effects_match(&tx.effects, &results.effects)?;
 
         println!("The result is {:?}", results.effects.status());
         if self.trace {
@@ -76,9 +84,70 @@ fn preceding_checkpoint(checkpoint: u64) -> Result<u64, MovyError> {
         .ok_or_else(|| eyre!("cannot trace a transaction at genesis checkpoint 0").into())
 }
 
+fn historical_protocol_version(
+    expected_epoch: u64,
+    epochs: &[EpochData],
+) -> Result<u64, MovyError> {
+    match epochs {
+        [epoch] if epoch.epoch == expected_epoch => Ok(epoch.protocol_version),
+        [] => Err(eyre!("no protocol metadata returned for epoch {}", expected_epoch).into()),
+        [epoch] => Err(eyre!(
+            "protocol metadata epoch mismatch: requested {}, received {}",
+            expected_epoch,
+            epoch.epoch
+        )
+        .into()),
+        _ => Err(eyre!(
+            "ambiguous protocol metadata for epoch {}: received {} entries",
+            expected_epoch,
+            epochs.len()
+        )
+        .into()),
+    }
+}
+
+fn ensure_replayed_effects_match(
+    expected: &TransactionEffects,
+    actual: &TransactionEffects,
+) -> Result<(), MovyError> {
+    if expected == actual {
+        Ok(())
+    } else {
+        Err(eyre!(
+            "replayed effects mismatch (expected status {:?}, actual status {:?}); refusing to accept divergent replay",
+            expected.status(),
+            actual.status()
+        )
+        .into())
+    }
+}
+
+fn execution_context(
+    effects: &TransactionEffects,
+    epochs: &[EpochData],
+) -> Result<(u64, u64), MovyError> {
+    let execution_epoch = effects.executed_epoch();
+    let protocol_version = historical_protocol_version(execution_epoch, epochs)?;
+    Ok((execution_epoch, protocol_version))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::preceding_checkpoint;
+    use super::{
+        ensure_replayed_effects_match, execution_context, historical_protocol_version,
+        preceding_checkpoint,
+    };
+    use movy_sui::rpc::graphql::EpochData;
+    use sui_types::effects::TransactionEffects;
+
+    fn epoch_data(epoch: u64, protocol_version: u64) -> EpochData {
+        EpochData {
+            epoch,
+            rgp: 1,
+            protocol_version,
+            start_timestamp: "1970-01-01T00:00:00Z".parse().unwrap(),
+        }
+    }
 
     #[test]
     fn traces_from_previous_checkpoint() {
@@ -89,5 +158,56 @@ mod tests {
     #[test]
     fn genesis_has_no_previous_checkpoint() {
         assert!(preceding_checkpoint(0).is_err());
+    }
+
+    #[test]
+    fn selects_protocol_from_the_requested_epoch() {
+        let epochs = [epoch_data(42, 111)];
+        assert_eq!(historical_protocol_version(42, &epochs).unwrap(), 111);
+    }
+
+    #[test]
+    fn missing_protocol_metadata_is_rejected() {
+        let error = historical_protocol_version(42, &[]).unwrap_err();
+        assert!(error.to_string().contains("no protocol metadata"));
+    }
+
+    #[test]
+    fn mismatched_or_ambiguous_protocol_metadata_is_rejected() {
+        assert!(historical_protocol_version(42, &[epoch_data(41, 111)]).is_err());
+        assert!(
+            historical_protocol_version(42, &[epoch_data(42, 111), epoch_data(42, 111)]).is_err()
+        );
+    }
+
+    #[test]
+    fn divergent_effects_are_rejected() {
+        let expected = TransactionEffects::default();
+        let actual = TransactionEffects::V1(Default::default());
+
+        assert!(ensure_replayed_effects_match(&expected, &expected).is_ok());
+        assert!(ensure_replayed_effects_match(&expected, &actual).is_err());
+    }
+
+    #[test]
+    fn epoch_boundary_uses_effects_epoch_for_execution_and_protocol() {
+        let effects = TransactionEffects::new_from_execution_v2(
+            sui_types::execution_status::ExecutionStatus::Success,
+            42,
+            Default::default(),
+            vec![],
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            None,
+            None,
+            vec![],
+        );
+        let (epoch, protocol) = execution_context(&effects, &[epoch_data(42, 111)]).unwrap();
+
+        assert_eq!(epoch, 42);
+        assert_eq!(protocol, 111);
+        assert!(execution_context(&effects, &[epoch_data(41, 111)]).is_err());
     }
 }
