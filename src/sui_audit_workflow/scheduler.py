@@ -1169,12 +1169,22 @@ if _PYDANTIC_CONTRACT_AVAILABLE:
 
     def _linucb_contract_field_guard() -> None:
         """Fail closed at import if the models drift from the canonical fields."""
-        if frozenset(LinucbStateContract.model_fields) != frozenset(LINUCB_STATE_FIELDS):
-            raise RuntimeError("LinUCB state contract drifted from LINUCB_STATE_FIELDS")
-        if frozenset(LinucbArmContract.model_fields) != frozenset(LINUCB_ARM_FIELDS):
-            raise RuntimeError("LinUCB arm contract drifted from LINUCB_ARM_FIELDS")
-        if frozenset(LinucbLedgerEntryContract.model_fields) != frozenset(LINUCB_LEDGER_FIELDS):
-            raise RuntimeError("LinUCB ledger contract drifted from LINUCB_LEDGER_FIELDS")
+        contracts = (
+            (LinucbStateContract, LINUCB_STATE_FIELDS, "LinUCB state contract drifted from LINUCB_STATE_FIELDS"),
+            (LinucbArmContract, LINUCB_ARM_FIELDS, "LinUCB arm contract drifted from LINUCB_ARM_FIELDS"),
+            (
+                LinucbLedgerEntryContract,
+                LINUCB_LEDGER_FIELDS,
+                "LinUCB ledger contract drifted from LINUCB_LEDGER_FIELDS",
+            ),
+        )
+        errors = []
+        for contract, canonical_fields, error in contracts:
+            actual_fields = frozenset(getattr(contract, "model_fields", {}))
+            if actual_fields != frozenset(canonical_fields):
+                errors.append(error)
+        if errors:
+            raise RuntimeError("; ".join(errors))
 
     _linucb_contract_field_guard()
     LINUCB_STATE_CONTRACT_FIELDS = frozenset(LinucbStateContract.model_fields)

@@ -5,7 +5,7 @@ Genuine 256-bit QF_BV Dual-Solver Racer (cvc5 1.4.2 vs. Z3 4.11.2)
 V13 Grounded-Only Mode:
 - Refuses all ungrounded always-SAT P1-P8 / MOVY_*_ORACLE_* free-variable templates.
 - Races ONLY real `.smt2` files explicitly tagged `;; [BYTECODE_GROUNDED_SMT2]` from
-  `/dev/shm/shadow_ipc/grounded_smt_queue/` (or grounded IPC/SMT queue files emitted by
+  `/srv/shadow/prod/runtime/grounded_smt_queue/` (or grounded IPC/SMT queue files emitted by
   `shadow-rust-controller` / `sui-prover`).
 - Tags every output witness row in `solver_racing_metrics.json` & `solver_witnesses.json`
   with `"grounded": True`. When the grounded queue is empty, emits 0 new witnesses.
@@ -34,6 +34,8 @@ from sui_audit_workflow.azure_paths import is_azure_or_vm_host, resolve_bin_dir,
 IS_VM = is_azure_or_vm_host(REPO_ROOT)
 BASE_DIR = resolve_data_root(REPO_ROOT)
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
+RUNTIME_DIR = os.environ.get("SHADOW_RUNTIME_DIR", "").strip() or os.path.join(BASE_DIR, "runtime")
+DEFAULT_GROUNDED_SMT_QUEUE_DIR = os.path.join(RUNTIME_DIR, "grounded_smt_queue")
 _DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
 SHM_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
     _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
@@ -126,7 +128,7 @@ SOLVER_MEMORY_MB = int(
 )
 GROUNDED_SMT_QUEUE_DIR = os.environ.get(
     "SHADOW_GROUNDED_SMT_QUEUE",
-    os.path.join(SHM_DIR, "grounded_smt_queue"),
+    DEFAULT_GROUNDED_SMT_QUEUE_DIR,
 )
 # PKG-165-T3: optional cross-VM pull of the peer grounded `.smt2` queue over the
 # Ersin5 VNet (VM1 10.41.1.4 <-> VM2 10.40.1.4).  Disabled unless the peer host is
@@ -136,7 +138,7 @@ PEER_PULL_USER = os.environ.get("SHADOW_SMT_RACER_PEER_USER", "azureuser").strip
 PEER_PULL_PORT = os.environ.get("SHADOW_SMT_RACER_PEER_PORT", "22").strip() or "22"
 PEER_PULL_KEY = os.environ.get("SHADOW_SMT_RACER_PEER_KEY", "").strip()
 PEER_PULL_QUEUE = os.environ.get(
-    "SHADOW_SMT_RACER_PEER_QUEUE", "/dev/shm/shadow_ipc/grounded_smt_queue"
+    "SHADOW_SMT_RACER_PEER_QUEUE", DEFAULT_GROUNDED_SMT_QUEUE_DIR
 ).rstrip("/")
 PEER_PULL_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_PEER_TIMEOUT_S", "30"))
 # Per-solver wall-clock cap; defaults keep the exact legacy 5s race budget and are
@@ -1054,7 +1056,7 @@ def build_dynamic_movy_crash_smt2(seed_id: str, target_hint: str, crash_path: st
     """Quarantined/disabled: ungrounded MOVY_*_ORACLE_* free-variable templates are forbidden in V13."""
     raise ValueError(
         "MODEL_TEMPLATE_UNGROUNDED: ungrounded MOVY_*_ORACLE_* SMT templates are permanently disabled; "
-        "supply a ;; [BYTECODE_GROUNDED_SMT2] theorem in /dev/shm/shadow_ipc/grounded_smt_queue/."
+        f"supply a ;; [BYTECODE_GROUNDED_SMT2] theorem in {GROUNDED_SMT_QUEUE_DIR}."
     )
 
 
@@ -1383,7 +1385,7 @@ def run_grounded_race_cycle(
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
     - Refuses any ungrounded `.smt2` template.
-    - Reads `/dev/shm/shadow_ipc/grounded_smt_queue/` with strict priority over legacy queue paths.
+    - Reads the private runtime grounded queue with strict priority over legacy queue paths.
     - When queue is empty, writes 0 fake witnesses cleanly and persists honest grounded metrics.
     """
     eff_q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir

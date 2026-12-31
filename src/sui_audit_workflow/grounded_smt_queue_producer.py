@@ -2,8 +2,8 @@
 """PKG165-T5: BYTECODE_GROUNDED_SMT2 queue producer from REAL verifier outputs.
 
 The Triple-SMT racer (scripts/real_dual_solver_smt_racer.py) races ONLY
-'.smt2' files tagged ';; [BYTECODE_GROUNDED_SMT2]' from
-/dev/shm/shadow_ipc/grounded_smt_queue/ and reported total_races=0 because no
+'.smt2' files tagged ';; [BYTECODE_GROUNDED_SMT2]' from the private runtime
+grounded_smt_queue and reported total_races=0 because no
 producer existed. This module derives AT MOST ONE theorem from the REAL
 sui-prover full-run output -- the Boogie counterexample of the 179-VC run on
 the REAL move-stdlib spec package (uq32_32::from_quotient_spec,
@@ -31,8 +31,15 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .azure_paths import resolve_data_root
+
 GROUNDED_MARKER = ";; [BYTECODE_GROUNDED_SMT2]"
-DEFAULT_QUEUE_DIR = "/dev/shm/shadow_ipc/grounded_smt_queue"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BASE_DIR = resolve_data_root(REPO_ROOT)
+RUNTIME_DIR = os.environ.get("SHADOW_RUNTIME_DIR", "").strip() or os.path.join(BASE_DIR, "runtime")
+DEFAULT_QUEUE_DIR = os.environ.get("SHADOW_GROUNDED_SMT_QUEUE", "").strip() or os.path.join(
+    RUNTIME_DIR, "grounded_smt_queue"
+)
 
 _SPEC_AT_RE = re.compile(r"at \./sources/([A-Za-z0-9_]+)\.move:\d+:\s*([A-Za-z0-9_]+)")
 _MODEL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\d+)u64")
@@ -175,7 +182,7 @@ def publish_grounded_smt2(
             (target.group(1) if target else "grounded") + "_" + (function.group(1) if function else "theorem")
         )
     queue = Path(queue_dir)
-    queue.mkdir(parents=True, exist_ok=True)
+    queue.mkdir(mode=0o700, parents=True, exist_ok=True)
     target_path = queue / f"{stem}.smt2"
     payload = theorem.encode("utf-8")
     digest = hashlib.sha256(payload).hexdigest()
