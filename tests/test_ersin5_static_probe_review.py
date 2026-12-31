@@ -418,4 +418,3 @@ class TestRevelaProbeMixedEnumFailures:
         cached = loop._V7_PROBE_CACHE[("revela", loop._binary_identity(str(fake)))]
         assert cached["proving_module"] == "ok_demo.mv"
 
-
