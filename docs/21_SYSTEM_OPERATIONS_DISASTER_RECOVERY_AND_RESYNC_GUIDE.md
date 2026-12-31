@@ -7,12 +7,12 @@ Dieser Abschnitt ist die aktuelle Betriebsergänzung; die historischen Wiederher
 
 | Bereich | Status | Nachweis / nächste Entscheidung |
 |---|---|---|
-| Quelle und CI | **LIVE für Commit-Verifikation** | `c6a5d97a513e91e6187582d1f2eed977b77e39cf`; GitLab `3266672453` success; ADO Run `23` succeeded; VM2 Root/Controller RC 0; Python 175/175; CodeRabbit 0; Secretscan sauber. |
-| VM1 Movy | **PARTIAL** | Nativer Build und 9/10 reale Subcommands mit Reader-Effekten im isolierten Canary. `trace-tx` ist wegen der alten Sui-Fork-/Protocol-Runtime offen; kein Produktiv-Cutover. |
-| VM2 Frameworks | **PARTIAL** | Skry-, MoveScanner-, Knowdit-, tree-sitter-, Revela-v6- und Triple-SMT-Reader im Canary nachgewiesen. Revela-v7-IR, echte target-bound Move-2024-Specs und isolierte PARALLAX-Attestation bleiben offen; Bestandsdienste wurden nicht gestoppt. |
+| Quelle und CI | **LIVE für Commit-Verifikation** | `68e64eefe400a2cf6fe2daa13800cd485baf6e44`; GitLab `3267208218` success. Native VM2: Trace 2/2+8/8, Package-Gate 15/15, v7 21/21, Cross-Node 10/10 plus 59/59 angrenzende Tests; Secretscan sauber. |
+| VM1 Movy | **PARTIAL** | 9/10 reale Subcommands mit Reader-Effekten; historischer `trace-tx`-Replay auf Protocol 111 mit `Success` und vollständigem Trace. Protocol 139 bleibt fail-closed; Sui-Rebase und Produktiv-Cutover bleiben offen. |
+| VM2 Frameworks | **PARTIAL, v7-IR isoliert LIVE** | Strukturierte v7-IR mit 141 bytecode-gebundenen Modulen, 1.659 Funktionen und 2.737 Call-Kanten bis `resolve`/`DISPATCH_V7_IR_CONSUMER`; 21/21 Tests. Kein rekonstruierter Move-Quelltext und kein produktiver Consumer. Target-bound Move-2024-Specs und isolierte PARALLAX-Attestation bleiben offen. |
 | Speicher und IPC | **LIVE als kanonische Pfade, Wirkung separat** | `/srv/shadow/prod/data/memory/`; `/srv/shadow/prod/ipc/`; Ladybug `/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug`. Dateianwesenheit ist kein Writer→Reader→Effect-Beweis. |
-| Jetson und LAN | **PARTIAL** | Jetson `or@192.168.178.36`; LAN-Mirror `ff@192.168.178.61`. Exakte Generationsbindung und Reader-Wirkung sind weiter offen; Mirror ist kein unabhängiger E2-/E3-Zeuge. |
-| Cross-Node und Graphen | **MISSING/OFFEN** | VM1-Observations/Receipts auf VM2, Kuzu→Ladybug-Parität inkl. W1–W11/kognitiver Brücken, Neo4j-L3-Füllstand/Reader und Objekt-ABI-Multi-Hop sind nicht abgenommen. Kein Neo4j-`--apply` ohne separates GO. |
+| Jetson und LAN | **PARTIAL, E1-CANARY** | Jetson `or@192.168.178.36`; LAN-Mirror `ff@192.168.178.61`. Generation-/Checkpoint-/Package-/Content-gebundener Canary mit 158 Observations, 158 Receipts, 12 Assignments und 2 Reader-Receipts; Produktions-VM2 unverändert. Mirror ist kein unabhängiger E2-/E3-Zeuge. |
+| Cross-Node und Graphen | **PARTIAL, Produktivhandoff OFFEN** | Isolierter Writer→Reader→Effect-Canary bestanden; produktive Aktivierung nicht erfolgt. Kuzu→Ladybug-Parität inkl. W1–W11/kognitiver Brücken, Neo4j-L3-Füllstand/Reader und Objekt-ABI-Multi-Hop bleiben offen. Kein Neo4j-`--apply` ohne separates GO. |
 | Pyth Hermes | **MISSING** | Auf VM1 ist kein Hermes-Key konfiguriert; signierter VAA-Pfad antwortet `401 unauthorized`. Key nicht in Chat, Logs oder Commits ausgeben. |
 | Evidenz und Sicherheit | **NICHT FREIGEGEBEN** | `E2=0`, `E3=0`, `full_loop_accepted=false`, `0` Mainnet-TX. Keine Fund-/Bounty-Behauptung aus Prozess-, CI-, Graph- oder Solveraktivität. |
 
