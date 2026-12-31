@@ -223,7 +223,7 @@ jobs:
     needs: python
     permissions:
       contents: read
-    # SonarCloud US uses hosted Linux by default. An explicit LAN runner override
+    # SonarCloud EU uses hosted Linux by default. An explicit LAN runner override
     # remains available through a valid JSON SONAR_RUNNER_LABELS repository value.
     runs-on: ${{ fromJSON(vars.SONAR_RUNNER_LABELS || '"ubuntu-latest"') }}
     timeout-minutes: 15
