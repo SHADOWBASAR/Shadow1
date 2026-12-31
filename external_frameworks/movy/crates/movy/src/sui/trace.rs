@@ -12,6 +12,7 @@ use movy_sui::{
 };
 use movy_types::error::MovyError;
 use sui_types::{
+    committee::ProtocolVersion,
     digests::TransactionDigest,
     effects::{TransactionEffects, TransactionEffectsAPI},
 };
@@ -45,6 +46,11 @@ impl SuiTraceArgs {
         let epoch_data = graphql.query_epoches(vec![execution_epoch]).await?;
         let (execution_epoch, protocol_version, epoch_timestamp_ms) =
             execution_context(&tx.effects, &epoch_data)?;
+        // Fail closed before constructing the executor (and before any
+        // object fetching) when the pinned Sui execution stack cannot honor
+        // the historical protocol of this epoch: typed error with the exact
+        // upstream blocker, see [`ensure_pinned_execution_supports`].
+        ensure_pinned_execution_supports(protocol_version)?;
 
         let graphql_db = GraphQlDatabase::new_client(graphql.clone(), fork_ckpt);
         let cache_db = CachedStore::new(graphql_db);
@@ -83,6 +89,44 @@ fn preceding_checkpoint(checkpoint: u64) -> Result<u64, MovyError> {
     checkpoint
         .checked_sub(1)
         .ok_or_else(|| eyre!("cannot trace a transaction at genesis checkpoint 0").into())
+}
+
+/// Fail closed when the transaction's historical protocol version exceeds
+/// what this Movy build's pinned Sui execution stack can honor.
+///
+/// ERSIN5-MOVY-RUNTIME-HARDENING: the Movy workspace pins the `sui-*` crates
+/// to the `wtdcode/sui` fork (branch `v1.65.2-fuzz`, see the workspace
+/// `Cargo.toml`), whose `sui-protocol-config` caps support at
+/// [`ProtocolVersion::MAX_ALLOWED`]. Mainnet has executed epochs at protocol
+/// versions above that cap (confirmed on VM1: replaying a current-protocol
+/// transaction previously hit loader `MISSING_DEPENDENCY` errors and a
+/// panic exit 101, while an official current Sui client replayed the same
+/// transaction fine). `SuiExecutor::new_with_protocol_version` refuses to
+/// substitute the maximum supported protocol; this guard moves the refusal
+/// to the trace boundary so no object is fetched and the error names the
+/// exact upstream blocker.
+///
+/// This is a fail-closed compatibility boundary, NOT replay support for
+/// newer protocol versions: full support requires upgrading the pinned Sui
+/// fork (the blocker is spelled out in the error message).
+fn ensure_pinned_execution_supports(protocol_version: u64) -> Result<(), MovyError> {
+    let max_supported = ProtocolVersion::MAX_ALLOWED.as_u64();
+    if protocol_version > max_supported {
+        return Err(MovyError::Unsupported(format!(
+            "trace-tx needs Sui protocol {protocol_version} for this transaction's epoch, but \
+             this Movy build's pinned Sui execution stack (wtdcode/sui fork, branch \
+             v1.65.2-fuzz, pinned in the workspace Cargo.toml) supports protocols \
+             1..={max_supported} only. Replaying a newer-protocol transaction under a clamped \
+             configuration would diverge from on-chain execution (loader MISSING_DEPENDENCY / \
+             verification failures) instead of failing cleanly, so the trace is refused up \
+             front. Upstream blocker: upgrade the pinned sui-* crates (sui-protocol-config \
+             MAX_PROTOCOL_VERSION, sui-types, sui-move-natives-latest, sui-adapter-latest, \
+             sui-execution) to a release covering protocol {protocol_version}; until then \
+             use an official current Sui client to replay such transactions. This guard \
+             fails closed and is NOT replay support for protocol {protocol_version}"
+        )));
+    }
+    Ok(())
 }
 
 fn historical_protocol_version(
@@ -146,10 +190,12 @@ fn execution_context(
 #[cfg(test)]
 mod tests {
     use super::{
-        ensure_replayed_effects_match, execution_context, historical_protocol_version,
-        preceding_checkpoint,
+        ensure_pinned_execution_supports, ensure_replayed_effects_match, execution_context,
+        historical_protocol_version, preceding_checkpoint,
     };
     use movy_sui::rpc::graphql::EpochData;
+    use movy_types::error::MovyError;
+    use sui_types::committee::ProtocolVersion;
     use sui_types::effects::TransactionEffects;
 
     fn epoch_data(epoch: u64, protocol_version: u64) -> EpochData {
@@ -234,5 +280,52 @@ mod tests {
         metadata.start_timestamp = "1969-12-31T23:59:59Z".parse().unwrap();
 
         assert!(execution_context(&effects, &[metadata]).is_err());
+    }
+
+    #[test]
+    fn pinned_execution_stack_boundary_is_allowed() {
+        // Every protocol the pinned Sui execution stack honors must pass the
+        // trace-boundary guard, including the cap itself.
+        let max_supported = ProtocolVersion::MAX_ALLOWED.as_u64();
+        assert!(ensure_pinned_execution_supports(1).is_ok());
+        assert!(ensure_pinned_execution_supports(max_supported).is_ok());
+    }
+
+    #[test]
+    fn protocol_above_pinned_support_fails_closed_with_upstream_blocker() {
+        let max_supported = ProtocolVersion::MAX_ALLOWED.as_u64();
+        let rejected = max_supported + 1;
+        let err = ensure_pinned_execution_supports(rejected).unwrap_err();
+
+        assert!(matches!(err, MovyError::Unsupported(_)));
+        let message = err.to_string();
+        for needle in [
+            format!("protocol {rejected}").as_str(),
+            format!("1..={max_supported}").as_str(),
+            "wtdcode/sui",
+            "v1.65.2-fuzz",
+            "MAX_PROTOCOL_VERSION",
+            "MISSING_DEPENDENCY",
+            "official current Sui client",
+            "NOT replay support",
+        ] {
+            assert!(
+                message.contains(needle),
+                "guard message must mention {needle}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn current_mainnet_protocols_stay_gated_while_above_the_pinned_cap() {
+        // VM1 evidence (ERSIN5-MOVY-RUNTIME-HARDENING): mainnet transactions
+        // execute at protocol >= 139 while the pin caps lower; those replays
+        // previously hit MISSING_DEPENDENCY/panic. They must stay refused
+        // (fail closed) for as long as the pin sits below 139. The guard is
+        // deliberately NOT full replay support for these versions.
+        if 139 > ProtocolVersion::MAX_ALLOWED.as_u64() {
+            let err = ensure_pinned_execution_supports(139).unwrap_err();
+            assert!(err.to_string().contains("protocol 139"));
+        }
     }
 }
