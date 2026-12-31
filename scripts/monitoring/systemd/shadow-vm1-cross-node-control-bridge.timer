@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply bound VM2 assignments to the VM1 control channel every 30s
+
+[Timer]
+OnBootSec=75s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,3 +1,7 @@
+# ERSIN5-CI-REGISTRATION NOTE (2026-12-31): GitHub Actions billing is blocked for this
+# organization. The test registrations in this file are CONTRACT-ONLY (mirroring the
+# GitLab CI and Azure Pipelines contracts); they are NOT a claim that GitHub CI
+# executed or passed any of the registered tests.
 name: CI
 
 "on":
@@ -51,6 +55,9 @@ jobs:
           python -c "import pytest_cov"
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
+          # ERSIN5-CI-REGISTRATION (2026-12-31): cross-node / Jetson full-chain + fixture tests below.
+          # CONTRACT-ONLY: GitHub Actions billing is blocked for this org; these registrations mirror
+          # GitLab CI / Azure Pipelines and are NOT a claim of executed or passing CI.
           python -m pytest \
             tests/test_ci_stage_summary.py \
             tests/test_memory_preservation.py \
@@ -161,6 +168,13 @@ jobs:
             tests/test_pkg163_scripts_config_review_fixes.py \
             tests/test_pkg163_single_ssd_paths.py \
             tests/test_pkg163_tree_sitter_batch.py \
+            tests/test_ersin5_production_wiring.py \
+            tests/test_ersin5_cross_node_review_fixes.py \
+            tests/test_pkg85_jetson_cross_node_receipt.py \
+            tests/test_cross_node_jetson_effect.py \
+            tests/test_g0_cross_node_contracts.py \
+            tests/test_pkg157_control_channel.py \
+            tests/test_pkg157_jetson_generation.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             --cov=src/sui_audit_workflow \
@@ -336,6 +350,18 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update && sudo apt-get install -y z3 python-is-python3
+      - name: Set up Python with pyarrow for pkg105 Arrow IPC tests (ERSIN5)
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Provision pyarrow and hard-gate import before cargo tests (ERSIN5)
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pyarrow
+          PYBIN="$(python -c 'import sys; print(sys.executable)')"
+          # ERSIN5/CodeRabbit R3: hard pyarrow import gate BEFORE any cargo command.
+          "$PYBIN" -c "import pyarrow; print('pyarrow gate OK:', pyarrow.__version__)"
+          echo "SHADOW_PYTHON_BIN=$PYBIN" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: rust_controller
@@ -346,7 +372,11 @@ jobs:
       - name: Run offline controller tests
         run: |
           set -euo pipefail
-          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence --test pkg162_economic_conservation --test pkg162_ring_resonance --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence --test pkg162_economic_conservation --test pkg162_ring_resonance --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes --test pkg105_jetson_38col_arrow_ipc_regression
+      - name: Mission filter 38-col Arrow IPC fixture contract (ERSIN5)
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30

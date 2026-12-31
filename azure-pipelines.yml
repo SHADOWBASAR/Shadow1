@@ -47,6 +47,17 @@ stages:
               rustup toolchain install stable --profile minimal -c rustfmt -c clippy
               rustup default stable
             displayName: Toolchain, Z3 solver, and Python symlink
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+          - bash: |
+              set -euo pipefail
+              python -m pip install --quiet pyarrow
+              PYBIN="$(python -c 'import sys; print(sys.executable)')"
+              # ERSIN5/CodeRabbit R3: hard pyarrow import gate BEFORE any cargo command.
+              python -c "import pyarrow; print('pyarrow gate OK:', pyarrow.__version__)"
+              echo "##vso[task.setvariable variable=SHADOW_PYTHON_BIN]$PYBIN"
+            displayName: Provision pyarrow and hard-gate import before cargo (ERSIN5)
           - task: Cache@2
             inputs:
               key: 'cargo | "$(Agent.OS)" | Cargo.lock'
@@ -97,8 +108,17 @@ stages:
           - bash: |
               set -euo pipefail
               mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
-              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test pkg162_economic_conservation --test pkg162_ring_resonance --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/controller-tests.log"
+              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test pkg162_economic_conservation --test pkg162_ring_resonance --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes --test pkg105_jetson_38col_arrow_ipc_regression | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/controller-tests.log"
             displayName: Controller graph, math, and contract tests
+            env:
+              CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
+          - bash: |
+              set -euo pipefail
+              mkdir -p "$(Build.ArtifactStagingDirectory)/rust-evidence"
+              # ERSIN5-CI-REGISTRATION (2026-12-31): explicit mission_filter 38-col Arrow IPC
+              # fixture contract; self-skips fail-closed while the fixture is uncommitted.
+              cargo test --locked --manifest-path rust_controller/Cargo.toml --lib test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file | tee "$(Build.ArtifactStagingDirectory)/rust-evidence/mission-filter-38col.log"
+            displayName: Mission filter 38-col Arrow IPC fixture contract (ERSIN5)
             env:
               CARGO_TARGET_DIR: $(Pipeline.Workspace)/.cargo-target
           - bash: |
@@ -151,6 +171,7 @@ stages:
               set -euo pipefail
               # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
               # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
+              # ERSIN5-CI-REGISTRATION (2026-12-31): cross-node / Jetson full-chain + fixture tests below.
               python -m pytest \
                 tests/test_ci_stage_summary.py \
                 tests/test_memory_preservation.py \
@@ -220,6 +241,13 @@ stages:
                 tests/test_pkg163_scripts_config_review_fixes.py \
                 tests/test_pkg163_single_ssd_paths.py \
                 tests/test_pkg163_tree_sitter_batch.py \
+                tests/test_ersin5_production_wiring.py \
+                tests/test_ersin5_cross_node_review_fixes.py \
+                tests/test_pkg85_jetson_cross_node_receipt.py \
+                tests/test_cross_node_jetson_effect.py \
+                tests/test_g0_cross_node_contracts.py \
+                tests/test_pkg157_control_channel.py \
+                tests/test_pkg157_jetson_generation.py \
                 -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
                 --junitxml=$(Build.ArtifactStagingDirectory)/junit.xml
             displayName: Offline Python, graph, scheduler, and MCP tests

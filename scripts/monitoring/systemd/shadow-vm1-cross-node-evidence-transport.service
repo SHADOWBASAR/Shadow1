@@ -1,0 +1,26 @@
+[Unit]
+Description=SHADOW Ersin5 VM1 observations to VM2 and VM2 assignment inbox
+After=network-online.target shadow-rust-controller.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+# Productive peer transfer over the PRIVATE VNet with the dedicated
+# cross-node service identity (IdentitiesOnly, BatchMode): shadow-vm2
+# azureuser@10.40.1.4 via /home/azureuser/.ssh/shadow_cross_node_ed25519.
+# IMDS requires shadow-vm1. Public VM addresses are reserved for external
+# reads and are never used by this transport.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_AZURE_SSH_KEY=/home/azureuser/.ssh/shadow_cross_node_ed25519
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/ops/sync_jetson_leontief_cross_node.py --production-evidence-transport vm1 --ssh-connect-timeout 15
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

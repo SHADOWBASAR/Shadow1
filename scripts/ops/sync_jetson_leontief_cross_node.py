@@ -26,27 +26,46 @@ import tarfile
 import tempfile
 import time
 from typing import Any, Mapping
+import urllib.request
 
 import pyarrow.ipc as ipc
 
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
 DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
-# PKG161-FINALREVIEW (1): defaults/allowlist follow the ACTIVE basar.ersin3
-# topology (config/azure-targets.json): VM1 57.162.26.130 (all Movy
-# subcommands) and VM2 135.222.208.253 (0 Movy, orthogonal frameworks).
-# The pre-migration IPs 172.191.172.47 / 20.121.136.17 remain reachable ONLY
-# via explicit legacy/rollback aliases -- never as a default.
-DEFAULT_AZURE_HOST = "azureuser@57.162.26.130"
-DEFAULT_AZURE_HEAVY_HOST = "azureuser@135.222.208.253"
-# Explicit, opt-in Ersin5 canary targets.  They are intentionally NOT the
-# defaults: the legacy defaults above are kept for rollback compatibility,
-# while the bounded cross-node reader/writer proof targets these hosts only
-# when the caller names them explicitly.
+# Active basar.ersin5 topology.  Older addresses remain available only through
+# explicit legacy/rollback aliases; no productive default may select them.
 ERSIN5_VM1_HOST = "azureuser@20.7.147.218"
 ERSIN5_VM2_HOST = "azureuser@20.84.49.17"
+DEFAULT_AZURE_HOST = ERSIN5_VM1_HOST
+DEFAULT_AZURE_HEAVY_HOST = ERSIN5_VM2_HOST
+ERSIN3_LEGACY_VM1_HOST = "azureuser@57.162.26.130"
+ERSIN3_LEGACY_VM2_HOST = "azureuser@135.222.208.253"
 AZURE_LEGACY_HOST = "azureuser@172.191.172.47"
 AZURE_LEGACY_HEAVY_HOST = "azureuser@20.121.136.17"
+PROD_ROOT = Path("/srv/shadow/prod")
+PROD_IPC_DIR = PROD_ROOT / "ipc"
+PROD_IPC_BUS = PROD_IPC_DIR / "shadow_ipc_bus.sqlite3"
+PROD_CANONICAL_EXPORT = PROD_IPC_DIR / "jetson" / "canonical_vm_leontief_atlas_priors.arrow"
+PROD_EVIDENCE_ROOT = PROD_IPC_DIR / "cross_node_evidence"
+PROD_HOST_ROLES = {
+    "vm1": {"name": "shadow-vm1", "location": "eastus2", "host": ERSIN5_VM1_HOST},
+    "vm2": {"name": "shadow-vm2", "location": "eastus", "host": ERSIN5_VM2_HOST},
+}
+PROD_SUBSCRIPTION_ID = "f0378b3f-2882-43e9-97ee-c07cd45d0ae6"
+PROD_RESOURCE_GROUP = "rg-shadow-prod"
+# Owner-approved dedicated cross-node transfer endpoints (2026-12-31): the
+# productive VM1<->VM2 evidence transfer runs over the PRIVATE VNet peer
+# addresses with the dedicated service identity
+# /home/azureuser/.ssh/shadow_cross_node_ed25519 (mutually authorized
+# public keys, verified with IdentitiesOnly/BatchMode and correct IMDS
+# ids). Public addresses stay available for external reads only; no secret
+# material is carried in code.
+PROD_PEER_HOSTS = {
+    "vm1": "azureuser@10.41.1.4",
+    "vm2": "azureuser@10.40.1.4",
+}
+PROD_PEER_SSH_IDENTITY = Path("/home/azureuser/.ssh/shadow_cross_node_ed25519")
 DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
 DEFAULT_GCP_ZONE = "europe-west3-b"
 DEFAULT_GCP_PROJECT = "groovy-camera-517513-i1"
@@ -146,12 +165,15 @@ def _resolve_allowed_azure_host(raw: str) -> str:
         return "both"
     # explicit legacy/rollback ONLY (pre-migration basar.ersin2 topology,
     # rollback originals per F-28); never selected as a default.
-    if raw in (AZURE_LEGACY_HOST, "legacy", "legacy1", "rollback", "rollback1"):
+    if raw in ("legacy", "legacy1", "rollback", "rollback1"):
         return AZURE_LEGACY_HOST
-    if raw in (AZURE_LEGACY_HEAVY_HOST, "legacy2", "rollback2"):
+    if raw in ("legacy2", "rollback2"):
         return AZURE_LEGACY_HEAVY_HOST
-    # Old Ersin5 targets are valid only as an explicit canary/rollback
-    # selection; no implicit production cutover is inferred from them.
+    if raw in ("legacy-ersin3-vm1", "rollback-ersin3-vm1"):
+        return ERSIN3_LEGACY_VM1_HOST
+    if raw in ("legacy-ersin3-vm2", "rollback-ersin3-vm2"):
+        return ERSIN3_LEGACY_VM2_HOST
+    # Active Ersin5 targets are the defaults and may also be named explicitly.
     if raw in (ERSIN5_VM1_HOST, "ersin5-vm1", "ersin5-primary"):
         return ERSIN5_VM1_HOST
     if raw in (ERSIN5_VM2_HOST, "ersin5-vm2", "ersin5-heavy"):
@@ -429,6 +451,51 @@ CROSS_NODE_PROVENANCE_DDL = """CREATE TABLE IF NOT EXISTS cross_node_evidence_pr
     PRIMARY KEY(lane, run_id)
 ) STRICT"""
 
+# VM1 has no native leontief_ucb1_* writer. Imported VM2 assignments use an
+# additive cross-node table on the SAME bus, never a second bus or a synthetic
+# native VM1 generation.
+CROSS_NODE_ASSIGNMENT_DDL = """CREATE TABLE IF NOT EXISTS cross_node_leontief_assignments (
+    assignment_id TEXT PRIMARY KEY,
+    source_generation_id TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    step INTEGER,
+    target_key TEXT NOT NULL,
+    is_exploration INTEGER NOT NULL CHECK(is_exploration IN (0,1)),
+    channel TEXT NOT NULL CHECK(channel IN ('head','exploitation')),
+    UNIQUE(source_generation_id, rank)
+) STRICT"""
+
+# ERSIN5-TRANSPORT-CODERABBIT (6): the PKG-148 CR4 writer REPLACES a
+# same-generation re-plan (generation_id is the PRIMARY KEY; ON DELETE
+# CASCADE removes its assignments) under a fresh monotonic write_seq. The
+# importer mirrors that contract versioned: it records the source plan's
+# write_seq per source_generation_id, so a replay with the SAME write_seq but
+# different rows stays a fail-closed REPLAY_CONFLICT (no silent tamper
+# overwrite), while a strictly NEWER write_seq is a legitimate re-plan that
+# atomically replaces the whole assignment group (never a mixed old+new
+# control-reader state). Imported assignment rows are content-addressed
+# (target_key/step/channel/is_exploration + source_write_seq) in
+# assignment_id; provenance stays additive for both plan versions.
+CROSS_NODE_ASSIGNMENT_PLAN_STATE_DDL = """CREATE TABLE IF NOT EXISTS cross_node_assignment_plan_state (
+    source_generation_id TEXT PRIMARY KEY,
+    source_write_seq INTEGER NOT NULL,
+    assignment_count INTEGER NOT NULL,
+    imported_at_ms INTEGER NOT NULL
+) STRICT"""
+
+
+def _lane_allowlist(value: Any, *, default: tuple[str, ...]) -> tuple[str, ...]:
+    if value is None:
+        return default
+    if isinstance(value, str):
+        value = [part.strip() for part in value.split(",") if part.strip()]
+    if not isinstance(value, (list, tuple)) or not value:
+        raise ValueError("evidence lane allowlist must be non-empty")
+    result = tuple(dict.fromkeys(str(item).strip() for item in value))
+    if any(item not in EVIDENCE_LANE_TABLES for item in result):
+        raise ValueError("evidence lane allowlist contains an unknown lane")
+    return result
+
 
 def _evidence_canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
@@ -490,6 +557,67 @@ def _lane_digest(
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
 
+# ERSIN5-TRANSPORT-CODERABBIT R2 (2): the VM1-side observation first-binding
+# ledger persists, additively and atomarically, the identity an epoch-less
+# source (no native generation state, no receipts) attributed to an
+# observation run_id once via the explicit canonical bootstrap identity.
+# Later canonical generation switches must never re-attribute the same
+# run_id (that would silently mint a REPLAY_CONFLICT on the importer); a
+# divergent saved/receipt binding for an already-ledgered run is a data
+# break and fails closed. The ledger lives under evidence_root; the source
+# IPC bus itself stays strictly read-only (F-28).
+OBSERVATION_BINDING_LEDGER_SCHEMA = "ersin5.observation_binding_ledger.v1"
+
+
+def _load_observation_binding_ledger(path: Path | None) -> dict[str, dict[str, Any]]:
+    """Load and strictly validate the first-binding ledger (empty if absent)."""
+    if path is None:
+        return {}
+    ledger_path = Path(path)
+    if not ledger_path.is_file():
+        return {}
+    try:
+        document = json.loads(ledger_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"observation binding ledger is unreadable: {ledger_path}") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != OBSERVATION_BINDING_LEDGER_SCHEMA
+    ):
+        raise ValueError(f"observation binding ledger has an unknown schema: {ledger_path}")
+    bindings = document.get("bindings")
+    if not isinstance(bindings, dict):
+        raise ValueError(f"observation binding ledger bindings must be an object: {ledger_path}")
+    result: dict[str, dict[str, Any]] = {}
+    for run_id, binding in bindings.items():
+        try:
+            entry = dict(binding) if isinstance(binding, Mapping) else {}
+            result[str(run_id)] = {
+                **_generation_identity(entry),
+                "package_digest": _package_binding(entry.get("package_digest")),
+            }
+        except ValueError as exc:
+            raise ValueError(
+                f"observation binding ledger entry for run {run_id} is invalid: {ledger_path}"
+            ) from exc
+    return result
+
+
+def _write_observation_binding_ledger(
+    path: Path, merged: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Atomically replace the ledger; entries themselves are never rewritten."""
+    ledger_path = Path(path)
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": OBSERVATION_BINDING_LEDGER_SCHEMA,
+        "bindings": {str(key): dict(value) for key, value in sorted(merged.items())},
+    }
+    tmp = ledger_path.with_name(f".{ledger_path.name}.tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, ledger_path)
+
+
 def export_evidence_lanes(
     ipc_bus: Path,
     out_dir: Path,
@@ -497,6 +625,9 @@ def export_evidence_lanes(
     *,
     source_generation: Mapping[str, Any] | None = None,
     package_digest: str | None = None,
+    lane_allowlist: Any = None,
+    require_bound: bool = False,
+    binding_ledger_path: Path | None = None,
 ) -> dict[str, Any]:
     """Export the four evidence lanes read-only, identity- and generation-bound.
 
@@ -524,12 +655,15 @@ def export_evidence_lanes(
     reported MISSING, never as an empty measured set.
     """
     expected_identity = _generation_identity(generation)
+    selected_lanes = _lane_allowlist(lane_allowlist, default=tuple(EVIDENCE_LANE_TABLES))
     explicit_source_identity = (
         _generation_identity(source_generation) if source_generation is not None else None
     )
     if explicit_source_identity is not None and explicit_source_identity != expected_identity:
         raise ValueError("explicit source generation differs from the lane generation")
     bound_package = _package_binding(package_digest) if package_digest is not None else None
+    if require_bound and bound_package is None:
+        raise ValueError("a bound evidence export requires package_digest")
     if not Path(ipc_bus).is_file():
         return {
             "status": "MISSING_BUS",
@@ -583,12 +717,31 @@ def export_evidence_lanes(
                     "checkpoint_seq and no snapshot identity column"
                 )
             else:
+                optional_generation_fields = [
+                    field for field in ("status", "receipts_verified", "updated_at")
+                    if field in generation_columns
+                ]
                 gen_row = con.execute(
                     f"SELECT generation_id, {snapshot_column} AS snapshot_sha256, checkpoint_seq"
-                    " FROM leontief_ucb1_generation ORDER BY write_seq DESC LIMIT 1"
+                    + (", " + ", ".join(optional_generation_fields) if optional_generation_fields else "")
+                    + " FROM leontief_ucb1_generation ORDER BY write_seq DESC LIMIT 1"
                 ).fetchone()
                 if gen_row is not None:
                     source_generation_row = dict(gen_row)
+        source_write_seq: int | None = None
+        if source_generation_row is not None:
+            # ERSIN5-TRANSPORT-CODERABBIT (6): the source plan version
+            # (write_seq of the newest bus generation) travels with every
+            # exported assignment row. It is read inside the same deferred
+            # snapshot but deliberately NOT folded into generation_check:
+            # the digest-bound source_generation identity stays exactly
+            # generation_id/snapshot_sha256/checkpoint_seq (PKG163 contract).
+            seq_row = con.execute(
+                "SELECT write_seq FROM leontief_ucb1_generation"
+                " ORDER BY write_seq DESC LIMIT 1"
+            ).fetchone()
+            if seq_row is not None:
+                source_write_seq = int(seq_row[0])
         if generation_schema_error is not None:
             generation_check = {
                 "status": "GENERATION_SCHEMA_MISMATCH",
@@ -665,7 +818,24 @@ def export_evidence_lanes(
                     "binding": "receipt_rows",
                 }
 
-        for lane, query in EVIDENCE_LANE_TABLES.items():
+        if require_bound and generation_check["status"] != "BOUND":
+            raise ValueError(f"bound evidence export refused: {generation_check['status']}")
+        if require_bound and "assignments" in selected_lanes and source_generation_row is None:
+            raise ValueError("bound assignment export requires a source generation row")
+        if require_bound and "assignments" in selected_lanes and (
+            source_generation_row.get("status") != "SUCCESS"
+            or source_generation_row.get("receipts_verified") != 1
+        ):
+            raise ValueError("GENERATION_NOT_VERIFIED: assignments require SUCCESS and verified receipts")
+
+        binding_ledger = _load_observation_binding_ledger(binding_ledger_path)
+        new_binding_ledger_entries: dict[str, dict[str, Any]] = {}
+
+        assignment_columns = {
+            str(row[1]) for row in con.execute("PRAGMA table_info(leontief_ucb1_assignment)")
+        } if "leontief_ucb1_assignment" in tables else set()
+        for lane in selected_lanes:
+            query = EVIDENCE_LANE_TABLES[lane]
             table = query.split(" FROM ", 1)[1].split(" ", 1)[0].strip()
             if table not in tables:
                 lanes[lane] = {"status": "MISSING", "reason": f"{table} not present on the source bus"}
@@ -675,14 +845,157 @@ def export_evidence_lanes(
                     " checkpoint_seq FROM ipc_closed_loop_receipts",
                     " checkpoint_seq, package_digest FROM ipc_closed_loop_receipts",
                 )
-            rows = [dict(r) for r in con.execute(query)]
             if lane in ("observations", "rewards"):
+                # ERSIN5-TRANSPORT-CODERABBIT (1): saved ROW provenance is
+                # readable only as a complete native column set; a partial
+                # provenance schema is not representable and fails closed
+                # (mirrors the importer's target schema contract).
+                lane_columns = {str(row[1]) for row in con.execute(f"PRAGMA table_info({table})")}
+                native_provenance = [
+                    field for field in
+                    ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest")
+                    if field in lane_columns
+                ]
+                if native_provenance and len(native_provenance) != 4:
+                    raise ValueError(
+                        f"partial native provenance on {table} is not representable:"
+                        f" {native_provenance}"
+                    )
+                if native_provenance:
+                    query = query.replace(
+                        f" FROM {table}",
+                        ", " + ", ".join(native_provenance) + f" FROM {table}",
+                        1,
+                    )
+            query_params: tuple[Any, ...] = ()
+            if lane == "assignments":
+                if "step" in assignment_columns:
+                    query = query.replace(
+                        "generation_id, rank, target_key",
+                        "generation_id, rank, step, target_key",
+                    )
+                if generation_check["status"] == "BOUND" and source_generation_row is not None:
+                    query = query.replace(
+                        " FROM leontief_ucb1_assignment ORDER BY",
+                        " FROM leontief_ucb1_assignment WHERE generation_id = ? ORDER BY",
+                    )
+                    query_params = (str(source_generation_row["generation_id"]),)
+            rows = [dict(r) for r in con.execute(query, query_params)]
+            if lane in ("observations", "rewards"):
+                # ERSIN5-TRANSPORT-CODERABBIT (1): only a matching receipt
+                # binding or the row's own saved provenance may attribute a
+                # row to a generation. The current canonical identity fills
+                # absent provenance ONLY while the source bus carries no
+                # binding epoch at all (no receipt rows, no generation
+                # state, no malformed generation schema): as soon as the
+                # source can prove any older generation, an unbound row is
+                # potentially historical and must stay unbound (the importer
+                # reports it as SKIPPED_UNBOUND) instead of receiving the
+                # current identity as false provenance.
+                epoch_known = bool(receipt_bindings) or source_generation_row is not None or generation_schema_error is not None
                 for row in rows:
-                    binding = receipt_bindings.get(str(row.get("run_id") or ""))
+                    run_id = str(row.get("run_id") or "")
+                    binding = receipt_bindings.get(run_id)
+                    first_bound = binding_ledger.get(run_id)
                     if binding:
                         for key in ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest"):
                             if key in binding and binding[key] is not None:
                                 row[key] = binding[key]
+                    elif first_bound is not None:
+                        # ERSIN5-TRANSPORT-CODERABBIT R2 (2): the additive
+                        # first-binding ledger is the immutable attribution
+                        # for runs that received the epoch-less bootstrap
+                        # identity once. A later canonical switch must never
+                        # re-attribute them (that would silently mint a
+                        # REPLAY_CONFLICT on the importer); only absent
+                        # fields are filled, saved values are compared below.
+                        for key, value in first_bound.items():
+                            if row.get(key) in (None, ""):
+                                row[key] = value
+                    elif explicit_source_identity is not None and not epoch_known:
+                        # VM1 owns observations but no native generation
+                        # table; with no receipt/generation epoch on the
+                        # source, the explicitly verified canonical identity
+                        # is the only attribution available. Receipt
+                        # bindings are never overwritten and no reward or
+                        # prior is synthesized.
+                        saved_native = [
+                            value for value in (
+                                row.get("generation_id"), row.get("snapshot_sha256"),
+                                row.get("checkpoint_seq"), row.get("package_digest"),
+                            )
+                            if value not in (None, "")
+                        ]
+                        if 0 < len(saved_native) < 4:
+                            # ERSIN5-TRANSPORT-CODERABBIT R3 (3): a partial
+                            # saved native binding is not representable --
+                            # mixing it with the bootstrap identity would
+                            # corrupt the row provenance, so fail closed.
+                            raise ValueError(
+                                "partial native observation provenance is not"
+                                f" representable for run {run_id}"
+                            )
+                        if not saved_native:
+                            # ERSIN5-TRANSPORT-CODERABBIT R3 (3): bootstrap
+                            # ONLY rows that are actually newly bound (no
+                            # saved native G1 binding may receive a G2
+                            # ledger entry), and ledger exactly the COMPLETE
+                            # resulting row binding so G1 stays G1 and no
+                            # follow-up conflict can be minted.
+                            for key, value in expected_identity.items():
+                                if row.get(key) in (None, ""):
+                                    row[key] = value
+                            if bound_package is not None and row.get("package_digest") in (None, ""):
+                                row["package_digest"] = bound_package
+                            resulting_binding = {
+                                "generation_id": row.get("generation_id"),
+                                "snapshot_sha256": row.get("snapshot_sha256"),
+                                "checkpoint_seq": row.get("checkpoint_seq"),
+                                "package_digest": row.get("package_digest"),
+                            }
+                            if run_id and all(
+                                resulting_binding[key] not in (None, "")
+                                for key in resulting_binding
+                            ):
+                                new_binding_ledger_entries[run_id] = resulting_binding
+                    if first_bound is not None:
+                        # ERSIN5-TRANSPORT-CODERABBIT R2 (2): a divergent
+                        # receipt/saved binding for an already-ledgered run
+                        # is a data break - fail closed, never a silent
+                        # re-attribution or overwrite.
+                        for key in ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest"):
+                            value = row.get(key)
+                            if value in (None, ""):
+                                continue
+                            ledger_value = first_bound[key]
+                            if key == "snapshot_sha256":
+                                mismatched = str(value).strip().lower() != str(ledger_value).strip().lower()
+                            elif key == "checkpoint_seq":
+                                try:
+                                    mismatched = isinstance(value, bool) or int(value) != int(ledger_value)
+                                except (TypeError, ValueError):
+                                    mismatched = True
+                            else:
+                                mismatched = str(value).strip() != str(ledger_value).strip()
+                            if mismatched:
+                                raise ValueError(
+                                    "observation binding ledger conflict for run"
+                                    f" {run_id}: ledger {first_bound} vs row {key}={value!r}"
+                                )
+            elif lane == "assignments" and generation_check["status"] == "BOUND":
+                for row in rows:
+                    row["source_generation_id"] = str(row.get("generation_id") or "")
+                    row.update(expected_identity)
+                    if bound_package is not None:
+                        row["package_digest"] = bound_package
+                    if source_write_seq is not None:
+                        # ERSIN5-TRANSPORT-CODERABBIT (6): version every
+                        # exported assignment row with the source plan's
+                        # write_seq so the importer can tell a legitimate
+                        # writer re-plan (strictly newer write_seq, atomic
+                        # group replace) from a same-seq tamper (fail-closed
+                        # REPLAY_CONFLICT, never a silent overwrite).
+                        row["source_write_seq"] = source_write_seq
             # Once a source generation exists (or its schema is malformed), the
             # complete generation_check is content-addressed too.  Otherwise a
             # BOUND -> GENERATION_MISMATCH transition with identical rows would
@@ -712,6 +1025,21 @@ def export_evidence_lanes(
                 tmp.write_text(body, encoding="utf-8")
                 os.replace(tmp, fpath)
                 lanes[lane] = {"status": "EXPORTED", "file": fname, "digest": digest, "row_count": len(rows)}
+        if binding_ledger_path is not None and new_binding_ledger_entries:
+            # ERSIN5-TRANSPORT-CODERABBIT R2 (2): persist every NEW
+            # bootstrap attribution additively and atomically; existing
+            # ledger entries are never rewritten (collision = fail closed).
+            # Without an explicit ledger path (plain CLI export) nothing is
+            # persisted - only the transport binds a ledger under evidence_root.
+            collisions = sorted(set(binding_ledger) & set(new_binding_ledger_entries))
+            if collisions:
+                raise ValueError(
+                    "observation binding ledger collision for runs: " + ", ".join(collisions)
+                )
+            _write_observation_binding_ledger(
+                Path(binding_ledger_path),
+                {**binding_ledger, **new_binding_ledger_entries},
+            )
         con.execute("COMMIT")
     finally:
         con.close()
@@ -724,6 +1052,7 @@ def export_evidence_lanes(
             "checkpoint_seq": int(generation.get("checkpoint_seq") or 0),
         },
         "generation_check": generation_check,
+        "lane_allowlist": list(selected_lanes),
         "lanes": lanes,
     }
 
@@ -795,7 +1124,11 @@ def _row_binding_status(
         value = row.get(key)
         if value is None or str(value).strip() == "":
             if lane in ("observations", "rewards", "effect_receipts"):
-                return "GENERATION_MISSING"
+                # ERSIN5-TRANSPORT-CODERABBIT (1): a row without any saved
+                # provenance and without a receipt binding is UNBOUND. It
+                # must never receive the current expected identity as
+                # false provenance; consumers skip it as SKIPPED_UNBOUND.
+                return "SKIPPED_UNBOUND"
             continue
         if key == "checkpoint_seq":
             try:
@@ -858,11 +1191,85 @@ def _validate_receipt_row(row: Mapping[str, Any]) -> None:
         raise _LaneValidationError("INVALID_LANE", "invalid receipt payload_sha256")
 
 
+def _validate_assignment_row(row: Mapping[str, Any]) -> None:
+    if not str(row.get("source_generation_id") or "").strip():
+        raise _LaneValidationError("GENERATION_MISSING", "assignment source generation is missing")
+    if not str(row.get("target_key") or "").strip():
+        raise _LaneValidationError("INVALID_LANE", "assignment target_key is empty")
+    for field in ("rank", "step"):
+        value = row.get(field)
+        if field == "step" and value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise _LaneValidationError("INVALID_LANE", f"assignment {field} must be positive")
+    if isinstance(row.get("is_exploration"), bool) or row.get("is_exploration") not in (0, 1):
+        raise _LaneValidationError("INVALID_LANE", "assignment is_exploration must be 0 or 1")
+    if row.get("channel") not in {"head", "exploitation"}:
+        raise _LaneValidationError("INVALID_LANE", "assignment channel is invalid")
+
+
+def _validate_import_assignment_row(row: Mapping[str, Any]) -> None:
+    """Fully validate one assignment lane row BEFORE any write transaction.
+
+    ERSIN5-TRANSPORT-CODERABBIT (2): generation_id, snapshot_sha256,
+    checkpoint_seq, package_digest and the versioning source_write_seq must
+    all be present and valid before the transaction starts, so the write
+    path can never hit an uncaught KeyError and an unbound or partial
+    assignment row never enters the bus (fail-closed, no silent skip of a
+    broken assignment contract file).
+    """
+    _validate_assignment_row(row)
+    if not str(row.get("generation_id") or "").strip():
+        raise _LaneValidationError("GENERATION_MISSING", "assignment generation_id is missing")
+    snapshot = str(row.get("snapshot_sha256") or "").strip().lower()
+    if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot):
+        raise _LaneValidationError("INVALID_LANE", "assignment snapshot_sha256 is invalid")
+    checkpoint = row.get("checkpoint_seq")
+    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int) or checkpoint <= 0:
+        raise _LaneValidationError("INVALID_LANE", "assignment checkpoint_seq must be a positive integer")
+    if not str(row.get("package_digest") or "").strip():
+        raise _LaneValidationError("PACKAGE_MISSING", "assignment package_digest is missing")
+    write_seq = row.get("source_write_seq")
+    if isinstance(write_seq, bool) or not isinstance(write_seq, int) or write_seq <= 0:
+        raise _LaneValidationError("INVALID_LANE", "assignment source_write_seq must be a positive integer")
+
+
+def _assignment_evidence_id(
+    row: Mapping[str, Any], expected: Mapping[str, Any], package_digest: str,
+) -> str:
+    """Content-addressed, versioned import identity for one assignment row.
+
+    ERSIN5-TRANSPORT-CODERABBIT (6): the identity covers the COMPLETE plan
+    version -- source_generation_id, rank, step, target_key,
+    is_exploration, channel and the source plan's source_write_seq -- plus
+    the canonical binding. A same-generation re-plan with a changed
+    target_key therefore yields a NEW assignment_id instead of colliding
+    with the previous plan under UNIQUE(source_generation_id, rank);
+    provenance stays additive for every plan version.
+    """
+    identity = {
+        "source_generation_id": str(row.get("source_generation_id") or ""),
+        "rank": int(row.get("rank") or 0),
+        "step": (int(row["step"]) if row.get("step") is not None else None),
+        "target_key": str(row.get("target_key") or ""),
+        "is_exploration": int(row.get("is_exploration") or 0),
+        "channel": str(row.get("channel") or ""),
+        "source_write_seq": int(row.get("source_write_seq") or 0),
+        "generation_id": str(expected["generation_id"]),
+        "snapshot_sha256": str(expected["snapshot_sha256"]),
+        "checkpoint_seq": int(expected["checkpoint_seq"]),
+        "package_digest": package_digest,
+    }
+    return "vm2-assignment-" + hashlib.sha256(
+        _evidence_canonical_json(identity).encode("utf-8")
+    ).hexdigest()
+
+
 def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None = None, package_digest: str | None = None, run_ids: list[str] | None = None) -> dict[str, Any]:
-    """Read both lanes from one RO snapshot with required provenance."""
+    """Read allowed lanes from one RO snapshot with required provenance."""
     path = Path(bus_path)
     if not path.is_file():
-        return {"status": "MISSING_BUS", "bus_path": str(path), "observations": [], "effect_receipts": []}
+        return {"status": "MISSING_BUS", "bus_path": str(path), "observations": [], "effect_receipts": [], "assignments": []}
     expected = _generation_identity(generation) if generation is not None else None
     package = _package_binding(package_digest) if package_digest is not None else None
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
@@ -876,7 +1283,7 @@ def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None 
         if "cross_node_evidence_provenance" in tables:
             for row in con.execute("SELECT lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest FROM cross_node_evidence_provenance"):
                 provenance[(str(row[0]), str(row[1]))] = {"generation_id": row[2], "snapshot_sha256": row[3], "checkpoint_seq": row[4], "package_digest": row[5]}
-        result: dict[str, Any] = {"status": "OK", "bus_path": str(path), "observations": [], "effect_receipts": [], "provenance_rows": len(provenance)}
+        result: dict[str, Any] = {"status": "OK", "bus_path": str(path), "observations": [], "effect_receipts": [], "assignments": [], "provenance_rows": len(provenance)}
         wanted = set(run_ids) if run_ids is not None else None
         for lane, table in (("observations", "ipc_framework_observations"), ("effect_receipts", "ipc_closed_loop_receipts")):
             if table not in tables:
@@ -902,9 +1309,37 @@ def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None 
                 if package is not None and str(row.get("package_digest") or "").strip() != package:
                     continue
                 result[lane].append(row)
+        table = "cross_node_leontief_assignments"
+        if table in tables:
+            for raw in con.execute(
+                "SELECT assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel "
+                "FROM cross_node_leontief_assignments ORDER BY rank,assignment_id"
+            ):
+                row = dict(raw)
+                assignment_id = str(row["assignment_id"])
+                if wanted is not None and assignment_id not in wanted:
+                    continue
+                bound = provenance.get(("assignments", assignment_id))
+                if bound is None:
+                    continue
+                for key in ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest"):
+                    row[key] = bound[key]
+                if expected is not None and _row_binding_status(row, "assignments", expected, package or str(row.get("package_digest") or "")) is not None:
+                    continue
+                if package is not None and str(row.get("package_digest") or "").strip() != package:
+                    continue
+                try:
+                    _validate_assignment_row(row)
+                except _LaneValidationError:
+                    continue
+                result["assignments"].append(row)
         result["observation_count"] = len(result["observations"])
         result["receipt_count"] = len(result["effect_receipts"])
-        result["reader_effect"] = bool(expected is not None and package is not None and (result["observation_count"] or result["receipt_count"]))
+        result["assignment_count"] = len(result["assignments"])
+        result["reader_effect"] = bool(
+            expected is not None and package is not None
+            and (result["observation_count"] or result["receipt_count"] or result["assignment_count"])
+        )
         return result
     finally:
         try:
@@ -949,18 +1384,260 @@ def discover_evidence_binding(ipc_bus: Path) -> dict[str, Any]:
         con.close()
 
 
-def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[str, Any], package_digest: str, *, report_path: Path | None = None) -> dict[str, Any]:
-    """Add validated VM1 rows; identical replay is ignored and conflict rolls back."""
-    expected, package = _generation_identity(generation), _package_binding(package_digest)
-    fail = lambda status, error=None, **extra: {"status": status, "error": error, "imported": 0, "duplicates": 0, "reader_effect": False, **extra}
-    files = sorted(Path(lane_dir).glob("evidence_*.json")) if Path(lane_dir).is_dir() else []
-    if not files:
-        return fail("MISSING_LANES")
-    accepted: dict[str, list[dict[str, Any]]] = {"observations": [], "effect_receipts": []}
-    reports: dict[str, Any] = {}
-    skipped: list[dict[str, str]] = []
-    seen = 0
+def _lane_file_name_lane(name: str) -> str | None:
+    """Parse the deterministic lane file name; None if not digest-addressed.
+
+    Format: evidence_<lane>_<gen-tag>_<digest16>.json where <lane> may
+    itself contain underscores (effect_receipts). The name is parsed from
+    the right: <digest16>.json (21 chars), then the generation tag; the
+    remaining middle is the lane and must be a known evidence lane.
+    """
+    parts = name.split("_")
+    if len(parts) < 4 or parts[0] != "evidence":
+        return None
+    digest_part = parts[-1]
+    digest16 = digest_part[:-5] if digest_part.endswith(".json") else ""
+    if len(digest16) != 16 or any(ch not in "0123456789abcdef" for ch in digest16):
+        return None
+    if not parts[-2]:
+        return None
+    lane = "_".join(parts[1:-2])
+    return lane if lane in EVIDENCE_LANE_TABLES else None
+
+
+def _newest_lane_file_per_lane(files: list[Path]) -> tuple[dict[str, list[Path]], list[dict[str, str]]]:
+    """Group digest-addressed lane files by lane; report non-addressable names.
+
+    ERSIN5-TRANSPORT-CODERABBIT (7): only the NEWEST complete lane file per
+    lane (one delivery direction per transport cycle) stays active; older
+    same-lane files are SUPERSEDED and are never re-imported. A file whose
+    name is not the deterministic evidence_<lane>_<gen8>_<digest16>.json
+    pattern stays fail-closed INVALID_LANE exactly like the lane reader
+    itself would reject it.
+    """
+    by_lane: dict[str, list[Path]] = {}
+    rejected: list[dict[str, str]] = []
     for path in files:
+        lane = _lane_file_name_lane(path.name)
+        if lane is None:
+            rejected.append({"file": path.name, "status": "INVALID_LANE"})
+        else:
+            by_lane.setdefault(lane, []).append(path)
+    return by_lane, rejected
+
+
+def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[str, Any], package_digest: str, *, report_path: Path | None = None, lane_allowlist: Any = None) -> dict[str, Any]:
+    """Add only allowlisted, bound rows; replay is idempotent and conflicts roll back.
+
+    ERSIN5-TRANSPORT-CODERABBIT (2/6/7):
+    - assignment rows are fully validated (generation identity, package and
+      the source plan's write_seq) BEFORE the write transaction starts;
+    - a legitimate same-generation writer re-plan (strictly newer
+      source_write_seq) atomically replaces the whole assignment group,
+      while a same-seq row change stays a fail-closed REPLAY_CONFLICT;
+    - only the newest lane file per lane is imported actively and every
+      successfully imported file is archived additively under processed/;
+      a failed import keeps its files active. With no active file left, an
+      already archived newest file per lane is confirmed read-only against
+      the provenance storage as an honest REPLAYED result.
+    """
+    expected, package = _generation_identity(generation), _package_binding(package_digest)
+    selected_lanes = _lane_allowlist(
+        lane_allowlist, default=("observations", "effect_receipts"),
+    )
+    fail = lambda status, error=None, **extra: {"status": status, "error": error, "imported": 0, "duplicates": 0, "reader_effect": False, **extra}
+    lane_root = Path(lane_dir)
+    processed_dir = lane_root / "processed"
+    files = sorted(lane_root.glob("evidence_*.json")) if lane_root.is_dir() else []
+    processed_files = sorted(processed_dir.glob("evidence_*.json")) if processed_dir.is_dir() else []
+    if not files and not processed_files:
+        return fail("MISSING_LANES")
+    skipped: list[dict[str, str]] = []
+    files_by_lane, name_rejected = _newest_lane_file_per_lane(files)
+    if name_rejected:
+        return fail("INVALID_LANE", f"lane file name is not digest-addressed: {name_rejected[0]['file']}")
+    active: list[Path] = []
+    superseded_by_lane: dict[str, list[Path]] = {}
+    for lane_name, group in files_by_lane.items():
+        if lane_name in selected_lanes:
+            newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
+            active.append(newest)
+            for other in group:
+                if other != newest:
+                    skipped.append({"file": other.name, "status": "SUPERSEDED"})
+                    superseded_by_lane.setdefault(lane_name, []).append(other)
+        else:
+            skipped.extend({"file": item.name, "status": "LANE_NOT_ALLOWED"} for item in group)
+    if not active:
+        # ERSIN5-TRANSPORT-CODERABBIT (7): nothing active arrived for the
+        # selected lanes. The newest already-imported file per lane under
+        # processed/ is confirmed read-only against the provenance storage:
+        # an archived delivery that is committed on the bus is an honest
+        # REPLAYED result (no repeated import, no write transaction).
+        archive_by_lane, archive_invalid = _newest_lane_file_per_lane(processed_files)
+        if archive_invalid:
+            return fail("INVALID_LANE", f"archived lane file name is not digest-addressed: {archive_invalid[0]['file']}")
+        archive_candidates = [
+            max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
+            for lane_name, group in archive_by_lane.items()
+            if lane_name in selected_lanes
+        ]
+        if not archive_candidates:
+            return fail("MISSING_LANES")
+        archive_skipped: list[dict[str, str]] = list(skipped)
+        archive_evidence: list[tuple[str, str, Mapping[str, Any]]] = []
+        for path in archive_candidates:
+            try:
+                payload = read_evidence_lane(path, expected, package)
+            except _LaneValidationError as exc:
+                if exc.code in {"GENERATION_MISMATCH", "PACKAGE_MISMATCH", "GENERATION_MISSING", "PACKAGE_MISSING"}:
+                    archive_skipped.append({"file": path.name, "status": exc.code})
+                    continue
+                return fail(exc.code, str(exc))
+            lane = str(payload["lane"])
+            for row in payload["rows"]:
+                if _row_binding_status(row, lane, expected, package) is not None:
+                    continue
+                if lane == "assignments":
+                    archive_evidence.append(("assignments", _assignment_evidence_id(row, expected, package), row))
+                else:
+                    archive_evidence.append((lane, str(row.get("run_id") or ""), row))
+        if not archive_evidence:
+            codes = {item["status"] for item in archive_skipped}
+            status = ("PACKAGE_MISMATCH_SKIPPED" if codes and codes <= {"PACKAGE_MISMATCH", "PACKAGE_MISSING"}
+                      else "GENERATION_MISSING" if "GENERATION_MISSING" in codes
+                      else "GENERATION_MISMATCH_SKIPPED")
+            return fail(status, skipped_files=archive_skipped, archived_replay=True)
+        bus = Path(target_bus)
+        if not bus.is_file() or bus.is_symlink():
+            return fail("MISSING_BUS")
+        replay_con = sqlite3.connect(bus.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+        try:
+            replay_con.execute("PRAGMA busy_timeout=5000")
+            replay_con.execute("PRAGMA query_only=ON")
+            replay_tables = {
+                str(row[0]) for row in replay_con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            replay_columns: dict[str, list[str]] = {}
+            for table, base_columns in (
+                ("ipc_framework_observations", [
+                    "run_id", "framework_id", "target_slug", "module_fn", "defect_class",
+                    "reward_class", "observed_delta", "source_sha256", "observed_at_ms",
+                ]),
+                ("ipc_closed_loop_receipts", [
+                    "run_id", "target", "invariant_id", "leontief_prior", "ucb_arm",
+                    "verifier_family", "verdict", "patched_control", "next_decision",
+                    "payload_sha256", "recorded_at_ms", "generation_id", "snapshot_sha256", "checkpoint_seq",
+                ]),
+            ):
+                columns = list(base_columns)
+                if table in replay_tables:
+                    present = {
+                        str(row[1]) for row in replay_con.execute(f"PRAGMA table_info({table})")
+                    }
+                    native = [
+                        key for key in ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest")
+                        if key in present
+                    ]
+                    if table == "ipc_framework_observations" and native and len(native) == 4:
+                        columns = columns + native
+                    if table == "ipc_closed_loop_receipts" and "package_digest" in present:
+                        columns = columns + ["package_digest"]
+                replay_columns[table] = columns
+            archive_duplicates = 0
+            for lane, evidence_id, row in archive_evidence:
+                # ERSIN5-TRANSPORT-CODERABBIT R3 (1): an archived delivery is
+                # REPLAYED only if the COMPLETE binding AND the row hash
+                # still match the committed provenance -- a divergent
+                # observed_delta (or any other field) under the same run_id
+                # is a fail-closed REPLAY_CONFLICT, never an honest REPLAYED.
+                row_sha256 = hashlib.sha256(
+                    _evidence_canonical_json(row).encode("utf-8")
+                ).hexdigest()
+                saved = replay_con.execute(
+                    "SELECT generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256"
+                    " FROM cross_node_evidence_provenance WHERE lane=? AND run_id=?",
+                    (lane, evidence_id),
+                ).fetchone()
+                if saved is None or list(saved) != [
+                    str(row.get("generation_id")),
+                    str(row.get("snapshot_sha256")),
+                    int(row.get("checkpoint_seq") or 0),
+                    str(row.get("package_digest")),
+                    row_sha256,
+                ]:
+                    return fail(
+                        "REPLAY_CONFLICT",
+                        f"archived lane row diverges from the committed provenance: {lane}/{evidence_id}",
+                        skipped_files=archive_skipped,
+                    )
+                # the bus row itself must still carry the archived delivery
+                if lane == "assignments":
+                    existing = replay_con.execute(
+                        "SELECT assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel"
+                        " FROM cross_node_leontief_assignments WHERE assignment_id=?",
+                        (evidence_id,),
+                    ).fetchone()
+                    if existing is None:
+                        # legitimately superseded ONLY by a strictly newer plan
+                        state = replay_con.execute(
+                            "SELECT source_write_seq FROM cross_node_assignment_plan_state"
+                            " WHERE source_generation_id=?",
+                            (str(row.get("source_generation_id") or ""),),
+                        ).fetchone()
+                        if state is None or int(state[0]) <= int(row.get("source_write_seq") or 0):
+                            return fail(
+                                "REPLAY_CONFLICT",
+                                f"archived assignment vanished without a newer plan: {evidence_id}",
+                                skipped_files=archive_skipped,
+                            )
+                    elif list(existing) != [
+                        evidence_id,
+                        str(row.get("source_generation_id")),
+                        int(row.get("rank") or 0),
+                        (int(row["step"]) if row.get("step") is not None else None),
+                        str(row.get("target_key")),
+                        int(row.get("is_exploration") or 0),
+                        str(row.get("channel")),
+                    ]:
+                        return fail(
+                            "REPLAY_CONFLICT",
+                            f"archived assignment row diverges from the bus: {evidence_id}",
+                            skipped_files=archive_skipped,
+                        )
+                else:
+                    table = (
+                        "ipc_framework_observations" if lane == "observations"
+                        else "ipc_closed_loop_receipts"
+                    )
+                    columns = replay_columns[table]
+                    values = [row.get(column) for column in columns]
+                    existing = replay_con.execute(
+                        f"SELECT {','.join(columns)} FROM {table} WHERE run_id=?",
+                        (evidence_id,),
+                    ).fetchone()
+                    if existing is None or list(existing) != values:
+                        return fail(
+                            "REPLAY_CONFLICT",
+                            f"archived lane row diverges from the bus: {lane}/{evidence_id}",
+                            skipped_files=archive_skipped,
+                        )
+                archive_duplicates += 1
+        finally:
+            replay_con.close()
+        replay_run_ids = sorted({evidence_id for _, evidence_id, _ in archive_evidence})
+        reader = read_cross_node_bus(bus, generation=expected, package_digest=package, run_ids=replay_run_ids)
+        result = {"status": "REPLAYED", "bus_path": str(bus), "generation": expected, "package_digest": package, "lane_allowlist": list(selected_lanes), "imported": 0, "duplicates": archive_duplicates, "lanes": {}, "skipped_files": archive_skipped, "archived_replay": True, "archive_dir": str(processed_dir), "archived_files": [], "reader": reader, "reader_effect": bool(reader.get("reader_effect")), "provenance_storage": "cross_node_evidence_provenance", "E2": 0, "E3": 0, "full_loop_accepted": False}
+        if report_path is not None:
+            _write_json_atomic(Path(report_path), result)
+        return result
+    accepted: dict[str, list[dict[str, Any]]] = {lane: [] for lane in selected_lanes}
+    reports: dict[str, Any] = {}
+    delivered_files: list[Path] = []
+    seen = 0
+    for path in active:
         try:
             payload = read_evidence_lane(path, expected, package)
         except _LaneValidationError as exc:
@@ -968,33 +1645,61 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                 skipped.append({"file": path.name, "status": exc.code})
                 continue
             return fail(exc.code, str(exc))
-        seen += 1
         lane = str(payload["lane"])
         if lane not in accepted:
-            reports[lane] = {"status": "AUTHENTICATED_READ_ONLY", "row_count": len(payload["rows"])}
+            skipped.append({"file": path.name, "status": "LANE_NOT_ALLOWED"})
             continue
-        kept, skipped_rows = [], 0
+        seen += 1
+        kept, skipped_rows, skipped_unbound = [], 0, 0
         for row in payload["rows"]:
-            if _row_binding_status(row, lane, expected, package) is not None:
+            if lane == "assignments":
+                # ERSIN5-TRANSPORT-CODERABBIT (2): an assignment lane is ONE
+                # complete plan contract; every row is fully validated (all
+                # binding and version fields) BEFORE any filtering decision
+                # or transaction, so a partial row is a fail-closed contract
+                # breach, never a silent skip and never an uncaught KeyError
+                # in the write path.
+                try:
+                    _validate_import_assignment_row(row)
+                except _LaneValidationError as exc:
+                    return fail(exc.code, str(exc))
+            binding_status = _row_binding_status(row, lane, expected, package)
+            if binding_status is not None:
                 skipped_rows += 1
+                if binding_status == "SKIPPED_UNBOUND":
+                    skipped_unbound += 1
                 continue
-            try:
-                (_validate_observation_row if lane == "observations" else _validate_receipt_row)(row)
-            except _LaneValidationError as exc:
-                return fail(exc.code, str(exc))
+            if lane != "assignments":
+                try:
+                    validator = {
+                        "observations": _validate_observation_row,
+                        "effect_receipts": _validate_receipt_row,
+                    }.get(lane)
+                    if validator is None:
+                        raise _LaneValidationError("LANE_NOT_ALLOWED", f"import lane is not writable: {lane}")
+                    validator(row)
+                except _LaneValidationError as exc:
+                    return fail(exc.code, str(exc))
             kept.append(row)
         accepted[lane].extend(kept)
-        reports[lane] = {"status": "BOUND" if kept else "FILTERED", "row_count": len(payload["rows"]), "accepted_rows": len(kept), "skipped_rows": skipped_rows, "file": path.name}
+        if kept:
+            delivered_files.append(path)
+        reports[lane] = {"status": "BOUND" if kept else "FILTERED", "row_count": len(payload["rows"]), "accepted_rows": len(kept), "skipped_rows": skipped_rows, "skipped_unbound": skipped_unbound, "file": path.name}
     if not seen:
         codes = {item["status"] for item in skipped}
         status = "PACKAGE_MISMATCH_SKIPPED" if codes and codes <= {"PACKAGE_MISMATCH", "PACKAGE_MISSING"} else "GENERATION_MISSING" if "GENERATION_MISSING" in codes else "GENERATION_MISMATCH_SKIPPED" if skipped else "MISSING_LANES"
         return fail(status, skipped_files=skipped)
-    if not accepted["observations"] and not accepted["effect_receipts"]:
+    if not any(accepted.values()):
+        if seen and selected_lanes == ("assignments",) and all(
+            report.get("row_count") == 0 for report in reports.values()
+        ):
+            return fail("EMPTY_ASSIGNMENTS", lanes=reports, skipped_files=skipped)
         return fail("GENERATION_MISMATCH_SKIPPED", lanes=reports, skipped_files=skipped)
     bus = Path(target_bus)
     if not bus.is_file() or bus.is_symlink():
         return fail("MISSING_BUS")
     inserted = duplicates = 0
+    replaced_assignments = 0
     run_ids: list[str] = []
     con = sqlite3.connect(str(bus), timeout=20.0, isolation_level=None)
     try:
@@ -1004,8 +1709,10 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         obs = ["run_id", "framework_id", "target_slug", "module_fn", "defect_class", "reward_class", "observed_delta", "source_sha256", "observed_at_ms"]
         rec = ["run_id", "target", "invariant_id", "leontief_prior", "ucb_arm", "verifier_family", "verdict", "patched_control", "next_decision", "payload_sha256", "recorded_at_ms", "generation_id", "snapshot_sha256", "checkpoint_seq"]
         target_columns = {table: {str(row[1]) for row in con.execute(f"PRAGMA table_info({table})")} for table in ("ipc_framework_observations", "ipc_closed_loop_receipts")}
-        if not set(obs).issubset(target_columns["ipc_framework_observations"]) or not set(rec).issubset(target_columns["ipc_closed_loop_receipts"]):
-            raise _LaneValidationError("TARGET_SCHEMA_MISSING", "target observation/receipt columns are missing")
+        if "observations" in selected_lanes and not set(obs).issubset(target_columns["ipc_framework_observations"]):
+            raise _LaneValidationError("TARGET_SCHEMA_MISSING", "target observation columns are missing")
+        if "effect_receipts" in selected_lanes and not set(rec).issubset(target_columns["ipc_closed_loop_receipts"]):
+            raise _LaneValidationError("TARGET_SCHEMA_MISSING", "target receipt columns are missing")
         provenance_fields = ["generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest"]
         native_obs = [key for key in provenance_fields if key in target_columns["ipc_framework_observations"]]
         if native_obs and len(native_obs) != len(provenance_fields):
@@ -1013,7 +1720,35 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         if native_obs:
             obs = obs + provenance_fields
         con.execute(CROSS_NODE_PROVENANCE_DDL)
-        for lane, table, columns in (("observations", "ipc_framework_observations", obs), ("effect_receipts", "ipc_closed_loop_receipts", rec)):
+
+        def persist_provenance(lane: str, evidence_id: str, row: Mapping[str, Any]) -> None:
+            values = [
+                lane, evidence_id, str(row["generation_id"]),
+                str(row["snapshot_sha256"]), int(row["checkpoint_seq"]),
+                str(row["package_digest"]),
+                hashlib.sha256(_evidence_canonical_json(row).encode("utf-8")).hexdigest(),
+            ]
+            con.execute(
+                "INSERT OR IGNORE INTO cross_node_evidence_provenance "
+                "(lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256)"
+                " VALUES (?,?,?,?,?,?,?)", values,
+            )
+            saved = con.execute(
+                "SELECT lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256"
+                " FROM cross_node_evidence_provenance WHERE lane=? AND run_id=?",
+                (lane, evidence_id),
+            ).fetchone()
+            if saved is None or list(saved) != values:
+                raise _LaneValidationError(
+                    "REPLAY_CONFLICT", f"provenance conflict for {lane} row {evidence_id}"
+                )
+
+        writable_lanes = []
+        if "observations" in selected_lanes:
+            writable_lanes.append(("observations", "ipc_framework_observations", obs))
+        if "effect_receipts" in selected_lanes:
+            writable_lanes.append(("effect_receipts", "ipc_closed_loop_receipts", rec))
+        for lane, table, columns in writable_lanes:
             if table == "ipc_closed_loop_receipts" and "package_digest" in target_columns[table]:
                 columns = columns + ["package_digest"]
             for row in accepted[lane]:
@@ -1026,42 +1761,184 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                 if list(existing) != values:
                     raise _LaneValidationError("REPLAY_CONFLICT", f"conflicting replay for run_id {row['run_id']}")
                 core_changed = con.total_changes > before
-                provenance_values = [
-                    lane, str(row["run_id"]), str(row["generation_id"]),
-                    str(row["snapshot_sha256"]), int(row["checkpoint_seq"]),
-                    str(row["package_digest"]),
-                    hashlib.sha256(_evidence_canonical_json(row).encode("utf-8")).hexdigest(),
-                ]
-                con.execute(
-                    "INSERT OR IGNORE INTO cross_node_evidence_provenance "
-                    "(lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256)"
-                    " VALUES (?,?,?,?,?,?,?)", provenance_values,
-                )
-                saved_provenance = con.execute(
-                    "SELECT lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256"
-                    " FROM cross_node_evidence_provenance WHERE lane=? AND run_id=?",
-                    (lane, str(row["run_id"])),
-                ).fetchone()
-                if saved_provenance is None or list(saved_provenance) != provenance_values:
-                    raise _LaneValidationError(
-                        "REPLAY_CONFLICT", f"provenance conflict for run_id {row['run_id']}"
-                    )
+                persist_provenance(lane, str(row["run_id"]), row)
                 inserted += int(core_changed)
                 duplicates += int(not core_changed)
                 run_ids.append(str(row["run_id"]))
+        if "assignments" in selected_lanes:
+            con.execute(CROSS_NODE_ASSIGNMENT_DDL)
+            con.execute(CROSS_NODE_ASSIGNMENT_PLAN_STATE_DDL)
+            groups: dict[str, list[Mapping[str, Any]]] = {}
+            for row in accepted["assignments"]:
+                groups.setdefault(str(row["source_generation_id"]), []).append(row)
+            for source_generation, group_rows in sorted(groups.items()):
+                # ERSIN5-TRANSPORT-CODERABBIT (6): one lane file carries
+                # exactly ONE plan version per source generation; mixed
+                # write_seqs inside one group are an invalid contract file.
+                write_seqs = {int(row["source_write_seq"]) for row in group_rows}
+                if len(write_seqs) != 1:
+                    raise _LaneValidationError(
+                        "INVALID_LANE",
+                        f"assignment rows mix plan write_seqs for {source_generation}",
+                    )
+                write_seq = write_seqs.pop()
+                ordered = sorted(group_rows, key=lambda item: int(item["rank"]))
+                new_values = [
+                    [
+                        _assignment_evidence_id(row, expected, package),
+                        source_generation,
+                        int(row["rank"]),
+                        (int(row["step"]) if row.get("step") is not None else None),
+                        str(row["target_key"]),
+                        int(row["is_exploration"]),
+                        str(row["channel"]),
+                    ]
+                    for row in ordered
+                ]
+                existing = [
+                    list(item) for item in con.execute(
+                        "SELECT assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel"
+                        " FROM cross_node_leontief_assignments WHERE source_generation_id=? ORDER BY rank",
+                        (source_generation,),
+                    )
+                ]
+                state = con.execute(
+                    "SELECT source_write_seq FROM cross_node_assignment_plan_state"
+                    " WHERE source_generation_id=?",
+                    (source_generation,),
+                ).fetchone()
+                if existing:
+                    if state is None:
+                        # Unversioned legacy rows (imported before the
+                        # versioned contract): adopt ONLY a byte-identical
+                        # content replay by re-addressing the group with
+                        # versioned ids; any difference stays REPLAY_CONFLICT
+                        # and never silently overwrites legacy evidence.
+                        if [value[1:] for value in existing] != [value[1:] for value in new_values]:
+                            raise _LaneValidationError(
+                                "REPLAY_CONFLICT",
+                                f"conflicting assignment replay for {source_generation}",
+                            )
+                        con.execute(
+                            "DELETE FROM cross_node_leontief_assignments WHERE source_generation_id=?",
+                            (source_generation,),
+                        )
+                        replaced_assignments += len(existing)
+                    else:
+                        previous_seq = int(state[0])
+                        if write_seq < previous_seq:
+                            # an older plan version can never roll the
+                            # imported state back (no silent downgrade)
+                            raise _LaneValidationError(
+                                "REPLAY_CONFLICT",
+                                f"stale assignment plan replay for {source_generation}",
+                            )
+                        if write_seq == previous_seq and existing != new_values:
+                            # same plan version with different rows: a
+                            # tampered source, never a silent overwrite
+                            raise _LaneValidationError(
+                                "REPLAY_CONFLICT",
+                                f"conflicting assignment replay for {source_generation}",
+                            )
+                        if write_seq > previous_seq:
+                            # legitimate same-generation writer re-plan
+                            # (fresh monotonic write_seq): atomically replace
+                            # the WHOLE group so the control reader never
+                            # sees a mixed old+new assignment state.
+                            con.execute(
+                                "DELETE FROM cross_node_leontief_assignments WHERE source_generation_id=?",
+                                (source_generation,),
+                            )
+                            replaced_assignments += len(existing)
+                elif state is not None:
+                    raise _LaneValidationError(
+                        "REPLAY_CONFLICT",
+                        f"assignment plan state exists without rows for {source_generation}",
+                    )
+                for row, values in zip(ordered, new_values):
+                    before = con.total_changes
+                    con.execute(
+                        "INSERT OR IGNORE INTO cross_node_leontief_assignments "
+                        "(assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel)"
+                        " VALUES (?,?,?,?,?,?,?)", values,
+                    )
+                    existing_row = con.execute(
+                        "SELECT assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel"
+                        " FROM cross_node_leontief_assignments WHERE assignment_id=?",
+                        (values[0],),
+                    ).fetchone()
+                    if existing_row is None or list(existing_row) != values:
+                        raise _LaneValidationError(
+                            "REPLAY_CONFLICT", f"conflicting assignment replay for {values[0]}"
+                        )
+                    core_changed = con.total_changes > before
+                    persist_provenance("assignments", values[0], row)
+                    inserted += int(core_changed)
+                    duplicates += int(not core_changed)
+                    run_ids.append(values[0])
+                con.execute(
+                    "INSERT INTO cross_node_assignment_plan_state"
+                    " (source_generation_id,source_write_seq,assignment_count,imported_at_ms)"
+                    " VALUES (?,?,?,?)"
+                    " ON CONFLICT(source_generation_id) DO UPDATE SET"
+                    " source_write_seq=excluded.source_write_seq,"
+                    " assignment_count=excluded.assignment_count,"
+                    " imported_at_ms=excluded.imported_at_ms",
+                    (source_generation, write_seq, len(new_values), int(time.time() * 1000.0)),
+                )
         con.execute("COMMIT")
     except _LaneValidationError as exc:
         try: con.execute("ROLLBACK")
         except sqlite3.Error: pass
         return fail(exc.code, str(exc))
-    except (sqlite3.Error, OSError) as exc:
+    except (sqlite3.Error, OSError, KeyError) as exc:
+        # ERSIN5-TRANSPORT-CODERABBIT (2): a missing row field can never
+        # escape as an uncaught KeyError; the transaction rolls back and
+        # reports IMPORT_FAILED fail-closed (validation should have caught
+        # it before BEGIN, this is the defensive belt).
         try: con.execute("ROLLBACK")
         except sqlite3.Error: pass
         return fail("IMPORT_FAILED", f"{type(exc).__name__}: {exc}")
     finally:
         con.close()
+    # ERSIN5-TRANSPORT-CODERABBIT (7 + R2-1): every successfully imported
+    # active file is archived ADDITIVELY under processed/ (never overwritten,
+    # no evidence history destroyed), AND the files it superseded leave the
+    # active selection permanently in the same additive processed/ archive --
+    # otherwise a superseded stale plan file would become the "newest" active
+    # file after the next cycle and mint a REPLAY_CONFLICT forever. A failed
+    # import above keeps ALL files active; an archive name collision with
+    # different bytes is reported instead of silently replacing evidence.
+    archived: list[str] = []
+    archived_superseded: list[str] = []
+    archive_conflicts: list[dict[str, str]] = []
+    processed_dir = lane_root / "processed"
+
+    def _archive_additively(path: Path, target: list[str]) -> None:
+        destination = processed_dir / path.name
+        if destination.exists():
+            if destination.read_bytes() == path.read_bytes():
+                # the additive history is already complete in processed/;
+                # removing the duplicate active copy loses no evidence
+                path.unlink()
+                target.append(path.name)
+            else:
+                archive_conflicts.append({"file": path.name, "status": "ARCHIVE_CONFLICT"})
+        else:
+            os.replace(path, destination)
+            target.append(path.name)
+
+    if delivered_files:
+        processed_dir.mkdir(parents=True, exist_ok=True)
+        for path in delivered_files:
+            _archive_additively(path, archived)
+        delivered_lanes = {_lane_file_name_lane(path.name) for path in delivered_files}
+        for lane_name, paths in superseded_by_lane.items():
+            if lane_name in delivered_lanes:
+                for path in paths:
+                    _archive_additively(path, archived_superseded)
     reader = read_cross_node_bus(bus, generation=expected, package_digest=package, run_ids=sorted(set(run_ids)))
-    result = {"status": "IMPORTED" if inserted else "REPLAYED", "bus_path": str(bus), "generation": expected, "package_digest": package, "imported": inserted, "duplicates": duplicates, "lanes": reports, "skipped_files": skipped, "reader": reader, "reader_effect": bool(reader.get("reader_effect")), "provenance_storage": "cross_node_evidence_provenance", "E2": 0, "E3": 0, "full_loop_accepted": False}
+    result = {"status": "IMPORTED" if inserted else "REPLAYED", "bus_path": str(bus), "generation": expected, "package_digest": package, "lane_allowlist": list(selected_lanes), "imported": inserted, "duplicates": duplicates, "replaced_assignments": replaced_assignments, "lanes": reports, "skipped_files": skipped, "archived_files": archived, "archived_superseded_files": archived_superseded, "archive_dir": str(processed_dir), "archive_conflicts": archive_conflicts, "reader": reader, "reader_effect": bool(reader.get("reader_effect")), "provenance_storage": "cross_node_evidence_provenance", "E2": 0, "E3": 0, "full_loop_accepted": False}
     if report_path is not None:
         _write_json_atomic(Path(report_path), result)
     return result
@@ -1101,6 +1978,28 @@ def canonical_package_binding(canonical_export: Path) -> str:
     metadata = table.schema.metadata or {}
     fallback = metadata.get(b"package_digest", b"").decode("utf-8", "ignore")
     return _rows_package_binding(table.to_pylist(), fallback)
+
+
+def canonical_leontief_rows(canonical_export: Path) -> list[dict[str, Any]]:
+    """Read the exact target/package rows used to anchor assignment selectors."""
+    with Path(canonical_export).open("rb") as stream:
+        rows = ipc.open_file(stream).read_all().to_pylist()
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("canonical Leontief rows must be objects")
+        target_key = str(row.get("target_key") or "").strip()
+        module_fn = str(row.get("module_fn") or "").strip()
+        package = str(row.get("move_package_digest") or "").strip()
+        target = str(row.get("doc_package_key") or row.get("protocol_slug") or "").strip()
+        if not target_key or not module_fn or not package or not target:
+            raise ValueError("canonical Leontief row lacks target/module/package identity")
+        if isinstance(row.get("checkpoint_seq"), bool) or not isinstance(row.get("checkpoint_seq"), int):
+            raise ValueError("canonical Leontief row lacks an integer checkpoint_seq")
+        result.append(dict(row))
+    if not result:
+        raise ValueError("canonical Leontief export has no target rows")
+    return result
 
 
 def _priors_document_rows(document: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -1504,8 +2403,255 @@ def _verify_remote_sha_output(
     }
 
 
+def verify_production_host_role(
+    expected_role: str, *, metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Bind a productive caller to its Azure VM role through IMDS compute metadata."""
+    role = str(expected_role).strip().lower()
+    if role not in PROD_HOST_ROLES:
+        raise ValueError(f"unsupported production host role: {expected_role}")
+    if metadata is None:
+        request = urllib.request.Request(
+            "http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01",
+            headers={"Metadata": "true"},
+        )
+        with urllib.request.urlopen(request, timeout=3.0) as response:
+            metadata = json.loads(response.read().decode("utf-8"))
+    if not isinstance(metadata, Mapping):
+        raise ValueError("Azure IMDS compute metadata must be an object")
+    expected = PROD_HOST_ROLES[role]
+    actual = {
+        "name": str(metadata.get("name") or ""),
+        "location": str(metadata.get("location") or ""),
+        "subscriptionId": str(metadata.get("subscriptionId") or ""),
+        "resourceGroupName": str(metadata.get("resourceGroupName") or ""),
+    }
+    required = {
+        "name": expected["name"], "location": expected["location"],
+        "subscriptionId": PROD_SUBSCRIPTION_ID,
+        "resourceGroupName": PROD_RESOURCE_GROUP,
+    }
+    if actual != required:
+        raise ValueError(f"production host role mismatch for {role}: {actual}")
+    return {"role": role, "host": expected["host"], "imds": actual}
+
+
+def validate_production_evidence_layout(
+    ipc_dir: Path, canonical_export: Path, evidence_root: Path,
+) -> tuple[Path, Path, Path]:
+    """Require the exact productive layout; the isolated canary uses another API."""
+    ipc_path, canonical_path, evidence_path = (
+        Path(ipc_dir), Path(canonical_export), Path(evidence_root),
+    )
+    expected = (PROD_IPC_DIR, PROD_CANONICAL_EXPORT, PROD_EVIDENCE_ROOT)
+    actual = tuple(path.resolve() for path in (ipc_path, canonical_path, evidence_path))
+    if actual != expected:
+        raise ValueError("productive evidence transport requires exact /srv/shadow/prod paths")
+    bus = ipc_path / "shadow_ipc_bus.sqlite3"
+    if not ipc_path.is_dir() or not bus.is_file() or bus.is_symlink():
+        raise ValueError("productive IPC bus is missing or not a regular file")
+    if not canonical_path.is_file() or canonical_path.is_symlink():
+        raise ValueError("productive canonical Leontief export is missing or not a regular file")
+    if evidence_path.exists() and (not evidence_path.is_dir() or evidence_path.is_symlink()):
+        raise ValueError("productive evidence root must be a regular directory")
+    return ipc_path, canonical_path, evidence_path
+
+
+def transfer_evidence_files(
+    files: list[Path], *, source_role: str, remote_role: str,
+    ssh_key: str | None = None, connect_timeout_s: int = 15,
+) -> dict[str, Any]:
+    """Atomically copy authenticated lane files to the fixed peer inbox."""
+    if source_role not in PROD_HOST_ROLES or remote_role not in PROD_HOST_ROLES:
+        raise ValueError("evidence transfer roles must be vm1 or vm2")
+    if source_role == remote_role:
+        raise ValueError("evidence transfer requires two different roles")
+    if not 1 <= connect_timeout_s <= 300:
+        raise ValueError("connect timeout must be in 1..300 seconds")
+    remote_dir = PROD_EVIDENCE_ROOT / "incoming" / f"from_{source_role}"
+    # productive peer transfer: PRIVATE VNet address of the remote role;
+    # the public address stays reserved for external reads
+    remote_host = str(PROD_PEER_HOSTS[remote_role])
+    options = _azure_ssh_options(ssh_key)
+    if ssh_key is not None:
+        # verified peer-SSH profile: IdentitiesOnly binds the connection to
+        # exactly the dedicated service identity
+        options = options + ["-o", "IdentitiesOnly=yes"]
+    ssh_base = [
+        "ssh", *options, "-n", "-o", "BatchMode=yes",
+        "-o", f"ConnectTimeout={connect_timeout_s}", "--", remote_host,
+    ]
+    subprocess.run(
+        [*ssh_base, f"mkdir -p -- {remote_dir}"], check=True,
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+    )
+    transferred: list[str] = []
+    for path in sorted((Path(item) for item in files), key=lambda item: item.name):
+        if (
+            not path.is_file() or path.is_symlink()
+            or not path.name.startswith("evidence_") or path.suffix != ".json"
+            or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-" for ch in path.name)
+        ):
+            raise ValueError(f"unsafe evidence transfer file: {path}")
+        temporary = remote_dir / f".{path.name}.tmp"
+        destination = remote_dir / path.name
+        subprocess.run(
+            [
+                "scp", *options, "-o", "BatchMode=yes",
+                "-o", f"ConnectTimeout={connect_timeout_s}", "--",
+                str(path), f"{remote_host}:{temporary}",
+            ],
+            check=True, stdin=subprocess.DEVNULL, capture_output=True,
+            text=True, timeout=60,
+        )
+        subprocess.run(
+            [*ssh_base, f"mv -- {temporary} {destination}"], check=True,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+        )
+        transferred.append(path.name)
+    return {
+        "source_role": source_role, "remote_role": remote_role,
+        "remote_host": remote_host, "remote_dir": str(remote_dir),
+        "files": transferred, "count": len(transferred),
+    }
+
+
+def run_evidence_transport(
+    role: str, *, ipc_dir: Path, canonical_export: Path, evidence_root: Path,
+    metadata: Mapping[str, Any] | None = None, transfer: bool = True,
+    enforce_production: bool = True, ssh_key: str | None = None,
+    connect_timeout_s: int = 15,
+) -> dict[str, Any]:
+    """Run one explicit VM1->VM2 observations or VM2->VM1 assignments cycle."""
+    role = str(role).strip().lower()
+    if role not in PROD_HOST_ROLES:
+        raise ValueError("evidence transport role must be vm1 or vm2")
+    ipc_dir, canonical_export, evidence_root = Path(ipc_dir), Path(canonical_export), Path(evidence_root)
+    host = verify_production_host_role(role, metadata=metadata) if enforce_production else {
+        "role": role, "host": PROD_HOST_ROLES[role]["host"], "imds": "ISOLATED_TEST_ONLY",
+    }
+    if enforce_production:
+        validate_production_evidence_layout(ipc_dir, canonical_export, evidence_root)
+        # Dedicated owner-approved service identity for the productive peer
+        # transfer; an explicit ssh_key argument always wins. Isolated test
+        # runs (enforce_production=False) keep no identity default.
+        if ssh_key is None:
+            ssh_key = str(PROD_PEER_SSH_IDENTITY)
+        host = dict(host, peer_host=PROD_PEER_HOSTS[role])
+    bus = ipc_dir / "shadow_ipc_bus.sqlite3"
+    if not bus.is_file() or bus.is_symlink():
+        raise ValueError("evidence transport source/target bus is missing")
+    # ERSIN5-TRANSPORT-CODERABBIT R3 (2): generation AND package binding are
+    # derived from the SAME canonical export bytes. The export hash is taken
+    # before and re-verified after both derivations and again after the
+    # first lane/ledger writes, so a mid-cycle export switch fails closed
+    # instead of ever mixing a G1 generation with a G2 package or writing a
+    # mixed-generation binding ledger.
+    canonical_export_sha = sha256_file(canonical_export)
+    generation = read_canonical_leontief_generation(canonical_export)
+    package = canonical_package_binding(canonical_export)
+    if sha256_file(canonical_export) != canonical_export_sha:
+        raise ValueError(
+            "canonical export changed while deriving the transport binding"
+        )
+    outgoing = evidence_root / "outgoing" / role
+    incoming = evidence_root / "incoming" / ("from_vm2" if role == "vm1" else "from_vm1")
+    outgoing.mkdir(parents=True, exist_ok=True)
+    incoming.mkdir(parents=True, exist_ok=True)
+    imported: dict[str, Any] | None = None
+
+    def require_safe_import(result: Mapping[str, Any]) -> None:
+        # ERSIN5-TRANSPORT-CODERABBIT (3): historical peer files of an older
+        # generation/package in the incoming inbox are skipped material,
+        # NOT a current import error -- they must never block this cycle's
+        # own export/delivery (G2 ships even while old G1 files sit in the
+        # inbox). Genuinely current failures (INVALID_LANE,
+        # TARGET_SCHEMA_MISSING, REPLAY_CONFLICT, IMPORT_FAILED,
+        # MISSING_BUS, unbound GENERATION_MISSING files, ...) stay
+        # fail-closed.
+        if result.get("status") not in {
+            "IMPORTED", "REPLAYED", "MISSING_LANES", "EMPTY_ASSIGNMENTS",
+            "GENERATION_MISMATCH_SKIPPED", "PACKAGE_MISMATCH_SKIPPED",
+        }:
+            raise ValueError(f"cross-node import failed closed: {result.get('status')}")
+
+    observation_drain: dict[str, Any] | None = None
+    if role == "vm2":
+        imported = import_evidence_lanes(
+            incoming, bus, generation, package, lane_allowlist=("observations",),
+            report_path=evidence_root / "last_vm2_observation_import.json",
+        )
+        require_safe_import(imported)
+        if imported.get("status") == "IMPORTED":
+            # ERSIN5-TRANSPORT-CODERABBIT R3 (4): freshly imported
+            # observations are processed THROUGH the existing bounded drain
+            # IMMEDIATELY after the successful import and BEFORE the
+            # assignment export. An unverified generation makes the
+            # assignment export fail honestly (GENERATION_NOT_VERIFIED),
+            # but the imported rows can never hang unconsumed because the
+            # transport itself drained them; a failed import never drains.
+            # The unit's ExecStartPost drain stays as an additional pass.
+            from edge_memory.sync_unified_multi_graph import (
+                process_pending_framework_observation_events as bounded_observation_drain,
+            )
+            observation_drain = bounded_observation_drain(
+                bus, ipc_dir.parent / "data" / "memory",
+                ipc_dir=ipc_dir, limit=32,
+            )
+        exported = export_evidence_lanes(
+            bus, outgoing, generation, source_generation=generation,
+            package_digest=package, lane_allowlist=("assignments",), require_bound=True,
+        )
+        remote_role = "vm1"
+    else:
+        exported = export_evidence_lanes(
+            bus, outgoing, generation, source_generation=generation,
+            package_digest=package, lane_allowlist=("observations",), require_bound=True,
+            binding_ledger_path=evidence_root / "observation_binding_ledger.json",
+        )
+        if exported["lanes"].get("observations", {}).get("status") == "MISSING":
+            raise ValueError("VM1 observation table is missing")
+        imported = import_evidence_lanes(
+            incoming, bus, generation, package, lane_allowlist=("assignments",),
+            report_path=evidence_root / "last_vm1_assignment_import.json",
+        )
+        require_safe_import(imported)
+        remote_role = "vm2"
+    if sha256_file(canonical_export) != canonical_export_sha:
+        raise ValueError("canonical export changed during the transport cycle")
+    files = [
+        outgoing / str(info["file"])
+        for info in exported["lanes"].values()
+        if info.get("file") and info.get("status") in {"EXPORTED", "UNCHANGED"}
+    ]
+    delivered = (
+        transfer_evidence_files(
+            files, source_role=role, remote_role=remote_role,
+            ssh_key=ssh_key, connect_timeout_s=connect_timeout_s,
+        ) if transfer else {"status": "TRANSFER_DISABLED_FOR_ISOLATED_TEST", "count": 0}
+    )
+    result = {
+        "schema_version": "ersin5.cross_node_evidence_transport.v1",
+        "status": "TRANSPORT_OK", "role": role, "host": host,
+        "peer_ssh_identity": (str(ssh_key) if ssh_key is not None else None),
+        "bus_path": str(bus), "canonical_export": str(canonical_export),
+        "generation": generation, "package_digest": package,
+        "direction": "VM1_observations_to_VM2" if role == "vm1" else "VM2_assignments_to_VM1",
+        "export": exported, "import": imported, "delivery": delivered,
+        "observation_drain": observation_drain,
+        "outgoing_files": [str(path) for path in files],
+        "E2": 0, "E3": 0, "full_loop_accepted": False,
+    }
+    _write_json_atomic(evidence_root / f"last_{role}_transport.json", result)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Atomic Jetson->Azure/GCP Leontief & Domain-Gap cross-node sync")
+    parser.add_argument(
+        "--production-evidence-transport", choices=("vm1", "vm2"), default=None,
+        help="Run one IMDS-bound productive evidence cycle on the exact /srv/shadow/prod layout",
+    )
     parser.add_argument("--checkpoint", type=int, default=None)
     parser.add_argument(
         "--canonical-export",
@@ -1530,10 +2676,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--evidence-bus",
-        default="",
-        help="PKG161 P1-6: source IPC bus (shadow_ipc_bus.sqlite3) to export the"
-             " four evidence lanes (observations/assignments/rewards/effect-"
-             "receipts) read-only, digest- and generation-bound, idempotent",
+        default=os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_BUS") or None,
+        help="PKG161 P1-6: optional source IPC bus (shadow_ipc_bus.sqlite3)"
+             " to export the four evidence lanes (observations/assignments/"
+             "rewards/effect-receipts) read-only, digest- and generation-"
+             "bound, idempotent. Omitted (flag and environment) it stays"
+             " OFF: the plain Jetson delivery mode skips the evidence path,"
+             " so a prod bus with multiple receipt generations can never"
+             " turn an AMBIGUOUS discovery into a delivery blocker. The"
+             " productive cross-node transport is separately IMDS-bound via"
+             " --production-evidence-transport.",
     )
     parser.add_argument(
         "--evidence-generation",
@@ -1547,6 +2699,24 @@ def main(argv: list[str] | None = None) -> int:
         help="Explicit package binding for evidence lanes (required for a bound reader)",
     )
     args = parser.parse_args(argv)
+    if args.production_evidence_transport:
+        try:
+            result = run_evidence_transport(
+                args.production_evidence_transport,
+                ipc_dir=PROD_IPC_DIR, canonical_export=PROD_CANONICAL_EXPORT,
+                evidence_root=PROD_EVIDENCE_ROOT,
+                ssh_key=args.azure_ssh_key,
+                connect_timeout_s=args.ssh_connect_timeout,
+            )
+        except (OSError, ValueError, TypeError, sqlite3.Error, subprocess.SubprocessError) as exc:
+            print(json.dumps({
+                "status": "PRODUCTION_TRANSPORT_REFUSED",
+                "error_type": type(exc).__name__, "error": str(exc),
+                "E2": 0, "E3": 0, "full_loop_accepted": False,
+            }, sort_keys=True), flush=True)
+            return 1
+        print(json.dumps(result, indent=2, sort_keys=True, default=str), flush=True)
+        return 0
     if not args.canonical_export:
         parser.error(
             "--canonical-export (or SHADOW_LEONTIEF_CANONICAL_EXPORT) is required; "
@@ -1554,7 +2724,14 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     jetson_host = _resolve_allowed_jetson_host(str(args.jetson_host))
-    azure_host = _resolve_allowed_azure_host(str(args.azure_host))
+    # ERSIN5-TRANSPORT-CODERABBIT (4): validate the selection early, but
+    # pass the RAW alias string through to deliver_to_azure. Resolving the
+    # alias here and handing the resolved legacy address on would be
+    # rejected by deliver_to_azure's own allowlist check (raw retired
+    # addresses are never accepted); the rollback-ersin3-* aliases must
+    # work end-to-end while raw old IPs stay rejected at every check.
+    _resolve_allowed_azure_host(str(args.azure_host))
+    azure_host = str(args.azure_host)
     gcp_instance = _resolve_allowed_gcp_instance(str(args.gcp_instance))
     out_path = _resolve_allowed_receipt_out(str(args.receipt_out) if args.receipt_out is not None else None)
     canonical_generation = read_canonical_leontief_generation(args.canonical_export)
