@@ -190,7 +190,13 @@ def control_from_document(path: Path, doc: dict[str, Any]) -> dict[str, Any]:
         # status, never to a verified state; unknown statuses stay fail-closed.
         "PYTH_TELEMETRY_MISSING": "UNAVAILABLE",
     }.get(raw_status, raw_status)
-    if status not in {"VERIFIED_149B", "STALE", "AUTH_REQUIRED_401", "UNAVAILABLE"}:
+    onchain = raw_status in {"ONCHAIN_PYTH_PRICE_INFO", "ONCHAIN_CHECKPOINT_341905794"}
+    if not onchain and status not in {
+        "VERIFIED_149B",
+        "STALE",
+        "AUTH_REQUIRED_401",
+        "UNAVAILABLE",
+    }:
         raise ValueError("invalid pyth status")
     freshness = _positive_int(
         doc.get("pyth_freshness_epoch_ms", telemetry.get("freshness_epoch_ms", 0)),
@@ -205,6 +211,32 @@ def control_from_document(path: Path, doc: dict[str, Any]) -> dict[str, Any]:
     vaa_verified = doc.get("pyth_vaa_verified", telemetry.get("vaa_verified", False))
     if not isinstance(vaa_verified, (bool, int)) or int(vaa_verified) not in (0, 1):
         raise ValueError("pyth_vaa_verified must be boolean")
+    if onchain:
+        # Mirror the Rust on-chain guards: only a fully evidenced on-chain
+        # price document may publish as VERIFIED_149B. Every guard below must
+        # hold; any missing or unsatisfied guard downgrades the row to
+        # UNAVAILABLE, never to a verified state, while unknown statuses stay
+        # fail-closed in the check above.
+        object_ids = (
+            doc.get("onchain_object_id", telemetry.get("onchain_object_id")),
+            doc.get("price_info_object_id", telemetry.get("price_info_object_id")),
+        )
+        price = doc.get("observed_price_usd", telemetry.get("observed_price_usd"))
+        hermes_ready_only = doc.get(
+            "hermes_ready_only", telemetry.get("hermes_ready_only")
+        )
+        guards_ok = (
+            checkpoint >= 341905794
+            and len(feed_ids) > 0
+            and freshness > 0
+            and any(isinstance(value, str) and value.strip() for value in object_ids)
+            and isinstance(price, (int, float))
+            and not isinstance(price, bool)
+            and math.isfinite(price)
+            and price > 0
+            and hermes_ready_only in (False, 0)
+        )
+        status = "VERIFIED_149B" if guards_ok else "UNAVAILABLE"
     return {
         "target_name": target,
         "checkpoint": checkpoint,
