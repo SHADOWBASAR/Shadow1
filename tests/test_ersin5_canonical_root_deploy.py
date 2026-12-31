@@ -28,9 +28,11 @@ the dual-VM deploy contract WITHOUT performing any deployment:
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -62,6 +64,7 @@ CANONICAL = {
 
 VM1_UNITS = {
     "shadow-movy-orchestrator.service",
+    "shadow-movy-fork-9002.service",
     "shadow-rust-controller.service",
     "shadow-otlp-acceptance.service",
     "shadow-otlp-acceptance.timer",
@@ -95,6 +98,150 @@ def _load(path):
 def _text(path):
     with open(path, encoding="utf-8") as fh:
         return fh.read()
+
+def _bash_functional():
+    if shutil.which("bash") is None:
+        return False
+    try:
+        probe = subprocess.run(["bash", "-c", "echo ok"], capture_output=True, text=True, timeout=60)
+    except Exception:
+        return False
+    return probe.returncode == 0 and "WSL" not in (probe.stderr or "")
+
+
+BASH_FUNCTIONAL = _bash_functional()
+
+# Fault-Injection-Harness (CodeRabbit-Findings 1-3, 2026-12-31): laeuft nativ
+# mit bash in einer mktemp-Sandbox, sourced das Deploy-Skript NUR als
+# Funktionsbibliothek (SHADOW_DEPLOY_SOURCE_ONLY=1) und prueft:
+#   F1  fehlgeschlagenes 2. mv (fresh->REPO_ROOT) restauriert das Original
+#       inkl. fremder Dirty-Daten (MUTATED_REPO sofort nach preserve-mv)
+#   F2  Rollback restauriert ein praesistentes kanonisches Venv VOLLSTAENDIG
+#       aus dem Tarball (kein Loeschen; pip freeze allein reicht nicht)
+#   F3  Unit-Datei + exakter Enable-Zustand werden zurueckgesetzt
+# Keine Produktivpfade: SHADOW_ROOT/SHADOW_DEPLOY_SYSTEMD_DIR zeigen in die
+# Sandbox; sudo/systemctl/mv sind Sandbox-Stubs.
+_FAULT_HARNESS = """
+#!/usr/bin/env bash
+# ERSIN5-CANONICAL-ROOT-DEPLOY Fault-Injection-Harness (Findings 1-3)
+set -uo pipefail
+DEPLOY="$DEPLOY_SCRIPT"
+[ -n "$DEPLOY" ] || { echo "DEPLOY_SCRIPT env required"; exit 2; }
+SB="$(mktemp -d /tmp/ersin5-fi.XXXXXX)"
+trap 'rm -rf "$SB"' EXIT
+fail() { echo "FAULT-HARNESS FAIL: $*"; exit 1; }
+ok() { echo "FAULT-HARNESS OK: $*"; }
+
+mkdir -p "$SB/bin"
+cat > "$SB/bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+exec "$@"
+STUB
+cat > "$SB/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$SYSTEMCTL_LOG"
+if [ "$1" = "is-enabled" ]; then
+  if [ "$2" = "shadow-fi-a.service" ]; then echo "disabled"; exit 0; fi
+  exit 1
+fi
+exit 0
+STUB
+cat > "$SB/bin/mv" <<'STUB'
+#!/usr/bin/env bash
+echo "mv $*" >> "$MV_LOG"
+n="$(wc -l < "$MV_LOG")"
+if [ "$n" = "$MV_FAIL_AT" ]; then
+  echo "mv-fault-injected (call $n)" >&2
+  exit 1
+fi
+exec /usr/bin/mv "$@"
+STUB
+chmod +x "$SB/bin/sudo" "$SB/bin/systemctl" "$SB/bin/mv"
+export PATH="$SB/bin:$PATH"
+export SYSTEMCTL_LOG="$SB/systemctl.log"; : > "$SYSTEMCTL_LOG"
+export MV_LOG="$SB/mv.log"; : > "$MV_LOG"; export MV_FAIL_AT=999999
+export SHADOW_DEPLOY_SOURCE_ONLY=1
+export SHADOW_ROOT="$SB/prod"
+export SHADOW_DEPLOY_SYSTEMD_DIR="$SB/systemd"
+
+source "$DEPLOY"
+
+echo "=== F1: fehlgeschlagenes Promove restauriert das Original ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod/repo" "$SB/systemd"
+echo original > "$SB/prod/repo/MARKER"
+echo fremd-dirty > "$SB/prod/repo/dirty.txt"
+git init -q "$SB/remote" 2>/dev/null
+( cd "$SB/remote" && git config user.email fi@t && git config user.name fi && echo x > f && git add f && git commit -qm fi ) >/dev/null 2>&1 || true
+FI_COMMIT="$(git -C "$SB/remote" rev-parse HEAD)"
+[ -n "$FI_COMMIT" ] || fail "F1: remote-Commit-Setup fehlgeschlagen"
+TS=F1
+ROLE_UNITS=()
+REMOTE_URL="$SB/remote"
+COMMIT="$FI_COMMIT"
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""
+ROLLBACK_RC=""
+: > "$MV_LOG"; export MV_FAIL_AT=2
+backup_current_state || fail "F1: backup_current_state rc!=0"
+set +e; promote_repo; F1RC=$?; set -e
+[ "$F1RC" -ne 0 ] || fail "F1: promote_repo haette fehlschlagen muessen (rc=0)"
+[ "$(wc -l < "$MV_LOG")" -ge 2 ] || fail "F1: Fault-Injection beim 2. mv nicht erreicht"
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F1: rollback rc!=0"
+[ -f "$SB/prod/repo/MARKER" ] || fail "F1: Original (MARKER) nicht restauriert"
+[ -f "$SB/prod/repo/dirty.txt" ] || fail "F1: fremde dirty.txt nicht bewahrt"
+[ ! -e "$SB/prod/backups/pre-deploy-F1/repo-preserved-dirty" ] || fail "F1: preserve-Kopie nicht zurueckgespielt"
+ok "F1 (Finding 1): Original-Checkout inkl. fremder Dirty-Daten restauriert"
+
+echo "=== F2: Rollback restauriert praesistentes Venv vollstaendig ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod/venv/bin" "$SB/systemd"
+cat > "$SB/prod/venv/bin/python" <<'STUBPY'
+#!/bin/sh
+echo ok
+STUBPY
+chmod +x "$SB/prod/venv/bin/python"
+echo marker > "$SB/prod/venv/MARKER"
+TS=F2
+ROLE_UNITS=()
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""
+ROLLBACK_RC=""
+: > "$MV_LOG"; export MV_FAIL_AT=999999
+backup_current_state || fail "F2: backup_current_state rc!=0"
+[ -f "$SB/prod/backups/pre-deploy-F2/venv/canonical-venv.tar.gz" ] || fail "F2: Venv-VOLLBACKUP (tar.gz) fehlt"
+echo deploy-mutation > "$SB/prod/venv/NEWFILE"
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F2: rollback rc!=0"
+[ -f "$SB/prod/venv/MARKER" ] || fail "F2: Venv nicht vollstaendig restauriert (MARKER fehlt)"
+[ ! -e "$SB/prod/venv/NEWFILE" ] || fail "F2: Venv-Mutation nicht zurueckgerollt (NEWFILE noch vorhanden)"
+ok "F2 (Finding 2): Venv vollstaendig aus dem Tarball restauriert (kein Loeschen)"
+
+echo "=== F3: Unit-Datei + Enable-Zustand exakt restauriert ==="
+rm -rf "$SB/prod" "$SB/systemd"; mkdir -p "$SB/prod" "$SB/systemd"
+echo "ORIGINAL-UNIT-CONTENT" > "$SB/systemd/shadow-fi-a.service"
+ROLE_UNITS=("shadow-fi-a.service" "shadow-fi-b.service")
+TS=F3
+MUTATED_REPO=0 MUTATED_COMPAT=0 MUTATED_VENV=0 MUTATED_REPO_PRESERVE=0 VENV_CREATED=0
+BACKUP_DIR=""
+ROLLBACK_RC=""
+: > "$MV_LOG"; : > "$SYSTEMCTL_LOG"; export MV_FAIL_AT=999999
+backup_current_state || fail "F3: backup_current_state rc!=0"
+[ -f "$SB/prod/backups/pre-deploy-F3/units/shadow-fi-a.service" ] || fail "F3: Unit-Datei-Backup fehlt"
+awk '$1=="shadow-fi-a.service" && $2=="disabled" {f=1} END{exit f?0:1}' "$SB/prod/backups/pre-deploy-F3/units/enable-states.tsv" || fail "F3: enable-state (disabled) nicht erfasst"
+echo MUTIERT > "$SB/systemd/shadow-fi-a.service"
+echo NEU > "$SB/systemd/shadow-fi-b.service"
+: > "$SYSTEMCTL_LOG"
+attempt_rollback
+[ "$ROLLBACK_RC" = "0" ] || fail "F3: rollback rc!=0"
+grep -q "ORIGINAL-UNIT-CONTENT" "$SB/systemd/shadow-fi-a.service" 2>/dev/null || fail "F3: Unit-Datei nicht exakt restauriert"
+[ ! -e "$SB/systemd/shadow-fi-b.service" ] || fail "F3: neue Unit nicht entfernt"
+grep -q "disable shadow-fi-a.service" "$SYSTEMCTL_LOG" || fail "F3: enable-state 'disabled' nicht exakt restauriert"
+grep -q "disable shadow-fi-b.service" "$SYSTEMCTL_LOG" || fail "F3: neue Unit nicht disabled"
+if grep -q "enable shadow-fi-a.service" "$SYSTEMCTL_LOG"; then fail "F3: Rollback hat faelschlich enabled"; fi
+ok "F3 (Finding 3): Unit-Datei + Enable-Zustand exakt restauriert"
+
+echo "FAULT-HARNESS ALL-OK"
+"""
 
 
 class CanonicalRootConfigTest(unittest.TestCase):
@@ -172,7 +319,7 @@ class CanonicalRootConfigTest(unittest.TestCase):
         self.assertEqual(rb["vm2"]["prod_repo_head"], LIVE)
         self.assertEqual(rb["vm2"]["prod_repo_dirty_files"], 12)
         units = d["systemd_units"]
-        self.assertEqual(len(units), 18)
+        self.assertEqual(len(units), 19)
         self.assertIn("shadow-parallax-9002.service", units)
         self.assertNotIn("neo4j.service", units)
         self.assertNotIn("sui-fork-9002.service", units)
@@ -265,11 +412,31 @@ class DeployScriptContractTest(unittest.TestCase):
         self.assertIn("10.41.1.4", self.t)
         self.assertIn("10.40.1.4", self.t)
 
-    @unittest.skipIf(shutil.which("bash") is None, "bash not available")
+    def test_backup_rollback_hardening_findings_1_2_3(self):
+        t = _text(DEPLOY_SH)
+        # Finding 1: MUTATED_REPO sofort nach preserve-mv, VOR dem fresh-mv
+        i_preserve = t.index("MUTATED_REPO_PRESERVE=1")
+        i_flag = t.index("MUTATED_REPO=1", i_preserve)
+        i_swap = t.index('CLONE_MODE="fresh-clone-swap"')
+        self.assertLess(i_preserve, i_flag)
+        self.assertLess(i_flag, i_swap)
+        self.assertIn("CodeRabbit-Finding 1", t)
+        # Finding 2: Venv-VOLLBACKUP als tar.gz + vollstaendige Restaurierung
+        self.assertIn("CodeRabbit-Finding 2", t)
+        self.assertIn("canonical-venv.tar.gz", t)
+        self.assertIn("compat-venv.tar.gz", t)
+        self.assertIn("venv-VOLLBACKUP", t)
+        # Finding 3: Enable-Zustaende erfassen + exakt restaurieren
+        self.assertIn("CodeRabbit-Finding 3", t)
+        self.assertIn("enable-states.tsv", t)
+        self.assertIn("is-enabled", t)
+        # Testability-Hooks (kein Gate, keine Abschwachung; Defaults kanonisch)
+        self.assertIn("SHADOW_DEPLOY_SOURCE_ONLY", t)
+        self.assertIn("SHADOW_DEPLOY_SYSTEMD_DIR", t)
+        self.assertIn("/etc/systemd/system", t)
+
+    @unittest.skipIf(not BASH_FUNCTIONAL, "bash not available/functional (native run on VM2 required)")
     def test_bash_syntax(self):
-        probe = subprocess.run(["bash", "-c", "echo ok"], capture_output=True, text=True, timeout=60)
-        if probe.returncode != 0 or "WSL" in (probe.stderr or ""):
-            self.skipTest("bash present but not functional (broken WSL relay); native run on VM2 required")
         for sh in (DEPLOY_SH, SETUP_VM1, SETUP_VM2):
             proc = subprocess.run(
                 ["bash", "-n", str(sh)], capture_output=True, text=True, timeout=120
@@ -292,6 +459,13 @@ class SetupScriptsCanonicalTest(unittest.TestCase):
         self.assertNotIn("REPO=" + '"' + "/srv/shadow/staging/", t)
         self.assertIn('install "$' + "{PYBUILD_DIR}" + '[graph,test]"', t)
         self.assertNotIn("pip install -e ", t)
+        # Finding 4: Guard vor Legacy-Migration (kanonischer Venv muss nutzbar sein)
+        self.assertIn("'import sys; sys.exit(0)'", t)
+        self.assertIn("SKIP compat symlink (kanonischer Venv", t)
+        self.assertLess(
+            t.index("'import sys; sys.exit(0)'"),
+            t.index('ln -s "$' + "{VENV_DIR}" + '" "$' + "{VENV_COMPAT_LINK}" + '"'),
+        )
 
     def test_vm2_script(self):
         t = _text(SETUP_VM2)
@@ -310,16 +484,25 @@ class SetupScriptsCanonicalTest(unittest.TestCase):
         self.assertNotIn("pip install -e ", t)
         self.assertIn('SKRY_VENV="/srv/shadow/venvs/skry"', t)
         self.assertIn("KEIN zweiter kanonischer App-Venv", t)
+        # Finding 4: Guard vor Legacy-Migration + ehrlicher Skip
+        self.assertIn("'import sys; sys.exit(0)'", t)
+        self.assertIn("SKIP: canonical venv", t)
+        self.assertIn("left UNTOUCHED", t)
 
 
 class SystemdUnitsCanonicalTest(unittest.TestCase):
     def test_units_canonical_paths(self):
         services = sorted(SYSTEMD_DIR.glob("*.service"))
-        self.assertEqual(len(services), 14)  # 14 .service templates + 4 .timer templates = 18 canonical unit files
+        self.assertEqual(len(services), 15)  # 15 .service templates + 4 .timer templates = 19 canonical unit files
         for unit in services:
             t = _text(unit)
             self.assertNotIn("/srv/shadow/venvs/shadow", t)
-            for m in re.finditer(r"/srv/shadow/(?!prod\b)", t):
+            # Kommentare dokumentieren gemessene Legacy-Pfade (z. B. Movy-Fork-Data-Dir);
+            # operative Zeilen muessen kanonisch unter /srv/shadow/prod liegen.
+            active = "\n".join(l for l in t.splitlines() if not l.lstrip().startswith("#"))
+            # Erlaubte /srv/shadow-Präfixe: prod (kanonischer App-Root), tools
+            # (verifizierte Tool-Installs, z. B. sui-fork-Binary), ref (Read-only-Referenz).
+            for m in re.finditer(r"/srv/shadow/(?!(prod|tools|ref)\b)", active):
                 self.fail("non-canonical /srv/shadow path in " + unit.name)
             for line in t.splitlines():
                 if line.startswith(("ExecStart=", "ExecStartPost=")) and "python3" in line:
@@ -328,6 +511,30 @@ class SystemdUnitsCanonicalTest(unittest.TestCase):
     def test_role_unit_files_exist(self):
         for u in sorted(VM1_UNITS | VM2_UNITS):
             self.assertTrue((SYSTEMD_DIR / u).is_file(), u)
+
+
+class MovyForkContractTest(unittest.TestCase):
+    def test_movy_fork_unit_dedicated_loopback(self):
+        t = _text(SYSTEMD_DIR / "shadow-movy-fork-9002.service")
+        self.assertIn("--rpc-addr 127.0.0.1:9002", t)
+        self.assertNotIn("0.0.0.0", t)
+        # KEIN PARALLAX-Name/Unit: keine Referenz auf parallax-Units; die
+        # Owner-Entscheidung (VM1 = 0 PARALLAX) wird als Text dokumentiert.
+        self.assertNotIn("shadow-parallax", t)
+        self.assertIn("NOT PARALLAX", t)
+        self.assertIn("/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork", t)
+        self.assertIn("--checkpoint 341905794", t)
+        self.assertIn("--data-dir /srv/shadow/prod/movy-fork/9002", t)
+        self.assertIn("/srv/shadow/runs/ersin5-vm1-runtime-20261229/fork-data", t)  # gemessener Legacy-Pfad dokumentiert
+        self.assertIn("loopback", t)
+        self.assertIn("WantedBy=multi-user.target", t)
+
+    def test_orchestrator_rpc_consistency(self):
+        t = _text(SYSTEMD_DIR / "shadow-movy-orchestrator.service")
+        self.assertIn("Environment=SHADOW_MOVY_RPC=http://127.0.0.1:9002", t)
+        self.assertIn("Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002", t)
+        self.assertIn("After=network-online.target shadow-movy-fork-9002.service", t)
+        self.assertNotIn("10.40.1.4", t)  # keine VM2-Umleitung im Orchestrator
 
 
 class RunbookFactsTest(unittest.TestCase):
@@ -355,6 +562,36 @@ class RunbookFactsTest(unittest.TestCase):
         self.assertIn("--rollback", t)
         self.assertIn(".ersin5-cargo.lock", t)
         self.assertIn("nicht durchgef", t)
+
+
+class FaultInjectionTests(unittest.TestCase):
+    """Regression/Fault-Injection fuer die CodeRabbit-Findings 1-3 (2026-12-31).
+
+    Der Harness laeuft nativ mit bash (VM2), ausschliesslich in einer
+    mktemp-Sandbox (SHADOW_ROOT + SHADOW_DEPLOY_SYSTEMD_DIR + Stubs fuer
+    sudo/systemctl/mv); das Deploy-Skript wird via SHADOW_DEPLOY_SOURCE_ONLY
+    nur als Funktionsbibliothek gesourcet. Keine Produktivmutation.
+    """
+
+    @unittest.skipIf(not BASH_FUNCTIONAL, "bash not available/functional (native run on VM2 required)")
+    def test_fault_injection_findings_1_2_3(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False, encoding="utf-8", newline="\n") as fh:
+            fh.write(_FAULT_HARNESS)
+            harness_path = fh.name
+        try:
+            env = dict(os.environ)
+            env["DEPLOY_SCRIPT"] = str(DEPLOY_SH)
+            proc = subprocess.run(["bash", harness_path], capture_output=True, text=True, timeout=900, env=env)
+            self.assertEqual(proc.returncode, 0, "fault harness failed:\n" + proc.stdout + "\n--- stderr ---\n" + proc.stderr)
+            for marker in (
+                "FAULT-HARNESS OK: F1",
+                "FAULT-HARNESS OK: F2",
+                "FAULT-HARNESS OK: F3",
+                "FAULT-HARNESS ALL-OK",
+            ):
+                self.assertIn(marker, proc.stdout)
+        finally:
+            os.unlink(harness_path)
 
 
 if __name__ == "__main__":

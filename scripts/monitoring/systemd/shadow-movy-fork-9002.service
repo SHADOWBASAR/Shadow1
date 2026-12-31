@@ -1,0 +1,30 @@
+[Unit]
+Description=SHADOW Movy local fork sui-fork :9002 (VM1, loopback-only, NOT PARALLAX)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+# ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31 (Finding 5): dedizierte VM1-Unit fuer
+# den LOKALEN Movy-Fork 127.0.0.1:9002. Owner-Entscheidung 2026-12-31:
+# VM1 = 0 PARALLAX; PARALLAX :9002/:9005/:9006 laufen ausschliesslich auf VM2.
+# Diese Unit ist bewusst KEIN PARALLAX-Name/-Template, leitet NIE auf VM2 um
+# und bindet nur Loopback; der oeffentliche Read-Zugriff bleibt davon getrennt.
+# Gemessener Ist-Zustand (E1-Readback 2026-12-31, read-only, session-scoped ohne
+# Unit): Binary /srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork,
+# --checkpoint 341905794, --data-dir /srv/shadow/runs/ersin5-vm1-runtime-20261229/fork-data
+# (Legacy-Pfad ausserhalb des kanonischen Root), --rpc-addr 127.0.0.1:9002.
+# Kanonischer Ziel-Data-Dir: /srv/shadow/prod/movy-fork/9002; die Migration des
+# Legacy-Data-Dir ist Pre-Deploy-Preflight/Owner-Sache. 0 Mainnet-TX (read-only
+# Chain-State am festen Checkpoint); F-27/F-28; keine Secrets.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+ExecStart=/srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork start --network mainnet --checkpoint 341905794 --data-dir /srv/shadow/prod/movy-fork/9002 --rpc-addr 127.0.0.1:9002
+Restart=always
+RestartSec=15
+MemoryMax=4G
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

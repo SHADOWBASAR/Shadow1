@@ -197,27 +197,34 @@ fi
 # /srv/shadow/venvs/shadow bleibt NUR als Migrationssymlink erhalten und ist
 # nie ein zweiter kanonischer Root (verbindliche Owner-Regel 2026-12-31).
 log "PHASE 3b venv compat symlink ${VENV_COMPAT_LINK} -> ${VENV_DIR}"
-if [[ -L "${VENV_COMPAT_LINK}" ]]; then
-  cur_target="$(readlink "${VENV_COMPAT_LINK}")"
-  if [[ "${cur_target}" != "${VENV_DIR}" ]]; then
-    die "compat symlink ${VENV_COMPAT_LINK} zeigt auf ${cur_target}, erwartet ${VENV_DIR}"
+# CodeRabbit-Finding 4 (2026-12-31): Legacy-Venv nur verschieben/symlinken, wenn
+# das kanonische ${VENV_DIR}/bin/python ausfuehrbar UND nutzbar ist; sonst
+# Legacy unveraendert lassen + ehrlicher Skip (kein Gate-Abbruch).
+if [[ -x "${VENV_DIR}/bin/python" ]] && "${VENV_DIR}/bin/python" -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
+  if [[ -L "${VENV_COMPAT_LINK}" ]]; then
+    cur_target="$(readlink "${VENV_COMPAT_LINK}")"
+    if [[ "${cur_target}" != "${VENV_DIR}" ]]; then
+      die "compat symlink ${VENV_COMPAT_LINK} zeigt auf ${cur_target}, erwartet ${VENV_DIR}"
+    fi
+    log "SKIP compat symlink (bereits korrekt)"
+  elif [[ -d "${VENV_COMPAT_LINK}" ]]; then
+    legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "${legacy_backup}"
+    mv "${VENV_COMPAT_LINK}" "${legacy_backup}/shadow"
+    ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
+    log "legacy venv-dir nach ${legacy_backup}/shadow verschoben; compat symlink gesetzt"
+  elif [[ -e "${VENV_COMPAT_LINK}" ]]; then
+    die "unerwarteter Dateityp: ${VENV_COMPAT_LINK} ist weder Symlink noch Verzeichnis"
+  else
+    mkdir -p "$(dirname "${VENV_COMPAT_LINK}")"
+    ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
+    log "compat symlink neu erstellt"
   fi
-  log "SKIP compat symlink (bereits korrekt)"
-elif [[ -d "${VENV_COMPAT_LINK}" ]]; then
-  legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
-  mkdir -p "${legacy_backup}"
-  mv "${VENV_COMPAT_LINK}" "${legacy_backup}/shadow"
-  ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
-  log "legacy venv-dir nach ${legacy_backup}/shadow verschoben; compat symlink gesetzt"
-elif [[ -e "${VENV_COMPAT_LINK}" ]]; then
-  die "unerwarteter Dateityp: ${VENV_COMPAT_LINK} ist weder Symlink noch Verzeichnis"
+  [[ -L "${VENV_COMPAT_LINK}" && "$(readlink "${VENV_COMPAT_LINK}")" = "${VENV_DIR}" ]] \
+    || die "compat symlink verification fehlgeschlagen (${VENV_COMPAT_LINK})"
 else
-  mkdir -p "$(dirname "${VENV_COMPAT_LINK}")"
-  ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
-  log "compat symlink neu erstellt"
+  log "SKIP compat symlink (kanonischer Venv ${VENV_DIR}/bin/python noch nicht ausfuehrbar/nutzbar; Legacy-Venv ${VENV_COMPAT_LINK} bleibt unveraendert - ehrlicher Skip, kein Gate-Abbruch)"
 fi
-[[ -L "${VENV_COMPAT_LINK}" && "$(readlink "${VENV_COMPAT_LINK}")" = "${VENV_DIR}" ]] \
-  || die "compat symlink verification fehlgeschlagen (${VENV_COMPAT_LINK})"
 
 # --- Phase 4: Sui CLI mainnet-v1.85.2 ----------------------------------------
 log "PHASE 4 sui cli ${SUI_TAG}"

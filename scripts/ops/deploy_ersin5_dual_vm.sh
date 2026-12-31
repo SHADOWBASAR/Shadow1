@@ -27,7 +27,8 @@
 #   - DRY-RUN ist der Default: Plan + read-only Preflight, KEINE Mutation
 #     (keine mkdirs, kein Lock-File, kein ls-remote-Schreiben).
 #   - --apply  = Mutation: VM1+VM2-Readback-Gate (beide Prod-Heads E1 messen;
-#                hartes Gate) -> Backup VOR jeder Aenderung -> Gates im Staging
+#                hartes Gate) -> Backup VOR jeder Aenderung (Units inkl.
+#                Enable-Zustaenden, Venv-VOLLBACKUP tar.gz) -> Gates im Staging
 #                -> Repo-Promote Default FRESH-CLONE-SWAP mit Dirty-Preserve
 #                (bestehender Checkout inkl. fremder Dirty-Daten unveraendert
 #                ins Backup verschoben; KEIN Cleanup/Reset jemals; Option
@@ -64,6 +65,9 @@ RUNTIME_ROOT="${SHADOW_ROOT}/runtime"
 BACKUPS_ROOT="${SHADOW_ROOT}/backups"
 TMP_ROOT="${SHADOW_ROOT}/tmp"
 VENV_COMPAT_LINK="/srv/shadow/venvs/shadow"
+# Unit-Ziel (Default kanonisch; SHADOW_DEPLOY_SYSTEMD_DIR ist NUR ein
+# Testability-Override fuer die Fault-Injection-Tests, kein Gate-Parameter).
+SYSTEMD_TARGET_DIR="${SHADOW_DEPLOY_SYSTEMD_DIR:-/etc/systemd/system}"
 STAGING_ROOT="${STAGING_ROOT:-/srv/shadow/staging}"
 CARGO_LOCK_FILE="${STAGING_ROOT}/.ersin5-cargo.lock"
 PYBUILD_DIR="/srv/shadow/build/ersin5-deploy/py-pkg"
@@ -217,11 +221,16 @@ backup_current_state() {  # VOLLSTAENDIGES Backup aller mutierten Flaechen VOR M
   else
     printf 'ABSENT\n' > "${BACKUP_DIR}/repo-head.txt"
   fi
-  local u
+  local u state
+  : > "${BACKUP_DIR}/units/enable-states.tsv"
   for u in ${ROLE_UNITS[@]}; do
-    if sudo test -f "/etc/systemd/system/${u}"; then
-      sudo cat "/etc/systemd/system/${u}" > "${BACKUP_DIR}/units/${u}"
+    if sudo test -f "${SYSTEMD_TARGET_DIR}/${u}"; then
+      sudo cat "${SYSTEMD_TARGET_DIR}/${u}" > "${BACKUP_DIR}/units/${u}"
     fi
+    # CodeRabbit-Finding 3 (2026-12-31): Enable-Zustand JEDER Unit vor apply
+    # erfassen, damit der Rollback ihn exakt restaurieren kann.
+    state="$(systemctl is-enabled "${u}" 2>/dev/null || echo absent)"
+    printf '%s\t%s\n' "${u}" "${state}" >> "${BACKUP_DIR}/units/enable-states.tsv"
   done
   if [ -f "${REPO_ROOT}/config/environments.json" ]; then
     cp "${REPO_ROOT}/config/environments.json" "${BACKUP_DIR}/config/environments.json"
@@ -229,9 +238,16 @@ backup_current_state() {  # VOLLSTAENDIGES Backup aller mutierten Flaechen VOR M
   if [ -f "${REPO_ROOT}/config/azure-targets.json" ]; then
     cp "${REPO_ROOT}/config/azure-targets.json" "${BACKUP_DIR}/config/azure-targets.json"
   fi
-  if [ -x "${VENV_ROOT}/bin/pip" ]; then
+  # CodeRabbit-Finding 2 (2026-12-31): bereits vorhandene kanonische Venv VOR
+  # pip VOLLSTAENDIG sichern (tar.gz; pip freeze allein reicht nicht); zusaetzlich
+  # das Legacy-Venv, falls es noch als echtes Verzeichnis existiert.
+  if [ -x "${VENV_ROOT}/bin/python" ]; then
+    tar -czf "${BACKUP_DIR}/venv/canonical-venv.tar.gz" -C "${SHADOW_ROOT}" venv \
+      || die "venv-VOLLBACKUP fehlgeschlagen (tar ${VENV_ROOT})"
     "${VENV_ROOT}/bin/pip" freeze > "${BACKUP_DIR}/venv/pip-freeze.txt" 2>&1 || true
-  elif [ -d "${VENV_COMPAT_LINK}" ] && [ ! -L "${VENV_COMPAT_LINK}" ] && [ -x "${VENV_COMPAT_LINK}/bin/pip" ]; then
+  elif [ -d "${VENV_COMPAT_LINK}" ] && [ ! -L "${VENV_COMPAT_LINK}" ] && [ -x "${VENV_COMPAT_LINK}/bin/python" ]; then
+    tar -czf "${BACKUP_DIR}/venv/compat-venv.tar.gz" -C "$(dirname "${VENV_COMPAT_LINK}")" shadow \
+      || die "legacy-venv-VOLLBACKUP fehlgeschlagen (tar ${VENV_COMPAT_LINK})"
     "${VENV_COMPAT_LINK}/bin/pip" freeze > "${BACKUP_DIR}/venv/pip-freeze.txt" 2>&1 || true
   else
     printf 'ABSENT\n' > "${BACKUP_DIR}/venv/pip-freeze.txt"
@@ -268,12 +284,21 @@ attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Fl
   log "ROLLBACK aus ${BACKUP_DIR:-?} (best effort)"
   local u rc=0
   if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR}/units" ]; then
+    local before
     for u in ${ROLE_UNITS[@]}; do
       if [ -f "${BACKUP_DIR}/units/${u}" ]; then
-        sudo install -m 0644 "${BACKUP_DIR}/units/${u}" "/etc/systemd/system/${u}" || rc=1
+        sudo install -m 0644 "${BACKUP_DIR}/units/${u}" "${SYSTEMD_TARGET_DIR}/${u}" || rc=1
+        # CodeRabbit-Finding 3 (2026-12-31): Enable-Zustand EXAKT restaurieren
+        # (before-state aus enable-states.tsv; nicht pauschal enable).
+        before="$(awk -F'\t' -v unit="${u}" '$1==unit {print $2; exit}' "${BACKUP_DIR}/units/enable-states.tsv" 2>/dev/null || true)"
+        case "${before:-unknown}" in
+          enabled)  sudo systemctl enable  "${u}" >/dev/null 2>&1 || rc=1 ;;
+          disabled) sudo systemctl disable "${u}" >/dev/null 2>&1 || rc=1 ;;
+          *) : ;;  # static/indirect/absent/unknown: Datei restauriert, Enable unveraendert
+        esac
       else
         sudo systemctl disable "${u}" >/dev/null 2>&1 || true
-        sudo rm -f "/etc/systemd/system/${u}" || rc=1
+        sudo rm -f "${SYSTEMD_TARGET_DIR}/${u}" || rc=1
       fi
     done
     sudo systemctl daemon-reload || rc=1
@@ -296,9 +321,15 @@ attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Fl
     before="$(head -1 "${BACKUP_DIR}/venv/compat-link-before.txt")"
     case "$before" in
       dir)
-        rm -f "${VENV_COMPAT_LINK}"
-        [ -d "${BACKUP_DIR}/legacy-venvs-shadow/shadow" ] \
-          && mv "${BACKUP_DIR}/legacy-venvs-shadow/shadow" "${VENV_COMPAT_LINK}" || rc=1
+        rm -f "${VENV_COMPAT_LINK}" || rc=1
+        if [ -d "${BACKUP_DIR}/legacy-venvs-shadow/shadow" ]; then
+          mv "${BACKUP_DIR}/legacy-venvs-shadow/shadow" "${VENV_COMPAT_LINK}" || rc=1
+        elif [ -f "${BACKUP_DIR}/venv/compat-venv.tar.gz" ]; then
+          # Finding 2: vollstaendige Restaurierung aus dem VOLLBACKUP-Tarball
+          tar -xzf "${BACKUP_DIR}/venv/compat-venv.tar.gz" -C "$(dirname "${VENV_COMPAT_LINK}")" || rc=1
+        else
+          rc=1
+        fi
         ;;
       symlink:*)
         rm -f "${VENV_COMPAT_LINK}"
@@ -307,7 +338,13 @@ attempt_rollback() {  # best-effort Restore der durch diesen Deploy mutierten Fl
       absent) rm -f "${VENV_COMPAT_LINK}" || rc=1 ;;
     esac
   fi
-  if [ "${MUTATED_VENV:-0}" = "1" ] && [ -x "${VENV_ROOT}/bin/python" ]; then
+  # CodeRabbit-Finding 2 (2026-12-31): Venv im Rollback VOLLSTAENDIG aus dem
+  # Tarball restaurieren (beide Rollback-Pfade laufen hier zusammen), nicht
+  # loeschen; nur deploy-erzeugte Venvs (ohne Tarball) werden entfernt.
+  if [ -f "${BACKUP_DIR}/venv/canonical-venv.tar.gz" ]; then
+    rm -rf "${VENV_ROOT}" || rc=1
+    tar -xzf "${BACKUP_DIR}/venv/canonical-venv.tar.gz" -C "${SHADOW_ROOT}" || rc=1
+  elif [ "${MUTATED_VENV:-0}" = "1" ] && [ -x "${VENV_ROOT}/bin/python" ]; then
     rm -rf "${VENV_ROOT}" || rc=1
   fi
   ROLLBACK_RC="$rc"
@@ -381,8 +418,13 @@ promote_repo() {
       mv "${REPO_ROOT}" "${BACKUP_DIR}/repo-preserved-dirty" \
         || { log "Dirty-Preserve fehlgeschlagen (mv ${REPO_ROOT} -> ${BACKUP_DIR}/repo-preserved-dirty)"; return 1; }
       MUTATED_REPO_PRESERVE=1
+      # CodeRabbit-Finding 1 (2026-12-31): MUTATED_REPO SOFORT nach erfolgreichem
+      # Verschieben des Original-Checkouts setzen, VOR mv fresh - schlaegt das
+      # Promove fehl, restauriert attempt_rollback das Original (Fault-Test F1).
+      MUTATED_REPO=1
       log "Dirty-Preserve: bestaehender Checkout (inkl. fremder Dirty-Daten) unveraendert nach ${BACKUP_DIR}/repo-preserved-dirty verschoben"
     fi
+    MUTATED_REPO=1
     mv "${fresh}" "${REPO_ROOT}" || { log "fresh-Promove nach ${REPO_ROOT} fehlgeschlagen"; return 1; }
     CLONE_MODE="fresh-clone-swap"
   fi
@@ -455,7 +497,7 @@ install_units() {
   for u in ${ROLE_UNITS[@]}; do
     src="${REPO_ROOT}/scripts/monitoring/systemd/${u}"
     [ -f "$src" ] || { log "Unit-Template fehlt: $src"; return 1; }
-    sudo install -m 0644 "$src" "/etc/systemd/system/${u}" || { log "unit install failed: $u"; return 1; }
+    sudo install -m 0644 "$src" "${SYSTEMD_TARGET_DIR}/${u}" || { log "unit install failed: $u"; return 1; }
   done
   sudo systemctl daemon-reload || { log "daemon-reload failed"; return 1; }
   for u in ${ROLE_UNITS[@]}; do
@@ -490,10 +532,12 @@ PYEOF
     || die "role_units SSOT nicht lesbar fuer Rollback (Rolle ${ROLE})"
   mapfile -t ROLE_UNITS <<<"${ROLE_UNITS_SRC}"
   MUTATED_COMPAT=1
-  if grep -q '^ABSENT$' "${BACKUP_DIR}/venv/pip-freeze.txt" 2>/dev/null; then
-    MUTATED_VENV=1   # venv entstand erst durch den Deploy -> zurueckrollen
+  if [ -f "${BACKUP_DIR}/venv/canonical-venv.tar.gz" ]; then
+    MUTATED_VENV=0   # praesistente Venv: vollstaendige Restaurierung aus Tarball (Finding 2)
+  elif grep -q '^ABSENT$' "${BACKUP_DIR}/venv/pip-freeze.txt" 2>/dev/null; then
+    MUTATED_VENV=1   # venv entstand erst durch den Deploy -> entfernen
   else
-    MUTATED_VENV=0   # venv bestand vorher -> nicht loeschen (Rebuild via pip-freeze.txt)
+    MUTATED_VENV=0
   fi
   MUTATED_REPO=1   # Rollback-Zweige: repo-preserved-dirty zurueckverschieben;
                    # repo-head.txt-SHA -> alten HEAD checken; sonst Deploy-only-Repo entfernen
@@ -506,6 +550,14 @@ PYEOF
   [ "${ROLLBACK_RC:-0}" = "0" ] || exit 1
   exit 0
 }
+
+# Testbarkeit-Hook (kein Gate, keine Abschwachung): SHADOW_DEPLOY_SOURCE_ONLY=1
+# laedt NUR die Funktionen (z. B. fuer die Fault-Injection-Tests in
+# tests/test_ersin5_canonical_root_deploy.py); der Hauptablauf wird dann
+# uebersprungen. Normalbetrieb (ohne diese Env) vollstaendig unbeeinflusst.
+if [ "${SHADOW_DEPLOY_SOURCE_ONLY:-0}" = "1" ]; then
+  return 0 2>/dev/null || exit 0
+fi
 
 # ============================ Hauptablauf ====================================
 require_tools
@@ -546,7 +598,7 @@ fi
 if [ "$MODE" = "dry-run" ]; then
   log "DRY-RUN: keine Mutation. Geplante Schritte bei --apply:"
   log "  0) VM1+VM2 readback gate (beide Prod-Heads E1 messen; hartes Gate)"
-  log "  1) Backup -> ${BACKUPS_ROOT}/pre-deploy-${TS} (units/config/venv/manifeste VOR jeder Aenderung)"
+  log "  1) Backup -> ${BACKUPS_ROOT}/pre-deploy-${TS} (units inkl. Enable-Zustaenden/config/venv-VOLLBACKUP tar.gz/manifeste VOR jeder Aenderung)"
   log "  2) Gates im isolierten Staging ${STAGING_ROOT}/deploy-gate-${TS} (bash -n + focused test + cargo check unter flock ${CARGO_LOCK_FILE}, CARGO_INCREMENTAL=0, RUSTFLAGS='-C debuginfo=0', -j2)"
   log "  3) Repo-Promote Default Fresh-Clone-Swap mit Dirty-Preserve (fremde Dirty-Daten unveraendert ins Backup; kein Cleanup/Reset; Option existing-clean) @ ${COMMIT}"
   log "  4) kanonischer Venv ${VENV_ROOT} + Compat-Symlink ${VENV_COMPAT_LINK}"

@@ -571,7 +571,7 @@
         "active_shadow_services": 8,
         "tools": "flock /usr/bin/flock; bash /usr/bin/bash; python3 3.12.3 (system; no pytest module -> unittest runner for focused test)"
       },
-      "vm1": "coordinator-verified 2026-12-31 via SSH/IMDS/git: live prod HEAD b872f582a5620f8be69ff5f4985208aa69753c11 (same HEAD as VM2)",
+      "vm1": "coordinator-verified 2026-12-31 via SSH/IMDS/git: live prod HEAD b872f582a5620f8be69ff5f4985208aa69753c11 (same HEAD as VM2); local movy fork measured session-scoped on 127.0.0.1:9002 (dedicated unit shadow-movy-fork-9002.service added to templates + role_units.vm1, NOT PARALLAX)",
       "boundary": "E1 readback only; no migration, no unit install/start, no service restart; E2=0, E3=0, full_loop_accepted=false"
     }
   },
@@ -584,6 +584,7 @@
   "systemd_units": [
     "shadow-dual-solver-smt-racer.service",
     "shadow-leontief-ucb-loop.service",
+    "shadow-movy-fork-9002.service",
     "shadow-movy-orchestrator.service",
     "shadow-multi-graph-feedback-daemon.service",
     "shadow-otlp-acceptance.service",
@@ -936,7 +937,7 @@
     ],
     "deployment_status": "NOT_DEPLOYED (repo templates/configs updated only; no prod migration, no unit install/start, no service restart by this task)",
     "role_units_ssot": "config/environments.json ersin5_canonical_root_deploy_2026_12_31.role_units (vm1/vm2 role-correct unit sets; deploy script reads them from there)",
-    "deploy_script": "scripts/ops/deploy_ersin5_dual_vm.sh (dry-run default; --apply and --start separated; --rollback; gates: flock /srv/shadow/staging/.ersin5-cargo.lock + CARGO_INCREMENTAL=0 + RUSTFLAGS=-C debuginfo=0 + -j2; 3-remote source selection origin/gitlab/azure; hash-locked dependencies as supported; role-correct unit installation; fresh-clone-swap default with dirty-preserve; VM1+VM2 readback gate before mutation)",
+    "deploy_script": "scripts/ops/deploy_ersin5_dual_vm.sh (dry-run default; --apply and --start separated; --rollback; gates: flock /srv/shadow/staging/.ersin5-cargo.lock + CARGO_INCREMENTAL=0 + RUSTFLAGS=-C debuginfo=0 + -j2; 3-remote source selection origin/gitlab/azure; hash-locked dependencies as supported; role-correct unit installation; fresh-clone-swap default with dirty-preserve; VM1+VM2 readback gate before mutation; backup incl. exact unit enable-states + full venv tarball; dedicated VM1 movy fork unit shadow-movy-fork-9002.service)",
     "focused_test": "tests/test_ersin5_canonical_root_deploy.py",
     "remotes": {
       "origin": "https://github.com/SHADOWBASAR/Shadow1.git",

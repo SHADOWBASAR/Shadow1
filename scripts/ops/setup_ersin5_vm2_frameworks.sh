@@ -172,23 +172,30 @@ fi
 # ---------- [3b] venv compat symlink (ERSIN5-CANONICAL-ROOT-DEPLOY) ----------
 # $VENV ist der EINE kanonische Venv-Pfad; /srv/shadow/venvs/shadow bleibt NUR
 # als Migrationssymlink erhalten und ist nie ein zweiter kanonischer Root.
-if [[ -L "$VENV_COMPAT_LINK" ]]; then
-  if [[ "$(readlink "$VENV_COMPAT_LINK")" != "$VENV" ]]; then
-    record venv-compat-symlink 1 "compat symlink $VENV_COMPAT_LINK points to $(readlink "$VENV_COMPAT_LINK"), expected $VENV"
+# CodeRabbit-Finding 4 (2026-12-31): Legacy-Venv nur verschieben/symlinken, wenn
+# das kanonische $VENV/bin/python ausfuehrbar UND nutzbar ist; sonst Legacy
+# unveraendert lassen + ehrlicher Skip (recorded, kein Failure).
+if [[ -x "$VENV/bin/python" ]] && "$VENV/bin/python" -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
+  if [[ -L "$VENV_COMPAT_LINK" ]]; then
+    if [[ "$(readlink "$VENV_COMPAT_LINK")" != "$VENV" ]]; then
+      record venv-compat-symlink 1 "compat symlink $VENV_COMPAT_LINK points to $(readlink "$VENV_COMPAT_LINK"), expected $VENV"
+    else
+      record venv-compat-symlink 0 "compat symlink already correct: $VENV_COMPAT_LINK -> $VENV"
+    fi
+  elif [[ -d "$VENV_COMPAT_LINK" ]]; then
+    legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "$legacy_backup"
+    mv "$VENV_COMPAT_LINK" "$legacy_backup/shadow" && ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
+    record venv-compat-symlink $rc "legacy venv dir moved to $legacy_backup/shadow; compat symlink $VENV_COMPAT_LINK -> $VENV"
+  elif [[ -e "$VENV_COMPAT_LINK" ]]; then
+    record venv-compat-symlink 1 "unexpected file type at $VENV_COMPAT_LINK (neither symlink nor directory)"
   else
-    record venv-compat-symlink 0 "compat symlink already correct: $VENV_COMPAT_LINK -> $VENV"
+    mkdir -p "$(dirname "$VENV_COMPAT_LINK")"
+    ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
+    record venv-compat-symlink $rc "compat symlink created: $VENV_COMPAT_LINK -> $VENV"
   fi
-elif [[ -d "$VENV_COMPAT_LINK" ]]; then
-  legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
-  mkdir -p "$legacy_backup"
-  mv "$VENV_COMPAT_LINK" "$legacy_backup/shadow" && ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
-  record venv-compat-symlink $rc "legacy venv dir moved to $legacy_backup/shadow; compat symlink $VENV_COMPAT_LINK -> $VENV"
-elif [[ -e "$VENV_COMPAT_LINK" ]]; then
-  record venv-compat-symlink 1 "unexpected file type at $VENV_COMPAT_LINK (neither symlink nor directory)"
 else
-  mkdir -p "$(dirname "$VENV_COMPAT_LINK")"
-  ln -s "$VENV" "$VENV_COMPAT_LINK"; rc=$?
-  record venv-compat-symlink $rc "compat symlink created: $VENV_COMPAT_LINK -> $VENV"
+  record venv-compat-symlink 0 "SKIP: canonical venv $VENV/bin/python not executable/usable yet; legacy venv $VENV_COMPAT_LINK left UNTOUCHED"
 fi
 
 # ---------- [4] import readbacks ----------
