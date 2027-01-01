@@ -22,7 +22,7 @@ Dieses Runbook schließt die Lücke "VM rebuild and restore runbook" aus docs/re
 |---|---|
 | Produktion wird nie mutiert | Backup erzeugt nur NEUE Snapshots + lokale Exportdateien; optionaler Quiesce-Pfad (Abschnitt 4/B.x) ist explizit, manuell und mit Downtime deklariert |
 | Restore ist komplett isoliert — PRO VM | Eigene Restore-RG je Lauf (empfohlen RG-SHADOW-RESTORE-VM2EB-<stamp> bzw. RG-SHADOW-RESTORE-VM1EB-<stamp>), eigenes VNet 10.90.0.0/24 ohne Peering, NSG default-deny inbound mit maximal EINER SSH-Regel vom Operator-CIDR; Restore läuft in der Subscription der jeweiligen Quell-VM |
-| Service-Start ist ein separater Schritt | Abschnitt 11 bzw. Skript-Modus --start; verweigert Quell-RG, BEIDE Produktions-vmIds, die Produktions-Namen, die beobachteten Produktions-Public-IPs und shadow-vm2-restore-pkg166 |
+| Service-Start ist ein separater Schritt | Abschnitt 11 bzw. Skript-Modus --start; verweigert Quell-RG, BEIDE Produktions-vmIds, die Produktions-Namen, die beobachteten Produktions-Public-IPs und shadow-vm2-restore-pkg166. **Execution-Korrektur 2027-01-01:** Bereits auf der Disk aktivierte Units starten beim ersten Restore-Boot automatisch; deshalb zuerst IMDS prüfen und diese Units auf der isolierten Restore-VM stoppen (Abschnitt 10A). |
 | Nie löschen/resetten | Skript enthält keinerlei Lösch-/Stop-/Deallocate-/Reset-Befehle; Rollback/Retention (Abschnitte 12/13) sind manuelle Einzelschritte |
 | Nie alte Ersin5-IPs | Blocklist (Abschnitt 1.3); alle IPs werden live aus Azure aufgelöst (az vm show -d), nie hardcodiert |
 | Nie Secrets drucken | Nur öffentliche Identifikatoren; SSH-Key nur als PFAD; keine Key-Inhalte, Tokens, Connection-Strings |
@@ -73,7 +73,7 @@ Schritt↔Skript-Modus — je VM ein EIGENER Lauf (die beiden Produktions-VMs li
 | Data-Disks | KEINE (beobachtet 2026-12-31) | KEINE (beobachtet 2026-12-31) |
 | Baseline-Snapshot | pre-eb-eb-vm2-20261231-01 (Standard_LRS, erstellt 2026-12-31T10:23:27Z; Inhalt nicht verifiziert) | pre-eb-eb-vm1-20261231-01 (Standard_LRS, erstellt 2026-12-31T10:23:28Z; Inhalt nicht verifiziert) |
 | Git-Drift (Live-Readback 2026-12-31) | Commit 0625aec3, fremde dirty Files | Commit a749eb14, fremde dirty Files |
-| SSH | azureuser + Key C:/Users/User/Downloads/shadowvm2_key.pem (für EB-VM2 gemessen) | Key NICHT dokumentiert — vor Nutzung klären (Limitation 6) |
+| SSH | azureuser + Key C:/Users/User/Downloads/shadowvm2_key.pem (für EB-VM2 gemessen) | azureuser + Key C:/Users/User/Downloads/vm2_key.pem (2027-01-01 per SSH + IMDS verifiziert) |
 
 Ergänzende Beobachtungen:
 
@@ -110,7 +110,7 @@ Diese VM ist eine SEPARATE, bereits existierende Ressource (PKG166) und KEIN Bes
 
 - [ ] Azure CLI (az) installiert und als ersin-basar@web.de eingeloggt (az login); BEIDE EB-Produktions-Subscriptions (ad8f4e0e-42ee-44cf-a9a6-1aa5c7d45edd und 453156ba-f470-43af-a919-e7399ea17faa) als Enabled sichtbar
 - [ ] Ausführungsumgebung: Git Bash (C:/Program Files/Git/bin/bash.exe — WSL-bash ist auf diesem Host defekt, siehe Abschnitt 14); Skript/Runbook-Befehle vom Freeze-Worktree-Root ausführen
-- [ ] SSH-Key VM2-EB: C:/Users/User/Downloads/shadowvm2_key.pem vorhanden und lesbar (Windows-ACL ggf. prüfen; Content NIEMALS ausgeben) · SSH-Key VM1-EB: NICHT dokumentiert — vor Restore/Start klären und --ssh-key explizit setzen
+- [ ] SSH-Key VM2-EB: C:/Users/User/Downloads/shadowvm2_key.pem vorhanden und lesbar · SSH-Key VM1-EB: C:/Users/User/Downloads/vm2_key.pem (beide Windows-ACLs prüfen; Content NIEMALS ausgeben; VM1-Zuordnung 2027-01-01 per SSH + IMDS verifiziert)
 - [ ] Operator-CIDR für die SSH-NSG-Regel festgelegt (z. B. eigene aktuelle IP /32)
 - [ ] Lokaler Platz für Exporte JE Subscription (backup-ersinbasar-ad8f4e0e-<stamp> bzw. backup-ersinbasar-453156ba-<stamp>) und ZWEI unabhängige Sicherungskopien
 - [ ] Owner-Freigabe/Single-Writer-Koordination für jeden mutierenden Schritt (B, D/E, I) PRO VM eingeholt; Claims gemäß docs/00-AGENT-COMMUNICATION.md beachtet
@@ -397,7 +397,7 @@ ssh -i "$KEY" azureuser@"$RIP" 'curl -s -H Metadata:true --noproxy "*" "http://1
 az vm show --subscription "$SUB" -g "$RESTORE_RG" -n "$RVM" --query "{vmId:vmId, rg:resourceGroup, location:location, size:hardwareProfile.vmSize}" --output json
 ~~~
 
-VM1-EB-Restore analog (Subscription 453156ba-…, Restore-RG RG-SHADOW-RESTORE-VM1EB-<stamp>, RVM shadow-vm1-eb-restore-<stamp>, Region eastus2); der SSH-Key für VM1-EB ist NICHT dokumentiert — vor Nutzung klären und -i/--ssh-key explizit setzen (Limitation 6).
+VM1-EB-Restore analog (Subscription 453156ba-…, Restore-RG RG-SHADOW-RESTORE-VM1EB-<stamp>, RVM shadow-vm1-eb-restore-<stamp>, Region eastus2); SSH-Key VM1-EB: C:/Users/User/Downloads/vm2_key.pem (2027-01-01 per SSH + IMDS verifiziert).
 
 Erwartete Werte (Vergleichstabelle):
 
@@ -409,7 +409,7 @@ Erwartete Werte (Vergleichstabelle):
 | IMDS name | shadow-vm2-eb-restore-<stamp> | shadow-vm1-eb-restore-<stamp> |
 | IMDS location | eastus | eastus2 |
 | IMDS osType / vmSize | Linux / == $VMSIZE (Default Standard_E8ds_v4) | Linux / == $VMSIZE (Default Standard_E8bds_v6) |
-| hostname | shadow-vm2 (liegt auf der OS-Disk; gemessen) | auf der OS-Disk NICHT dokumentiert — messen und dokumentieren |
+| hostname | shadow-vm2 (liegt auf der OS-Disk; gemessen) | shadow-vm1 (Restore-Readback 2027-01-01) |
 | lsblk | Root-Disk ~495 GiB sichtbar (512-GiB-Disk) | dito (512-GiB-Disk) |
 
 Tenant-Verifikation erfolgt Azure-seitig (az account show), da IMDS keine tenantId liefert.
@@ -494,6 +494,22 @@ ssh -i "$KEY" azureuser@"$RIP" 'ls -la /srv/shadow/prod/data/memory | head -30; 
 Hinweis (ehrlich): Das Ladybug-DB der VM2-EB weicht vom alten Ersin5-Stand ab (Manifest vm_divergence: AST_OF_FUNCTION 29015582 vs 3996; PRODUCER_TO_PROPAGATOR 0 vs 107; EconomicNode 5 vs 35). Ein Restore aus einem VM2-EB-Snapshot reproduziert den EB-Stand inklusive dieser Divergenz — beabsichtigt (EB-Konto-Recovery), aber kein Paritätsnachweis zur alten VM2. Für VM1-EB liegen keine vergleichbaren Messungen vor.
 
 ---
+
+## 10A. Pflicht nach dem ersten Restore-Boot — Auto-Writer stoppen (Execution 2027-01-01)
+
+Ein Restore aus der kompletten OS-Disk enthält auch deren **Enabled**-Zustände. Entgegen einer reinen Planannahme starten diese SHADOW-Units beim ersten Boot automatisch. Der separate `--start`-Modus ist daher kein Ersatz für diesen sofortigen Kontrollschritt:
+
+1. Erst Azure-seitig die neue Restore-vmId und anschließend per IMDS dieselbe Identität bestätigen; sie muss von beiden Produktions-vmIds und der PKG166-Restore-vmId verschieden sein.
+2. Erst danach auf der isolierten Restore-VM alle geladenen `shadow-*`-Units stoppen, damit keine parallelen Writer/Telemetrie-/Fork-Prozesse weiterlaufen:
+
+~~~bash
+systemctl list-units 'shadow-*' --all --no-legend --no-pager | awk '{print $1}' | grep '^shadow-' | sudo xargs -r systemctl stop
+systemctl list-units 'shadow-*' --all --no-legend --no-pager
+~~~
+
+3. Git-/Memory-/Reader-Readbacks durchführen und Auto-Start als Betriebsabweichung dokumentieren. Erst ein späterer, ausdrücklich gewählter Start darf einzelne Units wieder aktivieren.
+
+Beleg VM1-EB 2027-01-01: Movy-, Controller-, Prometheus- und OTLP-Units waren nach dem Boot aktiv bzw. failed; nach IMDS-Match `79bdb467-10c3-4a89-9db1-05c59cd07cf6` wurden sie gestoppt. Die fünf Preflight-Memory-SHA-256 blieben identisch; Sophia `integrity_check=ok`.
 
 ## 11. Schritt I — Service-Start (SEPARATER, EXPLIZITER Schritt — nur Restore-VMs)
 

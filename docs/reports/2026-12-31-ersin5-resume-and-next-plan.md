@@ -6,7 +6,7 @@
 ## 1. Verbindlicher Integrationsstand
 
 - Integrations-Worktree: `C:/Users/User/Desktop/Shadow1-g0-freeze-20261230`, Branch `feat/g0-unified-freeze`.
-- Veröffentlichter Integrations-HEAD: `63e551cbfd7657884324be8671502eb5b15db5c4` auf `origin`, `gitlab` und `azure`; die finale PR7-/ADO-Abnahme wird auf den resultierenden SSOT-Commit erwartet. Die Statuspflege wird mit der additiven Reanchor-Runde committed.
+- Veröffentlichter Integrations-HEAD: `f9fd781a0259a4c2f34eacc5102601a254925e34` auf `origin`, `gitlab` und `azure`; PR7 ist **OK mit 0 Bugs/0 Vulnerabilities**, CodeRabbit hat **0 Befunde**, die unabhängige Signoff erteilt **GO nur für den nichtproduktiven Checkpoint**, und ADO Build **82** ist auf exakt diesem Commit **completed/succeeded**. Die fünf Status-JSON-Pins zeigen weiterhin auf den Code-Integrations-HEAD `63e551cb`, damit die additive Reanchor-Runde nicht selbstreferenziell wird.
 - Alter Ersin5-Produktivstand bleibt `b872f582a5620f8be69ff5f4985208aa69753c11`; es gab keinen Cutover.
 - Der Haupt-Worktree `Shadow1-openclaw-wt` ist weiterhin dirty; fremde Dateien und Scratch wurden nicht pauschal übernommen.
 - Kanonischer Zielroot bleibt `/srv/shadow/prod` mit `repo`, `venv`, `data/memory`, `ipc`, `runtime` und `backups`.
@@ -114,4 +114,27 @@ Der erste Wiederholungsversuch erreichte Cargo wegen des nicht interaktiven SSH-
 - `63e551cb` stellt das alte Attribut als Kompatibilitätsalias wieder her: expliziter Override oder lokale Grounded-Runtime-Queue. Die neue kanonische Multi-Root-Peer-Logik bleibt unverändert. Fokussierte Scheduler-/R3-Tests: **28 passed**.
 - Die drei SSOT-Fehler werden durch eine neue additive Reanchor-Runde mit aktuellen Statushashes geschlossen; historische Pins bleiben unverändert. Finale Native-/PR7-/ADO-Gates folgen auf dem resultierenden Commit. Kein Apply/Start/Restore/Produktiv-Cutover; E2=0, E3=0, full_loop_accepted=false.
 
+## 16. Native Finalabnahme nach ADO75-Reanchor 2027-01-01
+
+- `f9fd781a` enthält den Legacy-Alias und die additive Reanchor-Runde. Auf beiden Linux-VMs mit exakt diesem Commit: jeweils **507 passed + 32 Subtests**, Bash-Syntax **0**, Rust-G0 **11/11**, Deploy-Dry-Run **0**. Damit sind die ADO75-Scheduler- und Manifestfehler nativ geschlossen.
+- PR7, CodeRabbit, unabhängige Signoff und ADO82 auf `f9fd781a` sind abgeschlossen und grün im jeweils freigegebenen nichtproduktiven Umfang. Die fünf Status-JSON-Pins bleiben bewusst auf dem Code-Integrations-HEAD `63e551cb`; das Resume benennt den veröffentlichten Gesamtcommit `f9fd781a`. Kein Apply/Start/Restore/Produktiv-Cutover; E2=0, E3=0, full_loop_accepted=false.
+
+## 17. Finaler nichtproduktiver Gate-Abschluss 2027-01-01
+
+- **PR7:** automatische SonarCloud-Analyse auf `f9fd781a0259a4c2f34eacc5102601a254925e34`, `qualityGateStatus=OK`, `bugs=0`, `vulnerabilities=0`, `analysisDate=2027-01-01T04:57:16Z`.
+- **CodeRabbit:** committed-only Review `4d9e64ed..f9fd781a` mit **0 Befunden**.
+- **Unabhängige Signoff:** Run `9a6693f9-520a-4cf4-a523-e4ef72498cdd`, **GO ausschließlich für den nichtproduktiven Checkpoint**; keine Produktions-, E2- oder E3-Freigabe.
+- **Azure DevOps:** Build **82**, `sourceVersion=f9fd781a0259a4c2f34eacc5102601a254925e34`, `status=completed`, `result=succeeded`, `finishTime=2027-01-01T05:17:12.546193Z`.
+- **Native Finalregression:** beide Ersin5-VMs jeweils **507 passed + 32 Subtests**, Rust-G0 **11/11**, Bash-Syntax **0**, Deploy-Dry-Run **0**.
+- **Nächster Gate:** nur die beiden Resume-Dateien committen/veröffentlichen, danach frische Recovery-Snapshots und isolierten Restore mit SSH-/IMDS-/Git-/Reader-Readback. Erst danach erneuter Deploy-Dry-Run auf dem exakten Kandidaten, getrennt `--apply`, Reader-/Service-Readback und `--start`.
+
 Maschinenlesbarer Stand mit Zeitstempel und nächsten Aktionen: `docs/reports/2026-12-31-ersin5-resume-and-next-plan.json`.
+
+## 18. Recovery-Ausführung und Produktiv-Hold 2027-01-01
+
+- **Frische Snapshots:** `shadow-vm1-eb-os-20270101T0523Z` und `shadow-vm2-eb-os-20270101T0523Z`, jeweils 512 GiB, Standard_ZRS, `Succeeded/Available`. Keine Data-Disks; keine Quell-VM wurde gestoppt. Konfigurationsexporte und SHA256SUMS sind lokal vorhanden.
+- **VM1-Restore bestanden:** `shadow-vm1-eb-restore-20270101T0523Z`, vmId `79bdb467-10c3-4a89-9db1-05c59cd07cf6`, `20.65.119.38`, Standard_E2bds_v6. IMDS, Hostname und 512-GiB-Disk stimmen; Git ist exakt `a749eb148a20746baa4735f9e6112b9c2d73b4f2` mit `?? .z3-trace`. Alle fünf Preflight-Memory-SHA-256 stimmen; Sophia `integrity_check=ok` und alle fünf Tabellen wurden gelesen. Automatisch gestartete Units wurden nach IMDS-Match gestoppt.
+- **VM2-Restore blockiert:** `shadow-vm2-eb-restore-20270101T0523Z`, vmId `e1c62187-d98d-4cb1-86ad-aad57543e495`, `13.68.185.227`, Standard_E2as_v4. Die Disk bindet `eth0` an die Quell-MAC `00:0d:3a:56:67:f5`; die Restore-NIC hat `00-0D-3A-56-2A-03`. Deshalb bleiben DHCP, SSH und Azure-Agent nicht verfügbar. Die kleinstmögliche Offline-Reparatur benötigt ein Deallocate nur dieser Restore-VM; nach Rückfrage ohne Antwort wurde es nicht ausgeführt.
+- **Quell-Graph-Validator:** 21 PASS, 9 volatile DRIFT, 2 EXPECTED_ABSENT, 1 FAIL `generation:jetson_receipt` wegen Live-Generationsdrift. Dieser Befund bleibt offen und wird nicht als Restore-Erfolg gewertet.
+- **LAN:** VM1-Mirror ist kopiert und SQLite-/Hash-lesbar. Der zunächst unvollständige VM2-SCP-Versuch wurde nicht als Evidenz verwendet; nach SFTP-Resume ist der LAN-Mirror mit **41 Dateien, 704.305.114 Bytes und allen 23 Memory-SHA-256-Prüfungen OK** verifiziert.
+- **Entscheidung:** `f9fd781a` bleibt der eingefrorene nichtproduktive Code-Kandidat. **Kein Produktiv-Apply/Start**, solange VM2-IMDS-/Git-/Graph-Reader nicht bestanden sind. E2=0, E3=0, full_loop_accepted=false.

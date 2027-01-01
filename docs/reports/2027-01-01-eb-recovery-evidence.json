@@ -1,0 +1,351 @@
+{
+  "schema_version": "shadow.eb_recovery_evidence.v1",
+  "observed_utc": "2027-01-01T05:24:38.329Z",
+  "candidate_commit": "f9fd781a0259a4c2f34eacc5102601a254925e34",
+  "candidate_gates": {
+    "sonar_pr7": "OK_0_BUGS_0_VULNERABILITIES",
+    "coderabbit_findings": 0,
+    "independent_signoff": "GO_NONPRODUCTION_ONLY",
+    "ado_build": 82,
+    "ado_result": "succeeded",
+    "native_each_vm": "507 passed + 32 subtests; Rust G0 11/11; Bash 0; deploy dry-run 0"
+  },
+  "account": {
+    "user": "ersin-basar@web.de",
+    "tenant": "889aa53a-c2a9-4f30-a2a0-3c9fe1308aeb"
+  },
+  "operator_ssh_source": "195.14.217.16/32",
+  "vms": {
+    "shadow-vm1-eb": {
+      "subscription": "453156ba-f470-43af-a919-e7399ea17faa",
+      "resource_group": "RG-SHADOW-PROD",
+      "location": "eastus2",
+      "vm_id": "b0385420-ad13-4781-9a2e-977db01d6e55",
+      "public_ip": "20.1.169.14",
+      "private_ip": "10.41.1.4",
+      "size": "Standard_E8bds_v6",
+      "power": "VM running",
+      "os_disk": "shadow-vm1-os-512-ersinbasar",
+      "data_disks": [],
+      "ssh_key_file": "vm2_key.pem",
+      "ssh_verified": true,
+      "hostname": "shadow-vm1",
+      "git_head": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+      "git_status": [
+        "?? .z3-trace"
+      ],
+      "memory_path": "/srv/shadow/prod/data/memory",
+      "memory_files": {
+        "asi_arch_memory.db": {
+          "bytes": 425984,
+          "sha256": "47b6122a97ddc412fdb09338167f1fb0c7929046f1eac689b69d97bd2e5b8ddb"
+        },
+        "domain_gap_hypotheses.json": {
+          "bytes": 66062,
+          "sha256": "da2130ba711b67aa6dc8112d7b0344eca05ddfe75053c97eed980a69bbb5e173"
+        },
+        "leontief_atlas_priors.arrow": {
+          "bytes": 105306,
+          "sha256": "3121c5581a2a113312865cf33da537c1925411c3cf46e0fd8d0a7561b0e93f60"
+        },
+        "leontief_atlas_priors.json": {
+          "bytes": 265458,
+          "sha256": "2b7749a7b831f9f47bfd19c0b3ef3b33e9bf64251ac9d79408d8a559f0c776d7"
+        },
+        "leontief_atlas_priors.sbf": {
+          "bytes": 29525,
+          "sha256": "f787c21ce347f9bae61a43b88a218f1debcb252fa20714fcc421f7e62ea8161c"
+        }
+      },
+      "units": [
+        "shadow-otlp-acceptance.service",
+        "shadow-pkg164-movy-fuzz@.service",
+        "shadow-pkg164-op-builddeploy.service",
+        "shadow-pkg164-op-callgraph.service",
+        "shadow-pkg164-op-exportrepoinfo.service",
+        "shadow-pkg164-op-fuzzone.service",
+        "shadow-pkg164-op-replayseed.service",
+        "shadow-pkg164-op-staticanalysis.service",
+        "shadow-pkg164-op-test.service",
+        "shadow-pkg164-op-tracetx.service",
+        "shadow-pkg164-op-typegraph.service",
+        "shadow-pkg164-rust-controller.service",
+        "shadow-prometheus-exporter.service",
+        "shadow-otlp-acceptance.timer"
+      ]
+    },
+    "shadow-vm2-eb": {
+      "subscription": "ad8f4e0e-42ee-44cf-a9a6-1aa5c7d45edd",
+      "resource_group": "RG-SHADOW-PROD",
+      "location": "eastus",
+      "vm_id": "eda959be-64bd-4571-8073-65c806e7ba80",
+      "public_ip": "20.228.191.66",
+      "private_ip": "10.40.1.4",
+      "size": "Standard_E8ds_v4",
+      "power": "VM running",
+      "os_disk": "shadow-vm2-os-512-ersinbasar",
+      "data_disks": [],
+      "ssh_key_file": "shadowvm2_key.pem",
+      "ssh_verified": true,
+      "hostname": "shadow-vm2",
+      "git_head": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+      "git_status": [
+        " M external_frameworks/sui-lending-protocol/contracts/test_coin/Move.lock",
+        " M packages/navi_prime_defensive_audit/sources/navi_prime.move",
+        " M packages/shadow_canary_pkg/Move.toml",
+        "?? external_frameworks/skry",
+        "?? move_targets",
+        "?? packages/navi_prime_defensive_audit/Move.lock",
+        "?? packages/navi_prime_defensive_audit/build/",
+        "?? packages/navi_prime_defensive_audit/spec/",
+        "?? packages/shadow_canary_pkg/Move.lock",
+        "?? packages/shadow_canary_pkg/build/"
+      ],
+      "memory_path": "/srv/shadow/prod/data/memory",
+      "memory_files": {
+        "domain_gap_hypotheses.json": {
+          "bytes": 66062,
+          "sha256": "da2130ba711b67aa6dc8112d7b0344eca05ddfe75053c97eed980a69bbb5e173"
+        },
+        "dual_graph_projection_stream.arrow": {
+          "bytes": 26936,
+          "sha256": "d5e29f3f842a0830d5293dce4a32bd317def7160ded826cfc7027d44bf440d69"
+        },
+        "dual_graph_state.json": {
+          "bytes": 89263,
+          "sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a"
+        },
+        "graphnosis.gai": {
+          "bytes": 184685,
+          "sha256": "85f3c329b609709e75aa27a662ac0ed5545dcb8bcbf6c66052ffe3624135c80d"
+        },
+        "hedge_calibrator_state.json": {
+          "bytes": 107,
+          "sha256": "55c89d78476a3bee32cfba7cec4aa056b4b1a647b56eed262195cfc79dce63dd"
+        },
+        "helix_graph_vector.sqlite3": {
+          "bytes": 311296,
+          "sha256": "bdca8648f39db72350b9b70db04b4f0e1e2b7c1172fda534e0474f61e6a6736b"
+        },
+        "kuzu_l2_w1_w10.arrow": {
+          "bytes": 45984,
+          "sha256": "a808c823d35c7cc562e547a84af290b9513823600d943a5f33db9c4631c0a9aa"
+        },
+        "ladybug_cpg_v27.lbug": {
+          "bytes": 676769792,
+          "sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e"
+        },
+        "ladybug_cpg_v27.lbug.pre_pkg163_cutover_20261229T2136Z.bak": {
+          "bytes": 45056,
+          "sha256": "bd7d9baa53d2c65de083409de0dda804a0937a336781d53620d5a3efbe2a89be"
+        },
+        "ladybug_cpg_v27.lbug.wal": {
+          "bytes": 7789877,
+          "sha256": "2cbaa463b38a16f5fbe440ba6c2dca671d0e651f2d85a410d230ba29184b600b"
+        },
+        "ladybug_cpg_v27.write.generation": {
+          "bytes": 64,
+          "sha256": "b2ace4c0adec1d5aaa019a362a20a4111fc549e72ab1cd4f23f28aa7823e9901"
+        },
+        "ladybug_cpg_v27.write.owner": {
+          "bytes": 193,
+          "sha256": "8d33f89f2271de3b9d722ab385f662386c0e8237db6a7a4fd829564742fc82ce"
+        },
+        "lbug_l2_w1_w10.arrow": {
+          "bytes": 45984,
+          "sha256": "a808c823d35c7cc562e547a84af290b9513823600d943a5f33db9c4631c0a9aa"
+        },
+        "leontief_atlas_priors.arrow": {
+          "bytes": 64690,
+          "sha256": "3527af95485c382592019b32ca0ca7ed174849010729be4c11b97315819a9f29"
+        },
+        "leontief_atlas_priors.json": {
+          "bytes": 84617,
+          "sha256": "b8d9b162d38d7445f3e014d93802d8f96837aa7b4aa652183dee60caf4e514a3"
+        },
+        "leontief_atlas_priors.sbf": {
+          "bytes": 5170,
+          "sha256": "aad3d7d39b542d287333ab29e8607274bb3cf45e3f781b03a09036a1c93972a0"
+        },
+        "move_rules.metta": {
+          "bytes": 4675,
+          "sha256": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf"
+        },
+        "puma_rules.arrow": {
+          "bytes": 2856,
+          "sha256": "170cd453e19846826504805ce7a1635e71f0a6e56a7557425962866ddcb22033"
+        },
+        "shadow_pgq.duckdb": {
+          "bytes": 3420160,
+          "sha256": "fcf8183a110c4c5fec39f1b34a06a0115112f1fcac016ce6ef6b707dd2f8b87e"
+        },
+        "shadow_pgq_csr.sqlite3": {
+          "bytes": 14499840,
+          "sha256": "91e51576913591c4c50ff7ddc379d1e79796af835787140b3a15d29f62d6519d"
+        },
+        "streaming_telemetry.arrow": {
+          "bytes": 1336,
+          "sha256": "1f6444b23d5ba513ed86096966819e7b8c6888d1109c2d5e94290b8c1dc49a30"
+        },
+        "verified_findings_ledger.jsonl": {
+          "bytes": 2942,
+          "sha256": "e3c764fe627604c979cc64870b6638f3fea526f916fa69b900506f5441c688a2"
+        },
+        "verified_findings_ledger.jsonl.pkg168_backup_20261230T130247Z": {
+          "bytes": 2134,
+          "sha256": "281ea225774cfb1ea6d987b8429095f5b875ac808195132f183a8f81d526c508"
+        }
+      },
+      "units": [
+        "shadow-dual-solver-smt-racer.service",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-multi-graph-feedback-daemon.service",
+        "shadow-otlp-acceptance.service",
+        "shadow-parallax-9002.service",
+        "shadow-parallax-9005.service",
+        "shadow-parallax-9006.service",
+        "shadow-prometheus-exporter.service",
+        "shadow-vm2-static-decompile-loop.service",
+        "shadow-otlp-acceptance.timer"
+      ]
+    }
+  },
+  "source_reader_validation": {
+    "vm1_sophia_sqlite": {
+      "integrity": "ok",
+      "tables": {
+        "cognee_telemetry_events": 961,
+        "sophia_episode_provenance": 1,
+        "sophia_episodes": 1,
+        "strategy_bandit_history": 961,
+        "strategy_bandit_state": 1
+      }
+    },
+    "vm2_g0_validator": {
+      "report": "docs/reports/2027-01-01-eb-vm2-source-graph-validation.json",
+      "total": 33,
+      "PASS": 21,
+      "DRIFT": 9,
+      "EXPECTED_ABSENT": 2,
+      "FAIL": 1,
+      "all_ok": false,
+      "fail_id": "generation:jetson_receipt",
+      "fail_reason": "Live Jetson receipt generation/generation_id differs from the older selected G0 manifest; this is a source-side generation mismatch, not hidden or relabeled as a restore success",
+      "ladybug_sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e",
+      "corpus_lines": 373740,
+      "lbug_l2_rows": 164,
+      "dual_graph_rows": 212,
+      "puma_rules_rows": 10,
+      "leontief_priors_rows": 36,
+      "W11": "EXPECTED_ABSENT"
+    }
+  },
+  "parity_to_candidate": false,
+  "snapshots": {
+    "status": "SUCCEEDED_AVAILABLE",
+    "consistency": "crash-consistent; no application quiescence claimed",
+    "vm1": {
+      "name": "shadow-vm1-eb-os-20270101T0523Z",
+      "resource_group": "RG-SHADOW-PROD",
+      "subscription": "453156ba-f470-43af-a919-e7399ea17faa",
+      "source_disk": "shadow-vm1-os-512-ersinbasar",
+      "disk_size_gb": 512,
+      "sku": "Standard_ZRS",
+      "provisioning_state": "Succeeded",
+      "access_state": "Available",
+      "time_created": "2027-01-01T05:24:28.0317854+00:00",
+      "unique_id": "a435d163-03e7-4487-9dc2-f749d3cd3afe"
+    },
+    "vm2": {
+      "name": "shadow-vm2-eb-os-20270101T0523Z",
+      "resource_group": "RG-SHADOW-PROD",
+      "subscription": "ad8f4e0e-42ee-44cf-a9a6-1aa5c7d45edd",
+      "source_disk": "shadow-vm2-os-512-ersinbasar",
+      "disk_size_gb": 512,
+      "sku": "Standard_ZRS",
+      "provisioning_state": "Succeeded",
+      "access_state": "Available",
+      "time_created": "2027-01-01T05:24:28.1581351+00:00",
+      "unique_id": "7daeb80b-c004-480a-baf7-7f7728fe055f"
+    }
+  },
+  "restore": {
+    "status": "VM1_RESTORE_VERIFIED_VM2_RESTORE_BLOCKED_NETPLAN_MAC_MISMATCH",
+    "initial_error": "Both subscriptions: Total Regional Cores limit=10, usage=8, additional required=8; no VM was created. Restored disks and isolated network resources succeeded and are preserved for an explicit smaller boot/reader test.",
+    "isolation": "separate resource group per VM; own 10.90.0.0/24 VNet without peering; inbound SSH only from 195.14.217.16/32",
+    "vm1": {
+      "name": "shadow-vm1-eb-restore-20270101T0523Z",
+      "resource_group": "RG-SHADOW-RESTORE-VM1EB-20270101T0523Z",
+      "source_snapshot": "shadow-vm1-eb-os-20270101T0523Z",
+      "restored_disk": "shadow-vm1-eb-os-restored-20270101T0526Z",
+      "vm_id": "79bdb467-10c3-4a89-9db1-05c59cd07cf6",
+      "public_ip": "20.65.119.38",
+      "private_ip": "10.90.0.4",
+      "size": "Standard_E2bds_v6",
+      "power": "VM running",
+      "provisioning": "Succeeded",
+      "verification": "PASSED",
+      "imds_vm_id_match": true,
+      "hostname": "shadow-vm1",
+      "kernel": "7.0.0-1027-azure",
+      "git_head": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+      "git_status": ["?? .z3-trace"],
+      "memory_sha256_matches_preflight": ["asi_arch_memory.db", "domain_gap_hypotheses.json", "leontief_atlas_priors.arrow", "leontief_atlas_priors.json", "leontief_atlas_priors.sbf"],
+      "sophia_integrity": "ok",
+      "sophia_counts": {"cognee_telemetry_events": 960, "sophia_episode_provenance": 1, "sophia_episodes": 1, "strategy_bandit_history": 960, "strategy_bandit_state": 1},
+      "auto_started_units_stopped_after_imds": true,
+      "note": "Enabled units auto-started on first boot and were stopped on the isolated restore. Main DB hash matches the preflight snapshot anchor; later source count 961 versus restore 960 is documented live drift. New empty WAL/SHM files appeared after boot."
+    },
+    "vm2": {
+      "name": "shadow-vm2-eb-restore-20270101T0523Z",
+      "resource_group": "RG-SHADOW-RESTORE-VM2EB-20270101T0523Z",
+      "source_snapshot": "shadow-vm2-eb-os-20270101T0523Z",
+      "restored_disk": "shadow-vm2-eb-os-restored-20270101T0526Z",
+      "vm_id": "e1c62187-d98d-4cb1-86ad-aad57543e495",
+      "public_ip": "13.68.185.227",
+      "private_ip": "10.90.0.4",
+      "size": "Standard_E2as_v4",
+      "power": "VM running",
+      "provisioning": "Succeeded",
+      "verification": "BLOCKED",
+      "blocker": "Restored netplan binds eth0 to source MAC 00:0d:3a:56:67:f5 and driver hv_netvsc, but the isolated restore NIC has 00-0D-3A-56-2A-03; DHCP, SSH and Azure Agent cannot come up",
+      "source_nic_mac": "00-0D-3A-56-67-F5",
+      "restore_nic_mac": "00-0D-3A-56-2A-03",
+      "agent": "Not Ready",
+      "ssh": "TCP 22 timeout",
+      "deallocate_offline_repair": "NOT_AUTHORIZED_NO_ANSWER",
+      "production_gate": "BLOCKED_UNTIL_VM2_IMDS_GIT_AND_GRAPH_READERS_PASS"
+    }
+  },
+  "lan_mirror": {
+    "root": "/home/ff/shadow1_mirror/ersinbasar_20270101T0523Z",
+    "host": "ff@192.168.178.61",
+    "vm1": {
+      "status": "COPIED_AND_READ_BACK",
+      "directory": "backup-ersinbasar-453156ba-20270101T0523Z",
+      "files": 53,
+      "bytes": 8378093,
+      "sophia_integrity": "ok",
+      "leontief_arrow_sha256": "3121c5581a2a113312865cf33da537c1925411c3cf46e0fd8d0a7561b0e93f60",
+      "note": "Sophia DB is live-volatile: preflight, mirror and later source hashes differ; integrity is OK, but this live mirror is not claimed as snapshot-consistent. The isolated restore supplies the stable snapshot readback."
+    },
+    "vm2": {
+      "status": "COPIED_AND_FULL_SHA256_READBACK_PASSED",
+      "directory": "backup-ersinbasar-ad8f4e0e-20270101T0523Z",
+      "lan_files": 41,
+      "lan_bytes": 704305114,
+      "lan_sha256_checks_passed": 23,
+      "top_level_memory_files": 23,
+      "zero_length_files": 0,
+      "ladybug_sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e",
+      "ladybug_bytes": 676769792,
+      "nonvolatile_sha256_verified": ["dual_graph_projection_stream.arrow", "dual_graph_state.json", "puma_rules.arrow", "move_rules.metta"],
+      "manifest": "backup-ersinbasar-ad8f4e0e-20270101T0523Z/SHA256SUMS.memory.txt",
+      "note": "Volatile graph artifacts can differ from preflight/live source hashes; the Ladybug and nonvolatile anchors match. The Azure snapshot is the crash-consistent recovery anchor; this is a live-file mirror, not an app-quiesced backup."
+    }
+  },
+  "production_cutover": false,
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}
