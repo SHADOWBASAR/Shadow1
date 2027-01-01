@@ -247,3 +247,109 @@ def test_run_single_pass_extractor_error_is_visible_and_preserves_graph(
     assert "EXTRACTION_FAILED:RuntimeError" in _log_text()
     assert "extractor boom" in _log_text()
     assert "preserving existing graph" in _log_text()
+
+
+def test_run_single_pass_namespaces_duplicate_modules_across_move_packages(
+    monkeypatch, tmp_path: Path
+) -> None:
+    targets_root = tmp_path / "targets"
+    for package_name, increment in (("alpha", 1), ("beta", 2)):
+        package_root = targets_root / package_name
+        sources = package_root / "sources"
+        sources.mkdir(parents=True)
+        (package_root / "Move.toml").write_text(
+            f'[package]\nname = "{package_name}"\nversion = "0.0.1"\n',
+            encoding="utf-8",
+        )
+        (sources / "pool.move").write_text(
+            f"""module amm::pool {{
+    struct Pool has store {{}}
+    public entry fun withdraw(pool: &mut Pool, amount: u64) {{
+        let adjusted = amount + {increment};
+        transfer::public_transfer(pool, adjusted);
+    }}
+}}
+""",
+            encoding="utf-8",
+        )
+    monkeypatch.setattr(orch, "resolve_move_targets_dir", Mock(return_value=str(targets_root)))
+    sync_calls = []
+
+    def sync_spy(*args, **kwargs):
+        sync_calls.append(kwargs)
+        return {"status": "OK"}
+
+    _stub_pass_collaborators(monkeypatch, tmp_path, sync_spy)
+    report = orch.run_single_pass()
+
+    assert report["graph_status"] == {"status": "OK"}
+    assert len(sync_calls) == 1
+    bundle = sync_calls[0]["cpg_bundle"]
+    module_nodes = [
+        node
+        for node in bundle["cpg_nodes"].values()
+        if node["node_type"] == "MODULE_DEF" and node["module_id"] == "amm::pool"
+    ]
+    assert len(module_nodes) == 2
+    assert len({node["node_id"] for node in module_nodes}) == 2
+    namespaces = set(bundle["package_namespaces"].values())
+    assert len(namespaces) == 2
+    assert {
+        node["node_id"].removesuffix("::CPG_MOD_amm::pool") for node in module_nodes
+    } == namespaces
+
+    statement_texts = {
+        node["code_text"]
+        for node in bundle["ast_nodes"].values()
+        if node["ast_kind"] == "let_binding"
+    }
+    assert {text for text in statement_texts if "amount + 1" in text}
+    assert {text for text in statement_texts if "amount + 2" in text}
+    assert all("PKG_" not in text for text in statement_texts)
+    assert all(node["module_id"] == "amm::pool" for node in bundle["ast_nodes"].values())
+    assert all("PKG_" not in node["code_text"] for node in bundle["ast_nodes"].values())
+    assert all("PKG_" not in node["protocol_name"] for node in bundle["cpg_nodes"].values())
+
+    for namespace in namespaces:
+        prefix = f"{namespace}::"
+        cpg_nodes = {
+            key: value for key, value in bundle["cpg_nodes"].items() if key.startswith(prefix)
+        }
+        ast_nodes = {
+            key: value for key, value in bundle["ast_nodes"].items() if key.startswith(prefix)
+        }
+        cfg_blocks = {
+            key: value for key, value in bundle["cfg_blocks"].items() if key.startswith(prefix)
+        }
+        taint_flows = {
+            key: value for key, value in bundle["taint_flows"].items() if key.startswith(prefix)
+        }
+        assert cpg_nodes and ast_nodes and cfg_blocks and taint_flows
+        assert all(node["cpg_node_id"] in cpg_nodes for node in ast_nodes.values())
+        assert all(block["cpg_node_id"] in cpg_nodes for block in cfg_blocks.values())
+
+        for edge_collection, endpoints in (
+            ("ast_child_edges", ast_nodes),
+            ("cfg_next_edges", cfg_blocks),
+            ("data_dep_edges", ast_nodes),
+            ("calls_cpg_edges", cpg_nodes),
+            ("acquires_edges", cpg_nodes),
+        ):
+            for edge in bundle[edge_collection]:
+                if edge["src"].startswith(prefix):
+                    assert edge["src"] in endpoints
+                    assert edge["dst"] in endpoints
+
+        package_taint_edges = [
+            edge for edge in bundle["taint_reaches_edges"] if edge["src"].startswith(prefix)
+        ]
+        assert any(edge["src"].startswith(prefix) for edge in bundle["acquires_edges"])
+        assert package_taint_edges
+        for edge in package_taint_edges:
+            assert edge["src"] in cpg_nodes
+            assert edge["sink_node_id"] in cpg_nodes
+            assert edge["flow_id"] in taint_flows
+        for flow_id, flow in taint_flows.items():
+            assert flow["flow_id"] == flow["id"] == flow_id
+            assert flow["source"].startswith(f"{prefix}amm::pool::withdraw")
+            assert flow["sink"].startswith(f"{prefix}CoinTransfer@")

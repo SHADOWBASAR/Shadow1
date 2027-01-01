@@ -122,6 +122,16 @@ JETSON_GENERATION_WINDOW_STATUS_MAX_AGE_S = 300.0
 VM2_TRANSPORT_DEFERRED_REPORT = "last_vm2_transport_deferred.json"
 
 
+class _BoundEvidenceExportRefusal(ValueError):
+    """Preserve the exact source identity behind a bound-export refusal."""
+
+    def __init__(self, generation_check: Mapping[str, Any]) -> None:
+        self.generation_check = dict(generation_check)
+        super().__init__(
+            f"bound evidence export refused: {generation_check.get('status')}"
+        )
+
+
 def validate_cross_node_steps(value: Any = None) -> int:
     """Return a small, explicit canary step budget or raise ValueError."""
     if value is None:
@@ -1109,7 +1119,7 @@ def export_evidence_lanes(
                 }
 
         if require_bound and generation_check["status"] != "BOUND":
-            raise ValueError(f"bound evidence export refused: {generation_check['status']}")
+            raise _BoundEvidenceExportRefusal(generation_check)
         if require_bound and "assignments" in selected_lanes and source_generation_row is None:
             raise ValueError("bound assignment export requires a source generation row")
         if require_bound and "assignments" in selected_lanes and (
@@ -3010,15 +3020,18 @@ def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
 
 
 def _fresh_jetson_generation_window(
-    status_path: Path, *, now: datetime | None = None,
+    status_path: Path, *, canonical_generation: Mapping[str, Any],
+    bus_generation: Mapping[str, Any], now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Return the fresh, divergent exact-Jetson window or fail closed.
+    """Return the fresh window only for the rejected generation pair.
 
     The daemon publishes OPEN_FOR_EXACT_JETSON_DELIVERY in the root window
     and JETSON_GENERATION_WINDOW_HELD in leontief_recompute.  In the OPEN
-    state the current blend result carries divergent_base; in the HELD state
-    the window itself carries it.  Accepting those native shapes avoids
-    inventing a second telemetry writer.
+    state the current blend result carries divergent_base and the Jetson id;
+    in the HELD state the window itself carries both ids.  The native base
+    generation is the newly recomputed canonical generation, while the Jetson
+    generation is the preceding generation still present on the UCB1 bus.
+    Missing ids or any other canonical/bus pair fail closed.
     """
     if not status_path.is_file() or status_path.is_symlink():
         raise ValueError(
@@ -3087,12 +3100,58 @@ def _fresh_jetson_generation_window(
             "Jetson generation-window telemetry does not prove a fresh "
             "divergent exact-Jetson handoff"
         )
+
+    canonical = validate_canonical_leontief_generation(canonical_generation)
+    bus = _generation_identity(bus_generation)
+    # The UCB1 bus stores the canonical snapshot in generation_id (and the
+    # compatibility snapshot_sha256 alias), not the display generation id.
+    # Derive the latter with the same canonical function used by the writer.
+    from research.quality_atlas.release_learning import compute_leontief_generation_id
+    bus_generation_id = compute_leontief_generation_id(
+        bus["snapshot_sha256"], bus["checkpoint_seq"]
+    )
+    base_generation_id = str(window.get("base_generation_id") or "").strip()
+    base_snapshot = str(window.get("base_snapshot_sha256") or "").strip().lower()
+    if evidence_status == "OPEN_FOR_EXACT_JETSON_DELIVERY":
+        # Native OPEN windows have no jetson_generation_id.  The same cycle's
+        # blend result is the only authoritative source for that identity.
+        jetson_generation_id = str(blend.get("jetson_generation_id") or "").strip()
+        blend_base_generation_id = str(blend.get("base_generation_id") or "").strip()
+    else:
+        jetson_generation_id = str(window.get("jetson_generation_id") or "").strip()
+        blend_base_generation_id = base_generation_id
+    if (
+        not base_generation_id
+        or not jetson_generation_id
+        or not blend_base_generation_id
+        or not base_snapshot
+    ):
+        raise ValueError(
+            "Jetson generation-window telemetry lacks the rejected transfer's "
+            "base/Jetson generation identity"
+        )
+    if (
+        base_generation_id != canonical["generation_id"]
+        or blend_base_generation_id != canonical["generation_id"]
+        or base_snapshot != canonical["snapshot_sha256"]
+        or jetson_generation_id != bus_generation_id
+    ):
+        raise ValueError(
+            "Jetson generation-window pair does not match the rejected "
+            "canonical/bus generation pair"
+        )
     return {
         "status": evidence_status,
         "status_path": str(status_path),
         "status_ts_utc": timestamp_text,
         "status_age_seconds": age_seconds,
         "divergent_base": True,
+        "generation_binding": {
+            "canonical_generation_id": canonical["generation_id"],
+            "bus_generation_id": bus_generation_id,
+            "base_generation_id": base_generation_id,
+            "jetson_generation_id": jetson_generation_id,
+        },
         "jetson_generation_window": dict(window),
     }
 
@@ -3797,7 +3856,11 @@ def run_evidence_transport(
             if sha256_file(canonical_export) != canonical_export_sha:
                 raise ValueError("canonical export changed during the transport cycle") from exc
             jetson_window = _fresh_jetson_generation_window(
-                ipc_dir / "multi_graph_feedback_status.json"
+                ipc_dir / "multi_graph_feedback_status.json",
+                canonical_generation=generation,
+                bus_generation=(
+                    getattr(exc, "generation_check", {}).get("source_generation") or {}
+                ),
             )
             deferred_report = evidence_root / VM2_TRANSPORT_DEFERRED_REPORT
             result = {

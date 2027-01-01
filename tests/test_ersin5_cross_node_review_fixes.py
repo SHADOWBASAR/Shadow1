@@ -61,6 +61,12 @@ NEXT_GENERATION = {
     "snapshot_sha256": NEXT_SNAPSHOT,
     "checkpoint_seq": CP,
 }
+THIRD_SNAPSHOT = hashlib.sha256(b"ersin5-review-fixes-g3").hexdigest()
+THIRD_GENERATION = {
+    "generation_id": compute_leontief_generation_id(THIRD_SNAPSHOT, CP),
+    "snapshot_sha256": THIRD_SNAPSHOT,
+    "checkpoint_seq": CP,
+}
 
 
 def _schema() -> str:
@@ -1757,28 +1763,47 @@ def test_control_math_r2_feedback_cancellation_residue_is_not_a_signal(
 # may turn the VM2 bound-export GENERATION_MISMATCH into a no-transfer
 # deferral.  The last successful receipt is never rewritten.
 # ---------------------------------------------------------------------------
-def _pkg174_mismatched_vm2(tmp_path: Path) -> tuple[Path, Path]:
+def _pkg174_mismatched_vm2(
+    tmp_path: Path, *, bus_generation: dict = GENERATION,
+    canonical_generation: dict = NEXT_GENERATION,
+) -> tuple[Path, Path]:
     ipc = tmp_path / "vm2" / "ipc"
     bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
-    _generation_with_assignments(bus)  # source stays on GENERATION (G1)
-    canonical = _canonical(tmp_path / "canonical", generation=NEXT_GENERATION)
+    _generation_with_assignments(
+        bus, snapshot=bus_generation["snapshot_sha256"],
+        checkpoint=bus_generation["checkpoint_seq"],
+    )
+    canonical = _canonical(tmp_path / "canonical", generation=canonical_generation)
     return ipc, canonical
 
 
 def _pkg174_write_status(
     ipc: Path, *, kind: str = "held", age_seconds: float = 0.0,
-    divergent: bool = True,
+    divergent: bool = True, base_generation: dict | None = None,
+    jetson_generation: dict | None = None,
 ) -> Path:
     ipc.mkdir(parents=True, exist_ok=True)
+    base = base_generation or NEXT_GENERATION
+    jetson = jetson_generation or GENERATION
     if kind == "open":
         recompute_status = "PRIORS_UPDATED"
-        window = {"status": "OPEN_FOR_EXACT_JETSON_DELIVERY", "hold_base": False}
+        # Native OPEN carries only the newly recomputed base identity.  The
+        # preceding Jetson identity is available in the same cycle's blend.
+        window = {
+            "status": "OPEN_FOR_EXACT_JETSON_DELIVERY",
+            "hold_base": False,
+            "base_generation_id": base["generation_id"],
+            "base_snapshot_sha256": base["snapshot_sha256"],
+        }
     else:
         recompute_status = "JETSON_GENERATION_WINDOW_HELD"
         window = {
             "status": "WAITING_FOR_EXACT_JETSON_GENERATION",
             "hold_base": True,
             "divergent_base": divergent,
+            "base_generation_id": base["generation_id"],
+            "base_snapshot_sha256": base["snapshot_sha256"],
+            "jetson_generation_id": jetson["generation_id"],
         }
     document = {
         "status": "OK",
@@ -1790,6 +1815,8 @@ def _pkg174_write_status(
         "leontief_arrow_blend": {
             "status": "GENERATION_MISMATCH_SKIPPED",
             "divergent_base": divergent,
+            "base_generation_id": base["generation_id"],
+            "jetson_generation_id": jetson["generation_id"],
         },
     }
     path = ipc / "multi_graph_feedback_status.json"
@@ -1832,6 +1859,12 @@ def test_pkg174_open_window_defers_without_export_or_transfer(
     }
     assert result["jetson_window"]["status"] == "OPEN_FOR_EXACT_JETSON_DELIVERY"
     assert result["jetson_window"]["status_age_seconds"] <= 300.0
+    assert result["jetson_window"]["generation_binding"] == {
+        "canonical_generation_id": NEXT_GENERATION["generation_id"],
+        "bus_generation_id": GENERATION["generation_id"],
+        "base_generation_id": NEXT_GENERATION["generation_id"],
+        "jetson_generation_id": GENERATION["generation_id"],
+    }
     assert last_success.read_bytes() == sentinel
     deferred_path = evidence_root / "last_vm2_transport_deferred.json"
     deferred = json.loads(deferred_path.read_text(encoding="utf-8"))
@@ -1955,3 +1988,58 @@ def test_pkg174_other_bound_export_refusal_is_never_deferred(
         )
     assert last_success.read_bytes() == sentinel
     assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["open", "held"])
+def test_pkg174_fresh_window_for_another_generation_pair_never_defers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str,
+) -> None:
+    # The rejected transfer is canonical G3 with a G2 UCB1 bus.  A fresh,
+    # divergent G1->G2 window is unrelated and must not mint a no-transfer
+    # success even though its base id happens to equal the bus generation.
+    ipc, canonical = _pkg174_mismatched_vm2(
+        tmp_path, bus_generation=NEXT_GENERATION,
+        canonical_generation=THIRD_GENERATION,
+    )
+    _pkg174_write_status(ipc, kind=kind)
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError, match="does not match the rejected"):
+        run_evidence_transport(
+            "vm2", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+    assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
+
+
+@pytest.mark.parametrize("kind", ["open", "held"])
+@pytest.mark.parametrize("missing_field", ["base_generation_id", "jetson_generation_id"])
+def test_pkg174_missing_native_generation_identity_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    kind: str, missing_field: str,
+) -> None:
+    ipc, canonical = _pkg174_mismatched_vm2(tmp_path)
+    status_path = _pkg174_write_status(ipc, kind=kind)
+    document = json.loads(status_path.read_text(encoding="utf-8"))
+    if kind == "open" and missing_field == "jetson_generation_id":
+        identity_holder = document["leontief_arrow_blend"]
+    else:
+        identity_holder = document["jetson_generation_window"]
+    identity_holder.pop(missing_field)
+    status_path.write_text(json.dumps(document), encoding="utf-8")
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError, match="lacks the rejected transfer"):
+        run_evidence_transport(
+            "vm2", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+    assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
