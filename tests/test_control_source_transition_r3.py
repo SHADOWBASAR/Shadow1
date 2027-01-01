@@ -252,6 +252,31 @@ def test_r3_stable_assignment_replay_hash_ignores_source_clock(
     assert replayed["control_rows_written"] == 0
 
 
+def test_r3_grouped_selector_csv_roundtrip_is_hash_stable() -> None:
+    selectors = control._selectors(
+        ["acl::set_roles,add_role,remove_role,remove_member"],
+        "privilege_functions",
+    )
+    assert selectors == [
+        "acl::set_roles", "add_role", "remove_role", "remove_member",
+    ]
+    document = {
+        "target_name": "cetus_clmm", "checkpoint": CP,
+        "package_digest": PACKAGE, "privilege_functions": selectors,
+        "include_modules": [], "include_functions": [],
+        "pyth_status": "UNAVAILABLE", "pyth_freshness_ms": 0,
+        "pyth_vaa_verified": 0, "pyth_feed_count": 0,
+        "mutation_policy_bcs": None, "updated_at_ms": 1_000,
+    }
+    row = (
+        "cetus_clmm", CP, PACKAGE, ",".join(selectors), "", "",
+        "UNAVAILABLE", 0, 0, 0, None, 1_000,
+    )
+    assert control._control_sha256(document) == control._control_sha256(
+        control._control_material_from_row(row)
+    )
+
+
 def test_r3_published_source_switch_same_plan_reapplies_via_receipt(
     tmp_path: Path,
 ) -> None:

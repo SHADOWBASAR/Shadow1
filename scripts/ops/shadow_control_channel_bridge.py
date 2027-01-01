@@ -162,13 +162,19 @@ def _selectors(value: object, field: str) -> list[str]:
     for raw in value:
         if not isinstance(raw, str):
             raise ValueError(f"{field} entries must be strings")
-        item = raw.strip()
-        if not item or len(item) > 512 or any(c.isspace() for c in item):
-            raise ValueError(f"{field} contains an invalid selector")
-        if item not in result:
-            result.append(item)
-        if len(result) > SELECTOR_LIMIT:
-            raise ValueError(f"{field} exceeds {SELECTOR_LIMIT} selectors")
+        # The SQLite/Rust contract stores selectors as CSV.  Older JSON
+        # documents sometimes grouped several Move functions in one string;
+        # normalize that legacy representation before hashing/writing so the
+        # readback has exactly the same selector list (and no false replay
+        # conflict from a one-element vs. multi-element interpretation).
+        for part in raw.split(","):
+            item = part.strip()
+            if not item or len(item) > 512 or any(c.isspace() for c in item):
+                raise ValueError(f"{field} contains an invalid selector")
+            if item not in result:
+                result.append(item)
+            if len(result) > SELECTOR_LIMIT:
+                raise ValueError(f"{field} exceeds {SELECTOR_LIMIT} selectors")
     return result
 
 
