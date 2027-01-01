@@ -181,7 +181,26 @@ def _fixed_posix_path(raw: str, allowed: str, field: str) -> str:
     ):
         raise TriggerRefusal(f"unsafe_{field}_path")
     if os.name == "posix":
-        _reject_symlink_chain(Path(value), field)
+        if field == "worker_python":
+            # The production venv is intentionally versioned through a symlink.
+            # Accept it only when the fully resolved executable is a regular
+            # file inside one of these explicit trusted executable roots.
+            try:
+                resolved = Path(value).resolve(strict=True)
+            except (OSError, RuntimeError) as exc:
+                raise TriggerRefusal("worker_python_unresolvable") from exc
+            if not resolved.is_file():
+                raise TriggerRefusal("worker_python_not_regular_file")
+            trusted_roots = (
+                Path("/home/or/venvs"), Path("/usr/bin"), Path("/usr/local/bin"),
+            )
+            if not any(
+                resolved == root or root in resolved.parents
+                for root in trusted_roots
+            ):
+                raise TriggerRefusal("worker_python_outside_trusted_roots")
+        else:
+            _reject_symlink_chain(Path(value), field)
     return value
 
 

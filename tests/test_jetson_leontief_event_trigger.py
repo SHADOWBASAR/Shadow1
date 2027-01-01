@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -841,3 +842,13 @@ def test_unit_is_event_watcher_without_native_dependency_or_timer_trigger() -> N
     assert "Requires=" not in unit and "PartOf=" not in unit
     assert "run_jetson_cuda_leontief_worker.py" not in unit.split("ExecStart=", 1)[1]
     assert "MemoryMax=" in unit
+
+
+def test_worker_python_accepts_resolved_trusted_venv_symlink() -> None:
+    if os.name != "posix" or not Path(trigger.DEFAULT_WORKER_PYTHON).exists():
+        pytest.skip("native Jetson Python symlink is only available on the Jetson")
+    resolved = Path(trigger.DEFAULT_WORKER_PYTHON).resolve(strict=True)
+    assert resolved.is_file()
+    assert trigger._fixed_posix_path(
+        trigger.DEFAULT_WORKER_PYTHON, trigger.DEFAULT_WORKER_PYTHON, "worker_python"
+    ) == trigger.DEFAULT_WORKER_PYTHON
