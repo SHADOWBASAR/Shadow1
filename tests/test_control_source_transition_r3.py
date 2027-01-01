@@ -317,6 +317,97 @@ def test_r3_published_source_switch_same_plan_reapplies_via_receipt(
     assert _count(bus, "ipc_movy_control_source_transition_provenance") == 1
 
 
+def test_r4_direct_assignment_source_anchor_accepts_recorded_transition(
+    tmp_path: Path,
+) -> None:
+    canonical, ipc, bus = _applied_fixture(tmp_path)
+    _publish_s2(ipc)
+
+    direct = control.run_assignment_control_once(
+        ipc, canonical_export=canonical, now_ms=6_000,
+    )
+    assert direct["status"] == "EFFECT_APPLIED", direct
+    assert direct["source_transition_reapplications"] == 1
+    assert direct["feedback_reapplications"] == 0
+    assert _provenance(bus)[2] == 2_000
+    assert _count(bus, "ipc_movy_control_source_transition_provenance") == 1
+
+
+def test_r4_same_hash_later_timestamp_follows_recorded_predecessor(
+    tmp_path: Path,
+) -> None:
+    canonical, ipc, bus = _applied_fixture(tmp_path)
+    saved = _provenance(bus)
+    assert saved[2] == 1_000
+
+    # Publish K@3000 normally, then represent the recorded two-edge chain
+    # H@1000 -> H@2000 -> K@3000.  The intermediate state deliberately has
+    # the assignment hash at a different source time; only its exact recorded
+    # predecessor can authenticate the chain back to H@1000.
+    _control_document(ipc, updated_at_ms=3_000, freshness=500, feed_ids=["feed-1"])
+    assert control.run_once(ipc)["control_rows_written"] == 1
+    receipt = _receipt(bus)
+    assert receipt[0] == saved[0]
+    assert (receipt[4], receipt[5]) == (1_000, 3_000)
+
+    def transition_id(material: dict) -> str:
+        return hashlib.sha256(
+            json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+
+    anchor_material = {
+        "target": "scallop",
+        "from_control_sha256": receipt[0],
+        "to_control_sha256": receipt[1],
+        "from_selectors": json.loads(receipt[2]),
+        "to_selectors": json.loads(receipt[3]),
+        "from_updated_at_ms": 2_000,
+        "to_updated_at_ms": 3_000,
+    }
+    predecessor_material = {
+        "target": "scallop",
+        "from_control_sha256": saved[0],
+        "to_control_sha256": saved[0],
+        "from_selectors": json.loads(receipt[2]),
+        "to_selectors": json.loads(receipt[2]),
+        "from_updated_at_ms": 1_000,
+        "to_updated_at_ms": 2_000,
+    }
+    con = sqlite3.connect(str(bus))
+    try:
+        changed = con.execute(
+            "UPDATE ipc_movy_control_source_transition_provenance"
+            " SET transition_id=?,from_updated_at_ms=2000"
+            " WHERE target_name='scallop' AND transition_id=?",
+            (transition_id(anchor_material), receipt[6]),
+        )
+        assert changed.rowcount == 1
+        con.execute(
+            """INSERT INTO ipc_movy_control_source_transition_provenance (
+                target_name,transition_id,from_control_sha256,to_control_sha256,
+                from_selectors_json,to_selectors_json,from_updated_at_ms,to_updated_at_ms
+            ) VALUES (?,?,?,?,?,?,?,?)""",
+            (
+                "scallop", transition_id(predecessor_material), saved[0], saved[0],
+                receipt[2], receipt[2], 1_000, 2_000,
+            ),
+        )
+        con.commit()
+    finally:
+        con.close()
+    assert _count(bus, "ipc_movy_control_source_transition_provenance") == 2
+
+    chained = control.run_assignment_control_once(
+        ipc, canonical_export=canonical, now_ms=6_000,
+    )
+    assert chained["status"] == "EFFECT_APPLIED", chained
+    assert chained["source_transition_reapplications"] == 1
+    assert chained["feedback_reapplications"] == 0
+    assert chained["readback"]["scallop"]["updated_at_ms"] == 3_000
+    assert _provenance(bus)[2] == 3_000
+    assert _count(bus, "ipc_movy_control_source_transition_provenance") == 2
+
+
 # ---------------------------------------------------------------------------
 # NEGATIVE: every unexplained bus state after the publish stays strict.
 # ---------------------------------------------------------------------------

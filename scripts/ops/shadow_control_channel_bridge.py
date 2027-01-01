@@ -1233,15 +1233,16 @@ def _matching_source_transition_receipt(
             if len(visited) > 512:
                 break
             state_sha, state_selectors_json, state_ts = pending.pop()
-            if state_sha == assignment_control_sha:
-                # The control hash alone does not authenticate the separate
-                # receipt timestamp column.  The assignment anchor must match
-                # BOTH the saved full-control hash and the source timestamp
-                # persisted with that assignment; otherwise a rewritten
-                # from_updated_at_ms could manufacture a backward chain.
-                if state_ts == int(assignment_source_updated_at_ms):
-                    return anchor
-                continue
+            # The control hash alone does not authenticate the separate
+            # receipt timestamp column.  Return the assignment anchor only
+            # when BOTH values match.  A matching hash at another recorded
+            # source time is not terminal: it may still have an exact recorded
+            # predecessor chain back to H@assignment_source_updated_at_ms.
+            if (
+                state_sha == assignment_control_sha
+                and state_ts == int(assignment_source_updated_at_ms)
+            ):
+                return anchor
             state = (state_sha, state_selectors_json, state_ts)
             if state in visited:
                 continue

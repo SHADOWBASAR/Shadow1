@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -782,7 +783,7 @@ def _bound_observation(run_id: str) -> dict:
 def _write_observation_page(
     directory: Path,
     *,
-    export_snapshot_id: str,
+    export_snapshot_id: str | None,
     page_index: int,
     page_count: int,
     run_id: str,
@@ -794,8 +795,9 @@ def _write_observation_page(
         "page_index": page_index,
         "page_count": page_count,
         "complete": page_index == page_count,
-        "export_snapshot_id": export_snapshot_id,
     }
+    if export_snapshot_id is not None:
+        paging["export_snapshot_id"] = export_snapshot_id
     check = {"status": "BOUND"}
     digest = _lane_digest(
         EVIDENCE_GENERATION, check, [row], EVIDENCE_PACKAGE, paging,
@@ -1169,6 +1171,135 @@ def test_legacy_ack_without_export_id_stays_fail_closed_after_migration(
     assert after_lane["export_snapshot_id"] == "legacy:" + legacy_digest
     assert after_lane["acked_pages"] == [1] and after_lane["pending_pages"] == [2]
     assert after_lane["complete"] is False and after_lane["acked_row_count"] == 1
+
+
+def test_legacy_paged_archive_replay_is_exact_but_active_legacy_is_refused(
+    tmp_path: Path,
+) -> None:
+    legacy_lanes = tmp_path / "legacy-paged-active"
+    legacy_path = _write_observation_page(
+        legacy_lanes, export_snapshot_id=None, page_index=1,
+        page_count=1, run_id="legacy-archive-row",
+    )
+    active_target = _bus(tmp_path / "legacy-active-target.sqlite3")
+    active = import_evidence_lanes(
+        legacy_lanes, active_target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert active["status"] == "INVALID_LANE"
+    assert active["imported"] == 0
+    assert _count(active_target, "ipc_framework_observations") == 0
+
+    # Seed the trusted committed state through the current active contract.
+    # The processed replay then presents the SAME row in its historical
+    # no-export-id paging envelope, with the old digest formula intact.
+    seed_lanes = tmp_path / "legacy-archive-seed"
+    _write_observation_page(
+        seed_lanes, export_snapshot_id="5" * 64, page_index=1,
+        page_count=1, run_id="legacy-archive-row",
+    )
+    target = _bus(tmp_path / "legacy-archive-target.sqlite3")
+    seeded = import_evidence_lanes(
+        seed_lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert seeded["status"] == "IMPORTED"
+
+    replay_root = tmp_path / "legacy-archive-replay"
+    processed = replay_root / "processed"
+    processed.mkdir(parents=True)
+    (processed / legacy_path.name).write_bytes(legacy_path.read_bytes())
+    replayed = import_evidence_lanes(
+        replay_root, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert replayed["status"] == "REPLAYED", replayed
+    assert replayed["archived_replay"] is True
+    assert replayed["imported"] == 0 and replayed["duplicates"] == 1
+    assert replayed["reader_effect"] is True
+    assert _count(target, "ipc_framework_observations") == 1
+
+    # Even a digest-valid changed row must fail against the exact saved
+    # provenance; legacy archive tolerance never weakens row authentication.
+    tampered_root = tmp_path / "legacy-archive-tampered"
+    tampered_processed = tampered_root / "processed"
+    tampered_processed.mkdir(parents=True)
+    payload = json.loads(legacy_path.read_text(encoding="utf-8"))
+    payload["rows"][0]["observed_delta"] = 1.0
+    digest = _lane_digest(
+        EVIDENCE_GENERATION, payload["generation_check"], payload["rows"],
+        EVIDENCE_PACKAGE, payload["paging"],
+    )
+    payload["digest"] = digest
+    tampered_name = (
+        f"evidence_observations_{SNAPSHOT_E1[:8]}_p0001_{digest[:16]}.json"
+    )
+    (tampered_processed / tampered_name).write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+    )
+    conflict = import_evidence_lanes(
+        tampered_root, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert conflict["status"] == "REPLAY_CONFLICT", conflict
+    assert conflict["imported"] == 0
+    assert _count(target, "ipc_framework_observations") == 1
+
+
+def test_competing_paged_export_groups_select_newest_without_mixed_acks(
+    tmp_path: Path,
+) -> None:
+    lanes = tmp_path / "competing-exports"
+    old_id, new_id = "1" * 64, "2" * 64
+    old_paths = [
+        _write_observation_page(
+            lanes, export_snapshot_id=old_id, page_index=index,
+            page_count=2, run_id=f"competing-old-{index}",
+        )
+        for index in (1, 2)
+    ]
+    new_paths = [
+        _write_observation_page(
+            lanes, export_snapshot_id=new_id, page_index=index,
+            page_count=2, run_id=f"competing-new-{index}",
+        )
+        for index in (1, 2)
+    ]
+    for path in old_paths:
+        os.utime(path, (1_700_000_000, 1_700_000_000))
+    for path in new_paths:
+        os.utime(path, (1_700_000_100, 1_700_000_100))
+
+    target = _bus(tmp_path / "competing-target.sqlite3")
+    result = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert result["status"] == "IMPORTED", result
+    assert result["imported"] == 2
+    assert {
+        row["run_id"] for row in result["reader"]["observations"]
+    } == {"competing-new-1", "competing-new-2"}
+    assert len(result["archived_files"]) == 2
+    assert len(result["archived_superseded_files"]) == 2
+    assert list(lanes.glob("evidence_*.json")) == []
+    assert len(list((lanes / "processed").glob("evidence_*.json"))) == 4
+
+    delivery = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = delivery["lanes"]["observations"]
+    assert lane["export_snapshot_id"] == new_id
+    assert lane["status"] == "COMPLETE" and lane["complete"] is True
+    assert lane["acked_pages"] == [1, 2] and lane["acked_row_count"] == 2
+    con = sqlite3.connect(str(target))
+    try:
+        assert con.execute(
+            "SELECT DISTINCT export_snapshot_id FROM cross_node_evidence_page_ack"
+        ).fetchall() == [(new_id,)]
+        assert con.execute(
+            "SELECT run_id FROM ipc_framework_observations ORDER BY run_id"
+        ).fetchall() == [("competing-new-1",), ("competing-new-2",)]
+    finally:
+        con.close()
 
 
 def test_import_rechecks_revocation_after_write_lock(

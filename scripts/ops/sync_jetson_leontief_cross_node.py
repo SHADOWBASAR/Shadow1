@@ -1530,6 +1530,8 @@ def read_evidence_lane(
     lane_path: Path,
     generation: Mapping[str, Any],
     package_digest: str,
+    *,
+    allow_legacy_paging: bool = False,
 ) -> dict[str, Any]:
     """Authenticate one lane; UNBOUND or mismatched input is not consumable."""
     expected = _generation_identity(generation)
@@ -1599,6 +1601,11 @@ def read_evidence_lane(
         page_count = paging.get("page_count")
         complete = paging.get("complete")
         export_snapshot_id = paging.get("export_snapshot_id")
+        legacy_archive_paging = (
+            allow_legacy_paging
+            and path.parent.name == "processed"
+            and export_snapshot_id is None
+        )
         if (
             isinstance(page_size, bool) or not isinstance(page_size, int)
             or not CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[0] <= page_size <= CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[1]
@@ -1607,8 +1614,13 @@ def read_evidence_lane(
             or page_count < 1 or page_index < 1 or page_index > page_count
             or not isinstance(complete, bool)
             or complete != (page_index == page_count)
-            or not isinstance(export_snapshot_id, str)
-            or re.fullmatch(r"[0-9a-f]{64}", export_snapshot_id) is None
+            or (
+                not legacy_archive_paging
+                and (
+                    not isinstance(export_snapshot_id, str)
+                    or re.fullmatch(r"[0-9a-f]{64}", export_snapshot_id) is None
+                )
+            )
             or len(rows) > page_size
         ):
             raise _LaneValidationError("INVALID_LANE", "lane paging is inconsistent")
@@ -2156,6 +2168,78 @@ def _newest_lane_file_per_lane(files: list[Path]) -> tuple[dict[str, list[Path]]
     return by_lane, rejected
 
 
+def _paged_export_metadata(path: Path) -> tuple[str, int, int]:
+    """Read only the export grouping identity; full validation happens later."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise _LaneValidationError("INVALID_LANE", f"lane JSON unreadable: {path}") from exc
+    paging = payload.get("paging") if isinstance(payload, dict) else None
+    if not isinstance(paging, dict):
+        raise _LaneValidationError("INVALID_LANE", f"lane paging is missing: {path}")
+    export_id = paging.get("export_snapshot_id")
+    page_index = paging.get("page_index")
+    page_count = paging.get("page_count")
+    if (
+        not isinstance(export_id, str)
+        or re.fullmatch(r"[0-9a-f]{64}", export_id) is None
+        or isinstance(page_index, bool) or not isinstance(page_index, int)
+        or isinstance(page_count, bool) or not isinstance(page_count, int)
+        or page_count < 1 or page_index < 1 or page_index > page_count
+    ):
+        raise _LaneValidationError(
+            "INVALID_LANE", f"lane paging export identity is malformed: {path}"
+        )
+    return export_id, page_index, page_count
+
+
+def _select_paged_export_group(paths: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Select one coherent export group and return older superseded files.
+
+    The newest COMPLETE group wins. If every group is partial, the newest
+    partial group continues under the existing pending-page contract. A
+    newer partial group is left active when an older complete group wins;
+    older groups use the existing additive superseded/archive path.
+    """
+    grouped: dict[str, list[tuple[Path, int, int]]] = {}
+    for path in paths:
+        export_id, page_index, page_count = _paged_export_metadata(path)
+        grouped.setdefault(export_id, []).append((path, page_index, page_count))
+    summaries: list[dict[str, Any]] = []
+    for export_id, entries in grouped.items():
+        counts = {count for _, _, count in entries}
+        count = max(counts)
+        complete = (
+            len(counts) == 1
+            and len(entries) == count
+            and {index for _, index, _ in entries} == set(range(1, count + 1))
+        )
+        summaries.append({
+            "export_id": export_id,
+            "entries": entries,
+            "complete": complete,
+            "recency": (
+                max(path.stat().st_mtime_ns for path, _, _ in entries),
+                max(path.name for path, _, _ in entries),
+                export_id,
+            ),
+        })
+    complete_groups = [group for group in summaries if group["complete"]]
+    selected = max(complete_groups or summaries, key=lambda group: group["recency"])
+    selected_paths = sorted(
+        (path for path, _, _ in selected["entries"]),
+        key=lambda path: path.name,
+    )
+    older_paths = [
+        path
+        for group in summaries
+        if group["export_id"] != selected["export_id"]
+        and group["recency"] < selected["recency"]
+        for path, _, _ in group["entries"]
+    ]
+    return selected_paths, sorted(older_paths, key=lambda path: path.name)
+
+
 def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[str, Any], package_digest: str, *, report_path: Path | None = None, lane_allowlist: Any = None) -> dict[str, Any]:
     """Add only allowlisted, bound rows; replay is idempotent and conflicts roll back.
 
@@ -2213,9 +2297,14 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         if lane_name in selected_lanes:
             paged = [item for item in group if re.search(r"_p[0-9]{4,}_", item.name)]
             if paged:
-                # A paged delivery is a SET, not one newest file: every
-                # verified page must remain active until its ack is written.
-                active.extend(sorted(paged, key=lambda item: item.name))
+                try:
+                    selected_pages, older_pages = _select_paged_export_group(paged)
+                except _LaneValidationError as exc:
+                    return fail(exc.code, str(exc))
+                active.extend(selected_pages)
+                for other in older_pages:
+                    skipped.append({"file": other.name, "status": "SUPERSEDED"})
+                    superseded_by_lane.setdefault(lane_name, []).append(other)
             else:
                 newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
                 active.append(newest)
@@ -2245,7 +2334,9 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         archive_evidence: list[tuple[str, str, Mapping[str, Any]]] = []
         for path in archive_candidates:
             try:
-                payload = read_evidence_lane(path, expected, package)
+                payload = read_evidence_lane(
+                    path, expected, package, allow_legacy_paging=True,
+                )
             except _LaneValidationError as exc:
                 if exc.code in {"GENERATION_MISMATCH", "PACKAGE_MISMATCH", "GENERATION_MISSING", "PACKAGE_MISSING"}:
                     archive_skipped.append({"file": path.name, "status": exc.code})
