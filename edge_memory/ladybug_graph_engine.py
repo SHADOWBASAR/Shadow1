@@ -3015,6 +3015,9 @@ class LadybugGraphEngine:
             "taint_reaches_edges_skipped_missing_endpoint": 0,
             "source_generation": digest,
         }
+        # Nodes successfully written by this ingest are known edge endpoints.
+        # Keep this cache ingest-local so unknown ids still fail closed via DB.
+        existing_node_cache: set[tuple[str, str, str]] = set()
 
         def _package_from_module(module_id: str) -> str:
             value = str(module_id or "")
@@ -3116,6 +3119,7 @@ class LadybugGraphEngine:
                     "content_digest": digest,
                 }
             )
+            existing_node_cache.add(("CpgNode", "cpg_id", cpg_id))
             for alias in (f_name, node_id, cpg_id, core_name, function_name):
                 _add_alias(alias, cpg_id)
             stats["functions_ingested"] += 1
@@ -3209,12 +3213,18 @@ class LadybugGraphEngine:
         def _exists(label: str, key: str, value: str) -> bool:
             if not value:
                 return False
-            return bool(
+            cache_key = (label, key, value)
+            if cache_key in existing_node_cache:
+                return True
+            found = bool(
                 self._exec(
                     f"MATCH (n:{label} {{{key}: $v}}) RETURN n.{key} LIMIT 1",
                     {"v": value},
                 )
             )
+            if found:
+                existing_node_cache.add(cache_key)
+            return found
 
         def _merge_edge(
             rel: str,
@@ -3254,33 +3264,42 @@ class LadybugGraphEngine:
                 {**record, "content_digest": str(record.get("content_digest") or digest)},
                 _preserve_content_digest=_historical_migration,
             )
+            cpg_id = str(record.get("node_id") or record.get("cpg_id") or "")
+            if cpg_id:
+                existing_node_cache.add(("CpgNode", "cpg_id", cpg_id))
             stats["cpg_nodes_ingested"] += 1
 
         for record in _as_records(ast_nodes, "node_id"):
-            if not str(record.get("node_id") or record.get("id") or "").strip():
+            node_id = str(record.get("node_id") or record.get("id") or "").strip()
+            if not node_id:
                 continue
             self.upsert_ast_node(
                 {**record, "content_digest": str(record.get("content_digest") or digest)},
                 _historical_migration=_historical_migration,
             )
+            existing_node_cache.add(("AstNode", "node_id", node_id))
             stats["ast_nodes_ingested"] += 1
 
         for record in _as_records(cfg_blocks, "block_id"):
-            if not str(record.get("block_id") or record.get("id") or "").strip():
+            block_id = str(record.get("block_id") or record.get("id") or "").strip()
+            if not block_id:
                 continue
             self.upsert_cfg_block(
                 {**record, "content_digest": str(record.get("content_digest") or digest)},
                 _historical_migration=_historical_migration,
             )
+            existing_node_cache.add(("CfgBlock", "block_id", block_id))
             stats["cfg_blocks_ingested"] += 1
 
         for record in _as_records(taint_flows, "flow_id"):
-            if not str(record.get("flow_id") or record.get("id") or "").strip():
+            flow_id = str(record.get("flow_id") or record.get("id") or "").strip()
+            if not flow_id:
                 continue
             self.upsert_taint_flow(
                 {**record, "content_digest": str(record.get("content_digest") or digest)},
                 _historical_migration=_historical_migration,
             )
+            existing_node_cache.add(("TaintFlow", "flow_id", flow_id))
             stats["taint_flows_ingested"] += 1
 
         for edge in _as_records(ast_child_edges):

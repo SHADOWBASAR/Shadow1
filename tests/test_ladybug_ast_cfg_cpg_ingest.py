@@ -293,6 +293,76 @@ def test_ast_cfg_cpg_bundle_ingest_is_idempotent_and_counted(tmp_path):
         assert reader.count_summary() == after
 
 
+def test_bundle_endpoint_existence_uses_ingest_cache_and_keeps_missing_skips(monkeypatch):
+    bundle = _bundle()
+    written_ids = (
+        set(bundle["cpg_nodes"])
+        | set(bundle["ast_nodes"])
+        | set(bundle["cfg_blocks"])
+        | set(bundle["taint_flows"])
+    )
+    endpoint_lookups = []
+    db_ids = set()
+    engine = object.__new__(LadybugGraphEngine)
+
+    def fake_exec(query, params=None):
+        if " RETURN n." in query and " LIMIT 1" in query:
+            endpoint_lookups.append((query, dict(params or {})))
+            value = params["v"]
+            return [[value]] if value in db_ids else []
+        return []
+
+    def fake_upsert_cpg(record, **_kwargs):
+        db_ids.add(str(record.get("node_id") or record.get("cpg_id") or ""))
+
+    def fake_upsert_ast(record, **_kwargs):
+        db_ids.add(str(record.get("node_id") or record.get("id") or "").strip())
+
+    def fake_upsert_cfg(record, **_kwargs):
+        db_ids.add(str(record.get("block_id") or record.get("id") or "").strip())
+
+    def fake_upsert_taint(record, **_kwargs):
+        db_ids.add(str(record.get("flow_id") or record.get("id") or "").strip())
+
+    monkeypatch.setattr(engine, "_exec", fake_exec)
+    monkeypatch.setattr(engine, "upsert_cpg_node", fake_upsert_cpg)
+    monkeypatch.setattr(engine, "upsert_ast_node", fake_upsert_ast)
+    monkeypatch.setattr(engine, "upsert_cfg_block", fake_upsert_cfg)
+    monkeypatch.setattr(engine, "upsert_taint_flow", fake_upsert_taint)
+    monkeypatch.setattr(engine, "link_taint_reaches", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(engine, "ensure_cross_layer_bridges", lambda: {})
+    stats = engine.ingest_movy_repo_graph(source_generation="gen-cpg-cache", **bundle)
+
+    # Every successfully upserted bundle endpoint is answered from the
+    # ingest-local cache, not looked up again with a single-node query.
+    assert endpoint_lookups
+    assert all(params["v"] not in written_ids for _query, params in endpoint_lookups)
+
+    # Unknown endpoints still use the read-only DB existence check and
+    # retain the exact fail-closed skip accounting (no ghost nodes/edges).
+    assert {params["v"] for _query, params in endpoint_lookups} >= {
+        "AST_MISSING",
+        "CFG_MISSING",
+        "CPG_FN_MISSING",
+        "TAINT-MISSING",
+    }
+    for key in (
+        "ast_child_edges_skipped_missing_endpoint",
+        "cfg_next_edges_skipped_missing_endpoint",
+        "data_dep_edges_skipped_missing_endpoint",
+        "cpg_calls_edges_skipped_missing_endpoint",
+        "cpg_acquires_edges_skipped_missing_endpoint",
+        "taint_reaches_edges_skipped_missing_endpoint",
+    ):
+        assert stats[key] == 1
+    assert stats["ast_child_edges_ingested"] == 2
+    assert stats["cfg_next_edges_ingested"] == 2
+    assert stats["data_dep_edges_ingested"] == 1
+    assert stats["cpg_calls_edges_ingested"] == 1
+    assert stats["cpg_acquires_edges_ingested"] == 1
+    assert stats["taint_reaches_edges_ingested"] == 1
+
+
 def test_cpg_node_rust_compatibility_columns(tmp_path):
     db_path = tmp_path / "cpg_compat.lbug"
     bundle = _bundle()
