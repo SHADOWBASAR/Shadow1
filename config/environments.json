@@ -921,7 +921,9 @@
         "shadow-vm1-cross-node-control-bridge.service",
         "shadow-vm1-cross-node-control-bridge.timer",
         "shadow-vm1-cross-node-evidence-transport.service",
-        "shadow-vm1-cross-node-evidence-transport.timer"
+        "shadow-vm1-cross-node-evidence-transport.timer",
+        "shadow-vm1-measured-input-source-sync.service",
+        "shadow-vm1-measured-input-source-sync.timer"
       ],
       "vm2": [
         "shadow-parallax-9002.service",

@@ -99,6 +99,8 @@ VM1_UNITS = {
     "shadow-vm1-cross-node-control-bridge.timer",
     "shadow-vm1-cross-node-evidence-transport.service",
     "shadow-vm1-cross-node-evidence-transport.timer",
+    "shadow-vm1-measured-input-source-sync.service",
+    "shadow-vm1-measured-input-source-sync.timer",
 }
 VM2_UNITS = {
     "shadow-parallax-9002.service",
@@ -1258,7 +1260,7 @@ class SetupScriptsCanonicalTest(unittest.TestCase):
 class SystemdUnitsCanonicalTest(unittest.TestCase):
     def test_units_canonical_paths(self):
         services = sorted(SYSTEMD_DIR.glob("*.service"))
-        self.assertEqual(len(services), 16)  # 16 .service templates + 4 .timer templates = 20 canonical unit files
+        self.assertEqual(len(services), 17)  # 17 .service templates + 5 .timer templates = 22 canonical unit files
         for unit in services:
             t = _text(unit)
             self.assertNotIn("/srv/shadow/venvs/shadow", t)
