@@ -830,6 +830,34 @@ def _write_observation_page(
     return path
 
 
+def _write_observation_whole_file(
+    directory: Path, *, run_id: str,
+    generation: dict | None = None,
+    package_digest: str = EVIDENCE_PACKAGE,
+) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    bound_generation = generation or EVIDENCE_GENERATION
+    row = _bound_observation(
+        run_id, generation=bound_generation, package_digest=package_digest,
+    )
+    check = {"status": "BOUND"}
+    digest = _lane_digest(bound_generation, check, [row], package_digest)
+    payload = {
+        "lane": "observations",
+        "generation": dict(bound_generation),
+        "generation_check": check,
+        "row_count": 1,
+        "digest": digest,
+        "rows": [row],
+        "package_digest": package_digest,
+    }
+    path = directory / (
+        f"evidence_observations_{bound_generation['snapshot_sha256'][:8]}_{digest[:16]}.json"
+    )
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
 def _create_pre_export_pk_ack_table(bus: Path, *, with_export_id: bool) -> None:
     export_column = "export_snapshot_id TEXT NOT NULL," if with_export_id else ""
     con = sqlite3.connect(str(bus))
@@ -1309,6 +1337,85 @@ def test_competing_paged_export_groups_select_newest_without_mixed_acks(
         ).fetchall() == [("competing-new-1",), ("competing-new-2",)]
     finally:
         con.close()
+
+
+def test_archive_replay_runs_with_only_foreign_active_pages(
+    tmp_path: Path,
+) -> None:
+    lanes = tmp_path / "archive-with-foreign-active"
+    archived_path = _write_observation_page(
+        lanes, export_snapshot_id="8" * 64, page_index=1,
+        page_count=1, run_id="archive-generation-a",
+    )
+    target = _bus(tmp_path / "archive-foreign-target.sqlite3")
+    imported = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert imported["status"] == "IMPORTED"
+
+    foreign_path = _write_observation_page(
+        lanes, export_snapshot_id="9" * 64, page_index=1,
+        page_count=1, run_id="active-generation-b",
+        generation=EVIDENCE_GENERATION_NEXT,
+    )
+    replayed = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert replayed["status"] == "REPLAYED", replayed
+    assert replayed["archived_replay"] is True
+    assert replayed["duplicates"] == 1 and replayed["reader_effect"] is True
+    # Foreign active evidence stays in the inbox; the matching archive is
+    # checked read-only and no files are moved during replay.
+    assert {path.name for path in lanes.glob("evidence_*.json")} == {foreign_path.name}
+    assert {
+        path.name for path in (lanes / "processed").glob("evidence_*.json")
+    } == {archived_path.name}
+    assert _count(target, "ipc_framework_observations") == 1
+
+
+def test_matching_unpaged_file_imports_despite_foreign_paged_files(
+    tmp_path: Path,
+) -> None:
+    lanes = tmp_path / "unpaged-with-foreign-paging"
+    foreign_path = _write_observation_page(
+        lanes, export_snapshot_id="a" * 64, page_index=1,
+        page_count=1, run_id="foreign-paged-row",
+        generation=EVIDENCE_GENERATION_NEXT,
+    )
+    whole_path = _write_observation_whole_file(
+        lanes, run_id="matching-unpaged-row",
+    )
+    target = _bus(tmp_path / "unpaged-fallback-target.sqlite3")
+    result = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert result["status"] == "IMPORTED", result
+    assert result["imported"] == 1
+    assert [row["run_id"] for row in result["reader"]["observations"]] == [
+        "matching-unpaged-row"
+    ]
+    assert result["archived_files"] == [whole_path.name]
+    assert result["archived_superseded_files"] == []
+    assert {path.name for path in lanes.glob("evidence_*.json")} == {foreign_path.name}
+    assert {
+        path.name for path in (lanes / "processed").glob("evidence_*.json")
+    } == {whole_path.name}
+    assert {
+        item["status"] for item in result["skipped_files"]
+        if item["file"] == foreign_path.name
+    } == {"GENERATION_MISMATCH"}
+
+    payload = json.loads(whole_path.read_text(encoding="utf-8")) if whole_path.exists() else json.loads(
+        (lanes / "processed" / whole_path.name).read_text(encoding="utf-8")
+    )
+    delivery = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = delivery["lanes"]["observations"]
+    assert lane["export_snapshot_id"] == "legacy:" + payload["digest"]
+    assert lane["complete"] is True and lane["acked_row_count"] == 1
+    assert _count(target, "ipc_framework_observations") == 1
 
 
 def test_paged_group_selection_filters_generation_before_recency(

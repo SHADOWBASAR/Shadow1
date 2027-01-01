@@ -2200,6 +2200,33 @@ def _paged_export_metadata(path: Path) -> tuple[str, int, int, dict[str, Any], s
     return export_id, page_index, page_count, generation, package
 
 
+def _unpaged_lane_binding_status(
+    path: Path, expected: Mapping[str, Any], package: str,
+) -> str | None:
+    """Return a binding mismatch for an unpaged candidate, else None.
+
+    This is only candidate selection metadata. The chosen file still undergoes
+    the complete read_evidence_lane digest and provenance validation below.
+    """
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise _LaneValidationError("INVALID_LANE", f"lane JSON unreadable: {path}") from exc
+    if not isinstance(payload, dict):
+        raise _LaneValidationError("INVALID_LANE", f"lane payload is not an object: {path}")
+    try:
+        generation = _generation_identity(payload.get("generation") or {})
+    except ValueError as exc:
+        raise _LaneValidationError(
+            "GENERATION_MISSING", f"lane generation metadata is invalid: {path}"
+        ) from exc
+    if generation != expected:
+        return "GENERATION_MISMATCH"
+    if str(payload.get("package_digest") or "").strip() != package:
+        return "PACKAGE_MISMATCH"
+    return None
+
+
 def _select_paged_export_group(
     paths: list[Path], expected: Mapping[str, Any], package: str,
 ) -> tuple[list[Path], list[Path], list[tuple[Path, str]]]:
@@ -2336,6 +2363,30 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                     # binding on a later cycle. Keep it in the inbox; only
                     # matching processed/superseded files enter processed/.
                     skipped.append({"file": other.name, "status": status})
+                if not selected_pages:
+                    # Foreign paged files must not hide a matching legacy
+                    # whole-file delivery in the same inbox.
+                    unpaged = [item for item in group if item not in paged]
+                    matching_unpaged: list[Path] = []
+                    for item in unpaged:
+                        try:
+                            status = _unpaged_lane_binding_status(item, expected, package)
+                        except _LaneValidationError as exc:
+                            return fail(exc.code, str(exc))
+                        if status is not None:
+                            skipped.append({"file": item.name, "status": status})
+                        else:
+                            matching_unpaged.append(item)
+                    if matching_unpaged:
+                        newest = max(
+                            matching_unpaged,
+                            key=lambda item: (item.stat().st_mtime_ns, item.name),
+                        )
+                        active.append(newest)
+                        for other in matching_unpaged:
+                            if other != newest:
+                                skipped.append({"file": other.name, "status": "SUPERSEDED"})
+                                superseded_by_lane.setdefault(lane_name, []).append(other)
             else:
                 newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
                 active.append(newest)
@@ -2345,22 +2396,6 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                         superseded_by_lane.setdefault(lane_name, []).append(other)
         else:
             skipped.extend({"file": item.name, "status": "LANE_NOT_ALLOWED"} for item in group)
-    if not active:
-        mismatch_codes = {
-            str(item["status"]) for item in skipped
-            if item["status"] in {
-                "GENERATION_MISMATCH", "PACKAGE_MISMATCH",
-                "GENERATION_MISSING", "PACKAGE_MISSING",
-            }
-        }
-        if mismatch_codes:
-            status = (
-                "PACKAGE_MISMATCH_SKIPPED"
-                if mismatch_codes <= {"PACKAGE_MISMATCH", "PACKAGE_MISSING"}
-                else "GENERATION_MISSING" if "GENERATION_MISSING" in mismatch_codes
-                else "GENERATION_MISMATCH_SKIPPED"
-            )
-            return fail(status, skipped_files=skipped)
     if not active:
         # ERSIN5-TRANSPORT-CODERABBIT (7): nothing active arrived for the
         # selected lanes. The newest already-imported file per lane under
@@ -2376,6 +2411,21 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
             if lane_name in selected_lanes
         ]
         if not archive_candidates:
+            mismatch_codes = {
+                str(item["status"]) for item in skipped
+                if item["status"] in {
+                    "GENERATION_MISMATCH", "PACKAGE_MISMATCH",
+                    "GENERATION_MISSING", "PACKAGE_MISSING",
+                }
+            }
+            if mismatch_codes:
+                status = (
+                    "PACKAGE_MISMATCH_SKIPPED"
+                    if mismatch_codes <= {"PACKAGE_MISMATCH", "PACKAGE_MISSING"}
+                    else "GENERATION_MISSING" if "GENERATION_MISSING" in mismatch_codes
+                    else "GENERATION_MISMATCH_SKIPPED"
+                )
+                return fail(status, skipped_files=skipped)
             return fail("MISSING_LANES")
         archive_skipped: list[dict[str, str]] = list(skipped)
         archive_evidence: list[tuple[str, str, Mapping[str, Any]]] = []
