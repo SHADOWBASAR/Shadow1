@@ -1,13 +1,18 @@
-"""Remaining Sonar PR7 security regressions for the G0 manifest validator (R2).
+"""Remaining Sonar PR7 security regressions for the G0 manifest validator.
 
-Scope: the two findings still open on 2da65f82 after the first PR7 round.
+Scope: the findings still open after the earlier PR7 rounds (R2 on
+2da65f82; final S8701 round on 3ff7ff07).
 
 * S8701 -- Runner.run_python remote command injection.  The remote
   interpreter, its CLI arguments and the script must never be interpolated
   into a shell command.  A single static bootstrap constant is the only
   command ever sent; interpreter, argv and script travel as one JSON document
   over stdin and become a real argv array (no shell) on the remote side.
-  Rejected interpreters must fail before any process exists.
+  Rejected interpreters must fail before any process exists.  The final
+  round additionally hardens the ssh argv itself: --host/--user/--key are
+  canonically validated before any Runner exists and re-verified at every
+  command assembly site, every subprocess.run call passes an explicit
+  shell=False, and the JSON stdin payload stays byte-identical.
 * S8707 -- main() manifest path traversal.  The manifest path is canonically
   resolved and confined to the invocation directory, the canonical report
   directory or the temp directory, must be an existing regular file and must
@@ -631,3 +636,291 @@ def test_main_reads_allowed_manifest_and_reports(tmp_path, monkeypatch, capsys):
         item["status"] in ("MISSING", "FAIL", "SKIPPED")
         for item in report["results"]
     )
+
+
+# ---------------------------------------------------------------------------
+# S8701 final round: strict --host/--user/--key SSH target validation
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("host", "user", "key"),
+    [
+        ("vm", "reader", None),
+        ("isolated-vm", "reader", "isolated-key"),
+        ("vm.internal", "azureuser", "~/.ssh/id_rsa"),
+        ("20.7.147.218", "azureuser", "C:/Users/User/Downloads/vm2_key.pem"),
+        ("10.40.1.4", "azureuser", "/home/azureuser/.ssh/id_ed25519"),
+        ("shadow-vm1.eastus2.cloudapp.azure.com", "azureuser", "C:\\Users\\User\\key.pem"),
+    ],
+)
+def test_runner_accepts_canonical_ssh_targets(host, user, key):
+    runner = validator.Runner(host=host, user=user, key=key)
+    assert (runner.host, runner.user, runner.key) == (host, user, key)
+    assert runner.remote is True
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "vm; rm -rf /",
+        "vm && touch /tmp/pwned",
+        "-oProxyCommand=evil",
+        "-oProxyCommand=evil vm",
+        "--host-option=evil",
+        "vm\nrm -rf /",
+        "vm rm",
+        "vm\t",
+        "vm|cmd",
+        "vm`id`",
+        "vm$(id)",
+        "a@b",
+        "vm:22",
+        "/vm",
+        "./vm",
+        "vm/../other",
+        "-vm",
+        "vm-",
+        "vm..host",
+        ".vm",
+        "vm.",
+        "999.1.1.1",
+        "",
+        "   ",
+        "vm " + "x" * 300,
+    ],
+)
+def test_runner_rejects_injection_hosts_before_any_process(monkeypatch, host):
+    _forbid_processes(monkeypatch)
+    with pytest.raises(ValueError):
+        validator.Runner(host=host, user="reader", key="isolated-key")
+
+
+@pytest.mark.parametrize(
+    "user",
+    [
+        "reader; rm -rf /",
+        "reader&&cmd",
+        "-oProxyCommand=evil",
+        "-X",
+        "rea der",
+        "reader\n",
+        "reader@vm",
+        "reader:vm",
+        "reader/vm",
+        "rea`id`der",
+        "reader$(id)",
+        "",
+        "  ",
+        "reader " + "x" * 100,
+    ],
+)
+def test_runner_rejects_injection_users_before_any_process(monkeypatch, user):
+    _forbid_processes(monkeypatch)
+    with pytest.raises(ValueError):
+        validator.Runner(host="vm", user=user)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "-oProxyCommand=evil",
+        "-i",
+        "--identity-file=evil",
+        "key; rm -rf /",
+        "key&&cmd",
+        "key|cmd",
+        "key>out",
+        "key`id`",
+        "key$(id)",
+        "key;touch /tmp/pwned",
+        "key\nrm",
+        "key\x00",
+        " key",
+        "key ",
+        "key\t",
+        "",
+        "   ",
+    ],
+)
+def test_runner_rejects_injection_keys_before_any_process(monkeypatch, key):
+    _forbid_processes(monkeypatch)
+    with pytest.raises(ValueError):
+        validator.Runner(host="vm", user="reader", key=key)
+
+
+def test_ssh_validation_helpers_accept_canonical_values():
+    assert validator._validated_ssh_host(None) is None
+    assert validator._validated_ssh_host("vm") == "vm"
+    assert validator._validated_ssh_host("isolated-vm") == "isolated-vm"
+    assert validator._validated_ssh_host("0.0.0.0") == "0.0.0.0"
+    assert validator._validated_ssh_host("20.7.147.218") == "20.7.147.218"
+    assert validator._validated_ssh_host(
+        "shadow-vm1.eastus2.cloudapp.azure.com"
+    ) == "shadow-vm1.eastus2.cloudapp.azure.com"
+    assert validator._validated_ssh_user("azureuser") == "azureuser"
+    assert validator._validated_ssh_user("reader") == "reader"
+    assert validator._validated_ssh_user("_svc_reader") == "_svc_reader"
+    assert validator._validated_ssh_key(None) is None
+    assert validator._validated_ssh_key("isolated-key") == "isolated-key"
+    assert validator._validated_ssh_key(
+        "/home/azureuser/.ssh/id_ed25519"
+    ) == "/home/azureuser/.ssh/id_ed25519"
+    assert validator._validated_ssh_key("~/.ssh/id_rsa") == "~/.ssh/id_rsa"
+    assert validator._validated_ssh_key(
+        "C:/Users/User/Downloads/vm2_key.pem"
+    ) == "C:/Users/User/Downloads/vm2_key.pem"
+    assert validator._validated_ssh_key(
+        "C:\\Users\\User\\key.pem"
+    ) == "C:\\Users\\User\\key.pem"
+
+
+@pytest.mark.parametrize(
+    ("value", "needle"),
+    [
+        ("", "1-253"),
+        ("x" * 254, "1-253"),
+        ("999.1.1.1", "IPv4"),
+        ("256.0.0.1", "IPv4"),
+        ("-vm", "RFC 1123"),
+        ("vm-", "RFC 1123"),
+        ("vm..host", "RFC 1123"),
+        (".vm", "RFC 1123"),
+        ("vm;cmd", "RFC 1123"),
+    ],
+)
+def test_ssh_host_helper_rejects_non_canonical_values(value, needle):
+    with pytest.raises(ValueError, match=needle):
+        validator._validated_ssh_host(value)
+
+
+@pytest.mark.parametrize("bad", [123, b"vm", ["vm"], True])
+def test_ssh_validation_helpers_fail_closed_for_non_string_values(bad):
+    with pytest.raises(ValueError):
+        validator._validated_ssh_host(bad)
+    with pytest.raises(ValueError):
+        validator._validated_ssh_user(bad)
+    with pytest.raises(ValueError):
+        validator._validated_ssh_key(bad)
+
+
+def test_ssh_destination_requires_a_validated_host():
+    runner = validator.Runner(host=None)
+    with pytest.raises(ValueError, match="validated target host"):
+        runner._ssh_destination()
+
+
+def test_remote_run_uses_validated_destination_and_explicit_shell_false(monkeypatch):
+    calls = []
+    monkeypatch.setattr(validator.subprocess, "run", _capture_subprocess_run(calls))
+    runner = validator.Runner(host="isolated-vm", user="reader", key="isolated-key")
+
+    assert runner.run("true")[0] == 0
+
+    argv, kwargs = calls[0]
+    assert argv[0] == "ssh"
+    assert argv[argv.index("-i") + 1] == "isolated-key"
+    assert argv[-2] == "reader@isolated-vm"
+    assert argv[-1] == "true"
+    assert kwargs.get("shell") is False
+    options = [argv[i + 1] for i, value in enumerate(argv[:-1]) if value == "-o"]
+    assert sorted(options) == sorted(
+        ["BatchMode=yes", "ConnectTimeout=15", "IdentitiesOnly=yes",
+         "StrictHostKeyChecking=yes"]
+    )
+
+
+def test_remote_run_python_ssh_argv_is_static_validated_and_shell_false(monkeypatch):
+    calls = []
+    monkeypatch.setattr(validator.subprocess, "run", _capture_subprocess_run(calls))
+    runner = validator.Runner(host="isolated-vm", user="reader", key="isolated-key")
+
+    rc, out, err = runner.run_python("python3", "print('offline')", ("a b",))
+
+    assert (rc, out, err) == (0, "", "")
+    assert len(calls) == 1
+    argv, kwargs = calls[0]
+    assert argv[0] == "ssh"
+    assert argv[-1] == validator._REMOTE_PYTHON_BOOTSTRAP_CMD
+    assert argv[-2] == "reader@isolated-vm"
+    assert argv[argv.index("-i") + 1] == "isolated-key"
+    assert kwargs.get("shell") is False
+    # the JSON stdin payload stays byte-identical and carries no ssh data
+    assert kwargs["input"] == json.dumps(
+        {"python": "python3", "script": "print('offline')", "args": ["a b"]},
+        ensure_ascii=True,
+    )
+    for forbidden in ("ssh", "reader@isolated-vm", "isolated-key"):
+        assert forbidden not in kwargs["input"]
+
+
+@pytest.mark.parametrize(
+    ("attribute", "value"),
+    [
+        ("host", "vm; rm -rf /"),
+        ("host", "-oProxyCommand=evil"),
+        ("user", "reader; rm -rf /"),
+        ("user", "-oProxyCommand=evil"),
+        ("key", "-oProxyCommand=evil"),
+        ("key", "key;cmd"),
+    ],
+)
+def test_command_assembly_reverifies_runner_state(monkeypatch, attribute, value):
+    runner = validator.Runner(host="isolated-vm", user="reader", key="isolated-key")
+    setattr(runner, attribute, value)
+    _forbid_processes(monkeypatch)
+    with pytest.raises(ValueError):
+        runner.run("true")
+    with pytest.raises(ValueError):
+        runner.run_python("python3", "print('offline')", ())
+
+
+@pytest.mark.parametrize(
+    "cli",
+    [
+        ["--host", "vm; rm -rf /"],
+        ["--host", "vm\nrm -rf /"],
+        ["--host", "vm rm"],
+        ["--host", "vm", "--user", "reader; rm -rf /"],
+        ["--host", "vm", "--user", "rea der"],
+        ["--host", "vm", "--key", "key;touch /tmp/pwned"],
+        ["--host", "vm", "--key", "key`id`"],
+    ],
+)
+def test_main_rejects_injected_ssh_cli_values_without_any_process(
+    tmp_path, monkeypatch, capsys, cli
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    _write_manifest(work / "manifest.json")
+    monkeypatch.chdir(work)
+    _forbid_processes(monkeypatch)
+
+    with pytest.raises(SystemExit) as exc_info:
+        validator.main(["--manifest", "manifest.json"] + cli)
+
+    assert exc_info.value.code == 2
+    assert "invalid SSH target" in capsys.readouterr().err
+
+
+def test_main_passes_canonical_ssh_cli_values_to_the_runner(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    _write_manifest(work / "manifest.json")
+    monkeypatch.chdir(work)
+    constructed = {}
+
+    def recording_runner(**kwargs):
+        constructed.update(kwargs)
+        return _OfflineRunner()
+
+    monkeypatch.setattr(validator, "Runner", recording_runner)
+    _forbid_processes(monkeypatch)
+
+    exit_code = validator.main(
+        ["--manifest", "manifest.json", "--host", "vm",
+         "--user", "reader", "--key", "isolated-key"]
+    )
+
+    assert constructed == {"host": "vm", "user": "reader", "key": "isolated-key"}
+    assert exit_code == 1  # the offline double reports real absence, no fake pass

@@ -15,6 +15,11 @@ The manifest's own nested contract is validated before any host check runs,
 using the project's Draft 2020-12 jsonschema convention (jsonschema is an
 existing project dependency, not a new one).
 
+SSH targets are strictly validated (pythonsecurity:S8701): --host, --user
+and --key are canonically validated before any Runner exists and re-verified
+at every command assembly site; the remote python bootstrap stays a static
+constant, with interpreter, argv and script travelling as JSON over stdin.
+
 Semantics (missing != measured_zero):
   PASS            value matches the manifest
   FAIL            present but mismatched
@@ -73,6 +78,24 @@ _REMOTE_PYTHON_BOOTSTRAP_FORM = re.compile(r"\Apython3 -c '[^']*'\Z")
 # paths whose charset cannot carry shell metacharacters or Windows drives.
 _ALLOWED_PYTHON_NAMES = ("python", "python3", "python3.12", "python.exe")
 _REMOTE_PYTHON_PATH_RE = re.compile(r"\A/[A-Za-z0-9._+/-]+\Z")
+
+# --- Strict SSH target validation (Sonar PR7 S8701, final round) ---
+#
+# --host, --user and --key are CLI-supplied values that become elements of
+# the ssh argv (the "user@host" destination and the "-i" identity file).
+# They are validated against the fixed canonical contracts below before any
+# Runner stores them, and positively re-verified at every command assembly
+# site, so no unchecked CLI value can reach subprocess.run().  The contracts
+# admit exactly the shapes this validator legitimately needs (POSIX login
+# names, RFC 1123 hostnames, IPv4 targets, POSIX/Windows identity-file
+# paths) and structurally exclude leading dashes (ssh option injection),
+# shell metacharacters, whitespace padding and control characters.
+_SSH_USER_RE = re.compile(r"\A[A-Za-z_][A-Za-z0-9._-]{0,63}\Z")
+_SSH_HOSTNAME_LABEL_RE = re.compile(
+    r"\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z"
+)
+_SSH_IPV4_RE = re.compile(r"\A(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\Z")
+_SSH_KEY_RE = re.compile(r"\A[A-Za-z0-9_~./\\][A-Za-z0-9 ._~/\\:+-]{0,4095}\Z")
 
 # arrow file name -> key in manifest["arrow_readers"]
 ARROW_MAP = {
@@ -216,12 +239,21 @@ MANIFEST_SCHEMA = {
 
 
 class Runner:
-    """Read-only command/file accessor (local or over SSH)."""
+    """Read-only command/file accessor (local or over SSH).
+
+    SSH targets are strictly validated (pythonsecurity:S8701): --host,
+    --user and --key are CLI-supplied values that become ssh argv elements,
+    so they are validated here -- before any process can exist -- and
+    re-verified at every command assembly site (_ssh_base() and
+    _ssh_destination()).
+    """
 
     def __init__(self, host=None, user="azureuser", key=None, timeout=60):
-        self.host = host
-        self.user = user
-        self.key = key
+        # S8701: store only canonically validated CLI values; a rejected
+        # SSH target fails here, before any subprocess can be created.
+        self.host = _validated_ssh_host(host)
+        self.user = _validated_ssh_user(user)
+        self.key = _validated_ssh_key(key)
         self.timeout = timeout
 
     @property
@@ -231,6 +263,9 @@ class Runner:
     def _ssh_base(self):
         # Host keys must already be provisioned in the user's trusted
         # known_hosts.  Never auto-accept an unknown or changed host key.
+        # The option prefix is fully static; the only variable element is
+        # the identity file, and it is positively re-validated here (S8701)
+        # so no unchecked CLI value can enter the command.
         ssh = [
             "ssh",
             "-o", "BatchMode=yes",
@@ -238,16 +273,28 @@ class Runner:
             "-o", "StrictHostKeyChecking=yes",
             "-o", "ConnectTimeout=15",
         ]
-        if self.key:
-            ssh += ["-i", self.key]
+        key = _validated_ssh_key(self.key)
+        if key:
+            ssh += ["-i", key]
         return ssh
+
+    def _ssh_destination(self):
+        # S8701: the destination argv element is assembled exclusively from
+        # re-validated user and host values, never from raw CLI strings.
+        host = _validated_ssh_host(self.host)
+        user = _validated_ssh_user(self.user)
+        if not host:
+            raise ValueError("SSH destination requires a validated target host")
+        return "%s@%s" % (user, host)
 
     def run(self, cmd):
         if self.remote:
-            full = self._ssh_base() + ["%s@%s" % (self.user, self.host), cmd]
-            p = subprocess.run(full, capture_output=True, text=True, timeout=self.timeout)
+            full = self._ssh_base() + [self._ssh_destination(), cmd]
+            p = subprocess.run(full, capture_output=True, text=True,
+                               timeout=self.timeout, shell=False)
             return p.returncode, p.stdout, p.stderr
-        p = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=self.timeout)
+        p = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True,
+                           timeout=self.timeout, shell=False)
         return p.returncode, p.stdout, p.stderr
 
     def run_python(self, python, script, args=()):
@@ -257,16 +304,19 @@ class Runner:
             # the script are no longer interpolated into a shell command.  The
             # single static bootstrap constant is the only command sent; all
             # variable data travels as JSON over stdin and is reassembled into
-            # a real argv array (no shell) on the remote side.
+            # a real argv array (no shell) on the remote side.  The ssh argv
+            # itself carries only the static option prefix, the re-validated
+            # destination and identity file, and the verified bootstrap
+            # constant, and is executed with an explicit shell=False.
             _assert_static_remote_bootstrap(_REMOTE_PYTHON_BOOTSTRAP_CMD)
             payload = json.dumps(
                 {"python": python, "script": str(script), "args": list(args)},
                 ensure_ascii=True,
             )
-            full = self._ssh_base() + ["%s@%s" % (self.user, self.host),
+            full = self._ssh_base() + [self._ssh_destination(),
                                        _REMOTE_PYTHON_BOOTSTRAP_CMD]
             p = subprocess.run(full, input=payload, capture_output=True, text=True,
-                               timeout=self.timeout)
+                               timeout=self.timeout, shell=False)
             return p.returncode, p.stdout, p.stderr
         p = subprocess.run([python, "-", *args], input=str(script), capture_output=True,
                            text=True, timeout=self.timeout, shell=False)
@@ -410,6 +460,80 @@ def _assert_static_remote_bootstrap(cmd):
         raise ValueError("remote bootstrap command must be the approved constant")
     if not _REMOTE_PYTHON_BOOTSTRAP_FORM.match(cmd):
         raise ValueError("remote bootstrap command does not match the approved form")
+
+
+def _validated_ssh_host(host):
+    """Validate the --host CLI value into a canonical ssh target element.
+
+    Accepts exactly an RFC 1123 hostname (alphanumeric labels of 1-63
+    characters, hyphens only inside labels, at most 253 characters in
+    total) or a dotted-quad IPv4 address whose octets are 0-255.  Leading
+    dashes (ssh option injection), '@', ':', '/', whitespace, shell
+    metacharacters and control characters are structurally impossible.
+    Returns the validated text, or None for local mode (no host given).
+    """
+    if host is None:
+        return None
+    if not isinstance(host, str):
+        raise ValueError("SSH target host must be a hostname or IPv4 address string")
+    if not host or len(host) > 253:
+        raise ValueError(
+            "SSH target host must be a hostname or IPv4 address of 1-253 characters"
+        )
+    ipv4 = _SSH_IPV4_RE.fullmatch(host)
+    if ipv4:
+        if any(int(octet) > 255 for octet in ipv4.groups()):
+            raise ValueError(
+                "SSH target host is not a valid IPv4 address: octets must be 0-255"
+            )
+        return host
+    if not all(_SSH_HOSTNAME_LABEL_RE.fullmatch(label) for label in host.split(".")):
+        raise ValueError(
+            "SSH target host must be a canonical RFC 1123 hostname or IPv4 "
+            "address (no leading dash, metacharacter, whitespace or padding)"
+        )
+    return host
+
+
+def _validated_ssh_user(user):
+    """Validate the --user CLI value into a canonical ssh login element.
+
+    POSIX login names only: a letter or '_' first, then letters, digits,
+    '.', '_' or '-', at most 64 characters in total.  A leading dash (ssh
+    option injection), '@', ':', whitespace, shell metacharacters and
+    control characters are structurally impossible.
+    """
+    if not isinstance(user, str):
+        raise ValueError("SSH user must be a POSIX login name string")
+    if not _SSH_USER_RE.fullmatch(user):
+        raise ValueError(
+            "SSH user must be a canonical POSIX login name starting with a "
+            "letter or '_' (no leading dash, metacharacter, whitespace or "
+            "padding)"
+        )
+    return user
+
+
+def _validated_ssh_key(key):
+    """Validate the --key CLI value into a canonical ssh identity-file path.
+
+    Accepts POSIX paths (absolute, relative or '~'-based) and Windows drive
+    paths built from path characters only, at most 4096 characters.  A
+    leading dash (ssh option injection), shell metacharacters, control
+    characters and surrounding whitespace are refused.  Returns the
+    validated text, or None when no identity file is requested.
+    """
+    if key is None:
+        return None
+    if not isinstance(key, str):
+        raise ValueError("SSH identity file must be a path string")
+    if not _SSH_KEY_RE.fullmatch(key) or key != key.strip():
+        raise ValueError(
+            "SSH identity file must be a canonical POSIX or Windows path "
+            "without a leading dash, shell metacharacters, control "
+            "characters or surrounding whitespace"
+        )
+    return key
 
 
 def _allowed_read_roots():
@@ -874,7 +998,10 @@ def main(argv=None):
     except ValueError as exc:
         ap.error("manifest contract invalid: %s" % exc)
 
-    runner = Runner(host=args.host, user=args.user, key=args.key)
+    try:
+        runner = Runner(host=args.host, user=args.user, key=args.key)
+    except ValueError as exc:
+        ap.error("invalid SSH target: %s" % exc)
     results = []
     check_paths(manifest, runner, results)
     check_files(manifest, runner, args.vm, results)
