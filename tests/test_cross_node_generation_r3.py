@@ -762,7 +762,11 @@ def test_runner_binds_success_to_the_writer_generation_not_a_stale_run(tmp_path:
 # ---------------------------------------------------------------------------
 # CR-R4 cross-node review regressions (isolated E1 canaries only)
 # ---------------------------------------------------------------------------
-def _bound_observation(run_id: str) -> dict:
+def _bound_observation(
+    run_id: str, *, generation: dict | None = None,
+    package_digest: str = EVIDENCE_PACKAGE,
+) -> dict:
+    bound_generation = generation or EVIDENCE_GENERATION
     return {
         "run_id": run_id,
         "framework_id": "Z3_cvc5_SMT",
@@ -773,10 +777,10 @@ def _bound_observation(run_id: str) -> dict:
         "observed_delta": 0.0,
         "source_sha256": "a" * 64,
         "observed_at_ms": 1000,
-        "generation_id": EVIDENCE_GENERATION["generation_id"],
-        "snapshot_sha256": SNAPSHOT_E1,
-        "checkpoint_seq": CP,
-        "package_digest": EVIDENCE_PACKAGE,
+        "generation_id": bound_generation["generation_id"],
+        "snapshot_sha256": bound_generation["snapshot_sha256"],
+        "checkpoint_seq": bound_generation["checkpoint_seq"],
+        "package_digest": package_digest,
     }
 
 
@@ -787,9 +791,14 @@ def _write_observation_page(
     page_index: int,
     page_count: int,
     run_id: str,
+    generation: dict | None = None,
+    package_digest: str = EVIDENCE_PACKAGE,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    row = _bound_observation(run_id)
+    bound_generation = generation or EVIDENCE_GENERATION
+    row = _bound_observation(
+        run_id, generation=bound_generation, package_digest=package_digest,
+    )
     paging = {
         "page_size": 1,
         "page_index": page_index,
@@ -800,20 +809,20 @@ def _write_observation_page(
         paging["export_snapshot_id"] = export_snapshot_id
     check = {"status": "BOUND"}
     digest = _lane_digest(
-        EVIDENCE_GENERATION, check, [row], EVIDENCE_PACKAGE, paging,
+        bound_generation, check, [row], package_digest, paging,
     )
     payload = {
         "lane": "observations",
-        "generation": dict(EVIDENCE_GENERATION),
+        "generation": dict(bound_generation),
         "generation_check": check,
         "row_count": 1,
         "digest": digest,
         "rows": [row],
-        "package_digest": EVIDENCE_PACKAGE,
+        "package_digest": package_digest,
         "paging": paging,
     }
     name = (
-        f"evidence_observations_{SNAPSHOT_E1[:8]}_p{page_index:04d}_"
+        f"evidence_observations_{bound_generation['snapshot_sha256'][:8]}_p{page_index:04d}_"
         f"{digest[:16]}.json"
     )
     path = directory / name
@@ -1300,6 +1309,87 @@ def test_competing_paged_export_groups_select_newest_without_mixed_acks(
         ).fetchall() == [("competing-new-1",), ("competing-new-2",)]
     finally:
         con.close()
+
+
+def test_paged_group_selection_filters_generation_before_recency(
+    tmp_path: Path,
+) -> None:
+    lanes = tmp_path / "generation-filtered-exports"
+    historical_id, current_id = "6" * 64, "7" * 64
+    historical_paths = [
+        _write_observation_page(
+            lanes, export_snapshot_id=historical_id, page_index=index,
+            page_count=2, run_id=f"historical-generation-{index}",
+            generation=EVIDENCE_GENERATION_NEXT,
+        )
+        for index in (1, 2)
+    ]
+    current_paths = [
+        _write_observation_page(
+            lanes, export_snapshot_id=current_id, page_index=index,
+            page_count=2, run_id=f"current-generation-{index}",
+        )
+        for index in (1, 2)
+    ]
+    # The complete historical group is NEWER. Recency alone must never let
+    # it displace the group bound to the requested generation/package.
+    for path in current_paths:
+        os.utime(path, (1_700_000_000, 1_700_000_000))
+    for path in historical_paths:
+        os.utime(path, (1_700_000_100, 1_700_000_100))
+    forged_payload = json.loads(historical_paths[0].read_text(encoding="utf-8"))
+
+    target = _bus(tmp_path / "generation-filter-target.sqlite3")
+    result = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert result["status"] == "IMPORTED", result
+    assert result["imported"] == 2
+    assert {
+        row["run_id"] for row in result["reader"]["observations"]
+    } == {"current-generation-1", "current-generation-2"}
+    historical_names = {path.name for path in historical_paths}
+    assert {
+        item["status"] for item in result["skipped_files"]
+        if item["file"] in historical_names
+    } == {"GENERATION_MISMATCH"}
+    assert set(result["archived_superseded_files"]) == historical_names
+    assert set(result["archived_files"]) == {path.name for path in current_paths}
+    assert list(lanes.glob("evidence_*.json")) == []
+    assert len(list((lanes / "processed").glob("evidence_*.json"))) == 4
+
+    delivery = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = delivery["lanes"]["observations"]
+    assert lane["export_snapshot_id"] == current_id
+    assert lane["complete"] is True and lane["acked_row_count"] == 2
+    con = sqlite3.connect(str(target))
+    try:
+        assert con.execute(
+            "SELECT DISTINCT export_snapshot_id FROM cross_node_evidence_page_ack"
+        ).fetchall() == [(current_id,)]
+        assert con.execute(
+            "SELECT run_id FROM ipc_framework_observations ORDER BY run_id"
+        ).fetchall() == [("current-generation-1",), ("current-generation-2",)]
+    finally:
+        con.close()
+
+    # Metadata is only a grouping hint. A historical payload whose envelope
+    # is forged to the requested generation still fails the later digest check.
+    forged_root = tmp_path / "forged-generation-metadata"
+    forged_root.mkdir()
+    forged_payload["generation"] = dict(EVIDENCE_GENERATION)
+    (forged_root / historical_paths[0].name).write_text(
+        json.dumps(forged_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+    )
+    forged_target = _bus(tmp_path / "forged-metadata-target.sqlite3")
+    forged = import_evidence_lanes(
+        forged_root, forged_target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert forged["status"] == "INVALID_LANE", forged
+    assert forged["imported"] == 0
+    assert _count(forged_target, "ipc_framework_observations") == 0
 
 
 def test_import_rechecks_revocation_after_write_lock(

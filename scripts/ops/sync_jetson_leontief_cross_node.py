@@ -2168,7 +2168,7 @@ def _newest_lane_file_per_lane(files: list[Path]) -> tuple[dict[str, list[Path]]
     return by_lane, rejected
 
 
-def _paged_export_metadata(path: Path) -> tuple[str, int, int]:
+def _paged_export_metadata(path: Path) -> tuple[str, int, int, dict[str, Any], str]:
     """Read only the export grouping identity; full validation happens later."""
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -2180,6 +2180,13 @@ def _paged_export_metadata(path: Path) -> tuple[str, int, int]:
     export_id = paging.get("export_snapshot_id")
     page_index = paging.get("page_index")
     page_count = paging.get("page_count")
+    try:
+        generation = _generation_identity(payload.get("generation") or {})
+    except ValueError as exc:
+        raise _LaneValidationError(
+            "GENERATION_MISSING", f"lane generation metadata is invalid: {path}"
+        ) from exc
+    package = str(payload.get("package_digest") or "").strip()
     if (
         not isinstance(export_id, str)
         or re.fullmatch(r"[0-9a-f]{64}", export_id) is None
@@ -2190,21 +2197,34 @@ def _paged_export_metadata(path: Path) -> tuple[str, int, int]:
         raise _LaneValidationError(
             "INVALID_LANE", f"lane paging export identity is malformed: {path}"
         )
-    return export_id, page_index, page_count
+    return export_id, page_index, page_count, generation, package
 
 
-def _select_paged_export_group(paths: list[Path]) -> tuple[list[Path], list[Path]]:
-    """Select one coherent export group and return older superseded files.
+def _select_paged_export_group(
+    paths: list[Path], expected: Mapping[str, Any], package: str,
+) -> tuple[list[Path], list[Path], list[tuple[Path, str]]]:
+    """Select one coherent matching export group; separate historical files.
 
-    The newest COMPLETE group wins. If every group is partial, the newest
-    partial group continues under the existing pending-page contract. A
-    newer partial group is left active when an older complete group wins;
-    older groups use the existing additive superseded/archive path.
+    Generation/package metadata filters candidates BEFORE recency is used.
+    It is only a grouping hint: every selected file still passes the complete
+    read_evidence_lane digest/provenance validation below. The newest
+    COMPLETE matching group wins. If every matching group is partial, the
+    newest partial group continues under the existing pending-page contract.
+    A newer partial group is left active when an older complete group wins.
     """
     grouped: dict[str, list[tuple[Path, int, int]]] = {}
+    historical: list[tuple[Path, str]] = []
     for path in paths:
-        export_id, page_index, page_count = _paged_export_metadata(path)
+        export_id, page_index, page_count, generation, bound_package = _paged_export_metadata(path)
+        if generation != expected:
+            historical.append((path, "GENERATION_MISMATCH"))
+            continue
+        if bound_package != package:
+            historical.append((path, "PACKAGE_MISMATCH"))
+            continue
         grouped.setdefault(export_id, []).append((path, page_index, page_count))
+    if not grouped:
+        return [], [], sorted(historical, key=lambda item: item[0].name)
     summaries: list[dict[str, Any]] = []
     for export_id, entries in grouped.items():
         counts = {count for _, _, count in entries}
@@ -2237,7 +2257,11 @@ def _select_paged_export_group(paths: list[Path]) -> tuple[list[Path], list[Path
         and group["recency"] < selected["recency"]
         for path, _, _ in group["entries"]
     ]
-    return selected_paths, sorted(older_paths, key=lambda path: path.name)
+    return (
+        selected_paths,
+        sorted(older_paths, key=lambda path: path.name),
+        sorted(historical, key=lambda item: item[0].name),
+    )
 
 
 def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[str, Any], package_digest: str, *, report_path: Path | None = None, lane_allowlist: Any = None) -> dict[str, Any]:
@@ -2298,12 +2322,17 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
             paged = [item for item in group if re.search(r"_p[0-9]{4,}_", item.name)]
             if paged:
                 try:
-                    selected_pages, older_pages = _select_paged_export_group(paged)
+                    selected_pages, older_pages, historical_pages = _select_paged_export_group(
+                        paged, expected, package,
+                    )
                 except _LaneValidationError as exc:
                     return fail(exc.code, str(exc))
                 active.extend(selected_pages)
                 for other in older_pages:
                     skipped.append({"file": other.name, "status": "SUPERSEDED"})
+                    superseded_by_lane.setdefault(lane_name, []).append(other)
+                for other, status in historical_pages:
+                    skipped.append({"file": other.name, "status": status})
                     superseded_by_lane.setdefault(lane_name, []).append(other)
             else:
                 newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
@@ -2314,6 +2343,22 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                         superseded_by_lane.setdefault(lane_name, []).append(other)
         else:
             skipped.extend({"file": item.name, "status": "LANE_NOT_ALLOWED"} for item in group)
+    if not active:
+        mismatch_codes = {
+            str(item["status"]) for item in skipped
+            if item["status"] in {
+                "GENERATION_MISMATCH", "PACKAGE_MISMATCH",
+                "GENERATION_MISSING", "PACKAGE_MISSING",
+            }
+        }
+        if mismatch_codes:
+            status = (
+                "PACKAGE_MISMATCH_SKIPPED"
+                if mismatch_codes <= {"PACKAGE_MISMATCH", "PACKAGE_MISSING"}
+                else "GENERATION_MISSING" if "GENERATION_MISSING" in mismatch_codes
+                else "GENERATION_MISMATCH_SKIPPED"
+            )
+            return fail(status, skipped_files=skipped)
     if not active:
         # ERSIN5-TRANSPORT-CODERABBIT (7): nothing active arrived for the
         # selected lanes. The newest already-imported file per lane under
