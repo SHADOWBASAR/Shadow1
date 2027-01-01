@@ -75,6 +75,34 @@ MAX_SEEN_RECORDS = 8192
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 JOB_ID = re.compile(r"^JETSON-[0-9a-f]{64}$")
 
+# CLI paths are capabilities, not arbitrary filesystem access.  Keep the
+# production roots explicit; _REPO_ROOT also permits isolated source checkouts
+# and is itself derived from this trusted module, never from CLI input.
+_ALLOWED_LOCAL_ROOTS = frozenset({
+    _REPO_ROOT,
+    Path("/home/or/shadow1"),
+    Path("/srv/shadow/prod"),
+})
+_ALLOWED_REPO_ROOTS = frozenset({
+    _REPO_ROOT,
+    Path("/home/or/shadow1"),
+    Path("/srv/shadow/prod/repo"),
+})
+# No key filename is assumed: production normally uses None and its existing
+# SSH config.  An explicit key must be a regular file in a known user root.
+_ALLOWED_SSH_KEY_ROOTS = frozenset({
+    Path("/home/or/.ssh"),
+    Path("/home/azureuser/.ssh"),
+})
+_SSH_EXECUTABLE = "/usr/bin/ssh"
+_SCP_EXECUTABLE = "/usr/bin/scp"
+_REMOTE_MKDIR = "/bin/mkdir"
+_REMOTE_MV = "/bin/mv"
+_REMOTE_SHA256SUM = "/usr/bin/sha256sum"
+_JETSON_USB_HOST = "or@10.42.0.61"
+_ALLOWED_JETSON_HOSTS = frozenset({DEFAULT_JETSON_HOST, _JETSON_USB_HOST})
+_ALLOWED_SSH_HOSTS = frozenset({*_ALLOWED_JETSON_HOSTS, DEFAULT_CANONICAL_SOURCE_HOST})
+
 
 class TriggerRefusal(RuntimeError):
     """A generation, hash, schema or ownership refusal (CLI exit 2)."""
@@ -82,6 +110,86 @@ class TriggerRefusal(RuntimeError):
 
 class WorkerFailure(RuntimeError):
     """A Jetson/transport execution failure (CLI exit 1 in one-shot mode)."""
+
+
+def _reject_symlink_chain(path: Path, field: str) -> None:
+    """Reject every existing symlink component, including the leaf."""
+    absolute = path.absolute()
+    for component in (*reversed(absolute.parents), absolute):
+        try:
+            if component.is_symlink():
+                raise TriggerRefusal(f"symlink_path_refused:{field}")
+        except OSError as exc:
+            raise TriggerRefusal(f"path_lstat_failed:{field}") from exc
+
+
+def _canonical_local_path(
+    raw: str | os.PathLike[str], *, field: str,
+    roots: frozenset[Path] | set[Path] | None = None,
+    must_exist: bool = False, expect: str | None = None,
+) -> Path:
+    """Normalize, canonicalize and contain a local CLI path before any sink."""
+    value = os.fspath(raw)
+    if not value or "\x00" in value:
+        raise TriggerRefusal(f"invalid_{field}_path")
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        raise TriggerRefusal(f"relative_path_refused:{field}")
+    if ".." in path.parts:
+        raise TriggerRefusal(f"path_traversal_refused:{field}")
+    _reject_symlink_chain(path, field)
+    try:
+        resolved = path.resolve(strict=False)
+    except (OSError, RuntimeError) as exc:
+        raise TriggerRefusal(f"path_canonicalization_failed:{field}") from exc
+    allowed_roots = _ALLOWED_LOCAL_ROOTS if roots is None else roots
+    contained = False
+    for raw_root in allowed_roots:
+        root = Path(raw_root)
+        if not root.is_absolute():
+            continue
+        try:
+            canonical_root = root.resolve(strict=False)
+        except (OSError, RuntimeError):
+            continue
+        if resolved == canonical_root or canonical_root in resolved.parents:
+            contained = True
+            break
+    if not contained:
+        raise TriggerRefusal(f"path_outside_allowlist:{field}")
+    if must_exist and not resolved.exists():
+        raise TriggerRefusal(f"missing_{field}_path")
+    if expect == "file" and resolved.exists() and not resolved.is_file():
+        raise TriggerRefusal(f"not_a_regular_file:{field}")
+    if expect == "dir" and resolved.exists() and not resolved.is_dir():
+        raise TriggerRefusal(f"not_a_directory:{field}")
+    if must_exist and expect == "file" and not resolved.is_file():
+        raise TriggerRefusal(f"not_a_regular_file:{field}")
+    if must_exist and expect == "dir" and not resolved.is_dir():
+        raise TriggerRefusal(f"not_a_directory:{field}")
+    _reject_symlink_chain(resolved, field)
+    return resolved
+
+
+def _fixed_posix_path(raw: str, allowed: str, field: str) -> str:
+    """Accept only one explicit production executable/script/data path."""
+    value = str(raw or "")
+    path = PurePosixPath(value)
+    if (
+        value != allowed or not path.is_absolute() or ".." in path.parts
+        or any(ch.isspace() for ch in value) or "\x00" in value
+    ):
+        raise TriggerRefusal(f"unsafe_{field}_path")
+    if os.name == "posix":
+        _reject_symlink_chain(Path(value), field)
+    return value
+
+
+def _validated_repo_root() -> Path:
+    return _canonical_local_path(
+        _REPO_ROOT, field="repo", roots=_ALLOWED_REPO_ROOTS,
+        must_exist=True, expect="dir",
+    )
 
 
 def _canonical_json(value: Any) -> str:
@@ -93,6 +201,7 @@ def _sha256_bytes(raw: bytes) -> str:
 
 
 def _sha256_file(path: Path) -> str:
+    path = _canonical_local_path(path, field="hash_input", must_exist=True, expect="file")
     if path.is_symlink() or not path.is_file():
         raise TriggerRefusal(f"not_a_regular_file:{path}")
     before = path.stat()
@@ -127,27 +236,39 @@ def _positive_int(value: Any, field: str) -> int:
 
 def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
     """Atomically publish a private JSON file without following a symlink."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = _canonical_local_path(path, field="json_output", expect="file")
+    parent = _canonical_local_path(path.parent, field="json_parent", expect="dir")
+    parent.mkdir(parents=True, exist_ok=True)
+    parent = _canonical_local_path(parent, field="json_parent", must_exist=True, expect="dir")
+    path = _canonical_local_path(path, field="json_output", expect="file")
     if path.is_symlink():
         raise TriggerRefusal(f"symlink_write_refused:{path}")
     raw = (_canonical_json(payload) + "\n").encode("utf-8")
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    fd, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(parent))
+    temporary = _canonical_local_path(
+        temporary_name, field="json_temporary", must_exist=True, expect="file",
+    )
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
+        temporary = _canonical_local_path(
+            temporary, field="json_temporary", must_exist=True, expect="file",
+        )
+        path = _canonical_local_path(path, field="json_output", expect="file")
         os.chmod(temporary, 0o640)
         os.replace(temporary, path)
     finally:
         try:
+            temporary = _canonical_local_path(temporary, field="json_temporary", expect="file")
             os.unlink(temporary)
         except FileNotFoundError:
             pass
 
 
 def _read_json(path: Path, *, max_bytes: int = 64 * 1024 * 1024) -> Any:
+    path = _canonical_local_path(path, field="json_input", must_exist=True, expect="file")
     if path.is_symlink() or not path.is_file():
         raise TriggerRefusal(f"not_a_regular_file:{path}")
     if path.stat().st_size > max_bytes:
@@ -160,7 +281,7 @@ def _read_json(path: Path, *, max_bytes: int = 64 * 1024 * 1024) -> Any:
 
 def _load_canonical(path: Path) -> dict[str, Any]:
     """Use the worker's canonical Arrow reader, then re-bind its exact bytes."""
-    path = Path(path)
+    path = _canonical_local_path(path, field="canonical", must_exist=True, expect="file")
     if path.is_symlink() or not path.is_file():
         raise TriggerRefusal(f"missing_canonical_export:{path}")
     try:
@@ -194,6 +315,7 @@ def _assert_same_canonical(path: Path, expected: Mapping[str, Any]) -> dict[str,
 
 
 def _read_only_connection(path: Path) -> sqlite3.Connection:
+    path = _canonical_local_path(path, field="ipc_bus", must_exist=True, expect="file")
     if path.is_symlink() or not path.is_file():
         raise TriggerRefusal(f"missing_ipc_bus:{path}")
     # Do not use immutable=1: it would intentionally hide a live -WAL.
@@ -340,6 +462,7 @@ def _graph_events(bus: Path, limit: int) -> list[Event]:
 
 
 def _file_event(path: Path, kind: str, *, parse_json: bool = False) -> Event | None:
+    path = _canonical_local_path(path, field="event_source", expect="file")
     if path.is_symlink():
         raise TriggerRefusal(f"event_source_not_regular:{path}")
     if not path.exists():
@@ -374,7 +497,8 @@ def collect_events(
     """Collect a bounded newest-first batch; no source is mutated."""
     if not 1 <= max_events <= MAX_EVENTS_LIMIT:
         raise TriggerRefusal("invalid_max_events")
-    ipc_dir, memory_dir = Path(ipc_dir), Path(memory_dir)
+    ipc_dir = _canonical_local_path(ipc_dir, field="ipc", must_exist=True, expect="dir")
+    memory_dir = _canonical_local_path(memory_dir, field="memory", must_exist=True, expect="dir")
     bus = ipc_dir / BUS_FILENAME
     events: list[Event] = []
     if not canonical_only:
@@ -510,7 +634,8 @@ def build_job_request(
 def _job_path(job_dir: Path, job_id: str) -> Path:
     if not JOB_ID.fullmatch(job_id):
         raise TriggerRefusal("invalid_job_id")
-    return Path(job_dir) / f"{job_id}.json"
+    job_dir = _canonical_local_path(job_dir, field="job", expect="dir")
+    return job_dir / f"{job_id}.json"
 
 
 def request_job(
@@ -547,7 +672,10 @@ def _update_job(path: Path, request: Mapping[str, Any], **updates: Any) -> dict[
 @contextmanager
 def _local_lock(path: Path) -> Iterator[None]:
     """Serialize local requests; a busy watcher never touches native loops."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = _canonical_local_path(path, field="trigger_lock", expect="file")
+    parent = _canonical_local_path(path.parent, field="trigger_lock_parent", expect="dir")
+    parent.mkdir(parents=True, exist_ok=True)
+    path = _canonical_local_path(path, field="trigger_lock", expect="file")
     stream = path.open("a+")
     try:
         try:
@@ -572,38 +700,90 @@ def _local_lock(path: Path) -> Iterator[None]:
 def _ssh_key_options(ssh_key: str | None) -> list[str]:
     if ssh_key is None:
         return []
-    path = Path(ssh_key).expanduser()
+    path = _canonical_local_path(
+        ssh_key, field="ssh_key", roots=_ALLOWED_SSH_KEY_ROOTS,
+        must_exist=True, expect="file",
+    )
     if path.is_symlink() or not path.is_file():
         raise TriggerRefusal("ssh_key_not_regular_file")
     return ["-i", str(path)]
 
 
+def _validate_ssh_host(raw: str) -> str:
+    value = str(raw or "")
+    if value not in _ALLOWED_SSH_HOSTS:
+        raise TriggerRefusal("unsupported_ssh_host")
+    # The allowlist above binds both the exact address and the required user.
+    if not re.fullmatch(r"(?:or|azureuser)@[0-9]{1,3}(?:\.[0-9]{1,3}){3}", value):
+        raise TriggerRefusal("unsupported_ssh_user_or_host")
+    return value
+
+
+def _validate_jetson_host(raw: str) -> str:
+    if raw in _ALLOWED_JETSON_HOSTS:
+        return _validate_ssh_host(raw)
+    from scripts.ops.sync_jetson_leontief_cross_node import _resolve_allowed_jetson_host
+    try:
+        resolved = _resolve_allowed_jetson_host(raw)
+    except ValueError as exc:
+        raise TriggerRefusal("unsupported_jetson_host") from exc
+    if resolved not in _ALLOWED_JETSON_HOSTS:
+        raise TriggerRefusal("unsupported_jetson_host")
+    return _validate_ssh_host(resolved)
+
+
+def _validate_azure_host(raw: str) -> str:
+    from scripts.ops.sync_jetson_leontief_cross_node import _resolve_allowed_azure_host
+    try:
+        return _resolve_allowed_azure_host(raw)
+    except ValueError as exc:
+        raise TriggerRefusal("unsupported_azure_host") from exc
+
+
+def _process_timeout(raw: int, *, maximum: int = 300, field: str = "process_timeout") -> int:
+    value = _positive_int(raw, field)
+    if value > maximum:
+        raise TriggerRefusal(f"invalid_{field}")
+    return value
+
+
 def _ssh_command(
-    host: str, command: str, timeout: int, *, ssh_key: str | None = None,
+    host: str, command: Sequence[str], timeout: int, *, ssh_key: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    resolved_host = _validate_ssh_host(host)
+    remote_command = _remote_command_line(command)
+    connect_timeout = _process_timeout(timeout)
+    argv = [
+        _SSH_EXECUTABLE, *_ssh_key_options(ssh_key), "-n", "-o", "BatchMode=yes",
+        "-o", f"ConnectTimeout={connect_timeout}", "--", resolved_host, remote_command,
+    ]
     try:
         return subprocess.run(
-            ["ssh", *_ssh_key_options(ssh_key), "-n", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", "--", host, command],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout + 120,
-            check=False,
+            argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=connect_timeout + 120, check=False, shell=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise WorkerFailure(f"ssh_exec_failed:{type(exc).__name__}") from exc
 
 
-def _ssh_ok(host: str, command: str, timeout: int) -> subprocess.CompletedProcess[str]:
-    proc = _ssh_command(host, command, timeout)
+def _ssh_ok(host: str, command: Sequence[str], timeout: int) -> subprocess.CompletedProcess[str]:
+    proc = _ssh_command(_validate_jetson_host(host), command, timeout)
     if proc.returncode != 0:
         raise WorkerFailure(f"ssh_rc_{proc.returncode}:{(proc.stderr or proc.stdout)[-800:]}")
     return proc
 
 
 def _scp_to(host: str, local: Path, remote: str, timeout: int) -> None:
+    resolved_host = _validate_jetson_host(host)
+    local_path = _canonical_local_path(local, field="scp_upload", must_exist=True, expect="file")
+    remote_path = _validate_remote_jetson_path(remote)
+    connect_timeout = _process_timeout(timeout)
     try:
         proc = subprocess.run(
-            ["scp", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", "--", str(local), f"{host}:{remote}"],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout + 120,
-            check=False,
+            [_SCP_EXECUTABLE, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={connect_timeout}",
+             "--", str(local_path), f"{resolved_host}:{remote_path}"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=connect_timeout + 120, check=False, shell=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise WorkerFailure(f"scp_exec_failed:{type(exc).__name__}") from exc
@@ -613,8 +793,11 @@ def _scp_to(host: str, local: Path, remote: str, timeout: int) -> None:
 
 def _validate_remote_root(raw: str) -> str:
     value = str(raw or "").strip()
-    path = Path(value)
-    if not value.startswith("/") or ".." in path.parts or any(ch.isspace() for ch in value):
+    path = PurePosixPath(value)
+    if (
+        not value.startswith("/") or not value.rstrip("/") or ".." in path.parts
+        or any(ch.isspace() for ch in value) or "\x00" in value or "\\" in value
+    ):
         raise TriggerRefusal("unsafe_jetson_ipc_dir")
     return value.rstrip("/")
 
@@ -626,11 +809,72 @@ def _validate_remote_canonical_path(raw: str) -> str:
     return value
 
 
+def _validate_remote_jetson_root(raw: str) -> str:
+    value = _validate_remote_root(raw)
+    if value != DEFAULT_JETSON_IPC_DIR:
+        raise TriggerRefusal("unapproved_jetson_ipc_root")
+    return value
+
+
+def _validate_remote_jetson_path(raw: str) -> str:
+    value = _validate_remote_root(raw)
+    root = PurePosixPath(_validate_remote_jetson_root(DEFAULT_JETSON_IPC_DIR))
+    path = PurePosixPath(value)
+    if path != root and root not in path.parents:
+        raise TriggerRefusal("remote_path_outside_jetson_allowlist")
+    return value
+
+
+def _validate_remote_hash_path(raw: str) -> str:
+    value = _validate_remote_root(raw)
+    if value == DEFAULT_CANONICAL_SOURCE_PATH:
+        return _validate_remote_canonical_path(value)
+    return _validate_remote_jetson_path(value)
+
+
+def _remote_command_line(command: Sequence[str]) -> str:
+    """Allow only fixed remote operations with already contained path args."""
+    argv = [str(part) for part in command]
+    if not argv:
+        raise TriggerRefusal("empty_remote_command")
+    executable = argv[0]
+    if executable == _REMOTE_MKDIR:
+        if len(argv) != 4 or argv[1:3] != ["-p", "--"]:
+            raise TriggerRefusal("unsafe_remote_mkdir_argv")
+        _validate_remote_jetson_path(argv[3])
+    elif executable == _REMOTE_MV:
+        if len(argv) != 5 or argv[1:3] != ["-f", "--"]:
+            raise TriggerRefusal("unsafe_remote_mv_argv")
+        _validate_remote_jetson_path(argv[3])
+        _validate_remote_jetson_path(argv[4])
+    elif executable == _REMOTE_SHA256SUM:
+        if len(argv) < 3 or argv[1] != "--":
+            raise TriggerRefusal("unsafe_remote_sha256_argv")
+        for path in argv[2:]:
+            _validate_remote_hash_path(path)
+    elif executable == DEFAULT_WORKER_PYTHON:
+        if (
+            len(argv) != 12
+            or _fixed_posix_path(argv[1], DEFAULT_WORKER_SCRIPT, "worker_script") != DEFAULT_WORKER_SCRIPT
+            or argv[2:5] != ["--domain-graph", "--max-domain-nodes", "529"]
+            or argv[5] != "--output-dir" or argv[7] != "--canonical-export"
+            or argv[9] != "--checkpoint-seq" or argv[11] != "--json"
+        ):
+            raise TriggerRefusal("unsafe_remote_worker_argv")
+        _validate_remote_jetson_path(argv[6])
+        _validate_remote_jetson_path(argv[8])
+        _positive_int(argv[10], "checkpoint_seq")
+    else:
+        raise TriggerRefusal("remote_executable_not_allowlisted")
+    return shlex.join(argv)
+
+
 def _remote_sha256(
     host: str, remote_path: str, timeout: int, *, ssh_key: str | None = None,
 ) -> str:
+    validated_path = _validate_remote_hash_path(remote_path)
     proc = _ssh_command(
-        host, "sha256sum -- " + shlex.quote(remote_path), timeout, ssh_key=ssh_key,
+        host, (_REMOTE_SHA256SUM, "--", validated_path), timeout, ssh_key=ssh_key,
     )
     fields = proc.stdout.split()
     if proc.returncode != 0 or len(fields) < 2 or not HEX64.fullmatch(fields[0].lower()):
@@ -641,11 +885,17 @@ def _remote_sha256(
 def _scp_from(
     host: str, remote: str, local: Path, timeout: int, *, ssh_key: str | None = None,
 ) -> None:
+    resolved_host = _canonical_source_vm2_host(host)
+    remote_path = _validate_remote_canonical_path(remote)
+    local_path = _canonical_local_path(local, field="canonical_fetch", expect="file")
+    connect_timeout = _process_timeout(timeout)
     try:
         proc = subprocess.run(
-            ["scp", *_ssh_key_options(ssh_key), "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", "--", f"{host}:{remote}", str(local)],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout + 120,
-            check=False,
+            [_SCP_EXECUTABLE, *_ssh_key_options(ssh_key), "-o", "BatchMode=yes",
+             "-o", f"ConnectTimeout={connect_timeout}", "--",
+             f"{resolved_host}:{remote_path}", str(local_path)],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=connect_timeout + 120, check=False, shell=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise WorkerFailure(f"canonical_fetch_exec_failed:{type(exc).__name__}") from exc
@@ -676,7 +926,7 @@ def fetch_canonical_from_vm2(
     """Fetch VM2's canonical Arrow on Jetson and bind exact remote/local bytes."""
     resolved_host = _canonical_source_vm2_host(source_host)
     remote_path = _validate_remote_canonical_path(source_path)
-    canonical_path = Path(canonical_path)
+    canonical_path = _canonical_local_path(canonical_path, field="canonical", expect="file")
     if canonical_path.is_symlink():
         raise TriggerRefusal("canonical_destination_symlink_refused")
     before = _remote_sha256(resolved_host, remote_path, timeout, ssh_key=ssh_key)
@@ -693,12 +943,17 @@ def fetch_canonical_from_vm2(
             raise WorkerFailure("canonical_source_changed_during_readback")
         return current, {**receipt, "status": "UNCHANGED"}
 
-    canonical_path.parent.mkdir(parents=True, exist_ok=True)
+    parent = _canonical_local_path(canonical_path.parent, field="canonical_parent", expect="dir")
+    parent.mkdir(parents=True, exist_ok=True)
+    parent = _canonical_local_path(parent, field="canonical_parent", must_exist=True, expect="dir")
+    canonical_path = _canonical_local_path(canonical_path, field="canonical", expect="file")
     fd, temporary_name = tempfile.mkstemp(
-        prefix=f".{canonical_path.name}.fetch.", dir=str(canonical_path.parent),
+        prefix=f".{canonical_path.name}.fetch.", dir=str(parent),
     )
     os.close(fd)
-    temporary = Path(temporary_name)
+    temporary = _canonical_local_path(
+        temporary_name, field="canonical_fetch", must_exist=True, expect="file",
+    )
     try:
         _scp_from(resolved_host, remote_path, temporary, timeout, ssh_key=ssh_key)
         local_hash = _sha256_file(temporary)
@@ -708,9 +963,14 @@ def fetch_canonical_from_vm2(
         if local_hash != before:
             raise TriggerRefusal("canonical_fetch_hash_mismatch")
         fetched = _load_canonical(temporary)
+        temporary = _canonical_local_path(
+            temporary, field="canonical_fetch", must_exist=True, expect="file",
+        )
+        canonical_path = _canonical_local_path(canonical_path, field="canonical", expect="file")
         os.replace(temporary, canonical_path)
     finally:
         try:
+            temporary = _canonical_local_path(temporary, field="canonical_fetch", expect="file")
             temporary.unlink()
         except FileNotFoundError:
             pass
@@ -722,10 +982,13 @@ def fetch_canonical_from_vm2(
 
 
 def _remote_hashes(host: str, remote_dir: str, timeout: int, *, required: bool = True) -> dict[str, str]:
-    command = "sha256sum " + " ".join(
-        shlex.quote(f"{remote_dir}/{name}") for name in ARTIFACT_FILES
+    resolved_host = _validate_jetson_host(host)
+    validated_dir = _validate_remote_jetson_path(remote_dir)
+    command = tuple(
+        [_REMOTE_SHA256SUM, "--"]
+        + [_validate_remote_jetson_path(f"{validated_dir}/{name}") for name in ARTIFACT_FILES]
     )
-    proc = _ssh_command(host, command, timeout)
+    proc = _ssh_command(resolved_host, command, timeout)
     hashes: dict[str, str] = {}
     for line in proc.stdout.splitlines():
         fields = line.split()
@@ -771,23 +1034,34 @@ def _validate_worker_result(result: Mapping[str, Any], request: Mapping[str, Any
 
 
 def _pull_remote_artifacts(host: str, remote_dir: str, stage: Path, timeout: int) -> dict[str, str]:
-    before = _remote_hashes(host, remote_dir, timeout)
+    resolved_host = _validate_jetson_host(host)
+    validated_dir = _validate_remote_jetson_path(remote_dir)
+    stage = _canonical_local_path(stage, field="staging", must_exist=True, expect="dir")
+    connect_timeout = _process_timeout(timeout)
+    before = _remote_hashes(resolved_host, validated_dir, connect_timeout)
     stage.mkdir(parents=True, exist_ok=True)
     for name in ARTIFACT_FILES:
         temporary = stage / f".{name}.tmp.{os.getpid()}"
+        temporary = _canonical_local_path(temporary, field="artifact_temporary", expect="file")
+        remote_path = _validate_remote_jetson_path(f"{validated_dir}/{name}")
         # scp's source is remote; keep it separate from the upload helper.
         try:
             proc = subprocess.run(
-                ["scp", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={timeout}", "--", f"{host}:{remote_dir}/{name}", str(temporary)],
-                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout + 120,
-                check=False,
+                [_SCP_EXECUTABLE, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={connect_timeout}",
+                 "--", f"{resolved_host}:{remote_path}", str(temporary)],
+                stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                timeout=connect_timeout + 120, check=False, shell=False,
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise WorkerFailure(f"artifact_pull_failed:{type(exc).__name__}") from exc
         if proc.returncode != 0:
             raise WorkerFailure(f"artifact_pull_rc_{proc.returncode}")
-        os.replace(temporary, stage / name)
-    after = _remote_hashes(host, remote_dir, timeout)
+        temporary = _canonical_local_path(
+            temporary, field="artifact_temporary", must_exist=True, expect="file",
+        )
+        destination = _canonical_local_path(stage / name, field="artifact_output", expect="file")
+        os.replace(temporary, destination)
+    after = _remote_hashes(resolved_host, validated_dir, connect_timeout)
     local = {name: _sha256_file(stage / name) for name in ARTIFACT_FILES}
     if before != after or local != after:
         raise TriggerRefusal("remote_artifact_hash_changed_during_pull")
@@ -805,10 +1079,23 @@ def _deliver_stage(
         sha256_file,
     )
 
-    receipt_path = stage / "jetson_delivery_receipt.json"
+    stage = _canonical_local_path(stage, field="staging", must_exist=True, expect="dir")
+    canonical_path = _canonical_local_path(
+        canonical_path, field="canonical", must_exist=True, expect="file",
+    )
+    resolved_host = _validate_azure_host(host)
+    if ssh_key is not None:
+        ssh_key = _ssh_key_options(ssh_key)[1]
+    receipt_path = _canonical_local_path(
+        stage / "jetson_delivery_receipt.json", field="delivery_receipt",
+        must_exist=True, expect="file",
+    )
     receipt = _read_json(receipt_path, max_bytes=4 * 1024 * 1024)
-    tar_path = stage / "jetson_event_bundle.tar.gz"
+    tar_path = _canonical_local_path(stage / "jetson_event_bundle.tar.gz", field="delivery_bundle", expect="file")
     build_atomic_bundle_tar(stage, tar_path, canonical_path if include_canonical else None)
+    tar_path = _canonical_local_path(
+        tar_path, field="delivery_bundle", must_exist=True, expect="file",
+    )
     expected = {
         "leontief_atlas_priors.arrow": receipt["arrow_sha256"],
         "leontief_atlas_priors.sbf": receipt["sbf_sha256"],
@@ -819,7 +1106,8 @@ def _deliver_stage(
     if include_canonical:
         expected[CANONICAL_ARTIFACT_FILE] = canonical["canonical_export_sha256"]
     result = deliver_to_azure(
-        tar_path, expected, host=host, ssh_key=ssh_key, connect_timeout_s=timeout,
+        tar_path, expected, host=resolved_host, ssh_key=ssh_key,
+        connect_timeout_s=_process_timeout(timeout),
     )
     result["canonical_anchor_in_bundle"] = include_canonical
     return result
@@ -836,6 +1124,65 @@ def _reader_check(ipc_dir: Path, memory_dir: Path, canonical_path: Path) -> dict
         return {"status": "READER_CHECK_UNAVAILABLE", "error": type(exc).__name__}
 
 
+def _new_stage(job_dir: Path, job_id: str) -> Path:
+    if not JOB_ID.fullmatch(job_id):
+        raise TriggerRefusal("invalid_job_id")
+    job_dir = _canonical_local_path(job_dir, field="job", must_exist=True, expect="dir")
+    staging = _canonical_local_path(
+        job_dir / "staging", field="staging", must_exist=True, expect="dir",
+    )
+    stage = Path(tempfile.mkdtemp(prefix=f"{job_id}-", dir=str(staging)))
+    return _canonical_local_path(stage, field="staging", must_exist=True, expect="dir")
+
+
+def _validate_local_command(command: Sequence[str]) -> list[str]:
+    """Validate the complete worker/postprocessor argv immediately before exec."""
+    argv = [str(part) for part in command]
+    if len(argv) < 2 or argv[0] != DEFAULT_WORKER_PYTHON:
+        raise TriggerRefusal("local_executable_not_allowlisted")
+    _fixed_posix_path(argv[0], DEFAULT_WORKER_PYTHON, "worker_python")
+    if argv[1] == DEFAULT_WORKER_SCRIPT:
+        if (
+            len(argv) != 12
+            or argv[2:5] != ["--domain-graph", "--max-domain-nodes", "529"]
+            or argv[5] != "--output-dir" or argv[7] != "--canonical-export"
+            or argv[9] != "--checkpoint-seq" or argv[11] != "--json"
+        ):
+            raise TriggerRefusal("unsafe_local_worker_argv")
+        _fixed_posix_path(argv[1], DEFAULT_WORKER_SCRIPT, "worker_script")
+        stage = _canonical_local_path(argv[6], field="staging", must_exist=True, expect="dir")
+        canonical = _canonical_local_path(argv[8], field="canonical", must_exist=True, expect="file")
+        checkpoint = _positive_int(argv[10], "checkpoint_seq")
+        argv[6], argv[8], argv[10] = str(stage), str(canonical), str(checkpoint)
+        return argv
+    if argv[1] == DEFAULT_DOMAIN_POSTPROCESSOR_SCRIPT:
+        if (
+            len(argv) != 10 or argv[2] != "--cpg-arrow" or argv[4] != "--output"
+            or argv[6] != "--checkpoint-seq" or argv[8] != "--canonical-export"
+        ):
+            raise TriggerRefusal("unsafe_local_postprocessor_argv")
+        _fixed_posix_path(
+            argv[1], DEFAULT_DOMAIN_POSTPROCESSOR_SCRIPT, "domain_postprocessor_script",
+        )
+        cpg = _fixed_posix_path(argv[3], DEFAULT_JETSON_CPG_ARROW, "cpg_arrow")
+        output = _canonical_local_path(argv[5], field="postprocessor_output", expect="file")
+        checkpoint = _positive_int(argv[7], "checkpoint_seq")
+        canonical = _canonical_local_path(argv[9], field="canonical", must_exist=True, expect="file")
+        argv[3], argv[5], argv[7], argv[9] = cpg, str(output), str(checkpoint), str(canonical)
+        return argv
+    raise TriggerRefusal("local_script_not_allowlisted")
+
+
+def _run_local_command(command: Sequence[str], timeout: int) -> subprocess.CompletedProcess[str]:
+    argv = _validate_local_command(command)
+    worker_timeout = _process_timeout(timeout, maximum=3600, field="worker_timeout")
+    repo = _validated_repo_root()
+    return subprocess.run(
+        argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=worker_timeout, check=False, cwd=str(repo), shell=False,
+    )
+
+
 def execute_remote_job(
     request: Mapping[str, Any], canonical_path: Path, *, job_dir: Path,
     jetson_host: str, jetson_ipc_dir: str, worker_python: str, worker_script: str,
@@ -845,33 +1192,40 @@ def execute_remote_job(
     """Run the unchanged worker in a per-job directory and validate its bytes."""
     if not JOB_ID.fullmatch(str(request.get("job_id"))):
         raise TriggerRefusal("invalid_job_id")
-    if jetson_host != DEFAULT_JETSON_HOST:
-        # Keep the production allowlist in the existing transport authoritative.
-        from scripts.ops.sync_jetson_leontief_cross_node import _resolve_allowed_jetson_host
-        jetson_host = _resolve_allowed_jetson_host(jetson_host)
-    remote_root = _validate_remote_root(jetson_ipc_dir)
+    jetson_host = _validate_jetson_host(jetson_host)
+    remote_root = _validate_remote_jetson_root(jetson_ipc_dir)
+    worker_python = _fixed_posix_path(worker_python, DEFAULT_WORKER_PYTHON, "worker_python")
+    worker_script = _fixed_posix_path(worker_script, DEFAULT_WORKER_SCRIPT, "worker_script")
+    canonical_path = _canonical_local_path(
+        canonical_path, field="canonical", must_exist=True, expect="file",
+    )
+    job_dir = _canonical_local_path(job_dir, field="job", must_exist=True, expect="dir")
+    checkpoint = _positive_int(request["generation"]["checkpoint_seq"], "checkpoint_seq")
+    _require_hash(request["generation"]["canonical_export_sha256"], "canonical_export")
     job_id = str(request["job_id"])
     remote_job = f"{remote_root}/event_jobs/{job_id}"
     remote_output = f"{remote_job}/output"
     remote_canonical = f"{remote_job}/{CANONICAL_EXPORT_NAME}"
-    _ssh_ok(jetson_host, "mkdir -p -- " + shlex.quote(remote_output), timeout)
+    _ssh_ok(jetson_host, (_REMOTE_MKDIR, "-p", "--", remote_output), timeout)
     temporary_canonical = remote_canonical + f".tmp.{os.getpid()}"
     _scp_to(jetson_host, canonical_path, temporary_canonical, timeout)
-    _ssh_ok(jetson_host, "mv -f -- " + shlex.quote(temporary_canonical) + " " + shlex.quote(remote_canonical), timeout)
-    observed_canonical = _ssh_ok(jetson_host, "sha256sum " + shlex.quote(remote_canonical), timeout).stdout.split()[0].lower()
+    _ssh_ok(jetson_host, (_REMOTE_MV, "-f", "--", temporary_canonical, remote_canonical), timeout)
+    observed_canonical = _ssh_ok(
+        jetson_host, (_REMOTE_SHA256SUM, "--", remote_canonical), timeout,
+    ).stdout.split()[0].lower()
     if observed_canonical != request["generation"]["canonical_export_sha256"].lower():
         raise TriggerRefusal("remote_canonical_hash_mismatch")
-    command = " ".join(shlex.quote(part) for part in (
+    command = (
         worker_python, worker_script, "--domain-graph", "--max-domain-nodes", "529",
         "--output-dir", remote_output, "--canonical-export", remote_canonical,
-        "--checkpoint-seq", str(request["generation"]["checkpoint_seq"]), "--json",
-    ))
+        "--checkpoint-seq", str(checkpoint), "--json",
+    )
     worker_proc = _ssh_command(jetson_host, command, timeout)
     if worker_proc.returncode != 0:
         raise WorkerFailure(f"cuda_worker_rc_{worker_proc.returncode}:{(worker_proc.stderr or worker_proc.stdout)[-800:]}")
     worker_result = _parse_worker_json(worker_proc.stdout)
     _validate_worker_result(worker_result, request)
-    stage = Path(tempfile.mkdtemp(prefix=f"{job_id}-", dir=str(Path(job_dir) / "staging")))
+    stage = _new_stage(job_dir, job_id)
     hashes = _pull_remote_artifacts(jetson_host, remote_output, stage, timeout)
     _assert_same_canonical(canonical_path, request["generation"])
     from scripts.ops.sync_jetson_leontief_cross_node import (
@@ -919,20 +1273,38 @@ def execute_jetson_local_job(
     """Run CUDA locally on Jetson; only VM2 source/delivery use outbound SSH."""
     if not JOB_ID.fullmatch(str(request.get("job_id"))):
         raise TriggerRefusal("invalid_job_id")
-    if not 1 <= int(worker_timeout) <= 3600:
-        raise TriggerRefusal("invalid_worker_timeout")
+    worker_timeout = _process_timeout(worker_timeout, maximum=3600, field="worker_timeout")
+    worker_python = _fixed_posix_path(worker_python, DEFAULT_WORKER_PYTHON, "worker_python")
+    worker_script = _fixed_posix_path(worker_script, DEFAULT_WORKER_SCRIPT, "worker_script")
+    domain_postprocessor_script = _fixed_posix_path(
+        domain_postprocessor_script, DEFAULT_DOMAIN_POSTPROCESSOR_SCRIPT,
+        "domain_postprocessor_script",
+    )
+    cpg_arrow = _fixed_posix_path(cpg_arrow, DEFAULT_JETSON_CPG_ARROW, "cpg_arrow")
+    canonical_path = _canonical_local_path(
+        canonical_path, field="canonical", must_exist=True, expect="file",
+    )
+    job_dir = _canonical_local_path(job_dir, field="job", must_exist=True, expect="dir")
+    canonical_source_host = _canonical_source_vm2_host(canonical_source_host)
+    canonical_source_path = _validate_remote_canonical_path(canonical_source_path)
+    if canonical_source_ssh_key is not None:
+        _ssh_key_options(canonical_source_ssh_key)
+    if deliver:
+        azure_host = _validate_azure_host(azure_host)
+        if azure_ssh_key is not None:
+            _ssh_key_options(azure_ssh_key)
+    _validated_repo_root()
+    checkpoint = _positive_int(request["generation"]["checkpoint_seq"], "checkpoint_seq")
+    _require_hash(request["generation"]["canonical_export_sha256"], "canonical_export")
     job_id = str(request["job_id"])
-    stage = Path(tempfile.mkdtemp(prefix=f"{job_id}-", dir=str(Path(job_dir) / "staging")))
+    stage = _new_stage(job_dir, job_id)
     command = [
         worker_python, worker_script, "--domain-graph", "--max-domain-nodes", "529",
         "--output-dir", str(stage), "--canonical-export", str(canonical_path),
-        "--checkpoint-seq", str(request["generation"]["checkpoint_seq"]), "--json",
+        "--checkpoint-seq", str(checkpoint), "--json",
     ]
     try:
-        worker_proc = subprocess.run(
-            command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            timeout=worker_timeout, check=False, cwd=str(_REPO_ROOT),
-        )
+        worker_proc = _run_local_command(command, worker_timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         raise WorkerFailure(f"local_cuda_worker_exec_failed:{type(exc).__name__}") from exc
     if worker_proc.returncode != 0:
@@ -950,14 +1322,11 @@ def execute_jetson_local_job(
     post_command = [
         worker_python, domain_postprocessor_script, "--cpg-arrow", cpg_arrow,
         "--output", str(stage / "domain_gap_hypotheses.json"),
-        "--checkpoint-seq", str(request["generation"]["checkpoint_seq"]),
+        "--checkpoint-seq", str(checkpoint),
         "--canonical-export", str(canonical_path),
     ]
     try:
-        post_proc = subprocess.run(
-            post_command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-            timeout=worker_timeout, check=False, cwd=str(_REPO_ROOT),
-        )
+        post_proc = _run_local_command(post_command, worker_timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         raise WorkerFailure(f"local_domain_postprocessor_exec_failed:{type(exc).__name__}") from exc
     if post_proc.returncode != 0:
@@ -979,8 +1348,8 @@ def execute_jetson_local_job(
 
     # Do not deliver a result if VM2 advanced while the local CUDA job ran.
     remote_hash = _remote_sha256(
-        _canonical_source_vm2_host(canonical_source_host),
-        _validate_remote_canonical_path(canonical_source_path),
+        canonical_source_host,
+        canonical_source_path,
         timeout, ssh_key=canonical_source_ssh_key,
     )
     if remote_hash != str(request["generation"]["canonical_export_sha256"]).lower():
@@ -1047,19 +1416,48 @@ def run_once(
     cpg_arrow: str = DEFAULT_JETSON_CPG_ARROW, worker_timeout: int = 900,
 ) -> dict[str, Any]:
     """Process one bounded batch and return an honest, machine-readable result."""
-    ipc_dir, memory_dir = Path(ipc_dir), Path(memory_dir)
-    canonical_export, job_dir = Path(canonical_export), Path(job_dir)
-    state_path = Path(state_path) if state_path is not None else job_dir / "state.json"
+    ipc_dir = _canonical_local_path(ipc_dir, field="ipc", must_exist=True, expect="dir")
+    memory_dir = _canonical_local_path(memory_dir, field="memory", must_exist=True, expect="dir")
+    canonical_export = _canonical_local_path(canonical_export, field="canonical", expect="file")
+    job_dir = _canonical_local_path(job_dir, field="job", expect="dir")
+    state_path = _canonical_local_path(
+        state_path if state_path is not None else job_dir / "state.json",
+        field="state", expect="file",
+    )
+    graph_paths = tuple(
+        _canonical_local_path(path, field="graph", expect="file") for path in graph_paths
+    )
+    _validated_repo_root()
+    worker_python = _fixed_posix_path(worker_python, DEFAULT_WORKER_PYTHON, "worker_python")
+    worker_script = _fixed_posix_path(worker_script, DEFAULT_WORKER_SCRIPT, "worker_script")
+    domain_postprocessor_script = _fixed_posix_path(
+        domain_postprocessor_script, DEFAULT_DOMAIN_POSTPROCESSOR_SCRIPT,
+        "domain_postprocessor_script",
+    )
+    cpg_arrow = _fixed_posix_path(cpg_arrow, DEFAULT_JETSON_CPG_ARROW, "cpg_arrow")
     if deliver and not execute:
         raise TriggerRefusal("delivery_requires_execute")
     if mode not in EXECUTION_MODES:
         raise TriggerRefusal("invalid_execution_mode")
-    if not 1 <= int(worker_timeout) <= 3600:
-        raise TriggerRefusal("invalid_worker_timeout")
-    if not 1 <= int(ssh_timeout) <= 300:
-        raise TriggerRefusal("invalid_ssh_timeout")
+    worker_timeout = _process_timeout(worker_timeout, maximum=3600, field="worker_timeout")
+    ssh_timeout = _process_timeout(ssh_timeout, field="ssh_timeout")
+    if mode == MODE_JETSON_LOCAL:
+        canonical_source_host = _canonical_source_vm2_host(canonical_source_host)
+        canonical_source_path = _validate_remote_canonical_path(canonical_source_path)
+    elif execute and worker is None:
+        jetson_host = _validate_jetson_host(jetson_host)
+        jetson_ipc_dir = _validate_remote_jetson_root(jetson_ipc_dir)
+    if azure_ssh_key is not None:
+        _ssh_key_options(azure_ssh_key)
+    if canonical_source_ssh_key is not None:
+        _ssh_key_options(canonical_source_ssh_key)
+    if deliver:
+        azure_host = _validate_azure_host(azure_host)
     job_dir.mkdir(parents=True, exist_ok=True)
-    (job_dir / "staging").mkdir(parents=True, exist_ok=True)
+    job_dir = _canonical_local_path(job_dir, field="job", must_exist=True, expect="dir")
+    staging = _canonical_local_path(job_dir / "staging", field="staging", expect="dir")
+    staging.mkdir(parents=True, exist_ok=True)
+    _canonical_local_path(staging, field="staging", must_exist=True, expect="dir")
     with _local_lock(job_dir / ".trigger.lock"):
         canonical_fetch: dict[str, Any] | None = None
         if mode == MODE_JETSON_LOCAL:

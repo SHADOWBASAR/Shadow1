@@ -27,6 +27,15 @@ OTHER_SNAPSHOT = hashlib.sha256(b"live-jetson-event-trigger-other-generation").h
 SOURCE = hashlib.sha256(b"real-framework-output").hexdigest()
 
 
+@pytest.fixture(autouse=True)
+def _allow_isolated_tmp_data(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Keep production roots unchanged; admit only this test's isolated data."""
+    monkeypatch.setattr(
+        trigger, "_ALLOWED_LOCAL_ROOTS",
+        frozenset({*trigger._ALLOWED_LOCAL_ROOTS, tmp_path}),
+    )
+
+
 def _canonical(path: Path, snapshot: str = SNAPSHOT) -> dict[str, object]:
     path.parent.mkdir(parents=True, exist_ok=True)
     generation = compute_leontief_generation_id(snapshot, CHECKPOINT)
@@ -115,14 +124,16 @@ def _job_files(paths: dict[str, Path]) -> list[Path]:
     return sorted(paths["jobs"].glob("JETSON-*.json"))
 
 
-def _local_request(paths: dict[str, Path]) -> dict[str, object]:
+def _local_request(
+    paths: dict[str, Path], mode: str = trigger.MODE_JETSON_LOCAL,
+) -> dict[str, object]:
     canonical = trigger._load_canonical(paths["canonical"])
     event = trigger.Event(
         "canonical_generation", "canonical_generation", str(canonical["generation_id"]),
         int(canonical["checkpoint_seq"]), str(canonical["canonical_export_sha256"]),
         dict(canonical), content_addressed=True,
     )
-    return trigger.build_job_request(event, canonical, mode=trigger.MODE_JETSON_LOCAL)
+    return trigger.build_job_request(event, canonical, mode=mode)
 
 
 def _mock_local_worker(
@@ -131,6 +142,7 @@ def _mock_local_worker(
     commands: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
+        assert _kwargs.get("shell") is False
         commands.append(command)
         generation = request["generation"]
         if "--cpg-arrow" in command:
@@ -395,13 +407,13 @@ def test_jetson_local_executes_worker_without_jetson_ssh_and_validates(tmp_path:
                                  "generation": kwargs["canonical_generation"]["generation_id"]},
     )
     outcome = trigger.execute_jetson_local_job(
-        request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
-        worker_script="worker.py", timeout=15, deliver=False, azure_host="both",
+        request, paths["canonical"], job_dir=paths["jobs"], worker_python=trigger.DEFAULT_WORKER_PYTHON,
+        worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=False, azure_host="both",
         azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
         canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
         canonical_source_ssh_key=None,
     )
-    assert len(commands) == 2 and all(command[0] == "python" for command in commands)
+    assert len(commands) == 2 and all(command[0] == trigger.DEFAULT_WORKER_PYTHON for command in commands)
     assert "--cpg-arrow" in commands[1]
     assert not any(part in {"ssh", "scp"} for command in commands for part in command)
     assert outcome["delivery"]["status"] == "STAGED_NOT_DELIVERED"
@@ -421,8 +433,8 @@ def test_jetson_local_refuses_vm2_generation_change_before_delivery(tmp_path: Pa
     monkeypatch.setattr(trigger, "_deliver_stage", lambda *_args, **_kwargs: delivered.append(True))
     with pytest.raises(trigger.TriggerRefusal, match="stale_canonical_generation_on_vm2"):
         trigger.execute_jetson_local_job(
-            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
-            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python=trigger.DEFAULT_WORKER_PYTHON,
+            worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=True, azure_host="both",
             azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
             canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
             canonical_source_ssh_key=None,
@@ -439,8 +451,8 @@ def test_jetson_local_rejects_incomplete_postprocessor_before_delivery(tmp_path:
     monkeypatch.setattr(trigger, "_deliver_stage", lambda *_args, **_kwargs: delivered.append(True))
     with pytest.raises(trigger.WorkerFailure, match="domain_postprocessor_8op_incomplete"):
         trigger.execute_jetson_local_job(
-            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
-            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python=trigger.DEFAULT_WORKER_PYTHON,
+            worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=True, azure_host="both",
             azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
             canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
             canonical_source_ssh_key=None,
@@ -469,8 +481,8 @@ def test_jetson_local_delivery_process_failure_is_retryable(tmp_path: Path, monk
     monkeypatch.setattr(trigger, "_deliver_stage", delivery_failure)
     with pytest.raises(trigger.WorkerFailure, match="azure_delivery_failed:CalledProcessError"):
         trigger.execute_jetson_local_job(
-            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
-            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python=trigger.DEFAULT_WORKER_PYTHON,
+            worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=True, azure_host="both",
             azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
             canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
             canonical_source_ssh_key=None,
@@ -618,8 +630,8 @@ def test_jetson_local_successful_delivery_never_calls_jetson_ssh(tmp_path: Path,
 
     monkeypatch.setattr(trigger, "_deliver_stage", delivery)
     outcome = trigger.execute_jetson_local_job(
-        request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
-        worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+        request, paths["canonical"], job_dir=paths["jobs"], worker_python=trigger.DEFAULT_WORKER_PYTHON,
+        worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=True, azure_host="both",
         azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
         canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
         canonical_source_ssh_key=None,
@@ -627,6 +639,194 @@ def test_jetson_local_successful_delivery_never_calls_jetson_ssh(tmp_path: Path,
     assert delivered[0]["include_canonical"] is False
     assert outcome["delivery"]["status"] == "DELIVERED"
     assert outcome["canonical_anchor_republished"] is False
+
+
+def test_local_paths_reject_traversal_and_unapproved_roots_before_writes(tmp_path: Path) -> None:
+    paths = _layout(tmp_path)
+    traversal = dict(paths)
+    traversal["jobs"] = tmp_path / "jobs" / ".." / "escape"
+    with pytest.raises(trigger.TriggerRefusal, match="path_traversal_refused:job"):
+        _run(traversal)
+
+    outside = tmp_path.parent / "unapproved-jetson-root"
+    unapproved = dict(paths)
+    unapproved["jobs"] = outside
+    with pytest.raises(trigger.TriggerRefusal, match="path_outside_allowlist:job"):
+        _run(unapproved)
+    assert not outside.exists()
+    with pytest.raises(trigger.TriggerRefusal, match="unapproved_jetson_ipc_root"):
+        trigger._validate_remote_jetson_root("/tmp/unapproved")
+    with pytest.raises(trigger.TriggerRefusal, match="unsafe_canonical_source_path"):
+        trigger._validate_remote_canonical_path(
+            trigger.DEFAULT_JETSON_IPC_DIR + "/" + trigger.CANONICAL_EXPORT_NAME
+        )
+
+
+def test_symlinked_job_root_is_rejected_before_any_write(tmp_path: Path) -> None:
+    paths = _layout(tmp_path)
+    outside = tmp_path.parent / "jetson-symlink-target"
+    outside.mkdir()
+    link = tmp_path / "job-link"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlink creation unavailable on this host: {exc}")
+    malicious = dict(paths)
+    malicious["jobs"] = link
+    with pytest.raises(trigger.TriggerRefusal, match="symlink_path_refused:job"):
+        _run(malicious)
+    assert list(outside.iterdir()) == []
+
+
+def test_ssh_and_scp_use_fixed_executables_and_no_shell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = _layout(tmp_path)
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        stdout = ""
+        if argv[0] == trigger._SSH_EXECUTABLE:
+            stdout = "0" * 64 + "  " + trigger.DEFAULT_CANONICAL_SOURCE_PATH + "\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(trigger.subprocess, "run", fake_run)
+    assert trigger._remote_sha256(
+        trigger.DEFAULT_CANONICAL_SOURCE_HOST, trigger.DEFAULT_CANONICAL_SOURCE_PATH, 15,
+    ) == "0" * 64
+    remote = (
+        trigger.DEFAULT_JETSON_IPC_DIR + "/event_jobs/JETSON-" + "0" * 64
+        + "/" + trigger.CANONICAL_EXPORT_NAME + ".tmp.1"
+    )
+    trigger._scp_to(trigger.DEFAULT_JETSON_HOST, paths["canonical"], remote, 15)
+    assert [call[0][0] for call in calls] == [trigger._SSH_EXECUTABLE, trigger._SCP_EXECUTABLE]
+    assert all(call[1].get("shell") is False for call in calls)
+    assert calls[0][0][-2] == trigger.DEFAULT_CANONICAL_SOURCE_HOST
+    assert calls[1][0][-1].startswith(trigger.DEFAULT_JETSON_HOST + ":")
+
+
+def test_hostile_ssh_host_and_unapproved_key_are_rejected_before_exec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("subprocess must not be reached")
+
+    monkeypatch.setattr(trigger.subprocess, "run", forbidden)
+    for host in (
+        "-oProxyCommand=evil", "evil@192.168.178.36",
+        "or@192.168.178.36 -oProxyCommand=evil", "azureuser@20.7.147.218",
+    ):
+        with pytest.raises(trigger.TriggerRefusal, match="unsupported_ssh_host"):
+            trigger._ssh_command(
+                host,
+                (trigger._REMOTE_SHA256SUM, "--", trigger.DEFAULT_CANONICAL_SOURCE_PATH),
+                15,
+            )
+    key = tmp_path / "unapproved-key"
+    key.write_bytes(b"test-only-not-a-credential")
+    with pytest.raises(trigger.TriggerRefusal, match="path_outside_allowlist:ssh_key"):
+        trigger._ssh_key_options(str(key))
+    assert trigger._ssh_key_options(None) == []
+
+    monkeypatch.setattr(trigger, "_ALLOWED_SSH_KEY_ROOTS", frozenset({tmp_path}))
+    assert trigger._ssh_key_options(str(key)) == ["-i", str(key.resolve())]
+
+
+@pytest.mark.parametrize(
+    ("field", "hostile"),
+    [
+        ("worker_python", "/tmp/python3"),
+        ("worker_script", "/tmp/worker.py"),
+        ("worker_script", trigger.DEFAULT_WORKER_SCRIPT + " --config=/tmp/evil"),
+        ("domain_postprocessor_script", "/tmp/postprocessor.py"),
+        ("cpg_arrow", "/tmp/cpg.arrow"),
+    ],
+)
+def test_local_worker_and_postprocessor_paths_are_fixed_before_exec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str, hostile: str,
+) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("subprocess must not be reached")
+
+    monkeypatch.setattr(trigger.subprocess, "run", forbidden)
+    kwargs = dict(
+        request=request, canonical_path=paths["canonical"], job_dir=paths["jobs"],
+        worker_python=trigger.DEFAULT_WORKER_PYTHON,
+        worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=False,
+        azure_host="both", azure_ssh_key=None,
+        canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+        canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+        canonical_source_ssh_key=None,
+    )
+    kwargs[field] = hostile
+    with pytest.raises(trigger.TriggerRefusal):
+        trigger.execute_jetson_local_job(**kwargs)
+
+
+def test_legacy_vm_remote_job_uses_allowlisted_remote_argv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths, trigger.MODE_VM_REMOTE)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    commands: list[tuple[str, ...]] = []
+
+    def ssh_ok(_host, command, _timeout):
+        commands.append(tuple(command))
+        stdout = ""
+        if command[0] == trigger._REMOTE_SHA256SUM:
+            stdout = str(request["generation"]["canonical_export_sha256"]) + "  remote\n"
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+    def worker(_host, command, _timeout, **_kwargs):
+        commands.append(tuple(command))
+        generation = request["generation"]
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({
+            "status": "SUCCESS", "backend": "cuda", "row_count": 1,
+            "generation_id": generation["generation_id"],
+            "snapshot_sha256": generation["snapshot_sha256"],
+            "checkpoint_seq": generation["checkpoint_seq"],
+            "canonical_export_sha256": generation["canonical_export_sha256"],
+            "canonical_generation_bound": True,
+        }), stderr="")
+
+    def pull(_host, _remote, stage, _timeout):
+        result = {}
+        for name in trigger.ARTIFACT_FILES:
+            raw = b"legacy-vm-" + name.encode()
+            (stage / name).write_bytes(raw)
+            result[name] = hashlib.sha256(raw).hexdigest()
+        return result
+
+    monkeypatch.setattr(trigger, "_ssh_ok", ssh_ok)
+    monkeypatch.setattr(trigger, "_ssh_command", worker)
+    monkeypatch.setattr(trigger, "_scp_to", lambda *_args: None)
+    monkeypatch.setattr(trigger, "_pull_remote_artifacts", pull)
+    from scripts.ops import sync_jetson_leontief_cross_node as transport
+    monkeypatch.setattr(
+        transport, "validate_staged_jetson_artifacts", lambda *_args, **_kwargs: {"status": "VALIDATED"},
+    )
+    monkeypatch.setattr(transport, "write_receipt_atomically", lambda *_args: None)
+    outcome = trigger.execute_remote_job(
+        request, paths["canonical"], job_dir=paths["jobs"],
+        jetson_host=trigger.DEFAULT_JETSON_HOST,
+        jetson_ipc_dir=trigger.DEFAULT_JETSON_IPC_DIR,
+        worker_python=trigger.DEFAULT_WORKER_PYTHON,
+        worker_script=trigger.DEFAULT_WORKER_SCRIPT, timeout=15, deliver=False,
+        azure_host="both", azure_ssh_key=None,
+        ipc_dir=paths["ipc"], memory_dir=paths["memory"],
+    )
+    assert outcome["delivery"]["status"] == "STAGED_NOT_DELIVERED"
+    assert any(command[0] == trigger.DEFAULT_WORKER_PYTHON for command in commands)
+    assert all(command[0] in {
+        trigger._REMOTE_MKDIR, trigger._REMOTE_MV,
+        trigger._REMOTE_SHA256SUM, trigger.DEFAULT_WORKER_PYTHON,
+    } for command in commands)
 
 
 def test_unit_is_event_watcher_without_native_dependency_or_timer_trigger() -> None:
