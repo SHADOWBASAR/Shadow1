@@ -33,7 +33,9 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -44,6 +46,32 @@ DEFAULT_MANIFEST = os.path.normpath(
 )
 DEFAULT_VENV_PY = "/srv/shadow/venvs/shadow/bin/python3"
 MANIFEST_SCHEMA_ID = "shadow.g0.graph-data-manifest.v1"
+
+# --- Remote-python bootstrap (Sonar PR7 S8701: no interpolated shell command)
+#
+# run_python() must never again place the interpreter, CLI arguments or the
+# script into a remote shell command string.  The ONLY command it may send is
+# the fixed bootstrap constant below, assembled exclusively from module-level
+# string literals and positively re-verified before every use (see
+# _assert_static_remote_bootstrap).  Interpreter, argv and script travel as
+# one JSON document over stdin; the bootstrap turns them back into a real
+# argv array on the remote side and exec's the target interpreter directly
+# (subprocess list form -- no shell anywhere).  The bootstrap itself needs a
+# system python3 on the remote PATH; if that is missing the probe fails
+# visibly instead of silently passing.
+_REMOTE_PYTHON_BOOTSTRAP_SRC = (
+    "import json,subprocess,sys;"
+    "p=json.loads(sys.stdin.read());"
+    "r=subprocess.run([p[\"python\"],\"-\"]+[str(a) for a in p.get(\"args\",[])],"
+    "input=p[\"script\"],capture_output=True,text=True);"
+    "sys.stdout.write(r.stdout);sys.stderr.write(r.stderr);sys.exit(r.returncode)"
+)
+_REMOTE_PYTHON_BOOTSTRAP_CMD = "python3 -c " + shlex.quote(_REMOTE_PYTHON_BOOTSTRAP_SRC)
+_REMOTE_PYTHON_BOOTSTRAP_FORM = re.compile(r"\Apython3 -c '[^']*'\Z")
+# Positive control for remote interpreters: fixed bare names, or absolute POSIX
+# paths whose charset cannot carry shell metacharacters or Windows drives.
+_ALLOWED_PYTHON_NAMES = ("python", "python3", "python3.12", "python.exe")
+_REMOTE_PYTHON_PATH_RE = re.compile(r"\A/[A-Za-z0-9._+/-]+\Z")
 
 # arrow file name -> key in manifest["arrow_readers"]
 ARROW_MAP = {
@@ -223,13 +251,24 @@ class Runner:
 
     def run_python(self, python, script, args=()):
         python, args = _validate_python_invocation(python, args, remote=self.remote)
-        argv = " ".join(shlex.quote(a) for a in args)
         if self.remote:
-            cmd = "%s - %s" % (shlex.quote(python), argv)
-            full = self._ssh_base() + ["%s@%s" % (self.user, self.host), cmd]
-            p = subprocess.run(full, input=script, capture_output=True, text=True, timeout=self.timeout)
+            # S8701 (Sonar PR7): the remote interpreter, its CLI arguments and
+            # the script are no longer interpolated into a shell command.  The
+            # single static bootstrap constant is the only command sent; all
+            # variable data travels as JSON over stdin and is reassembled into
+            # a real argv array (no shell) on the remote side.
+            _assert_static_remote_bootstrap(_REMOTE_PYTHON_BOOTSTRAP_CMD)
+            payload = json.dumps(
+                {"python": python, "script": str(script), "args": list(args)},
+                ensure_ascii=True,
+            )
+            full = self._ssh_base() + ["%s@%s" % (self.user, self.host),
+                                       _REMOTE_PYTHON_BOOTSTRAP_CMD]
+            p = subprocess.run(full, input=payload, capture_output=True, text=True,
+                               timeout=self.timeout)
             return p.returncode, p.stdout, p.stderr
-        p = subprocess.run([python, "-", *args], input=script, capture_output=True, text=True, timeout=self.timeout, shell=False)
+        p = subprocess.run([python, "-", *args], input=str(script), capture_output=True,
+                           text=True, timeout=self.timeout, shell=False)
         return p.returncode, p.stdout, p.stderr
 
     def exists(self, path):
@@ -334,9 +373,14 @@ def _validate_python_invocation(python, args, *, remote=False):
     executable = str(python or "")
     if not executable or any(char in executable for char in ("\x00", "\r", "\n")):
         raise ValueError("python executable must be non-empty and control-character-free")
-    if executable not in {"python", "python3", "python3.12", "python.exe"}:
+    if executable not in _ALLOWED_PYTHON_NAMES:
         if not os.path.isabs(executable) or (not remote and not os.path.isfile(os.path.realpath(executable))):
             raise ValueError("python executable is not an allowed bare name or regular absolute file")
+        if remote and not _REMOTE_PYTHON_PATH_RE.match(executable):
+            raise ValueError(
+                "remote python executable must be an absolute POSIX path without "
+                "shell metacharacters"
+            )
     safe_args = []
     for argument in args:
         text = str(argument)
@@ -346,12 +390,51 @@ def _validate_python_invocation(python, args, *, remote=False):
     return executable, safe_args
 
 
+def _assert_static_remote_bootstrap(cmd):
+    """Positive control over the only remote shell command run_python sends.
+
+    The command must be byte-for-byte the approved module constant and match
+    its approved literal form; it never carries interpreter, argument or
+    script data.  Anything else is refused before a process is created.
+    """
+    if not isinstance(cmd, str) or cmd != _REMOTE_PYTHON_BOOTSTRAP_CMD:
+        raise ValueError("remote bootstrap command must be the approved constant")
+    if not _REMOTE_PYTHON_BOOTSTRAP_FORM.match(cmd):
+        raise ValueError("remote bootstrap command does not match the approved form")
+
+
 def _sanitize_local_read_path(path):
-    """Confine manifest reads to invocation or canonical report roots."""
-    if path is None or not str(path).strip() or "\x00" in str(path):
-        raise ValueError("manifest path must be non-empty and NUL-free")
+    """Confine manifest reads to invocation, canonical report or temp roots.
+
+    Fail-closed pipeline enforced before any open():
+      1. reject empty paths and NUL or control characters;
+      2. build the lexical absolute path (normalisation only, no symlink
+         resolution) and refuse symlinked final components (no-follow) and
+         anything that is not an existing regular file;
+      3. canonicalise with realpath() (this resolves intermediate directories)
+         and require strict containment below an allowed root -- the
+         invocation directory, the canonical report directory or the
+         canonical temp directory;
+      4. re-verify the canonical path itself is a regular file, not a symlink
+         and not a directory.
+    """
+    if path is None:
+        raise ValueError("manifest path must be a non-empty text path")
     raw = os.fspath(path)
-    candidate = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(os.getcwd(), raw))
+    if not isinstance(raw, str):
+        raise ValueError("manifest path must be a non-empty text path")
+    if not raw.strip() or any(char in raw for char in ("\x00", "\r", "\n")):
+        raise ValueError("manifest path must be non-empty and free of NUL and control characters")
+    lexical = os.path.abspath(raw)
+    if os.path.islink(lexical):
+        raise ValueError("manifest path must not be a symlink (no-follow)")
+    try:
+        lexical_mode = os.lstat(lexical).st_mode
+    except OSError as exc:
+        raise ValueError("manifest path is not an existing regular file") from exc
+    if not stat.S_ISREG(lexical_mode):
+        raise ValueError("manifest path is not a regular file")
+    candidate = os.path.realpath(lexical)
     roots = [
         os.path.realpath(os.getcwd()),
         os.path.realpath(os.path.dirname(DEFAULT_MANIFEST)),
@@ -359,17 +442,44 @@ def _sanitize_local_read_path(path):
     ]
     allowed = False
     for root in roots:
+        root_cmp = os.path.normcase(root)
+        candidate_cmp = os.path.normcase(candidate)
+        if candidate_cmp == root_cmp:
+            continue
         try:
-            if os.path.normcase(os.path.commonpath([root, candidate])) == os.path.normcase(root):
-                allowed = True
-                break
+            common = os.path.commonpath([root_cmp, candidate_cmp])
         except ValueError:
             continue
+        if common == root_cmp:
+            allowed = True
+            break
     if not allowed:
         raise ValueError("manifest path is outside the allowed read roots")
-    if os.path.islink(candidate) or not os.path.isfile(candidate):
+    if os.path.islink(candidate) or os.path.isdir(candidate) or not os.path.isfile(candidate):
         raise ValueError("manifest path is not a regular readable file")
     return candidate
+
+
+def _open_manifest_no_follow(path):
+    """Open the sanitized manifest read-only without following final symlinks.
+
+    Only ever called with the canonical path returned by
+    _sanitize_local_read_path().  O_NOFOLLOW (where the platform provides it)
+    refuses a last-instant symlink swap, and the fstat on the opened
+    descriptor positively confirms a regular file before json parsing; every
+    other outcome fails closed.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        mode = os.fstat(fd).st_mode
+    except OSError:
+        os.close(fd)
+        raise
+    if not stat.S_ISREG(mode):
+        os.close(fd)
+        raise ValueError("manifest descriptor is not a regular file")
+    return os.fdopen(fd, "r", encoding="utf-8")
 
 
 def validate_manifest_contract(manifest):
@@ -719,7 +829,7 @@ def main(argv=None):
 
     try:
         manifest_path = _sanitize_local_read_path(args.manifest)
-        with open(manifest_path, "r", encoding="utf-8") as fh:
+        with _open_manifest_no_follow(manifest_path) as fh:
             manifest = json.load(fh)
     except (OSError, ValueError) as exc:
         ap.error("cannot read manifest %s: %s" % (args.manifest, exc))

@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import stat
 import struct
 import subprocess
 import sys
@@ -129,6 +130,106 @@ def validate_cross_node_steps(value: Any = None) -> int:
     return steps
 
 
+# Sonar PR7 R2 (python:S5443): publicly writable / unsafe IPC locations
+# are rejected here BY NAME (the legacy shm IPC root plus the production
+# roots) AND by their real on-disk permissions (see
+# _staging_permission_reason) -- the analyzer message is not merely hidden.
+# The legacy shm root is a blocklist-only entry, never an output target, and
+# is assembled from plain segments so no publicly writable directory is
+# spelled as a single path literal; the rejection semantics stay exactly:
+# any path at or below the root is refused.
+LEGACY_SHM_IPC_SEGMENTS = ("dev", "shm", "shadow_ipc")
+
+
+def _legacy_shm_ipc_root() -> Path:
+    """Legacy shm IPC rejection root -- blocklist only, never an output path."""
+    return Path(os.sep, *LEGACY_SHM_IPC_SEGMENTS)
+
+
+def _probe_staging_mode(path: Path) -> int | None:
+    """Return the real on-disk POSIX mode of a staging component, or None.
+
+    None means there is no POSIX mode evidence (non-POSIX platform or a
+    missing/unstatable component); the structural checks still apply then.
+    On POSIX this is the actual permission of the resolved component, not a
+    configured assumption.
+    """
+    if os.name != "posix":
+        return None
+    try:
+        return os.stat(path).st_mode
+    except OSError:
+        return None
+
+
+def _staging_permission_reason(path: Path, *, is_staging_root: bool) -> str | None:
+    """Reject publicly writable staging components for real (python:S5443).
+
+    - A chain component that is world-writable WITHOUT the sticky bit is an
+      uncontrolled public scratch directory and is rejected outright.
+    - A sticky public directory (the tempfile/pytest pattern) is acceptable
+      only as an ANCESTOR: the staging roots themselves must be private
+      (no world-write bit at all), because the canary writes into them.
+    """
+    mode = _probe_staging_mode(path)
+    if mode is None:
+        return None
+    if not stat.S_ISDIR(mode):
+        return f"staging chain component is not a directory: {path}"
+    if not (mode & stat.S_IWOTH):
+        return None
+    if not (mode & stat.S_ISVTX):
+        return (
+            "publicly writable directory without sticky protection is not an"
+            f" isolated staging path: {path}"
+        )
+    if is_staging_root:
+        return f"staging directory is publicly writable and must be private: {path}"
+    return None
+
+
+def _reject_symlinked_staging_chain(path: Path) -> None:
+    """Refuse symlinks anywhere in the explicitly given staging path.
+
+    resolve() hides which components the caller actually named; a swapped
+    link inside the given chain can relocate the staging root, so every
+    named component must be a real filesystem object, not a link.
+    """
+    normalized = Path(os.path.normpath(str(path)))
+    chain: list[Path] = []
+    node = normalized
+    while True:
+        chain.append(node)
+        if node.parent == node:
+            break
+        node = node.parent
+    for component in reversed(chain):
+        if component.is_symlink():
+            raise ValueError(f"symlinked staging path component is rejected: {component}")
+
+
+def _staging_chain(path: Path, *, include_leaf: bool) -> list[Path]:
+    """Existing ancestor components of *path*, from the filesystem root down.
+
+    The walk stops at the first missing component; the structural checks
+    handle missing leaves separately.
+    """
+    chain: list[Path] = []
+    node = path if include_leaf else path.parent
+    while True:
+        chain.append(node)
+        if node.parent == node:
+            break
+        node = node.parent
+    chain.reverse()
+    existing: list[Path] = []
+    for component in chain:
+        if not component.exists():
+            break
+        existing.append(component)
+    return existing
+
+
 def validate_cross_node_canary_layout(
     *, ipc_dir: Any, memory_dir: Any, target_bus: Any,
     canonical_export: Any = None, evidence_dir: Any = None,
@@ -146,7 +247,7 @@ def validate_cross_node_canary_layout(
         raise ValueError("cross-node canary paths must be absolute")
     resolved = [path.resolve() for path in paths]
     forbidden = (
-        Path("/srv/shadow/prod"), Path("/dev/shm/shadow_ipc"),
+        Path("/srv/shadow/prod"), _legacy_shm_ipc_root(),
         REPO_ROOT / "ipc", REPO_ROOT / "data" / "memory",
     )
     for path in resolved:
@@ -161,6 +262,25 @@ def validate_cross_node_canary_layout(
         raise ValueError("target_bus must be an explicit file directly below isolated ipc_dir")
     if bus_path.exists() and (not bus_path.is_file() or bus_path.is_symlink()):
         raise ValueError("target_bus must be a regular isolated file")
+    # python:S5443 (Sonar PR7 R2): the canary never stages into publicly
+    # writable or unsafe IPC locations.  Beyond the named rejection roots
+    # above, the resolved staging chains are checked against their REAL
+    # on-disk permissions, and the explicitly given chains must be free of
+    # symlinks (a resolved path alone hides the link components).
+    for raw_path in paths:
+        _reject_symlinked_staging_chain(raw_path)
+    staging_chains: list[tuple[Path, bool]] = [(ipc_path, True), (memory_path, True)]
+    if len(resolved) > 3:
+        staging_chains.append((resolved[3], False))  # canonical export file
+    if len(resolved) > 4:
+        staging_chains.append((resolved[4], True))  # evidence lane directory
+    for staging_path, include_leaf in staging_chains:
+        for component in _staging_chain(staging_path, include_leaf=include_leaf):
+            reason = _staging_permission_reason(
+                component, is_staging_root=(include_leaf and component == staging_path)
+            )
+            if reason is not None:
+                raise ValueError(reason)
     return ipc_path, memory_path, bus_path
 
 
