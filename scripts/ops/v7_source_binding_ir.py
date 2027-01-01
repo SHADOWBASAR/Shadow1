@@ -299,7 +299,20 @@ def _run_bounded_process(command: List[str], *, cwd: Optional[str], timeout: int
     executable = command[0]
     if executable not in {"sui", "sui.exe", "python", "python3", "python3.12"}:
         binary = Path(executable)
-        if not binary.is_absolute() or binary.is_symlink() or not binary.is_file():
+        # A venv commonly exposes sys.executable through a symlink chain to
+        # the system Python.  Trust exactly that already-running interpreter;
+        # every other absolute symlink (including sui/tool paths) remains
+        # rejected by the no-follow process boundary.
+        current_python = Path(sys.executable)
+        trusted_current_python = (
+            executable == sys.executable
+            and binary.is_absolute()
+            and binary.is_file()
+            and binary.resolve() == current_python.resolve()
+        )
+        if not binary.is_absolute() or not binary.is_file() or (
+            binary.is_symlink() and not trusted_current_python
+        ):
             _fail("UNSAFE_PROCESS_EXECUTABLE", "process executable is not an allowed bare name or regular absolute file")
     process = subprocess.Popen(
         command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
