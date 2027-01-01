@@ -869,7 +869,18 @@ remove_stale_units() {  # Alt-Units ausserhalb des neuen Sets: stop+disable+rm (
     return 0
   fi
   for u in ${STALE_UNITS[@]}; do
-    state="$(systemctl is-active "${u}" 2>/dev/null || true)"
+    # Ein Template (name@.service) ist selbst keine aufrufbare Instanz:
+    # `systemctl is-active name@.service` liefert bei realem systemd keinen
+    # Zustand und darf den Deploy nicht fail-closed stoppen. Die geladenen
+    # Instanzen (name@1.service, name@2.service, ...) stehen bereits als
+    # eigene Eintraege in STALE_UNITS und werden dort separat gemessen/
+    # gestoppt. Erst danach darf die Template-Datei disabled/entfernt werden.
+    if [[ "${u}" == *@.service ]]; then
+      state="template"
+      log "STALE-TEMPLATE ${u}: keine direkte is-active-/Stop-Aktion; geladene Instanzen werden ueber eigene STALE_UNITS-Eintraege behandelt"
+    else
+      state="$(systemctl is-active "${u}" 2>/dev/null || true)"
+    fi
     if [ -z "${state}" ]; then
       log "STALE-UNIT ${u}: is-active nicht messbar -> fail-closed (kein blindes Entfernen)"
       rc=1
@@ -879,6 +890,8 @@ remove_stale_units() {  # Alt-Units ausserhalb des neuen Sets: stop+disable+rm (
       active|activating|reloading|deactivating)
         log "STALE-UNIT stoppe (lief noch alten Code/Generation): ${u} (state=${state})"
         sudo systemctl stop "${u}" || { log "STALE-UNIT stop fehlgeschlagen: ${u}"; rc=1; }
+        ;;
+      template)
         ;;
       *)
         log "STALE-UNIT nicht aktiv (state=${state}) -> kein stop noetig: ${u}"

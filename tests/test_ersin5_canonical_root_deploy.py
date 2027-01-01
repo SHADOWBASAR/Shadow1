@@ -277,6 +277,11 @@ if [ "$1" = "list-units" ]; then
   exit 0
 fi
 if [ "$1" = "is-active" ]; then
+  # Reales systemd kann ein Template selbst nicht als Instanz aufrufen:
+  # name@.service liefert keinen is-active-Zustand (Live-Befund VM1).
+  case "$2" in
+    *@.service) exit 1 ;;
+  esac
   # Unit-bewusst: die Movy-Fork-Unit hat einen eigenen Zustand (F8/F10/F12),
   # alle anderen Units lesen IS_ACTIVE_FILE (F7).
   if [ "$2" = "$FI_MOVY_FORK_UNIT" ]; then
