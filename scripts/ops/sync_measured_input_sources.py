@@ -46,6 +46,7 @@ RECEIPT_FILENAME = "measured_input_source_sync_receipt.json"
 DEFAULT_MAX_SOURCE_BYTES = 16 * 1024 * 1024
 DEFAULT_SSH_TIMEOUT_SECONDS = 45
 DEFAULT_SSH_CONNECT_TIMEOUT_SECONDS = 15
+_SSH_EXECUTABLE = "/usr/bin/ssh"
 
 
 @dataclass(frozen=True)
@@ -154,11 +155,11 @@ def _safe_local_path(path: Path) -> Path:
             raise ValueError("symlink_local_output_path")
     resolved = candidate.resolve()
     roots = (
-        Path("/srv/shadow/prod"),
+        Path("/srv/shadow/prod").resolve(),
         Path(__file__).resolve().parents[2],
-        Path(tempfile.gettempdir()),
+        Path(tempfile.gettempdir()).resolve(),
     )
-    if not any(resolved == root or root in resolved.parents for root in roots):
+    if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
         raise ValueError("local_output_outside_allowlist")
     return resolved
 
@@ -206,12 +207,18 @@ def _bounded_stderr(result: subprocess.CompletedProcess) -> str:
     return raw.decode("utf-8", errors="replace")[-4096:]
 
 
+def _validated_timeout(value: int, *, minimum: int, maximum: int, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"{field}_out_of_bounds")
+    return value
+
+
 def _ssh_base_command(ssh_key: Path, connect_timeout: int) -> list[str]:
-    executable = shutil.which("ssh")
-    if not executable:
-        raise RuntimeError("openssh_client_not_found")
+    connect_timeout = _validated_timeout(
+        connect_timeout, minimum=1, maximum=60, field="ssh_connect_timeout",
+    )
     return [
-        executable,
+        _SSH_EXECUTABLE,
         "-T",
         "-n",
         "-i",
@@ -230,6 +237,7 @@ def _ssh_base_command(ssh_key: Path, connect_timeout: int) -> list[str]:
         "ServerAliveCountMax=3",
         "-o",
         "LogLevel=ERROR",
+        "--",
         VM2_PRIVATE_DESTINATION,
     ]
 
@@ -276,6 +284,7 @@ def _run_ssh(
     stdout: Any = subprocess.PIPE,
     runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
 ) -> subprocess.CompletedProcess:
+    timeout = _validated_timeout(timeout, minimum=5, maximum=300, field="ssh_timeout")
     command = _ssh_base_command(ssh_key, connect_timeout) + [_remote_command_line(remote_command)]
     env = dict(os.environ)
     env.update({

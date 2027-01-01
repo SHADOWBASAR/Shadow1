@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import subprocess
 from pathlib import Path, PurePosixPath
 
@@ -302,8 +303,7 @@ def _ssh_runner(payload: bytes, calls: list, *, after_sha256: str | None = None)
     return run
 
 
-def test_ssh_command_hash_readback_and_timeout_contract(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sync.shutil, "which", lambda _name: "ssh-fixture")
+def test_ssh_command_hash_readback_and_timeout_contract(tmp_path: Path) -> None:
     key = tmp_path / "fixture-key"
     key.write_text("not-a-credential-test-fixture", encoding="utf-8")
     payload = b'{"grounded_only":true,"witnesses":[]}\n'
@@ -323,8 +323,11 @@ def test_ssh_command_hash_readback_and_timeout_contract(tmp_path: Path, monkeypa
     assert observation["transferred_sha256"] == hashlib.sha256(payload).hexdigest()
     for command, kwargs in calls:
         assert isinstance(command, list)
+        assert command[0] == "/usr/bin/ssh"
+        assert command[-3] == "--"
         assert command[-2] == sync.VM2_PRIVATE_DESTINATION
         assert "BatchMode=yes" in command and "IdentitiesOnly=yes" in command
+        assert "ConnectTimeout=7" in command
         assert str(key) in command
         assert kwargs["shell"] is False
         assert kwargs["timeout"] == 9
@@ -388,3 +391,49 @@ def test_atomic_write_rejects_traversal_and_remote_argv_rejects_unapproved_input
             "/usr/bin/python3", "-c", sync._REMOTE_TRANSFER,
             "/etc/passwd", "16",
         ])
+
+
+def test_atomic_write_canonical_containment_positive_and_outside_negative(tmp_path: Path) -> None:
+    target = tmp_path / "nested" / "receipt.json"
+    sync._atomic_write_bytes(target, b"{}\n")
+    assert target.read_bytes() == b"{}\n"
+
+    outside = Path(os.path.abspath(os.sep)) / f"{tmp_path.name}-outside-allowlist.json"
+    with pytest.raises(ValueError, match="local_output_outside_allowlist"):
+        sync._atomic_write_bytes(outside, b"must-not-be-written")
+    assert not outside.exists()
+
+
+def _valid_remote_transfer_argv() -> list[str]:
+    return [
+        "/usr/bin/python3", "-c", sync._REMOTE_TRANSFER,
+        "/srv/shadow/prod/ipc/solver_witnesses.json", "4096",
+    ]
+
+
+def _forbid_ssh_process(*_args, **_kwargs):
+    pytest.fail("rejected SSH input must not reach the process runner")
+
+
+@pytest.mark.parametrize("bad", [0, 61, -1, True, 1.5, "15"])
+def test_ssh_connect_timeout_is_bounded_before_process(tmp_path: Path, bad: object) -> None:
+    with pytest.raises(ValueError, match="ssh_connect_timeout_out_of_bounds"):
+        sync._run_ssh(
+            _valid_remote_transfer_argv(),
+            ssh_key=tmp_path / "fixture-key",
+            connect_timeout=bad,
+            timeout=9,
+            runner=_forbid_ssh_process,
+        )
+
+
+@pytest.mark.parametrize("bad", [0, 4, 301, -1, True, 1.5, "9"])
+def test_ssh_process_timeout_is_bounded_before_process(tmp_path: Path, bad: object) -> None:
+    with pytest.raises(ValueError, match="ssh_timeout_out_of_bounds"):
+        sync._run_ssh(
+            _valid_remote_transfer_argv(),
+            ssh_key=tmp_path / "fixture-key",
+            connect_timeout=7,
+            timeout=bad,
+            runner=_forbid_ssh_process,
+        )
