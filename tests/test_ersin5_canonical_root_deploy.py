@@ -241,8 +241,8 @@ STUB
 cat > "$SB/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 echo "systemctl $*" >> "$SYSTEMCTL_LOG"
-if [ "$1" = "start" ] && [ "$2" = "shadow-fi-flip.service" ]; then
-  # F18e: gezielter Zustandswechsel inactive->active fuer den simple-Erfolgspfad
+if [ "$1" = "start" ] && { [ "$2" = "shadow-fi-flip.service" ] || [ "$2" = "shadow-fi-flip.timer" ]; }; then
+  # F18e/F18f: gezielter Zustandswechsel inactive->active fuer simple + timer
   echo active > "$IS_ACTIVE_FILE"
 fi
 if [ "$1" = "is-enabled" ]; then
@@ -839,6 +839,14 @@ case "$START_RESULTS" in *"shadow-fi-flip.service:active "*) ;; *) fail "F18e: s
 rm -f "$UNIT_TYPE_DIR/shadow-fi-oneshot.service" "$UNIT_RESULT_DIR/shadow-fi-oneshot.service"
 echo active > "$IS_ACTIVE_FILE"
 ok "F18 (R2): oneshot Result=success akzeptiert (inaktiv gueltig); simple strikt active"
+
+echo "=== F18f: Timer startet und wird via is-active statt Type verifiziert ==="
+echo inactive > "$IS_ACTIVE_FILE"
+START_RESULTS=""
+set +e; start_unit_verified "shadow-fi-flip.timer"; F18FRC=$?; set -e
+[ "$F18FRC" -eq 0 ] || fail "F18f: Timer inactive->active haette OK sein muessen (kein Type-Feld)"
+case "$START_RESULTS" in *"shadow-fi-flip.timer:timer-active"*) ;; *) fail "F18f: timer-active-Marker fehlt ($START_RESULTS)";; esac
+ok "F18f: Timer wird mit is-active=active(waiting) verifiziert, nicht mit Type"
 
 echo "=== F19: bereits-aktive Unit wird NICHT als erfolgreich gestartet gemeldet ==="
 START_RESULTS=""

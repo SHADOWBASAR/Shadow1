@@ -407,6 +407,19 @@ start_unit_verified() {  # $1 = Unit; Exit != 0 bei Start-Fehler ODER nicht veri
     log "START ${u} -> BEREITS AKTIV (systemctl start = no-op): KEIN Restart/Handover ausgefuehrt; laeuft evtl. noch ALTEN Code (explizite Operator-Entscheidung noetig)"
     return 0
   fi
+  # Timer besitzen keine Service-Eigenschaft Type. Nach dem Start ist ihr
+  # gueltiger Erfolgszustand active(waiting); ein fehlendes Type-Feld ist
+  # deshalb weder ein Messfehler noch ein Grund fuer fail-closed.
+  if [[ "${u}" == *.timer ]]; then
+    state="$(systemctl is-active "${u}" 2>/dev/null || echo unknown)"
+    if [ "${state}" != "active" ]; then
+      log "START FAILED (timer): ${u} -> state=${state} (active(waiting) erforderlich)"
+      return 1
+    fi
+    START_RESULTS="${START_RESULTS}${u}:timer-active "
+    log "START ${u} -> timer active(waiting)"
+    return 0
+  fi
   # CodeRabbit-R2 (2026-12-31): Type=oneshot-Units enden nach Erfolg INAKTIV;
   # Verifikation via systemctl show Result=success (NIE RemainAfterExit als
   # Workaround). Type=simple/andere bleiben strikt is-active=active.
