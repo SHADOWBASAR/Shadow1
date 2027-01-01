@@ -3,7 +3,8 @@
 
 Ownership is deliberately split by table:
 * this Python bridge is the only row writer for ipc_movy_control;
-* the Rust controller is the only row writer for ipc_framework_observations.
+* the Rust controller is the only row writer for ipc_framework_observations;
+* the focused cognitive exporter owns additive ipc_cognitive_control_receipts rows.
 
 The bridge publishes real movy_control_<target>.json documents, reads Rust
 observations through a separate read-only connection, and applies their measured
@@ -822,6 +823,86 @@ def verify_rust_control_contract(
     report["errors"] = errors
     report["ok"] = not errors
     return report
+
+
+def _parse_rust_control_csv(raw: object) -> list[str]:
+    """Apply main.rs::parse_ipc_control_csv without changing selector order."""
+    values: list[str] = []
+    candidates = 0
+    for value in str(raw or "").split(","):
+        item = value.strip()
+        if not item:
+            continue
+        candidates += 1
+        if candidates > 128:
+            break
+        if len(item) <= 512 and not any(char.isspace() for char in item) and item not in values:
+            values.append(item)
+    return values
+
+
+def read_rust_compatible_control(
+    bus_path: Path,
+    target_name: str,
+    expected_package_digest: Optional[str] = None,
+    expected_checkpoint: Optional[int] = None,
+) -> Optional[dict[str, Any]]:
+    """Read ``ipc_movy_control`` with the deployed Rust reader's binding.
+
+    The optional unbound form is reserved for writer preflight; downstream
+    consumers must supply both package digest and checkpoint.
+    """
+    path = Path(bus_path)
+    if not path.is_file():
+        return None
+    unbound = expected_package_digest is None and expected_checkpoint is None
+    if not target_name.strip() or (
+        not unbound
+        and (
+            not expected_package_digest
+            or not expected_package_digest.strip()
+            or expected_checkpoint is None
+            or expected_checkpoint <= 0
+        )
+    ):
+        raise ValueError("control target binding requires target, package and checkpoint")
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA query_only=ON")
+        con.row_factory = sqlite3.Row
+        tables = {str(row[0]) for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "ipc_movy_control" not in tables:
+            return None
+        raw = con.execute(
+            """SELECT target_name, checkpoint, package_digest, privilege_fns_csv,
+                      include_modules_csv, include_functions_csv, pyth_status,
+                      pyth_freshness_ms, pyth_vaa_verified, pyth_feed_count,
+                      mutation_policy_bcs, updated_at_ms
+               FROM ipc_movy_control WHERE target_name=? LIMIT 1""",
+            (target_name,),
+        ).fetchone()
+        if raw is None:
+            return None
+        row = dict(raw)
+        if (
+            row["target_name"] != target_name
+            or int(row["updated_at_ms"]) <= 0
+            or (
+                not unbound
+                and (
+                    str(row["package_digest"]).strip() != expected_package_digest.strip()
+                    or int(row["checkpoint"]) != int(expected_checkpoint)
+                )
+            )
+        ):
+            raise ValueError("reject cross-target/stale control binding")
+        row["privilege_functions"] = _parse_rust_control_csv(row.pop("privilege_fns_csv"))
+        row["include_modules"] = _parse_rust_control_csv(row.pop("include_modules_csv"))
+        row["include_functions"] = _parse_rust_control_csv(row.pop("include_functions_csv"))
+        return row
+    finally:
+        con.close()
 
 
 def _selector_module_fn(selector: str) -> str:

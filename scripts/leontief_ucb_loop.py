@@ -1032,6 +1032,13 @@ def main() -> int:
         print(json.dumps({"event": "control_validation", **result}, default=str), flush=True)
         return int(result.get("exit_code", 2) or 0)
 
+    # COGNITIVE-IPC-EFFECT-R1: bounded real receipt/Arrow -> canonical control
+    # -> SQLite -> reader effect. This explicit one-shot leaves the native
+    # daemon, rewards, priors and selector policy unchanged.
+    if os.environ.get("SHADOW_COGNITIVE_IPC_EFFECT_ONCE", "").strip() == "1":
+        from scripts.ops.cognitive_ipc_control_exporter import main_from_environment
+
+        return main_from_environment()
     # Bounded native canary entrypoint.  It is deliberately separate from
     # daemon_main(): no running service is restarted or reconfigured, and a
     # failed generation/package/read-back check returns non-zero.

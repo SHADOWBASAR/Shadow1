@@ -1,0 +1,182 @@
+{
+  "schema": "shadow.cognitive-ipc-effect-r1.v1",
+  "task_id": "COGNITIVE-IPC-EFFECT-R1",
+  "created_utc": "2027-01-01T22:45:00Z",
+  "agent": "shadow-framework-engineer",
+  "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+  "source_head": "c55ef9c1411e638a9ca2179dd30adb268bd16488",
+  "status": "IMPLEMENTED_AND_ISOLATED_E1_VERIFIED_NOT_DEPLOYED",
+  "integration_port": {
+    "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "base_head": "c55ef9c1411e638a9ca2179dd30adb268bd16488",
+    "new_exporter_test_and_report_copied_hash_identical": true,
+    "bridge_reader_added_without_existing_writer_change": true,
+    "leontief_one_shot_numstat": "7/0",
+    "older_main_worktree_leontief_changes_copied": false,
+    "coordinator_focused_run": "4 passed / exit 0 in 7.46s",
+    "coordinator_combined_run": "43 passed / exit 0 in 14.82s",
+    "py_compile": "exit 0",
+    "production_deployed": false
+  },
+  "baseline": {
+    "report": "docs/reports/2027-01-01-w11-depth-readback-r1.json",
+    "deployed_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "VM1": {
+      "receipt_id": "COGNITIVE-173414bd593968de79c2932e",
+      "source_generation": "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+      "source_revision": "04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45",
+      "receipt_digest": "e8695f0df9503ed66b24f91b141f126b79192be14a247df23186961fd35eef65",
+      "facts_written": 879,
+      "receipt_table": "StoreProvenanceNode",
+      "receipt_bound_downstream_ipc_status_before": "MISSING"
+    },
+    "VM2": {
+      "receipt_id": "COGNITIVE-2e74294fec94772275d3fa32",
+      "source_generation": "cognitive-bridge-6ace3d9a474a41637ce4ad49",
+      "source_revision": "6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102",
+      "receipt_digest": "15359ff556d89c10cd788d757cf26541a772806955c1d74c532cf40398cbe7bd",
+      "facts_written": 866,
+      "receipt_table": "StoreProvenanceNode",
+      "receipt_bound_downstream_ipc_status_before": "MISSING"
+    }
+  },
+  "implementation": {
+    "chain": "real Ladybug COGNITIVE readback + canonical Leontief Arrow -> movy_control_<target>.json cognitive overlay -> existing ipc_movy_control SQLite single writer + additive ipc_cognitive_control_receipts binding -> fail-closed Python/Leontief reader -> Rust-compatible adapter/effect receipt",
+    "canonical_artifact": "movy_control_<target>.json in the explicitly configured IPC directory",
+    "effect_artifact": "cognitive_reader_effect_<target>.json in the explicitly configured IPC directory",
+    "sqlite_receipt_artifact": "ipc_cognitive_control_receipts: additive insert-only Python-owned target/receipt/content-SHA/package/checkpoint/Arrow binding; Rust-shared tables unchanged",
+    "source_reader_options": [
+      "LadybugGraphEngine.read_cognitive_bridge_state on an explicit non-symlink DB path",
+      "an explicit JSON export of that real reader state"
+    ],
+    "bindings": [
+      "source_generation must equal cognitive-bridge-<source_revision[:24]>",
+      "exactly one StoreProvenanceNode COGNITIVE receipt with the expected receipt_id, generation, revision, scope and 64-hex digest",
+      "receipt facts_written must equal the sum of generation_counts; revision_mismatches must all be zero",
+      "the Ladybug REVIEW_DOMAIN_PATTERN effect must remain generation-bound and E1",
+      "canonical Arrow file SHA-256, generation_id, snapshot_sha256, package row and checkpoint must match the native control",
+      "top-level content_sha256 binds the complete canonical JSON artifact; source_content_sha256 binds the normalized cognitive projection",
+      "SQLite target/package/checkpoint/source timestamp and native selector sets must read back identically; measured feedback may only reorder selectors"
+    ],
+    "native_behavior_preservation": {
+      "selectors_rewards_priors_or_pyth_values_synthesized": false,
+      "native_source_updated_at_ms_preserved": true,
+      "native_selector_order_preserved_unless_existing_measured_feedback_reordered_it": true,
+      "rust_shared_sqlite_schema_changed": false,
+      "additive_python_owned_sqlite_table": "ipc_cognitive_control_receipts",
+      "additive_table_rows": "insert-only and content-addressed; exact readback is mandatory",
+      "stale_native_timestamp_rejected_before_artifact_mutation": true,
+      "same_timestamp_native_conflict_rejected": true
+    },
+    "python_reader": "scripts/ops/cognitive_ipc_control_exporter.py:564 read_cognitive_ipc_effect",
+    "one_shot_writer": "scripts/ops/cognitive_ipc_control_exporter.py:667 run_cognitive_ipc_once",
+    "leontief_caller": "scripts/leontief_ucb_loop.py:306 SHADOW_COGNITIVE_IPC_EFFECT_ONCE=1; explicit bounded one-shot only, normal daemon path unchanged",
+    "rust_compatible_python_readback": "scripts/ops/shadow_control_channel_bridge.py:636 read_rust_compatible_control",
+    "deployed_rust_interface": {
+      "commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "reader": "rust_controller/src/main.rs:433 read_ipc_movy_control",
+      "adapter_staging": "rust_controller/src/main.rs:559 stage_ipc_movy_control_json",
+      "reader_binding": "read-only/query_only SQLite; exact target_name, package_digest, checkpoint and positive updated_at_ms",
+      "effect_receipt_contains_rust_adapter_document": true,
+      "rust_source_changed": false,
+      "rust_binary_executed": false,
+      "rust_change_claimed": false
+    }
+  },
+  "files": [
+    {
+      "path": "scripts/ops/cognitive_ipc_control_exporter.py",
+      "role": "new focused exporter, publisher, reader and bounded CLI",
+      "sha256": "e89c5655c9cc5b5cb2a02c8459fe59b1ca36409b81dd51618bb5e466c14a1ed5"
+    },
+    {
+      "path": "scripts/ops/shadow_control_channel_bridge.py",
+      "role": "additive Rust-compatible read-only SQLite control readback; existing DDL and writer behavior unchanged",
+      "sha256": "432460d8dc151a406f0642adfd2eb9ba142500f451a11aecf782d11cbe855285"
+    },
+    {
+      "path": "scripts/leontief_ucb_loop.py",
+      "role": "seven-line explicit cognitive one-shot dispatch; pre-existing dirty changes preserved",
+      "sha256": "ea4464920c3250a41b0d506c328083fd8f6ae5d268eca3aed47971568d08f823"
+    },
+    {
+      "path": "tests/test_cognitive_ipc_effect_r1.py",
+      "role": "focused real Arrow/SQLite writer-reader-effect and CLI exit-code regressions",
+      "sha256": "d11d6b4e71b5ef0138e27b9ee9977b286f09fd081b71eb6d9e146f8e66729507"
+    }
+  ],
+  "verification": {
+    "isolation": "All databases, Arrow files, control artifacts, locks and effect receipts were created below pytest tmp_path. No project/production DB or service was opened or mutated.",
+    "real_writer_interfaces": [
+      "research.quality_atlas.release_learning.write_canonical_leontief_sbf_and_arrow",
+      "shadow_control_channel_bridge.publish_control_documents on a real SQLite WAL ipc_movy_control table",
+      "insert-only ipc_cognitive_control_receipts writer plus independent read-only/query_only exact receipt readback",
+      "read_rust_compatible_control through an independent read-only/query_only SQLite connection"
+    ],
+    "production_receipt_fixture": "The focused tests use the VM1 COGNITIVE receipt identity, generation, revision, digest, 879 generation-count distribution and reader effect verbatim from the W11 readback; the canonical Arrow input is an isolated file produced by the real canonical encoder.",
+    "focused_run": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_cognitive_ipc_effect_r1.py -q",
+      "process_exit_code": 0,
+      "passed": 4,
+      "failed": 0,
+      "duration_seconds": 6.76
+    },
+    "existing_regression_run": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg157_control_channel.py tests/test_pkg158_review_hardening.py tests/test_pkg161_coderabbit_triage.py tests/test_pkg161_ipc_bus_schema_contract.py -q",
+      "process_exit_code": 0,
+      "passed": 39,
+      "failed": 0,
+      "duration_seconds": 11.25
+    },
+    "combined_final_run": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_cognitive_ipc_effect_r1.py tests/test_pkg157_control_channel.py tests/test_pkg158_review_hardening.py tests/test_pkg161_coderabbit_triage.py tests/test_pkg161_ipc_bus_schema_contract.py -q",
+      "process_exit_code": 0,
+      "passed": 43,
+      "failed": 0,
+      "duration_seconds": 13.11
+    },
+    "observed_exact_exit_codes": {
+      "export_publish_reader_effect_success": 0,
+      "idempotent_replay_success": 0,
+      "cognitive_generation_mismatch": 2,
+      "artifact_receipt_tamper": 2,
+      "sqlite_receipt_generation_tamper": 2,
+      "stale_native_generation": 2,
+      "canonical_arrow_package_mismatch": 2,
+      "canonical_arrow_checkpoint_mismatch": 2,
+      "writer_lock_busy": 75,
+      "leontief_process_success": 0,
+      "leontief_process_generation_mismatch": 2
+    },
+    "writer_lock_busy_db_created": false,
+    "package_or_checkpoint_mismatch_db_created": false,
+    "rust_schema_parity_check_ok": true,
+    "git_diff_check_scoped_tracked_files_ok": true
+  },
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "service_mutation": false,
+    "production_artifact_mutation": false,
+    "ladybug_or_w11_source_files_edited": false,
+    "main_rs_edited": false,
+    "shared_ssot_edited": false,
+    "database_resets": 0,
+    "mainnet_transactions": 0,
+    "synthetic_rewards": 0,
+    "synthetic_priors_in_production_path": 0,
+    "evidence_tier_promotion": false
+  },
+  "limits": [
+    "This is isolated E1 implementation/test evidence, not a deployed VM1/VM2 readback.",
+    "No Rust source was changed and no Rust binary was executed; the deployed reader/staging interface is identified and mirrored only.",
+    "No live production control document, SQLite bus, service, Ladybug store or W11 artifact was mutated.",
+    "The content SHA is an integrity binding, not a signature; readers require the caller-expected SHA and re-read the current cognitive and Arrow sources fail-closed."
+  ],
+  "evidence_grade": "E1",
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "production_claim": false
+}
