@@ -630,5 +630,84 @@ Constants [
                 IR.disassemble_mv = original
 
 
+def test_r3_managed_output_symlink_is_rejected_before_write():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        source = root / "source"
+        output = root / "out"
+        outside = root / "outside"
+        source.mkdir()
+        output.mkdir()
+        outside.mkdir()
+        (source / "demo.mv").write_bytes(raw_module())
+        victim = outside / "demo.json"
+        victim.write_text("intact", encoding="utf-8")
+        try:
+            os.symlink(str(outside), str(output / "ir"), target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            raise unittest.SkipTest(f"symlink unavailable: {exc}")
+        try:
+            IR.build(str(source), str(output), disassembler=lambda _path: DEMO_ASM)
+        except IR.BindingError as exc:
+            assert exc.code in ("UNSAFE_OUTPUT_SYMLINK", "UNSAFE_OUTPUT_ESCAPE")
+        else:
+            raise AssertionError("managed output symlink was accepted")
+        assert victim.read_text(encoding="utf-8") == "intact"
+
+
+def test_r3_managed_cleanup_cannot_unlink_outside_root():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        output = root / "out"
+        outside = root / "outside"
+        output.mkdir()
+        outside.mkdir()
+        victim = outside / "old.mv"
+        victim.write_bytes(b"keep")
+        try:
+            os.symlink(str(outside), str(output / "bytecode_modules"), target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            raise unittest.SkipTest(f"symlink unavailable: {exc}")
+        try:
+            IR._remove_stale_managed(output, {"old"}, set())
+        except IR.BindingError as exc:
+            assert exc.code in ("UNSAFE_OUTPUT_SYMLINK", "UNSAFE_OUTPUT_ESCAPE")
+        else:
+            raise AssertionError("stale cleanup followed a managed symlink")
+        assert victim.read_bytes() == b"keep"
+
+
+def test_r3_managed_path_rejects_traversal_and_read_symlink():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        output = root / "out"
+        output.mkdir()
+        for bad in ("../escape", "/absolute/escape"):
+            try:
+                IR._managed_path(output, bad)
+            except IR.BindingError:
+                pass
+            else:
+                raise AssertionError(f"unsafe managed path accepted: {bad}")
+        source = root / "source"
+        source.mkdir()
+        (source / "demo.mv").write_bytes(raw_module())
+        IR.build(str(source), str(output), disassembler=lambda _path: DEMO_ASM)
+        outside = root / "outside"
+        outside.mkdir()
+        shutil.copytree(str(output / "ir"), str(outside / "ir"))
+        shutil.rmtree(str(output / "ir"))
+        try:
+            os.symlink(str(outside / "ir"), str(output / "ir"), target_is_directory=True)
+        except (OSError, NotImplementedError) as exc:
+            raise unittest.SkipTest(f"symlink unavailable: {exc}")
+        try:
+            IR.resolve(str(output), "demo::run")
+        except IR.BindingError as exc:
+            assert exc.code in ("UNSAFE_OUTPUT_SYMLINK", "UNSAFE_OUTPUT_ESCAPE")
+        else:
+            raise AssertionError("reader followed a managed symlink")
+
+
 if __name__ == "__main__":
     unittest.main()

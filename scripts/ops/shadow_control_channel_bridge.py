@@ -109,6 +109,25 @@ CONTROL_FEEDBACK_PROVENANCE_DDL = """CREATE TABLE IF NOT EXISTS ipc_movy_control
     source_updated_at_ms INTEGER NOT NULL,
     PRIMARY KEY(target_name, feedback_id)
 ) STRICT"""
+# CR-CONTROL-SOURCE-R3: verifiable receipt for the one legitimate bus change
+# run_once itself performs -- publishing a strictly newer source generation
+# (S1 -> S2) over the current row.  The before/after full-row control hashes,
+# selector CSVs and source timestamps let a later re-application of the SAME
+# plan prove that the current bus row grew out of the saved assignment state
+# through this bridge's own source publish; every unexplained row state
+# (selector, non-selector or timestamp tamper) stays a fail-closed
+# REPLAY_CONFLICT.
+CONTROL_SOURCE_TRANSITION_PROVENANCE_DDL = """CREATE TABLE IF NOT EXISTS ipc_movy_control_source_transition_provenance (
+    target_name TEXT NOT NULL,
+    transition_id TEXT NOT NULL,
+    from_control_sha256 TEXT NOT NULL,
+    to_control_sha256 TEXT NOT NULL,
+    from_selectors_json TEXT NOT NULL,
+    to_selectors_json TEXT NOT NULL,
+    from_updated_at_ms INTEGER NOT NULL,
+    to_updated_at_ms INTEGER NOT NULL,
+    PRIMARY KEY(target_name, transition_id)
+) STRICT"""
 
 RUST_SQLITE_BUS_SOURCE = "rust_controller/src/storage_router/sqlite_bus.rs"
 RUST_SCHEMA_CONST_START = 'SHADOW_IPC_BUS_SCHEMA_SQL: &str = r#"'
@@ -346,15 +365,80 @@ def _writer_lock(lock_path: Path) -> Iterator[None]:
             handle.close()
 
 
+def _record_source_transition_receipt(
+    con: sqlite3.Connection, *, existing: Sequence[Any], after: Sequence[Any],
+) -> int:
+    """Persist the receipt for one legitimate newer-source-generation publish.
+
+    CR-CONTROL-SOURCE-R3: both receipt states are read back from the actual
+    BUS rows inside the same write transaction (never from the input
+    document), so the receipt is verifiable end to end: from_control_sha256
+    pins the exact material the row had before the publish (the state an
+    assignment or feedback receipt explains), to_control_sha256 pins the
+    exact published source row, and transition_id is the sha256 of the full
+    receipt material, so re-publishing the identical transition can never
+    mint a second receipt row.
+    """
+    target = str(after[0])
+    from_sha = _control_sha256(_control_material_from_row(existing))
+    to_sha = _control_sha256(_control_material_from_row(after))
+    from_selectors = [str(existing[3]), str(existing[4]), str(existing[5])]
+    to_selectors = [str(after[3]), str(after[4]), str(after[5])]
+    material = {
+        "target": target,
+        "from_control_sha256": from_sha,
+        "to_control_sha256": to_sha,
+        "from_selectors": from_selectors,
+        "to_selectors": to_selectors,
+        "from_updated_at_ms": int(existing[11]),
+        "to_updated_at_ms": int(after[11]),
+    }
+    transition_id = hashlib.sha256(
+        json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    con.execute(CONTROL_SOURCE_TRANSITION_PROVENANCE_DDL)
+    receipt = con.execute(
+        """INSERT INTO ipc_movy_control_source_transition_provenance (
+            target_name, transition_id, from_control_sha256, to_control_sha256,
+            from_selectors_json, to_selectors_json, from_updated_at_ms, to_updated_at_ms
+        ) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(target_name, transition_id) DO NOTHING""",
+        (
+            target, transition_id, from_sha, to_sha,
+            json.dumps(from_selectors, separators=(",", ":")),
+            json.dumps(to_selectors, separators=(",", ":")),
+            int(existing[11]), int(after[11]),
+        ),
+    )
+    return max(0, int(receipt.rowcount))
+
+
 def publish_control_documents(
     con: sqlite3.Connection, documents: Sequence[dict[str, Any]]
 ) -> int:
-    """Upsert only newer source generations in one IMMEDIATE transaction."""
-    before = con.total_changes
+    """Upsert only newer source generations in one IMMEDIATE transaction.
+
+    CR-CONTROL-SOURCE-R3: overwriting an existing row with a strictly newer
+    source generation now also records an additive source-transition receipt
+    (see _record_source_transition_receipt).  The count of written
+    ipc_movy_control rows is accumulated per statement so the receipt writes
+    never inflate it.
+    """
+    published = 0
     con.execute("BEGIN IMMEDIATE")
     try:
         _ensure_schema(con)
         for doc in documents:
+            target = str(doc["target_name"])
+            existing = con.execute(
+                """SELECT target_name, checkpoint, package_digest, privilege_fns_csv,
+                          include_modules_csv, include_functions_csv, pyth_status,
+                          pyth_freshness_ms, pyth_vaa_verified, pyth_feed_count,
+                          mutation_policy_bcs, updated_at_ms
+                   FROM ipc_movy_control WHERE target_name=?""",
+                (target,),
+            ).fetchone()
+            changes_before = con.total_changes
             con.execute(
                 """INSERT INTO ipc_movy_control (
                     target_name, checkpoint, package_digest, privilege_fns_csv,
@@ -385,11 +469,25 @@ def publish_control_documents(
                     doc["mutation_policy_bcs"], doc["updated_at_ms"],
                 ),
             )
+            if con.total_changes > changes_before:
+                published += 1
+                if existing is not None:
+                    after = con.execute(
+                        """SELECT target_name, checkpoint, package_digest, privilege_fns_csv,
+                                  include_modules_csv, include_functions_csv, pyth_status,
+                                  pyth_freshness_ms, pyth_vaa_verified, pyth_feed_count,
+                                  mutation_policy_bcs, updated_at_ms
+                           FROM ipc_movy_control WHERE target_name=?""",
+                        (target,),
+                    ).fetchone()
+                    _record_source_transition_receipt(
+                        con, existing=existing, after=after
+                    )
         con.commit()
     except Exception:
         con.rollback()
         raise
-    return con.total_changes - before
+    return published
 
 
 def read_framework_observations(bus_path: Path, *, limit: int = 512) -> list[dict[str, Any]]:
@@ -1064,6 +1162,78 @@ def _matching_feedback_receipt(
     return None
 
 
+def _matching_source_transition_receipt(
+    con: sqlite3.Connection, *, target: str, assignment_control_sha: str,
+    existing: Sequence[Any], current_control_sha: str,
+) -> Optional[Sequence[Any]]:
+    """Return the receipt chain proving assignment -> this exact BUS row.
+
+    CR-CONTROL-SOURCE-R3: the current row must BE the to-state of a recorded
+    source-transition receipt (this bridge's own newer-source publish, with
+    the exact selector CSVs and source timestamp); that receipt's from-state
+    must trace back to the saved assignment control hash through zero or
+    more recorded feedback receipts and further source-transition receipts.
+    The walk visits only writer-recorded receipt edges, so any unexplained
+    row state (selector, non-selector or timestamp tamper) finds no anchor
+    and stays a strict REPLAY_CONFLICT.
+    """
+    if con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND"
+        " name='ipc_movy_control_source_transition_provenance'"
+    ).fetchone() is None:
+        return None
+    feedback_table = con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND"
+        " name='ipc_movy_control_feedback_provenance'"
+    ).fetchone() is not None
+    current_selectors_json = json.dumps(
+        [str(existing[3]), str(existing[4]), str(existing[5])],
+        separators=(",", ":"),
+    )
+    anchors = con.execute(
+        """SELECT transition_id, from_control_sha256, from_selectors_json,
+                  from_updated_at_ms
+           FROM ipc_movy_control_source_transition_provenance
+           WHERE target_name=? AND to_control_sha256=?
+             AND to_selectors_json=? AND to_updated_at_ms=?""",
+        (target, str(current_control_sha), current_selectors_json, int(existing[11])),
+    ).fetchall()
+    for anchor in anchors:
+        pending: list[tuple[str, str, int]] = [
+            (str(anchor[1]), str(anchor[2]), int(anchor[3]))
+        ]
+        visited: set[tuple[str, str, int]] = set()
+        while pending:
+            if len(visited) > 512:
+                break
+            state_sha, state_selectors_json, state_ts = pending.pop()
+            if state_sha == assignment_control_sha:
+                return anchor
+            state = (state_sha, state_selectors_json, state_ts)
+            if state in visited:
+                continue
+            visited.add(state)
+            for row in con.execute(
+                """SELECT from_control_sha256, from_selectors_json, from_updated_at_ms
+                   FROM ipc_movy_control_source_transition_provenance
+                   WHERE target_name=? AND to_control_sha256=?
+                     AND to_selectors_json=? AND to_updated_at_ms=?""",
+                (target, state_sha, state_selectors_json, state_ts),
+            ).fetchall():
+                pending.append((str(row[0]), str(row[1]), int(row[2])))
+            if feedback_table:
+                for row in con.execute(
+                    """SELECT before_control_sha256, before_selectors_json,
+                              source_updated_at_ms
+                       FROM ipc_movy_control_feedback_provenance
+                       WHERE target_name=? AND after_control_sha256=?
+                         AND after_selectors_json=?""",
+                    (target, state_sha, state_selectors_json),
+                ).fetchall():
+                    pending.append((str(row[0]), str(row[1]), int(row[2])))
+    return None
+
+
 def build_assignment_control_documents(
     ipc_dir: Path, assignments: Sequence[Mapping[str, Any]],
     canonical_rows: Sequence[Mapping[str, Any]], generation: Mapping[str, Any],
@@ -1185,6 +1355,7 @@ def publish_assignment_controls(
     """Insert/update fresh controls; identical replay and conflicts never overwrite."""
     inserted = updated = duplicates = selector_changes = 0
     stale_applications = feedback_reapplications = 0
+    source_transition_reapplications = 0
     written_targets: list[str] = []
     skipped_targets: list[str] = []
     con.execute("BEGIN IMMEDIATE")
@@ -1200,6 +1371,7 @@ def publish_assignment_controls(
                 "written_targets": [],
                 "skipped_targets": [str(document["target_name"]) for document in documents],
                 "stale_applications": 0, "feedback_reapplications": 0,
+                "source_transition_reapplications": 0,
             }
         for document in documents:
             target = str(document["target_name"])
@@ -1268,6 +1440,7 @@ def publish_assignment_controls(
                 (target, provenance["generation_id"], provenance["assignment_digest"]),
             ).fetchone()
             feedback_reapply = False
+            source_transition_reapply = False
             if saved is not None:
                 current_sha = (
                     _control_sha256(_control_material_from_row(existing))
@@ -1317,7 +1490,9 @@ def publish_assignment_controls(
                     # chain -- so a tampered bus row (e.g. a rewritten source
                     # timestamp without a receipt) stays a fail-closed
                     # REPLAY_CONFLICT, and so does every same/older source
-                    # timestamp with divergent material.
+                    # timestamp with divergent material -- except the one
+                    # legitimate S1 -> S2 source switch proven by the
+                    # CR-CONTROL-SOURCE-R3 receipt handled right below.
                     newer_source_generation = (
                         existing is not None
                         and int(existing[11]) < source_updated_at_ms
@@ -1337,9 +1512,41 @@ def publish_assignment_controls(
                         )
                     )
                     if not newer_source_generation:
-                        raise ValueError(
-                            f"REPLAY_CONFLICT: assignment control replay for {target}"
+                        # CR-CONTROL-SOURCE-R3: run_once may legitimately
+                        # publish a newer source generation (S1 -> S2) over
+                        # the row this assignment produced while the
+                        # assignment provenance still records the S1 control
+                        # hash.  Re-applying the SAME plan is accepted only
+                        # on exactly that published source generation and
+                        # only when a recorded source-transition receipt
+                        # proves the current BUS row is the receipt's
+                        # to-state and its from-state traces back to the
+                        # saved assignment state through recorded receipts
+                        # (feedback may precede the publish).  Every other
+                        # state -- selector, non-selector or timestamp
+                        # tamper, a different plan, or a source the bus
+                        # never published -- stays the strict
+                        # REPLAY_CONFLICT.
+                        source_transition_receipt = (
+                            _matching_source_transition_receipt(
+                                con,
+                                target=target,
+                                assignment_control_sha=str(saved[8]),
+                                existing=existing,
+                                current_control_sha=str(current_sha),
+                            )
+                            if (
+                                existing is not None
+                                and list(saved)[:8] == list(provenance_values)[:8]
+                                and int(existing[11]) == source_updated_at_ms
+                            )
+                            else None
                         )
+                        if source_transition_receipt is None:
+                            raise ValueError(
+                                f"REPLAY_CONFLICT: assignment control replay for {target}"
+                            )
+                        source_transition_reapply = True
                 if applied_at_ms <= int(saved[11]):
                     # A late worker clock must not undo legitimate feedback;
                     # skip only this stale application, not the whole batch.
@@ -1433,7 +1640,13 @@ def publish_assignment_controls(
                         target, provenance["generation_id"], provenance["assignment_digest"],
                     ),
                 )
-                feedback_reapplications += 1
+                if source_transition_reapply:
+                    # CR-CONTROL-SOURCE-R3: this re-application was accepted
+                    # through the source-transition receipt, not a feedback
+                    # receipt; report it under its own honest counter.
+                    source_transition_reapplications += 1
+                else:
+                    feedback_reapplications += 1
             else:
                 con.execute(
                     """INSERT INTO ipc_movy_control_assignment_provenance (
@@ -1462,6 +1675,7 @@ def publish_assignment_controls(
         "stale_plan": False,
         "stale_applications": stale_applications,
         "feedback_reapplications": feedback_reapplications,
+        "source_transition_reapplications": source_transition_reapplications,
     }
 
 
@@ -1707,6 +1921,7 @@ def run_assignment_control_once(
         "control_rows_inserted": 0, "control_rows_updated": 0,
         "control_rows_written": 0, "selector_changes": 0,
         "stale_applications": 0, "feedback_reapplications": 0,
+        "source_transition_reapplications": 0,
         "stale_plan": False, "skipped_targets": [],
         "reader_effect": False, "E2": 0, "E3": 0,
         "e2_evidence": "UNCHECKED", "e3_count": 0,

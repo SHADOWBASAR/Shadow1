@@ -1,4 +1,34 @@
 {
+  "ersin5_resume_2026_12_31": {
+    "task_id": "ERSIN5-RESUME-20261231",
+    "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
+    "updated_at_utc": "2027-01-01T02:27:13Z",
+    "report": "docs/reports/2026-12-31-ersin5-resume-and-next-plan.json",
+    "integration_branch": "feat/g0-unified-freeze",
+    "integration_head": "bc11e11db7525efc3270387c554f4a91790df344",
+    "remotes_verified": ["origin", "gitlab", "azure"],
+    "replay_status": "PASSED_R5_9_OF_9_REPLAY_TEST_EXIT_0_COMMIT_3E54B9E0",
+    "replay_details": {
+      "vm1_pid_bash": 1482555,
+      "log": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/test_run_pkg176_r3.log",
+      "started_utc_approx": "2026-12-31T22:01:15Z",
+      "observed_utc": "2026-12-31T22:35:53Z",
+      "state": "compiling sui fork deps (CARGO_INCREMENTAL=0, RUSTFLAGS=-Cdebuginfo=0, -j2, flock /srv/shadow/staging/.ersin5-cargo.lock), no errors so far",
+      "old_processes_ended": "PIDs 147385 and 251564/251566 ended before r3 took the lock",
+      "exit_marker": "REPLAY_TEST_EXIT=<rc> appended by remote wrapper on completion",
+      "watcher": "read-only SSH watcher re-armed 2026-12-31T22:40Z after Gateway restart killed the previous local watcher; remote r3 unaffected"
+    },
+    "rust_g0_reconfirmed": "g0_interface_contracts 11/11, RUST_G0_TEST_EXIT=0 on VM1 staging 2026-12-31T21:48Z",
+    "coderabbit_status": "Final full-chain review follows the two remaining Sonar fixes; previous findings are not declared closed",
+    "sonarcloud_status": "Consolidated R3 chain 6efa0b5c0ae808b278bd7eed6e7dfe1cc25926af is committed with all previous security fixes and the validator/V7/Static/SMT/Control/Cross-Node hardening. Regression 404 passed/17 skipped/37 subtests on Python 3.12 and 240 passed/1 skipped/37 subtests on Python 3.13; secret scan clean. Fresh automatic PR7 analysis and ADO are pending; no green gate claimed yet",
+    "ci_sonar_fix": "feat/g0-unified-freeze added to .github/workflows/ci.yml push and Sonar branch guards plus the matching contract; 25 passed, YAML_OK, targeted secret scan clean",
+    "ci_followup": "Replay 3e54b9e0 and consolidated R3 chain 6efa0b5c are committed; the next push and commit-bound CI/Sonar readback are pending. ADO53 green applies only to the previous PR merge",
+    "ado47_followup": "ADO47 completed failed on exact 16179e48: 1275 passed/20 skipped/5 deselected/7 failed. Root cause of five Prometheus failures was missing checkout:self in the Python stage (stale agent tree); pipeline checkout and contract assertion added. SQL underscore literal and cygpath POSIX portability corrected. Full affected regression 77 passed/12 skipped/exit 0; fix 6a4b6658 pushed to all remotes and ADO48 queued",
+    "production_cutover": false,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg162_ersin5_ssot_sync_2026_12_29": {
     "task_id": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR",
     "status": "COMPLETED_PRE_FINAL_STAGING_SYNC",
@@ -480,7 +510,7 @@
   },
   "schema_version": "openclaw-queue-v1",
   "generated_at_utc": "2026-12-27T02:17:00.068416+00:00",
-  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "source_revision": "0622ae90493d29e77ac46e36d9c897db163707ab",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -595,7 +625,7 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": "PKG162-ERSIN5-SSOT-SYNC + PKG162-SSOT-TEST-REANCHOR: Ersin5 Dual-VM staging topology synced into active SSOT pointers (VM1 20.7.147.218 / VM2 20.84.49.17; old VMs stopped; runbook §6 gates, no release claim); three SSOT test suites re-anchored (ADO basarers/shadow; versioned hash reanchor round post_pkg162_ersin5_ssot_sync); no commit/push/deploy, STAGING/kein GO",
+  "current_task": "ERSIN5-RESUME-20261231: published integration 0622ae90; focused Replay fixture correction is running; final CodeRabbit/ADO/Sonar/native dual-VM/recovery gates remain open; no production cutover; E2=0 E3=0 full_loop_accepted=false",
   "status_report_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
   "status_json_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
@@ -1013,9 +1043,9 @@
     "E3": 0,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-162",
+  "active_pkg": "PKG-174",
   "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
-  "updated_at": "2026-12-29T14:57:57.525353+00:00",
+  "updated_at": "2026-12-31T21:58:00.018Z",
   "pkg158": {
     "status": "MERGED_WITH_REVIEW_HARDENING",
     "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",

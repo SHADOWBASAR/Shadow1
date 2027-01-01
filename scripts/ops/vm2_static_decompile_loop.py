@@ -435,9 +435,18 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
     inside it (TemporaryDirectory OSError) or sandbox preparation fails
     afterwards (chmod/copy2 OSError), the probe reports
     PROBE_TMP_ROOT_UNAVAILABLE (fail-closed, uncached) instead of falling
-    back to /tmp or crashing the loop.  Caching follows the R2 rule: only a
-    proven capability or a proven GLOBAL version error (UNKNOWN_VERSION or a
-    deserialization failure of the header-verified v7 sample) is hard-cached;
+    back to /tmp or crashing the loop.  Caching follows the R3 rule, derived
+    from the binary's own error behavior: only a proven capability or a
+    PROVEN GLOBAL version error is hard-cached.  The binary's version gate
+    rejects the version itself BEFORE any module body is parsed and reports
+    the PartialVMError status UNKNOWN_VERSION ("failed to deserialize module
+    blob: PartialVMError with status UNKNOWN_VERSION") for EVERY v7 module,
+    intact or damaged - that signature alone is the proven global version
+    error.  A deserialization failure WITHOUT that status is reached only
+    while parsing the module body (unexpected EOF, bounds/length errors) and
+    is therefore module-specific damage: a header-verified v7 sample can
+    still be truncated or corrupt, so this outcome stays uncached and lets
+    the candidate loop probe the next (possibly intact) v7 module.  Other
     module-specific failures, rc 0 without any output, timeouts and launcher
     errors stay uncached and allow further candidates and an honest retry.
     """
@@ -519,21 +528,41 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
                 graph_valid = False
         capable = r["rc"] == 0 and (produced or stdout_json or graph_valid)
         stderr_text = r["stderr"] or ""
-        # ERSIN5-STATIC-PROBE-R2 (CodeRabbit): only a PROVEN GLOBAL version
-        # error may hard-cache a negative verdict.  A real non-zero exit
-        # code whose stderr carries the version-gate signature -
-        # UNKNOWN_VERSION, or a deserialization failure of the
-        # header-verified v7 sample (the binary cannot even read v7
-        # bytecode) - is that proven global error.  Every other failure
-        # stays uncached: module-specific detector errors/panics, rc 0
-        # without any output, timeouts (rc -1) and launcher errors (-2/-3)
-        # prove nothing about the binary as a whole and must allow further
-        # candidates and an honest retry next cycle.
+        # ERSIN5-STATIC-PROBE-R3 (CodeRabbit): only a PROVEN GLOBAL version
+        # error may hard-cache a negative verdict, and the proof comes from
+        # the binary's own error behavior - not from the sample's header.
+        # The version gate rejects the version itself BEFORE any module body
+        # is parsed and reports the PartialVMError status UNKNOWN_VERSION
+        # ("failed to deserialize module blob: PartialVMError with status
+        # UNKNOWN_VERSION") for EVERY v7 module, intact or damaged; that
+        # signature is global and hard-caches.  A deserialization failure
+        # WITHOUT the version-gate status is reached only while parsing the
+        # module body (unexpected EOF, bounds/length errors): the module
+        # bytes are damaged - a header-verified v7 sample can still be
+        # truncated or corrupt - so it is module-specific, stays uncached
+        # and lets the candidate loop probe the next (possibly intact) v7
+        # module.  Every other failure stays uncached exactly as before:
+        # module-specific detector errors/panics, rc 0 without any output,
+        # timeouts (rc -1) and launcher errors (-2/-3) prove nothing about
+        # the binary as a whole and must allow further candidates and an
+        # honest retry next cycle.
         real_failure_rc = r["rc"] != 0 and r["rc"] not in (-1, -2, -3)
+        stderr_lower = stderr_text.lower()
+        deserialization_failure = real_failure_rc and "deserializ" in stderr_lower
+        # Preserve the established conservative detector contract for a bare
+        # "deserialization error": without a body-specific marker it remains a
+        # hard/global failure.  Only an explicit module-body signature (EOF,
+        # bounds, length or truncation) is soft and uncached; UNKNOWN_VERSION
+        # stays the decisive global version gate in every case.
+        module_body_error = any(
+            marker in stderr_lower
+            for marker in ("unexpected eof", "bounds", "length", "truncat")
+        )
         version_gate_error = real_failure_rc and (
             "UNKNOWN_VERSION" in stderr_text
-            or "deserializ" in stderr_text.lower()
+            or (deserialization_failure and not module_body_error)
         )
+        module_specific_deserialization = deserialization_failure and not version_gate_error
         hard = capable or version_gate_error
         result = {
             "tool": "movescanner",
@@ -545,6 +574,8 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
             "stdout_json": stdout_json,
             "graph_valid": graph_valid,
             "version_gate_error": version_gate_error,
+            "deserialization_failure": deserialization_failure,
+            "module_specific_deserialization": module_specific_deserialization,
             "sandbox_root": tmp_root,
             "status": "OK" if capable else "NOT_V7_CAPABLE",
             "err_tail": _bounded_skry_error(r["err_tail"]),
@@ -1643,12 +1674,14 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
     ms_v7 = {"tool": "movescanner", "capable": False, "probed": False, "status": "NOT_PROBED_NO_V7"}
     promoted_v7: list[Path] = []
     if unsupported:
-        # ERSIN5-STATIC-PROBE-R2 (CodeRabbit): a module-specific probe
-        # failure (hard=False) never condemns the binary globally - the loop
-        # moves on to the next real v7 candidate, and an all-soft batch
-        # stays uncached for an honest retry next cycle.  Only a decisive
-        # verdict (proven capability or a hard-cached global version error)
-        # stops the candidate loop.
+        # ERSIN5-STATIC-PROBE-R2/R3 (CodeRabbit): a module-specific probe
+        # failure (hard=False) - including a module-specific deserialization
+        # failure of a damaged/truncated v7 sample - never condemns the
+        # binary globally: the loop moves on to the next real v7 candidate,
+        # and an all-soft batch stays uncached for an honest retry next
+        # cycle.  Only a decisive verdict (proven capability, or a
+        # hard-cached global version error proven by the binary's own
+        # UNKNOWN_VERSION version-gate signature) stops the candidate loop.
         v7_probe_candidates = [
             mv for mv, ver in unsupported if ver == 7
         ][:V7_PROBE_CANDIDATES]

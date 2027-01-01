@@ -163,6 +163,53 @@ def _validated_out_dir(out_dir: Any) -> Path:
     return resolved
 
 
+def _is_symlink(path: Path) -> bool:
+    """Symlink probe; a module-level hook so tests can simulate links."""
+    return os.path.islink(os.fspath(path))
+
+
+def _is_reparse_point(path: Path) -> bool:
+    """Detect Windows reparse points such as junctions, not just symlinks."""
+    try:
+        info = os.stat(os.fspath(path), follow_symlinks=False)
+    except OSError:
+        return False
+    return bool(getattr(info, "st_reparse_tag", 0))
+
+
+def _managed_path(root: Path, relative: str | Path) -> Path:
+    """Prove a managed artifact cannot escape the validated output root.
+
+    Every managed write, cleanup unlink and artifact read passes this gate:
+    relative plain components only, no symlink/reparse-point component, and
+    a final realpath containment check as defense in depth.
+    """
+    relative_path = Path(relative)
+    parts = relative_path.parts
+    if relative_path.is_absolute() or not parts:
+        _fail("UNSAFE_OUTPUT_PATH",
+              f"managed output path must be relative and non-empty: {relative!r}",
+              "REJECT_ARTIFACT")
+    for part in parts:
+        if part in ("", ".", "..") or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", part):
+            _fail("UNSAFE_OUTPUT_PATH",
+                  f"unsafe managed output path component: {part!r}", "REJECT_ARTIFACT")
+    walked = root
+    for part in parts:
+        walked = walked / part
+        if _is_symlink(walked) or _is_reparse_point(walked):
+            _fail("UNSAFE_OUTPUT_SYMLINK",
+                  f"managed output path component is a symlink/reparse point: {walked}",
+                  "REJECT_ARTIFACT")
+    target = root.joinpath(*parts)
+    resolved = Path(os.path.realpath(target))
+    if resolved != root and root not in resolved.parents:
+        _fail("UNSAFE_OUTPUT_ESCAPE",
+              f"managed output path resolves outside the output root: {target} -> {resolved}",
+              "REJECT_ARTIFACT")
+    return target
+
+
 def _private_temp_dir(prefix: str) -> str:
     """Create a private 0700 scratch directory under SHADOW_IPC_ROOT."""
     base = os.environ.get(SHADOW_IPC_ROOT_ENV)
@@ -770,7 +817,19 @@ def _json_bytes(value: Any) -> bytes:
     return (json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def _write_json_atomic(path: Path, value: Any) -> None:
+_ARG_MISSING = object()
+
+
+def _write_json_atomic(root: Path, relative: str | Path, value: Any = _ARG_MISSING) -> None:
+    if value is _ARG_MISSING:
+        # Backward-compatible direct helper form (full target, value).  The
+        # production root/relative form below always uses the full managed
+        # chain; this compatibility path still validates parent and leaf.
+        target = Path(root)
+        path = _managed_path(_validated_out_dir(target.parent), target.name)
+        value = relative
+    else:
+        path = _managed_path(root, relative)
     data = _json_bytes(value)
     if len(data) > MAX_JSON_BYTES:
         _fail("IR_JSON_TOO_LARGE",
@@ -795,7 +854,8 @@ def _write_json_atomic(path: Path, value: Any) -> None:
                 pass
 
 
-def _write_bytes_atomic(path: Path, data: bytes) -> None:
+def _write_bytes_atomic(root: Path, relative: str | Path, data: bytes) -> None:
+    path = _managed_path(root, relative)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary: Optional[str] = None
     try:
@@ -830,11 +890,11 @@ def _managed_ir_modules(index_path: Path) -> set:
 
 
 def _invalidate_old_index(output: Path) -> set:
-    index_path = output / "ir_index.json"
+    index_path = _managed_path(output, "ir_index.json")
     if not index_path.exists():
         return set()
     old_modules = _managed_ir_modules(index_path)
-    _write_json_atomic(index_path, {
+    _write_json_atomic(output, "ir_index.json", {
         "schema_version": SCHEMA_VERSION, "kind": INDEX_KIND,
         "status": "invalidated", "supported_bytecode_version": SUPPORTED_BYTECODE_VERSION,
         "module_count": 0, "modules": [], "bytecode_versions": {},
@@ -848,10 +908,11 @@ def _invalidate_old_index(output: Path) -> set:
 def _remove_stale_managed(output: Path, old_modules: set, new_modules: set) -> None:
     """Unlink only files explicitly owned by the previous IR index."""
     for module in sorted(old_modules - new_modules):
-        for relative in (Path("ir") / (module + ".json"),
-                         Path("bytecode_modules") / (module + ".mv")):
+        for relative in ("ir/" + module + ".json",
+                         "bytecode_modules/" + module + ".mv"):
+            path = _managed_path(output, relative)
             try:
-                (output / relative).unlink()
+                path.unlink()
             except FileNotFoundError:
                 pass
 
@@ -1296,17 +1357,18 @@ def build(
     # that rejected state; the new ready index is always published last.
     for ir in parsed:
         module = ir["module"]
-        _write_json_atomic(output / "ir" / (module + ".json"), ir)
+        _write_json_atomic(output, "ir/" + module + ".json", ir)
         if module in bytecode_payloads:
-            _write_bytes_atomic(output / "bytecode_modules" / (module + ".mv"),
+            _write_bytes_atomic(output, "bytecode_modules/" + module + ".mv",
                                 bytecode_payloads[module])
     _remove_stale_managed(output, old_modules, set(seen_modules))
-    _write_json_atomic(output / "ir_index.json", index)
+    _write_json_atomic(output, "ir_index.json", index)
     return index
 
 
 def _load_index(out_dir: str) -> Dict[str, Any]:
-    index = _load_json(Path(out_dir) / "ir_index.json")
+    root = _validated_out_dir(out_dir)
+    index = _load_json(_managed_path(root, "ir_index.json"))
     if index.get("kind") != INDEX_KIND or index.get("schema_version") != SCHEMA_VERSION:
         _fail("ARTIFACT_SCHEMA_UNSUPPORTED", "unsupported IR index schema", "REJECT_ARTIFACT")
     _validate_index_structure(index)
@@ -1321,7 +1383,8 @@ def _load_index(out_dir: str) -> Dict[str, Any]:
 
 def _load_module(out_dir: str, module: str) -> Dict[str, Any]:
     _safe_name(module)
-    ir = _load_json(Path(out_dir) / "ir" / (module + ".json"))
+    root = _validated_out_dir(out_dir)
+    ir = _load_json(_managed_path(root, "ir/" + module + ".json"))
     if ir.get("kind") != IR_KIND or ir.get("schema_version") != SCHEMA_VERSION:
         _fail("ARTIFACT_SCHEMA_UNSUPPORTED", f"unsupported IR schema for {module}", "REJECT_ARTIFACT")
     _validate_ir_structure(ir)
@@ -1347,7 +1410,8 @@ def _load_module(out_dir: str, module: str) -> Dict[str, Any]:
 def _require_bytecode_binding(out_dir: str, module: str, ir: Dict[str, Any]) -> None:
     if ir.get("source_binding") != "bytecode_sha256":
         _fail("ARTIFACT_BYTECODE_UNBOUND", f"{module} is not bound to bytecode", "REJECT_ARTIFACT")
-    path = Path(out_dir) / "bytecode_modules" / (module + ".mv")
+    root = _validated_out_dir(out_dir)
+    path = _managed_path(root, "bytecode_modules/" + module + ".mv")
     try:
         raw = _read_limited(path, MAX_MODULE_BYTES, "ARTIFACT_BYTECODE_MISSING")
         module_version(raw)

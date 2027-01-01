@@ -924,3 +924,94 @@ def test_main_passes_canonical_ssh_cli_values_to_the_runner(tmp_path, monkeypatc
 
     assert constructed == {"host": "vm", "user": "reader", "key": "isolated-key"}
     assert exit_code == 1  # the offline double reports real absence, no fake pass
+
+
+# ---------------------------------------------------------------------------
+# R3: measurement truth and Arrow/generation contract regressions
+# ---------------------------------------------------------------------------
+
+
+class _R3Runner:
+    def __init__(self, *, presence=True, sha=None, arrow_payload=None, generation_text=None):
+        self.presence = presence
+        self.sha = sha
+        self.arrow_payload = arrow_payload or {}
+        self.generation_text = generation_text
+        self.python_calls = []
+
+    def exists(self, _path):
+        return self.presence
+
+    def size(self, _path):
+        return 1
+
+    def sha256(self, _path):
+        return self.sha
+
+    def read_text(self, _path):
+        return self.generation_text
+
+    def corpus_lines(self, _path):
+        return 1
+
+    def run_python(self, _python, _script, args=()):
+        self.python_calls.append(tuple(args))
+        return 0, json.dumps(self.arrow_payload), ""
+
+
+def test_r3_existence_probe_unknown_is_fail_not_absent():
+    runner = _R3Runner(presence=None)
+    results = []
+    validator.check_files({"graph_ring_files": {"x": {"canonical": "/x", "ersin5": {}}}}, runner, "ersin5", results)
+    validator.check_corpus({"corpus_373740": {"canonical_path": "/c", "sha256": "s", "jsonl_line_count": 1}}, runner, results)
+    validator.check_paths({"canonical_paths": {"graph_ring_dir": "/g"}}, runner, results)
+    assert [r["status"] for r in results] == ["FAIL", "FAIL", "FAIL"]
+    assert all(r["actual"] == "unknown" for r in results)
+
+
+def test_r3_unreadable_sha_is_fail_even_for_volatile_file():
+    runner = _R3Runner(presence=True, sha=None)
+    results = []
+    validator.check_files({"graph_ring_files": {"x": {"canonical": "/x", "ersin5": {"volatile": True, "sha256": "expected", "size_bytes": 1}}}}, runner, "ersin5", results)
+    assert results[0]["status"] == "FAIL"
+    assert results[0]["actual"] is None
+    assert validator.summarize(results)["all_ok"] is False
+
+
+def test_r3_arrow_missing_expected_rows_never_passes_vacuously():
+    path = "/isolated/lbug_l2_w1_w10.arrow"
+    runner = _R3Runner(arrow_payload={path: {"rows": 3, "columns": []}})
+    results = []
+    validator.check_arrow({"graph_ring_files": {"lbug_l2_w1_w10.arrow": {"canonical": path}}, "arrow_readers": {}}, runner, "python3", results, "ersin5")
+    assert results[0]["status"] == "FAIL"
+    assert "expected rows" in results[0]["detail"]
+
+
+def test_r3_arrow_expected_absent_skips_probe_and_preserves_positive_path():
+    path = "/isolated/lbug_l2_w1_w10.arrow"
+    runner = _R3Runner(arrow_payload={path: {"rows": 3, "columns": []}})
+    manifest = {"graph_ring_files": {"lbug_l2_w1_w10.arrow": {"canonical": path, "eb": {"present": False}}}, "arrow_readers": {}}
+    results = []
+    validator.check_arrow(manifest, runner, "python3", results, "eb")
+    assert results[0]["status"] == "EXPECTED_ABSENT"
+    assert runner.python_calls == []
+
+    runner = _R3Runner(arrow_payload={path: {"rows": 3, "columns": []}})
+    results = []
+    validator.check_arrow({"graph_ring_files": {"lbug_l2_w1_w10.arrow": {"canonical": path}}, "arrow_readers": {"lbug_l2_w1_w10_arrow": {"rows": 3}}}, runner, "python3", results, "ersin5")
+    assert results[0]["status"] == "PASS"
+    assert len(runner.python_calls) == 1
+
+
+def test_r3_generation_rejects_bool_instead_of_integer():
+    runner = _R3Runner(presence=False, generation_text='{"committed_generation": true}')
+    manifest = {
+        "graph_ring_files": {"ladybug_cpg_v27.lbug": {"canonical": "/memory/ladybug_cpg_v27.lbug"}},
+        "generations": {"ladybug_write_generation": {"committed_generation": 1}},
+        "leontief_ucb": {"jetson_receipt": {"ersin5": {}}},
+    }
+    results = []
+    validator.check_generation(manifest, runner, results, "ersin5")
+    write = next(r for r in results if r["id"] == "generation:write")
+    assert write["status"] == "FAIL"
+    assert "bool/int" in write["detail"]

@@ -703,7 +703,12 @@ def check_files(manifest, runner, vm, results):
                                    expected="present=false (%s)" % vm, actual="unknown",
                                    detail="existence check failed for %s" % path))
             continue
-        if not runner.exists(path):
+        presence = runner.exists(path)
+        if presence is None:
+            results.append(res("file:" + name, "file", "FAIL", expected="exists", actual="unknown",
+                               detail="existence probe failed (unknown, not absent): %s" % path))
+            continue
+        if presence is False:
             results.append(res("file:" + name, "file", "MISSING", expected="exists", actual="absent", detail=path))
             continue
         volatile = bool(per_vm.get("volatile"))
@@ -726,7 +731,8 @@ def check_files(manifest, runner, vm, results):
         if exp_sha:
             act_sha = runner.sha256(path)
             if act_sha is None:
-                results.append(res("file:" + name, "file", drift_or_fail, expected={"sha256": exp_sha}, actual=None, detail="sha256 unreadable"))
+                results.append(res("file:" + name, "file", "FAIL", expected={"sha256": exp_sha}, actual=None,
+                                   detail="sha256 unreadable (probe failed; unknown measurement)"))
             elif act_sha != exp_sha:
                 results.append(res("file:" + name, "file", drift_or_fail, expected={"sha256": exp_sha}, actual={"sha256": act_sha},
                                    detail=path + (" (volatile live artifact)" if volatile else "")))
@@ -739,7 +745,12 @@ def check_files(manifest, runner, vm, results):
 def check_corpus(manifest, runner, results):
     c = manifest.get("corpus_373740", {})
     path = c.get("canonical_path")
-    if not runner.exists(path):
+    presence = runner.exists(path)
+    if presence is None:
+        results.append(res("corpus:373740", "corpus", "FAIL", expected="exists", actual="unknown",
+                           detail="existence probe failed (unknown, not absent): %s" % path))
+        return
+    if presence is False:
         results.append(res("corpus:373740", "corpus", "MISSING", expected="exists", actual="absent", detail=path))
         return
     act_sha = runner.sha256(path)
@@ -766,20 +777,35 @@ def check_paths(manifest, runner, results):
         if cp.get(key):
             candidates.append(cp[key])
     for cand in candidates:
-        st = "PASS" if runner.exists(cand) else "MISSING"
-        results.append(res("path:" + cand, "path", st, expected="exists", actual=("present" if st == "PASS" else "absent"), detail=cand))
+        presence = runner.exists(cand)
+        if presence is None:
+            results.append(res("path:" + cand, "path", "FAIL", expected="exists", actual="unknown",
+                               detail="existence probe failed (unknown, not absent): %s" % cand))
+        elif presence:
+            results.append(res("path:" + cand, "path", "PASS", expected="exists", actual="present", detail=cand))
+        else:
+            results.append(res("path:" + cand, "path", "MISSING", expected="exists", actual="absent", detail=cand))
 
 
-def check_arrow(manifest, runner, venv_py, results):
+def check_arrow(manifest, runner, venv_py, results, vm="ersin5"):
     files = manifest.get("graph_ring_files", {})
     readers = manifest.get("arrow_readers", {})
     paths = []
+    expected_absent = []
     for name in ARROW_MAP:
         meta = files.get(name, {})
-        if meta.get("canonical"):
-            paths.append(meta["canonical"])
+        if not meta.get("canonical"):
+            continue
+        if meta.get(vm, {}).get("present") is False:
+            expected_absent.append((name, meta["canonical"]))
+            continue
+        paths.append(meta["canonical"])
+    for name, path in expected_absent:
+        results.append(res("arrow:" + name, "arrow", "EXPECTED_ABSENT",
+                           expected="present=false (%s)" % vm, actual="absent", detail=path))
     if not paths:
-        results.append(res("arrow:*", "arrow", "SKIPPED", detail="no arrow files declared"))
+        if not expected_absent:
+            results.append(res("arrow:*", "arrow", "SKIPPED", detail="no arrow files declared"))
         return
     rc, out, err = runner.run_python(venv_py, ARROW_REMOTE_PROBE, paths)
     data = {}
@@ -804,7 +830,7 @@ def check_arrow(manifest, runner, venv_py, results):
     for name, key in ARROW_MAP.items():
         meta = files.get(name, {})
         path = meta.get("canonical")
-        if not path:
+        if not path or meta.get(vm, {}).get("present") is False:
             continue
         d = data.get(path)
         reader = readers.get(key, {})
@@ -831,13 +857,18 @@ def check_arrow(manifest, runner, venv_py, results):
             else:
                 results.append(res("arrow:" + name + ":schema", "arrow", "PASS",
                                    expected=declared_schema, actual=actual_columns, detail=path))
+        if exp_rows is None:
+            results.append(res("arrow:" + name, "arrow", "FAIL",
+                               expected="rows in manifest arrow_readers[%s]" % key, actual=None,
+                               detail="manifest arrow_readers missing expected rows (fail-closed)"))
+            continue
         act_rows = d.get("rows")
         if isinstance(act_rows, bool) or not isinstance(act_rows, int):
             results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows,
                                actual=act_rows, detail="Arrow row count unavailable for " + path))
         elif act_rows == 0:
             results.append(res("arrow:" + name, "arrow", "MEASURED_ZERO", expected=exp_rows, actual=0, detail=path))
-        elif exp_rows is not None and act_rows != exp_rows:
+        elif act_rows != exp_rows:
             results.append(res("arrow:" + name, "arrow", "FAIL", expected=exp_rows, actual=act_rows, detail=path))
         else:
             results.append(res("arrow:" + name, "arrow", "PASS", expected=exp_rows, actual=act_rows, detail=path))
@@ -888,6 +919,9 @@ def check_generation(manifest, runner, results, vm="ersin5"):
                 committed = None
             if committed is None:
                 results.append(res("generation:write", "generation", "FAIL", expected=exp_committed, actual=txt.strip()[:120], detail=gen_path))
+            elif isinstance(committed, bool) != isinstance(exp_committed, bool):
+                results.append(res("generation:write", "generation", "FAIL", expected=exp_committed, actual=committed,
+                                   detail=gen_path + " (bool/int type confusion rejected)"))
             elif committed == exp_committed:
                 results.append(res("generation:write", "generation", "PASS", expected=exp_committed, actual=committed, detail=gen_path))
             else:
@@ -1006,7 +1040,7 @@ def main(argv=None):
     check_paths(manifest, runner, results)
     check_files(manifest, runner, args.vm, results)
     check_corpus(manifest, runner, results)
-    check_arrow(manifest, runner, args.venv_python, results)
+    check_arrow(manifest, runner, args.venv_python, results, args.vm)
     check_generation(manifest, runner, results, args.vm)
 
     report = {

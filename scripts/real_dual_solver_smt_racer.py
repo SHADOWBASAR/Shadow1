@@ -4,9 +4,10 @@ real_dual_solver_smt_racer.py
 Genuine 256-bit QF_BV Dual-Solver Racer (cvc5 1.4.2 vs. Z3 4.11.2)
 V13 Grounded-Only Mode:
 - Refuses all ungrounded always-SAT P1-P8 / MOVY_*_ORACLE_* free-variable templates.
-- Races ONLY real `.smt2` files explicitly tagged `;; [BYTECODE_GROUNDED_SMT2]` from
-  `/srv/shadow/prod/runtime/grounded_smt_queue/` (or grounded IPC/SMT queue files emitted by
-  `shadow-rust-controller` / `sui-prover`).
+- Races ONLY real `.smt2` files explicitly tagged `;; [BYTECODE_GROUNDED_SMT2]` from the
+  actually-produced grounded queues: the primary queue, the durable prod IPC root
+  (`/srv/shadow/prod/ipc/grounded_smt_queue`) and the volatile SHM root
+  (`/dev/shm/shadow_ipc/grounded_smt_queue`), plus the legacy queue.
 - Tags every output witness row in `solver_racing_metrics.json` & `solver_witnesses.json`
   with `"grounded": True`. When the grounded queue is empty, emits 0 new witnesses.
 """
@@ -29,7 +30,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
-from sui_audit_workflow.azure_paths import is_azure_or_vm_host, resolve_bin_dir, resolve_data_root  # noqa: E402
+from sui_audit_workflow.azure_paths import (  # noqa: E402
+    is_azure_or_vm_host,
+    resolve_bin_dir,
+    resolve_data_root,
+    resolve_ipc_root,
+)
 
 IS_VM = is_azure_or_vm_host(REPO_ROOT)
 BASE_DIR = resolve_data_root(REPO_ROOT)
@@ -146,10 +152,21 @@ PEER_PULL_HOST = os.environ.get("SHADOW_SMT_RACER_PEER_HOST", "").strip()
 PEER_PULL_USER = os.environ.get("SHADOW_SMT_RACER_PEER_USER", "azureuser").strip() or "azureuser"
 PEER_PULL_PORT = os.environ.get("SHADOW_SMT_RACER_PEER_PORT", "22").strip() or "22"
 PEER_PULL_KEY = os.environ.get("SHADOW_SMT_RACER_PEER_KEY", "").strip()
-PEER_PULL_QUEUE = os.environ.get(
-    "SHADOW_SMT_RACER_PEER_QUEUE", DEFAULT_GROUNDED_SMT_QUEUE_DIR
-).rstrip("/")
+# CR-SMT-QUEUE-R3: default remote queues are the canonical peer pair and
+# are never derived from this host's runtime/data overrides.
+PEER_PULL_QUEUE_DURABLE = "/srv/shadow/prod/ipc/grounded_smt_queue"
+PEER_PULL_QUEUE_SHM = "/dev/shm/shadow_ipc/grounded_smt_queue"
+PEER_PULL_QUEUES_DEFAULT = (PEER_PULL_QUEUE_DURABLE, PEER_PULL_QUEUE_SHM)
 PEER_PULL_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_PEER_TIMEOUT_S", "30"))
+
+
+def resolve_peer_pull_queues(env: dict[str, str] | None = None) -> tuple[str, ...]:
+    """Resolve explicit peer override or the canonical durable/SHM queue pair."""
+    source = os.environ if env is None else env
+    override = str(source.get("SHADOW_SMT_RACER_PEER_QUEUE", "") or "").strip()
+    if override:
+        return (override.rstrip("/"),)
+    return PEER_PULL_QUEUES_DEFAULT
 # Per-solver wall-clock cap; defaults keep the exact legacy 5s race budget and are
 # tightened via unit Environment (2500ms) for the PKG-165 first-winner contract.
 SOLVER_TIME_LIMIT_MS = max(500, int(os.environ.get("SHADOW_SMT_RACER_SOLVER_TIME_LIMIT_MS", "5000")))
@@ -987,18 +1004,68 @@ def interleave_seeds_round_robin(seeds: list[str], target_fn=None) -> list[str]:
     return interleaved
 
 
+def canonical_grounded_queue_roots(
+    grounded_queue_dir: str | None = None,
+    *,
+    include_canonical_roots: bool = True,
+) -> list[str]:
+    """Ordered, realpath-deduplicated grounded-queue roots for discovery (CR-SMT-QUEUE-R3).
+
+    Producers actually publish into BOTH canonical roots:
+    - durable prod IPC root `/srv/shadow/prod/ipc/grounded_smt_queue`
+      (`rust_controller` effective IPC dir + cross-VM queue sync + engine under
+      `SHADOW_IPC_DIR=/srv/shadow/prod/ipc`), and
+    - volatile SHM root `/dev/shm/shadow_ipc/grounded_smt_queue`
+      (`rust_controller` SHM mirror, `grounded_smt_queue_producer` default, engine SHM
+      default).
+    The racer therefore scans every actually-produced root instead of exactly one
+    env-dependent location.
+    """
+    roots = [GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir]
+    if include_canonical_roots:
+        roots.append(os.path.join(resolve_ipc_root(), "grounded_smt_queue"))
+        roots.append(os.path.join(_DEFAULT_RAMFS, "grounded_smt_queue"))
+    deduped: list[str] = []
+    seen_real: set[str] = set()
+    for root in roots:
+        rp = os.path.realpath(root)
+        if rp in seen_real:
+            continue
+        seen_real.add(rp)
+        deduped.append(root)
+    return deduped
+
+
 def discover_grounded_smt_files(
     grounded_queue_dir: str | None = None,
     shm_dir: str | None = None,
     smt_dir: str | None = None,
+    include_canonical_roots: bool | None = None,
 ) -> tuple[list[str], int]:
     """Discover ONLY bytecode-grounded `.smt2` files (`;; [BYTECODE_GROUNDED_SMT2]`).
 
     Returns `(grounded_paths_round_robin, rejected_ungrounded_count)`.
+
+    Canonical multi-root semantics (CR-SMT-QUEUE-R3): in default mode (no explicit
+    `grounded_queue_dir`/`shm_dir` pins) the racer reads EVERY root the current producers
+    actually write to (primary queue + durable prod IPC root + volatile SHM root +
+    root-level drops + legacy runtime `smt_queue`), so Rust/sui-prover theorems are found
+    WITHOUT env overrides. Explicit dir pins keep the exact legacy single-root scope.
     """
     q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir
     s_dir = SHM_DIR if shm_dir is None else shm_dir
     legacy_smt_dir = SMT_DIR if smt_dir is None else smt_dir
+    if include_canonical_roots is None:
+        include_canonical_roots = grounded_queue_dir is None and shm_dir is None
+
+    queue_roots = canonical_grounded_queue_roots(
+        grounded_queue_dir,
+        include_canonical_roots=include_canonical_roots,
+    )
+    root_drop_globs = [os.path.join(s_dir, "*.smt2")]
+    if include_canonical_roots:
+        root_drop_globs.append(os.path.join(resolve_ipc_root(), "*.smt2"))
+        root_drop_globs.append(os.path.join(_DEFAULT_RAMFS, "*.smt2"))
 
     raw_candidates: list[str] = []
     seen_real: set[str] = set()
@@ -1014,10 +1081,14 @@ def discover_grounded_smt_files(
             raw_candidates.append(p)
 
     # 1. Primary grounded queue populated by shadow-rust-controller / sui-prover
-    _collect([p for _, p in _bounded_newest_files_in_dir(q_dir, limit=128, suffix=".smt2")])
-    # 2. Grounded .smt2 dropped directly in SHM_DIR
-    _collect(sorted(glob.glob(os.path.join(s_dir, "*.smt2"))))
-    # 3. Grounded .smt2 in legacy smt_queue (only accepted if tagged ;; [BYTECODE_GROUNDED_SMT2])
+    _collect([p for _, p in _bounded_newest_files_in_dir(queue_roots[0], limit=128, suffix=".smt2")])
+    # 2. Canonical producer roots: durable prod IPC root first, then volatile SHM root
+    for extra_root in queue_roots[1:]:
+        _collect([p for _, p in _bounded_newest_files_in_dir(extra_root, limit=128, suffix=".smt2")])
+    # 3. Grounded .smt2 dropped directly in an IPC/SHM root
+    for drop_glob in root_drop_globs:
+        _collect(sorted(glob.glob(drop_glob)))
+    # 4. Grounded .smt2 in legacy smt_queue (only accepted if tagged ;; [BYTECODE_GROUNDED_SMT2])
     _collect([p for _, p in _bounded_newest_files_in_dir(legacy_smt_dir, limit=64, suffix=".smt2")])
 
     grounded: list[str] = []
@@ -1394,7 +1465,8 @@ def run_grounded_race_cycle(
     """Execute one strictly grounded race cycle over `;; [BYTECODE_GROUNDED_SMT2]` files.
 
     - Refuses any ungrounded `.smt2` template.
-    - Reads the private runtime grounded queue with strict priority over legacy queue paths.
+    - Reads all actually-produced grounded queues with primary-first priority;
+      explicit directory pins retain their exact pinned scope.
     - When queue is empty, writes 0 fake witnesses cleanly and persists honest grounded metrics.
     """
     eff_q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir
@@ -1425,7 +1497,7 @@ def run_grounded_race_cycle(
     transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
     grounded_files, rejected_cnt = discover_grounded_smt_files(
-        grounded_queue_dir=eff_q_dir,
+        grounded_queue_dir=grounded_queue_dir,
         shm_dir=shm_dir,
         smt_dir=smt_dir,
     )
@@ -1703,16 +1775,23 @@ def _count_smt2_files(directory: str) -> int:
 
 
 def pull_peer_grounded_queue_once(metrics: dict) -> dict:
-    """PKG-165-T3: pull real grounded `.smt2` from the peer VM over the VNet.
+    """PKG-165-T3 / CR-SMT-QUEUE-R3: pull real grounded `.smt2` from the peer VM over the VNet.
 
     Fail-open by design: transport problems are logged and recorded in the
     metrics document; they never fabricate races and never stop the local racer.
     Only new files are transferred (rsync -a, no deletion), and the racer's
     mtime-based `seen` bookkeeping guarantees each pulled theorem races once.
+
+    The default remote queue set is the canonical peer pair (durable prod IPC root
+    `/srv/shadow/prod/ipc/grounded_smt_queue` + volatile SHM root
+    `/dev/shm/shadow_ipc/grounded_smt_queue`) and is independent of any LOCAL
+    runtime/data override; `SHADOW_SMT_RACER_PEER_QUEUE` pins one explicit remote path.
     """
+    peer_queues = resolve_peer_pull_queues()
     status: dict = {
         "enabled": bool(PEER_PULL_HOST),
         "host": PEER_PULL_HOST,
+        "queues": list(peer_queues),
         "rc": None,
         "pulled_new_files": 0,
         "error": "",
@@ -1730,30 +1809,40 @@ def pull_peer_grounded_queue_once(metrics: dict) -> dict:
     )
     if PEER_PULL_KEY:
         ssh_cmd += f" -i {PEER_PULL_KEY}"
-    remote = f"{PEER_PULL_USER}@{PEER_PULL_HOST}:{PEER_PULL_QUEUE}/"
-    cmd = [
-        "rsync", "-a", "--timeout=20", "--max-size=4M", "-e", ssh_cmd,
-        remote, GROUNDED_SMT_QUEUE_DIR.rstrip("/") + "/",
-    ]
+    dest = GROUNDED_SMT_QUEUE_DIR.rstrip("/") + "/"
     before = _count_smt2_files(GROUNDED_SMT_QUEUE_DIR)
     t0 = time.perf_counter()
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=PEER_PULL_TIMEOUT_S + 10.0)
-        status["rc"] = proc.returncode
-        if proc.returncode != 0:
-            status["error"] = (proc.stderr or proc.stdout or "")[-240:]
-    except subprocess.TimeoutExpired:
-        status["rc"] = -1
-        status["error"] = "PEER_PULL_TIMEOUT"
-    except OSError as exc:
-        status["rc"] = -2
-        status["error"] = f"{exc.__class__.__name__}: {exc}"[:240]
+    errors: list[str] = []
+    first_bad_rc: int | None = None
+    for remote_queue in peer_queues:
+        remote = f"{PEER_PULL_USER}@{PEER_PULL_HOST}:{remote_queue}/"
+        cmd = [
+            "rsync", "-a", "--timeout=20", "--max-size=4M", "-e", ssh_cmd,
+            remote, dest,
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=PEER_PULL_TIMEOUT_S + 10.0)
+            if proc.returncode != 0:
+                first_bad_rc = first_bad_rc if first_bad_rc is not None else proc.returncode
+                errors.append(
+                    f"{remote_queue}:rc={proc.returncode}:{(proc.stderr or proc.stdout or '')[-160:]}"
+                )
+        except subprocess.TimeoutExpired:
+            first_bad_rc = first_bad_rc if first_bad_rc is not None else -1
+            errors.append(f"{remote_queue}:PEER_PULL_TIMEOUT")
+        except OSError as exc:
+            first_bad_rc = first_bad_rc if first_bad_rc is not None else -2
+            errors.append(f"{remote_queue}:{exc.__class__.__name__}: {exc}"[:160])
+    status["rc"] = 0 if not errors else (first_bad_rc if first_bad_rc is not None else -2)
+    if errors:
+        status["error"] = "; ".join(errors)[-240:]
     status["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
     after = _count_smt2_files(GROUNDED_SMT_QUEUE_DIR)
     status["pulled_new_files"] = max(0, after - before)
     if status["pulled_new_files"] > 0:
         log(
-            f"Peer pull from {PEER_PULL_USER}@{PEER_PULL_HOST}:{PEER_PULL_QUEUE} "
+            f"Peer pull from {PEER_PULL_USER}@{PEER_PULL_HOST} "
+            f"({', '.join(peer_queues)}) "
             f"transferred {status['pulled_new_files']} new grounded .smt2 file(s) "
             f"(rc={status['rc']}, {status['elapsed_ms']}ms)"
         )
@@ -1775,7 +1864,7 @@ def main():
     _log_solver_mode(
         f"Started Grounded {'Triple' if triple_at_start else 'Dual'}-Solver SMT Racer: "
         f"[{cvc5_ver}] vs [{z3_ver}] vs [bitwuzla={bitwuzla_ver}] "
-        f"(queue={GROUNDED_SMT_QUEUE_DIR}, workers={FORMAL_WORKERS})",
+        f"(queues={', '.join(canonical_grounded_queue_roots())}, workers={FORMAL_WORKERS})",
         triple_at_start,
     )
     if not triple_at_start:

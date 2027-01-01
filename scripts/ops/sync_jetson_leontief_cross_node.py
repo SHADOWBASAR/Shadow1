@@ -16,6 +16,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -591,6 +592,40 @@ CROSS_NODE_PROVENANCE_DDL = """CREATE TABLE IF NOT EXISTS cross_node_evidence_pr
     PRIMARY KEY(lane, run_id)
 ) STRICT"""
 
+# CR-CROSSNODE-R3: bounded pages carry a proof of coverage and are acked in
+# the same transaction as their verified row inserts.  Generation revocation
+# is additive registry state only (F-28); no evidence row is deleted.
+CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS = (1, 5000)
+CROSS_NODE_GENERATION_FUTURE_TOLERANCE_MS = 30_000
+CROSS_NODE_GENERATION_STATE_DDL = """CREATE TABLE IF NOT EXISTS cross_node_generation_state (
+    generation_id TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    checkpoint_seq INTEGER NOT NULL,
+    package_digest TEXT NOT NULL,
+    first_seen_at_ms INTEGER NOT NULL,
+    last_confirmed_at_ms INTEGER NOT NULL,
+    revoked_at_ms INTEGER,
+    revoke_reason TEXT,
+    PRIMARY KEY(generation_id, snapshot_sha256, checkpoint_seq, package_digest)
+) STRICT"""
+CROSS_NODE_EVIDENCE_PAGE_ACK_DDL = """CREATE TABLE IF NOT EXISTS cross_node_evidence_page_ack (
+    generation_id TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    checkpoint_seq INTEGER NOT NULL,
+    package_digest TEXT NOT NULL,
+    lane TEXT NOT NULL,
+    page_index INTEGER NOT NULL,
+    page_count INTEGER NOT NULL,
+    digest TEXT NOT NULL,
+    row_count INTEGER NOT NULL,
+    acked_at_ms INTEGER NOT NULL,
+    PRIMARY KEY(generation_id, snapshot_sha256, checkpoint_seq, package_digest, lane, page_index, digest)
+) STRICT"""
+_REVOKING_IMPORT_STATUSES = frozenset({
+    "REPLAY_CONFLICT", "IMPORT_FAILED", "TARGET_SCHEMA_MISSING",
+    "INVALID_LANE", "READER_EFFECT_MISSING",
+})
+
 # VM1 has no native leontief_ucb1_* writer. Imported VM2 assignments use an
 # additive cross-node table on the SAME bus, never a second bus or a synthetic
 # native VM1 generation.
@@ -676,6 +711,85 @@ def _package_binding(package_digest: Any) -> str:
     return value
 
 
+def _now_ms() -> int:
+    """Wall-clock milliseconds for registry heartbeats."""
+    return int(time.time() * 1000)
+
+
+def _validate_evidence_page_size(raw: Any) -> int:
+    """Fail-closed page-size validation; never silently clamp input."""
+    low, high = CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS
+    if isinstance(raw, bool) or not isinstance(raw, int) or not low <= raw <= high:
+        raise ValueError(f"evidence page_size must be an integer in {low}..{high}")
+    return int(raw)
+
+
+def _reject_production_bus_path(bus_path: Path) -> None:
+    """Refuse registry writes outside explicitly isolated canary buses."""
+    resolved = Path(bus_path).expanduser().resolve()
+    forbidden = tuple(
+        Path(root).resolve()
+        for root in (
+            Path("/srv/shadow/prod"), _legacy_shm_ipc_root(),
+            REPO_ROOT / "ipc", REPO_ROOT / "data" / "memory",
+        )
+    )
+    if any(resolved == root or root in resolved.parents for root in forbidden):
+        raise ValueError(f"production/default bus path rejected: {resolved}")
+
+
+def _cross_node_generation_expired(
+    last_confirmed_at_ms: Any,
+    max_age_seconds: float,
+    *,
+    now_ms: int | None = None,
+) -> bool:
+    """Fail closed on missing, stale or materially future heartbeats."""
+    if isinstance(last_confirmed_at_ms, bool):
+        return True
+    try:
+        stamp = int(last_confirmed_at_ms)
+    except (TypeError, ValueError):
+        return True
+    if stamp <= 0:
+        return True
+    age_ms = (int(now_ms) if now_ms is not None else _now_ms()) - stamp
+    if age_ms > float(max_age_seconds) * 1000.0:
+        return True
+    return age_ms < -CROSS_NODE_GENERATION_FUTURE_TOLERANCE_MS
+
+
+def _generation_state_row(
+    con: sqlite3.Connection,
+    generation: Mapping[str, Any],
+    package_digest: str,
+) -> dict[str, Any] | None:
+    """Read one registry row for the exact generation/package binding."""
+    identity = _generation_identity(generation)
+    try:
+        row = con.execute(
+            "SELECT generation_id, snapshot_sha256, checkpoint_seq, package_digest,"
+            " first_seen_at_ms, last_confirmed_at_ms, revoked_at_ms, revoke_reason"
+            " FROM cross_node_generation_state WHERE generation_id=? AND snapshot_sha256=?"
+            " AND checkpoint_seq=? AND package_digest=?",
+            (identity["generation_id"], identity["snapshot_sha256"],
+             int(identity["checkpoint_seq"]), package_digest),
+        ).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc).lower():
+            return None
+        raise
+    if row is None:
+        return None
+    return {
+        "generation_id": row[0], "snapshot_sha256": row[1],
+        "checkpoint_seq": int(row[2]), "package_digest": row[3],
+        "first_seen_at_ms": int(row[4]), "last_confirmed_at_ms": int(row[5]),
+        "revoked_at_ms": (int(row[6]) if row[6] is not None else None),
+        "revoke_reason": row[7],
+    }
+
+
 def _lane_digest(
     generation_identity: Mapping[str, Any],
     generation_check: Mapping[str, Any],
@@ -702,8 +816,12 @@ def _lane_digest(
         material += "package_digest=" + str(package_digest) + "|"
     if generation_check.get("status") != "UNBOUND":
         material += _evidence_canonical_json(generation_check) + "|"
+    if export_bound is not None and "page_index" in export_bound:
+        # R3 paging blocks bind page position and completeness into the
+        # digest; legacy export_bound markers retain their historical form.
+        material += "paging=" + _evidence_canonical_json(export_bound) + "|"
     material += _evidence_canonical_json(rows)
-    if export_bound is not None:
+    if export_bound is not None and "page_index" not in export_bound:
         material += "|export_bound=" + _evidence_canonical_json(export_bound)
     return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
@@ -779,6 +897,7 @@ def export_evidence_lanes(
     lane_allowlist: Any = None,
     require_bound: bool = False,
     binding_ledger_path: Path | None = None,
+    page_size: int | None = None,
 ) -> dict[str, Any]:
     """Export the four evidence lanes read-only, identity- and generation-bound.
 
@@ -805,6 +924,8 @@ def export_evidence_lanes(
     Honest MISSING: a lane whose table is absent on the source bus is
     reported MISSING, never as an empty measured set.
     """
+    if page_size is not None:
+        page_size = _validate_evidence_page_size(page_size)
     expected_identity = _generation_identity(generation)
     selected_lanes = _lane_allowlist(lane_allowlist, default=tuple(EVIDENCE_LANE_TABLES))
     explicit_source_identity = (
@@ -940,6 +1061,26 @@ def export_evidence_lanes(
             for row in con.execute("PRAGMA table_info(ipc_closed_loop_receipts)")
         } if "ipc_closed_loop_receipts" in tables else set()
         receipt_bindings: dict[str, dict[str, Any]] = {}
+        sidecar_bindings: dict[tuple[str, str], dict[str, Any]] = {}
+        if "cross_node_evidence_provenance" in tables:
+            for saved in con.execute(
+                "SELECT lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest"
+                " FROM cross_node_evidence_provenance"
+            ):
+                sidecar_bindings[(str(saved[0]), str(saved[1]))] = {
+                    "generation_id": saved[2], "snapshot_sha256": saved[3],
+                    "checkpoint_seq": saved[4], "package_digest": saved[5],
+                }
+        sidecar_conflict = any(
+            (
+                bound_package is not None
+                and str(binding.get("package_digest") or "").strip() != bound_package
+            )
+            or str(binding.get("generation_id") or "") != str(expected_identity["generation_id"])
+            or str(binding.get("snapshot_sha256") or "").strip().lower() != str(expected_identity["snapshot_sha256"]).strip().lower()
+            or int(binding.get("checkpoint_seq") or 0) != int(expected_identity["checkpoint_seq"])
+            for binding in sidecar_bindings.values()
+        )
         if "ipc_closed_loop_receipts" in tables:
             for receipt_row in con.execute(
                 "SELECT run_id, generation_id, snapshot_sha256, checkpoint_seq"
@@ -1032,7 +1173,7 @@ def export_evidence_lanes(
                     )
                     query_params = (str(source_generation_row["generation_id"]),)
             export_bound: dict[str, Any] | None = None
-            if lane == "observations":
+            if lane == "observations" and page_size is None:
                 # ERSIN5-CONTROL-MATH-R2 (5): bound the observation export
                 # growth.  The lane is a bounded newest-first window of at
                 # most OBSERVATION_EXPORT_ROW_LIMIT rows; the total source
@@ -1050,7 +1191,7 @@ def export_evidence_lanes(
                     "truncated": total_source_rows > row_limit,
                 }
             rows = [dict(r) for r in con.execute(query, query_params)]
-            if lane in ("observations", "rewards"):
+            if lane in ("observations", "rewards", "effect_receipts"):
                 # ERSIN5-TRANSPORT-CODERABBIT (1): only a matching receipt
                 # binding or the row's own saved provenance may attribute a
                 # row to a generation. The current canonical identity fills
@@ -1061,10 +1202,13 @@ def export_evidence_lanes(
                 # potentially historical and must stay unbound (the importer
                 # reports it as SKIPPED_UNBOUND) instead of receiving the
                 # current identity as false provenance.
-                epoch_known = bool(receipt_bindings) or source_generation_row is not None or generation_schema_error is not None
+                epoch_known = bool(receipt_bindings) or bool(sidecar_bindings) or source_generation_row is not None or generation_schema_error is not None
                 for row in rows:
                     run_id = str(row.get("run_id") or "")
-                    binding = receipt_bindings.get(run_id)
+                    # Stored sidecar provenance is the only binding on a
+                    # legacy target; preserve it on re-export instead of
+                    # dropping the package identity (or silently rebinding).
+                    binding = sidecar_bindings.get((lane, run_id)) or receipt_bindings.get(run_id)
                     first_bound = binding_ledger.get(run_id)
                     if binding:
                         for key in ("generation_id", "snapshot_sha256", "checkpoint_seq", "package_digest"):
@@ -1180,37 +1324,78 @@ def export_evidence_lanes(
                 if export_bound is not None and bool(export_bound["truncated"])
                 else None
             )
-            digest = _lane_digest(
-                generation_identity, generation_check, rows, bound_package, bound_marker
+            # R3: optional bounded pages cover the COMPLETE snapshot.  The
+            # legacy no-page_size path below remains byte-for-byte identical;
+            # paged exports never use the lossy observation LIMIT window.
+            page_rows_list = (
+                [rows]
+                if page_size is None
+                else [rows[index:index + page_size] for index in range(0, len(rows), page_size)] or [[]]
             )
-            payload = {
-                "lane": lane,
-                "generation": dict(generation_identity),
-                "generation_check": dict(generation_check),
-                "row_count": len(rows),
-                "digest": digest,
-                "rows": rows,
-            }
-            if bound_package is not None:
-                payload["package_digest"] = bound_package
-            if bound_marker is not None:
-                payload["export_bound"] = dict(bound_marker)
-            fname = f"evidence_{lane}_{gen_tag}_{digest[:16]}.json"
-            fpath = out_dir / fname
-            body = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
-            lane_result: dict[str, Any] = {
-                "file": fname, "digest": digest, "row_count": len(rows),
-            }
-            if export_bound is not None:
-                lane_result["total_source_rows"] = export_bound["total_source_rows"]
-                lane_result["truncated"] = export_bound["truncated"]
-            if fpath.is_file() and fpath.read_text(encoding="utf-8") == body:
-                lanes[lane] = {"status": "UNCHANGED", **lane_result}
+            page_results: list[dict[str, Any]] = []
+            for page_index, page_rows in enumerate(page_rows_list, start=1):
+                paging = None
+                if page_size is not None:
+                    paging = {
+                        "page_size": page_size,
+                        "page_index": page_index,
+                        "page_count": len(page_rows_list),
+                        "complete": page_index == len(page_rows_list),
+                    }
+                digest_check = dict(generation_check)
+                if sidecar_conflict:
+                    digest_check["provenance_conflict"] = True
+                digest = _lane_digest(
+                    generation_identity, digest_check, page_rows,
+                    bound_package, paging if paging is not None else bound_marker,
+                )
+                payload = {
+                    "lane": lane,
+                    "generation": dict(generation_identity),
+                    "generation_check": digest_check,
+                    "row_count": len(page_rows),
+                    "digest": digest,
+                    "rows": page_rows,
+                }
+                if bound_package is not None:
+                    payload["package_digest"] = bound_package
+                if sidecar_conflict:
+                    payload["provenance_conflict"] = True
+                if bound_marker is not None:
+                    payload["export_bound"] = dict(bound_marker)
+                if paging is not None:
+                    payload["paging"] = dict(paging)
+                if paging is None:
+                    fname = f"evidence_{lane}_{gen_tag}_{digest[:16]}.json"
+                else:
+                    fname = f"evidence_{lane}_{gen_tag}_p{page_index:04d}_{digest[:16]}.json"
+                fpath = out_dir / fname
+                body = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+                lane_result: dict[str, Any] = {
+                    "file": fname, "digest": digest, "row_count": len(page_rows),
+                }
+                if paging is not None:
+                    lane_result.update({"page_index": page_index, "page_count": len(page_rows_list)})
+                if export_bound is not None:
+                    lane_result["total_source_rows"] = export_bound["total_source_rows"]
+                    lane_result["truncated"] = export_bound["truncated"]
+                if fpath.is_file() and fpath.read_text(encoding="utf-8") == body:
+                    lane_result["status"] = "UNCHANGED"
+                else:
+                    tmp = out_dir / f".{fname}.tmp.{os.getpid()}"
+                    tmp.write_text(body, encoding="utf-8")
+                    os.replace(tmp, fpath)
+                    lane_result["status"] = "EXPORTED"
+                page_results.append(lane_result)
+            if page_size is None:
+                lanes[lane] = {"status": page_results[0]["status"], **page_results[0]}
             else:
-                tmp = out_dir / f".{fname}.tmp.{os.getpid()}"
-                tmp.write_text(body, encoding="utf-8")
-                os.replace(tmp, fpath)
-                lanes[lane] = {"status": "EXPORTED", **lane_result}
+                lanes[lane] = {
+                    "status": "UNCHANGED" if all(item["status"] == "UNCHANGED" for item in page_results) else "EXPORTED",
+                    "pages": page_results,
+                    "page_count": len(page_results),
+                    "row_count": len(rows),
+                }
         if binding_ledger_path is not None and new_binding_ledger_entries:
             # ERSIN5-TRANSPORT-CODERABBIT R2 (2): persist every NEW
             # bootstrap attribution additively and atomically; existing
@@ -1315,11 +1500,33 @@ def read_evidence_lane(
             raise _LaneValidationError(
                 "INVALID_LANE", "lane rows exceed the declared export bound"
             )
-    digest = _lane_digest(actual, check, rows, expected_package, export_bound)
+    paging = payload.get("paging")
+    if paging is not None:
+        if export_bound is not None or not isinstance(paging, dict):
+            raise _LaneValidationError("INVALID_LANE", "lane paging is malformed")
+        page_size = paging.get("page_size")
+        page_index = paging.get("page_index")
+        page_count = paging.get("page_count")
+        complete = paging.get("complete")
+        if (
+            isinstance(page_size, bool) or not isinstance(page_size, int)
+            or not CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[0] <= page_size <= CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[1]
+            or isinstance(page_index, bool) or not isinstance(page_index, int)
+            or isinstance(page_count, bool) or not isinstance(page_count, int)
+            or page_count < 1 or page_index < 1 or page_index > page_count
+            or not isinstance(complete, bool)
+            or complete != (page_index == page_count)
+            or len(rows) > page_size
+        ):
+            raise _LaneValidationError("INVALID_LANE", "lane paging is inconsistent")
+    digest = _lane_digest(actual, check, rows, expected_package, paging if paging is not None else export_bound)
     if str(payload.get("digest") or "") != digest:
         raise _LaneValidationError("INVALID_LANE", "lane digest mismatch")
     gen_tag = (actual["snapshot_sha256"] or actual["generation_id"] or "unbound")[:8]
-    expected_name = f"evidence_{payload['lane']}_{gen_tag}_{digest[:16]}.json"
+    if paging is None:
+        expected_name = f"evidence_{payload['lane']}_{gen_tag}_{digest[:16]}.json"
+    else:
+        expected_name = f"evidence_{payload['lane']}_{gen_tag}_p{paging['page_index']:04d}_{digest[:16]}.json"
     if path.name != expected_name:
         raise _LaneValidationError("INVALID_LANE", "lane filename does not match its bound identity/digest")
     return payload
@@ -1477,7 +1684,130 @@ def _assignment_evidence_id(
     ).hexdigest()
 
 
-def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None = None, package_digest: str | None = None, run_ids: list[str] | None = None) -> dict[str, Any]:
+def revoke_evidence_generation(
+    target_bus: Path,
+    generation: Mapping[str, Any],
+    package_digest: str,
+    reason: str,
+    *,
+    now_ms: int | None = None,
+) -> dict[str, Any]:
+    """Additively revoke one imported generation; never delete evidence."""
+    expected = _generation_identity(generation)
+    package = _package_binding(package_digest)
+    reason_text = str(reason or "").strip() or "unspecified"
+    bus = Path(target_bus)
+    _reject_production_bus_path(bus)
+    base = {"generation": dict(expected), "package_digest": package,
+            "reason": reason_text, "rows_deleted": 0}
+    if not bus.is_file() or bus.is_symlink():
+        return {**base, "status": "MISSING_BUS", "revoked": False}
+    stamp = int(now_ms) if now_ms is not None else _now_ms()
+    if stamp <= 0:
+        raise ValueError("now_ms must be a positive millisecond timestamp")
+    con = sqlite3.connect(str(bus), timeout=20.0, isolation_level=None)
+    try:
+        con.execute("PRAGMA busy_timeout=20000")
+        con.execute("BEGIN IMMEDIATE")
+        con.execute(CROSS_NODE_GENERATION_STATE_DDL)
+        con.execute(
+            "INSERT INTO cross_node_generation_state (generation_id,snapshot_sha256,"
+            " checkpoint_seq,package_digest,first_seen_at_ms,last_confirmed_at_ms,"
+            " revoked_at_ms,revoke_reason) VALUES (?,?,?,?,?,?,?,?)"
+            " ON CONFLICT(generation_id,snapshot_sha256,checkpoint_seq,package_digest)"
+            " DO UPDATE SET revoked_at_ms=excluded.revoked_at_ms,"
+            " revoke_reason=excluded.revoke_reason"
+            " WHERE excluded.revoked_at_ms > cross_node_generation_state.revoked_at_ms"
+            " OR cross_node_generation_state.revoked_at_ms IS NULL",
+            (expected["generation_id"], expected["snapshot_sha256"],
+             int(expected["checkpoint_seq"]), package, stamp, stamp, stamp, reason_text),
+        )
+        saved = _generation_state_row(con, expected, package)
+        if saved is None or saved.get("revoked_at_ms") is None:
+            raise ValueError("revocation could not be read back")
+        con.execute("COMMIT")
+        return {**base, "status": "REVOKED", "revoked": True,
+                "revoked_at_ms": saved["revoked_at_ms"],
+                "revoke_reason": saved.get("revoke_reason")}
+    except Exception:
+        try:
+            con.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        raise
+    finally:
+        con.close()
+
+
+def evidence_delivery_status(
+    bus_path: Path,
+    generation: Mapping[str, Any],
+    package_digest: str,
+) -> dict[str, Any]:
+    """Read the consumer's ack-bound continuation state without guessing."""
+    expected = _generation_identity(generation)
+    package = _package_binding(package_digest)
+    path = Path(bus_path)
+    if not path.is_file():
+        return {"status": "MISSING_BUS", "complete": False, "lanes": {}}
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        con.execute("PRAGMA query_only=ON")
+        tables = {str(row[0]) for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "cross_node_evidence_page_ack" not in tables:
+            return {"status": "NO_ACKS", "complete": False, "lanes": {}}
+        rows = con.execute(
+            "SELECT lane,page_index,page_count,digest,row_count,acked_at_ms"
+            " FROM cross_node_evidence_page_ack WHERE generation_id=? AND snapshot_sha256=?"
+            " AND checkpoint_seq=? AND package_digest=?",
+            (expected["generation_id"], expected["snapshot_sha256"],
+             int(expected["checkpoint_seq"]), package),
+        ).fetchall()
+    finally:
+        con.close()
+    if not rows:
+        return {"status": "NO_ACKS", "complete": False, "lanes": {}}
+    lanes: dict[str, Any] = {}
+    for lane in ("observations", "effect_receipts"):
+        per_lane = [row for row in rows if str(row[0]) == lane]
+        if not per_lane:
+            lanes[lane] = {"status": "NO_ACKS", "complete": False, "pending_pages": []}
+            continue
+        page_count = max(int(row[2]) for row in per_lane)
+        acked = sorted({int(row[1]) for row in per_lane})
+        pending = [index for index in range(1, page_count + 1) if index not in set(acked)]
+        lanes[lane] = {
+            "status": "COMPLETE" if not pending else "PENDING_PAGES",
+            "complete": not pending,
+            "page_count": page_count,
+            "acked_pages": acked,
+            "pending_pages": pending,
+            "acked_row_count": sum(int(row[4]) for row in per_lane),
+        }
+    complete = bool(lanes) and all(bool(entry.get("complete")) for entry in lanes.values())
+    return {"status": "COMPLETE" if complete else "PENDING_PAGES",
+            "complete": complete, "lanes": lanes}
+
+
+def _revoke_after_import_failure(
+    bus: Path,
+    generation: Mapping[str, Any],
+    package_digest: str,
+    status: str | None,
+) -> dict[str, Any]:
+    """Revoke only real chain errors, never honest missing/skip states."""
+    if status != "ERROR_AFTER_EVIDENCE_IMPORT" and status not in _REVOKING_IMPORT_STATUSES:
+        return {"status": "NOT_REVOKED", "reason": "import status " + str(status) + " is not an error"}
+    try:
+        return revoke_evidence_generation(
+            bus, generation, package_digest,
+            reason="cross_node_" + str(status).lower(),
+        )
+    except Exception as exc:
+        return {"status": "REVOCATION_FAILED", "error": f"{type(exc).__name__}: {exc}"}
+
+
+def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None = None, package_digest: str | None = None, run_ids: list[str] | None = None, max_age_seconds: float | None = None) -> dict[str, Any]:
     """Read allowed lanes from one RO snapshot with required provenance."""
     path = Path(bus_path)
     if not path.is_file():
@@ -1496,6 +1826,41 @@ def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None 
             for row in con.execute("SELECT lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest FROM cross_node_evidence_provenance"):
                 provenance[(str(row[0]), str(row[1]))] = {"generation_id": row[2], "snapshot_sha256": row[3], "checkpoint_seq": row[4], "package_digest": row[5]}
         result: dict[str, Any] = {"status": "OK", "bus_path": str(path), "observations": [], "effect_receipts": [], "assignments": [], "provenance_rows": len(provenance)}
+        if expected is not None:
+            state = _generation_state_row(con, expected, package or "")
+            if state is not None and state.get("revoked_at_ms") is not None:
+                result.update({
+                    "status": "GENERATION_REVOKED", "generation": dict(expected),
+                    "revoked_at_ms": state["revoked_at_ms"],
+                    "revoke_reason": state.get("revoke_reason"),
+                    "observation_count": 0, "receipt_count": 0,
+                    "assignment_count": 0, "reader_effect": False,
+                })
+                return result
+            if max_age_seconds is not None:
+                if (
+                    isinstance(max_age_seconds, bool)
+                    or not isinstance(max_age_seconds, (int, float))
+                    or not math.isfinite(float(max_age_seconds))
+                    or float(max_age_seconds) < 0.0
+                ):
+                    raise ValueError("max_age_seconds must be a finite non-negative number")
+                if state is None or _cross_node_generation_expired(
+                    state.get("last_confirmed_at_ms"), float(max_age_seconds)
+                ):
+                    result.update({
+                        "status": "GENERATION_EXPIRED", "generation": dict(expected),
+                        "last_confirmed_at_ms": (state or {}).get("last_confirmed_at_ms"),
+                        "observation_count": 0, "receipt_count": 0,
+                        "assignment_count": 0, "reader_effect": False,
+                    })
+                    return result
+            if state is not None:
+                result["generation_state"] = {
+                    "first_seen_at_ms": state["first_seen_at_ms"],
+                    "last_confirmed_at_ms": state["last_confirmed_at_ms"],
+                    "revoked": False,
+                }
         wanted = set(run_ids) if run_ids is not None else None
         for lane, table in (("observations", "ipc_framework_observations"), ("effect_receipts", "ipc_closed_loop_receipts")):
             if table not in tables:
@@ -1611,9 +1976,15 @@ def _lane_file_name_lane(name: str) -> str | None:
     digest16 = digest_part[:-5] if digest_part.endswith(".json") else ""
     if len(digest16) != 16 or any(ch not in "0123456789abcdef" for ch in digest16):
         return None
-    if not parts[-2]:
-        return None
-    lane = "_".join(parts[1:-2])
+    paged = len(parts) >= 5 and re.fullmatch(r"p\d{4}", parts[-2]) is not None
+    if paged:
+        if not parts[-3]:
+            return None
+        lane = "_".join(parts[1:-3])
+    else:
+        if not parts[-2]:
+            return None
+        lane = "_".join(parts[1:-2])
     return lane if lane in EVIDENCE_LANE_TABLES else None
 
 
@@ -1660,6 +2031,27 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     fail = lambda status, error=None, **extra: {"status": status, "error": error, "imported": 0, "duplicates": 0, "reader_effect": False, **extra}
     lane_root = Path(lane_dir)
     processed_dir = lane_root / "processed"
+    # Revocation/stale gates must run BEFORE the archived-replay fast path.
+    early_bus = Path(target_bus)
+    if early_bus.is_file() and not early_bus.is_symlink():
+        early = sqlite3.connect(early_bus.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+        try:
+            early.execute("PRAGMA query_only=ON")
+            state = _generation_state_row(early, expected, package)
+            if state is not None and state.get("revoked_at_ms") is not None:
+                return fail("GENERATION_REVOKED_SKIPPED")
+            early_tables = {str(row[0]) for row in early.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "cross_node_generation_state" in early_tables:
+                newer = early.execute(
+                    "SELECT checkpoint_seq FROM cross_node_generation_state"
+                    " WHERE package_digest=? AND revoked_at_ms IS NULL AND checkpoint_seq > ?"
+                    " ORDER BY checkpoint_seq DESC LIMIT 1",
+                    (package, int(expected["checkpoint_seq"])),
+                ).fetchone()
+                if newer is not None:
+                    return fail("STALE_GENERATION_SKIPPED")
+        finally:
+            early.close()
     files = sorted(lane_root.glob("evidence_*.json")) if lane_root.is_dir() else []
     processed_files = sorted(processed_dir.glob("evidence_*.json")) if processed_dir.is_dir() else []
     if not files and not processed_files:
@@ -1672,12 +2064,18 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     superseded_by_lane: dict[str, list[Path]] = {}
     for lane_name, group in files_by_lane.items():
         if lane_name in selected_lanes:
-            newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
-            active.append(newest)
-            for other in group:
-                if other != newest:
-                    skipped.append({"file": other.name, "status": "SUPERSEDED"})
-                    superseded_by_lane.setdefault(lane_name, []).append(other)
+            paged = [item for item in group if re.search(r"_p\d{4}_", item.name)]
+            if paged:
+                # A paged delivery is a SET, not one newest file: every
+                # verified page must remain active until its ack is written.
+                active.extend(sorted(paged, key=lambda item: item.name))
+            else:
+                newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
+                active.append(newest)
+                for other in group:
+                    if other != newest:
+                        skipped.append({"file": other.name, "status": "SUPERSEDED"})
+                        superseded_by_lane.setdefault(lane_name, []).append(other)
         else:
             skipped.extend({"file": item.name, "status": "LANE_NOT_ALLOWED"} for item in group)
     if not active:
@@ -1848,6 +2246,7 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     accepted: dict[str, list[dict[str, Any]]] = {lane: [] for lane in selected_lanes}
     reports: dict[str, Any] = {}
     delivered_files: list[Path] = []
+    page_meta: list[dict[str, Any]] = []
     seen = 0
     for path in active:
         try:
@@ -1857,7 +2256,17 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                 skipped.append({"file": path.name, "status": exc.code})
                 continue
             return fail(exc.code, str(exc))
+        if payload.get("provenance_conflict"):
+            return fail("PACKAGE_MISMATCH_SKIPPED", skipped_files=skipped)
         lane = str(payload["lane"])
+        paging = payload.get("paging")
+        page_meta.append({
+            "lane": lane,
+            "page_index": int((paging or {}).get("page_index", 1)),
+            "page_count": int((paging or {}).get("page_count", 1)),
+            "digest": str(payload["digest"]),
+            "row_count": int(payload["row_count"]),
+        })
         if lane not in accepted:
             skipped.append({"file": path.name, "status": "LANE_NOT_ALLOWED"})
             continue
@@ -1910,6 +2319,26 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     bus = Path(target_bus)
     if not bus.is_file() or bus.is_symlink():
         return fail("MISSING_BUS")
+    # R3: a revoked generation cannot be resurrected, and a confirmed newer
+    # generation of the same package makes an older delivery stale.
+    precheck = sqlite3.connect(bus.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        precheck.execute("PRAGMA query_only=ON")
+        state = _generation_state_row(precheck, expected, package)
+        if state is not None and state.get("revoked_at_ms") is not None:
+            return fail("GENERATION_REVOKED_SKIPPED", skipped_files=skipped)
+        tables_before = {str(row[0]) for row in precheck.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "cross_node_generation_state" in tables_before:
+            newer = precheck.execute(
+                "SELECT checkpoint_seq FROM cross_node_generation_state"
+                " WHERE package_digest=? AND revoked_at_ms IS NULL"
+                " AND checkpoint_seq > ? ORDER BY checkpoint_seq DESC LIMIT 1",
+                (package, int(expected["checkpoint_seq"])),
+            ).fetchone()
+            if newer is not None:
+                return fail("STALE_GENERATION_SKIPPED", skipped_files=skipped)
+    finally:
+        precheck.close()
     inserted = duplicates = 0
     replaced_assignments = 0
     run_ids: list[str] = []
@@ -1932,6 +2361,8 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         if native_obs:
             obs = obs + provenance_fields
         con.execute(CROSS_NODE_PROVENANCE_DDL)
+        con.execute(CROSS_NODE_EVIDENCE_PAGE_ACK_DDL)
+        con.execute(CROSS_NODE_GENERATION_STATE_DDL)
 
         def persist_provenance(lane: str, evidence_id: str, row: Mapping[str, Any]) -> None:
             values = [
@@ -2098,6 +2529,45 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                     " imported_at_ms=excluded.imported_at_ms",
                     (source_generation, write_seq, len(new_values), int(time.time() * 1000.0)),
                 )
+        now_ms = _now_ms()
+        for meta in page_meta:
+            con.execute(
+                "INSERT OR IGNORE INTO cross_node_evidence_page_ack"
+                " (generation_id,snapshot_sha256,checkpoint_seq,package_digest,lane,"
+                " page_index,page_count,digest,row_count,acked_at_ms)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (expected["generation_id"], expected["snapshot_sha256"],
+                 int(expected["checkpoint_seq"]), package, meta["lane"],
+                 meta["page_index"], meta["page_count"], meta["digest"],
+                 meta["row_count"], now_ms),
+            )
+        # Register the confirmed generation and additively revoke superseded
+        # older generations of the same package; no evidence is deleted.
+        con.execute(
+            "INSERT INTO cross_node_generation_state"
+            " (generation_id,snapshot_sha256,checkpoint_seq,package_digest,"
+            " first_seen_at_ms,last_confirmed_at_ms,revoked_at_ms,revoke_reason)"
+            " VALUES (?,?,?,?,?,?,NULL,NULL)"
+            " ON CONFLICT(generation_id,snapshot_sha256,checkpoint_seq,package_digest)"
+            " DO UPDATE SET last_confirmed_at_ms=excluded.last_confirmed_at_ms,"
+            " revoked_at_ms=NULL,revoke_reason=NULL",
+            (expected["generation_id"], expected["snapshot_sha256"],
+             int(expected["checkpoint_seq"]), package, now_ms, now_ms),
+        )
+        older = con.execute(
+            "SELECT generation_id,snapshot_sha256,checkpoint_seq FROM cross_node_generation_state"
+            " WHERE package_digest=? AND checkpoint_seq < ? AND revoked_at_ms IS NULL",
+            (package, int(expected["checkpoint_seq"])),
+        ).fetchall()
+        revoked_older = 0
+        for old_generation, old_snapshot, old_checkpoint in older:
+            con.execute(
+                "UPDATE cross_node_generation_state SET revoked_at_ms=?,revoke_reason=?"
+                " WHERE generation_id=? AND snapshot_sha256=? AND checkpoint_seq=? AND package_digest=?",
+                (now_ms, "superseded_by_confirmed_generation", old_generation,
+                 old_snapshot, int(old_checkpoint), package),
+            )
+            revoked_older += 1
         con.execute("COMMIT")
     except _LaneValidationError as exc:
         try: con.execute("ROLLBACK")
@@ -2150,7 +2620,7 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                 for path in paths:
                     _archive_additively(path, archived_superseded)
     reader = read_cross_node_bus(bus, generation=expected, package_digest=package, run_ids=sorted(set(run_ids)))
-    result = {"status": "IMPORTED" if inserted else "REPLAYED", "bus_path": str(bus), "generation": expected, "package_digest": package, "lane_allowlist": list(selected_lanes), "imported": inserted, "duplicates": duplicates, "replaced_assignments": replaced_assignments, "lanes": reports, "skipped_files": skipped, "archived_files": archived, "archived_superseded_files": archived_superseded, "archive_dir": str(processed_dir), "archive_conflicts": archive_conflicts, "reader": reader, "reader_effect": bool(reader.get("reader_effect")), "provenance_storage": "cross_node_evidence_provenance", "E2": 0, "E3": 0, "full_loop_accepted": False}
+    result = {"status": "IMPORTED" if inserted else "REPLAYED", "bus_path": str(bus), "generation": expected, "package_digest": package, "lane_allowlist": list(selected_lanes), "imported": inserted, "duplicates": duplicates, "replaced_assignments": replaced_assignments, "lanes": reports, "skipped_files": skipped, "archived_files": archived, "archived_superseded_files": archived_superseded, "archive_dir": str(processed_dir), "archive_conflicts": archive_conflicts, "reader": reader, "reader_effect": bool(reader.get("reader_effect")), "provenance_storage": "cross_node_evidence_provenance", "delivery": evidence_delivery_status(bus, expected, package), "generation_state": {"status": "CONFIRMED", "last_confirmed_at_ms": now_ms, "revoked_older_generations": revoked_older, "page_acks": len(page_meta)}, "E2": 0, "E3": 0, "full_loop_accepted": False}
     if report_path is not None:
         _write_json_atomic(Path(report_path), result)
     return result
@@ -2354,23 +2824,50 @@ def run_generation_bound_ucb_effect(*, ipc_dir: Path, memory_dir: Path, canonica
         imported = import_evidence_lanes(Path(evidence_dir), bus, evidence_generation or canonical, evidence_package_digest, report_path=ipc_dir / "cross_node_evidence_import.json")
         if imported.get("status") not in {"IMPORTED", "REPLAYED"}:
             imported.setdefault("exit_code", 2)
+            imported["generation_revocation"] = _revoke_after_import_failure(
+                bus, evidence_generation or canonical,
+                str(evidence_package_digest or selection["package_digest"]),
+                imported.get("status"),
+            )
             return imported
         if not imported.get("reader_effect"):
             imported.update(status="READER_EFFECT_MISSING", exit_code=2)
+            imported["generation_revocation"] = _revoke_after_import_failure(
+                bus, evidence_generation or canonical,
+                str(evidence_package_digest or selection["package_digest"]),
+                "READER_EFFECT_MISSING",
+            )
             return imported
     try:
         from research.quality_atlas.release_learning import load_verified_leontief_ucb1_next_assignments_from_bus, plan_next_audit_assignments
         kwargs = {"repo_root": REPO_ROOT, "priors_path": selection["priors_path"], "dual_graph_state_path": selection["dual_graph_state_path"], "bus_path": bus, "reward_policy": "zero", "provenance": {"package_digest": str(selection["package_digest"]), "generation_id": str(canonical["generation_id"]), "checkpoint_seq": str(canonical["checkpoint_seq"])}}
         kwargs["steps"] = bounded_steps
         writer = plan_next_audit_assignments(**kwargs)
+        # Bind success to the writer's actual input generation; a fresh
+        # older run must never be attributed to this canary invocation.
+        writer_generation = (writer.get("inputs") or {}).get("generation") or {}
+        if (
+            str(writer_generation.get("snapshot_sha256") or "").strip().lower()
+            != str(canonical["snapshot_sha256"]).strip().lower()
+            or isinstance(writer_generation.get("checkpoint_seq"), bool)
+            or int(writer_generation.get("checkpoint_seq") or 0) != int(canonical["checkpoint_seq"])
+        ):
+            raise ValueError("writer generation differs from the selected canonical generation")
         ucb_reader = load_verified_leontief_ucb1_next_assignments_from_bus(bus, expected_generation={"snapshot_sha256": canonical["snapshot_sha256"], "checkpoint_seq": canonical["checkpoint_seq"]})
     except Exception as exc:
-        return {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}", "selection": selection, "evidence_import": imported, "exit_code": 2, "E2": 0, "E3": 0, "full_loop_accepted": False}
+        revocation = None
+        if imported is not None:
+            revocation = _revoke_after_import_failure(
+                bus, evidence_generation or canonical,
+                str(evidence_package_digest or selection["package_digest"]),
+                "ERROR_AFTER_EVIDENCE_IMPORT",
+            )
+        return {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}", "selection": selection, "evidence_import": imported, "generation_revocation": revocation, "exit_code": 2, "E2": 0, "E3": 0, "full_loop_accepted": False}
     evidence_reader = (imported or {}).get("reader")
     effect = {"observations_read": int((evidence_reader or {}).get("observation_count") or 0), "receipts_read": int((evidence_reader or {}).get("receipt_count") or 0), "assignments_read": len((ucb_reader or {}).get("assignments") or []), "reader_receipts_read": len((ucb_reader or {}).get("receipts") or [])}
     evidence_ok = imported is None or (effect["observations_read"] > 0 and effect["receipts_read"] > 0)
     reader_ok = bool(ucb_reader and effect["assignments_read"] > 0 and effect["reader_receipts_read"] > 0 and evidence_ok)
-    result = {"status": "READER_EFFECT_OK" if reader_ok else "READER_EFFECT_MISSING", "reader_id": reader_id, "generation": canonical, "package_digest": selection["package_digest"], "checkpoint_seq": canonical["checkpoint_seq"], "selection": selection, "evidence_import": imported, "writer": {"status": writer.get("status"), "bus": writer.get("bus"), "generation": (writer.get("inputs") or {}).get("generation"), "receipts": writer.get("receipts"), "leontief_effect": writer.get("leontief_effect")}, "reader": {"ucb": ucb_reader, "evidence": evidence_reader}, "effect": effect, "reader_effect": reader_ok, "base_arrow_unchanged": True, "E2": 0, "E3": 0, "full_loop_accepted": False, "production_claim": False, "exit_code": 0 if reader_ok else 2}
+    result = {"status": "READER_EFFECT_OK" if reader_ok else "READER_EFFECT_MISSING", "reader_id": reader_id, "generation": canonical, "package_digest": selection["package_digest"], "checkpoint_seq": canonical["checkpoint_seq"], "selection": selection, "evidence_import": imported, "evidence_delivery": (imported or {}).get("delivery"), "writer": {"status": writer.get("status"), "bus": writer.get("bus"), "generation": (writer.get("inputs") or {}).get("generation"), "receipts": writer.get("receipts"), "leontief_effect": writer.get("leontief_effect")}, "reader": {"ucb": ucb_reader, "evidence": evidence_reader}, "effect": effect, "reader_effect": reader_ok, "base_arrow_unchanged": True, "E2": 0, "E3": 0, "full_loop_accepted": False, "production_claim": False, "exit_code": 0 if reader_ok else 2}
     _write_json_atomic(ipc_dir / "cross_node_reader_effect.json", result)
     return result
 
@@ -2922,6 +3419,12 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_PACKAGE_DIGEST", ""),
         help="Explicit package binding for evidence lanes (required for a bound reader)",
     )
+    parser.add_argument(
+        "--evidence-page-size",
+        type=int,
+        default=int(os.environ.get("SHADOW_CROSS_NODE_EVIDENCE_PAGE_SIZE", "0")),
+        help="Optional bounded page size 1..5000; 0 preserves the legacy whole-lane export",
+    )
     args = parser.parse_args(argv)
     if args.production_evidence_transport:
         try:
@@ -3006,6 +3509,7 @@ def main(argv: list[str] | None = None) -> int:
                     evidence_generation if args.evidence_generation else None
                 ),
                 package_digest=evidence_package or None,
+                page_size=(args.evidence_page_size or None),
             )
             evidence_lanes["source_binding_discovery"] = discovered
             evidence_lanes["evidence_generation"] = evidence_generation

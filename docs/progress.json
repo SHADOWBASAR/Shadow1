@@ -1,4 +1,33 @@
 {
+  "ersin5_resume_2026_12_31": {
+    "task_id": "ERSIN5-RESUME-20261231",
+    "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
+    "updated_at_utc": "2027-01-01T02:27:13Z",
+    "report": "docs/reports/2026-12-31-ersin5-resume-and-next-plan.json",
+    "integration_branch": "feat/g0-unified-freeze",
+    "integration_head": "bc11e11db7525efc3270387c554f4a91790df344",
+    "replay_status": "PASSED_R5_9_OF_9_REPLAY_TEST_EXIT_0_COMMIT_3E54B9E0",
+    "replay_details": {
+      "vm1_pid_bash": 1482555,
+      "log": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/test_run_pkg176_r3.log",
+      "started_utc_approx": "2026-12-31T22:01:15Z",
+      "observed_utc": "2026-12-31T22:35:53Z",
+      "state": "compiling sui fork deps (CARGO_INCREMENTAL=0, RUSTFLAGS=-Cdebuginfo=0, -j2, flock /srv/shadow/staging/.ersin5-cargo.lock), no errors so far",
+      "old_processes_ended": "PIDs 147385 and 251564/251566 ended before r3 took the lock",
+      "exit_marker": "REPLAY_TEST_EXIT=<rc> appended by remote wrapper on completion",
+      "watcher": "read-only SSH watcher re-armed 2026-12-31T22:40Z after Gateway restart killed the previous local watcher; remote r3 unaffected"
+    },
+    "rust_g0_reconfirmed": "g0_interface_contracts 11/11, RUST_G0_TEST_EXIT=0 on VM1 staging 2026-12-31T21:48Z",
+    "coderabbit_status": "final full-chain review deferred until after replay commit; previous review process killed by Gateway restart, re-run planned post-commit",
+    "sonarcloud_status": "Consolidated R3 chain 6efa0b5c0ae808b278bd7eed6e7dfe1cc25926af is committed with all previous security fixes and the validator/V7/Static/SMT/Control/Cross-Node hardening. Regression 404 passed/17 skipped/37 subtests on Python 3.12 and 240 passed/1 skipped/37 subtests on Python 3.13; secret scan clean. Fresh automatic PR7 analysis and ADO are pending; no green gate claimed yet",
+    "ci_sonar_fix": "feat/g0-unified-freeze added to .github/workflows/ci.yml push and Sonar branch guards plus the matching contract; 25 passed, YAML_OK, targeted secret scan clean",
+    "ci_followup": "Replay 3e54b9e0 and consolidated R3 chain 6efa0b5c are committed; the next push and commit-bound CI/Sonar readback are pending. ADO53 green applies only to the previous PR merge",
+    "ado47_followup": "ADO47 completed failed on exact 16179e48: 1275 passed/20 skipped/5 deselected/7 failed. Root cause of five Prometheus failures was missing checkout:self in the Python stage (stale agent tree); pipeline checkout and contract assertion added. SQL underscore literal and cygpath POSIX portability corrected. Full affected regression 77 passed/12 skipped/exit 0; fix 6a4b6658 pushed to all remotes and ADO48 queued",
+    "production_cutover": false,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg165_t8_ssot_2026_12_30": {
     "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
     "status": "COMPLETED_WAVE_A_T8_DOCS_SSOT_INDEX_PARITY_SYNCED_CLOUD_REINDEX_DEFERRED_TO_FREEZE",
@@ -906,7 +935,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-30T11:28:30+00:00",
+  "updated_at": "2026-12-31T21:58:00.018Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -972,9 +1001,9 @@
     },
     "active_azure_topology_pointer": "config/azure-targets.json"
   },
-  "canonical_progress": "PKG-162 PRE_FINAL: R1 VM2 131 PASS RC0; R123 counterexamples require owner fixes; R4 13/14 native runs RC0, pkg30 pyarrow RC101; Movy v2 4/4 RC0. Ersin5-Dual-VM (20.7.147.218/20.84.49.17) SSOT-synced 2026-12-29, STAGING/kein GO (Runbook §6-Gates), alte VMs gestoppt; 3 SSOT-Test-Suiten re-ankert (echte RCs im Reanchor-Report). Runtime/CI/G0/release open; E2=E3=0/full_loop_accepted=false.",
-  "current_phase": "PKG165_WAVE_A_T8_DOCS_SSOT_INDEX_PARITY_SYNCED",
-  "current_execution_pointer": "docs/progress.json#/pkg165_t8_ssot_2026_12_30",
+  "canonical_progress": "ERSIN5-RESUME-20261231: published integration 0622ae90 verified on origin/gitlab/azure; native Movy 67/67 and Rust-G0 11/11 are recorded; replay focused run is being repeated after a framework-fixture correction; final CodeRabbit, ADO, Sonar, dual-VM and recovery gates remain open; no production cutover; E2=E3=0/full_loop_accepted=false.",
+  "current_phase": "ERSIN5_REPLAY_AND_FINAL_RELEASE_GATES",
+  "current_execution_pointer": "docs/progress.json#/ersin5_resume_2026_12_31",
   "pkg150_ro_gate_and_commit_2026_12_25": {
     "pkg_range": "PKG-150",
     "task_id": "PKG150-STEP-C-COMMIT-20261225",
@@ -2762,10 +2791,10 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-165",
+  "active_pkg": "PKG-174",
   "completed_through_pkg": "PKG-164",
-  "git_head": "56d5a0b3",
-  "git_head_full": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "git_head": "0622ae90",
+  "git_head_full": "0622ae90493d29e77ac46e36d9c897db163707ab",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -3907,7 +3936,7 @@
     "E3_requirement": "Mainnet PARALLAX Replay > $100 + Zero-Loss Control",
     "full_loop_accepted": false
   },
-  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "source_revision": "0622ae90493d29e77ac46e36d9c897db163707ab",
   "version": "v29.2",
   "pkg148b_primary_cutover_and_secondary_bootstrap_2026_12_25": {
     "version": "v27.3",
@@ -4256,7 +4285,7 @@
       "note": "Worktree source index only; dirty anchor and symbol/caller counts are not Primary guest provenance or runtime/E2/E3 acceptance."
     }
   },
-  "active_work_order": "PKG162-ERSIN5-SSOT-SYNC",
+  "active_work_order": "ERSIN5-RESUME-20261231",
   "pkg157_n4_n5_n7_t8_n9_matrix_2026_12_27": {
     "version": "PKG-157",
     "status": "PARTIAL_SOURCE_AND_VM_VERIFIED",
