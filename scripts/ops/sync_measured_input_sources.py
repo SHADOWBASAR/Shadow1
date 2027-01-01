@@ -144,6 +144,25 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _safe_local_path(path: Path) -> Path:
+    """Contain local writes in the repo, canonical prod root or temp dir."""
+    candidate = Path(path)
+    if not candidate.is_absolute() or ".." in candidate.parts:
+        raise ValueError("unsafe_local_output_path")
+    for component in (candidate, *candidate.parents):
+        if component.is_symlink():
+            raise ValueError("symlink_local_output_path")
+    resolved = candidate.resolve()
+    roots = (
+        Path("/srv/shadow/prod"),
+        Path(__file__).resolve().parents[2],
+        Path(tempfile.gettempdir()),
+    )
+    if not any(resolved == root or root in resolved.parents for root in roots):
+        raise ValueError("local_output_outside_allowlist")
+    return resolved
+
+
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"non_finite_json_number:{value}")
 
@@ -153,6 +172,7 @@ def _json_loads(data: bytes) -> Any:
 
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path = _safe_local_path(Path(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     old_mode = None
     try:
@@ -160,7 +180,7 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
     except FileNotFoundError:
         pass
     fd, tmp_name = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
-    tmp_path = Path(tmp_name)
+    tmp_path = _safe_local_path(Path(tmp_name))
     try:
         if old_mode is not None:
             os.chmod(tmp_path, old_mode)
@@ -214,8 +234,41 @@ def _ssh_base_command(ssh_key: Path, connect_timeout: int) -> list[str]:
     ]
 
 
+def _remote_source_path(raw: PurePosixPath) -> str:
+    value = str(raw)
+    path = PurePosixPath(value)
+    allowed = {
+        str(DEFAULT_REMOTE_ROOT / spec.relative_path)
+        for spec in SOURCE_SPECS
+    }
+    if (
+        not value.startswith("/") or ".." in path.parts
+        or any(ch.isspace() for ch in value) or "\x00" in value
+        or value not in allowed
+    ):
+        raise ValueError("unsafe_remote_source_path")
+    return value
+
+
+def _remote_command_line(command: Iterable[str]) -> str:
+    """Allow only the fixed remote Python probe/transfer operations."""
+    argv = [str(part) for part in command]
+    if len(argv) != 5 or argv[0] != "/usr/bin/python3" or argv[1] != "-c":
+        raise ValueError("unsafe_remote_python_argv")
+    if argv[2] not in {_REMOTE_PROBE, _REMOTE_TRANSFER}:
+        raise ValueError("remote_program_not_allowlisted")
+    path = _remote_source_path(PurePosixPath(argv[3]))
+    try:
+        limit = int(argv[4])
+    except ValueError as exc:
+        raise ValueError("invalid_remote_source_limit") from exc
+    if limit < 1 or limit > 64 * 1024 * 1024:
+        raise ValueError("invalid_remote_source_limit")
+    return shlex.join([argv[0], argv[1], argv[2], path, str(limit)])
+
+
 def _run_ssh(
-    remote_command: str,
+    remote_command: Iterable[str],
     *,
     ssh_key: Path,
     connect_timeout: int,
@@ -223,7 +276,7 @@ def _run_ssh(
     stdout: Any = subprocess.PIPE,
     runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
 ) -> subprocess.CompletedProcess:
-    command = _ssh_base_command(ssh_key, connect_timeout) + [remote_command]
+    command = _ssh_base_command(ssh_key, connect_timeout) + [_remote_command_line(remote_command)]
     env = dict(os.environ)
     env.update({
         "PAGER": "cat",
@@ -261,11 +314,10 @@ def _remote_probe(
     max_source_bytes: int,
     runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
 ) -> Dict[str, Any]:
-    command = "python3 -c {} {} {}".format(
-        shlex.quote(_REMOTE_PROBE),
-        shlex.quote(str(remote_path)),
-        int(max_source_bytes),
-    )
+    command = [
+        "/usr/bin/python3", "-c", _REMOTE_PROBE,
+        str(remote_path), str(int(max_source_bytes)),
+    ]
     result = _run_ssh(
         command,
         ssh_key=ssh_key,
@@ -301,6 +353,8 @@ def fetch_remote_source(
     runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
 ) -> Dict[str, Any]:
     """Fetch one source with remote-before/after and local transfer hashes."""
+    if remote_root != DEFAULT_REMOTE_ROOT:
+        raise ValueError("canonical_vm2_remote_root_required")
     remote_path = remote_root / spec.relative_path
     before = _remote_probe(
         remote_path,
@@ -322,11 +376,10 @@ def fetch_remote_source(
 
     staged_path = spec.staged_path(staged_root)
     staged_path.parent.mkdir(parents=True, exist_ok=True)
-    transfer_command = "python3 -c {} {} {}".format(
-        shlex.quote(_REMOTE_TRANSFER),
-        shlex.quote(str(remote_path)),
-        int(max_source_bytes),
-    )
+    transfer_command = [
+        "/usr/bin/python3", "-c", _REMOTE_TRANSFER,
+        str(remote_path), str(int(max_source_bytes)),
+    ]
     with staged_path.open("wb") as handle:
         _run_ssh(
             transfer_command,

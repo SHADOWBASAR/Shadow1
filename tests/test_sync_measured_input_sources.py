@@ -373,3 +373,18 @@ def test_production_run_rejects_noncanonical_layout_before_any_write(tmp_path: P
             ssh_key=tmp_path / "not-used",
         )
     assert not (tmp_path / "other-ipc").exists()
+
+
+def test_atomic_write_rejects_traversal_and_remote_argv_rejects_unapproved_input(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unsafe_local_output_path"):
+        sync._atomic_write_bytes(tmp_path / "../escape.json", b"{}")
+    with pytest.raises(ValueError, match="remote_program_not_allowlisted"):
+        sync._remote_command_line([
+            "/usr/bin/python3", "-c", "print(1)",
+            "/srv/shadow/prod/data/memory/verified_findings_ledger.jsonl", "16",
+        ])
+    with pytest.raises(ValueError, match="unsafe_remote_source_path"):
+        sync._remote_command_line([
+            "/usr/bin/python3", "-c", sync._REMOTE_TRANSFER,
+            "/etc/passwd", "16",
+        ])
