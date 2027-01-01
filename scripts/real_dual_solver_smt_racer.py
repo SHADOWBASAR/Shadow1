@@ -162,6 +162,15 @@ PEER_PULL_QUEUE_SHM = str(
     PurePosixPath("/", "dev", "shm", "shadow_ipc", "grounded_smt_queue")
 )
 PEER_PULL_QUEUES_DEFAULT = (PEER_PULL_QUEUE_DURABLE, PEER_PULL_QUEUE_SHM)
+# Backward-compatible single-queue value for installed/legacy callers.  The
+# active peer-pull implementation intentionally uses resolve_peer_pull_queues()
+# and its canonical durable+SHM pair; this attribute preserves the older public
+# contract (explicit override, else the local grounded runtime queue) without
+# weakening the CR-SMT-QUEUE-R3 default semantics.
+PEER_PULL_QUEUE = (
+    os.environ.get("SHADOW_SMT_RACER_PEER_QUEUE", "").strip()
+    or GROUNDED_SMT_QUEUE_DIR
+)
 PEER_PULL_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_PEER_TIMEOUT_S", "30"))
 
 
