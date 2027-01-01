@@ -70,6 +70,7 @@ MIN_LBUG_BUFFER_POOL_MB = 4096
 MAX_LBUG_BUFFER_POOL_MB = 8192
 LBUG_RECOVERY_MAX_ATTEMPTS = 3
 LBUG_RECOVERY_RETRY_DELAY_SEC = 0.25
+_MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE = 2000
 CANONICAL_DATALOG_EDGES: tuple[str, ...] = (
     "WRITES_SHARED",
     "READS_FEED",
@@ -3259,48 +3260,227 @@ class LadybugGraphEngine:
             self._exec(query, {"src": src_val, "dst": dst_val, **merge_props, **set_props})
             stats[ingested_key] += 1
 
-        for record in _as_records(cpg_nodes, "node_id"):
-            self.upsert_cpg_node(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _preserve_content_digest=_historical_migration,
-            )
-            cpg_id = str(record.get("node_id") or record.get("cpg_id") or "")
-            if cpg_id:
-                existing_node_cache.add(("CpgNode", "cpg_id", cpg_id))
-            stats["cpg_nodes_ingested"] += 1
+        # Keep the public single-record upserts unchanged for other callers.
+        # The full-sync hot path uses bounded UNWIND batches instead.  Presence
+        # flags retain the single-upsert distinction between an absent optional
+        # field (no ON MATCH assignment) and a present, possibly empty value.
+        def _exec_upsert_batches(query: str, rows: List[Dict[str, Any]]) -> None:
+            step = max(1, int(_MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE))
+            for offset in range(0, len(rows), step):
+                self._exec(query, {"rows": rows[offset : offset + step]})
 
+        def _presence_params(
+            record: Dict[str, Any], params: Dict[str, Any], fields: Sequence[str]
+        ) -> Dict[str, Any]:
+            return {
+                **params,
+                **{f"has_{field}": field in record for field in fields},
+            }
+
+        def _batch_assignments(
+            label: str, fields: Sequence[str], *, content_fields: Sequence[str] = ()
+        ) -> List[str]:
+            # Reuse the canonical single-upsert assignment builder, then add a
+            # per-row guard for fields absent from that particular input record.
+            template = {field: None for field in fields}
+            assignments = _upsert_assignments(
+                label,
+                fields,
+                template,
+                content_fields=content_fields,
+                historical=_historical_migration,
+            )
+            batched: List[str] = []
+            for field, assignment in zip(fields, assignments):
+                assignment = assignment.replace(
+                    f"{label}.{field} = CASE WHEN",
+                    f"{label}.{field} = CASE WHEN NOT row.has_{field} "
+                    f"THEN {label}.{field} WHEN",
+                    1,
+                )
+                batched.append(assignment.replace(f"${field}", f"row.{field}"))
+            return batched
+
+        cpg_query = """UNWIND $rows AS row
+               MERGE (c:CpgNode {cpg_id: row.cpg_id})
+               ON CREATE SET c.protocol = row.protocol, c.module_id = row.module_id,
+                   c.function_name = row.function_name, c.defect_tags = row.defect_tags,
+                   c.cpg_vec_64 = row.cpg_vec_64, c.content_digest = row.content_digest,
+                   c.first_affected = row.first_affected, c.first_fixed = row.first_fixed,
+                   c.is_stale = row.is_stale, c.node_id = row.node_id,
+                   c.protocol_name = row.protocol_name, c.node_type = row.node_type,
+                   c.is_entry = row.is_entry
+               ON MATCH SET c.node_id = row.node_id,
+                   c.protocol = CASE WHEN c.protocol IS NULL OR c.protocol = '' THEN row.protocol ELSE c.protocol END,
+                   c.protocol_name = CASE WHEN c.protocol_name IS NULL OR c.protocol_name = '' THEN row.protocol_name ELSE c.protocol_name END,
+                   c.module_id = CASE WHEN c.module_id IS NULL OR c.module_id = '' THEN row.module_id ELSE c.module_id END,
+                   c.function_name = CASE WHEN c.function_name IS NULL OR c.function_name = '' THEN row.function_name ELSE c.function_name END,
+                   c.node_type = CASE WHEN c.node_type IS NULL OR c.node_type = '' THEN row.node_type ELSE c.node_type END,
+                   c.defect_tags = CASE WHEN c.defect_tags IS NULL OR c.defect_tags = '' THEN row.defect_tags ELSE c.defect_tags END"""
+        # ingest_movy_repo_graph always supplies content_digest, so the regular
+        # path always refreshes it exactly like upsert_cpg_node does when that
+        # key is present; historical migration remains purely additive.
+        if _historical_migration:
+            cpg_query += (
+                ", c.content_digest = CASE WHEN c.content_digest IS NULL OR c.content_digest = '' "
+                "THEN row.content_digest ELSE c.content_digest END"
+            )
+        else:
+            cpg_query += ", c.content_digest = row.content_digest"
+
+        ast_fields = (
+            "cpg_node_id", "module_id", "function_name", "ast_kind", "code_text", "content_digest"
+        )
+        ast_assignments = _batch_assignments(
+            "a", ast_fields, content_fields=("code_text", "content_digest")
+        )
+        ast_assignments.append(
+            "a.line_number = CASE WHEN row.line_number IS NULL THEN a.line_number "
+            "WHEN a.line_number IS NULL THEN row.line_number ELSE a.line_number END"
+        )
+        ast_query = (
+            """UNWIND $rows AS row
+               MERGE (a:AstNode {node_id: row.node_id})
+               ON CREATE SET a.cpg_node_id = row.cpg_node_id, a.module_id = row.module_id,
+                   a.function_name = row.function_name, a.ast_kind = row.ast_kind,
+                   a.code_text = row.code_text, a.line_number = row.line_number,
+                   a.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(ast_assignments)
+        )
+
+        cfg_fields = (
+            "cpg_node_id", "module_id", "function_name", "block_kind", "condition_expr", "content_digest"
+        )
+        cfg_assignments = _batch_assignments(
+            "b", cfg_fields, content_fields=("condition_expr", "content_digest")
+        )
+        cfg_assignments.append(
+            "b.block_index = CASE WHEN row.block_index IS NULL THEN b.block_index "
+            "WHEN b.block_index IS NULL THEN row.block_index ELSE b.block_index END"
+        )
+        cfg_query = (
+            """UNWIND $rows AS row
+               MERGE (b:CfgBlock {block_id: row.block_id})
+               ON CREATE SET b.cpg_node_id = row.cpg_node_id, b.module_id = row.module_id,
+                   b.function_name = row.function_name, b.block_kind = row.block_kind,
+                   b.condition_expr = row.condition_expr, b.block_index = row.block_index,
+                   b.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(cfg_assignments)
+        )
+
+        taint_fields = (
+            "defect_class", "severity", "source", "sink", "taint_kind", "content_digest"
+        )
+        taint_assignments = _batch_assignments("t", taint_fields, content_fields=taint_fields)
+        taint_query = (
+            """UNWIND $rows AS row
+               MERGE (t:TaintFlow {flow_id: row.flow_id})
+               ON CREATE SET t.defect_class = row.defect_class, t.severity = row.severity,
+                   t.source = row.source, t.sink = row.sink, t.taint_kind = row.taint_kind,
+                   t.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(taint_assignments)
+        )
+
+        cpg_rows: List[Dict[str, Any]] = []
+        cpg_cache_ids: List[str] = []
+        for record in _as_records(cpg_nodes, "node_id"):
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            resolved_id = str(record.get("node_id") or record.get("cpg_id") or "")
+            resolved_protocol = str(record.get("protocol_name") or record.get("protocol") or "")
+            cpg_rows.append(
+                {
+                    "cpg_id": resolved_id,
+                    "protocol": resolved_protocol,
+                    "module_id": str(record.get("module_id", "")),
+                    "function_name": str(record.get("function_name", "")),
+                    "defect_tags": str(record.get("defect_tags", "")),
+                    "cpg_vec_64": _normalize_vec(record.get("cpg_vec_64"), LADYBUG_VECTOR_DIM_CPG),
+                    "content_digest": str(record.get("content_digest", "")),
+                    "first_affected": _int_or_default(record.get("first_affected"), 0),
+                    "first_fixed": _int_or_default(record.get("first_fixed"), -1),
+                    "is_stale": bool(record.get("is_stale", False)),
+                    "node_id": resolved_id,
+                    "protocol_name": resolved_protocol,
+                    "node_type": str(record.get("node_type", "")),
+                    "is_entry": _coerce_bool_honest(record.get("is_entry")),
+                }
+            )
+            if resolved_id:
+                cpg_cache_ids.append(resolved_id)
+        _exec_upsert_batches(cpg_query, cpg_rows)
+        existing_node_cache.update(("CpgNode", "cpg_id", value) for value in cpg_cache_ids)
+        stats["cpg_nodes_ingested"] += len(cpg_rows)
+
+        ast_rows: List[Dict[str, Any]] = []
+        ast_cache_ids: List[str] = []
         for record in _as_records(ast_nodes, "node_id"):
             node_id = str(record.get("node_id") or record.get("id") or "").strip()
             if not node_id:
                 continue
-            self.upsert_ast_node(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            existing_node_cache.add(("AstNode", "node_id", node_id))
-            stats["ast_nodes_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "node_id": node_id,
+                "cpg_node_id": str(record.get("cpg_node_id", "")),
+                "module_id": str(record.get("module_id", "")),
+                "function_name": str(record.get("function_name", "")),
+                "ast_kind": str(record.get("ast_kind", "")),
+                "code_text": str(record.get("code_text", "")),
+                "line_number": _optional_int(record.get("line_number")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            ast_rows.append(_presence_params(record, params, ast_fields))
+            ast_cache_ids.append(node_id)
+        _exec_upsert_batches(ast_query, ast_rows)
+        existing_node_cache.update(("AstNode", "node_id", value) for value in ast_cache_ids)
+        stats["ast_nodes_ingested"] += len(ast_rows)
 
+        cfg_rows: List[Dict[str, Any]] = []
+        cfg_cache_ids: List[str] = []
         for record in _as_records(cfg_blocks, "block_id"):
             block_id = str(record.get("block_id") or record.get("id") or "").strip()
             if not block_id:
                 continue
-            self.upsert_cfg_block(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            existing_node_cache.add(("CfgBlock", "block_id", block_id))
-            stats["cfg_blocks_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "block_id": block_id,
+                "cpg_node_id": str(record.get("cpg_node_id", "")),
+                "module_id": str(record.get("module_id", "")),
+                "function_name": str(record.get("function_name", "")),
+                "block_kind": str(record.get("block_kind", "")),
+                "condition_expr": str(record.get("condition_expr", "")),
+                "block_index": _optional_int(record.get("block_index")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            cfg_rows.append(_presence_params(record, params, cfg_fields))
+            cfg_cache_ids.append(block_id)
+        _exec_upsert_batches(cfg_query, cfg_rows)
+        existing_node_cache.update(("CfgBlock", "block_id", value) for value in cfg_cache_ids)
+        stats["cfg_blocks_ingested"] += len(cfg_rows)
 
+        taint_rows: List[Dict[str, Any]] = []
+        taint_cache_ids: List[str] = []
         for record in _as_records(taint_flows, "flow_id"):
             flow_id = str(record.get("flow_id") or record.get("id") or "").strip()
             if not flow_id:
                 continue
-            self.upsert_taint_flow(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            existing_node_cache.add(("TaintFlow", "flow_id", flow_id))
-            stats["taint_flows_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "flow_id": flow_id,
+                "defect_class": str(record.get("defect_class", "")),
+                "severity": str(record.get("severity", "")),
+                "source": str(record.get("source", "")),
+                "sink": str(record.get("sink", "")),
+                "taint_kind": str(record.get("taint_kind", "")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            taint_rows.append(_presence_params(record, params, taint_fields))
+            taint_cache_ids.append(flow_id)
+        _exec_upsert_batches(taint_query, taint_rows)
+        existing_node_cache.update(("TaintFlow", "flow_id", value) for value in taint_cache_ids)
+        stats["taint_flows_ingested"] += len(taint_rows)
 
         for edge in _as_records(ast_child_edges):
             _merge_edge(
