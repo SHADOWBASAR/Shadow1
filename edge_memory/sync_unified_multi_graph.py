@@ -5654,7 +5654,7 @@ from edge_memory.ladybug_graph_engine import (
     read_ladybug_writer_state,
 )
 
-def _locked_write(db_path, lock_root, write_fn):
+def _locked_write(db_path, lock_root, write_fn, readback=False):
     try:
         cm = ladybug_fair_writer_lock(pathlib.Path(lock_root))
     except LadybugWriterLockError as exc:
@@ -5670,6 +5670,13 @@ def _locked_write(db_path, lock_root, write_fn):
         lease.record_commit(op)
         state = read_ladybug_writer_state(pathlib.Path(lock_root))
         res["committed_generation"] = state["committed_generation"]
+        if readback:
+            reader = LadybugGraphEngine(str(db_path), read_only=True, max_num_threads=1)
+            try:
+                reader_state = reader.read_cpg_depth_state()
+            finally:
+                reader.close()
+            res["reader"] = {"read_only": True, **reader_state}
         return {"ok": True, **res}
 
 if op == "movy_repo_info":
@@ -5710,9 +5717,10 @@ if op == "cognitive_bridges":
     memory_dir = pathlib.Path(str(payload.get("memory_dir") or ""))
     max_rows = int(payload.get("max_rows") or 25)
     store_status = {}
-    generation_parts = []
 
     sophia_rows = []
+    domain_rows = []
+    combo_rows = []
     sophia_path = memory_dir / "asi_arch_memory.db"
     if sophia_path.is_file():
         con = sqlite3.connect("file:" + str(sophia_path) + "?mode=ro", uri=True)
@@ -5731,13 +5739,37 @@ if op == "cognitive_bridges":
                     record["negative_cache"] = bool(record.get("negative_cache"))
                     sophia_rows.append(record)
                 store_status["sophia_episodes"] = "SOURCED"
-                generation_parts.append("sophia:" + str(len(sophia_rows)))
             else:
                 store_status["sophia_episodes"] = "MISSING_TABLE"
+            table_projections = (
+                ("domain_patterns", "domain_patterns", "pattern_id", (
+                    "pattern_id", "pattern_code", "category", "title", "entry_protocol",
+                    "module_name", "function_name", "triplet_channel", "move_defect_class",
+                    "severity", "formal_invariant",
+                ), domain_rows),
+                ("multi_defect_combinations", "multi_defect_combos", "combo_id", (
+                    "combo_id", "tier", "class_1_producer", "class_2_propagator",
+                    "class_3_monetizer", "triplet_signature", "shared_channel",
+                    "target_protocols", "combination_title", "linked_pattern_code",
+                    "linked_template_id", "bounty_quality_score", "ucb1_bandit_score",
+                ), combo_rows),
+            )
+            for table, status_key, id_column, wanted, target in table_projections:
+                available = {r[1] for r in con.execute("PRAGMA table_info(" + table + ")")}
+                if id_column not in available:
+                    store_status[status_key] = "MISSING_TABLE"
+                    continue
+                selected = [c for c in wanted if c in available]
+                sql = "SELECT " + ", ".join(selected) + " FROM " + table + " ORDER BY " + id_column + " LIMIT ?"
+                for row in con.execute(sql, (max_rows,)):
+                    target.append(dict(zip(selected, ("" if v is None else v for v in row))))
+                store_status[status_key] = "SOURCED" if target else "EMPTY"
         finally:
             con.close()
     else:
         store_status["sophia_episodes"] = "MISSING"
+        store_status["domain_patterns"] = "MISSING"
+        store_status["multi_defect_combos"] = "MISSING"
 
     cognee_rows = []
     cognee_path = memory_dir / "cognee_feedback.json"
@@ -5756,7 +5788,6 @@ if op == "cognitive_bridges":
                     "harness_repair_rule": "",
                 })
             store_status["cognee_feedback"] = "SOURCED" if cognee_rows else "EMPTY"
-            generation_parts.append("cognee:" + str(len(cognee_rows)))
         except (OSError, ValueError) as exc:
             store_status["cognee_feedback"] = "ERROR:" + exc.__class__.__name__
     else:
@@ -5784,7 +5815,6 @@ if op == "cognitive_bridges":
                             "content_sha256": hashlib.sha256(json.dumps(node, sort_keys=True, default=str).encode("utf-8")).hexdigest(),
                         })
                 store_status["dual_graph_nodes"] = "SOURCED" if dual_rows else "EMPTY"
-                generation_parts.append("dual:" + str(len(dual_rows)))
             else:
                 store_status["dual_graph_nodes"] = "MISSING_NODES"
         except (OSError, ValueError) as exc:
@@ -5792,24 +5822,94 @@ if op == "cognitive_bridges":
     else:
         store_status["dual_graph_nodes"] = "MISSING"
 
-    generation = "cognitive-bridge-" + hashlib.sha256("|".join(generation_parts).encode("utf-8")).hexdigest()[:24]
+    bounty_rows = []
+    bounty_path = memory_dir / "latest_verified_bounties.json"
+    if bounty_path.is_file():
+        try:
+            snapshot = json.loads(bounty_path.read_text(encoding="utf-8"))
+            records = snapshot.get("bounties") if isinstance(snapshot, dict) else snapshot
+            if isinstance(records, list):
+                verified = [
+                    row for row in records
+                    if isinstance(row, dict)
+                    and str(row.get("verification_status") or "").upper().startswith("VERIFIED")
+                ]
+                for item in verified[:max_rows]:
+                    bounty_id = str(item.get("bounty_id") or item.get("job_id") or "").strip()
+                    if not bounty_id:
+                        continue
+                    protocols = item.get("protocols") if isinstance(item.get("protocols"), list) else []
+                    protocol = item.get("protocol_name") or next((str(p) for p in protocols if p), "")
+                    raw_p_score = item.get("p_score")
+                    bounty_rows.append({
+                        "bounty_id": bounty_id,
+                        "protocol_name": str(protocol),
+                        "defect_class": str(item.get("defect_class") or item.get("property_spec") or ""),
+                        "p_score": float(raw_p_score) if raw_p_score not in (None, "") else None,
+                        "verification_status": str(item.get("verification_status") or ""),
+                        "payload_json": json.dumps(item, sort_keys=True, default=str),
+                    })
+                store_status["verified_bounties"] = "SOURCED" if bounty_rows else "EMPTY"
+            else:
+                store_status["verified_bounties"] = "MISSING_ROWS"
+        except (OSError, ValueError) as exc:
+            store_status["verified_bounties"] = "ERROR:" + exc.__class__.__name__
+    else:
+        store_status["verified_bounties"] = "MISSING"
+
+    source_payload = {
+        "sophia_episodes": sophia_rows,
+        "cognee_feedback": cognee_rows,
+        "dual_graph_nodes": dual_rows,
+        "domain_patterns": domain_rows,
+        "multi_defect_combos": combo_rows,
+        "verified_bounties": bounty_rows,
+    }
+    source_digest = hashlib.sha256(
+        json.dumps(source_payload, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    generation = "cognitive-bridge-" + source_digest[:24]
 
     def _write(engine):
         res = engine.ingest_cognitive_bridge_facts(
             sophia_episodes=sophia_rows,
             cognee_feedback=cognee_rows,
             dual_graph_nodes=dual_rows,
-            provenance="local-stores:asi_arch_memory+cognee_feedback+dual_graph_state",
+            domain_patterns=domain_rows,
+            multi_defect_combos=combo_rows,
+            verified_bounties=bounty_rows,
+            provenance="local-stores:asi_arch_memory+cognee_feedback+dual_graph_state+verified_bounties",
             source_generation=generation,
-            source_revision=hashlib.sha256(generation.encode("utf-8")).hexdigest(),
+            source_revision=source_digest,
             scope=str(payload.get("scope") or "local"),
         )
         res["store_status"] = store_status
         return res
 
-    result = _locked_write(payload["db_path"], payload["lock_root"], _write)
+    result = _locked_write(payload["db_path"], payload["lock_root"], _write, readback=True)
     if not result.get("ok"):
         result["store_status"] = store_status
+    print(json.dumps(result))
+    raise SystemExit(0)
+
+if op == "w11_predicates":
+    import importlib.util as _ilu
+    if not any(_ilu.find_spec(c) for c in ("ladybug", "real_ladybug")):
+        print(json.dumps({"ok": False, "status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}))
+        raise SystemExit(0)
+
+    def _write(engine):
+        return engine.ingest_w11_predicate_state(
+            rows=payload.get("rows") or [],
+            status=str(payload.get("status") or ""),
+            open_reason=str(payload.get("open_reason") or ""),
+            provenance=str(payload.get("provenance") or ""),
+            source_generation=str(payload.get("source_generation") or ""),
+            source_revision=str(payload.get("source_revision") or ""),
+            scope=str(payload.get("scope") or ""),
+        )
+
+    result = _locked_write(payload["db_path"], payload["lock_root"], _write, readback=True)
     print(json.dumps(result))
     raise SystemExit(0)
 
@@ -5962,11 +6062,13 @@ def ingest_cognitive_bridges_into_ladybug(
     max_rows: int = 25,
     scope: str = "local",
 ) -> Dict[str, Any]:
-    """Bridge: cognitive stores (Sophia/Cognee/DualGraph) -> Ladybug bridge nodes.
+    """Bridge: cognitive stores (Sophia/Cognee/DualGraph/Bounties) -> Ladybug.
 
     Reads ONLY actually existing local stores (asi_arch_memory.db read-only,
-    cognee_feedback.json, dual_graph_state.json); every missing store is
-    reported MISSING with zero rows -- no synthetic productive claims.
+    cognee_feedback.json, dual_graph_state.json, latest_verified_bounties.json);
+    every missing store is reported MISSING with zero rows -- no synthetic
+    productive claims.  The source generation binds the full selected content,
+    and a fresh read-only connection returns graph/W11/receipt readbacks.
     """
     paths = _pkg160_ladybug_paths(memory_dir, ipc_dir)
     return _run_pkg160_depth_worker(
@@ -5976,6 +6078,42 @@ def ingest_cognitive_bridges_into_ladybug(
             "lock_root": paths["lock_root"],
             "memory_dir": str(Path(_sanitize_local_dir(memory_dir))),
             "max_rows": int(max_rows),
+            "scope": str(scope),
+        },
+    )
+
+
+def ingest_w11_predicates_into_ladybug(
+    memory_dir: Path | str,
+    *,
+    rows: Optional[Sequence[Dict[str, Any]]] = None,
+    status: str = "",
+    open_reason: str = "",
+    provenance: str = "",
+    source_generation: str = "",
+    source_revision: str = "",
+    scope: str = "",
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Write grounded W11 rows (or an explicit OPEN state) into a depth store.
+
+    The worker uses the fair writer lock and pybind11-isolated subprocess.  A
+    fresh read-only connection proves the persisted W11 rows and preserves the
+    existing AST/CFG/TAINT counters.  No dedicated CPG or production store is
+    selected implicitly; callers must provide the intended staging memory_dir.
+    """
+    paths = _pkg160_ladybug_paths(memory_dir, ipc_dir)
+    return _run_pkg160_depth_worker(
+        "w11_predicates",
+        {
+            "db_path": paths["db_path"],
+            "lock_root": paths["lock_root"],
+            "rows": [dict(row) for row in (rows or [])],
+            "status": str(status),
+            "open_reason": str(open_reason),
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
             "scope": str(scope),
         },
     )

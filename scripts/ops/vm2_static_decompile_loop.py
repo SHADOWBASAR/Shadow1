@@ -81,8 +81,8 @@ TARGETS_DIR = Path("/srv/shadow/ref/move_targets")
 KNOWDIT_SCRIPT = Path("/srv/shadow/prod/repo/external_frameworks/knowdit/import_to_neo4j.py")
 IR_WORK_DIR = Path("/srv/shadow/prod/ipc/movescanner_irs")
 
-REVELA_BIN = "/usr/local/bin/revela"
-SUI_BIN = "/usr/local/bin/sui"
+REVELA_BIN = os.environ.get("SHADOW_REVELA_BIN", "/usr/local/bin/revela")
+SUI_BIN = os.environ.get("SHADOW_SUI_BIN", "/usr/local/bin/sui")
 SKRY_BIN = "/usr/local/bin/skry"
 # PKG-165-T3: skry resolves its default `./rules` directory relative to the caller
 # CWD.  Production services run from arbitrary WorkingDirectories, so when the
@@ -92,7 +92,7 @@ SKRY_BIN = "/usr/local/bin/skry"
 SKRY_RULES_DIR = Path(
     os.environ.get("SHADOW_SKRY_RULES_DIR", "/srv/shadow/upstream_frameworks/skry/rules")
 )
-MOVESCANNER_BIN = "/usr/local/bin/move-scanner"
+MOVESCANNER_BIN = os.environ.get("SHADOW_MOVESCANNER_BIN", "/usr/local/bin/move-scanner")
 MOVESCANNER_MAX_BYTECODE_VERSION = 6
 MOVESCANNER_RUN_RETENTION_COUNT = 4
 MOVESCANNER_RUN_MIN_AGE_SECONDS = 24 * 60 * 60
@@ -489,19 +489,25 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
             # creation: uncached PROBE_TMP_ROOT_UNAVAILABLE, and the binary
             # is never executed for that attempt.
             os.chmod(tmp_dir, 0o700)
-            shutil.copy2(sample_mv, tmp_dir / Path(sample_mv).name)
+            # MoveScanner discovers bytecode below a ``bytecode_modules``
+            # directory.  Copying the sample beside that directory made the
+            # old probe exit 0 without reading any module, so a capable binary
+            # was incorrectly left UNPROVEN.  Mirror the native input layout.
+            probe_bytecode_dir = tmp_dir / "bytecode_modules"
+            probe_bytecode_dir.mkdir()
+            shutil.copy2(sample_mv, probe_bytecode_dir / Path(sample_mv).name)
         except OSError as exc:
             return _movescanner_probe_unavailable(
                 f"v7 probe sandbox preparation failed under {tmp_root}: {exc}",
                 sandbox_root=tmp_root,
             )
-        det_out = tmp_dir / "probe_detector.json"
+        det_out = tmp_dir / "detector.json"
         graph_out = tmp_dir / "detector_graph.json"
         r = run_safe(
             [
                 MOVESCANNER_BIN,
-                "-p",
-                str(tmp_dir),
+                "--path",
+                str(probe_bytecode_dir),
                 "-o",
                 str(det_out),
                 "--skip-build",
@@ -526,8 +532,22 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
                 )
             except Exception:
                 graph_valid = False
-        capable = r["rc"] == 0 and (produced or stdout_json or graph_valid)
         stderr_text = r["stderr"] or ""
+        stdout_text = r["stdout"] or ""
+        combined_diagnostics = f"{stdout_text}\n{stderr_text}"
+        # MoveScanner 1.1.3 can exit 0, print "Fail to deserialize ... Skip"
+        # and still emit an empty detector_graph.json when the output basename
+        # is detector.json.  That empty graph is an error artifact, never V7
+        # capability or a zero-finding scan.
+        input_deserialization_failed = (
+            "fail to deserialize" in combined_diagnostics.lower()
+            or "unknown_version" in combined_diagnostics.lower()
+        )
+        capable = (
+            r["rc"] == 0
+            and not input_deserialization_failed
+            and (produced or stdout_json or graph_valid)
+        )
         # ERSIN5-STATIC-PROBE-R3 (CodeRabbit): only a PROVEN GLOBAL version
         # error may hard-cache a negative verdict, and the proof comes from
         # the binary's own error behavior - not from the sample's header.
@@ -576,9 +596,10 @@ def probe_movescanner_v7_capability(sample_mv: Path) -> dict[str, Any]:
             "version_gate_error": version_gate_error,
             "deserialization_failure": deserialization_failure,
             "module_specific_deserialization": module_specific_deserialization,
+            "input_deserialization_failed": input_deserialization_failed,
             "sandbox_root": tmp_root,
             "status": "OK" if capable else "NOT_V7_CAPABLE",
-            "err_tail": _bounded_skry_error(r["err_tail"]),
+            "err_tail": _bounded_skry_error(r["err_tail"] or stdout_text),
         }
     if hard:
         _V7_PROBE_CACHE[("movescanner", ident)] = result
@@ -985,6 +1006,8 @@ def decompile_target_mvs(
     disasm_v7 = 0
     failed = 0
     invalid_magic = 0
+    revela_attempted = 0
+    revela_failures: list[dict[str, Any]] = []
     fns_by_mod: dict[str, set[str]] = {}
 
     selected_mv_files = mv_files if max_per_cycle is None else mv_files[:max(0, int(max_per_cycle))]
@@ -1043,10 +1066,12 @@ def decompile_target_mvs(
                 fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(txt))
                 continue
 
+        revela_failure: dict[str, Any] | None = None
         # Move <= proven Revela capability -> try Revela first; anything newer
         # (or any Revela failure below) -> direct standalone disassembly.
         if ver <= revela_max_version:
             # Revela receives an absolute existing .mv path, also when tdir is relative.
+            revela_attempted += 1
             r = run_safe([REVELA_BIN, "--bytecode", str(mv.resolve())], timeout=15)
             rev_ok = (
                 r["rc"] == 0
@@ -1061,6 +1086,26 @@ def decompile_target_mvs(
                 revela_ok += 1
                 fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(r["stdout"]))
                 continue
+            stderr = str(r.get("stderr") or "")
+            if "SUI_V7_ENUM_UNSUPPORTED" in stderr:
+                revela_status = "SUI_V7_ENUM_UNSUPPORTED"
+            elif "UNKNOWN_VERSION" in stderr:
+                revela_status = "UNKNOWN_VERSION"
+            elif r.get("rc") == -1:
+                revela_status = "REVELA_TIMEOUT"
+            elif "panicked at " in stderr:
+                revela_status = "REVELA_PANIC"
+            elif r.get("rc") != 0:
+                revela_status = f"REVELA_RC_{r.get('rc')}"
+            else:
+                revela_status = "REVELA_EMPTY_OR_INVALID_OUTPUT"
+            revela_failure = {
+                "file": mv.name,
+                "bytecode_version": ver,
+                "status": revela_status,
+                "rc": r.get("rc"),
+                "error": _bounded_skry_error(r.get("err_tail") or r.get("stdout")),
+            }
 
         # Fallback (or direct path for Move v7): isolated standalone disassembly
         d = disassemble_standalone_mv(mv, timeout=20)
@@ -1071,12 +1116,27 @@ def decompile_target_mvs(
             fns_by_mod[mv.stem] = set(PUB_FN_RE.findall(d["stdout"]))
         else:
             failed += 1
+        if revela_failure is not None:
+            revela_failure["disassembly"] = {
+                "status": "OK" if d["ok"] else "ERROR",
+                "rc": d.get("rc"),
+                "path": str(ipc_dis) if d["ok"] else None,
+                "bytes": ipc_dis.stat().st_size if d["ok"] else 0,
+                "error": "" if d["ok"] else _bounded_skry_error(d.get("err")),
+            }
+            revela_failures.append(revela_failure)
 
     return {
         "mv_total": len(mv_files),
         "mv_processed": len(selected_mv_files),
         "mv_deferred": len(mv_files) - len(selected_mv_files),
         "revela_ok": revela_ok,
+        "revela_attempted": revela_attempted,
+        "revela_failed": len(revela_failures),
+        "revela_enum_unsupported": sum(
+            item["status"] == "SUI_V7_ENUM_UNSUPPORTED" for item in revela_failures
+        ),
+        "revela_failures": revela_failures,
         "disasm_v7_fallback": disasm_v7,
         "disasm_v7": disasm_v7,
         "invalid_magic": invalid_magic,
@@ -1430,11 +1490,12 @@ def _movescanner_findings_payload(raw: Any, target_name: str) -> list[dict[str, 
 
 
 def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str, Any]:
+    out_dir.mkdir(parents=True, exist_ok=True)
     det_out = out_dir / "detector.json"
     det_graph_out = out_dir / "detector_graph.json"
     detector_command = [
         MOVESCANNER_BIN,
-        "-p",
+        "--path",
         str(bc_dir),
         "-o",
         str(det_out),
@@ -1443,7 +1504,10 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
         "detector",
     ]
     try:
-        det = run_safe(detector_command, timeout=45)
+        # MoveScanner writes detector_graph.json in its invocation cwd.  Pin
+        # that cwd per run (and per isolated module below) instead of racing
+        # parallel targets on a shared repository-level graph file.
+        det = run_safe(detector_command, timeout=45, cwd=str(out_dir))
     except Exception as exc:
         det = {"rc": -2, "stdout": "", "stderr": str(exc), "err_tail": str(exc)}
     detector_rc = int(det.get("rc", -2))
@@ -1453,9 +1517,21 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
     findings_count: int | None = None
     detector_output_missing = False
     detector_output_mode = "findings_json"
+    combined_diagnostics = f"{det.get('stdout') or ''}\n{det.get('stderr') or ''}"
+    input_deserialization_failed = (
+        "fail to deserialize" in combined_diagnostics.lower()
+        or "unknown_version" in combined_diagnostics.lower()
+    )
     if detector_rc != 0:
         detector_status = f"DETECTOR_RC_{detector_rc}"
         errors.append(f"{detector_status}:{det.get('err_tail') or det.get('stderr') or 'no diagnostic'}")
+    elif input_deserialization_failed:
+        detector_status = "DETECTOR_INPUT_DESERIALIZE_ERROR"
+        detector_output_mode = "unavailable"
+        errors.append(
+            f"{detector_status}:"
+            f"{_bounded_skry_error(det.get('err_tail') or det.get('stdout') or 'no diagnostic')}"
+        )
     else:
         try:
             if det_out.is_file():
@@ -1491,7 +1567,7 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
             errors.append(f"GRAPH_PARSE_ERROR:{type(exc).__name__}:{exc}")
             if detector_status == "OK":
                 detector_status = "GRAPH_PARSE_ERROR"
-    if detector_output_missing:
+    if detector_output_missing and not input_deserialization_failed:
         if graph_valid:
             # A valid graph-only result is a real zero-findings outcome for
             # this MoveScanner build, not a parser failure or a fabricated
@@ -1507,7 +1583,7 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
     for ir in IR_TYPES:
         command = [
             MOVESCANNER_BIN,
-            "-p",
+            "--path",
             str(bc_dir),
             "--skip-build",
             "-n",
@@ -1538,6 +1614,7 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
         "detector_attempted": True,
         "detector_status": detector_status,
         "detector_output_mode": detector_output_mode,
+        "input_deserialization_failed": input_deserialization_failed,
         "graph_valid": graph_valid,
         "detector_command": detector_command,
         "findings": findings,
@@ -1545,6 +1622,124 @@ def _run_movescanner_native(tdir: Path, bc_dir: Path, out_dir: Path) -> dict[str
         "irs": irs,
         "graph_nodes": graph_nodes,
         "graph_edges": graph_edges,
+        "errors": errors,
+    }
+
+
+def _run_movescanner_native_per_module(
+    tdir: Path,
+    modules: list[Path],
+    out_dir: Path,
+) -> dict[str, Any]:
+    """Isolate native MoveScanner executions after a multi-module failure.
+
+    MoveScanner 1.1.3 can panic while building a cross-module batch CFG even
+    when every contained module succeeds independently.  Running each real
+    ``.mv`` in its own bytecode directory preserves native detector/IR
+    evidence for healthy modules and identifies the exact modules that still
+    require disassembly fallback.  No timeout, panic or missing output is
+    converted into a successful zero-finding result.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    module_results: list[dict[str, Any]] = []
+    native_results: list[tuple[Path, dict[str, Any]]] = []
+    failed_modules: list[str] = []
+    detector_failed_modules: list[str] = []
+    findings: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for index, mv in enumerate(modules):
+        safe_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", mv.stem)[:100] or "module"
+        module_root = out_dir / f"module_{index:04d}_{safe_stem}"
+        isolated_bytecode = module_root / "bytecode_modules"
+        isolated_bytecode.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(mv, isolated_bytecode / mv.name)
+        result = _run_movescanner_native(tdir, isolated_bytecode, module_root / "result")
+        native_results.append((mv, result))
+        status = str(result.get("detector_status") or "NOT_RUN")
+        if status != "OK":
+            failed_modules.append(mv.name)
+        if result.get("detector_rc") != 0 or result.get("findings_count") is None:
+            detector_failed_modules.append(mv.name)
+        module_errors = [str(item) for item in (result.get("errors") or [])]
+        errors.extend(f"{mv.name}:{item}" for item in module_errors)
+        # Detector findings and graphs remain real E1 evidence even when a
+        # supplemental IR printer fails.  Keep them separate from the honest
+        # full-pipeline/IR failure status instead of discarding them.
+        if result.get("detector_rc") == 0 and result.get("findings_count") is not None:
+            findings.extend(result.get("findings") or [])
+        module_results.append({
+            "file": mv.name,
+            "status": status,
+            "detector_rc": result.get("detector_rc"),
+            "findings_count": result.get("findings_count"),
+            "graph_nodes": result.get("graph_nodes"),
+            "graph_edges": result.get("graph_edges"),
+            "errors": module_errors,
+        })
+
+    successful = [result for _mv, result in native_results if result.get("detector_status") == "OK"]
+    failed = [result for _mv, result in native_results if result.get("detector_status") != "OK"]
+    detector_successful = [
+        result for _mv, result in native_results
+        if result.get("detector_rc") == 0 and result.get("findings_count") is not None
+    ]
+    first_failure = failed[0] if failed else {}
+    irs: dict[str, dict[str, Any]] = {}
+    for ir in IR_TYPES:
+        items = [result.get("irs", {}).get(ir, {}) for _mv, result in native_results]
+        first_bad = next((item for item in items if int(item.get("rc", -2)) != 0), None)
+        ir_errors = [
+            f"{mv.name}:{(result.get('irs', {}).get(ir, {}) or {}).get('error')}"
+            for mv, result in native_results
+            if int((result.get("irs", {}).get(ir, {}) or {}).get("rc", -2)) != 0
+        ]
+        irs[ir] = {
+            "rc": 0 if first_bad is None else int(first_bad.get("rc", -2)),
+            "status": "OK" if first_bad is None else f"RC_{int(first_bad.get('rc', -2))}",
+            "files": sum(int(item.get("files") or 0) for item in items if int(item.get("rc", -2)) == 0),
+            "bytes": sum(int(item.get("bytes") or 0) for item in items if int(item.get("rc", -2)) == 0),
+            "error": _bounded_skry_error(" | ".join(ir_errors)),
+            "modules_total": len(native_results),
+            "modules_ok": sum(int(item.get("rc", -2)) == 0 for item in items),
+        }
+
+    complete = not failed
+    detector_complete = not detector_failed_modules
+    counts = [result.get("findings_count") for result in detector_successful]
+    graph_nodes = [result.get("graph_nodes") for result in detector_successful]
+    graph_edges = [result.get("graph_edges") for result in detector_successful]
+    return {
+        "detector_rc": 0 if complete else first_failure.get("detector_rc"),
+        "detector_attempted": bool(native_results),
+        "detector_status": "OK" if complete else str(first_failure.get("detector_status") or "NATIVE_MODULE_FAILURE"),
+        "detector_output_mode": "per_module_native",
+        "graph_valid": bool(detector_successful) and all(result.get("graph_valid") for result in detector_successful),
+        "detector_command": (successful[0] if successful else native_results[0][1]).get("detector_command") if native_results else None,
+        "detector_command_scope": "one_real_bytecode_module_per_process",
+        "findings": findings,
+        # A partial native batch has no honest total finding count.  Keep the
+        # parsed findings as E1 candidates but mark the aggregate incomplete.
+        "findings_count": sum(int(value or 0) for value in counts) if detector_complete else None,
+        "successful_findings_count": sum(int(value or 0) for value in counts),
+        "findings_partial": not detector_complete,
+        "ir_partial": bool(failed),
+        "irs": irs,
+        "graph_nodes": (
+            sum(int(value) for value in graph_nodes)
+            if detector_complete and all(value is not None for value in graph_nodes)
+            else None
+        ),
+        "graph_edges": (
+            sum(int(value) for value in graph_edges)
+            if detector_complete and all(value is not None for value in graph_edges)
+            else None
+        ),
+        "failed_modules": failed_modules,
+        "detector_failed_modules": detector_failed_modules,
+        "module_results": module_results,
+        "modules_total": len(native_results),
+        "modules_ok": len(successful),
+        "detector_modules_ok": len(detector_successful),
         "errors": errors,
     }
 
@@ -1624,6 +1819,15 @@ def _prune_movescanner_run_dirs(
     if report["errors"]:
         report["status"] = "PARTIAL"
     return report
+
+
+def _movescanner_ir_only_failure(result: dict[str, Any]) -> bool:
+    """Return whether a completed detector run failed only in an IR printer."""
+    return (
+        result.get("detector_rc") == 0
+        and result.get("detector_status") == "IR_ERROR"
+        and result.get("findings_count") is not None
+    )
 
 
 def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
@@ -1712,11 +1916,28 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         if unsupported:
             with tempfile.TemporaryDirectory(prefix="shadow_ms_v6_") as isolated:
                 isolated_dir = Path(isolated).resolve()
+                isolated_bytecode_dir = isolated_dir / "bytecode_modules"
+                isolated_bytecode_dir.mkdir()
                 for mv in supported:
-                    shutil.copy2(mv, isolated_dir / mv.name)
-                native = _run_movescanner_native(tdir, isolated_dir, out_dir)
+                    shutil.copy2(mv, isolated_bytecode_dir / mv.name)
+                native = _run_movescanner_native(tdir, isolated_bytecode_dir, out_dir)
         else:
             native = _run_movescanner_native(tdir, bc_dir, out_dir)
+        if (
+            str(native.get("detector_status") or "NOT_RUN") != "OK"
+            and not _movescanner_ir_only_failure(native)
+        ):
+            batch_failure = {
+                "detector_rc": native.get("detector_rc"),
+                "detector_status": native.get("detector_status"),
+                "errors": list(native.get("errors") or []),
+            }
+            native = _run_movescanner_native_per_module(
+                tdir,
+                supported,
+                out_dir / "native_module_isolation",
+            )
+            native["batch_failure"] = batch_failure
 
     fallback_dir = out_dir / "sui_disassemble_v7_fallback"
     fallback_results: list[dict[str, Any]] = []
@@ -1725,14 +1946,29 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
     # A promoted v7 module whose native detector run failed must not be
     # reported as a successful native zero-findings scan; it falls back to the
     # honest per-module disassembly evidence like any unproven module.
-    native_failed = bool(supported) and str(native.get("detector_status") or "NOT_RUN") not in {
-        "OK",
-        "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
-        "NOT_RUN_NO_SUPPORTED_BYTECODE",
-    }
+    native_failed = (
+        bool(supported)
+        and str(native.get("detector_status") or "NOT_RUN")
+        not in {
+            "OK",
+            "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+            "NOT_RUN_NO_SUPPORTED_BYTECODE",
+        }
+        and not _movescanner_ir_only_failure(native)
+    )
     fallback_targets: list[tuple[Path, int]] = list(unsupported)
-    if promoted_v7 and native_failed:
-        fallback_targets.extend((mv, 7) for mv in promoted_v7)
+    if native_failed:
+        failed_module_names = set(native.get("failed_modules") or [])
+        if failed_module_names:
+            fallback_targets.extend(
+                (mv, inspect_mv_header(mv)[1])
+                for mv in supported
+                if mv.name in failed_module_names
+            )
+        elif promoted_v7:
+            # Backwards-compatible fail-closed behavior for embedders whose
+            # custom native adapter does not return per-module diagnostics.
+            fallback_targets.extend((mv, 7) for mv in promoted_v7)
     for mv, version in fallback_targets:
         try:
             disassembled = disassemble_standalone_mv(mv, timeout=30)
@@ -1812,6 +2048,13 @@ def run_movescanner_6ir(tdir: Path) -> dict[str, Any]:
         "status": status,
         "mode": mode,
         "native_status": native_status,
+        "native_batch_failure": native.get("batch_failure"),
+        "native_modules_total": native.get("modules_total"),
+        "native_modules_ok": native.get("modules_ok"),
+        "native_detector_modules_ok": native.get("detector_modules_ok"),
+        "native_failed_modules": native.get("failed_modules") or [],
+        "native_detector_failed_modules": native.get("detector_failed_modules") or [],
+        "native_module_results": native.get("module_results") or [],
         "detector_rc": native.get("detector_rc"),
         "detector_attempted": bool(native.get("detector_attempted")),
         "detector_status": native_status,
@@ -2354,6 +2597,42 @@ def _run_ladybug_readback(database: Path, ipc_root: Path, target: str) -> dict[s
     return result
 
 
+_MOVE_GRAMMAR_ENV_VARS = (
+    "SHADOW_TREE_SITTER_MOVE_SO",
+    "SHADOW_TREE_SITTER_MOVE_LIB",
+    "SHADOW_MOVE_TS_LIB",
+)
+_MOVE_GRAMMAR_CANDIDATES = (
+    Path("/srv/shadow/prod/runtime/tree-sitter/move.so"),
+    Path("/srv/shadow/upstream_frameworks/skry/third-party/sui/external-crates/move/tooling/tree-sitter/build/move.so"),
+    Path("/opt/shadow/tools/skry/third-party/sui/external-crates/move/tooling/tree-sitter/build/move.so"),
+    Path("/opt/shadow/shared/grammars/move.so"),
+    Path("/usr/local/lib/tree-sitter-move.so"),
+)
+
+
+def _resolve_move_grammar_path() -> Path | None:
+    """Return the explicit or first existing real Move grammar candidate.
+
+    The parser still performs its own ELF/ABI/load validation.  This resolver
+    only closes the deployment-path gap; an explicitly configured missing
+    path remains authoritative and fails honestly in the parser.
+    """
+    for name in _MOVE_GRAMMAR_ENV_VARS:
+        configured = os.environ.get(name, "").strip()
+        if configured:
+            return Path(configured).expanduser()
+    for candidate in (
+        *_MOVE_GRAMMAR_CANDIDATES,
+        REPO_ROOT / ".tree_sitter_cache" / "move.so",
+        REPO_ROOT / "build" / "tree-sitter-move" / "move.so",
+        REPO_ROOT / "build" / "tree-sitter-move" / "move.dll",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _run_ladybug_ingest_isolated(
     source_root: Path,
     database: Path,
@@ -2362,6 +2641,7 @@ def _run_ladybug_ingest_isolated(
     target: str,
     max_files: int | None,
     batch_size: int | None = None,
+    grammar_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Ingest every selected source in short-lived writer processes.
 
@@ -2415,6 +2695,8 @@ def _run_ladybug_ingest_isolated(
                 "TreeSitterMove",
                 "--require-tree-sitter",
             ]
+            if grammar_path is not None:
+                command.extend(["--grammar", str(grammar_path)])
             with _LADYBUG_SUBPROCESS_LOCK:
                 process_result = _run_reaped_subprocess(
                     command,
@@ -2488,6 +2770,7 @@ def _ladybug_ingest_isolation(enabled: bool):
 
 def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
     """Ingest every available source representation for this target into Ladybug."""
+    grammar_path = _resolve_move_grammar_path()
     source_roots = [
         ("sources", tdir / "sources"),
         ("revela_decompiled", IPC_REVELA_DIR / tdir.name),
@@ -2515,6 +2798,7 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
                     ipc_root=STATUS_PATH.parent,
                     target=tdir.name,
                     max_files=max_files,
+                    grammar_path=grammar_path,
                 )
             else:
                 # Backwards-compatible embedded adapter for direct callers.
@@ -2522,15 +2806,16 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
                 # branch above; no native DB handle is retained in its process.
                 from edge_memory.tree_sitter_move_ingest import ingest_move_sources
 
-                result = ingest_move_sources(
-                    root,
-                    database,
-                    ipc_root=STATUS_PATH.parent,
-                    target=tdir.name,
-                    max_files=max_files,
-                    source_tool="TreeSitterMove",
-                    require_tree_sitter=True,
-                )
+                ingest_kwargs = {
+                    "ipc_root": STATUS_PATH.parent,
+                    "target": tdir.name,
+                    "max_files": max_files,
+                    "source_tool": "TreeSitterMove",
+                    "require_tree_sitter": True,
+                }
+                if grammar_path is not None:
+                    ingest_kwargs["grammar_path"] = grammar_path
+                result = ingest_move_sources(root, database, **ingest_kwargs)
             result["source_label"] = label
             results.append(result)
             gc.collect()
@@ -2551,6 +2836,7 @@ def run_tree_sitter_ingest_cycle(tdir: Path) -> dict[str, Any]:
         "results": results,
         "errors": errors,
         "db_path": str(database),
+        "grammar_path": str(grammar_path) if grammar_path is not None else None,
         "files_ingested": sum(int(result.get("stats", {}).get("files_ingested") or 0) for result in results),
         "ast_nodes_merged": sum(int(result.get("stats", {}).get("ast_nodes_merged") or 0) for result in results),
         "ast_child_edges_merged": sum(int(result.get("stats", {}).get("ast_child_edges_merged") or 0) for result in results),

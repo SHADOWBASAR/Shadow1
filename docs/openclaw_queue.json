@@ -1,4 +1,165 @@
 {
+  "pkg174_live_resume_2027_01_01": {
+    "task_id": "PKG174-INDEXER-KIMI",
+    "status": "LIVE_RESUME_RECORDED_TODOS_OPEN",
+    "updated_at_utc": "2027-01-01T16:24:00Z",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2027-01-01-pkg174-live-resume.md",
+    "evidence_scope": "Live VM/backup/CI facts supplied by the coordinator task at 2027-01-01 17:20 GMT+1; local HEAD independently read with git; no SSH, cloud, DB, service or CI mutation and no independent remote readback in this documentation-only task.",
+    "readonly_evidence_2027_01_01T16_24Z": {
+      "observed_at_utc": "2027-01-01T16:24:00Z",
+      "source": "Independent evidence read-only finding routed by shadow-coordinator; values not independently re-queried by this documentation-only task.",
+      "acceptance": {
+        "E2": 0,
+        "E3": 0,
+        "full_loop_accepted": false
+      },
+      "ipc_validation_queue": {
+        "pending_e1_rows": 971,
+        "smt_rows": 964,
+        "semantics_rows": 7,
+        "secondary_family": null,
+        "secondary_family_present": false,
+        "non_vacuous_verified": 0,
+        "patched_control_executed": 0,
+        "bayes_confidence_gte_0_9346": 0,
+        "verifier_signoff": 0
+      },
+      "fresh_live_findings_total": 7,
+      "fresh_live_findings_is_e2": false,
+      "solver_evidence": {
+        "vm1": {
+          "sat_count": 242,
+          "solver": "z3",
+          "only_z3": true
+        },
+        "vm2": {
+          "snapshot_solvers": [
+            "z3",
+            "cvc5"
+          ],
+          "formula_sha256_mismatch_count": 6,
+          "formula_sha256_sample_count": 10,
+          "referenced_smt2_files_match": false
+        },
+        "disjoint_witness_families": false,
+        "family_note": "z3 and cvc5 are both family smt and therefore not disjoint witness families."
+      },
+      "parallax_v7_v9": {
+        "differential_real": true,
+        "e2_gate_eligible": false,
+        "checkpoint_match": false,
+        "compiled_patch": null
+      },
+      "required_control_work": [
+        "exact job_id/run_id binding",
+        "immutable formula/source/mv/package digests",
+        "disjoint witness families",
+        "non-vacuity negative test",
+        "p_bounty>=0.9346",
+        "checkpoint- and compiled-patch-bound :9002/:9006 control"
+      ],
+      "promotion_allowed": false
+    },
+    "source_revision": {
+      "commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "branch": "feat/g0-unified-freeze",
+      "local_head_verified": true,
+      "vm1_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "vm2_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af"
+    },
+    "production_backups": {
+      "vm1": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T151759Z",
+        "size_display": "1,1G"
+      },
+      "vm2": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T152023Z",
+        "size_display": "1,3G"
+      }
+    },
+    "lan_mirror": {
+      "root": "/home/ff/shadow1_mirror/ersinbasar_20270101T0523Z",
+      "contains_both_eb_backups": true,
+      "vm1_directory": "backup-ersinbasar-453156ba-20270101T0523Z",
+      "vm2_directory": "backup-ersinbasar-ad8f4e0e-20270101T0523Z",
+      "prior_readback_report": "docs/reports/2027-01-01-eb-recovery-evidence.json"
+    },
+    "ci_readback": {
+      "ado": {
+        "build": 100,
+        "result": "succeeded"
+      },
+      "gitlab": {
+        "pipeline": 102,
+        "result": "success"
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "result": "OK"
+      }
+    },
+    "open_todos_ordered": [
+      "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+      "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+      "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+      "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+      "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+    ],
+    "acceptance": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "logical_clones_require_production_evidence": true
+    },
+    "write_scope": [
+      "docs/openclaw_queue.json",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "docs/reports/2027-01-01-pkg174-live-resume.md"
+    ],
+    "protections": {
+      "code_edits": 0,
+      "ssot_master_coordination_progress_edits": 0,
+      "commits": 0,
+      "pushes": 0,
+      "vm_db_service_mutations": 0
+    },
+    "previous_current_queue_snapshot": {
+      "source_revision": "0622ae90493d29e77ac46e36d9c897db163707ab",
+      "current_task": "ERSIN5-RESUME-20261231: published integration 0622ae90; focused Replay fixture correction is running; final CodeRabbit/ADO/Sonar/native dual-VM/recovery gates remain open; no production cutover; E2=0 E3=0 full_loop_accepted=false",
+      "status_report_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
+      "status_json_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
+      "blockers": [
+        "R123 bounded replay and provenance-bound authority",
+        "same-generation persistent observation/reward/policy/assignment/consumed control and seed receipts",
+        "Ladybug deep edges/W11 and cognitive graph feedback readback",
+        "PARALLAX unpatched/patched economic replay",
+        "OTLP HTTP204 plus correlated LAW row",
+        "fresh checkpoint_full, backup/restore, native+CI G0, explicit per-cutover release",
+        "R123 replay and gate authority counterexamples",
+        "R4 pkg30 pyarrow missing; 44 passed/2 failed RC101",
+        "Sonar token UNCONFIRMED: Sonar CI only"
+      ],
+      "next_actions": [
+        "Finish current R123 replay/authority fixes with terminal source-bound tests; preserve counterexample receipt.",
+        "Resolve R4 pkg30 pyarrow test environment and framework_adapters follow-up with assigned owners; no release from partial native PASS.",
+        "Freeze all source writers and regenerate final AST/sourceManifest; current index is PRE_FINAL only.",
+        "G0, checkpoint_full, fresh backups/restore readback and explicit per-cutover authorization before production changes. VM1 all 10 Movy; VM2 ZERO_ALL_MOVY including oneshots.",
+        "Close known generation-bound Writer->Reader->Effect gaps; Algebra OFF; E1 fuzz is not blocked on Gate B; E2/E3 remain zero.",
+        "Sonar token verification gates only Sonar CI; no configuration changes here."
+      ],
+      "open_todos": [
+        "Finish current R123 replay/authority fixes with terminal source-bound tests; preserve counterexample receipt.",
+        "Resolve R4 pkg30 pyarrow test environment and framework_adapters follow-up with assigned owners; no release from partial native PASS.",
+        "Freeze all source writers and regenerate final AST/sourceManifest; current index is PRE_FINAL only.",
+        "G0, checkpoint_full, fresh backups/restore readback and explicit per-cutover authorization before production changes. VM1 all 10 Movy; VM2 ZERO_ALL_MOVY including oneshots.",
+        "Close known generation-bound Writer->Reader->Effect gaps; Algebra OFF; E1 fuzz is not blocked on Gate B; E2/E3 remain zero.",
+        "Sonar token verification gates only Sonar CI; no configuration changes here."
+      ],
+      "runtime_acceptance_status": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN",
+      "updated_at": "2026-12-31T21:58:00.018Z"
+    }
+  },
   "ersin5_resume_2026_12_31": {
     "task_id": "ERSIN5-RESUME-20261231",
     "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
@@ -510,7 +671,7 @@
   },
   "schema_version": "openclaw-queue-v1",
   "generated_at_utc": "2026-12-27T02:17:00.068416+00:00",
-  "source_revision": "0622ae90493d29e77ac46e36d9c897db163707ab",
+  "source_revision": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -625,9 +786,9 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": "ERSIN5-RESUME-20261231: published integration 0622ae90; focused Replay fixture correction is running; final CodeRabbit/ADO/Sonar/native dual-VM/recovery gates remain open; no production cutover; E2=0 E3=0 full_loop_accepted=false",
-  "status_report_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
-  "status_json_path": "docs/reports/2026-12-29-ersin5-ssot-sync.json",
+  "current_task": "PKG174-INDEXER-KIMI: local/VM1/VM2 revision b7e53a1ff5001a129fd3a0924e231168ce01e0af; production backups and LAN mirror recorded; ADO100 succeeded, GitLab102 success, Sonar PR7 OK; five TODO chains open; E2=0 E3=0 full_loop_accepted=false; logical clones only after production evidence",
+  "status_report_path": "docs/reports/2027-01-01-pkg174-live-resume.md",
+  "status_json_path": "docs/openclaw_queue.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
   "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
   "integrated_scopes": [
@@ -828,26 +989,21 @@
     }
   },
   "blockers": [
-    "R123 bounded replay and provenance-bound authority",
-    "same-generation persistent observation/reward/policy/assignment/consumed control and seed receipts",
-    "Ladybug deep edges/W11 and cognitive graph feedback readback",
-    "PARALLAX unpatched/patched economic replay",
-    "OTLP HTTP204 plus correlated LAW row",
-    "fresh checkpoint_full, backup/restore, native+CI G0, explicit per-cutover release",
-    "R123 replay and gate authority counterexamples",
-    "R4 pkg30 pyarrow missing; 44 passed/2 failed RC101",
-    "Sonar token UNCONFIRMED: Sonar CI only"
+    "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+    "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+    "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+    "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+    "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
   ],
   "next_actions": [
-    "Finish current R123 replay/authority fixes with terminal source-bound tests; preserve counterexample receipt.",
-    "Resolve R4 pkg30 pyarrow test environment and framework_adapters follow-up with assigned owners; no release from partial native PASS.",
-    "Freeze all source writers and regenerate final AST/sourceManifest; current index is PRE_FINAL only.",
-    "G0, checkpoint_full, fresh backups/restore readback and explicit per-cutover authorization before production changes. VM1 all 10 Movy; VM2 ZERO_ALL_MOVY including oneshots.",
-    "Close known generation-bound Writer->Reader->Effect gaps; Algebra OFF; E1 fuzz is not blocked on Gate B; E2/E3 remain zero.",
-    "Sonar token verification gates only Sonar CI; no configuration changes here."
+    "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+    "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+    "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+    "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+    "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
   ],
   "runtime_acceptance": {
-    "status": "PRIMARY_CUTOVER_VERIFIED_SECONDARY_BUILDS_RUNNING_DEPLOYMENT_AND_ACCEPTANCE_OPEN",
+    "status": "LIVE_REVISION_BACKUPS_AND_CI_RECORDED_E2_E3_ACCEPTANCE_OPEN",
     "E1": "Primary cutover and generation-bound runtime evidence from the cited reports; Secondary SSH/base/build facts are owner-supplied and not independent runtime acceptance",
     "E2": 0,
     "E2_independent_signoff": "OPEN",
@@ -963,12 +1119,11 @@
     "next_required": "Obtain a proven historical >100k snapshot from an authorized offline archive or reactivated VM2, then repeat isolated migration and only afterwards a single-writer production migration with read-only receipt and export readback."
   },
   "open_todos": [
-    "Finish current R123 replay/authority fixes with terminal source-bound tests; preserve counterexample receipt.",
-    "Resolve R4 pkg30 pyarrow test environment and framework_adapters follow-up with assigned owners; no release from partial native PASS.",
-    "Freeze all source writers and regenerate final AST/sourceManifest; current index is PRE_FINAL only.",
-    "G0, checkpoint_full, fresh backups/restore readback and explicit per-cutover authorization before production changes. VM1 all 10 Movy; VM2 ZERO_ALL_MOVY including oneshots.",
-    "Close known generation-bound Writer->Reader->Effect gaps; Algebra OFF; E1 fuzz is not blocked on Gate B; E2/E3 remain zero.",
-    "Sonar token verification gates only Sonar CI; no configuration changes here."
+    "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+    "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+    "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+    "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+    "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
   ],
   "ast_index": {
     "path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
@@ -1045,7 +1200,7 @@
   },
   "active_pkg": "PKG-174",
   "pkg158_source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",
-  "updated_at": "2026-12-31T21:58:00.018Z",
+  "updated_at": "2027-01-01T16:24:00Z",
   "pkg158": {
     "status": "MERGED_WITH_REVIEW_HARDENING",
     "source_revision": "046d8fd8eaf7f97e7d03f838c2bf3c951f948ac9",

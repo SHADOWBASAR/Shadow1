@@ -612,13 +612,15 @@ def is_grounded_smt2_file(smt_path: str) -> tuple[bool, str]:
 
 
 def parse_grounded_smt_details(smt_path: str) -> dict:
-    """Extract metadata (`target_hint`, `predicate`, `module`, `function`, `package_digest`)
-    from `;; [BYTECODE_GROUNDED_SMT2]` header comments if present."""
+    """Extract immutable target/formula provenance from grounded header comments."""
     target_hint = _derive_target_hint(smt_path)
     predicate = Path(smt_path).stem
     module_name = ""
     function_name = ""
     package_digest = ""
+    source_sha256 = ""
+    mv_sha256 = ""
+    mv_path = ""
     try:
         with open(smt_path, "r", encoding="utf-8", errors="ignore") as f:
             head = f.read(4096)
@@ -638,9 +640,18 @@ def parse_grounded_smt_details(smt_path: str) -> dict:
         m_fn = re.search(r"function=([A-Za-z0-9_\-]+)", head)
         if m_fn:
             function_name = m_fn.group(1)
-        m_pkg = re.search(r"package_digest=(0x[0-9a-fA-F]+)", head)
+        m_pkg = re.search(r"package_digest=(?:0x)?[0-9a-fA-F]{1,64}", head)
         if m_pkg:
-            package_digest = m_pkg.group(1).lower()
+            package_digest = m_pkg.group(0).split("=", 1)[1].lower()
+        m_source = re.search(r"(?:source_sha256|package_source_sha256)=([0-9a-fA-F]{64})", head)
+        if m_source:
+            source_sha256 = m_source.group(1).lower()
+        m_mv = re.search(r"(?:mv_sha256|move_bytecode_sha256)=([0-9a-fA-F]{64})", head)
+        if m_mv:
+            mv_sha256 = m_mv.group(1).lower()
+        m_mv_path = re.search(r"mv_path=([^\s]+)", head)
+        if m_mv_path:
+            mv_path = m_mv_path.group(1).strip()
     except OSError:
         pass
     return {
@@ -649,6 +660,9 @@ def parse_grounded_smt_details(smt_path: str) -> dict:
         "module": module_name,
         "function": function_name,
         "package_digest": package_digest,
+        "source_sha256": source_sha256,
+        "mv_sha256": mv_sha256,
+        "mv_path": mv_path,
     }
 
 
@@ -679,6 +693,450 @@ def is_nonzero_bv_hex(raw_val: str) -> bool:
         return int(digits, 16) > 0
     except ValueError:
         return False
+
+
+MEASURED_INPUT_SCHEMA = "pkg165-unified-math-measured-inputs-v1"
+CONTROL_BINDING_SCHEMA = "pkg174-measured-control-binding-v1"
+NON_VACUITY_PROOF_SCHEMA = "pkg174-non-vacuity-v1"
+
+
+def _json_bytes(path: Path, *, identity: str) -> tuple[dict, bytes, str]:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"missing_{identity}:{path}") from exc
+    try:
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError(f"invalid_{identity}_json:{path}") from exc
+    if not isinstance(document, dict):
+        raise ValueError(f"invalid_{identity}_root:{path}")
+    return document, raw, hashlib.sha256(raw).hexdigest()
+
+
+def _immutable_digest(value: object, field_name: str, *, package: bool = False) -> str:
+    text = str(value or "").strip().lower()
+    if package and text.startswith("0x"):
+        text = text[2:]
+    valid_length = 1 <= len(text) <= 64 if package else len(text) == 64
+    if not valid_length or any(ch not in "0123456789abcdef" for ch in text):
+        raise ValueError(f"invalid_{field_name}")
+    return text
+
+
+def resolve_measured_input_source(measured_inputs_path: Path | str, source_name: str) -> dict:
+    """Read a measured manifest and one provenance source exactly once each.
+
+    The source path must be absolute and its SHA-256 must match the manifest.
+    No fallback path, default digest or measured zero is introduced.
+    """
+    measured_path = Path(measured_inputs_path)
+    document, _measured_raw, measured_sha256 = _json_bytes(
+        measured_path, identity="measured_input"
+    )
+    if document.get("schema_version") != MEASURED_INPUT_SCHEMA:
+        raise ValueError("unsupported_measured_input_schema")
+    provenance = document.get("provenance")
+    sources = provenance.get("sources") if isinstance(provenance, dict) else None
+    source = sources.get(source_name) if isinstance(sources, dict) else None
+    if not isinstance(source, dict):
+        raise ValueError(f"missing_measured_source:{source_name}")
+    source_path = Path(str(source.get("path") or ""))
+    if not source_path.is_absolute():
+        raise ValueError(f"non_absolute_measured_source:{source_name}")
+    expected_sha256 = _immutable_digest(source.get("sha256"), "source_manifest_sha256")
+    _source_document, source_raw, source_sha256 = _json_bytes(
+        source_path, identity=f"measured_source_{source_name}"
+    )
+    if source_sha256 != expected_sha256:
+        raise ValueError(f"measured_source_sha256_mismatch:{source_name}")
+    return {
+        "measured_document": document,
+        "measured_input_path": str(measured_path),
+        "measured_input_sha256": measured_sha256,
+        "source": dict(source),
+        "source_path": str(source_path),
+        "source_sha256": source_sha256,
+        "source_bytes": source_raw,
+    }
+
+
+def _actual_witness_bytes(witness: dict) -> bytes:
+    values = witness.get("witness_hex")
+    if not isinstance(values, list) or not values:
+        raise ValueError("witness_bytes_missing")
+    token = str(values[0] or "").strip().lower()
+    if not is_nonzero_bv_hex(token):
+        raise ValueError("witness_bytes_zero_or_invalid")
+    try:
+        if token.startswith(("#x", "0x")):
+            digits = token[2:]
+            if len(digits) % 2:
+                digits = "0" + digits
+            return bytes.fromhex(digits)
+        if token.startswith("#b"):
+            digits = token[2:]
+            return int(digits, 2).to_bytes(max(1, (len(digits) + 7) // 8), "big")
+    except (ValueError, OverflowError) as exc:
+        raise ValueError("witness_bytes_invalid") from exc
+    raise ValueError("witness_bytes_must_be_bitvector_hex")
+
+
+def _validated_non_vacuity_proof(witness: dict, binding: dict) -> dict:
+    proof = witness.get("non_vacuity_proof")
+    if proof is None:
+        raise ValueError("non_vacuity_proof_missing")
+    if not isinstance(proof, dict):
+        raise ValueError("non_vacuity_proof_not_an_object")
+    for field_name, expected in (
+        ("schema_version", NON_VACUITY_PROOF_SCHEMA),
+        ("proof_type", "ANTECEDENT_REACHABILITY_MODEL"),
+        ("status", "CONFIRMED_NON_VACUOUS"),
+        ("run_id", binding["run_id"]),
+    ):
+        if proof.get(field_name) != expected:
+            raise ValueError(f"non_vacuity_proof_{field_name}_mismatch")
+
+    model_value = proof.get("model_bcs")
+    if model_value is None:
+        raise ValueError("non_vacuity_proof_model_bcs_missing")
+    if not isinstance(model_value, str):
+        raise ValueError("non_vacuity_proof_model_bcs_invalid")
+    model_hex = model_value.strip().lower()
+    if model_hex.startswith("0x"):
+        model_hex = model_hex[2:]
+    if not model_hex:
+        raise ValueError("non_vacuity_proof_model_bcs_empty")
+    if len(model_hex) % 2 or any(ch not in "0123456789abcdef" for ch in model_hex):
+        raise ValueError("non_vacuity_proof_model_bcs_invalid")
+    try:
+        model_bcs = bytes.fromhex(model_hex)
+    except ValueError as exc:
+        raise ValueError("non_vacuity_proof_model_bcs_invalid") from exc
+    model_sha256 = str(proof.get("model_sha256") or "").strip().lower()
+    if len(model_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in model_sha256):
+        raise ValueError("non_vacuity_proof_model_sha256_invalid")
+    if hashlib.sha256(model_bcs).hexdigest() != model_sha256:
+        raise ValueError("non_vacuity_proof_model_sha256_mismatch")
+
+    normalized = {
+        "schema_version": NON_VACUITY_PROOF_SCHEMA,
+        "proof_type": "ANTECEDENT_REACHABILITY_MODEL",
+        "status": "CONFIRMED_NON_VACUOUS",
+        "model_bcs": "0x" + model_hex,
+        "model_sha256": model_sha256,
+        "run_id": binding["run_id"],
+        "checkpoint_seq": binding["checkpoint_seq"],
+    }
+    for field_name in (
+        "formula_sha256", "source_sha256", "mv_sha256", "package_digest", "checkpoint_seq"
+    ):
+        actual = proof.get(field_name)
+        if field_name == "checkpoint_seq":
+            matches = (
+                not isinstance(actual, bool)
+                and isinstance(actual, int)
+                and actual == binding[field_name]
+            )
+        else:
+            actual_text = str(actual or "").strip().lower()
+            if field_name == "package_digest" and actual_text.startswith("0x"):
+                actual_text = actual_text[2:]
+            matches = actual_text == binding[field_name]
+        if not matches:
+            raise ValueError(f"non_vacuity_proof_{field_name}_mismatch")
+        if field_name != "checkpoint_seq":
+            normalized[field_name] = binding[field_name]
+    return normalized
+
+
+def _prepare_measured_witness(
+    witness: object,
+    *,
+    measured_input_sha256: str,
+    witnesses_sha256: str,
+) -> dict:
+    if not isinstance(witness, dict):
+        raise ValueError("witness_not_an_object")
+    if witness.get("grounded") is not True or witness.get("provenance") != "BYTECODE_GROUNDED_SMT2":
+        raise ValueError("witness_not_bytecode_grounded")
+    run_id = str(witness.get("run_id") or "").strip()
+    if not run_id:
+        raise ValueError("run_id_missing")
+    binding = {
+        "schema_version": CONTROL_BINDING_SCHEMA,
+        "run_id": run_id,
+        "target_protocol": str(witness.get("target_protocol") or witness.get("target") or "").strip(),
+        "target_module": str(witness.get("target_module") or ""),
+        "target_function": str(witness.get("target_function") or ""),
+        "package_digest": _immutable_digest(witness.get("package_digest"), "package_digest", package=True),
+        "checkpoint_seq": witness.get("checkpoint"),
+        "formula_sha256": _immutable_digest(witness.get("formula_sha256"), "formula_sha256"),
+        "source_sha256": _immutable_digest(witness.get("source_sha256"), "source_sha256"),
+        "mv_sha256": _immutable_digest(witness.get("mv_sha256"), "mv_sha256"),
+        "property_id": str(witness.get("predicate") or "").strip(),
+    }
+    for field_name in ("target_protocol", "target_module", "target_function", "property_id"):
+        if not binding[field_name]:
+            raise ValueError(f"{field_name}_missing")
+    checkpoint = binding["checkpoint_seq"]
+    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int) or checkpoint <= 0:
+        raise ValueError("checkpoint_invalid")
+    if witness.get("non_vacuous_state") != "CONFIRMED_NON_VACUOUS":
+        raise ValueError("non_vacuity_not_confirmed")
+    binding["non_vacuity_proof"] = _validated_non_vacuity_proof(witness, binding)
+
+    formula_path = Path(str(witness.get("smt2_file") or ""))
+    if not formula_path.is_absolute() or not formula_path.is_file():
+        raise ValueError("formula_file_missing")
+    formula_bytes = formula_path.read_bytes()
+    if hashlib.sha256(formula_bytes).hexdigest() != binding["formula_sha256"]:
+        raise ValueError("formula_sha256_mismatch")
+    details = parse_grounded_smt_details(str(formula_path))
+    expected_header = {
+        "module": binding["target_module"],
+        "function": binding["target_function"],
+        "package_digest": binding["package_digest"],
+        "source_sha256": binding["source_sha256"],
+        "mv_sha256": binding["mv_sha256"],
+    }
+    for field_name, expected in expected_header.items():
+        actual = str(details.get(field_name) or "")
+        if field_name in ("package_digest", "source_sha256", "mv_sha256"):
+            actual = actual.strip().lower()
+            if field_name == "package_digest" and actual.startswith("0x"):
+                actual = actual[2:]
+        if actual != expected:
+            raise ValueError(f"formula_header_{field_name}_mismatch")
+    mv_path = Path(str(witness.get("mv_path") or details.get("mv_path") or ""))
+    if not mv_path.is_absolute() or not mv_path.is_file():
+        raise ValueError("mv_file_missing")
+    if hashlib.sha256(mv_path.read_bytes()).hexdigest() != binding["mv_sha256"]:
+        raise ValueError("mv_sha256_mismatch")
+
+    families = witness.get("evidence_solver_families")
+    if not isinstance(families, list):
+        raise ValueError("solver_families_missing")
+    solvers = sorted({str(value).strip().lower() for value in families})
+    if not solvers or any(solver not in ("z3", "cvc5") for solver in solvers):
+        raise ValueError("solver_families_invalid")
+    for solver in solvers:
+        result = witness.get(solver)
+        if not isinstance(result, dict) or str(result.get("status") or "").upper() != "SAT":
+            raise ValueError(f"solver_{solver}_sat_witness_missing")
+    witness_bcs = _actual_witness_bytes(witness)
+    witness_sha256 = hashlib.sha256(witness_bcs).hexdigest()
+    binding.update({
+        "measured_input_sha256": measured_input_sha256,
+        "witnesses_sha256": witnesses_sha256,
+        "witness_sha256": witness_sha256,
+        "mv_path": str(mv_path),
+        "smt2_file": str(formula_path),
+        # z3 and cvc5 are two solvers but ONE semantic family (smt).
+        "independent_witness_families": ["smt"],
+    })
+    canonical = json.dumps(binding, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    job_id = "MEASURED-SMT-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
+    binding["job_id"] = job_id
+    canonical = json.dumps(binding, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    queue_values = {
+        "job_id": job_id,
+        "run_id": run_id,
+        "property_id": binding["property_id"],
+        "target_protocol": binding["target_protocol"],
+        "target_module": binding["target_module"],
+        "target_function": binding["target_function"],
+        "package_digest": binding["package_digest"],
+        "checkpoint": checkpoint,
+        "primary_tool": "Triple-SMT",
+        "primary_family": "smt",
+        "secondary_tool": None,
+        "secondary_family": None,
+        "witness_families_mask": 1,
+        "non_vacuous_verified": 1,
+        "formula_sha256": binding["formula_sha256"],
+        "source_sha256": binding["source_sha256"],
+        "mv_sha256": binding["mv_sha256"],
+        "status": "PENDING",
+        "patched_control_executed": 0,
+        "patched_control": "NOT_RUN",
+        "evidence_tier": "E1",
+        "net_delta_usd": 0.0,
+        "bayes_confidence": 0.0,
+        "verifier_signoff": 0,
+    }
+    witness_rows = []
+    for solver in solvers:
+        result = witness[solver]
+        witness_rows.append({
+            "witness_id": f"SMT-{job_id[13:]}-{solver}",
+            "property_id": binding["property_id"],
+            "target_module": binding["target_module"],
+            "target_function": binding["target_function"],
+            "package_digest": binding["package_digest"],
+            "formula_sha256": binding["formula_sha256"],
+            "source_sha256": binding["source_sha256"],
+            "bytecode_grounded": 1,
+            "non_vacuous_state": "CONFIRMED_NON_VACUOUS",
+            "solver_family": solver,
+            "sat_status": "SAT",
+            "witness_bcs": witness_bcs,
+            "rlimit_units": 0,
+            "duration_ms": max(0, int(float(result.get("elapsed_ms") or 0))),
+        })
+    return {"binding": binding, "canonical": canonical, "queue": queue_values, "witnesses": witness_rows}
+
+
+def publish_measured_input_validation_witnesses(
+    measured_inputs_path: Path | str,
+    bus_path: Path | str,
+    *,
+    max_witnesses: int = 16,
+) -> dict:
+    """Publish fully bound measured witnesses as deduplicated PENDING/E1 work.
+
+    This is the missing measured-input -> validation-queue writer.  It never
+    creates a bus, never overwrites an existing identity and never assigns a
+    second family, positive reward, bounty probability or evidence promotion.
+    """
+    resolved = resolve_measured_input_source(measured_inputs_path, "solver_witnesses")
+    try:
+        payload = json.loads(resolved["source_bytes"].decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError("invalid_solver_witnesses_json") from exc
+    if not isinstance(payload, dict) or payload.get("grounded_only") is not True:
+        raise ValueError("solver_witnesses_grounded_only_required")
+    witnesses = payload.get("witnesses")
+    if not isinstance(witnesses, list):
+        raise ValueError("solver_witnesses_list_missing")
+    declared_count = resolved["source"].get("witnesses")
+    if isinstance(declared_count, bool) or not isinstance(declared_count, int) or declared_count != len(witnesses):
+        raise ValueError("solver_witnesses_count_mismatch")
+    limit = min(128, max(1, int(max_witnesses)))
+    prepared = []
+    rejected = []
+    for index, witness in enumerate(witnesses[:limit]):
+        try:
+            prepared.append(_prepare_measured_witness(
+                witness,
+                measured_input_sha256=resolved["measured_input_sha256"],
+                witnesses_sha256=resolved["source_sha256"],
+            ))
+        except (OSError, ValueError, TypeError) as exc:
+            rejected.append({"index": index, "reason": str(exc)})
+    result = {
+        "status": "NO_ELIGIBLE_WITNESS" if not prepared else "VALIDATED",
+        "measured_input_path": resolved["measured_input_path"],
+        "measured_input_sha256": resolved["measured_input_sha256"],
+        "solver_witnesses_path": resolved["source_path"],
+        "solver_witnesses_sha256": resolved["source_sha256"],
+        "new_job_ids": [],
+        "bound_job_ids": [],
+        "witness_rows_written": 0,
+        "deduped": 0,
+        "rejected": rejected,
+        "truncated": len(witnesses) > limit,
+        "reward": 0.0,
+        "E2": 0,
+        "E3": 0,
+        "full_loop_accepted": False,
+    }
+    if not prepared:
+        return result
+    bus = Path(bus_path)
+    if not bus.is_file():
+        raise ValueError(f"missing_validation_bus:{bus}")
+    connection = sqlite3.connect(str(bus), timeout=20.0)
+    try:
+        connection.execute("PRAGMA busy_timeout=20000")
+        connection.execute("BEGIN IMMEDIATE")
+        queue_columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(ipc_validation_queue)")}
+        witness_columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(ipc_smt_witnesses)")}
+        required_queue = {
+            "job_id", "property_id", "target_protocol", "target_module", "target_function",
+            "package_digest", "checkpoint", "primary_tool", "primary_family", "status",
+            "evidence_tier", "created_at_ms", "updated_at_ms",
+        }
+        required_witness = {
+            "witness_id", "property_id", "target_module", "target_function", "package_digest",
+            "formula_sha256", "source_sha256", "bytecode_grounded", "non_vacuous_state",
+            "solver_family", "sat_status", "witness_bcs", "rlimit_units", "duration_ms", "created_at_ms",
+        }
+        if not required_queue.issubset(queue_columns) or not required_witness.issubset(witness_columns):
+            raise ValueError("validation_bus_schema_incomplete")
+        connection.execute("""CREATE TABLE IF NOT EXISTS ipc_control_validation_bindings (
+            job_id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            measured_input_sha256 TEXT NOT NULL,
+            formula_sha256 TEXT NOT NULL,
+            source_sha256 TEXT NOT NULL,
+            mv_sha256 TEXT NOT NULL,
+            package_digest TEXT NOT NULL,
+            checkpoint_seq INTEGER NOT NULL,
+            payload TEXT NOT NULL,
+            created_at_ms INTEGER NOT NULL
+        ) STRICT""")
+        for item in prepared:
+            binding = item["binding"]
+            job_id = binding["job_id"]
+            existing = connection.execute(
+                "SELECT payload FROM ipc_control_validation_bindings WHERE job_id = ?", (job_id,)
+            ).fetchone()
+            if existing is not None:
+                if str(existing[0]) != item["canonical"]:
+                    raise ValueError(f"control_binding_payload_mismatch:{job_id}")
+                if connection.execute(
+                    "SELECT 1 FROM ipc_validation_queue WHERE job_id = ?", (job_id,)
+                ).fetchone() is None:
+                    raise ValueError(f"control_binding_without_queue_row:{job_id}")
+                result["deduped"] += 1
+                if job_id not in result["bound_job_ids"]:
+                    result["bound_job_ids"].append(job_id)
+                continue
+            if connection.execute(
+                "SELECT 1 FROM ipc_validation_queue WHERE job_id = ?", (job_id,)
+            ).fetchone() is not None:
+                raise ValueError(f"unbound_queue_job_id_collision:{job_id}")
+            now_ms = int(time.time() * 1000)
+            connection.execute(
+                """INSERT INTO ipc_control_validation_bindings (
+                    job_id, run_id, measured_input_sha256, formula_sha256, source_sha256,
+                    mv_sha256, package_digest, checkpoint_seq, payload, created_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    job_id, binding["run_id"], binding["measured_input_sha256"],
+                    binding["formula_sha256"], binding["source_sha256"], binding["mv_sha256"],
+                    binding["package_digest"], binding["checkpoint_seq"], item["canonical"], now_ms,
+                ),
+            )
+            for witness_row in item["witnesses"]:
+                values = dict(witness_row)
+                values["created_at_ms"] = now_ms
+                columns = list(values)
+                connection.execute(
+                    f"INSERT INTO ipc_smt_witnesses ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
+                    tuple(values[name] for name in columns),
+                )
+                result["witness_rows_written"] += 1
+            queue_values = dict(item["queue"])
+            queue_values["created_at_ms"] = now_ms
+            queue_values["updated_at_ms"] = now_ms
+            columns = [name for name in queue_values if name in queue_columns]
+            connection.execute(
+                f"INSERT INTO ipc_validation_queue ({','.join(columns)}) VALUES ({','.join('?' for _ in columns)})",
+                tuple(queue_values[name] for name in columns),
+            )
+            result["new_job_ids"].append(job_id)
+            if job_id not in result["bound_job_ids"]:
+                result["bound_job_ids"].append(job_id)
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+    result["status"] = "ENQUEUED" if result["new_job_ids"] else "DEDUPED"
+    return result
 
 
 def filter_nonzero_magic_numbers(values: list) -> list[str]:
@@ -1508,6 +1966,8 @@ def run_grounded_race_cycle(
             "ToolUnavailable" if metrics["bitwuzla_fallback"] else "disabled"
         )
     ts_now = time.time() if now_ts is None else now_ts
+    race_run_id = f"smt-race-{time.time_ns()}-{os.getpid()}"
+    metrics["last_run_id"] = race_run_id
     transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
     grounded_files, rejected_cnt = discover_grounded_smt_files(
@@ -1555,6 +2015,7 @@ def run_grounded_race_cycle(
         _atomic_write_json(eff_metrics_path, metrics)
         return {
             "raced": 0,
+            "skipped": 0,
             "sat_added": 0,
             "witnesses_written": len(balanced_shm),
             "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),
@@ -1566,40 +2027,89 @@ def run_grounded_race_cycle(
     total_cvc5_ms = float(metrics.get("avg_cvc5_ms", 0.0)) * int(metrics.get("total_races", 0))
     total_z3_ms = float(metrics.get("avg_z3_ms", 0.0)) * int(metrics.get("total_races", 0))
     total_bitwuzla_ms = float(metrics.get("avg_bitwuzla_ms", 0.0)) * int(metrics.get("bitwuzla_races", 0))
+    formula_read_skip_lock = threading.Lock()
 
     def _race_with_nonzero_guards(item):
         def _run_solver(path: str):
             return _race_smt2_for_cycle(path, include_bitwuzla=include_bitwuzla)
 
         smt_path = item[2]
-        guarded_tmp = None
         try:
-            with open(smt_path, "r", encoding="utf-8", errors="ignore") as sf:
-                orig_text = sf.read(524288)
+            source_formula_bytes = Path(smt_path).read_bytes()
+        except OSError as exc:
+            with formula_read_skip_lock:
+                metrics["formula_read_skipped"] = int(metrics.get("formula_read_skipped", 0)) + 1
+                skipped_details = metrics.setdefault("formula_read_skipped_details", [])
+                skipped_details.append({
+                    "path": smt_path[:512],
+                    "error": f"{exc.__class__.__name__}: {exc}"[:512],
+                })
+                if len(skipped_details) > 16:
+                    del skipped_details[:-16]
+            log(f"Grounded formula read skipped: {smt_path}: {exc.__class__.__name__}: {exc}")
+            return None
+        source_formula_sha256 = hashlib.sha256(source_formula_bytes).hexdigest()
+        try:
+            orig_text = source_formula_bytes.decode("utf-8", errors="ignore")
+            # Preserve text-mode universal-newline semantics without a second source read.
+            orig_text = orig_text.replace("\r\n", "\n").replace("\r", "\n")[:524288]
             guarded_text = inject_nonzero_smt_guards(orig_text)
             if guarded_text != orig_text:
-                import tempfile
-                fd, guarded_tmp = tempfile.mkstemp(prefix="shadow_f36b_", suffix=".smt2")
-                with os.fdopen(fd, "w", encoding="utf-8") as tf:
-                    tf.write(guarded_text)
-                formula_sha256 = hashlib.sha256(guarded_text.encode("utf-8")).hexdigest()
-                return item, _run_solver(guarded_tmp), formula_sha256
+                # The solver consumes a DERIVED formula.  Persist those exact
+                # bytes under their own content address; never attach the
+                # derived hash to the original source file (the former live
+                # snapshot had 6/10 such mismatches).
+                guarded_text = (
+                    guarded_text.rstrip()
+                    + f"\n;; source_formula_sha256={source_formula_sha256}"
+                    + f"\n;; source_smt2_file={smt_path}\n"
+                )
+                formula_bytes = guarded_text.encode("utf-8")
+                formula_sha256 = hashlib.sha256(formula_bytes).hexdigest()
+                formula_dir = Path(eff_ipc_dir) / "race_formulas"
+                formula_dir.mkdir(parents=True, exist_ok=True)
+                formula_path = formula_dir / f"{formula_sha256}.smt2"
+                if formula_path.is_file():
+                    if hashlib.sha256(formula_path.read_bytes()).hexdigest() != formula_sha256:
+                        raise ValueError(f"race_formula_content_collision:{formula_path}")
+                else:
+                    tmp_formula = formula_dir / f".{formula_sha256}.tmp.{os.getpid()}.{threading.get_ident()}"
+                    try:
+                        with open(tmp_formula, "wb") as handle:
+                            handle.write(formula_bytes)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        os.replace(tmp_formula, formula_path)
+                    finally:
+                        if tmp_formula.exists():
+                            tmp_formula.unlink()
+                return (
+                    item, _run_solver(str(formula_path)), formula_sha256,
+                    str(formula_path), source_formula_sha256, guarded_text,
+                )
         except Exception:
+            # Preserve the legacy original-formula fallback.  Its content
+            # hash and referenced path remain exact; no derived result is
+            # relabelled as the original formula.
             pass
-        finally:
-            if guarded_tmp and os.path.isfile(guarded_tmp):
-                try:
-                    os.remove(guarded_tmp)
-                except OSError:
-                    pass
-        formula_sha256 = hashlib.sha256(Path(smt_path).read_bytes()).hexdigest()
-        return item, _run_solver(smt_path), formula_sha256
+        return item, _run_solver(smt_path), source_formula_sha256, smt_path, source_formula_sha256, orig_text
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=eff_workers) as batch_pool:
-        race_results = list(batch_pool.map(_race_with_nonzero_guards, prepared))
+        race_results = [
+            race_result
+            for race_result in batch_pool.map(_race_with_nonzero_guards, prepared)
+            if race_result is not None
+        ]
 
     sat_added = 0
-    for (seed_path, details, smt_path), (r_cvc5, r_z3, r_bitwuzla), formula_sha256 in race_results:
+    for (
+        (seed_path, details, smt_path),
+        (r_cvc5, r_z3, r_bitwuzla),
+        formula_sha256,
+        race_formula_path,
+        source_formula_sha256,
+        race_formula_text,
+    ) in race_results:
         target_hint = details["target_hint"]
         pred = details["predicate"]
         metrics["total_races"] = int(metrics.get("total_races", 0)) + 1
@@ -1651,8 +2161,14 @@ def run_grounded_race_cycle(
         witness_u256 = [str(int(h[2:], 16)) for h in witness_hex if int(h[2:], 16) > 0]
         magic_numbers = filter_nonzero_magic_numbers(witness_u256 + [str(u) for u in witness_u64] + witness_hex)
 
+        race_formula_lower = race_formula_text.lower()
+        vacuous_detected = (
+            "(assert false)" in race_formula_lower
+            or "vacuous_requires" in race_formula_lower
+        )
         entry = {
             "timestamp": int(time.time()),
+            "run_id": race_run_id,
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
             "seed_path": seed_path,
@@ -1660,8 +2176,10 @@ def run_grounded_race_cycle(
             "target_protocol": target_hint,
             "checkpoint": TARGET_CHECKPOINT,
             "predicate": pred,
-            "smt2_file": smt_path,
+            "smt2_file": race_formula_path,
             "formula_sha256": formula_sha256,
+            "source_smt2_file": smt_path,
+            "source_formula_sha256": source_formula_sha256,
             "smt_hash": formula_sha256[:16],
             "winner": winner,
             "telemetry_winner": telemetry_winner,
@@ -1690,6 +2208,12 @@ def run_grounded_race_cycle(
             "witness_u64": witness_u64,
             "witness_u256": witness_u256,
             "magic_numbers": magic_numbers,
+            "evidence_family": "smt",
+            "independent_witness_families": ["smt"],
+            # SAT and a nonzero model alone do not prove semantic non-vacuity.
+            # Only a direct vacuous marker is classified here; all other races
+            # stay unchecked until a separately bound reachability proof exists.
+            "non_vacuous_state": "VACUOUS" if vacuous_detected else "UNCHECKED",
         }
         if details.get("module"):
             entry["target_module"] = details["module"]
@@ -1697,6 +2221,9 @@ def run_grounded_race_cycle(
             entry["target_function"] = details["function"]
         if details.get("package_digest"):
             entry["package_digest"] = details["package_digest"]
+        for provenance_key in ("source_sha256", "mv_sha256", "mv_path"):
+            if details.get(provenance_key):
+                entry[provenance_key] = details[provenance_key]
 
         if dual_sat:
             sat_model_values = _extract_model_values_from_race(
@@ -1771,7 +2298,8 @@ def run_grounded_race_cycle(
     _atomic_write_json(eff_shm_witness, build_shm_witness_payload(balanced_shm, metrics))
     _atomic_write_json(eff_metrics_path, metrics)
     return {
-        "raced": len(prepared),
+        "raced": len(race_results),
+        "skipped": len(prepared) - len(race_results),
         "sat_added": sat_added,
         "witnesses_written": len(balanced_shm),
         "ungrounded_rejected": int(metrics["ungrounded_rejected_count"]),

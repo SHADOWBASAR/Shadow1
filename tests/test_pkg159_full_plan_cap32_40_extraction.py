@@ -124,10 +124,12 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
                                             -> post_ersin5_canonical_root_deploy_2026_12_31.changed_files_current_state
     - 2027-01-01 ADO75-FINAL-REANCHOR -> post_ado75_final_reanchor_2027_01_01.changed_files_current_state
     - 2027-01-01 ADO98-CONFIG-REANCHOR -> post_ado98_config_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 PKG174-LIVE-RESUME-REANCHOR -> post_pkg174_live_resume_reanchor_2027_01_01.changed_files_current_state
     Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
     ERSIN3-era), so every original hash remains verifiable.
     """
     for round_key in (
+        "post_pkg174_live_resume_reanchor_2027_01_01",
         "post_ado98_config_reanchor_2027_01_01",
         "post_ado75_final_reanchor_2027_01_01",
         "post_ersin5_canonical_root_deploy_2026_12_31",
@@ -157,6 +159,25 @@ def test_post_ado98_config_reanchor_is_additive_and_current(report: dict) -> Non
     assert meta["sha256"] == "2F10E4F0F0673627E5E0613A5200222E0D98572CE73100CCB9AC0B88262078FE"
     assert meta["bytes"] == 93782
     assert meta["lines"] == 957
+
+
+def test_post_pkg174_live_resume_reanchor_is_additive_and_current(report: dict) -> None:
+    anchor = report["post_pkg174_live_resume_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "PKG174-LIVE-RESUME-REANCHOR"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {
+        "docs/openclaw_queue.json",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    queue = _reanchored_meta(report, "docs/openclaw_queue.json", anchor["changed_files_current_state"])
+    assert queue["sha256"] == "F2F70EE1FE08B5D2B0F26E446DE71F82BADF76BC69804ACC976C9818599CAA38"
+    assert queue["bytes"] == 98931 and queue["lines"] == 1405
+    wiring = _reanchored_meta(report, "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json", anchor["changed_files_current_state"])
+    assert wiring["sha256"] == "56550C988EDABFFEF4FBAC53E93F105EDD99DFB8F74D9F197D29272E73A644B4"
+    assert wiring["bytes"] == 1941408 and wiring["lines"] == 206
 
 
 def test_manifest_sha256_anchors(report: dict) -> None:

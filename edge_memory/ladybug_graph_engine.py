@@ -5304,14 +5304,23 @@ class LadybugGraphEngine:
             pattern_id = str(pattern.get("pattern_id") or "").strip()
             if not pattern_id:
                 continue
+            target_cpg_assignment = (
+                "p.target_cpg_id = $cpg,"
+                if str(pattern.get("target_cpg_id") or "").strip()
+                else ""
+            )
+            is_stale_assignment = (
+                "p.is_stale = $stale," if "is_stale" in pattern else ""
+            )
             self._exec(
-                """MERGE (p:DomainPatternNode {pattern_id: $pid})
+                f"""MERGE (p:DomainPatternNode {{pattern_id: $pid}})
                    SET p.pattern_code = $code, p.category = $cat, p.title = $title,
                        p.entry_protocol = $proto, p.module_name = $mod, p.function_name = $fn,
                        p.triplet_channel = $chan, p.move_defect_class = $cls, p.severity = $sev,
-                       p.formal_invariant = $inv, p.target_cpg_id = $cpg,
+                       p.formal_invariant = $inv, {target_cpg_assignment}
+                       {is_stale_assignment}
                        p.content_digest = $dig, p.source_path = $prov,
-                       p.source_revision = $rev, p.imported_at = $ts, p.is_stale = false""",
+                       p.source_revision = $rev, p.imported_at = $ts""",
                 {
                     "pid": pattern_id, "code": str(pattern.get("pattern_code") or ""),
                     "cat": str(pattern.get("category") or ""), "title": str(pattern.get("title") or ""),
@@ -5321,6 +5330,7 @@ class LadybugGraphEngine:
                     "inv": str(pattern.get("formal_invariant") or ""), "cpg": str(pattern.get("target_cpg_id") or ""),
                     "dig": str(source_generation), "prov": str(provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "stale": _coerce_bool_honest(pattern.get("is_stale")),
                 },
             )
             stats["domain_patterns"] += 1
@@ -5356,15 +5366,20 @@ class LadybugGraphEngine:
             bounty_id = str(bounty.get("bounty_id") or "").strip()
             if not bounty_id:
                 continue
+            raw_p_score = bounty.get("p_score")
+            # Missing probability is NULL, never a fabricated measured zero.
+            p_score = float(raw_p_score) if raw_p_score not in (None, "") else None
             self._exec(
                 """MERGE (v:VerifiedBounty {bounty_id: $bid})
                    SET v.protocol_name = $proto, v.defect_class = $cls, v.p_score = $p,
-                       v.content_digest = $dig, v.source_path = $prov""",
+                       v.content_digest = $dig, v.source_path = $prov,
+                       v.payload_json = $payload""",
                 {
                     "bid": bounty_id, "proto": str(bounty.get("protocol_name") or ""),
                     "cls": str(bounty.get("defect_class") or ""),
-                    "p": float(bounty.get("p_score") or 0.0),
+                    "p": p_score,
                     "dig": str(source_generation), "prov": str(provenance),
+                    "payload": str(bounty.get("payload_json") or json.dumps(bounty, sort_keys=True, default=str)),
                 },
             )
             stats["verified_bounties"] += 1
@@ -5419,8 +5434,11 @@ class LadybugGraphEngine:
             source_revision=source_revision,
             scope=scope,
         )
-        return {"status": "WRITTEN", **stats, "receipt_id": receipt_id,
-                "provenance": str(provenance), "source_generation": str(source_generation)}
+        return {
+            "status": "WRITTEN", **stats, "receipt_id": receipt_id,
+            "provenance": str(provenance), "source_generation": str(source_generation),
+            "source_revision": str(source_revision), "scope": str(scope),
+        }
 
     def ingest_w11_predicate_state(
         self,
@@ -5496,6 +5514,10 @@ class LadybugGraphEngine:
             "status": final_status,
             "rows_written": written,
             "open_reason": str(open_reason or "") if final_status == "OPEN" else "",
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
+            "scope": str(scope),
         }
 
     def read_w11_predicate_state(self) -> Dict[str, Any]:
@@ -5504,7 +5526,7 @@ class LadybugGraphEngine:
             rows = self._exec(
                 "MATCH (w:W11PredicateNode) RETURN w.w11_id, w.predicate_version, w.w_key, "
                 "w.module, w.function, w.status, w.evidence, w.provenance, w.source_generation, "
-                "w.source_revision, w.scope ORDER BY w.w11_id"
+                "w.source_revision, w.scope, w.imported_at ORDER BY w.w11_id"
             )
         except Exception:
             return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
@@ -5514,7 +5536,7 @@ class LadybugGraphEngine:
                 "module": str(r[3]), "function": str(r[4]), "status": str(r[5]),
                 "evidence": str(r[6]), "provenance": str(r[7]),
                 "source_generation": str(r[8]), "source_revision": str(r[9]),
-                "scope": str(r[10]),
+                "scope": str(r[10]), "imported_at": str(r[11] or ""),
             }
             for r in rows
         ]
@@ -5600,6 +5622,10 @@ class LadybugGraphEngine:
             upgrade_sample = []
         return {
             "counts": {
+                "cpg_nodes": _count("MATCH (c:CpgNode) RETURN count(c)"),
+                "ast_nodes": _count("MATCH (a:AstNode) RETURN count(a)"),
+                "ast_child_edges": _count("MATCH ()-[r:AST_CHILD]->() RETURN count(r)"),
+                "cfg_blocks": _count("MATCH (b:CfgBlock) RETURN count(b)"),
                 "cfg_next_edges": _count("MATCH ()-[r:CFG_NEXT]->() RETURN count(r)"),
                 "data_dep_edges": _count("MATCH ()-[r:DATA_DEP]->() RETURN count(r)"),
                 "taint_flows": _count("MATCH (t:TaintFlow) RETURN count(t)"),

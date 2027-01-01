@@ -117,6 +117,242 @@ def compute_two_witness_posterior(
     return num / den if den > 0.0 else 0.0
 
 
+def _canonical_control_package_id(value: Any) -> Optional[str]:
+    """Return the canonical 32-byte package identity, never a guessed default."""
+    text = str(value or "").strip().lower()
+    if text.startswith("0x"):
+        text = text[2:]
+    if not text or len(text) > 64 or any(ch not in "0123456789abcdef" for ch in text):
+        return None
+    return text.zfill(64)
+
+
+def evaluate_patched_control_attestation(
+    attestation: Optional[Mapping[str, Any]],
+    job_package_digest: str,
+    expected_checkpoint: int,
+) -> Tuple[bool, str]:
+    """Python mirror of the PKG175 Rust patched-control gate.
+
+    A :9006 result is a meaningful negative control only when its live
+    attestation is E2-gate eligible, checkpoint matched, bound to a compiled
+    patch and bound to the exact job package/checkpoint.  In particular the
+    observed real calibration attestation (``e2_gate_eligible=false``,
+    ``checkpoint_match=false``, ``compiled_patch=null``) is rejected.
+    """
+    if not isinstance(attestation, Mapping):
+        return False, "patched_control_attestation_missing"
+    if attestation.get("e2_gate_eligible") is not True:
+        return False, "e2_gate_eligible_false"
+    version_guard = attestation.get("version_guard")
+    if not isinstance(version_guard, Mapping) or version_guard.get("checkpoint_match") is not True:
+        return False, "checkpoint_match_false"
+    compiled_patch = attestation.get("compiled_patch")
+    patch_digest = (
+        str(compiled_patch.get("expected_patch_digest") or "").strip().lower()
+        if isinstance(compiled_patch, Mapping)
+        else ""
+    )
+    if not patch_digest:
+        return False, "compiled_patch_digest_empty"
+    target = _canonical_control_package_id(attestation.get("target_pkg_id"))
+    job = _canonical_control_package_id(job_package_digest)
+    if target is None or job is None or target != job:
+        return False, "patched_control_target_not_bound_to_job_digest"
+    checkpoint_9006 = attestation.get("checkpoint_9006")
+    if (
+        isinstance(checkpoint_9006, bool)
+        or not isinstance(checkpoint_9006, int)
+        or checkpoint_9006 <= 0
+        or isinstance(expected_checkpoint, bool)
+        or not isinstance(expected_checkpoint, int)
+        or expected_checkpoint <= 0
+    ):
+        return False, "patched_control_checkpoint_missing"
+    if checkpoint_9006 != expected_checkpoint:
+        return False, "patched_control_checkpoint_mismatch"
+    return True, "ok"
+
+
+def evaluate_control_validation_decision(
+    *,
+    binding: Mapping[str, Any],
+    queue_row: Mapping[str, Any],
+    verifier_report: Mapping[str, Any],
+    verifier_receipt: Mapping[str, Any],
+) -> Dict[str, Any]:
+    """Return a fail-closed reader decision for one canonical verifier receipt.
+
+    This function is deliberately pure: it never writes a queue tier, reward
+    or graph edge.  Queue activity and even a completed verifier process only
+    confirm processing.  E2/E3 promotion remains unavailable until every
+    independent-witness, non-vacuity, probability and patched-control binding
+    below is present in the actual rows/receipts.
+    """
+    reasons: List[str] = []
+    if not all(isinstance(value, Mapping) for value in (binding, queue_row, verifier_report, verifier_receipt)):
+        raise ValueError("control validation inputs must be mappings")
+
+    job_id = str(binding.get("job_id") or "").strip()
+    run_id = str(binding.get("run_id") or "").strip()
+    if not job_id:
+        reasons.append("job_id_missing")
+    if not run_id:
+        reasons.append("run_id_missing")
+    checkpoint = binding.get("checkpoint_seq")
+    if isinstance(checkpoint, bool) or not isinstance(checkpoint, int) or checkpoint <= 0:
+        reasons.append("checkpoint_missing")
+        checkpoint = 0
+    package_digest = str(binding.get("package_digest") or "").strip()
+    if _canonical_control_package_id(package_digest) is None:
+        reasons.append("package_digest_invalid")
+    for field_name in ("formula_sha256", "source_sha256", "mv_sha256"):
+        value = binding.get(field_name)
+        if (
+            not isinstance(value, str)
+            or len(value) != 64
+            or any(ch not in "0123456789abcdef" for ch in value)
+        ):
+            reasons.append(f"{field_name}_invalid")
+
+    if str(queue_row.get("job_id") or "") != job_id:
+        reasons.append("queue_job_id_mismatch")
+    queue_run_id = queue_row.get("run_id")
+    if queue_run_id is not None and str(queue_run_id) != run_id:
+        reasons.append("queue_run_id_mismatch")
+    for field_name in ("target_protocol", "target_module", "target_function"):
+        if str(queue_row.get(field_name) or "") != str(binding.get(field_name) or ""):
+            reasons.append(f"queue_{field_name}_mismatch")
+    if str(queue_row.get("package_digest") or "") != package_digest:
+        reasons.append("queue_package_digest_mismatch")
+    if queue_row.get("checkpoint") != checkpoint:
+        reasons.append("queue_checkpoint_mismatch")
+    for field_name in ("formula_sha256", "source_sha256", "mv_sha256", "run_id"):
+        if field_name in queue_row and queue_row.get(field_name) != binding.get(field_name):
+            reasons.append(f"queue_{field_name}_mismatch")
+
+    expected_target = "::".join(
+        str(binding.get(field_name) or "")
+        for field_name in ("target_protocol", "target_module", "target_function")
+    )
+    if str(verifier_receipt.get("job_id") or "") != job_id:
+        reasons.append("verifier_job_id_mismatch")
+    if str(verifier_receipt.get("target") or "") != expected_target:
+        reasons.append("verifier_target_mismatch")
+    if str(verifier_receipt.get("package_digest") or "") != package_digest:
+        reasons.append("verifier_package_digest_mismatch")
+    if verifier_receipt.get("checkpoint") != checkpoint:
+        reasons.append("verifier_checkpoint_mismatch")
+    processed_ids = verifier_report.get("processed_job_ids")
+    processing_confirmed = (
+        isinstance(processed_ids, list) and job_id in {str(value) for value in processed_ids}
+    )
+    if not processing_confirmed:
+        reasons.append("verifier_processing_not_confirmed")
+
+    primary_family = str(queue_row.get("primary_family") or "").strip().lower()
+    secondary_family = str(queue_row.get("secondary_family") or "").strip().lower()
+    if not primary_family or not secondary_family or primary_family == secondary_family:
+        reasons.append("independent_witness_families_missing")
+    witness_records = binding.get("independent_witnesses")
+    bound_families = set()
+    if not isinstance(witness_records, list) or not witness_records:
+        reasons.append("independent_witness_records_missing")
+        witness_records = []
+    for witness in witness_records:
+        if not isinstance(witness, Mapping):
+            reasons.append("independent_witness_record_invalid")
+            continue
+        family = str(witness.get("family") or "").strip().lower()
+        if family:
+            bound_families.add(family)
+        if str(witness.get("job_id") or "") != job_id or str(witness.get("run_id") or "") != run_id:
+            reasons.append("independent_witness_job_run_mismatch")
+        for field_name in ("formula_sha256", "source_sha256", "mv_sha256", "package_digest"):
+            if witness.get(field_name) != binding.get(field_name):
+                reasons.append(f"independent_witness_{field_name}_mismatch")
+        if witness.get("non_vacuous_state") != "CONFIRMED_NON_VACUOUS":
+            reasons.append("independent_witness_non_vacuity_not_confirmed")
+    if len(bound_families) < 2 or bound_families != {primary_family, secondary_family}:
+        reasons.append("independent_witness_records_not_disjoint")
+    mask = queue_row.get("witness_families_mask")
+    if isinstance(mask, bool) or not isinstance(mask, int) or mask < 0 or mask.bit_count() < 2:
+        reasons.append("independent_witness_mask_missing")
+    if queue_row.get("non_vacuous_verified") != 1:
+        reasons.append("non_vacuity_not_verified")
+    p_bounty = queue_row.get("bayes_confidence")
+    if isinstance(p_bounty, bool) or not isinstance(p_bounty, (int, float)) or not math.isfinite(float(p_bounty)):
+        reasons.append("p_bounty_missing")
+        p_bounty = 0.0
+    if float(p_bounty) < CANONICAL_GATE_B_THRESHOLD:
+        reasons.append("p_bounty_below_threshold")
+
+    patched = verifier_receipt.get("patched_control")
+    if queue_row.get("patched_control_executed") != 1 or queue_row.get("patched_control") != "ZERO_LOSS_PASS":
+        reasons.append("queue_patched_control_not_clean")
+    if not isinstance(patched, Mapping):
+        reasons.append("verifier_patched_control_missing")
+        patched = {}
+    if (
+        patched.get("control_verified") is not True
+        or patched.get("patched_zero_loss") is not True
+        or patched.get("distinct_patched_state") is not True
+    ):
+        reasons.append("verifier_patched_control_not_clean")
+    control_ok, control_reason = evaluate_patched_control_attestation(
+        patched.get("attestation"), package_digest, checkpoint
+    )
+    if not control_ok:
+        reasons.append(control_reason)
+
+    fork_guard = verifier_report.get("candidate_fork_guard")
+    if not isinstance(fork_guard, Mapping) or (
+        fork_guard.get("compatible") is not True
+        or fork_guard.get("checkpoint_match") is not True
+        or fork_guard.get("checkpoint_9002") != checkpoint
+        or fork_guard.get("checkpoint_9006") != checkpoint
+    ):
+        reasons.append("verifier_checkpoint_pair_mismatch")
+    if verifier_receipt.get("e2_eligible") is not True:
+        reasons.append("verifier_e2_eligible_false")
+
+    e2_ok = not reasons
+    e3_reasons: List[str] = []
+    if verifier_receipt.get("e3_eligible") is not True:
+        e3_reasons.append("verifier_e3_eligible_false")
+    if queue_row.get("verifier_signoff") != 1:
+        e3_reasons.append("verifier_signoff_missing")
+    net_delta = verifier_receipt.get("net_delta_usd")
+    if (
+        isinstance(net_delta, bool)
+        or not isinstance(net_delta, (int, float))
+        or not math.isfinite(float(net_delta))
+        or float(net_delta) <= 100.0
+    ):
+        e3_reasons.append("economic_bounty_threshold_not_met")
+    e3_ok = e2_ok and not e3_reasons
+    if e3_ok:
+        next_decision = "PROMOTE_E3_CANONICAL_WRITEBACK"
+    elif e2_ok:
+        next_decision = "PROMOTE_E2_CANONICAL_WRITEBACK"
+    elif processing_confirmed:
+        next_decision = "ACK_PROCESSING_ONLY_NO_PROMOTION"
+    else:
+        next_decision = "RETRY_OR_RECONCILE_NO_PROMOTION"
+    return {
+        "job_id": job_id,
+        "run_id": run_id,
+        "processing_confirmed": processing_confirmed,
+        "p_bounty": float(p_bounty),
+        "E2": 1 if e2_ok else 0,
+        "E3": 1 if e3_ok else 0,
+        "next_decision": next_decision,
+        "reasons": reasons,
+        "e3_remaining_reasons": e3_reasons,
+        "full_loop_accepted": False,
+    }
+
+
 class ToolArm(str, enum.Enum):
     MOVY_CONCOLIC = "Movy_Concolic"
     MOVY_FUZZER = "Movy_Fuzzer"

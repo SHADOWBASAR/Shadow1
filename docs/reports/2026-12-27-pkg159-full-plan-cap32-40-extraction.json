@@ -1890,4 +1890,31 @@
       }
     }
   }
+,
+  "post_pkg174_live_resume_reanchor_2027_01_01": {
+    "task_id": "PKG174-LIVE-RESUME-REANCHOR",
+    "reanchor_task_id": "PKG174-LIVE-RESUME-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after the PKG174 indexer updated the live queue and wiring index. Only these two current JSON files are re-pinned in canonical LF form; every historical pin remains untouched.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "F2F70EE1FE08B5D2B0F26E446DE71F82BADF76BC69804ACC976C9818599CAA38",
+        "bytes": 98931,
+        "lines": 1405,
+        "reason": "Current PKG174 live resume/TODO state; additive indexer update verified by JSON parsing and diff checks."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "56550C988EDABFFEF4FBAC53E93F105EDD99DFB8F74D9F197D29272E73A644B4",
+        "bytes": 1941408,
+        "lines": 206,
+        "reason": "Current PKG174 live resume/TODO state; additive indexer update verified by JSON parsing and diff checks."
+      }
+    }
+  }
 }

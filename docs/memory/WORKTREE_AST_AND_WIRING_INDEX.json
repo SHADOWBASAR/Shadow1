@@ -1,4 +1,133 @@
 {
+  "pkg174_live_resume_2027_01_01": {
+    "task_id": "PKG174-INDEXER-KIMI",
+    "executed_at_utc": "2027-01-01T16:20:00Z",
+    "updated_at_utc": "2027-01-01T16:24:00Z",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2027-01-01-pkg174-live-resume.md",
+    "nature": "ADDITIVE LIVE-RESUME REANCHOR ONLY; no AST regeneration, no sourceFingerprint/manifest/dirty_now rewrite and no historical hash replacement.",
+    "evidence_scope": "Coordinator-supplied live VM/backup/CI facts from 2027-01-01 17:20 GMT+1; local HEAD independently verified; no independent SSH/cloud/CI readback in this documentation-only task.",
+    "readonly_evidence_2027_01_01T16_24Z": {
+      "observed_at_utc": "2027-01-01T16:24:00Z",
+      "source": "Independent evidence read-only finding routed by shadow-coordinator; values not independently re-queried by this documentation-only task.",
+      "acceptance": {
+        "E2": 0,
+        "E3": 0,
+        "full_loop_accepted": false
+      },
+      "ipc_validation_queue": {
+        "pending_e1_rows": 971,
+        "smt_rows": 964,
+        "semantics_rows": 7,
+        "secondary_family": null,
+        "secondary_family_present": false,
+        "non_vacuous_verified": 0,
+        "patched_control_executed": 0,
+        "bayes_confidence_gte_0_9346": 0,
+        "verifier_signoff": 0
+      },
+      "fresh_live_findings_total": 7,
+      "fresh_live_findings_is_e2": false,
+      "solver_evidence": {
+        "vm1": {
+          "sat_count": 242,
+          "solver": "z3",
+          "only_z3": true
+        },
+        "vm2": {
+          "snapshot_solvers": [
+            "z3",
+            "cvc5"
+          ],
+          "formula_sha256_mismatch_count": 6,
+          "formula_sha256_sample_count": 10,
+          "referenced_smt2_files_match": false
+        },
+        "disjoint_witness_families": false,
+        "family_note": "z3 and cvc5 are both family smt and therefore not disjoint witness families."
+      },
+      "parallax_v7_v9": {
+        "differential_real": true,
+        "e2_gate_eligible": false,
+        "checkpoint_match": false,
+        "compiled_patch": null
+      },
+      "required_control_work": [
+        "exact job_id/run_id binding",
+        "immutable formula/source/mv/package digests",
+        "disjoint witness families",
+        "non-vacuity negative test",
+        "p_bounty>=0.9346",
+        "checkpoint- and compiled-patch-bound :9002/:9006 control"
+      ],
+      "promotion_allowed": false
+    },
+    "observed_head_2027_01_01": {
+      "commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "branch": "feat/g0-unified-freeze",
+      "head_subject": "fix(ladybug): use configured readback pool and reanchor ADO98 config",
+      "local_git_readback": true
+    },
+    "production_vm_anchor": {
+      "vm1_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "vm2_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "vm1_backup": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T151759Z",
+        "size_display": "1,1G"
+      },
+      "vm2_backup": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T152023Z",
+        "size_display": "1,3G"
+      }
+    },
+    "lan_mirror": {
+      "root": "/home/ff/shadow1_mirror/ersinbasar_20270101T0523Z",
+      "contains_both_eb_backups": true,
+      "vm1_directory": "backup-ersinbasar-453156ba-20270101T0523Z",
+      "vm2_directory": "backup-ersinbasar-ad8f4e0e-20270101T0523Z",
+      "prior_readback_report": "docs/reports/2027-01-01-eb-recovery-evidence.json"
+    },
+    "ci_readback": {
+      "ado": {
+        "build": 100,
+        "result": "succeeded"
+      },
+      "gitlab": {
+        "pipeline": 102,
+        "result": "success"
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "result": "OK"
+      }
+    },
+    "open_todos_ordered": [
+      "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+      "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+      "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+      "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+      "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+    ],
+    "resume_rule": "Process the five TODO chains in listed order. Do not create or authorize fully bootable logical clones in ersin-basar@web.de before production evidence exists.",
+    "index_state_unchanged": {
+      "regenerated": false,
+      "symbols_catalog_entries": 8432,
+      "call_edges_entries": 140,
+      "bound_local_crates": 35,
+      "historical_sourceFingerprint_manifest_dirty_now_preserved": true
+    },
+    "protections": {
+      "code_edits": 0,
+      "ssot_master_coordination_progress_edits": 0,
+      "commits": 0,
+      "pushes": 0,
+      "vm_db_service_mutations": 0,
+      "mainnet_transactions": 0
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg165_t8_reanchor_2026_12_30": {
     "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
     "executed_at_utc": "2026-12-30T11:36:46+00:00",
