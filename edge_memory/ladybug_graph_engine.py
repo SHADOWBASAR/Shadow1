@@ -3269,6 +3269,21 @@ class LadybugGraphEngine:
             for offset in range(0, len(rows), step):
                 self._exec(query, {"rows": rows[offset : offset + step]})
 
+        def _flush_upsert_rows(
+            query: str, rows: List[Dict[str, Any]], label: str, key: str, stats_key: str,
+        ) -> None:
+            """Write and account one bounded buffer before releasing its rows."""
+            if not rows:
+                return
+            _exec_upsert_batches(query, rows)
+            existing_node_cache.update(
+                (label, key, str(row.get(key) or ""))
+                for row in rows
+                if str(row.get(key) or "")
+            )
+            stats[stats_key] += len(rows)
+            rows.clear()
+
         def _presence_params(
             record: Dict[str, Any], params: Dict[str, Any], fields: Sequence[str]
         ) -> Dict[str, Any]:
@@ -3385,7 +3400,6 @@ class LadybugGraphEngine:
         )
 
         cpg_rows: List[Dict[str, Any]] = []
-        cpg_cache_ids: List[str] = []
         for record in _as_records(cpg_nodes, "node_id"):
             record = {**record, "content_digest": str(record.get("content_digest") or digest)}
             resolved_id = str(record.get("node_id") or record.get("cpg_id") or "")
@@ -3408,14 +3422,11 @@ class LadybugGraphEngine:
                     "is_entry": _coerce_bool_honest(record.get("is_entry")),
                 }
             )
-            if resolved_id:
-                cpg_cache_ids.append(resolved_id)
-        _exec_upsert_batches(cpg_query, cpg_rows)
-        existing_node_cache.update(("CpgNode", "cpg_id", value) for value in cpg_cache_ids)
-        stats["cpg_nodes_ingested"] += len(cpg_rows)
+            if len(cpg_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(cpg_query, cpg_rows, "CpgNode", "cpg_id", "cpg_nodes_ingested")
+        _flush_upsert_rows(cpg_query, cpg_rows, "CpgNode", "cpg_id", "cpg_nodes_ingested")
 
         ast_rows: List[Dict[str, Any]] = []
-        ast_cache_ids: List[str] = []
         for record in _as_records(ast_nodes, "node_id"):
             node_id = str(record.get("node_id") or record.get("id") or "").strip()
             if not node_id:
@@ -3432,13 +3443,11 @@ class LadybugGraphEngine:
                 "content_digest": str(record.get("content_digest", "")),
             }
             ast_rows.append(_presence_params(record, params, ast_fields))
-            ast_cache_ids.append(node_id)
-        _exec_upsert_batches(ast_query, ast_rows)
-        existing_node_cache.update(("AstNode", "node_id", value) for value in ast_cache_ids)
-        stats["ast_nodes_ingested"] += len(ast_rows)
+            if len(ast_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(ast_query, ast_rows, "AstNode", "node_id", "ast_nodes_ingested")
+        _flush_upsert_rows(ast_query, ast_rows, "AstNode", "node_id", "ast_nodes_ingested")
 
         cfg_rows: List[Dict[str, Any]] = []
-        cfg_cache_ids: List[str] = []
         for record in _as_records(cfg_blocks, "block_id"):
             block_id = str(record.get("block_id") or record.get("id") or "").strip()
             if not block_id:
@@ -3455,13 +3464,11 @@ class LadybugGraphEngine:
                 "content_digest": str(record.get("content_digest", "")),
             }
             cfg_rows.append(_presence_params(record, params, cfg_fields))
-            cfg_cache_ids.append(block_id)
-        _exec_upsert_batches(cfg_query, cfg_rows)
-        existing_node_cache.update(("CfgBlock", "block_id", value) for value in cfg_cache_ids)
-        stats["cfg_blocks_ingested"] += len(cfg_rows)
+            if len(cfg_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(cfg_query, cfg_rows, "CfgBlock", "block_id", "cfg_blocks_ingested")
+        _flush_upsert_rows(cfg_query, cfg_rows, "CfgBlock", "block_id", "cfg_blocks_ingested")
 
         taint_rows: List[Dict[str, Any]] = []
-        taint_cache_ids: List[str] = []
         for record in _as_records(taint_flows, "flow_id"):
             flow_id = str(record.get("flow_id") or record.get("id") or "").strip()
             if not flow_id:
@@ -3477,10 +3484,9 @@ class LadybugGraphEngine:
                 "content_digest": str(record.get("content_digest", "")),
             }
             taint_rows.append(_presence_params(record, params, taint_fields))
-            taint_cache_ids.append(flow_id)
-        _exec_upsert_batches(taint_query, taint_rows)
-        existing_node_cache.update(("TaintFlow", "flow_id", value) for value in taint_cache_ids)
-        stats["taint_flows_ingested"] += len(taint_rows)
+            if len(taint_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(taint_query, taint_rows, "TaintFlow", "flow_id", "taint_flows_ingested")
+        _flush_upsert_rows(taint_query, taint_rows, "TaintFlow", "flow_id", "taint_flows_ingested")
 
         for edge in _as_records(ast_child_edges):
             _merge_edge(
