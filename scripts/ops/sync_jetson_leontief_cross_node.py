@@ -114,6 +114,12 @@ JSON_ARROW_FLOAT_ABS_TOL = 1e-12
 # digest-covered export_bound marker (row_limit / total_source_rows /
 # truncated) instead of silently presenting a window as the complete set.
 OBSERVATION_EXPORT_ROW_LIMIT = 5000
+# PKG174-TRANSPORT-DEFERRED-R3: a VM2 GENERATION_MISMATCH may be a
+# controlled no-transfer deferral only while the local feedback telemetry
+# proves an exact-Jetson handoff is still open.  This is a hard upper bound;
+# stale, future-dated, malformed or missing telemetry remains a refusal.
+JETSON_GENERATION_WINDOW_STATUS_MAX_AGE_S = 300.0
+VM2_TRANSPORT_DEFERRED_REPORT = "last_vm2_transport_deferred.json"
 
 
 def validate_cross_node_steps(value: Any = None) -> int:
@@ -3003,6 +3009,94 @@ def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
     os.replace(tmp, path)
 
 
+def _fresh_jetson_generation_window(
+    status_path: Path, *, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Return the fresh, divergent exact-Jetson window or fail closed.
+
+    The daemon publishes OPEN_FOR_EXACT_JETSON_DELIVERY in the root window
+    and JETSON_GENERATION_WINDOW_HELD in leontief_recompute.  In the OPEN
+    state the current blend result carries divergent_base; in the HELD state
+    the window itself carries it.  Accepting those native shapes avoids
+    inventing a second telemetry writer.
+    """
+    if not status_path.is_file() or status_path.is_symlink():
+        raise ValueError(
+            f"Jetson generation-window status is missing or not regular: {status_path}"
+        )
+    try:
+        document = json.loads(status_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"Jetson generation-window status is unreadable: {status_path}"
+        ) from exc
+    if not isinstance(document, dict) or document.get("status") != "OK":
+        raise ValueError("Jetson generation-window telemetry is not a current OK cycle")
+
+    raw_timestamp = document.get("ts_utc")
+    if not isinstance(raw_timestamp, str) or not raw_timestamp.strip():
+        raise ValueError("Jetson generation-window telemetry lacks ts_utc")
+    timestamp_text = raw_timestamp.strip()
+    try:
+        timestamp = datetime.fromisoformat(
+            timestamp_text[:-1] + "+00:00"
+            if timestamp_text.endswith("Z") else timestamp_text
+        )
+    except ValueError as exc:
+        raise ValueError("Jetson generation-window telemetry has invalid ts_utc") from exc
+    observed_now = now if now is not None else datetime.now(timezone.utc)
+    if (
+        timestamp.tzinfo is None or timestamp.utcoffset() is None
+        or observed_now.tzinfo is None or observed_now.utcoffset() is None
+    ):
+        raise ValueError("Jetson generation-window timestamps must be timezone-aware")
+    age_seconds = (
+        observed_now.astimezone(timezone.utc)
+        - timestamp.astimezone(timezone.utc)
+    ).total_seconds()
+    if (
+        not math.isfinite(age_seconds) or age_seconds < 0.0
+        or age_seconds > JETSON_GENERATION_WINDOW_STATUS_MAX_AGE_S
+    ):
+        raise ValueError(
+            "Jetson generation-window telemetry is stale or future-dated "
+            f"(age_seconds={age_seconds})"
+        )
+
+    window = document.get("jetson_generation_window")
+    if not isinstance(window, dict):
+        raise ValueError("Jetson generation-window telemetry lacks a window object")
+    recompute = document.get("leontief_recompute")
+    blend = document.get("leontief_arrow_blend")
+    window_status = window.get("status")
+    recompute_status = recompute.get("status") if isinstance(recompute, dict) else None
+    window_divergent = window.get("divergent_base") is True
+    blend_divergent = isinstance(blend, dict) and blend.get("divergent_base") is True
+
+    evidence_status: str | None = None
+    if window_status == "OPEN_FOR_EXACT_JETSON_DELIVERY" and (
+        window_divergent or blend_divergent
+    ):
+        evidence_status = "OPEN_FOR_EXACT_JETSON_DELIVERY"
+    elif window_status == "JETSON_GENERATION_WINDOW_HELD" and window_divergent:
+        evidence_status = "JETSON_GENERATION_WINDOW_HELD"
+    elif recompute_status == "JETSON_GENERATION_WINDOW_HELD" and window_divergent:
+        evidence_status = "JETSON_GENERATION_WINDOW_HELD"
+    if evidence_status is None:
+        raise ValueError(
+            "Jetson generation-window telemetry does not prove a fresh "
+            "divergent exact-Jetson handoff"
+        )
+    return {
+        "status": evidence_status,
+        "status_path": str(status_path),
+        "status_ts_utc": timestamp_text,
+        "status_age_seconds": age_seconds,
+        "divergent_base": True,
+        "jetson_generation_window": dict(window),
+    }
+
+
 def _rows_package_binding(rows: list[Mapping[str, Any]], fallback: Any = None) -> str:
     """Bind a prior export to its package set, including multi-package exports."""
     # Canonical VM exports may contain several target rows per package while
@@ -3689,10 +3783,52 @@ def run_evidence_transport(
                 bus, ipc_dir.parent / "data" / "memory",
                 ipc_dir=ipc_dir, limit=32,
             )
-        exported = export_evidence_lanes(
-            bus, outgoing, generation, source_generation=generation,
-            package_digest=package, lane_allowlist=("assignments",), require_bound=True,
-        )
+        try:
+            exported = export_evidence_lanes(
+                bus, outgoing, generation, source_generation=generation,
+                package_digest=package, lane_allowlist=("assignments",), require_bound=True,
+            )
+        except ValueError as exc:
+            # PKG174-TRANSPORT-DEFERRED-R3: only the exporter's exact bound
+            # GENERATION_MISMATCH refusal can become a controlled deferral.
+            # Every other export error keeps the original fail-closed path.
+            if str(exc) != "bound evidence export refused: GENERATION_MISMATCH":
+                raise
+            if sha256_file(canonical_export) != canonical_export_sha:
+                raise ValueError("canonical export changed during the transport cycle") from exc
+            jetson_window = _fresh_jetson_generation_window(
+                ipc_dir / "multi_graph_feedback_status.json"
+            )
+            deferred_report = evidence_root / VM2_TRANSPORT_DEFERRED_REPORT
+            result = {
+                "schema_version": "ersin5.cross_node_evidence_transport_deferred.v1",
+                "status": "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW",
+                "role": role, "host": host,
+                "peer_ssh_identity": (str(ssh_key) if ssh_key is not None else None),
+                "bus_path": str(bus), "canonical_export": str(canonical_export),
+                "canonical_export_sha256": canonical_export_sha,
+                "generation": generation, "package_digest": package,
+                "direction": "VM2_assignments_to_VM1",
+                "deferred_at": datetime.now(timezone.utc).isoformat(),
+                "deferred_reason": "GENERATION_MISMATCH",
+                "jetson_window": jetson_window,
+                "export": {
+                    "status": "GENERATION_MISMATCH", "error": str(exc),
+                    "file_count": 0,
+                },
+                "import": imported, "observation_drain": observation_drain,
+                "delivery": {
+                    "status": "NOT_ATTEMPTED_GENERATION_WINDOW", "count": 0,
+                },
+                "outgoing_files": [],
+                "deferred_report": str(deferred_report),
+                "E2": 0, "E3": 0, "full_loop_accepted": False,
+            }
+            # Deliberately do NOT touch last_vm2_transport.json: that file
+            # remains the last successful transport receipt.  The separate
+            # additive-status report makes this no-transfer cycle explicit.
+            _write_json_atomic(deferred_report, result)
+            return result
         remote_role = "vm1"
     else:
         exported = export_evidence_lanes(

@@ -9,7 +9,7 @@ network, service, transaction, E2 or E3 claim is made.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -1749,3 +1749,209 @@ def test_control_math_r2_feedback_cancellation_residue_is_not_a_signal(
         ).fetchone()[0] == "pool::swap,pool::liquidate"
     finally:
         con.close()
+
+
+
+# ---------------------------------------------------------------------------
+# PKG174-TRANSPORT-DEFERRED-R3: only a fresh divergent exact-Jetson window
+# may turn the VM2 bound-export GENERATION_MISMATCH into a no-transfer
+# deferral.  The last successful receipt is never rewritten.
+# ---------------------------------------------------------------------------
+def _pkg174_mismatched_vm2(tmp_path: Path) -> tuple[Path, Path]:
+    ipc = tmp_path / "vm2" / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(bus)  # source stays on GENERATION (G1)
+    canonical = _canonical(tmp_path / "canonical", generation=NEXT_GENERATION)
+    return ipc, canonical
+
+
+def _pkg174_write_status(
+    ipc: Path, *, kind: str = "held", age_seconds: float = 0.0,
+    divergent: bool = True,
+) -> Path:
+    ipc.mkdir(parents=True, exist_ok=True)
+    if kind == "open":
+        recompute_status = "PRIORS_UPDATED"
+        window = {"status": "OPEN_FOR_EXACT_JETSON_DELIVERY", "hold_base": False}
+    else:
+        recompute_status = "JETSON_GENERATION_WINDOW_HELD"
+        window = {
+            "status": "WAITING_FOR_EXACT_JETSON_GENERATION",
+            "hold_base": True,
+            "divergent_base": divergent,
+        }
+    document = {
+        "status": "OK",
+        "ts_utc": (
+            datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+        ).isoformat(),
+        "leontief_recompute": {"status": recompute_status},
+        "jetson_generation_window": window,
+        "leontief_arrow_blend": {
+            "status": "GENERATION_MISMATCH_SKIPPED",
+            "divergent_base": divergent,
+        },
+    }
+    path = ipc / "multi_graph_feedback_status.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
+def _pkg174_forbidden_transfer(*args, **kwargs):
+    raise AssertionError("deferred/refused VM2 transport must not reach SSH/SCP")
+
+
+def _pkg174_last_success_sentinel(evidence_root: Path) -> tuple[Path, bytes]:
+    evidence_root.mkdir(parents=True, exist_ok=True)
+    path = evidence_root / "last_vm2_transport.json"
+    payload = b'{"status":"TRANSPORT_OK","receipt":"last-success-must-survive"}\n'
+    path.write_bytes(payload)
+    return path, payload
+
+
+def test_pkg174_open_window_defers_without_export_or_transfer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ipc, canonical = _pkg174_mismatched_vm2(tmp_path)
+    _pkg174_write_status(ipc, kind="open")
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    result = run_evidence_transport(
+        "vm2", ipc_dir=ipc, canonical_export=canonical,
+        evidence_root=evidence_root, transfer=True, enforce_production=False,
+    )
+
+    assert result["status"] == "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW"
+    assert result["export"]["status"] == "GENERATION_MISMATCH"
+    assert result["export"]["file_count"] == 0
+    assert result["outgoing_files"] == []
+    assert result["delivery"] == {
+        "status": "NOT_ATTEMPTED_GENERATION_WINDOW", "count": 0,
+    }
+    assert result["jetson_window"]["status"] == "OPEN_FOR_EXACT_JETSON_DELIVERY"
+    assert result["jetson_window"]["status_age_seconds"] <= 300.0
+    assert last_success.read_bytes() == sentinel
+    deferred_path = evidence_root / "last_vm2_transport_deferred.json"
+    deferred = json.loads(deferred_path.read_text(encoding="utf-8"))
+    assert deferred["status"] == "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW"
+    assert result["deferred_report"] == str(deferred_path)
+    assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
+
+
+def test_pkg174_main_held_window_exit_zero_then_stale_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
+) -> None:
+    ipc, canonical = _pkg174_mismatched_vm2(tmp_path)
+    _pkg174_write_status(ipc, kind="held")
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+
+    def verify(role, *, metadata=None):
+        return {"role": role, "host": sync.PROD_HOST_ROLES[role]["host"], "imds": "TEST_MOCK"}
+
+    monkeypatch.setattr(sync, "PROD_IPC_DIR", ipc)
+    monkeypatch.setattr(sync, "PROD_CANONICAL_EXPORT", canonical)
+    monkeypatch.setattr(sync, "PROD_EVIDENCE_ROOT", evidence_root)
+    monkeypatch.setattr(sync, "verify_production_host_role", verify)
+    monkeypatch.setattr(
+        sync, "validate_production_evidence_layout",
+        lambda ipc_dir, canonical_export, root: (Path(ipc_dir), Path(canonical_export), Path(root)),
+    )
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+    monkeypatch.delenv("SHADOW_AZURE_SSH_KEY", raising=False)
+    argv = ["--production-evidence-transport", "vm2", "--ssh-connect-timeout", "15"]
+
+    assert main(argv) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["status"] == "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW"
+    assert printed["jetson_window"]["status"] == "JETSON_GENERATION_WINDOW_HELD"
+    assert last_success.read_bytes() == sentinel
+    deferred_path = evidence_root / "last_vm2_transport_deferred.json"
+    deferred_before_stale = deferred_path.read_bytes()
+
+    # The hard freshness budget is 300 s.  Once exceeded, the same mismatch
+    # returns to the normal nonzero production refusal and writes nothing.
+    _pkg174_write_status(ipc, kind="held", age_seconds=301.0)
+    assert main(argv) == 1
+    refused = json.loads(capsys.readouterr().out)
+    assert refused["status"] == "PRODUCTION_TRANSPORT_REFUSED"
+    assert "stale or future-dated" in refused["error"]
+    assert last_success.read_bytes() == sentinel
+    assert deferred_path.read_bytes() == deferred_before_stale
+
+
+def test_pkg174_exact_generation_parity_keeps_existing_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ipc = tmp_path / "vm2" / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(bus)
+    canonical = _canonical(tmp_path / "canonical")
+    evidence_root = tmp_path / "wire"
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    # No telemetry file is needed on the unchanged exact-parity path.
+    result = run_evidence_transport(
+        "vm2", ipc_dir=ipc, canonical_export=canonical,
+        evidence_root=evidence_root, transfer=False, enforce_production=False,
+    )
+    assert result["status"] == "TRANSPORT_OK"
+    assert result["export"]["generation_check"]["status"] == "BOUND"
+    assert result["export"]["lanes"]["assignments"]["status"] == "EXPORTED"
+    assert len(result["outgoing_files"]) == 1
+    assert Path(result["outgoing_files"][0]).is_file()
+    assert json.loads(
+        (evidence_root / "last_vm2_transport.json").read_text(encoding="utf-8")
+    )["status"] == "TRANSPORT_OK"
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+
+
+@pytest.mark.parametrize("case", ["missing", "malformed", "stale", "future", "not_divergent"])
+def test_pkg174_mismatch_status_deviations_remain_refusals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str,
+) -> None:
+    ipc, canonical = _pkg174_mismatched_vm2(tmp_path)
+    status_path = ipc / "multi_graph_feedback_status.json"
+    if case == "malformed":
+        status_path.write_text("{not-json", encoding="utf-8")
+    elif case == "stale":
+        _pkg174_write_status(ipc, age_seconds=301.0)
+    elif case == "future":
+        _pkg174_write_status(ipc, age_seconds=-1.0)
+    elif case == "not_divergent":
+        _pkg174_write_status(ipc, kind="open", divergent=False)
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError):
+        run_evidence_transport(
+            "vm2", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+    assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
+
+
+def test_pkg174_other_bound_export_refusal_is_never_deferred(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ipc = tmp_path / "vm2" / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(bus, receipts_verified=0)
+    canonical = _canonical(tmp_path / "canonical")
+    _pkg174_write_status(ipc, kind="open")
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError, match="GENERATION_NOT_VERIFIED"):
+        run_evidence_transport(
+            "vm2", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
