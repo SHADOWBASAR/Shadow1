@@ -1,9 +1,11 @@
 [Unit]
-Description=SHADOW Multi-Graph Feedback Daemon (single writer on prod stores)
+Description=SHADOW Multi-Graph Feedback Daemon (direct legacy unit; do not run beside leontief-ucb-loop)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
+# The canonical production owner is shadow-leontief-ucb-loop.service, which
+# calls this daemon after refreshing measured inputs. Never enable both.
 Type=simple
 User=azureuser
 Group=azureuser

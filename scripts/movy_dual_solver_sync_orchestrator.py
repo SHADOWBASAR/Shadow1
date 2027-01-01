@@ -6870,6 +6870,21 @@ def _ladybug_write_subproc_timeout_default() -> float:
         return 900.0
 
 
+def _ladybug_ro_probe_timeout_default() -> float:
+    """Bounded read-only Ladybug probe budget for large production stores.
+
+    The legacy 15-second Kùzu budget is not sufficient for a cold Ladybug
+    reader opening a several-hundred-MiB CPG store. Keep this separate from
+    the legacy Kùzu timeout and retain a hard upper bound.
+    """
+    raw = os.environ.get("SHADOW_LADYBUG_RO_PROBE_TIMEOUT", "").strip()
+    try:
+        value = float(raw) if raw else 120.0
+    except ValueError:
+        value = 120.0
+    return max(15.0, min(3600.0, value))
+
+
 def _run_ladybug_isolated_subprocess(
     operation: str,
     payload: dict,
@@ -6911,7 +6926,10 @@ def _run_ladybug_isolated_subprocess(
 
 
 def _probe_ladybug_readonly_counts(db_path: str) -> dict:
-    res = _run_ladybug_isolated_subprocess("probe_ladybug_ro", {"db_path": db_path}, timeout_secs=15.0)
+    res = _run_ladybug_isolated_subprocess(
+        "probe_ladybug_ro", {"db_path": db_path},
+        timeout_secs=_ladybug_ro_probe_timeout_default(),
+    )
     if res.get("ok") is True:
         return {"mode": "read_only_verified", "counts": res.get("counts", {})}
     return {"mode": res.get("mode") or "probe_failed", "counts": res.get("counts", {}), "error": res.get("error")}
@@ -8189,7 +8207,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
                 "l2_rows": l2_rows,
                 "ipc_root": SHM_IPC,
             },
-            timeout_secs=30.0,
+            timeout_secs=_ladybug_write_subproc_timeout_default(),
         )
         ladybug_synced = ladybug_res.get("ok") is True
         ladybug_stats = {key: value for key, value in ladybug_res.items() if key != "ok"}
@@ -14466,7 +14484,7 @@ def ingest_revela_decompiled_into_kuzu_cpg(
                 "cpg_bundle": bundle,
                 "ipc_root": str(ipc_root),
             },
-            timeout_secs=45.0,
+            timeout_secs=_ladybug_write_subproc_timeout_default(),
         )
         arrow_stats = ladybug_res.get("arrow_stats") or {}
         published = bool(

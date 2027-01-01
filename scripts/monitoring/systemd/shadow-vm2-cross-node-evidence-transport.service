@@ -1,6 +1,8 @@
 [Unit]
 Description=SHADOW Ersin5 VM2 observation import and assignments to VM1
-After=network-online.target shadow-multi-graph-feedback-daemon.service
+# leontief_ucb_loop.py is the sole writer owner; it invokes the same
+# multi-graph daemon internally and also refreshes measured inputs.
+After=network-online.target shadow-leontief-ucb-loop.service
 Wants=network-online.target
 
 [Service]

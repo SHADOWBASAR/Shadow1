@@ -105,7 +105,6 @@ VM2_UNITS = {
     "shadow-parallax-9006.service",
     "shadow-dual-solver-smt-racer.service",
     "shadow-leontief-ucb-loop.service",
-    "shadow-multi-graph-feedback-daemon.service",
     "shadow-vm2-static-decompile-loop.service",
     "shadow-vm2-cross-node-evidence-transport.service",
     "shadow-vm2-cross-node-evidence-transport.timer",

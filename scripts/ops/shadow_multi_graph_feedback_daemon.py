@@ -2096,6 +2096,40 @@ def _resolve_pkg148_live_inputs(
             return None
         return envelope
 
+    # A held Jetson window means "no local recompute is allowed", not
+    # "the canonical memory priors disappeared".  Use that memory envelope
+    # only when it is exactly the held base identity; a missing/divergent
+    # envelope remains fail-closed and can never fall back to retained IPC.
+    if (
+        expected_generation is not None
+        and str(expected_generation.get("status")) == "JETSON_GENERATION_WINDOW_HELD"
+    ):
+        held_window = expected_generation.get("jetson_generation_window") or {}
+        if not isinstance(held_window, dict):
+            held_window = {}
+        held_snapshot = str(
+            expected_generation.get("base_snapshot_sha256")
+            or held_window.get("base_snapshot_sha256")
+            or ""
+        ).strip().lower()
+        held_checkpoint = expected_generation.get(
+            "base_checkpoint_seq", held_window.get("base_checkpoint_seq")
+        )
+        held_generation_id = str(
+            expected_generation.get("base_generation_id")
+            or held_window.get("base_generation_id")
+            or ""
+        ).strip()
+        memory_envelope = read_generation(memory_priors)
+        if (
+            memory_envelope is not None
+            and str(memory_envelope.get("snapshot_sha256") or "").strip().lower() == held_snapshot
+            and (held_checkpoint is None or memory_envelope.get("checkpoint_seq") == held_checkpoint)
+            and (not held_generation_id or memory_envelope.get("generation_id") == held_generation_id)
+        ):
+            return memory_priors, memory_dir / "dual_graph_state.json"
+        return None, memory_dir / "dual_graph_state.json"
+
     # A present memory envelope is the canonical compatibility input.  Never
     # fall through to a retained IPC envelope when memory is unreadable or
     # fails the expected-generation check: that would revive IPC generation A
