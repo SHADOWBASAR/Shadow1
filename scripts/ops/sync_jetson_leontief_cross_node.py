@@ -2332,8 +2332,10 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
                     skipped.append({"file": other.name, "status": "SUPERSEDED"})
                     superseded_by_lane.setdefault(lane_name, []).append(other)
                 for other, status in historical_pages:
+                    # A different generation/package may become the requested
+                    # binding on a later cycle. Keep it in the inbox; only
+                    # matching processed/superseded files enter processed/.
                     skipped.append({"file": other.name, "status": status})
-                    superseded_by_lane.setdefault(lane_name, []).append(other)
             else:
                 newest = max(group, key=lambda item: (item.stat().st_mtime_ns, item.name))
                 active.append(newest)

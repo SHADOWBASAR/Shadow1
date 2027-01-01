@@ -1354,10 +1354,14 @@ def test_paged_group_selection_filters_generation_before_recency(
         item["status"] for item in result["skipped_files"]
         if item["file"] in historical_names
     } == {"GENERATION_MISMATCH"}
-    assert set(result["archived_superseded_files"]) == historical_names
+    assert result["archived_superseded_files"] == []
     assert set(result["archived_files"]) == {path.name for path in current_paths}
-    assert list(lanes.glob("evidence_*.json")) == []
-    assert len(list((lanes / "processed").glob("evidence_*.json"))) == 4
+    # G2 is not superseded evidence: it remains in the inbox for a later
+    # binding change. Only the actually imported G1 files enter processed/.
+    assert {path.name for path in lanes.glob("evidence_*.json")} == historical_names
+    assert {
+        path.name for path in (lanes / "processed").glob("evidence_*.json")
+    } == {path.name for path in current_paths}
 
     delivery = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
     lane = delivery["lanes"]["observations"]
@@ -1371,6 +1375,39 @@ def test_paged_group_selection_filters_generation_before_recency(
         assert con.execute(
             "SELECT run_id FROM ipc_framework_observations ORDER BY run_id"
         ).fetchall() == [("current-generation-1",), ("current-generation-2",)]
+    finally:
+        con.close()
+
+    # No manual redelivery or file move: the same G2 files become the
+    # matching group when called with their own generation binding.
+    second = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION_NEXT, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert second["status"] == "IMPORTED", second
+    assert second["imported"] == 2
+    assert {
+        row["run_id"] for row in second["reader"]["observations"]
+    } == {"historical-generation-1", "historical-generation-2"}
+    assert second["archived_superseded_files"] == []
+    assert list(lanes.glob("evidence_*.json")) == []
+    assert len(list((lanes / "processed").glob("evidence_*.json"))) == 4
+    second_delivery = evidence_delivery_status(
+        target, EVIDENCE_GENERATION_NEXT, EVIDENCE_PACKAGE,
+    )
+    second_lane = second_delivery["lanes"]["observations"]
+    assert second_lane["export_snapshot_id"] == historical_id
+    assert second_lane["complete"] is True and second_lane["acked_row_count"] == 2
+    con = sqlite3.connect(str(target))
+    try:
+        assert con.execute(
+            "SELECT DISTINCT export_snapshot_id FROM cross_node_evidence_page_ack"
+            " WHERE generation_id=?",
+            (EVIDENCE_GENERATION_NEXT["generation_id"],),
+        ).fetchall() == [(historical_id,)]
+        assert con.execute(
+            "SELECT count(*) FROM ipc_framework_observations"
+        ).fetchone()[0] == 4
     finally:
         con.close()
 
