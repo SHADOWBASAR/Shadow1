@@ -914,6 +914,7 @@
         "shadow-movy-orchestrator.service",
         "shadow-movy-fork-9002.service",
         "shadow-rust-controller.service",
+        "shadow-leontief-ucb-loop.service",
         "shadow-otlp-acceptance.service",
         "shadow-otlp-acceptance.timer",
         "shadow-prometheus-exporter.service",
@@ -935,7 +936,7 @@
         "shadow-otlp-acceptance.timer",
         "shadow-prometheus-exporter.service"
       ],
-      "writer_ownership": "VM2: shadow-leontief-ucb-loop.service is the sole Leontief/UCB bus writer; it invokes shadow_multi_graph_feedback_daemon.py internally and refreshes measured inputs. shadow-multi-graph-feedback-daemon.service must not run as a second writer.",
+      "writer_ownership": "VM1 and VM2 each run shadow-leontief-ucb-loop.service only against their own node-local /srv/shadow/prod/data/memory and /srv/shadow/prod/ipc stores; VM2 remains the sole writer of exported/shared cross-node assignment artifacts. Each service invokes shadow_multi_graph_feedback_daemon.py internally and refreshes measured inputs. shadow-multi-graph-feedback-daemon.service must not run as a second writer on either node.",
     "basis": "E1 readbacks (pkg165_live_readback_2026_12_30: VM1 15 / VM2 9 active units; measured 2026-12-31 VM2: 8 active shadow services) + template naming vm1-*/vm2-* + runbook section 1 (VM1 = Movy, VM2 = ZERO ALL Movy); movy/controller VM1-only; owner decision 2026-12-31: VM1 = 0 PARALLAX, PARALLAX :9002/:9005/:9006 exclusively VM2 (E1 readbacks agree; AGENTS.md VM1-parallax mention superseded); vm1 additionally runs the dedicated local Movy fork shadow-movy-fork-9002.service (loopback 127.0.0.1:9002, measured binary /srv/shadow/tools/sui/extract-mainnet-v1.85.2/sui-fork, checkpoint 341905794; NOT a PARALLAX unit; no VM2 redirection)"
     },
     "deploy_script": "scripts/ops/deploy_ersin5_dual_vm.sh (dry-run default; --apply and --start separated; --rollback; gates: flock /srv/shadow/staging/.ersin5-cargo.lock + CARGO_INCREMENTAL=0 + RUSTFLAGS=-C debuginfo=0 + -j2; 3-remote source selection origin/gitlab/azure; hash-locked dependencies as supported; role-correct unit installation; fresh-clone-swap default with dirty-preserve; VM1+VM2 readback gate before mutation; backup incl. exact unit enable-states + full venv tarball; dedicated VM1 movy fork unit shadow-movy-fork-9002.service)",

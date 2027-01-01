@@ -91,6 +91,7 @@ VM1_UNITS = {
     "shadow-movy-orchestrator.service",
     "shadow-movy-fork-9002.service",
     "shadow-rust-controller.service",
+    "shadow-leontief-ucb-loop.service",
     "shadow-otlp-acceptance.service",
     "shadow-otlp-acceptance.timer",
     "shadow-prometheus-exporter.service",
@@ -878,6 +879,8 @@ class CanonicalRootConfigTest(unittest.TestCase):
         self.assertIn("NOT deployed", block["integration_candidate_head"])
         self.assertEqual(len(block["apply_gates"]), 3)
         self.assertIn("0 PARALLAX", block["role_units"]["basis"])
+        self.assertIn("node-local", block["role_units"]["writer_ownership"])
+        self.assertIn("sole writer of exported/shared cross-node", block["role_units"]["writer_ownership"])
         self.assertEqual(set(block["role_units"]["vm1"]), VM1_UNITS)
         self.assertEqual(set(block["role_units"]["vm2"]), VM2_UNITS)
 
