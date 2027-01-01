@@ -6842,7 +6842,12 @@ def _main():
         return
 
     if op == "probe_ladybug_ro":
-        engine = LadybugGraphEngine(db_path, read_only=True, buffer_pool_mb=128, max_num_threads=1)
+        # Use the same bounded resolver as the writer.  The production CPG
+        # store needs the configured 4..8 GiB metadata/read headroom; a fixed
+        # 128 MiB probe can fail with a full buffer pool even though the
+        # writer committed successfully.  Explicit small test/probe values
+        # remain supported by LadybugGraphEngine itself.
+        engine = LadybugGraphEngine(db_path, read_only=True, max_num_threads=1)
         try:
             print(json.dumps({"ok": True, "mode": "read_only_verified", "counts": engine.count_summary()}))
         finally:

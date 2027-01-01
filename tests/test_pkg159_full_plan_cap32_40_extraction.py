@@ -123,10 +123,12 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
     - 2026-12-31 ERSIN5-CANONICAL-ROOT-DEPLOY (writer) + ERSIN5-CANONICAL-ROOT-DEPLOY-REANCHOR (pins)
                                             -> post_ersin5_canonical_root_deploy_2026_12_31.changed_files_current_state
     - 2027-01-01 ADO75-FINAL-REANCHOR -> post_ado75_final_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 ADO98-CONFIG-REANCHOR -> post_ado98_config_reanchor_2027_01_01.changed_files_current_state
     Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
     ERSIN3-era), so every original hash remains verifiable.
     """
     for round_key in (
+        "post_ado98_config_reanchor_2027_01_01",
         "post_ado75_final_reanchor_2027_01_01",
         "post_ersin5_canonical_root_deploy_2026_12_31",
         "post_pkg171_clean_integration",
@@ -140,6 +142,21 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
         if pinned is not None:
             return pinned
     return base[rel]
+
+
+def test_post_ado98_config_reanchor_is_additive_and_current(report: dict) -> None:
+    anchor = report["post_ado98_config_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "ADO98-CONFIG-REANCHOR"
+    assert anchor["source_commit"] == "634adf254c7cf3355da4028c7efa9b96fa3b9aa0"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {"config/environments.json"}
+    meta = _reanchored_meta(report, "config/environments.json", anchor["changed_files_current_state"])
+    assert meta["sha256"] == "2F10E4F0F0673627E5E0613A5200222E0D98572CE73100CCB9AC0B88262078FE"
+    assert meta["bytes"] == 93782
+    assert meta["lines"] == 957
 
 
 def test_manifest_sha256_anchors(report: dict) -> None:

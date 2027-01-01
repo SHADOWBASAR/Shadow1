@@ -1869,4 +1869,25 @@
       "docs/progress.json": { "sha256": "D769127BDA47DDEA11D279F4E3A35BC5CA506806BF8A7537442535E667E3C4C7", "bytes": 275471, "lines": 4645, "reason": "current integration/status head and resume pointers after the verified review/native chain" }
     }
   }
+,
+  "post_ado98_config_reanchor_2027_01_01": {
+    "task_id": "ADO98-CONFIG-REANCHOR",
+    "reanchor_task_id": "ADO98-CONFIG-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "634adf254c7cf3355da4028c7efa9b96fa3b9aa0",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "ADO98 failed only on the stale config/environments.json pin. Re-anchor the actual current canonical LF Git blob after the verified dual-VM deployment; all historical pins remain untouched.",
+    "changed_files_current_state": {
+      "config/environments.json": {
+        "sha256": "2F10E4F0F0673627E5E0613A5200222E0D98572CE73100CCB9AC0B88262078FE",
+        "bytes": 93782,
+        "lines": 957,
+        "reason": "Current deployed Ersin5 configuration at 634adf25; ADO98 readback proved the previous pin stale."
+      }
+    }
+  }
 }

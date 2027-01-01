@@ -48,6 +48,15 @@ def _payload(db_path: str) -> dict:
     }
 
 
+def test_ladybug_readonly_probe_uses_configured_buffer_pool():
+    """The production reader must not hard-code the old 128 MiB pool."""
+    worker = orch._LADYBUG_SUBPROC_WORKER_CODE
+    probe_block = worker.split('if op == "probe_ladybug_ro":', 1)[1]
+    probe_block = probe_block.split('print(json.dumps({"ok": False, "mode": "unknown_op"', 1)[0]
+    assert "buffer_pool_mb=128" not in probe_block
+    assert "LadybugGraphEngine(db_path, read_only=True, max_num_threads=1)" in probe_block
+
+
 def test_ladybug_worker_sync_and_readonly_probe(tmp_path):
     db_path = str(tmp_path / "orchestrated.lbug")
     assert "from edge_memory.kuzu_cpg_engine" not in orch._LADYBUG_SUBPROC_WORKER_CODE
