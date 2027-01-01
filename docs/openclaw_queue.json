@@ -1,4 +1,214 @@
 {
+  "pkg174_deployment_ssot_2027_01_01": {
+    "task_id": "PKG174-DEPLOYMENT-SSOT",
+    "status": "DONE",
+    "updated_at_utc": "2027-01-01T18:30:00Z",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2027-01-01-pkg174-deployment-result.md",
+    "report_json": "docs/reports/2027-01-01-pkg174-deployment-result.json",
+    "evidence_scope": "Deployment, VM, database, test and CI facts were supplied by shadow-coordinator in the task dated 2027-01-01 19:30 GMT+1. This documentation-only run independently read local Git HEAD bb2529e63ddc3803cb059abff453e6b4c98b587d and the ADO merge commit/parents; it performed no SSH, cloud, remote-Git, database, service or CI access.",
+    "source_revision": {
+      "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "local_head_verified": true,
+      "local_head_subject": "fix(pkg174): close control and graph validation gaps",
+      "published_remotes": [
+        "origin",
+        "gitlab",
+        "azure"
+      ],
+      "remote_publication_provenance": "Coordinator-supplied completion fact; not independently re-queried in this task.",
+      "vm1_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "vm2_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "deployment": {
+      "integration_done": true,
+      "vm1": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181542Z",
+        "backup_size_display": "1.1G"
+      },
+      "vm2": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181947Z",
+        "backup_size_display": "1.3G"
+      },
+      "both_production_repos_exact_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "runtime": {
+      "vm1": {
+        "orchestrator": {
+          "pre_restart_result": "PASS COMPLETE",
+          "pass_complete_utc": "2027-01-01T18:27:56Z",
+          "restarted": true,
+          "active_pid": 3057979
+        },
+        "controller": "active",
+        "fork": "active"
+      },
+      "vm2": {
+        "services": {
+          "racer": {
+            "state": "active",
+            "pid": 651061
+          },
+          "leontief": {
+            "state": "active",
+            "pid": 651064
+          },
+          "static": {
+            "state": "active",
+            "pid": 651065
+          }
+        },
+        "parallax_ports": {
+          "9002": "active",
+          "9005": "active",
+          "9006": "active"
+        }
+      }
+    },
+    "ladybug_readback": {
+      "status": "read_only_verified",
+      "access": "direct read-only",
+      "counts": {
+        "AstNode": 22737,
+        "CfgBlock": 24331,
+        "TaintFlow": 3167,
+        "CFG_NEXT": 21801,
+        "DATA_DEP": 28871,
+        "TAINT_REACHES": 3167,
+        "AST_OF_FUNCTION": 22737,
+        "CFG_OF_FUNCTION": 24331
+      }
+    },
+    "vm2_framework_evidence": {
+      "racer": {
+        "run_id": "smt-race-1798827921230903945-651061",
+        "genuinely_new_run": true,
+        "non_vacuous_state": "UNCHECKED",
+        "non_vacuity_confirmed": false
+      },
+      "static": {
+        "tree_sitter": "OK",
+        "package": "kd_wallet_staking"
+      },
+      "open_limits": [
+        "MoveScanner CFG panic",
+        "Revela enum limits"
+      ]
+    },
+    "control": {
+      "one_shot_activated": false,
+      "production_control_status_file_present": false,
+      "forced_writer": false,
+      "petri_status": "MISSING_INPUT"
+    },
+    "tests": {
+      "final_focused_native_main_set": {
+        "passed": 154,
+        "skipped": 17,
+        "rc": 0
+      },
+      "unchanged_process_group_existing_test": {
+        "standalone_result": "1/1 passed",
+        "complete_pkg157_file_result": "flaky failure",
+        "complete_pkg157_file_claimed_green": false
+      },
+      "secret_scan": "clean"
+    },
+    "ci": {
+      "gitlab": {
+        "pipeline_id": 3271830911,
+        "iid": 103,
+        "result": "success",
+        "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+      },
+      "azure_devops": {
+        "build": 101,
+        "result": "succeeded",
+        "merge_commit": "e24253a972121486c530a9598ce0636f8507db8a",
+        "merge_parents": [
+          "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+        ],
+        "merge_commit_and_parents_locally_verified": true
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "quality_gate": "OK"
+      },
+      "github": {
+        "self_hosted_jobs_result": "failed",
+        "logs_available": false,
+        "infrastructure_available": false,
+        "ci_clearance": false,
+        "note": "Self-hosted jobs remain failed without logs/infrastructure; no GitHub CI release clearance is claimed."
+      }
+    },
+    "acceptance": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "no_bounty": true
+    },
+    "deferred_without_new_review_loop": [
+      "Pydantic contract",
+      "relative grammar path",
+      "Petri manifest double-read hash comparison",
+      "IPC /tmp hardening"
+    ],
+    "next_task": {
+      "id": "E2-EVIDENCE-CHAIN",
+      "objective": "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen.",
+      "ordered_todos": [
+        "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen; petri MISSING_INPUT und Racer UNCHECKED nicht als Bestaetigung behandeln.",
+        "W11 und kognitive Bruecken produktiv nachweisen; Neo4j-L3 nur mit separatem Apply-GO.",
+        "MoveScanner native V7 sowie vier Revela-Enums schliessen; CFG-Panic und Enum-Limits mit terminalem Test und Live-Readback belegen.",
+        "Erst danach vollstartbare logische Klone in ersin-basar@web.de erstellen; keine Klon-Freigabe aus Deployment oder CI allein."
+      ]
+    },
+    "write_scope": [
+      "docs/reports/2027-01-01-pkg174-deployment-result.md",
+      "docs/reports/2027-01-01-pkg174-deployment-result.json",
+      "docs/openclaw_queue.json",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "docs/reports/2026-12-27-pkg159-full-plan-cap32-40-extraction.json",
+      "tests/test_pkg159_full_plan_cap32_40_extraction.py"
+    ],
+    "protections": {
+      "other_files_edited": 0,
+      "commits": 0,
+      "pushes": 0,
+      "deploys": 0,
+      "remote_accesses": 0,
+      "vm_db_service_mutations": 0,
+      "mainnet_transactions": 0,
+      "historical_pins_replaced": 0,
+      "ast_index_regenerated": false
+    },
+    "previous_current_queue_snapshot": {
+      "source_revision": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "current_task": "PKG174-INDEXER-KIMI: local/VM1/VM2 revision b7e53a1ff5001a129fd3a0924e231168ce01e0af; production backups and LAN mirror recorded; ADO100 succeeded, GitLab102 success, Sonar PR7 OK; five TODO chains open; E2=0 E3=0 full_loop_accepted=false; logical clones only after production evidence",
+      "status_report_path": "docs/reports/2027-01-01-pkg174-live-resume.md",
+      "status_json_path": "docs/openclaw_queue.json",
+      "blockers": [
+        "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+        "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+        "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+        "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+        "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+      ],
+      "next_actions": [
+        "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+        "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+        "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+        "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+        "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+      ],
+      "runtime_acceptance_status": "LIVE_REVISION_BACKUPS_AND_CI_RECORDED_E2_E3_ACCEPTANCE_OPEN",
+      "updated_at_utc": "2027-01-01T16:24:00Z"
+    }
+  },
   "pkg174_live_resume_2027_01_01": {
     "task_id": "PKG174-INDEXER-KIMI",
     "status": "LIVE_RESUME_RECORDED_TODOS_OPEN",
@@ -670,8 +880,8 @@
     }
   },
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-27T02:17:00.068416+00:00",
-  "source_revision": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+  "generated_at_utc": "2027-01-01T18:30:00Z",
+  "source_revision": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -786,9 +996,9 @@
     "specialists": "azure-nuekjk/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
-  "current_task": "PKG174-INDEXER-KIMI: local/VM1/VM2 revision b7e53a1ff5001a129fd3a0924e231168ce01e0af; production backups and LAN mirror recorded; ADO100 succeeded, GitLab102 success, Sonar PR7 OK; five TODO chains open; E2=0 E3=0 full_loop_accepted=false; logical clones only after production evidence",
-  "status_report_path": "docs/reports/2027-01-01-pkg174-live-resume.md",
-  "status_json_path": "docs/openclaw_queue.json",
+  "current_task": "PKG174-INTEGRATION/DEPLOY: DONE; bb2529e63ddc3803cb059abff453e6b4c98b587d on origin/gitlab/azure and both production repos; both applies RC0 with fresh backups; runtime and Ladybug readbacks recorded; next task E2-EVIDENCE-CHAIN; E2=0 E3=0 full_loop_accepted=false; no bounty",
+  "status_report_path": "docs/reports/2027-01-01-pkg174-deployment-result.md",
+  "status_json_path": "docs/reports/2027-01-01-pkg174-deployment-result.json",
   "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
   "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
   "integrated_scopes": [
@@ -989,22 +1199,21 @@
     }
   },
   "blockers": [
-    "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
-    "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
-    "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
-    "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
-    "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+    "E2-EVIDENCE-CHAIN: petri=MISSING_INPUT, Racer non_vacuous_state=UNCHECKED, Control-One-Shot nicht aktiviert und keine Produktiv-Control-Statusdatei; reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-Kette fehlt.",
+    "W11 und kognitive Bruecken produktiv offen; Neo4j-L3 nur mit separatem Apply-GO.",
+    "MoveScanner-CFG-Panic und vier Revela-Enum-Limits offen; native V7 und Enum-Kompatibilitaet noch nicht geschlossen.",
+    "GitHub Self-hosted-Jobs weiterhin ohne Logs/Infrastruktur failed; keine GitHub-CI-Freigabe.",
+    "Vollstartbare logische Klone in ersin-basar@web.de erst nach den produktiven E2-/W11-/V7-Nachweisen."
   ],
   "next_actions": [
-    "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
-    "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
-    "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
-    "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
-    "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+    "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen; petri MISSING_INPUT und Racer UNCHECKED nicht als Bestaetigung behandeln.",
+    "W11 und kognitive Bruecken produktiv nachweisen; Neo4j-L3 nur mit separatem Apply-GO.",
+    "MoveScanner native V7 sowie vier Revela-Enums schliessen; CFG-Panic und Enum-Limits mit terminalem Test und Live-Readback belegen.",
+    "Erst danach vollstartbare logische Klone in ersin-basar@web.de erstellen; keine Klon-Freigabe aus Deployment oder CI allein."
   ],
   "runtime_acceptance": {
-    "status": "LIVE_REVISION_BACKUPS_AND_CI_RECORDED_E2_E3_ACCEPTANCE_OPEN",
-    "E1": "Primary cutover and generation-bound runtime evidence from the cited reports; Secondary SSH/base/build facts are owner-supplied and not independent runtime acceptance",
+    "status": "PKG174_DEPLOYMENT_DONE_E2_E3_ACCEPTANCE_OPEN",
+    "E1": "Coordinator-supplied PKG174 deployment/readback facts with local Git identity verification; no independent remote runtime query in this documentation task.",
     "E2": 0,
     "E2_independent_signoff": "OPEN",
     "E2_requirement": "2-Witness Technical Proof + Patched Control, Bayes >= 0.9346",
@@ -1021,7 +1230,10 @@
     "runtime_or_acceptance_from_ast_index": false,
     "mainnet_transactions": 0,
     "runtime_acceptance_from_process_names": false,
-    "writer_reader_effect_accepted": false
+    "writer_reader_effect_accepted": false,
+    "deployment_integration_done": true,
+    "github_ci_clearance": false,
+    "no_bounty": true
   },
   "ladybug_parity_report_path": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.md",
   "ladybug_parity_json_path": "docs/reports/2026-12-25-pkg148-ladybug-parity-precheck.json",

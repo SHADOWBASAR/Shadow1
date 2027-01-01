@@ -1,4 +1,203 @@
 {
+  "pkg174_deployment_ssot_2027_01_01": {
+    "task_id": "PKG174-DEPLOYMENT-SSOT",
+    "executed_at_utc": "2027-01-01T18:30:00Z",
+    "updated_at_utc": "2027-01-01T18:30:00Z",
+    "agent": "shadow-indexer",
+    "status": "DONE",
+    "report": "docs/reports/2027-01-01-pkg174-deployment-result.md",
+    "report_json": "docs/reports/2027-01-01-pkg174-deployment-result.json",
+    "nature": "ADDITIVE DEPLOYMENT-COMPLETION REANCHOR ONLY; no AST regeneration, no sourceFingerprint/manifest/dirty_now rewrite and no historical hash replacement.",
+    "evidence_scope": "Deployment, VM, database, test and CI facts were supplied by shadow-coordinator in the task dated 2027-01-01 19:30 GMT+1. This documentation-only run independently read local Git HEAD bb2529e63ddc3803cb059abff453e6b4c98b587d and the ADO merge commit/parents; it performed no SSH, cloud, remote-Git, database, service or CI access.",
+    "observed_head_2027_01_01": {
+      "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "branch": "feat/g0-unified-freeze",
+      "head_subject": "fix(pkg174): close control and graph validation gaps",
+      "local_git_readback": true
+    },
+    "source_revision": {
+      "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "local_head_verified": true,
+      "local_head_subject": "fix(pkg174): close control and graph validation gaps",
+      "published_remotes": [
+        "origin",
+        "gitlab",
+        "azure"
+      ],
+      "remote_publication_provenance": "Coordinator-supplied completion fact; not independently re-queried in this task.",
+      "vm1_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "vm2_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "deployment": {
+      "integration_done": true,
+      "vm1": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181542Z",
+        "backup_size_display": "1.1G"
+      },
+      "vm2": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181947Z",
+        "backup_size_display": "1.3G"
+      },
+      "both_production_repos_exact_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "runtime": {
+      "vm1": {
+        "orchestrator": {
+          "pre_restart_result": "PASS COMPLETE",
+          "pass_complete_utc": "2027-01-01T18:27:56Z",
+          "restarted": true,
+          "active_pid": 3057979
+        },
+        "controller": "active",
+        "fork": "active"
+      },
+      "vm2": {
+        "services": {
+          "racer": {
+            "state": "active",
+            "pid": 651061
+          },
+          "leontief": {
+            "state": "active",
+            "pid": 651064
+          },
+          "static": {
+            "state": "active",
+            "pid": 651065
+          }
+        },
+        "parallax_ports": {
+          "9002": "active",
+          "9005": "active",
+          "9006": "active"
+        }
+      }
+    },
+    "ladybug_readback": {
+      "status": "read_only_verified",
+      "access": "direct read-only",
+      "counts": {
+        "AstNode": 22737,
+        "CfgBlock": 24331,
+        "TaintFlow": 3167,
+        "CFG_NEXT": 21801,
+        "DATA_DEP": 28871,
+        "TAINT_REACHES": 3167,
+        "AST_OF_FUNCTION": 22737,
+        "CFG_OF_FUNCTION": 24331
+      }
+    },
+    "vm2_framework_evidence": {
+      "racer": {
+        "run_id": "smt-race-1798827921230903945-651061",
+        "genuinely_new_run": true,
+        "non_vacuous_state": "UNCHECKED",
+        "non_vacuity_confirmed": false
+      },
+      "static": {
+        "tree_sitter": "OK",
+        "package": "kd_wallet_staking"
+      },
+      "open_limits": [
+        "MoveScanner CFG panic",
+        "Revela enum limits"
+      ]
+    },
+    "control": {
+      "one_shot_activated": false,
+      "production_control_status_file_present": false,
+      "forced_writer": false,
+      "petri_status": "MISSING_INPUT"
+    },
+    "tests": {
+      "final_focused_native_main_set": {
+        "passed": 154,
+        "skipped": 17,
+        "rc": 0
+      },
+      "unchanged_process_group_existing_test": {
+        "standalone_result": "1/1 passed",
+        "complete_pkg157_file_result": "flaky failure",
+        "complete_pkg157_file_claimed_green": false
+      },
+      "secret_scan": "clean"
+    },
+    "ci_readback": {
+      "gitlab": {
+        "pipeline_id": 3271830911,
+        "iid": 103,
+        "result": "success",
+        "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+      },
+      "azure_devops": {
+        "build": 101,
+        "result": "succeeded",
+        "merge_commit": "e24253a972121486c530a9598ce0636f8507db8a",
+        "merge_parents": [
+          "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+        ],
+        "merge_commit_and_parents_locally_verified": true
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "quality_gate": "OK"
+      },
+      "github": {
+        "self_hosted_jobs_result": "failed",
+        "logs_available": false,
+        "infrastructure_available": false,
+        "ci_clearance": false,
+        "note": "Self-hosted jobs remain failed without logs/infrastructure; no GitHub CI release clearance is claimed."
+      }
+    },
+    "acceptance": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "no_bounty": true
+    },
+    "deferred_without_new_review_loop": [
+      "Pydantic contract",
+      "relative grammar path",
+      "Petri manifest double-read hash comparison",
+      "IPC /tmp hardening"
+    ],
+    "next_task": {
+      "id": "E2-EVIDENCE-CHAIN",
+      "objective": "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen.",
+      "ordered_todos": [
+        "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen; petri MISSING_INPUT und Racer UNCHECKED nicht als Bestaetigung behandeln.",
+        "W11 und kognitive Bruecken produktiv nachweisen; Neo4j-L3 nur mit separatem Apply-GO.",
+        "MoveScanner native V7 sowie vier Revela-Enums schliessen; CFG-Panic und Enum-Limits mit terminalem Test und Live-Readback belegen.",
+        "Erst danach vollstartbare logische Klone in ersin-basar@web.de erstellen; keine Klon-Freigabe aus Deployment oder CI allein."
+      ]
+    },
+    "resume_rule": "Start E2-EVIDENCE-CHAIN first; then W11/cognitive bridges with separate Neo4j-L3 Apply-GO; then MoveScanner native V7 plus four Revela enums; logical clones only afterwards.",
+    "index_state_unchanged": {
+      "regenerated": false,
+      "symbols_catalog_entries": 8432,
+      "call_edges_entries": 140,
+      "bound_local_crates": 35,
+      "historical_sourceFingerprint_manifest_dirty_now_preserved": true
+    },
+    "protections": {
+      "other_files_edited": 0,
+      "commits": 0,
+      "pushes": 0,
+      "deploys": 0,
+      "remote_accesses": 0,
+      "vm_db_service_mutations": 0,
+      "mainnet_transactions": 0,
+      "historical_pins_replaced": 0,
+      "ast_index_regenerated": false
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg174_live_resume_2027_01_01": {
     "task_id": "PKG174-INDEXER-KIMI",
     "executed_at_utc": "2027-01-01T16:20:00Z",

@@ -1916,5 +1916,31 @@
         "reason": "Current PKG174 live resume/TODO state; additive indexer update verified by JSON parsing and diff checks."
       }
     }
+  },
+  "post_pkg174_deployment_ssot_reanchor_2027_01_01": {
+    "task_id": "PKG174-DEPLOYMENT-SSOT-REANCHOR",
+    "reanchor_task_id": "PKG174-DEPLOYMENT-SSOT-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after the PKG174 deployment SSOT update. Only the queue and wiring index are re-pinned in the established canonical LF form; every historical pin remains untouched.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "F188A6485DEAD109BD2BB68DF4898741CA5547E7D76AFA4CFF6EDF35CBF63F7F",
+        "bytes": 107478,
+        "lines": 1617,
+        "reason": "PKG174 integration/deployment DONE, current deployment evidence and next task E2-EVIDENCE-CHAIN; JSON parsing and historical-content comparison passed."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "E17698F1DE63CC04E0EF82050E44B42FA37D2E9B0018427149F52A968D3EAF88",
+        "bytes": 1948481,
+        "lines": 405,
+        "reason": "Additive PKG174 deployment completion anchor; all historical index data and sourceFingerprint values preserved."
+      }
+    }
   }
 }
