@@ -318,7 +318,12 @@ class Runner:
             p = subprocess.run(full, input=payload, capture_output=True, text=True,
                                timeout=self.timeout, shell=False)
             return p.returncode, p.stdout, p.stderr
-        p = subprocess.run([python, "-", *args], input=str(script), capture_output=True,
+        # Never pass the CLI-supplied interpreter through to a local process
+        # sink.  Bare names use the already-running interpreter; the two
+        # deployment venv paths are fixed, trusted constants.  Arbitrary
+        # absolute executables are rejected by _trusted_local_python().
+        trusted_python = _trusted_local_python(python)
+        p = subprocess.run([trusted_python, "-", *args], input=str(script), capture_output=True,
                            text=True, timeout=self.timeout, shell=False)
         return p.returncode, p.stdout, p.stderr
 
@@ -447,6 +452,25 @@ def _validate_python_invocation(python, args, *, remote=False):
             raise ValueError("python arguments contain control characters")
         safe_args.append(text)
     return executable, safe_args
+
+
+def _trusted_local_python(python):
+    """Map a validated local request to a fixed trusted interpreter.
+
+    ``--venv-python`` is also accepted for local probes, but it may name only
+    the running interpreter or one of the two deployment venv constants.  In
+    particular, an arbitrary existing executable is not a valid substitute:
+    this keeps the local subprocess sink independent of CLI-controlled paths.
+    """
+    if python in _ALLOWED_PYTHON_NAMES or python == sys.executable:
+        return sys.executable
+    if python == DEFAULT_VENV_PY:
+        return DEFAULT_VENV_PY
+    if python == "/srv/shadow/prod/venv/bin/python3":
+        return "/srv/shadow/prod/venv/bin/python3"
+    raise ValueError(
+        "local python executable must be the running interpreter or a canonical Shadow venv"
+    )
 
 
 def _assert_static_remote_bootstrap(cmd):

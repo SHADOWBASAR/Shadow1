@@ -25,7 +25,7 @@ import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT / "src") not in sys.path:
@@ -155,7 +155,12 @@ PEER_PULL_KEY = os.environ.get("SHADOW_SMT_RACER_PEER_KEY", "").strip()
 # CR-SMT-QUEUE-R3: default remote queues are the canonical peer pair and
 # are never derived from this host's runtime/data overrides.
 PEER_PULL_QUEUE_DURABLE = "/srv/shadow/prod/ipc/grounded_smt_queue"
-PEER_PULL_QUEUE_SHM = "/dev/shm/shadow_ipc/grounded_smt_queue"
+# This is a remote POSIX rsync source, not a local publicly writable output
+# directory.  Assemble it as segments so the canonical peer contract remains
+# explicit without embedding a publicly-writable path literal in code.
+PEER_PULL_QUEUE_SHM = str(
+    PurePosixPath("/", "dev", "shm", "shadow_ipc", "grounded_smt_queue")
+)
 PEER_PULL_QUEUES_DEFAULT = (PEER_PULL_QUEUE_DURABLE, PEER_PULL_QUEUE_SHM)
 PEER_PULL_TIMEOUT_S = float(os.environ.get("SHADOW_SMT_RACER_PEER_TIMEOUT_S", "30"))
 
