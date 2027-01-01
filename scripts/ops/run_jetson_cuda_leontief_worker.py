@@ -2072,6 +2072,7 @@ def run_jetson_leontief_pipeline(
 
     from research.quality_atlas.release_learning import (
         compute_leontief_generation_id,
+        materialize_canonical_leontief_json_from_arrow,
         write_canonical_leontief_sbf_and_arrow,
     )
 
@@ -2186,6 +2187,19 @@ def run_jetson_leontief_pipeline(
         generation_id=env_generation_id,
         metadata=meta,
     )
+    # The orchestrator consumes Arrow while the pkg148 planner consumes JSON.
+    # Verify the exact published pair through the same canonical materializer
+    # used to repair Arrow-only VM inputs.  A valid fresh pair is not rewritten;
+    # a partial/missing JSON is recovered solely from the Arrow bytes above.
+    json_readback = materialize_canonical_leontief_json_from_arrow(
+        arrow_out,
+        json_path=json_out,
+        expected_generation={
+            "snapshot_sha256": snapshot_sha256,
+            "checkpoint_seq": int(checkpoint_seq),
+            "generation_id": env_generation_id,
+        },
+    )
 
     sparse_sheaf_receipt = write_sparse_sheaf_staging(
         out_dir,
@@ -2286,6 +2300,9 @@ def run_jetson_leontief_pipeline(
         "sbf_bytes": enc_res["sbf_bytes"],
         "arrow_bytes": enc_res["arrow_bytes"],
         "row_count": enc_res["row_count"],
+        "json_compat_path": json_readback["json_path"],
+        "json_sha256": json_readback["json_sha256"],
+        "json_readback": json_readback,
         "domain_gap_count": len(domain_gap_hypotheses),
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
@@ -2312,6 +2329,9 @@ def run_jetson_leontief_pipeline(
         "domain_gap_count": len(domain_gap_hypotheses),
         "arrow_path": str(arrow_out),
         "sbf_path": str(sbf_out),
+        "json_compat_path": json_readback["json_path"],
+        "json_sha256": json_readback["json_sha256"],
+        "json_readback": json_readback,
         "telemetry_path": str(telemetry_out),
         "telemetry": telemetry_data,
         "sparse_sheaf": sparse_sheaf_receipt,

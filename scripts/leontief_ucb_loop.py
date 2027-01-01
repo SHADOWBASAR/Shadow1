@@ -262,6 +262,101 @@ def _cross_node_priors_candidate_paths(ipc_dir: Path, memory_dir: Path) -> tuple
     )
 
 
+def _materialize_live_leontief_json_inputs(
+    *, ipc_dir: Path, memory_dir: Path, mirror_held_base: bool = False
+) -> dict:
+    """Bind real Arrow snapshots to the JSON input consumed by the UCB writer.
+
+    Base siblings are repaired independently.  During the daemon's held Jetson
+    handoff window its resolver deliberately accepts only the held BASE memory
+    envelope; in that case the exact same held base Arrow also supplies the
+    memory compatibility JSON.  No Jetson result is relabelled as the base and
+    no Arrow is copied or overwritten.  The receipt-bound Jetson lane keeps its
+    own delivery contract and is never "receipt repaired" here.
+    """
+    from research.quality_atlas.release_learning import (
+        materialize_canonical_leontief_json_from_arrow,
+    )
+
+    ipc_arrow = ipc_dir / "leontief_atlas_priors.arrow"
+    memory_arrow = memory_dir / "leontief_atlas_priors.arrow"
+    ipc_json = ipc_dir / "leontief_atlas_priors.json"
+    memory_json = memory_dir / "leontief_atlas_priors.json"
+    window: dict = {"status": "NOT_REQUESTED"}
+    memory_source = memory_arrow
+    memory_expected = None
+    if mirror_held_base:
+        try:
+            from scripts.ops import shadow_multi_graph_feedback_daemon as daemon
+
+            canonical_handoff = ipc_dir / "jetson" / "canonical_vm_leontief_atlas_priors.arrow"
+            window = daemon._jetson_generation_window_state(
+                memory_dir,
+                ipc_dir,
+                canonical_export_path=(
+                    canonical_handoff if canonical_handoff.is_file() else None
+                ),
+            )
+            if window.get("hold_base") is True:
+                held_arrow = ipc_arrow if ipc_arrow.is_file() else memory_arrow
+                memory_source = held_arrow
+                memory_expected = {
+                    "snapshot_sha256": window.get("base_snapshot_sha256"),
+                    "generation_id": window.get("base_generation_id"),
+                }
+        except Exception as exc:  # noqa: BLE001 - report and keep fail-closed
+            window = {"status": "ERROR", "error": f"{type(exc).__name__}: {exc}"}
+
+    requests = [(ipc_arrow, ipc_json, "base_ipc", None)]
+    requests.append((
+        memory_source,
+        memory_json,
+        "held_base_memory" if memory_source != memory_arrow else "base_memory",
+        memory_expected,
+    ))
+    documents = []
+    seen = set()
+    for source, target, source_kind, expected in requests:
+        key = (str(source), str(target))
+        if key in seen:
+            continue
+        seen.add(key)
+        if not source.is_file():
+            documents.append({
+                "source": source_kind,
+                "status": "MISSING_INPUT",
+                "arrow_path": str(source),
+                "json_path": str(target),
+                "readback_verified": False,
+            })
+            continue
+        try:
+            result = materialize_canonical_leontief_json_from_arrow(
+                source, json_path=target, expected_generation=expected
+            )
+            documents.append({"source": source_kind, **result})
+        except Exception as exc:  # noqa: BLE001 - exact structured blocker
+            documents.append({
+                "source": source_kind,
+                "status": "ERROR",
+                "arrow_path": str(source),
+                "json_path": str(target),
+                "error": f"{type(exc).__name__}: {exc}",
+                "readback_verified": False,
+            })
+    bound = [entry for entry in documents if entry.get("readback_verified") is True]
+    errors = [entry for entry in documents if entry.get("status") == "ERROR"]
+    return {
+        "status": "ERROR" if errors else "COMPLETE" if bound else "MISSING_INPUT",
+        "documents": documents,
+        "bound_count": len(bound),
+        "materialized_count": sum(entry.get("status") == "MATERIALIZED" for entry in documents),
+        "jetson_generation_window": window,
+        "arrow_files_overwritten": 0,
+        "petri_signatures_synthesized": 0,
+    }
+
+
 def _inventory_priors_document(path: Path, source: str) -> dict:
     """Read-only generation/checkpoint/package identity of one priors candidate.
 
@@ -415,6 +510,13 @@ def _prepare_cross_node_live_inputs(*, ipc_dir: Path, memory_dir: Path) -> dict:
     step runs).
     """
     report: dict = {}
+    # Close the real Arrow -> JSON compatibility gap BEFORE the measured
+    # producer and generation-bound selector inspect their inputs.  Only the
+    # two base lanes are materialized; a Jetson delivery still needs its own
+    # authentic hash-bound receipt and is never reconstructed here.
+    report["json_materialization"] = _materialize_live_leontief_json_inputs(
+        ipc_dir=ipc_dir, memory_dir=memory_dir, mirror_held_base=False
+    )
     try:
         from research.quality_atlas.unified_math_measured_inputs import (
             rehydrate_canonical_dual_graph_if_missing,
@@ -1006,6 +1108,33 @@ def main() -> int:
         return int(result.get("exit_code", 2) or 0)
 
     ipc_dir, memory_dir = _xfw_bridge_dirs()
+
+    # Normal service entrypoint: activate the real Arrow -> JSON -> UCB-writer
+    # chain before the first daemon cycle.  This runs only with the deployed
+    # code; this change itself performs no production write or service action.
+    try:
+        activation = _materialize_live_leontief_json_inputs(
+            ipc_dir=ipc_dir, memory_dir=memory_dir, mirror_held_base=True
+        )
+        print(
+            json.dumps(
+                {"event": "leontief_json_activation", **activation}, default=str
+            ),
+            flush=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - daemon keeps its fail-closed writer
+        print(
+            json.dumps(
+                {
+                    "event": "leontief_json_activation",
+                    "status": "ERROR",
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "arrow_files_overwritten": 0,
+                    "petri_signatures_synthesized": 0,
+                }
+            ),
+            flush=True,
+        )
 
     stop_event = None
     worker = None

@@ -531,6 +531,255 @@ def compute_leontief_generation_id(
     return f"gen-{cp}-{snap[:16]}"
 
 
+def materialize_canonical_leontief_json_from_arrow(
+    arrow_path: str | Path,
+    *,
+    json_path: str | Path | None = None,
+    expected_generation: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Materialize the planner's JSON envelope from ONE canonical Arrow snapshot.
+
+    The Arrow file is the sole source of prior values and generation identity.
+    It is never rewritten.  A missing/stale JSON sibling is atomically replaced
+    under the shared prior-writer lock; an already matching document is only
+    verified.  Every Arrow column is compared with the JSON readback, and the
+    source Arrow hash is checked again before success is returned.  Thus an
+    Arrow-only Jetson/VM snapshot can feed the existing JSON planner without
+    synthesizing priors or relaxing the downstream generation/package guards.
+    """
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    source = Path(arrow_path)
+    target = Path(json_path) if json_path is not None else source.with_suffix(".json")
+    if source.resolve() == target.resolve():
+        raise InputError("canonical JSON target must differ from the Arrow source")
+    if source.is_symlink() or not source.is_file():
+        raise InputError(f"canonical Arrow source must be a regular file: {source}")
+    if target.is_symlink():
+        raise InputError(f"canonical JSON target must not be a symlink: {target}")
+
+    def read_source() -> tuple[bytes, Any, dict[str, str], dict[str, Any]]:
+        raw = source.read_bytes()
+        if not raw:
+            raise InputError(f"canonical Arrow source is empty: {source}")
+        try:
+            table = pa_ipc.open_file(pa.BufferReader(raw)).read_all()
+        except Exception as exc:
+            raise InputError(f"canonical Arrow source is not Arrow IPC file v2: {source}") from exc
+        if table.num_rows <= 0:
+            raise InputError("canonical Arrow source contains no prior rows")
+        raw_metadata = table.schema.metadata or {}
+
+        def metadata_text(key: str, *, required: bool = True) -> str:
+            try:
+                value = raw_metadata[key.encode("ascii")].decode("utf-8").strip()
+            except KeyError as exc:
+                if required:
+                    raise InputError(f"canonical Arrow metadata missing: {key}") from exc
+                return ""
+            except UnicodeDecodeError as exc:
+                raise InputError(f"canonical Arrow metadata is not UTF-8: {key}") from exc
+            if required and not value:
+                raise InputError(f"canonical Arrow metadata is empty: {key}")
+            return value
+
+        snapshot = metadata_text("snapshot_sha256").lower()
+        if len(snapshot) != 64 or any(ch not in "0123456789abcdef" for ch in snapshot):
+            raise InputError("canonical Arrow snapshot_sha256 must be 64 lowercase hex characters")
+        raw_checkpoint = metadata_text("checkpoint_seq")
+        try:
+            checkpoint = int(raw_checkpoint)
+        except ValueError as exc:
+            raise InputError("canonical Arrow checkpoint_seq must be a positive integer") from exc
+        if checkpoint <= 0 or raw_checkpoint != str(checkpoint):
+            raise InputError("canonical Arrow checkpoint_seq must be a positive integer")
+        generation = metadata_text("generation_id")
+        deterministic = compute_leontief_generation_id(snapshot, checkpoint)
+        if generation != deterministic:
+            raise InputError("canonical Arrow generation_id does not match snapshot/checkpoint")
+        identity = {
+            "snapshot_sha256": snapshot,
+            "checkpoint_seq": checkpoint,
+            "generation_id": deterministic,
+        }
+        if expected_generation is not None:
+            for key in ("snapshot_sha256", "checkpoint_seq", "generation_id"):
+                expected = expected_generation.get(key)
+                if expected is None:
+                    continue
+                actual = identity[key]
+                if key == "snapshot_sha256":
+                    expected = str(expected).strip().lower()
+                elif key == "checkpoint_seq":
+                    if isinstance(expected, bool):
+                        raise InputError("expected checkpoint_seq must not be boolean")
+                    try:
+                        expected = int(expected)
+                    except (TypeError, ValueError) as exc:
+                        raise InputError("expected checkpoint_seq is not an integer") from exc
+                if actual != expected:
+                    raise InputError(
+                        f"canonical Arrow {key} mismatch: {actual!r} != expected {expected!r}"
+                    )
+        for column in ("snapshot_sha256", "checkpoint_seq"):
+            if column not in table.column_names:
+                raise InputError(f"canonical Arrow is missing required column {column}")
+        rows = table.to_pylist()
+        for index, row in enumerate(rows):
+            if str(row.get("snapshot_sha256") or "").strip().lower() != snapshot:
+                raise InputError(f"canonical Arrow row {index} snapshot differs from envelope")
+            row_checkpoint = row.get("checkpoint_seq")
+            if isinstance(row_checkpoint, bool) or row_checkpoint != checkpoint:
+                raise InputError(f"canonical Arrow row {index} checkpoint differs from envelope")
+            if "generation_id" in row and str(row.get("generation_id") or "") != generation:
+                raise InputError(f"canonical Arrow row {index} generation differs from envelope")
+            for field in ("doc_package_key", "move_package_digest", "module_fn"):
+                if not str(row.get(field) or "").strip():
+                    raise InputError(f"canonical Arrow row {index} lacks {field}")
+            for field in (
+                "stage_effort_x",
+                "adjoint_y",
+                "bounded_e1_prior",
+                "spectral_radius_hat",
+                "kappa_cond",
+            ):
+                value = row.get(field)
+                if type(value) not in (int, float) or not math.isfinite(float(value)):
+                    raise InputError(f"canonical Arrow row {index}.{field} must be finite numeric")
+            row["snapshot_sha256"] = snapshot
+            row["generation_id"] = generation
+        metadata: dict[str, str] = {}
+        for key, value in raw_metadata.items():
+            try:
+                metadata[key.decode("utf-8")] = value.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise InputError("canonical Arrow metadata must contain UTF-8 keys/values") from exc
+        imported_at = metadata.get("imported_at", "").strip()
+        describes_code_at = metadata.get("describes_code_at", "").strip()
+        modeled_effect_lag = metadata.get("modeled_effect_lag", "").strip()
+        if not imported_at or not describes_code_at or not modeled_effect_lag:
+            raise InputError("canonical Arrow lacks the three-timestamp envelope metadata")
+        document = {
+            "schema_version": 1,
+            **identity,
+            "imported_at": imported_at,
+            "describes_code_at": describes_code_at,
+            "modeled_effect_lag": modeled_effect_lag,
+            "metadata": metadata,
+            "source_arrow_path": str(source),
+            "source_arrow_sha256": hashlib.sha256(raw).hexdigest(),
+            "priors": rows,
+        }
+        return raw, table, metadata, document
+
+    def verify_document(document: Mapping[str, Any], table: Any, identity: Mapping[str, Any]) -> None:
+        for key, value in identity.items():
+            if document.get(key) != value:
+                raise InputError(f"JSON readback {key} differs from canonical Arrow")
+        json_rows = document.get("priors")
+        arrow_rows = table.to_pylist()
+        if not isinstance(json_rows, list) or len(json_rows) != len(arrow_rows) or not json_rows:
+            raise InputError("JSON/Arrow readback row count mismatch")
+        for index, (json_row, arrow_row) in enumerate(zip(json_rows, arrow_rows)):
+            if not isinstance(json_row, Mapping):
+                raise InputError(f"JSON readback row {index} is not an object")
+            if json_row.get("generation_id") != identity["generation_id"]:
+                raise InputError(f"JSON readback row {index} generation mismatch")
+            for key, arrow_value in arrow_row.items():
+                if key not in json_row:
+                    raise InputError(f"JSON readback row {index} lacks Arrow field {key}")
+                json_value = json_row[key]
+                if isinstance(arrow_value, float):
+                    matches = (
+                        type(json_value) in (int, float)
+                        and math.isfinite(float(json_value))
+                        and math.isfinite(arrow_value)
+                        and math.isclose(
+                            float(json_value), arrow_value, rel_tol=1e-9, abs_tol=1e-12
+                        )
+                    )
+                else:
+                    matches = json_value == arrow_value
+                if not matches:
+                    raise InputError(f"JSON/Arrow readback mismatch at row {index} field {key}")
+
+    def assert_source_unchanged(expected_sha256: str) -> None:
+        try:
+            current = source.read_bytes()
+        except OSError as exc:
+            raise InputError(f"canonical Arrow source became unreadable: {source}") from exc
+        if hashlib.sha256(current).hexdigest() != expected_sha256:
+            raise InputError("canonical Arrow source changed during JSON materialization")
+
+    with acquire_edge_writer_lock(leontief_prior_writer_lock_path(), timeout_seconds=30.0):
+        raw, table, _metadata, document = read_source()
+        arrow_sha256 = hashlib.sha256(raw).hexdigest()
+        identity = {key: document[key] for key in ("snapshot_sha256", "checkpoint_seq", "generation_id")}
+        previous_status = "MISSING"
+        if target.is_file():
+            previous_status = "STALE"
+            try:
+                existing_bytes = target.read_bytes()
+                existing = json.loads(existing_bytes.decode("utf-8"))
+                if not isinstance(existing, Mapping):
+                    raise InputError("existing priors JSON root is not an object")
+                verify_document(existing, table, identity)
+                assert_source_unchanged(arrow_sha256)
+                return {
+                    "status": "ALREADY_BOUND",
+                    "previous_json_status": "BOUND",
+                    "arrow_path": str(source),
+                    "arrow_sha256": arrow_sha256,
+                    "json_path": str(target),
+                    "json_sha256": hashlib.sha256(existing_bytes).hexdigest(),
+                    **identity,
+                    "row_count": table.num_rows,
+                    "readback_verified": True,
+                    "source_arrow_unchanged": True,
+                    "json_written": False,
+                }
+            except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError):
+                # A malformed/stale compatibility document is replaced only
+                # from the fully validated Arrow snapshot captured above.
+                pass
+
+        payload = json.dumps(
+            document, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+        assert_source_unchanged(arrow_sha256)
+        _atomic_write_bytes(target, payload)
+        try:
+            written = target.read_bytes()
+            readback = json.loads(written.decode("utf-8"))
+            if not isinstance(readback, Mapping):
+                raise InputError("written priors JSON root is not an object")
+            verify_document(readback, table, identity)
+            assert_source_unchanged(arrow_sha256)
+        except Exception:
+            # A concurrent non-cooperating Arrow replacement must not leave a
+            # newly written cross-generation compatibility input behind.
+            try:
+                if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == hashlib.sha256(payload).hexdigest():
+                    target.unlink()
+            except OSError:
+                pass
+            raise
+        return {
+            "status": "MATERIALIZED",
+            "previous_json_status": previous_status,
+            "arrow_path": str(source),
+            "arrow_sha256": arrow_sha256,
+            "json_path": str(target),
+            "json_sha256": hashlib.sha256(written).hexdigest(),
+            **identity,
+            "row_count": table.num_rows,
+            "readback_verified": True,
+            "source_arrow_unchanged": True,
+            "json_written": True,
+        }
+
+
 def write_canonical_leontief_sbf_and_arrow(
     priors: Sequence[Mapping[str, Any]],
     *,
