@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -406,6 +407,47 @@ def test_revela_enum_failure_keeps_real_fallback_evidence(tmp_path, monkeypatch)
     assert Path(failure["disassembly"]["path"]).is_file()
 
 
+def test_disassembly_stub_normalizes_live_v7_grammar():
+    asm = (
+        "// Move bytecode v7\n"
+        "module 779b5c547976899f5474f3a5bc0db36ddf4697ad7e5a901db0415c2281d28162.ac_table {\n"
+        "public new<Ty0: drop>(Arg0: Ty0): AcTable<Ty0> * AcTableCap {\n}\n"
+        "public(friend) root_id(Arg0: &TxContext): &UID {\n}\n"
+        "entry public add(Arg0: u64) {\n}\n"
+        "native public borrow<Ty0>(Arg0: &vector<Ty0>): &Ty0;\n"
+        "}"
+    )
+    generated = loop.disassembly_to_move_stub(asm, "ac_table")
+    assert generated is not None
+    assert "module 0x779b5c547976899f5474f3a5bc0db36ddf4697ad7e5a901db0415c2281d28162::ac_table" in generated
+    assert "public fun new<Ty0: drop>(Arg0: Ty0): (AcTable<Ty0>, AcTableCap)" in generated
+    assert "public(friend) fun root_id" in generated
+    assert "public entry fun add" in generated
+    assert "public native fun borrow<Ty0>" in generated
+    assert "fun public" not in generated
+    assert ": AcTable<Ty0> * AcTableCap" not in generated
+
+
+def test_materialize_disassembled_sources_replaces_cached_invalid_stub(tmp_path):
+    target = tmp_path / "query"
+    asm_dir = target / "disassembled_v7"
+    asm_dir.mkdir(parents=True)
+    (asm_dir / "demo.mv.asm").write_text(
+        "// Move bytecode v7\nmodule 2.demo {\npublic value(): u64 * bool {\n}\n}",
+        encoding="utf-8",
+    )
+    source_root = tmp_path / "ipc_sources"
+    cached = source_root / "query" / "demo.move"
+    cached.parent.mkdir(parents=True)
+    cached.write_text("module 2::demo { public fun value(): u64 * bool { abort 0 } }", encoding="utf-8")
+    result = loop.materialize_disassembled_sources(target, ipc_source_root=source_root)
+    assert result["status"] == "OK"
+    assert result["count"] == 1
+    text = cached.read_text(encoding="utf-8")
+    assert "module 0x2::demo" in text
+    assert ": (u64, bool)" in text
+
+
 def test_isolated_tree_sitter_writer_receives_selected_grammar(tmp_path, monkeypatch):
     source = tmp_path / "sources"
     source.mkdir()
@@ -493,6 +535,13 @@ class TestPkg174NativeVm2:
             ipc_revela_root=tmp_path / "ipc_revela",
             ipc_disasm_root=tmp_path / "ipc_disasm",
         )
+        print("REVELA_V7_NATIVE=" + json.dumps({
+            "revela_ok": result["revela_ok"],
+            "revela_enum_unsupported": result["revela_enum_unsupported"],
+            "disasm_v7": result["disasm_v7"],
+            "failed": result["failed"],
+            "failure_statuses": [item["status"] for item in result["revela_failures"]],
+        }, sort_keys=True))
         assert result["revela_ok"] == 1
         assert result["revela_enum_unsupported"] == 4
         assert result["disasm_v7"] == 4
@@ -504,6 +553,50 @@ class TestPkg174NativeVm2:
             and item["disassembly"]["bytes"] > 0
             for item in result["revela_failures"]
         )
+
+    def test_real_deployed_revela_unknown_version_fails_closed(self, tmp_path, monkeypatch):
+        source = Path(os.environ["SHADOW_PKG174_QUERY_BYTECODE"])
+        target = tmp_path / "query"
+        bytecode = target / "bytecode_modules"
+        bytecode.mkdir(parents=True)
+        names = (
+            "ac_table.mv",
+            "allowance.mv",
+            "coin_registry.mv",
+            "coin_regulation.mv",
+            "derived_object.mv",
+        )
+        for name in names:
+            (bytecode / name).write_bytes((source / name).read_bytes())
+        monkeypatch.setattr(
+            loop,
+            "REVELA_BIN",
+            os.environ.get("SHADOW_PKG174_DEPLOYED_REVELA_BIN", "/usr/local/bin/revela"),
+        )
+        monkeypatch.setattr(loop, "SUI_BIN", os.environ["SHADOW_PKG174_SUI_BIN"])
+        loop._V7_PROBE_CACHE.clear()
+        result = loop.decompile_target_mvs(
+            target,
+            ipc_revela_root=tmp_path / "ipc_revela",
+            ipc_disasm_root=tmp_path / "ipc_disasm",
+        )
+        capability = result["revela_v7_capability"]
+        assert capability["status"] == "NOT_V7_CAPABLE"
+        assert capability["hard"] is True
+        assert "UNKNOWN_VERSION" in capability["err_tail"]
+        assert result["revela_attempted"] == 0
+        assert result["revela_ok"] == 0
+        assert result["revela_enum_unsupported"] == 0
+        assert result["disasm_v7"] == 5
+        assert result["failed"] == 0
+        assert len(list((tmp_path / "ipc_disasm" / "query").glob("*.asm"))) == 5
+        print("REVELA_DEPLOYED_BOUNDARY=" + json.dumps({
+            "status": capability["status"],
+            "proving_module": capability["proving_module"],
+            "revela_attempted": result["revela_attempted"],
+            "revela_enum_unsupported": result["revela_enum_unsupported"],
+            "sui_disassembly_complete": result["disasm_v7"],
+        }, sort_keys=True))
 
     def test_real_movescanner_v7_deserialize_boundary_and_fallback(self, tmp_path, monkeypatch):
         source = Path(os.environ["SHADOW_PKG174_QUERY_BYTECODE"])
@@ -529,7 +622,7 @@ class TestPkg174NativeVm2:
         assert result["fallback"]["status"] == "OK"
         assert result["fallback"]["files"] == 12
 
-    def test_real_movescanner_batch_panic_isolated_with_honest_ir_boundary(self, tmp_path, monkeypatch):
+    def test_real_movescanner_batch_ir_error_preserves_detector_and_honest_boundary(self, tmp_path, monkeypatch):
         target = Path(os.environ["SHADOW_PKG174_KD_TARGET"])
         monkeypatch.setattr(loop, "MOVESCANNER_BIN", os.environ["SHADOW_PKG174_MOVESCANNER_BIN"])
         monkeypatch.setattr(loop, "SUI_BIN", os.environ["SHADOW_PKG174_SUI_BIN"])
@@ -538,21 +631,35 @@ class TestPkg174NativeVm2:
         loop._V7_PROBE_CACHE.clear()
         result = loop.run_movescanner_6ir(target)
         total = len(list((target / "bytecode_modules").glob("*.mv")))
-        assert result["native_batch_failure"] is not None
-        assert result["native_batch_failure"]["detector_status"] == "IR_ERROR"
-        assert result["native_modules_total"] == total - 2
-        assert result["native_detector_modules_ok"] == total - 2
-        assert result["native_modules_ok"] == 52
-        assert len(result["native_failed_modules"]) == 32
+        print("MOVESCANNER_KD_NATIVE=" + json.dumps({
+            "status": result["status"],
+            "native_status": result["native_status"],
+            "detector_rc": result["detector_rc"],
+            "graph_valid": result["graph_valid"],
+            "native_v6": result["bytecode"]["native_v6"],
+            "unsupported_v7": len(result["bytecode"]["unsupported"]),
+            "fallback_files": result["fallback"]["files"],
+            "limitations": loop._fail_closed_movescanner_limitations(result),
+        }, sort_keys=True))
+        assert result["native_batch_failure"] is None
+        assert result["native_modules_total"] is None
+        assert result["native_detector_modules_ok"] is None
+        assert result["native_modules_ok"] is None
+        assert result["native_failed_modules"] == []
+        assert result["detector_rc"] == 0
+        assert result["graph_valid"] is True
+        assert result["findings_count"] == 0
         assert result["native_status"] == "IR_ERROR"
         assert result["status"] == "UNSUPPORTED_BYTECODE_V7"
+        assert result["bytecode"]["native_v6"] == total - 2
         assert {item["file"] for item in result["bytecode"]["unsupported"]} == {
             "dependencies_Sui_coin_registry.mv",
             "dependencies_Sui_derived_object.mv",
         }
         assert result["fallback"]["status"] == "OK"
-        assert result["fallback"]["files"] == 34
+        assert result["fallback"]["files"] == 2
         assert result["technical_error"] is True
+        assert "MOVESCANNER_NATIVE_CFG_IR_PARTIAL_DETECTOR_COMPLETE" in loop._fail_closed_movescanner_limitations(result)
 
     def test_real_tree_sitter_grammar_write_and_readback(self, tmp_path, monkeypatch):
         for name in loop._MOVE_GRAMMAR_ENV_VARS:
@@ -573,3 +680,95 @@ class TestPkg174NativeVm2:
         assert result["stats"]["tree_sitter_files_parsed"] == 1
         assert result["reader_verification"]["status"] == "EMBEDDED_SYNCED"
         assert result["reader_verification"]["process_reaped"] is True
+
+    def test_real_all_five_targets_tree_sitter_write_and_readback(self, tmp_path, monkeypatch):
+        from edge_memory.tree_sitter_move_ingest import _parse_validated_tree, load_move_parser
+
+        for name in loop._MOVE_GRAMMAR_ENV_VARS:
+            monkeypatch.delenv(name, raising=False)
+        grammar = loop._resolve_move_grammar_path()
+        assert grammar == Path(os.environ["SHADOW_PKG174_TREE_GRAMMAR"])
+        parser, parser_info = load_move_parser(grammar)
+        target_root = Path(os.environ.get("SHADOW_PKG174_TARGET_ROOT", "/srv/shadow/ref/move_targets"))
+        prod_ipc = Path(os.environ.get("SHADOW_PKG174_PROD_IPC", "/srv/shadow/prod/ipc"))
+        summaries = []
+        for name in ("math", "query", "decimal", "integer_mate", "kd_wallet_staking"):
+            target = target_root / name
+            generated = loop.materialize_disassembled_sources(
+                target,
+                ipc_disasm_root=prod_ipc / "disassembled_v7",
+                ipc_source_root=tmp_path / "disassembled_sources",
+            )
+            assert generated["failures"] == [], (name, generated["failures"])
+            generated_root = Path(generated["source_dir"])
+            generated_files = sorted(generated_root.rglob("*.move")) if generated["count"] else []
+            for source in generated_files:
+                _parse_validated_tree(parser, source.read_bytes(), str(source))
+
+            if name == "kd_wallet_staking" and any((target / "sources").rglob("*.move")):
+                source_root = target / "sources"
+            elif generated_files:
+                source_root = generated_root
+            elif any((target / "sources").rglob("*.move")):
+                source_root = target / "sources"
+            else:
+                source_root = prod_ipc / "revela_decompiled" / name
+            source_files = sorted(source_root.rglob("*.move"))
+            assert source_files, name
+            if source_root != generated_root:
+                for source in source_files:
+                    _parse_validated_tree(parser, source.read_bytes(), str(source))
+
+            result = loop._run_ladybug_ingest_isolated(
+                source_root,
+                tmp_path / f"{name}.lbug",
+                ipc_root=tmp_path / "ipc" / name,
+                target=name,
+                max_files=1,
+                batch_size=1,
+                grammar_path=grammar,
+            )
+            assert result["status"] == "OK_TREE_SITTER", name
+            assert result["stats"]["tree_sitter_files_parsed"] == 1, name
+            assert result["reader_verification"]["status"] == "EMBEDDED_SYNCED", name
+            assert result["reader_verification"]["process_reaped"] is True, name
+            summaries.append({
+                "target": name,
+                "source_root": str(source_root),
+                "generated_files_parsed": len(generated_files),
+                "writer_files_parsed": result["stats"]["tree_sitter_files_parsed"],
+                "reader_status": result["reader_verification"]["status"],
+                "reader_counts": result["reader_verification"]["counts"],
+            })
+        print("FIVE_TARGET_TREE_SITTER=" + json.dumps({"parser": parser_info, "targets": summaries}, sort_keys=True))
+
+    def test_real_skry_no_llm_worker_on_production_source(self, tmp_path):
+        source_root = Path(os.environ.get("SHADOW_PKG174_TARGET_ROOT", "/srv/shadow/ref/move_targets"))
+        candidates = sorted((source_root / "kd_wallet_staking" / "sources").rglob("*.move"))
+        assert candidates
+        target = tmp_path / "skry_no_llm"
+        (target / "sources").mkdir(parents=True)
+        (target / "sources" / candidates[0].name).write_bytes(candidates[0].read_bytes())
+        result = loop.run_skry_target(
+            target,
+            timeout=180,
+            ipc_revela_root=tmp_path / "no_revela",
+            ipc_disasm_root=tmp_path / "no_disassembly",
+            ipc_disasm_source_root=tmp_path / "no_generated",
+        )
+        assert result["status"] == "OK", result
+        assert result["execution_mode"] == "native_no_llm_worker"
+        assert result["no_llm"]["verified"] is True
+        assert result["no_llm"]["selected_rule_count"] > 0
+        assert result["no_llm"]["semantic_classification"] == "DISABLED_NO_LLM"
+        assert all(run["json_valid"] is True for run in result["runs"])
+        assert "DeepSeek not available" not in result["err_tail"]
+        assert "LLM PROMPT" not in result["err_tail"]
+        print("SKRY_NO_LLM_NATIVE=" + json.dumps({
+            "status": result["status"],
+            "outcome": result["outcome"],
+            "selected_rule_count": result["no_llm"]["selected_rule_count"],
+            "excluded_llm_rules": result["no_llm"]["excluded_llm_rules"],
+            "excluded_feature_rules": result["no_llm"]["excluded_feature_rules"],
+            "runs": result["runs"],
+        }, sort_keys=True))

@@ -230,3 +230,141 @@ def test_main_once_enables_isolated_ladybug_workers(
     monkeypatch.setattr(sys, "argv", ["vm2_static_decompile_loop.py", "--once"])
     loop._main_impl()
     assert captured["isolate_ladybug"] is True
+
+
+def test_skry_no_llm_worker_requires_and_uses_real_metadata(tmp_path, monkeypatch):
+    target = tmp_path / "demo"
+    (target / "sources").mkdir(parents=True)
+    (target / "sources" / "demo.move").write_text("module 0x1::demo {}", encoding="utf-8")
+    monkeypatch.setattr(loop, "_skry_no_llm_worker_available", lambda: True)
+    metadata = {
+        "no_llm": True,
+        "selected_rule_count": 2,
+        "selected_rules": ["double-init", "unused-arg"],
+        "excluded_llm_rules": ["missing-transfer"],
+        "excluded_feature_rules": {"version-check-missing": ["version"]},
+    }
+    payload = json.dumps({"findings": []})
+    commands = []
+
+    def fake_run_safe(command, **kwargs):
+        commands.append(command)
+        return {
+            "rc": 0,
+            "stdout": payload,
+            "stderr": loop._SKRY_NO_LLM_METADATA_PREFIX + json.dumps(metadata),
+            "err_tail": "",
+            "out_len": len(payload),
+        }
+
+    monkeypatch.setattr(loop, "run_safe", fake_run_safe)
+    result = loop.run_skry_target(target)
+    assert result["status"] == "OK"
+    assert result["execution_mode"] == "native_no_llm_worker"
+    assert result["no_llm"]["verified"] is True
+    assert result["no_llm"]["selected_rule_count"] == 2
+    assert commands[0][1:2] == ["-c"]
+    assert "--suppress-rule" not in commands[0]
+
+
+def test_skry_no_llm_worker_missing_metadata_fails_closed(tmp_path, monkeypatch):
+    target = tmp_path / "demo"
+    (target / "sources").mkdir(parents=True)
+    (target / "sources" / "demo.move").write_text("module 0x1::demo {}", encoding="utf-8")
+    monkeypatch.setattr(loop, "_skry_no_llm_worker_available", lambda: True)
+    monkeypatch.setattr(loop, "run_safe", lambda *args, **kwargs: {
+        "rc": 0,
+        "stdout": json.dumps({"findings": []}),
+        "stderr": "",
+        "err_tail": "",
+        "out_len": 2,
+    })
+    result = loop.run_skry_target(target)
+    assert result["status"] == "NO_LLM_METADATA_MISSING"
+    assert result["outcome"] == "ERROR"
+    assert result["no_llm"]["verified"] is False
+
+
+def test_process_target_is_functional_with_complete_fail_closed_v7_fallback(tmp_path, monkeypatch):
+    target = tmp_path / "query"
+    target.mkdir()
+    monkeypatch.setattr(loop, "decompile_target_mvs", lambda *args: {
+        "fns_by_mod": {},
+        "revela_ok": 0,
+        "disasm_v7": 2,
+        "revela_enum_unsupported": 0,
+        "revela_v7_capability": {"status": "NOT_V7_CAPABLE"},
+    })
+    monkeypatch.setattr(loop, "compute_w2_version_skew", lambda *args: [])
+    monkeypatch.setattr(loop, "run_skry_target", lambda *args: {
+        "rc": 0,
+        "status": "OK",
+        "findings": [],
+        "scanned_dirs": ["disassembled_source"],
+        "err_tail": "",
+        "error": "",
+        "runs": [],
+        "execution_mode": "native_no_llm_worker",
+        "no_llm": {"verified": True},
+    })
+    monkeypatch.setattr(loop, "run_tree_sitter_ingest_cycle", lambda *args: {
+        "status": "OK", "results": [], "errors": [],
+    })
+    monkeypatch.setattr(loop, "run_movescanner_6ir", lambda *args: {
+        "status": "UNSUPPORTED_BYTECODE_V7",
+        "mode": "sui_disassemble_v7_fallback",
+        "native_status": "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+        "native_modules_total": 0,
+        "native_detector_modules_ok": 0,
+        "detector_rc": None,
+        "detector_attempted": False,
+        "detector_status": "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+        "findings": [],
+        "findings_count": None,
+        "graph_nodes": None,
+        "graph_edges": None,
+        "irs": {},
+        "fallback": {"status": "OK", "files": 2},
+        "bytecode": {"unsupported": [{"file": "a.mv"}, {"file": "b.mv"}], "invalid": []},
+        "technical_error": False,
+        "error": "",
+    })
+    monkeypatch.setattr(loop, "enqueue_high_findings", lambda *args: 0)
+    monkeypatch.setattr(loop, "write_static_kuzu_facts", lambda *args: [])
+    monkeypatch.setattr(loop, "maybe_run_knowdit_neo4j", lambda *args: "SKIPPED_NO_NEO4J_PASSWORD")
+    monkeypatch.setattr(loop, "_SKRY_RULE_INVENTORY", {"gate_status": "OK"})
+    result = loop.process_target(target)
+    assert result["status"] == "OK_WITH_LIMITATIONS"
+    assert result["functional"] is True
+    assert "MOVESCANNER_NATIVE_V7_UNPROVEN_SUI_DISASSEMBLY_COMPLETE" in result["limitations"]
+    assert "REVELA_NATIVE_V7_UNKNOWN_VERSION_SUI_DISASSEMBLY_COMPLETE" in result["limitations"]
+    assert "KNOWDIT_SKIPPED_NO_NEO4J_PASSWORD" in result["limitations"]
+
+
+def test_incomplete_v7_fallback_is_not_a_functional_limitation():
+    result = {
+        "status": "UNSUPPORTED_BYTECODE_V7",
+        "bytecode": {"unsupported": [{"file": "a.mv"}, {"file": "b.mv"}], "invalid": []},
+        "fallback": {"status": "ERROR", "files": 1},
+        "native_modules_total": 0,
+    }
+    assert loop._fail_closed_movescanner_limitations(result) == []
+
+
+def test_ir_error_with_complete_batch_detector_is_a_documented_limitation():
+    result = {
+        "status": "UNSUPPORTED_BYTECODE_V7",
+        "bytecode": {"unsupported": [{"file": "a.mv"}, {"file": "b.mv"}], "invalid": []},
+        "fallback": {"status": "OK", "files": 2},
+        "native_status": "IR_ERROR",
+        "native_modules_total": None,
+        "native_batch_failure": None,
+        "detector_rc": 0,
+        "graph_valid": True,
+        "findings_count": 0,
+    }
+    limitations = loop._fail_closed_movescanner_limitations(result)
+    assert "MOVESCANNER_NATIVE_V7_UNPROVEN_SUI_DISASSEMBLY_COMPLETE" in limitations
+    assert "MOVESCANNER_NATIVE_CFG_IR_PARTIAL_DETECTOR_COMPLETE" in limitations
+    result["graph_valid"] = False
+    assert loop._fail_closed_movescanner_limitations(result) == []

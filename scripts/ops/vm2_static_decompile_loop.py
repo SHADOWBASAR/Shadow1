@@ -84,6 +84,8 @@ IR_WORK_DIR = Path("/srv/shadow/prod/ipc/movescanner_irs")
 REVELA_BIN = os.environ.get("SHADOW_REVELA_BIN", "/usr/local/bin/revela")
 SUI_BIN = os.environ.get("SHADOW_SUI_BIN", "/usr/local/bin/sui")
 SKRY_BIN = "/usr/local/bin/skry"
+SKRY_PYTHON_BIN = os.environ.get("SHADOW_SKRY_PYTHON_BIN", "/srv/shadow/venvs/skry/bin/python")
+SKRY_SOURCE_DIR = Path(os.environ.get("SHADOW_SKRY_SOURCE_DIR", "/srv/shadow/upstream_frameworks/skry/src"))
 # PKG-165-T3: skry resolves its default `./rules` directory relative to the caller
 # CWD.  Production services run from arbitrary WorkingDirectories, so when the
 # canonical upstream rules checkout exists, pass it explicitly (`-r`) to make rule
@@ -623,6 +625,88 @@ SKRY_LLM_RULE_NAMES = frozenset({
     "user-asset-write-without-ownership",
 })
 _SKRY_RULE_INVENTORY: dict[str, Any] = {"llm_rules": [], "skip_tests_supported": True}
+_SKRY_NO_LLM_METADATA_PREFIX = "SHADOW_SKRY_NO_LLM_METADATA="
+# Skry 382f9cf2 has no functional SKRY_NO_LLM/SKRY_SKIP_LLM switch: its
+# SemanticFactsBuilder still classifies every candidate through DeepSeek.
+# This worker keeps the native parser, structural passes, heuristic fast-path
+# and deterministic Hy rules, while replacing only the two unconditional LLM
+# classification methods with empty classifications.  Rules carrying an LLM
+# classify clause or requiring LLM-backed project features are not selected.
+# No finding from the disabled semantic surface is emitted or promoted.
+_SKRY_NO_LLM_WORKER = r'''
+import json
+import os
+import sys
+
+source_dir, rules_dir, skip_tests_arg = sys.argv[1:4]
+sys.path.insert(0, os.environ["SHADOW_SKRY_SOURCE_DIR"])
+
+from cli.helpers import parse_all_rules
+
+rules = parse_all_rules([rules_dir])
+selected = sorted(
+    rule.name for rule in rules
+    if not rule.requires_llm and not list(getattr(rule, "features", []) or [])
+)
+excluded_llm = sorted(rule.name for rule in rules if rule.requires_llm)
+excluded_features = {
+    rule.name: sorted(str(feature) for feature in (getattr(rule, "features", []) or []))
+    for rule in rules
+    if not rule.requires_llm and list(getattr(rule, "features", []) or [])
+}
+metadata = {
+    "no_llm": True,
+    "mode": "native_structural_and_heuristic_only",
+    "rules_total": len(rules),
+    "selected_rules": selected,
+    "selected_rule_count": len(selected),
+    "excluded_llm_rules": excluded_llm,
+    "excluded_feature_rules": excluded_features,
+    "semantic_classification": "DISABLED_NO_LLM",
+    "semantic_fast_path": "NATIVE_HEURISTICS_ONLY",
+}
+print(
+    "SHADOW_SKRY_NO_LLM_METADATA=" + json.dumps(metadata, sort_keys=True),
+    file=sys.stderr,
+)
+if not selected:
+    raise SystemExit(3)
+
+from semantic_facts_builder import SemanticFactsBuilder
+
+def empty_unified(self, *args, **kwargs):
+    return {
+        "is_role": False,
+        "is_privileged": False,
+        "is_user_asset": False,
+        "is_config": False,
+        "is_state_container": False,
+        "config_fields": [],
+        "mutable_config_fields": [],
+        "state_fields": [],
+        "privileged_fields": [],
+        "lock_fields": [],
+        "protocol_invariant_fields": [],
+    }
+
+def empty_external(self, *args, **kwargs):
+    return {"is_role": False, "is_privileged": False}
+
+SemanticFactsBuilder._classify_unified_llm = empty_unified
+SemanticFactsBuilder._classify_external_type_llm = empty_external
+
+from main import main
+from reporter import OutputMode
+
+raise SystemExit(main(
+    input_path=source_dir,
+    rule_paths=[rules_dir],
+    dump_ast=True,
+    output_mode=OutputMode.JSON,
+    selected_rules=selected,
+    skip_tests=skip_tests_arg == "1",
+))
+'''
 _STATIC_IO_LOCK = threading.RLock()
 # The direct adapter remains available for embedders and legacy contract tests.
 # The production parallel entrypoint opts into process isolation so native
@@ -822,20 +906,66 @@ def disassembly_to_move_stub(asm_text: str, fallback_module: str) -> str | None:
     if module_match is None:
         return None
     address, module_name = module_match.group(1), module_match.group(2)
+    # Sui's standalone disassembler prints numeric addresses without `0x` and
+    # separates multiple return values with `*`.  Both are bytecode syntax,
+    # not Move source syntax (the live grammar reported exactly these ERROR
+    # nodes in ac_table.move).  Normalize them without inferring any body
+    # semantics.  Modifier order also differs: disassembly emits e.g.
+    # `entry public`, `public(friend)` and `native public` without `fun`.
+    if re.fullmatch(r"[0-9A-Fa-f]+", address):
+        address = f"0x{address}"
     function_pattern = re.compile(
-        r"(?m)^\s*(public\s+)?(entry\s+)?([A-Za-z_][A-Za-z0-9_]*)"
-        r"(\s*<[^\n{]+>)?\s*(\([^\n{]*\))\s*(?::\s*([^\n{]+))?\{"
+        r"(?m)^[ \t]*(?P<modifiers>(?:(?:public(?:\(friend\))?|entry|native)\s+)*)"
+        r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+        r"(?P<generics>\s*<[^\n{;]+>)?"
+        r"(?P<args>\s*\([^\n{;]*\))"
+        r"(?P<returns>\s*:\s*[^\n{;]+)?"
+        r"(?:\s*(?P<body>\{)|;)"
     )
+
+    def source_return_type(raw: str | None) -> str:
+        if not raw:
+            return ""
+        value = raw.strip()
+        if value.startswith(":"):
+            value = value[1:].strip()
+        # A top-level `*` is the disassembler's return separator.  Track
+        # nested generic/tuple delimiters so no type internals are rewritten.
+        parts: list[str] = []
+        depth = 0
+        start = 0
+        for index, char in enumerate(value):
+            if char in "<([":
+                depth += 1
+            elif char in ">)]":
+                depth = max(0, depth - 1)
+            elif char == "*" and depth == 0:
+                parts.append(value[start:index].strip())
+                start = index + 1
+        if not parts:
+            return f": {value}"
+        parts.append(value[start:].strip())
+        if any(not part for part in parts):
+            raise ValueError("INVALID_DISASSEMBLY_RETURN_TYPE")
+        return f": ({', '.join(parts)})"
+
     declarations: list[str] = []
     for match in function_pattern.finditer(asm_text):
-        visibility = "public " if match.group(1) else ""
-        entry = "entry " if match.group(2) else ""
-        name = match.group(3)
-        generics = match.group(4) or ""
-        args = match.group(5)
-        returns = f": {match.group(6).strip()}" if match.group(6) else ""
+        modifiers = set(re.findall(r"public(?:\(friend\))?|entry|native", match.group("modifiers") or ""))
+        visibility = (
+            "public(friend) "
+            if "public(friend)" in modifiers
+            else ("public " if "public" in modifiers else "")
+        )
+        entry = "entry " if "entry" in modifiers else ""
+        native = "native " if "native" in modifiers else ""
+        name = match.group("name")
+        generics = match.group("generics") or ""
+        args = match.group("args")
+        returns = source_return_type(match.group("returns"))
+        terminator = ";" if native else "{ abort 0 }"
         declarations.append(
-            f"    {visibility}{entry}fun {name}{generics}{args}{returns} {{ abort 0 }}"
+            f"    {visibility}{entry}{native}fun {name}{generics}{args}{returns} {terminator}"
         )
     if not declarations:
         declarations.append("    // No function declaration was present in the disassembly.")
@@ -895,6 +1025,27 @@ def materialize_disassembled_sources(
 def parse_skry_json_output(raw_stdout: str) -> list[dict[str, Any]]:
     items, _error = _parse_skry_json_output_checked(raw_stdout)
     return items
+
+
+def _skry_no_llm_worker_available() -> bool:
+    return (
+        Path(SKRY_PYTHON_BIN).is_file()
+        and (SKRY_SOURCE_DIR / "main.py").is_file()
+        and SKRY_RULES_DIR.is_dir()
+    )
+
+
+def _parse_skry_no_llm_metadata(stderr: str) -> dict[str, Any] | None:
+    for line in str(stderr or "").splitlines():
+        if not line.startswith(_SKRY_NO_LLM_METADATA_PREFIX):
+            continue
+        try:
+            payload = json.loads(line[len(_SKRY_NO_LLM_METADATA_PREFIX):])
+        except ValueError:
+            return None
+        if isinstance(payload, dict) and payload.get("no_llm") is True:
+            return payload
+    return None
 
 
 def _parse_skry_json_output_checked(raw_stdout: str) -> tuple[list[dict[str, Any]], str | None]:
@@ -1267,23 +1418,36 @@ def run_skry_target(
     err_tails: list[str] = []
     runs: list[dict[str, Any]] = []
     technical_errors: list[dict[str, Any]] = []
+    use_no_llm_worker = _skry_no_llm_worker_available()
+    if use_no_llm_worker:
+        env["SHADOW_SKRY_SOURCE_DIR"] = str(SKRY_SOURCE_DIR)
 
     for label, sdir in scan_dirs:
         # -da is required for the Datalog/AST evidence chain.  The JSON parser
         # removes its non-JSON preamble without confusing it with scan output.
         # The explicit `-r` rules path (when present) keeps the scan independent
         # of the service WorkingDirectory (PKG-165-T3).
-        command = [SKRY_BIN]
-        if SKRY_RULES_DIR.is_dir():
-            command.extend(["-r", str(SKRY_RULES_DIR)])
-        command.extend([str(sdir), "-da", "-o", "json"])
-        # Keep the explicit legacy-wrapper escape hatch for old direct callers.
-        # Production inventory always advertises support and therefore always
-        # emits --skip-tests.
-        if skip_tests:
-            command.append("--skip-tests")
-        for rule_name in sorted(suppressed_rules):
-            command.extend(["--suppress-rule", rule_name])
+        if use_no_llm_worker:
+            command = [
+                SKRY_PYTHON_BIN,
+                "-c",
+                _SKRY_NO_LLM_WORKER,
+                str(sdir),
+                str(SKRY_RULES_DIR),
+                "1" if skip_tests else "0",
+            ]
+        else:
+            command = [SKRY_BIN]
+            if SKRY_RULES_DIR.is_dir():
+                command.extend(["-r", str(SKRY_RULES_DIR)])
+            command.extend([str(sdir), "-da", "-o", "json"])
+            # Keep the explicit legacy-wrapper escape hatch for old direct callers.
+            # Production inventory always advertises support and therefore always
+            # emits --skip-tests.
+            if skip_tests:
+                command.append("--skip-tests")
+            for rule_name in sorted(suppressed_rules):
+                command.extend(["--suppress-rule", rule_name])
         try:
             r = run_safe(command, timeout=timeout, env=env)
         except Exception as exc:  # defensive: run_safe normally converts spawn errors
@@ -1296,13 +1460,18 @@ def run_skry_target(
             }
         rc = int(r.get("rc", -2))
         total_out += int(r.get("out_len") or len(str(r.get("stdout") or "")))
-        error_tail = _bounded_skry_error(r.get("err_tail") or r.get("stderr"))
+        diagnostic_stderr = "\n".join(
+            line for line in str(r.get("stderr") or "").splitlines()
+            if not line.startswith(_SKRY_NO_LLM_METADATA_PREFIX)
+        )
+        error_tail = _bounded_skry_error(diagnostic_stderr or r.get("err_tail"))
         if error_tail:
             err_tails.append(f"{label}:{error_tail[:120]}")
         raw_items: list[dict[str, Any]] = []
         parse_error: str | None = None
         run_status = "OK"
         run_error = ""
+        no_llm_metadata = _parse_skry_no_llm_metadata(str(r.get("stderr") or "")) if use_no_llm_worker else None
         if rc == -1:
             run_status = "TIMEOUT"
             run_error = error_tail or "SKRY_TIMEOUT"
@@ -1312,6 +1481,19 @@ def run_skry_target(
         elif rc not in (0, 1):
             run_status = f"RC_{rc}"
             run_error = error_tail or f"SKRY_UNSUPPORTED_RC_{rc}"
+        elif use_no_llm_worker and no_llm_metadata is None:
+            run_status = "NO_LLM_METADATA_MISSING"
+            run_error = "SKRY_NO_LLM_METADATA_MISSING_OR_INVALID"
+        elif use_no_llm_worker and int(no_llm_metadata.get("selected_rule_count") or 0) <= 0:
+            run_status = "NO_LLM_RULES_EMPTY"
+            run_error = "SKRY_NO_LLM_RULES_EMPTY"
+        elif use_no_llm_worker and re.search(
+            r"DeepSeek not available|LLM error|LLM PROMPT|Paste JSON response",
+            diagnostic_stderr,
+            flags=re.IGNORECASE,
+        ):
+            run_status = "LLM_PATH_UNEXPECTED"
+            run_error = "SKRY_NO_LLM_WORKER_REACHED_LLM_PATH"
         else:
             raw_items, parse_error = _parse_skry_json_output_checked(str(r.get("stdout") or ""))
             if parse_error is not None:
@@ -1346,6 +1528,8 @@ def run_skry_target(
             "findings_count": len(findings) - accepted_before,
             "out_len": int(r.get("out_len") or 0),
             "error": run_error,
+            "execution_mode": "native_no_llm_worker" if use_no_llm_worker else "legacy_cli_manual",
+            "no_llm": no_llm_metadata,
         })
 
     status = technical_errors[0]["status"] if technical_errors else "OK"
@@ -1374,6 +1558,19 @@ def run_skry_target(
         "disassembled_source": disassembled,
         "suppressed_rules": sorted(suppressed_rules),
         "skip_tests": skip_tests,
+        "execution_mode": "native_no_llm_worker" if use_no_llm_worker else "legacy_cli_manual",
+        "no_llm": {
+            "verified": bool(runs) and all((run.get("no_llm") or {}).get("no_llm") is True for run in runs) if use_no_llm_worker else False,
+            "selected_rules": sorted({
+                name for run in runs for name in ((run.get("no_llm") or {}).get("selected_rules") or [])
+            }),
+            "selected_rule_count": max([int((run.get("no_llm") or {}).get("selected_rule_count") or 0) for run in runs] or [0]),
+            "excluded_llm_rules": sorted({
+                name for run in runs for name in ((run.get("no_llm") or {}).get("excluded_llm_rules") or [])
+            }),
+            "excluded_feature_rules": (next(iter(runs), {}).get("no_llm") or {}).get("excluded_feature_rules", {}) if runs else {},
+            "semantic_classification": "DISABLED_NO_LLM" if use_no_llm_worker else "UNPROVEN_LEGACY_CLI",
+        },
     }
 
 
@@ -2882,6 +3079,53 @@ def _static_worker_count() -> int:
     return max(1, min(32, configured))
 
 
+def _fail_closed_movescanner_limitations(ms_res: dict[str, Any]) -> list[str]:
+    """Return proven limitations only when every unsupported module has evidence.
+
+    Native V7 support and partial native CFG/IR support remain unproven.  They
+    do not invalidate otherwise functional AST/CPG/Skry output when Sui wrote a
+    real disassembly for every unsupported module and native detector coverage
+    of the supported modules is complete.  Invalid bytecode, missing fallback
+    files, or incomplete native detector coverage stay DEGRADED.
+    """
+    status = str(ms_res.get("status") or "")
+    if not status.startswith("UNSUPPORTED_BYTECODE_V"):
+        return []
+    bytecode = ms_res.get("bytecode") or {}
+    unsupported = bytecode.get("unsupported") or []
+    fallback = ms_res.get("fallback") or {}
+    if bytecode.get("invalid") or not unsupported:
+        return []
+    if fallback.get("status") != "OK" or int(fallback.get("files") or 0) != len(unsupported):
+        return []
+    limitations = ["MOVESCANNER_NATIVE_V7_UNPROVEN_SUI_DISASSEMBLY_COMPLETE"]
+    native_total_raw = ms_res.get("native_modules_total")
+    native_total = int(native_total_raw or 0)
+    native_status = str(ms_res.get("native_status") or "")
+    if native_status not in {
+        "OK",
+        "NOT_RUN_UNSUPPORTED_BYTECODE_V7",
+        "NOT_RUN_NO_SUPPORTED_BYTECODE",
+        "",
+    }:
+        batch_detector_complete = (
+            native_status == "IR_ERROR"
+            and native_total_raw is None
+            and ms_res.get("native_batch_failure") is None
+            and ms_res.get("detector_rc") == 0
+            and ms_res.get("graph_valid") is True
+            and ms_res.get("findings_count") is not None
+        )
+        if native_total > 0:
+            detector_ok = int(ms_res.get("native_detector_modules_ok") or 0)
+            if detector_ok != native_total:
+                return []
+        elif not batch_detector_complete:
+            return []
+        limitations.append("MOVESCANNER_NATIVE_CFG_IR_PARTIAL_DETECTOR_COMPLETE")
+    return limitations
+
+
 def process_target(tdir: Path) -> dict[str, Any]:
     """Run all static tools for one target; only Ladybug is file-locked."""
     dec = decompile_target_mvs(tdir)
@@ -2926,13 +3170,25 @@ def process_target(tdir: Path) -> dict[str, Any]:
         if "findings_count" in ms_res
         else len(ms_res.get("findings") or [])
     )
-    cycle_status = "OK"
+    limitations: list[str] = []
+    revela_v7 = dec.get("revela_v7_capability") or {}
+    if revela_v7.get("status") == "NOT_V7_CAPABLE" and int(dec.get("disasm_v7") or 0) > 0:
+        limitations.append("REVELA_NATIVE_V7_UNKNOWN_VERSION_SUI_DISASSEMBLY_COMPLETE")
+    if int(dec.get("revela_enum_unsupported") or 0) > 0:
+        limitations.append(f"REVELA_ENUM_MODULES_SUI_DISASSEMBLY_COMPLETE:{int(dec['revela_enum_unsupported'])}")
+    limitations.extend(_fail_closed_movescanner_limitations(ms_res))
+    if knowdit_st == "SKIPPED_NO_NEO4J_PASSWORD":
+        limitations.append("KNOWDIT_SKIPPED_NO_NEO4J_PASSWORD")
+    cycle_status = "OK_WITH_LIMITATIONS" if limitations else "OK"
     if enqueue_errors:
         cycle_status = "ERROR"
     elif (
         skry_gate_status != "OK"
         or tree_sitter_res.get("status") not in {"OK", "SKIPPED_NO_MOVE_SOURCES"}
-        or ms_status not in {"OK", "SKIPPED_NO_BYTECODE"}
+        or (
+            ms_status not in {"OK", "SKIPPED_NO_BYTECODE"}
+            and not _fail_closed_movescanner_limitations(ms_res)
+        )
     ):
         cycle_status = "DEGRADED"
     return {
@@ -2942,6 +3198,8 @@ def process_target(tdir: Path) -> dict[str, Any]:
         "cycle": 0,
         "target": tdir.name,
         "status": cycle_status,
+        "functional": cycle_status in {"OK", "OK_WITH_LIMITATIONS"},
+        "limitations": limitations,
         "decompile": dec,
         "revela_ok": dec["revela_ok"],
         "disasm_v7": dec["disasm_v7"],
@@ -2965,6 +3223,8 @@ def process_target(tdir: Path) -> dict[str, Any]:
             "runs": skry_res.get("runs", []),
             "suppressed_rules": skry_res.get("suppressed_rules", []),
             "skip_tests": skry_res.get("skip_tests"),
+            "execution_mode": skry_res.get("execution_mode"),
+            "no_llm": skry_res.get("no_llm"),
         },
         "move_scanner": {
             "status": ms_status,
@@ -3080,8 +3340,12 @@ def _main_impl() -> None:
                         "skry_status": res["skry"]["gate_status"],
                         "skry_outcome": res["skry"].get("outcome"),
                         "status": res["status"],
+                        "functional": res["functional"],
+                        "limitations": res["limitations"],
                         "skry_findings": res["skry_findings"],
                         "skry_edges_count": res["skry_edges_count"],
+                        "skry_execution_mode": res["skry"].get("execution_mode"),
+                        "skry_no_llm": res["skry"].get("no_llm"),
                         "skry_err_tail": res["skry"]["err_tail"],
                         "movescanner_findings": res["move_scanner"]["findings_count"],
                         "movescanner_status": res["move_scanner"]["status"],
@@ -3120,6 +3384,10 @@ def _main_impl() -> None:
                 skry_rules=skry_rule_count,
                 skry_rules_status=skry_inventory["rules_status"],
                 skry_list_rc=skry_inventory["list_rules_rc"],
+                skry_execution_mode=res["skry"].get("execution_mode"),
+                skry_no_llm=(res["skry"].get("no_llm") or {}).get("verified"),
+                skry_native_rules=(res["skry"].get("no_llm") or {}).get("selected_rule_count"),
+                limitations=res["limitations"],
                 skry_err=skry_inventory["rules_error"] or res["skry"]["err_tail"],
                 ms_f=res["move_scanner"]["findings_count"],
                 ms_status=res["move_scanner"]["status"],
