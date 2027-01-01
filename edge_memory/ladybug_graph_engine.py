@@ -1776,7 +1776,9 @@ class LadybugGraphEngine:
             """CREATE NODE TABLE IF NOT EXISTS DualGraphNode(
                 node_id STRING, graph_plane STRING, map_layer STRING, node_label STRING,
                 protocol_name STRING, package_version STRING, channel STRING, title STRING,
-                properties_json STRING, content_sha256 STRING, PRIMARY KEY(node_id)
+                properties_json STRING, content_sha256 STRING, content_digest STRING,
+                source_path STRING, source_revision STRING, payload_json STRING,
+                imported_at STRING, is_stale BOOL, PRIMARY KEY(node_id)
             )""",
             f"""CREATE NODE TABLE IF NOT EXISTS DomainPatternNode(
                 pattern_id STRING, pattern_code STRING, category STRING, title STRING,
@@ -1815,7 +1817,8 @@ class LadybugGraphEngine:
                 insight_id STRING, strategy_arm STRING, failure_category STRING,
                 ucb1_penalty_delta DOUBLE, consecutive_contradictions INT64,
                 harness_repair_rule STRING, content_digest STRING, source_path STRING,
-                payload_json STRING, imported_at STRING, PRIMARY KEY(insight_id)
+                source_revision STRING, payload_json STRING, imported_at STRING,
+                is_stale BOOL, PRIMARY KEY(insight_id)
             )""",
             f"""CREATE NODE TABLE IF NOT EXISTS CpgVectorNode(
                 vector_id STRING, node_kind STRING, source_id STRING, target_name STRING,
@@ -1833,7 +1836,8 @@ class LadybugGraphEngine:
             )""",
             """CREATE NODE TABLE IF NOT EXISTS VerifiedBounty(
                 bounty_id STRING, protocol_name STRING, defect_class STRING, p_score DOUBLE,
-                content_digest STRING, source_path STRING, payload_json STRING, PRIMARY KEY(bounty_id)
+                content_digest STRING, source_path STRING, source_revision STRING,
+                payload_json STRING, imported_at STRING, is_stale BOOL, PRIMARY KEY(bounty_id)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS SophiaEpisode(
                 episode_id STRING, topology_hash STRING, invariant_id STRING,
@@ -1841,11 +1845,13 @@ class LadybugGraphEngine:
                 tokens_saved_estimate INT64, hit_count INT64, created_at STRING, notes STRING,
                 cot_trajectory STRING, negative_cache BOOL, content_digest STRING,
                 source_path STRING, source_revision STRING, payload_json STRING, is_stale BOOL,
-                PRIMARY KEY(episode_id)
+                imported_at STRING, PRIMARY KEY(episode_id)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS StoreProvenanceNode(
                 store_key STRING, host_id STRING, store_id STRING, role STRING,
                 revision STRING, checkpoint INT64, digest STRING, updated_at STRING,
+                source_generation STRING, source_path STRING, scope STRING,
+                facts_written INT64, facts_rejected INT64, payload_json STRING,
                 PRIMARY KEY(store_key)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS PropertySpecNode(
@@ -2053,18 +2059,22 @@ class LadybugGraphEngine:
             "PropertySpecTemplateNode": common_knowledge,
             "CalibrationPairNode": common_knowledge,
             "MultiDefectComboNode": common_knowledge,
-            "CogneeFeedbackNode": (
-                ("content_digest", "STRING"),
-                ("source_path", "STRING"),
-                ("payload_json", "STRING"),
-                ("imported_at", "STRING"),
+            "DualGraphNode": common_knowledge,
+            "CogneeFeedbackNode": common_knowledge,
+            "SophiaEpisode": common_knowledge,
+            "StoreProvenanceNode": (
+                ("source_generation", "STRING"), ("source_path", "STRING"),
+                ("scope", "STRING"), ("facts_written", "INT64"),
+                ("facts_rejected", "INT64"), ("payload_json", "STRING"),
             ),
             "CpgVectorNode": (("content_digest", "STRING"),),
             "VerificationNode": (
                 ("content_digest", "STRING"),
                 ("is_stale", "BOOL"),
                 ("source_path", "STRING"),
+                ("source_revision", "STRING"),
                 ("payload_json", "STRING"),
+                ("imported_at", "STRING"),
             ),
             "HypothesisNode": (
                 ("content_digest", "STRING"),
@@ -2073,9 +2083,7 @@ class LadybugGraphEngine:
                 ("payload_json", "STRING"),
             ),
             "VerifiedBounty": (
-                ("content_digest", "STRING"),
-                ("source_path", "STRING"),
-                ("payload_json", "STRING"),
+                *common_knowledge,
             ),
         }
         for table, columns_to_add in required.items():
@@ -4953,6 +4961,70 @@ class LadybugGraphEngine:
         )
         return receipt_id
 
+    def _cognitive_bridge_receipt(
+        self,
+        *,
+        facts_written: int,
+        facts_rejected: int,
+        provenance: str,
+        source_generation: str,
+        source_revision: str,
+        scope: str,
+        allow_dedicated_cpg: bool,
+    ) -> Tuple[str, str]:
+        """Persist a cognitive receipt without widening the dedicated CPG schema.
+
+        Depth stores retain the historical CPGDepthFactNode receipt.  The
+        dedicated CPG store already owns StoreProvenanceNode, so its receipt is
+        projected there additively instead of creating the depth-only W11 /
+        CPGDepthFactNode tables.  The payload binds counts, generation and the
+        selected-source SHA-256; no commit generation is invented here.
+        """
+        if Path(self.db_path).name.lower() != DEDICATED_CPG_STORE_FILENAME:
+            return self._pkg160_receipt(
+                "COGNITIVE_BRIDGE", facts_written, facts_rejected,
+                provenance=provenance, source_generation=source_generation,
+                source_revision=source_revision, scope=scope,
+            ), "CPGDepthFactNode"
+        if not allow_dedicated_cpg:
+            raise RuntimeError("dedicated CPG cognitive receipt was not enabled")
+        receipt_id = "COGNITIVE-" + hashlib.sha256(
+            "|".join([
+                "COGNITIVE_BRIDGE", str(provenance), str(source_generation),
+                str(source_revision), str(scope),
+            ]).encode("utf-8")
+        ).hexdigest()[:24]
+        payload = {
+            "receipt_id": receipt_id,
+            "fact_kind": "COGNITIVE_BRIDGE",
+            "facts_written": int(facts_written),
+            "facts_rejected": int(facts_rejected),
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
+            "scope": str(scope),
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        self._exec(
+            """MERGE (r:StoreProvenanceNode {store_key: $rid})
+               SET r.host_id = $scope, r.store_id = $store, r.role = 'COGNITIVE_BRIDGE',
+                   r.revision = $rev, r.checkpoint = 0, r.digest = $dig,
+                   r.updated_at = $ts, r.source_generation = $gen,
+                   r.source_path = $prov, r.scope = $scope,
+                   r.facts_written = $written, r.facts_rejected = $rejected,
+                   r.payload_json = $payload""",
+            {
+                "rid": receipt_id, "scope": str(scope), "store": self.db_path.name,
+                "rev": str(source_revision), "dig": digest,
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "gen": str(source_generation), "prov": str(provenance),
+                "written": int(facts_written), "rejected": int(facts_rejected),
+                "payload": canonical,
+            },
+        )
+        return receipt_id, "StoreProvenanceNode"
+
     def ingest_cpg_depth_facts(
         self,
         *,
@@ -5206,14 +5278,18 @@ class LadybugGraphEngine:
         cognee_feedback: Optional[Sequence[Dict[str, Any]]] = None,
         dual_graph_nodes: Optional[Sequence[Dict[str, Any]]] = None,
         domain_patterns: Optional[Sequence[Dict[str, Any]]] = None,
+        propertyspec_templates: Optional[Sequence[Dict[str, Any]]] = None,
+        calibration_pairs: Optional[Sequence[Dict[str, Any]]] = None,
         multi_defect_combos: Optional[Sequence[Dict[str, Any]]] = None,
         verified_bounties: Optional[Sequence[Dict[str, Any]]] = None,
+        graphnosis_assertions: Optional[Sequence[Dict[str, Any]]] = None,
         pattern_matches_cpg: Optional[Sequence[Dict[str, Any]]] = None,
         causal_chain_edges: Optional[Sequence[Dict[str, Any]]] = None,
         provenance: str,
         source_generation: str,
         source_revision: str = "",
         scope: str = "",
+        allow_dedicated_cpg: bool = False,
     ) -> Dict[str, Any]:
         """Cognitive bridges ONLY from actually existing stores/receipts.
 
@@ -5224,15 +5300,21 @@ class LadybugGraphEngine:
         """
         if not str(source_generation or "").strip():
             raise UngroundedDepthFactError("CognitiveBridge: source_generation is required")
-        # PKG-160 REVIEW FIX: preflight the store/schema contract BEFORE any
-        # write access (dedicated CPG store -> RuntimeError, zero mutation).
-        self._ensure_pkg160_depth_tables()
+        # Preserve the historical fail-closed default for direct depth writers.
+        # The explicit production CPG bridge opts in and uses the already
+        # existing StoreProvenanceNode receipt instead of depth-only tables.
+        if Path(self.db_path).name.lower() != DEDICATED_CPG_STORE_FILENAME:
+            self._ensure_pkg160_depth_tables()
+        elif not allow_dedicated_cpg:
+            self._ensure_pkg160_depth_tables()  # preflight raises before mutation
         imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         stats: Dict[str, Any] = {
             "sophia_episodes": 0, "cognee_feedback": 0, "dual_graph_nodes": 0,
-            "domain_patterns": 0, "multi_defect_combos": 0, "verified_bounties": 0,
+            "domain_patterns": 0, "propertyspec_templates": 0, "calibration_pairs": 0,
+            "multi_defect_combos": 0, "verified_bounties": 0, "graphnosis_assertions": 0,
             "pattern_matches_cpg": 0, "causal_chain_edges": 0,
             "pattern_matches_skipped_missing_endpoint": 0,
+            "pattern_matches_skipped_ambiguous_endpoint": 0,
             "causal_chain_skipped_missing_endpoint": 0,
         }
         for ep in sophia_episodes or []:
@@ -5243,21 +5325,28 @@ class LadybugGraphEngine:
                 """MERGE (e:SophiaEpisode {episode_id: $eid})
                    SET e.topology_hash = $th, e.invariant_id = $inv, e.target_descriptor = $td,
                        e.verdict = $verdict, e.confidence = $conf, e.hit_count = $hits,
+                       e.tokens_saved_estimate = $tokens, e.cot_trajectory = $cot,
                        e.created_at = $created, e.notes = $notes, e.negative_cache = $neg,
                        e.content_digest = $dig, e.source_path = $prov,
-                       e.source_revision = $rev""",
+                       e.source_revision = $rev, e.payload_json = $payload,
+                       e.imported_at = $ts, e.is_stale = $stale""",
                 {
                     "eid": episode_id, "th": str(ep.get("topology_hash") or ""),
                     "inv": str(ep.get("invariant_id") or ""),
                     "td": str(ep.get("target_descriptor") or ""),
                     "verdict": str(ep.get("verdict") or ""),
                     "conf": float(ep.get("confidence") or 0.0),
+                    "tokens": int(ep.get("tokens_saved_estimate") or 0),
                     "hits": int(ep.get("hit_count") or 0),
                     "created": str(ep.get("created_at") or ""),
                     "notes": str(ep.get("notes") or "")[:500],
+                    "cot": str(ep.get("cot_trajectory") or ""),
                     "neg": bool(ep.get("negative_cache", False)),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(ep.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(ep.get("payload_json") or json.dumps(ep, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(ep.get("is_stale")),
                 },
             )
             stats["sophia_episodes"] += 1
@@ -5270,14 +5359,20 @@ class LadybugGraphEngine:
                    SET c.strategy_arm = $arm, c.failure_category = $cat,
                        c.ucb1_penalty_delta = $delta, c.consecutive_contradictions = $cc,
                        c.harness_repair_rule = $rule, c.content_digest = $dig,
-                       c.source_path = $prov, c.imported_at = $ts""",
+                       c.source_path = $prov, c.source_revision = $rev,
+                       c.payload_json = $payload, c.imported_at = $ts,
+                       c.is_stale = $stale""",
                 {
                     "iid": insight_id, "arm": str(insight.get("strategy_arm") or ""),
                     "cat": str(insight.get("failure_category") or ""),
                     "delta": float(insight.get("ucb1_penalty_delta") or 0.0),
                     "cc": int(insight.get("consecutive_contradictions") or 0),
                     "rule": str(insight.get("harness_repair_rule") or "")[:500],
-                    "dig": str(source_generation), "prov": str(provenance), "ts": imported_at,
+                    "dig": str(source_generation),
+                    "prov": str(insight.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(insight.get("payload_json") or json.dumps(insight, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(insight.get("is_stale")),
                 },
             )
             stats["cognee_feedback"] += 1
@@ -5289,7 +5384,10 @@ class LadybugGraphEngine:
                 """MERGE (d:DualGraphNode {node_id: $nid})
                    SET d.graph_plane = $plane, d.map_layer = $layer, d.node_label = $label,
                        d.protocol_name = $proto, d.package_version = $ver, d.channel = $chan,
-                       d.title = $title, d.properties_json = $props, d.content_sha256 = $sha""",
+                       d.title = $title, d.properties_json = $props, d.content_sha256 = $sha,
+                       d.content_digest = $dig, d.source_path = $prov,
+                       d.source_revision = $rev, d.payload_json = $payload,
+                       d.imported_at = $ts, d.is_stale = $stale""",
                 {
                     "nid": node_id, "plane": str(node.get("graph_plane") or ""),
                     "layer": str(node.get("map_layer") or ""), "label": str(node.get("node_label") or ""),
@@ -5297,6 +5395,11 @@ class LadybugGraphEngine:
                     "chan": str(node.get("channel") or ""), "title": str(node.get("title") or ""),
                     "props": str(node.get("properties_json") or "")[:2000],
                     "sha": str(node.get("content_sha256") or hashlib.sha256(str(node_id).encode("utf-8")).hexdigest()),
+                    "dig": str(source_generation),
+                    "prov": str(node.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(node.get("payload_json") or json.dumps(node, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(node.get("is_stale")),
                 },
             )
             stats["dual_graph_nodes"] += 1
@@ -5320,7 +5423,8 @@ class LadybugGraphEngine:
                        p.formal_invariant = $inv, {target_cpg_assignment}
                        {is_stale_assignment}
                        p.content_digest = $dig, p.source_path = $prov,
-                       p.source_revision = $rev, p.imported_at = $ts""",
+                       p.source_revision = $rev, p.payload_json = $payload,
+                       p.imported_at = $ts""",
                 {
                     "pid": pattern_id, "code": str(pattern.get("pattern_code") or ""),
                     "cat": str(pattern.get("category") or ""), "title": str(pattern.get("title") or ""),
@@ -5328,12 +5432,77 @@ class LadybugGraphEngine:
                     "fn": str(pattern.get("function_name") or ""), "chan": str(pattern.get("triplet_channel") or ""),
                     "cls": str(pattern.get("move_defect_class") or ""), "sev": str(pattern.get("severity") or ""),
                     "inv": str(pattern.get("formal_invariant") or ""), "cpg": str(pattern.get("target_cpg_id") or ""),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(pattern.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
                     "stale": _coerce_bool_honest(pattern.get("is_stale")),
+                    "payload": str(pattern.get("payload_json") or json.dumps(pattern, sort_keys=True, default=str)),
                 },
             )
             stats["domain_patterns"] += 1
+        for template in propertyspec_templates or []:
+            template_id = str(template.get("template_id") or "").strip()
+            if not template_id:
+                continue
+            self._exec(
+                """MERGE (t:PropertySpecTemplateNode {template_id: $tid})
+                   SET t.property_id = $pid, t.template_name = $name,
+                       t.touch_channel = $chan, t.move_defect_class = $cls,
+                       t.transition_scope = $scope, t.canonical_target_fn = $fn,
+                       t.compiler_status = $compiler, t.content_digest = $dig,
+                       t.source_path = $prov, t.source_revision = $rev,
+                       t.payload_json = $payload, t.imported_at = $ts,
+                       t.is_stale = $stale""",
+                {
+                    "tid": template_id, "pid": str(template.get("property_id") or ""),
+                    "name": str(template.get("template_name") or ""),
+                    "chan": str(template.get("touch_channel") or ""),
+                    "cls": str(template.get("move_defect_class") or ""),
+                    "scope": str(template.get("transition_scope") or ""),
+                    "fn": str(template.get("canonical_target_fn") or ""),
+                    "compiler": str(template.get("compiler_status") or ""),
+                    "dig": str(source_generation),
+                    "prov": str(template.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(template.get("payload_json") or json.dumps(template, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(template.get("is_stale")),
+                },
+            )
+            stats["propertyspec_templates"] += 1
+        for pair in calibration_pairs or []:
+            calibration_id = str(pair.get("calibration_id") or "").strip()
+            if not calibration_id:
+                continue
+            raw_loss = pair.get("historical_loss_usd")
+            raw_fp = pair.get("patched_false_positive_count")
+            self._exec(
+                """MERGE (c:CalibrationPairNode {calibration_id: $cid})
+                   SET c.protocol_name = $proto, c.pattern_code = $code,
+                       c.template_id = $tid, c.title = $title,
+                       c.vuln_package_digest = $vuln, c.patched_package_digest = $patched,
+                       c.historical_loss_usd = $loss, c.patched_false_positive_count = $fp,
+                       c.phase6_gate_passed = $gate, c.content_digest = $dig,
+                       c.source_path = $prov, c.source_revision = $rev,
+                       c.payload_json = $payload, c.imported_at = $ts,
+                       c.is_stale = $stale""",
+                {
+                    "cid": calibration_id, "proto": str(pair.get("protocol_name") or ""),
+                    "code": str(pair.get("pattern_code") or ""),
+                    "tid": str(pair.get("template_id") or ""),
+                    "title": str(pair.get("title") or ""),
+                    "vuln": str(pair.get("vuln_package_digest") or ""),
+                    "patched": str(pair.get("patched_package_digest") or ""),
+                    "loss": float(raw_loss) if raw_loss not in (None, "") else None,
+                    "fp": int(raw_fp) if raw_fp not in (None, "") else None,
+                    "gate": _coerce_bool_honest(pair.get("phase6_gate_passed")),
+                    "dig": str(source_generation),
+                    "prov": str(pair.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(pair.get("payload_json") or json.dumps(pair, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(pair.get("is_stale")),
+                },
+            )
+            stats["calibration_pairs"] += 1
         for combo in multi_defect_combos or []:
             combo_id = str(combo.get("combo_id") or "").strip()
             if not combo_id:
@@ -5347,7 +5516,8 @@ class LadybugGraphEngine:
                        m.linked_template_id = $ltid, m.bounty_quality_score = $bqs,
                        m.ucb1_bandit_score = $ucb, m.content_digest = $dig,
                        m.source_path = $prov, m.source_revision = $rev,
-                       m.imported_at = $ts, m.is_stale = false""",
+                       m.payload_json = $payload, m.imported_at = $ts,
+                       m.is_stale = $stale""",
                 {
                     "cid": combo_id, "tier": str(combo.get("tier") or ""),
                     "c1": str(combo.get("class_1_producer") or ""), "c2": str(combo.get("class_2_propagator") or ""),
@@ -5357,8 +5527,11 @@ class LadybugGraphEngine:
                     "ltid": str(combo.get("linked_template_id") or ""),
                     "bqs": float(combo.get("bounty_quality_score") or 0.0),
                     "ucb": float(combo.get("ucb1_bandit_score") or 0.0),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(combo.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(combo.get("payload_json") or json.dumps(combo, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(combo.get("is_stale")),
                 },
             )
             stats["multi_defect_combos"] += 1
@@ -5373,16 +5546,43 @@ class LadybugGraphEngine:
                 """MERGE (v:VerifiedBounty {bounty_id: $bid})
                    SET v.protocol_name = $proto, v.defect_class = $cls, v.p_score = $p,
                        v.content_digest = $dig, v.source_path = $prov,
-                       v.payload_json = $payload""",
+                       v.source_revision = $rev, v.payload_json = $payload,
+                       v.imported_at = $ts, v.is_stale = $stale""",
                 {
                     "bid": bounty_id, "proto": str(bounty.get("protocol_name") or ""),
                     "cls": str(bounty.get("defect_class") or ""),
                     "p": p_score,
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(bounty.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
                     "payload": str(bounty.get("payload_json") or json.dumps(bounty, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(bounty.get("is_stale")),
                 },
             )
             stats["verified_bounties"] += 1
+        for assertion in graphnosis_assertions or []:
+            verification_id = str(
+                assertion.get("verification_id") or assertion.get("assertion_id") or ""
+            ).strip()
+            if not verification_id:
+                continue
+            self._exec(
+                """MERGE (v:VerificationNode {verification_id: $vid})
+                   SET v.verdict = $verdict, v.content_digest = $dig,
+                       v.is_stale = $stale, v.source_path = $prov,
+                       v.source_revision = $rev, v.payload_json = $payload,
+                       v.imported_at = $ts""",
+                {
+                    "vid": verification_id,
+                    "verdict": str(assertion.get("status") or assertion.get("verdict") or ""),
+                    "dig": str(source_generation),
+                    "stale": str(assertion.get("status") or "").upper() == "STALE",
+                    "prov": str(assertion.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(assertion.get("payload_json") or json.dumps(assertion, sort_keys=True, default=str)),
+                },
+            )
+            stats["graphnosis_assertions"] += 1
         for match in pattern_matches_cpg or []:
             pattern_id = str(match.get("pattern_id") or "").strip()
             cpg_id = str(match.get("cpg_id") or "").strip()
@@ -5423,19 +5623,21 @@ class LadybugGraphEngine:
                 {"src": src_class, "dst": dst_class, "ctype": str(chain.get("causal_type") or "")},
             )
             stats["causal_chain_edges"] += 1
-        written = sum(v for k, v in stats.items() if not k.endswith("missing_endpoint"))
-        rejected = sum(v for k, v in stats.items() if k.endswith("missing_endpoint"))
-        receipt_id = self._pkg160_receipt(
-            "COGNITIVE_BRIDGE",
-            written,
-            rejected,
+        skipped_keys = ("missing_endpoint", "ambiguous_endpoint")
+        written = sum(v for k, v in stats.items() if not k.endswith(skipped_keys))
+        rejected = sum(v for k, v in stats.items() if k.endswith(skipped_keys))
+        receipt_id, receipt_table = self._cognitive_bridge_receipt(
+            facts_written=written,
+            facts_rejected=rejected,
             provenance=provenance,
             source_generation=source_generation,
             source_revision=source_revision,
             scope=scope,
+            allow_dedicated_cpg=allow_dedicated_cpg,
         )
         return {
             "status": "WRITTEN", **stats, "receipt_id": receipt_id,
+            "receipt_table": receipt_table,
             "provenance": str(provenance), "source_generation": str(source_generation),
             "source_revision": str(source_revision), "scope": str(scope),
         }
@@ -5639,14 +5841,155 @@ class LadybugGraphEngine:
                 "cognee_feedback_nodes": _count("MATCH (c:CogneeFeedbackNode) RETURN count(c)"),
                 "dual_graph_nodes": _count("MATCH (d:DualGraphNode) RETURN count(d)"),
                 "domain_pattern_nodes": _count("MATCH (p:DomainPatternNode) RETURN count(p)"),
+                "propertyspec_templates": _count("MATCH (p:PropertySpecTemplateNode) RETURN count(p)"),
+                "calibration_pairs": _count("MATCH (c:CalibrationPairNode) RETURN count(c)"),
                 "multi_defect_combo_nodes": _count("MATCH (m:MultiDefectComboNode) RETURN count(m)"),
                 "verified_bounties": _count("MATCH (v:VerifiedBounty) RETURN count(v)"),
+                "graphnosis_assertions": _count("MATCH (v:VerificationNode) RETURN count(v)"),
                 "pattern_matches_cpg": _count("MATCH ()-[r:PATTERN_MATCHES_CPG]->() RETURN count(r)"),
                 "causal_chain_edges": _count("MATCH ()-[r:CausalChainEdge]->() RETURN count(r)"),
             },
             "receipts": receipts,
             "upgrade_history_sample": upgrade_sample,
             "w11": self.read_w11_predicate_state(),
+        }
+
+    def read_cognitive_bridge_state(
+        self,
+        *,
+        source_generation: str = "",
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """Read cognitive counts, generation/SHA binding and reader effect.
+
+        Missing tables are honest measured zeros only when Ladybug reports that
+        the table does not exist.  Every other query error propagates; a broken
+        reader can therefore never be misreported as an empty productive graph.
+        """
+        specs = {
+            "sophia_episodes": ("SophiaEpisode", "episode_id"),
+            "cognee_feedback": ("CogneeFeedbackNode", "insight_id"),
+            "dual_graph_nodes": ("DualGraphNode", "node_id"),
+            "domain_patterns": ("DomainPatternNode", "pattern_id"),
+            "propertyspec_templates": ("PropertySpecTemplateNode", "template_id"),
+            "calibration_pairs": ("CalibrationPairNode", "calibration_id"),
+            "multi_defect_combos": ("MultiDefectComboNode", "combo_id"),
+            "verified_bounties": ("VerifiedBounty", "bounty_id"),
+            "graphnosis_assertions": ("VerificationNode", "verification_id"),
+        }
+
+        def _rows(query: str, params: Optional[Dict[str, Any]] = None) -> List[List[Any]]:
+            try:
+                return self._exec(query, params or {})
+            except Exception as exc:
+                if "does not exist" in str(exc).lower():
+                    return []
+                raise
+
+        def _count(query: str, params: Optional[Dict[str, Any]] = None) -> int:
+            rows = _rows(query, params)
+            return int(rows[0][0]) if rows else 0
+
+        counts = {
+            key: _count(f"MATCH (n:{label}) RETURN count(n)")
+            for key, (label, _id_field) in specs.items()
+        }
+        counts["pattern_matches_cpg"] = _count(
+            "MATCH ()-[r:PATTERN_MATCHES_CPG]->() RETURN count(r)"
+        )
+        generation_counts = {
+            key: _count(
+                f"MATCH (n:{label}) WHERE n.content_digest = $gen RETURN count(n)",
+                {"gen": str(source_generation)},
+            )
+            for key, (label, _id_field) in specs.items()
+        }
+        generation_counts["pattern_matches_cpg"] = _count(
+            "MATCH ()-[r:PATTERN_MATCHES_CPG]->() "
+            "WHERE r.content_digest = $gen RETURN count(r)",
+            {"gen": str(source_generation)},
+        )
+        revision_mismatches: Dict[str, int] = {}
+        if source_revision:
+            for key, (label, _id_field) in specs.items():
+                revision_mismatches[key] = _count(
+                    f"MATCH (n:{label}) WHERE n.content_digest = $gen "
+                    "AND coalesce(n.source_revision, '') <> $rev RETURN count(n)",
+                    {"gen": str(source_generation), "rev": str(source_revision)},
+                )
+        receipts: List[Dict[str, Any]] = []
+        for row in _rows(
+            "MATCH (r:StoreProvenanceNode) WHERE r.role = 'COGNITIVE_BRIDGE' "
+            "AND r.source_generation = $gen AND r.revision = $rev AND r.scope = $scope "
+            "RETURN r.store_key, r.source_generation, r.revision, r.scope, "
+            "r.facts_written, r.facts_rejected, r.digest",
+            {"gen": str(source_generation), "rev": str(source_revision), "scope": str(scope)},
+        ):
+            receipts.append({
+                "receipt_id": str(row[0]), "receipt_table": "StoreProvenanceNode",
+                "source_generation": str(row[1]), "source_revision": str(row[2]),
+                "scope": str(row[3]), "facts_written": int(row[4] or 0),
+                "facts_rejected": int(row[5] or 0), "digest": str(row[6]),
+            })
+        for row in _rows(
+            "MATCH (r:CPGDepthFactNode) WHERE r.fact_kind = 'COGNITIVE_BRIDGE' "
+            "AND r.source_generation = $gen AND r.source_revision = $rev AND r.scope = $scope "
+            "RETURN r.receipt_id, r.source_generation, r.source_revision, r.scope, "
+            "r.facts_written, r.facts_rejected, r.content_digest",
+            {"gen": str(source_generation), "rev": str(source_revision), "scope": str(scope)},
+        ):
+            receipts.append({
+                "receipt_id": str(row[0]), "receipt_table": "CPGDepthFactNode",
+                "source_generation": str(row[1]), "source_revision": str(row[2]),
+                "scope": str(row[3]), "facts_written": int(row[4] or 0),
+                "facts_rejected": int(row[5] or 0), "digest": str(row[6]),
+            })
+        return {
+            "counts": counts,
+            "generation_counts": generation_counts,
+            "revision_mismatches": revision_mismatches,
+            "receipts": receipts,
+            "effect": self.derive_knowledge_next_decision(),
+        }
+
+    def verify_cognitive_bridge_readback(
+        self,
+        *,
+        expected: Dict[str, int],
+        source_generation: str,
+        source_revision: str,
+        scope: str,
+        require_effect: bool,
+    ) -> Dict[str, Any]:
+        """Fail closed unless every selected fact and its receipt is readable."""
+        state = self.read_cognitive_bridge_state(
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        mismatches = []
+        for key, expected_count in sorted(expected.items()):
+            actual = int(state["generation_counts"].get(key, 0))
+            if actual != int(expected_count):
+                mismatches.append({"fact": key, "expected": int(expected_count), "actual": actual})
+        revision_errors = {
+            key: value for key, value in state["revision_mismatches"].items() if value
+        }
+        effect = state["effect"]
+        effect_ok = (
+            effect.get("decision") == "REVIEW_DOMAIN_PATTERN"
+            and bool(str(effect.get("target_id") or "").strip())
+        ) if require_effect else True
+        ok = not mismatches and not revision_errors and bool(state["receipts"]) and effect_ok
+        return {
+            "ok": ok,
+            "status": "VERIFIED" if ok else "READBACK_MISMATCH",
+            "mismatches": mismatches,
+            "revision_mismatches": revision_errors,
+            "receipt_verified": bool(state["receipts"]),
+            "effect_verified": effect_ok,
+            "reader": state,
         }
 
     def _l2_effect_snapshot(self) -> Dict[str, Any]:

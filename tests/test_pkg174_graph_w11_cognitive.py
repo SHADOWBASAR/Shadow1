@@ -132,6 +132,7 @@ def _cognitive_sources(memory_dir: Path) -> None:
         "format": "Cognee-ECL-v1",
         "strategy_penalties": {"Movy_Concolic": -0.25},
         "consecutive_contradictions": {"Movy_Concolic": 2},
+        "harness_repair_rules": ["add_precondition: requires !paused;"],
     }), encoding="utf-8")
     (memory_dir / "dual_graph_state.json").write_text(json.dumps({"nodes": [{
         "node_id": "DG-1", "graph_plane": "ProtocolGraph", "node_label": "pool",
@@ -205,11 +206,21 @@ def test_w11_and_cognitive_writer_reader_preserve_depth(tmp_path, monkeypatch):
         memory_dir, ipc_dir=ipc_dir, max_rows=10, scope="pkg174-staging",
     )
     assert cognitive["ok"] is True, cognitive
-    assert cognitive["store_status"] == {
+    assert {key: cognitive["store_status"][key] for key in (
+        "sophia_episodes", "domain_patterns", "multi_defect_combos",
+        "cognee_feedback", "dual_graph_nodes", "verified_bounties",
+    )} == {
         "sophia_episodes": "SOURCED", "domain_patterns": "SOURCED",
         "multi_defect_combos": "SOURCED", "cognee_feedback": "SOURCED",
         "dual_graph_nodes": "SOURCED", "verified_bounties": "SOURCED",
     }
+    assert cognitive["store_status"]["propertyspec_templates"] == "MISSING_TABLE"
+    assert cognitive["store_status"]["calibration_pairs"] == "MISSING_TABLE"
+    assert cognitive["readback_validation"]["ok"] is True
+    assert cognitive["readback_validation"]["receipt_verified"] is True
+    assert cognitive["readback_validation"]["effect_verified"] is True
+    assert len(cognitive["source_revision"]) == 64
+    assert cognitive["source_generation"].endswith(cognitive["source_revision"][:24])
     for key in (
         "sophia_episodes", "cognee_feedback", "dual_graph_nodes", "domain_patterns",
         "multi_defect_combos", "verified_bounties",
@@ -236,6 +247,97 @@ def test_w11_and_cognitive_writer_reader_preserve_depth(tmp_path, monkeypatch):
     assert json.loads(readback["bounties"][0][2])["formal_witness"] == "staging-witness"
     assert readback["episodes"] == [["EP-1", "pkg::pool::swap", True]]
     assert {r["fact_kind"] for r in state["receipts"]} >= {"CPG_DEPTH", "COGNITIVE_BRIDGE"}
+
+
+def test_cognitive_cpg_writer_reader_effect_and_schema_isolation(tmp_path, monkeypatch):
+    """Canonical knowledge reaches the dedicated CPG reader with a receipt.
+
+    The only writable store is below tmp_path; no Neo4j or production source is
+    opened.  The explicit target_cpg_id makes the edge derivation grounded.
+    """
+    monkeypatch.delenv("SHADOW_LADYBUG_CPG_DB_PATH", raising=False)
+    memory_dir = tmp_path / "cpg-memory"
+    ipc_dir = tmp_path / "cpg-ipc"
+    memory_dir.mkdir()
+    ipc_dir.mkdir()
+    cpg_path = memory_dir / "ladybug_cpg_v27.lbug"
+    engine = LadybugGraphEngine(str(cpg_path), max_num_threads=2)
+    try:
+        engine.upsert_cpg_node({
+            "cpg_id": "CPG-COG-1", "protocol": "pkg", "module_id": "pkg::pool",
+            "function_name": "swap", "content_digest": "cpg-source-v1",
+        })
+    finally:
+        engine.close()
+
+    knowledge = {
+        "domain_patterns": [{
+            "pattern_id": "DOM-CPG-1", "pattern_code": "ORACLE-01", "category": "oracle",
+            "title": "grounded oracle pattern", "entry_protocol": "pkg",
+            "module_name": "pkg::pool", "function_name": "swap", "target_cpg_id": "CPG-COG-1",
+            "formal_invariant": "price_fresh", "is_stale": False,
+        }],
+        "propertyspec_templates": [{
+            "template_id": "TPL-CPG-1", "property_id": "PROP-1", "template_name": "freshness",
+            "canonical_target_fn": "pkg::pool::swap", "compiler_status": "VERIFIED",
+        }],
+        "calibration_pairs": [{
+            "calibration_id": "CAL-CPG-1", "protocol_name": "pkg", "pattern_code": "ORACLE-01",
+            "template_id": "TPL-CPG-1", "historical_loss_usd": 12.5,
+            "patched_false_positive_count": 0, "phase6_gate_passed": True,
+        }],
+        "multi_defect_combos": [{
+            "combo_id": "COMBO-CPG-1", "tier": "T1", "class_1_producer": "A1",
+            "class_2_propagator": "B1", "class_3_monetizer": "C1", "triplet_signature": "A1>B1>C1",
+        }],
+        "dual_graph_nodes": [{
+            "node_id": "DG-CPG-1", "graph_plane": "PROTOCOL_GRAPH", "node_label": "Function",
+            "protocol_name": "pkg", "title": "pkg::pool::swap", "channel": "oracle",
+        }],
+    }
+    result = ingest_cognitive_bridges_into_ladybug(
+        memory_dir, ipc_dir=ipc_dir, max_rows=20, scope="pkg174-cpg-staging",
+        target_store="cpg", knowledge=knowledge,
+    )
+    assert result["ok"] is True, result
+    assert result["target_store"] == "cpg"
+    assert Path(result["db_path"]) == cpg_path.resolve()
+    assert result["receipt_table"] == "StoreProvenanceNode"
+    assert result["pattern_matches_cpg"] == 1
+    assert result["readback_validation"]["ok"] is True, result["readback_validation"]
+    assert result["readback_validation"]["effect_verified"] is True
+    assert len(result["source_revision"]) == 64
+    assert result["source_generation"].endswith(result["source_revision"][:24])
+
+    reader = LadybugGraphEngine(str(cpg_path), read_only=True, max_num_threads=1)
+    try:
+        state = reader.read_cognitive_bridge_state(
+            source_generation=result["source_generation"],
+            source_revision=result["source_revision"], scope="pkg174-cpg-staging",
+        )
+        assert state["generation_counts"] == {
+            "sophia_episodes": 0, "cognee_feedback": 0, "dual_graph_nodes": 1,
+            "domain_patterns": 1, "propertyspec_templates": 1, "calibration_pairs": 1,
+            "multi_defect_combos": 1, "verified_bounties": 0, "graphnosis_assertions": 0,
+            "pattern_matches_cpg": 1,
+        }
+        assert not any(state["revision_mismatches"].values())
+        assert state["receipts"][0]["receipt_table"] == "StoreProvenanceNode"
+        assert len(state["receipts"][0]["digest"]) == 64
+        assert state["effect"]["decision"] == "REVIEW_DOMAIN_PATTERN"
+        assert state["effect"]["target_id"] == "DOM-CPG-1"
+        assert state["effect"]["source_digest"] == result["source_generation"]
+        with pytest.raises(Exception):
+            reader._exec("MATCH (w:W11PredicateNode) RETURN count(w)")
+        with pytest.raises(Exception):
+            reader._exec("MATCH (r:CPGDepthFactNode) RETURN count(r)")
+        mismatch = reader.verify_cognitive_bridge_readback(
+            expected={"domain_patterns": 2}, source_generation=result["source_generation"],
+            source_revision=result["source_revision"], scope="pkg174-cpg-staging", require_effect=True,
+        )
+        assert mismatch["ok"] is False and mismatch["status"] == "READBACK_MISMATCH"
+    finally:
+        reader.close()
 
 
 def test_cognitive_generation_changes_with_content_not_only_count(tmp_path, monkeypatch):
