@@ -1,0 +1,100 @@
+{
+  "schema_version": "shadow.production_resume.v1",
+  "task_id": "ERSIN5-PRODUCTION-RESUME-20270101",
+  "generated_at_utc": "2027-01-01T12:50:00Z",
+  "status": "PARTIAL_PRODUCTION_WRITER_READER_EFFECT_VERIFIED",
+  "source": {
+    "integration_worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "branch": "feat/g0-unified-freeze",
+    "commit": "e636da26761a1f68223eb51bccd0c985cb2890e0",
+    "remotes": {
+      "origin": "e636da26761a1f68223eb51bccd0c985cb2890e0",
+      "gitlab": "e636da26761a1f68223eb51bccd0c985cb2890e0",
+      "azure": "e636da26761a1f68223eb51bccd0c985cb2890e0"
+    },
+    "prior_commits": [
+      "e7af722adb5a9e941a7aefaccdfb02bcc6d1083a",
+      "368da04fcef3d0da10e4399fab91820d9bd5e1f4"
+    ]
+  },
+  "canonical_layout": {
+    "root": "/srv/shadow/prod",
+    "repo": "/srv/shadow/prod/repo",
+    "venv": "/srv/shadow/prod/venv",
+    "memory": "/srv/shadow/prod/data/memory",
+    "ipc": "/srv/shadow/prod/ipc",
+    "runtime": "/srv/shadow/prod/runtime",
+    "backups": "/srv/shadow/prod/backups",
+    "compatibility_venv": "/srv/shadow/venvs/shadow -> /srv/shadow/prod/venv"
+  },
+  "production": {
+    "vm1": {
+      "host": "20.7.147.218",
+      "private_vnet": "10.41.1.4",
+      "vm_id": "ac0cda72-b870-46dc-b8dc-f4306c36faee",
+      "role": "Movy, Rust-Controller, dedizierter lokaler Fork 127.0.0.1:9002; 0 PARALLAX",
+      "repo_head": "e636da26761a1f68223eb51bccd0c985cb2890e0",
+      "repo_dirty": 0,
+      "backup": "/srv/shadow/prod/backups/pre-deploy-20270101T123931Z",
+      "rust_binary_sha256": "17308df59988e088d345ad2d3e77cfc706dde317746a27d88c9c618faea68eed",
+      "rust_release_build": "PASS; cargo build --release --locked -j2; 4m04s",
+      "controller": "active after explicit restart with release binary",
+      "movy_orchestrator": "active with --daemon",
+      "fork": "active; loopback listener 127.0.0.1:9002"
+    },
+    "vm2": {
+      "host": "20.84.49.17",
+      "private_vnet": "10.40.1.4",
+      "vm_id": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+      "role": "PARALLAX :9002/:9005/:9006 loopback-only, orthogonale Frameworks, Leontief/UCB und Graphen; 0 Movy",
+      "repo_head": "e636da26761a1f68223eb51bccd0c985cb2890e0",
+      "repo_dirty": 0,
+      "backup": "/srv/shadow/prod/backups/pre-deploy-20270101T123906Z",
+      "single_writer": "shadow-leontief-ucb-loop.service only; redundant daemon stopped/removed with backup",
+      "parallax": "9002/9005/9006 active",
+      "timers": "cross-node evidence and OTLP timers active"
+    }
+  },
+  "verified_evidence": {
+    "native_deploy_gates": "30/30 focused Linux tests and cargo check --workspace --locked -j2 passed on each VM during final apply",
+    "local_regression": "66/66 passed: control source transitions, production wiring and cross-node review suites",
+    "writer_reader_effect": {
+      "vm2_natural_transport_successes": 2,
+      "generation": "e849b9614898131bbcf902d74fea80053db399bae82e7579b7a60063433e0162",
+      "generation_check": "BOUND",
+      "delivery_count": 1,
+      "vm1_effect_applied": "4 control rows written at 2027-01-01T12:43:33Z",
+      "vm1_stable_replay": "REPLAYED with 4 duplicates at 2027-01-01T12:49:38Z; no REPLAY_CONFLICT after grouped-selector normalization",
+      "scope": "E1 runtime wiring only; not E2/E3 or bounty"
+    },
+    "ladybug": {
+      "direct_probe": "read_only_verified in 0.448 seconds",
+      "orchestrator_sync": "mode=synced; Arrow PUBLISHED; backend ladybug 0.24.1; 2460 L2 rows",
+      "rust_reader": "CPG-AST bulk source_backend=ladybug; GraphHints source_backend=ladybug; no SUBPROCESS_TIMEOUT after final controller restart",
+      "store": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"
+    }
+  },
+  "open_limits": {
+    "transport_handoff": "Local Base and Jetson canonical generations are not atomically published. Short GENERATION_MISMATCH refusals remain fail-closed; no guard weakened and no deferred-success relabeling added.",
+    "graph_depth": "AstNode=0, CfgBlock=0, TaintFlow=0, CFG_NEXT=0 and DATA_DEP=0 in current VM1 Ladybug count summary. W11, cognitive bridges and Neo4j-L3 reader/effect are not accepted.",
+    "frameworks": "MoveScanner native V7 source support remains blocked; Revela enum modules remain SUI_V7_ENUM_UNSUPPORTED. No full V7 support claim.",
+    "ci": "No green gate is claimed for e636da26. GitHub run 53139626675 failed and failure log unavailable; GitLab pipeline 93 failed; ADO88 failed on adcfd5ce, not this commit. Historical f9fd781a Sonar/ADO evidence is not transferred.",
+    "recovery": "VM2-EB restore remains blocked by netplan MAC mismatch; separate from Ersin5 production result.",
+    "evidence": "E2=0, E3=0, full_loop_accepted=false; no independent bounty, HackenProof or full-loop acceptance"
+  },
+  "next_actions": [
+    "Continue natural timer observation and retain fail-closed generation guard; only bounded separately tested deferred status may be considered for cosmetic oneshot failures.",
+    "Fill and independently read back Ladybug AST/CFG/TAINT/W11/cognitive bridges and Neo4j-L3 before claiming graph parity.",
+    "Close MoveScanner native V7 and four Revela enum limitations without relabeling fallbacks as full support.",
+    "Obtain current commit-bound ADO/Sonar/CodeRabbit result and diagnose GitHub/GitLab infrastructure separately from code failures.",
+    "Keep E2=0/E3=0 until independent witnesses, patched control and required economic evidence exist."
+  ],
+  "protections": {
+    "mainnet_transactions": 0,
+    "database_resets": 0,
+    "graph_resets": 0,
+    "bound_local_crates": 28,
+    "monitor_module": true,
+    "foreign_dirty_files_preserved": true
+  }
+}
