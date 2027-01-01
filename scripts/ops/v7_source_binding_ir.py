@@ -182,6 +182,17 @@ def _private_temp_dir(prefix: str) -> str:
 
 
 def _read_limited(path: Path, limit: int, code: str) -> bytes:
+    candidate = Path(path)
+    if ".." in candidate.parts:
+        _fail(code, "Path traversal blocked in input path")
+    if candidate.is_symlink():
+        _fail(code, "input path must not be a symlink")
+    try:
+        path = candidate.resolve(strict=True)
+    except OSError as exc:
+        _fail(code, f"cannot resolve input path: {_bounded_text(str(exc))}")
+    if not path.is_file():
+        _fail(code, "input path is not a regular file")
     try:
         size = path.stat().st_size
         if size > limit:
@@ -233,8 +244,19 @@ def _run_bounded_process(command: List[str], *, cwd: Optional[str], timeout: int
     Reader threads drain both pipes concurrently. Crossing either bound kills
     the child immediately; excess bytes are discarded rather than accumulated.
     """
+    if not command:
+        _fail("INVALID_PROCESS_COMMAND", "process command must not be empty")
+    command = [str(argument) for argument in command]
+    if any("\x00" in argument or "\r" in argument or "\n" in argument for argument in command):
+        _fail("INVALID_PROCESS_COMMAND", "process arguments contain control characters")
+    executable = command[0]
+    if executable not in {"sui", "sui.exe", "python", "python3", "python3.12"}:
+        binary = Path(executable)
+        if not binary.is_absolute() or binary.is_symlink() or not binary.is_file():
+            _fail("UNSAFE_PROCESS_EXECUTABLE", "process executable is not an allowed bare name or regular absolute file")
     process = subprocess.Popen(
-        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0
+        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+        shell=False,
     )
     stdout = bytearray()
     stderr = bytearray()

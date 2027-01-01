@@ -36,6 +36,7 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 
 DEFAULT_MANIFEST = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
@@ -221,13 +222,14 @@ class Runner:
         return p.returncode, p.stdout, p.stderr
 
     def run_python(self, python, script, args=()):
+        python, args = _validate_python_invocation(python, args, remote=self.remote)
         argv = " ".join(shlex.quote(a) for a in args)
         if self.remote:
             cmd = "%s - %s" % (shlex.quote(python), argv)
             full = self._ssh_base() + ["%s@%s" % (self.user, self.host), cmd]
             p = subprocess.run(full, input=script, capture_output=True, text=True, timeout=self.timeout)
             return p.returncode, p.stdout, p.stderr
-        p = subprocess.run([python, "-", *args], input=script, capture_output=True, text=True, timeout=self.timeout)
+        p = subprocess.run([python, "-", *args], input=script, capture_output=True, text=True, timeout=self.timeout, shell=False)
         return p.returncode, p.stdout, p.stderr
 
     def exists(self, path):
@@ -324,6 +326,49 @@ def _sanitize_local_write_path(path, root=None):
         )
     if os.path.isdir(candidate):
         raise ValueError("local output path names a directory: %s" % candidate)
+    return candidate
+
+
+def _validate_python_invocation(python, args, *, remote=False):
+    """Validate interpreter and arguments before any process is created."""
+    executable = str(python or "")
+    if not executable or any(char in executable for char in ("\x00", "\r", "\n")):
+        raise ValueError("python executable must be non-empty and control-character-free")
+    if executable not in {"python", "python3", "python3.12", "python.exe"}:
+        if not os.path.isabs(executable) or (not remote and not os.path.isfile(os.path.realpath(executable))):
+            raise ValueError("python executable is not an allowed bare name or regular absolute file")
+    safe_args = []
+    for argument in args:
+        text = str(argument)
+        if any(char in text for char in ("\x00", "\r", "\n")):
+            raise ValueError("python arguments contain control characters")
+        safe_args.append(text)
+    return executable, safe_args
+
+
+def _sanitize_local_read_path(path):
+    """Confine manifest reads to invocation or canonical report roots."""
+    if path is None or not str(path).strip() or "\x00" in str(path):
+        raise ValueError("manifest path must be non-empty and NUL-free")
+    raw = os.fspath(path)
+    candidate = os.path.realpath(raw if os.path.isabs(raw) else os.path.join(os.getcwd(), raw))
+    roots = [
+        os.path.realpath(os.getcwd()),
+        os.path.realpath(os.path.dirname(DEFAULT_MANIFEST)),
+        os.path.realpath(tempfile.gettempdir()),
+    ]
+    allowed = False
+    for root in roots:
+        try:
+            if os.path.normcase(os.path.commonpath([root, candidate])) == os.path.normcase(root):
+                allowed = True
+                break
+        except ValueError:
+            continue
+    if not allowed:
+        raise ValueError("manifest path is outside the allowed read roots")
+    if os.path.islink(candidate) or not os.path.isfile(candidate):
+        raise ValueError("manifest path is not a regular readable file")
     return candidate
 
 
@@ -665,14 +710,16 @@ def main(argv=None):
     ap.add_argument("--json-out", default=None)
     args = ap.parse_args(argv)
 
+    json_out = None
     if args.json_out:
         try:
-            args.json_out = _sanitize_local_write_path(args.json_out)
+            json_out = _sanitize_local_write_path(args.json_out)
         except ValueError as exc:
             ap.error(str(exc))
 
     try:
-        with open(args.manifest, "r", encoding="utf-8") as fh:
+        manifest_path = _sanitize_local_read_path(args.manifest)
+        with open(manifest_path, "r", encoding="utf-8") as fh:
             manifest = json.load(fh)
     except (OSError, ValueError) as exc:
         ap.error("cannot read manifest %s: %s" % (args.manifest, exc))
@@ -700,8 +747,8 @@ def main(argv=None):
         "results": results,
     }
     out = json.dumps(report, indent=2)
-    if args.json_out:
-        with open(args.json_out, "w", encoding="utf-8") as fh:
+    if json_out:
+        with open(json_out, "w", encoding="utf-8") as fh:
             fh.write(out + "\n")
     print(out)
     return 0 if report["summary"]["all_ok"] else 1

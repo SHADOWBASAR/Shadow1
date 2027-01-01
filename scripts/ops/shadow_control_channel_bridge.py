@@ -23,6 +23,7 @@ import math
 import os
 import re
 import sqlite3
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional, Sequence
@@ -1650,6 +1651,32 @@ def _read_assignment_lane(
     )
 
 
+def _resolve_assignment_inputs(ipc_dir: Path, canonical_export: Path) -> tuple[Path, Path]:
+    """Resolve caller paths before any Arrow/SQLite read.
+
+    The export stays below the explicit IPC staging parent. This accepts the
+    production sibling layout (prod/ipc + prod/data) and isolated test roots.
+    """
+    raw_ipc = Path(ipc_dir)
+    raw_export = Path(canonical_export)
+    if any("\x00" in str(value) for value in (raw_ipc, raw_export)):
+        raise ValueError("assignment paths must be NUL-free")
+    if ".." in raw_ipc.parts or ".." in raw_export.parts:
+        raise ValueError("Path traversal blocked in assignment inputs")
+    if raw_ipc.is_symlink() or raw_export.is_symlink():
+        raise ValueError("assignment inputs must not be symlinks")
+    root = raw_ipc.expanduser().resolve()
+    export_path = raw_export.expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError("assignment IPC directory does not exist")
+    if not export_path.is_file():
+        raise ValueError("canonical export is not a regular file")
+    allowed_roots = [root.parent, Path(tempfile.gettempdir()).resolve()]
+    if not any(export_path == allowed or export_path.is_relative_to(allowed) for allowed in allowed_roots):
+        raise ValueError("canonical export is outside the assignment staging root")
+    return root, export_path
+
+
 def run_assignment_control_once(
     ipc_dir: Path, *, canonical_export: Path, lock_path: Optional[Path] = None,
     now_ms: Optional[int] = None,
@@ -1660,9 +1687,8 @@ def run_assignment_control_once(
     )
     from scripts.ops.run_jetson_cuda_leontief_worker import read_canonical_leontief_generation
 
-    root = Path(ipc_dir).resolve()
+    root, export_path = _resolve_assignment_inputs(ipc_dir, canonical_export)
     bus_path = root / BUS_FILENAME
-    export_path = Path(canonical_export)
     # All three derived views must come from one export generation. Bind the
     # reads with a before/after digest so a replaced Arrow file cannot mix an
     # old envelope with new package/rows (or vice versa).
