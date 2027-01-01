@@ -1,0 +1,245 @@
+{
+  "schema": "shadow.w11-depth-writer-r1.v1",
+  "task_id": "W11-DEPTH-WRITER-R1",
+  "created_utc": "2027-01-01T22:53:59.019Z",
+  "updated_utc": "2027-01-01T23:00:27.525Z",
+  "integration_port": {
+    "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "base_head": "08bda60692db583aede1ce9e84ac6649ece3db7a",
+    "deployed_reader_preserved": true,
+    "engine_numstat": "163 insertions / 21 deletions; no duplicate deployed reader port",
+    "focused_run": "5 passed / exit 0 in 13.16s",
+    "combined_run": "40 passed / 4 failed in 43.59s",
+    "combined_failures": [
+      "test_bridge_movy_repo_info_subprocess_writer_reader: Windows WinError 206 path length",
+      "test_bridge_cognitive_stores_real_excerpts_and_missing: Windows WinError 206 path length",
+      "test_c06_d_real_backend_persistence_reload_and_restart_selection_shift: local z3.exe missing",
+      "test_c06_d_calibration_harness_vs_patched_negative_control_and_production_separation: local z3.exe missing"
+    ],
+    "failure_classification": "Environment-only failures in the Windows coordinator host; no W11 or generation assertion failed. Native VM verification remains required.",
+    "py_compile": "exit 0",
+    "production_deployed": false
+  },
+  "agent": "shadow-knowledge-engineer",
+  "session": "agent:shadow-knowledge-engineer:subagent:3a275306-d73d-472f-bba0-3a3c4d5ad373",
+  "mode": "LOCAL_TEMP_LADYBUG_ONLY_NO_PRODUCTION_APPLY",
+  "basis": {
+    "report": "docs/reports/2027-01-01-w11-depth-readback-r1.json",
+    "sha256": "27c471e2d76a7ace5867e4448ed624f2e10e22c4959358c9922543064836d6de",
+    "deployed_commit_recorded_there": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "local_head_at_this_task": "08bda60692db583aede1ce9e84ac6649ece3db7a"
+  },
+  "status_definitions": {
+    "LIVE": "The real MoveAstParser extracted a source-bound public/entry predicate, the writer persisted it in a real temporary Ladybug depth store, and a fresh read-only process returned the exact generation/package/checkpoint binding.",
+    "PARTIAL": "The local writer/store/reader chain is implemented and LIVE, but production W11 and the downstream IPC consumer/effect remain absent.",
+    "MISSING": "No readable canonical production W11 state was evidenced by the basis readback. This is not a measured zero and was not changed by this task."
+  },
+  "overall": {
+    "status": "PARTIAL",
+    "local_temp_writer_store_reader": "LIVE",
+    "production_vm1_w11": "MISSING",
+    "production_vm2_w11": "MISSING",
+    "production_status_source": "Carried forward from the verified basis report; no remote write, restart or new production claim was made.",
+    "ipc_consumer_effect": "MISSING",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "canonical_contract": {
+    "w_key": "W11_PUBLIC_PACKAGE_ENTRY",
+    "predicate_version": "W11-v1",
+    "meaning": "Static public/entry source-visibility hint only; not a vulnerability witness, reward, E2 result or E3 result.",
+    "architecture_reference": "docs/00-MASTER-ARCHITECTURE-PLAN.md section 49.5.3, W11_PUBLIC_PACKAGE_ENTRY",
+    "legacy_query_reference": "scripts/shadow_movy_l0_l9_engine.py:1692-1709",
+    "canonical_store_filename": "ladybug_cpg_depth_v1.lbug",
+    "dedicated_cpg_store_untouched": "ladybug_cpg_v27.lbug",
+    "w1_w10_arrow_mixing": false,
+    "required_row_binding": [
+      "source_generation",
+      "source_revision",
+      "package_digest",
+      "checkpoint_seq",
+      "source_path",
+      "source_line",
+      "source_sha256 in evidence",
+      "visibility",
+      "module",
+      "function"
+    ]
+  },
+  "grounding_decision": {
+    "accepted_source": "The existing scripts.shadow_movy_l0_l9_engine.MoveAstParser parses actual Move source visibility and line numbers.",
+    "source_envelope_schema": "shadow.w11-public-package-entry-source.v1",
+    "source_generation": "Recomputed SHA-256 identity over the schema, complete function facts, source-file hashes, package binding, source revision and checkpoint; any tampering fails before Ladybug opens.",
+    "package_digest": "SHA-256 over sorted package-relative Move source/Move.toml/Move.lock paths and their individual SHA-256 hashes.",
+    "checkpoint_note": "checkpoint_seq is an explicit extraction binding supplied by the caller. The local fixture proves propagation and readback, not independent on-chain checkpoint verification.",
+    "cognitive_facts_not_used_as_visibility_evidence": "DomainPatternNode/REVIEW_DOMAIN_PATTERN and Cognee/Sophia facts do not establish that a Move function is public or entry; using them would invent W11 grounding.",
+    "repo_info_rejected": "scripts/ops/movy_repo_info_graph_adapter.py explicitly reports that Move visibility and package source revision/checkpoint are not mapped in its five-table schema.",
+    "fail_closed": "Missing source, incomplete extraction, wrong provenance, invalid package/checkpoint binding, generation mismatch, non-canonical labels and private-only packages write no W11 rows. The CLI validates envelopes before creating/opening a writer store."
+  },
+  "implementation": {
+    "edge_memory/ladybug_graph_engine.py": {
+      "constant_line": 735,
+      "writer_line": 5246,
+      "reader_line": 5388,
+      "changes": "Additive W11 package/checkpoint/source binding columns and migration, strict canonical-public-entry mode, per-row content digest, fresh reader binding fields, and fail-closed propagation of non-schema reader errors. Existing generic callers remain compatible."
+    },
+    "scripts/ops/w11_depth_store.py": {
+      "extract_line": 120,
+      "validate_line": 207,
+      "read_line": 365,
+      "write_line": 482,
+      "changes": "Separate extract/write/read CLI commands preserve the Kuzu/Ladybug pybind11 process guard. The writer uses ladybug_fair_writer_lock, closes the writer, records the commit generation and performs a fresh read-only readback."
+    },
+    "tests/test_w11_depth_store.py": "Four subprocess integration tests cover LIVE writer/readback, idempotency, stable read-only hash, tamper/checkpoint refusal before store creation, MISSING versus zero, private-only refusal, and zero W11 labels in L2WTargetNode."
+  },
+  "temporary_cli_evidence": {
+    "temp_root": "C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646",
+    "fixture": "A real temporary Move package parsed by the real MoveAstParser; this is local E1 implementation evidence, not a production package claim.",
+    "source_revision": "8149e75c8671156eb037bdfd95bece5201c32b4e",
+    "source_envelope_sha256": "e9e332184394b8a2d136b700d9d972f2b36c4a19f2e2ea9378c15a2c5134da00",
+    "move_source_sha256": "c8ffe285bd72df414c8ff2336794e4ba938b8518c1665fb92ecdf44d08e8b3c2",
+    "source_generation": "w11-move-ast-v1:6b775acb6c982b26ce93373f4b1b1f10c8ddba0b4ec3c8c86899e27b51adb91c",
+    "package_digest_sha256": "647fd74acb75d2a799994d3300cadf828add65b768bf18c8489c2dd695c45801",
+    "checkpoint_seq": 341905794,
+    "store_sha256_after_write": "fe45c0cddd7d20a0e968762d725cccc4526e038078d6630081f8279a753fc9cb",
+    "store_sha256_after_fresh_read_only": "fe45c0cddd7d20a0e968762d725cccc4526e038078d6630081f8279a753fc9cb",
+    "write_status": "LIVE",
+    "fresh_read_status": "LIVE",
+    "rows_read": 1,
+    "w_key": "W11_PUBLIC_PACKAGE_ENTRY",
+    "committed_generation": 1,
+    "l2_w11_target_count": 0,
+    "commands": [
+      {
+        "command": ".venv/Scripts/python.exe scripts/ops/w11_depth_store.py extract --package-root C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/package --package-name 0xCAFE --source-revision 8149e75c8671156eb037bdfd95bece5201c32b4e --checkpoint-seq 341905794 --output C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/w11-source.json",
+        "exit_code": 0
+      },
+      {
+        "command": ".venv/Scripts/python.exe scripts/ops/w11_depth_store.py write --source C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/w11-source.json --db-path C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/memory/ladybug_cpg_depth_v1.lbug --lock-root C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/ipc-locks",
+        "exit_code": 0
+      },
+      {
+        "command": ".venv/Scripts/python.exe scripts/ops/w11_depth_store.py read --db-path C:/Users/User/.openclaw/workspaces/shadow-knowledge-engineer/.openclaw/tmp/w11-depth-writer-r1-d776ac0bff1645f49b2602bb4fc63646/memory/ladybug_cpg_depth_v1.lbug --expect-source-generation w11-move-ast-v1:6b775acb6c982b26ce93373f4b1b1f10c8ddba0b4ec3c8c86899e27b51adb91c --expect-package-digest 647fd74acb75d2a799994d3300cadf828add65b768bf18c8489c2dd695c45801",
+        "exit_code": 0
+      }
+    ]
+  },
+  "verification_commands": [
+    {
+      "command": ".venv/Scripts/python.exe -m py_compile scripts/ops/w11_depth_store.py tests/test_w11_depth_store.py edge_memory/ladybug_graph_engine.py; git diff --check -- edge_memory/ladybug_graph_engine.py scripts/ops/w11_depth_store.py tests/test_w11_depth_store.py; .venv/Scripts/python.exe -m pytest tests/test_w11_depth_store.py -q",
+      "exit_code": 0,
+      "observed": "4 passed in 12.70s; syntax and diff checks passed."
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg160_ladybug_graph_depth.py tests/test_w11_depth_store.py -q",
+      "exit_code": 0,
+      "observed": "32 passed in 35.48s. This includes the four new tests and all existing PKG-160 depth/W11 tests."
+    },
+    {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg160_ladybug_regressions.py tests/test_pkg161_coderabbit_triage.py tests/test_pkg161_observation_graph.py tests/test_ladybug_ast_cfg_cpg_ingest.py tests/test_exporter_kuzu_index_generation.py -q",
+      "exit_code": 0,
+      "observed": "73 passed in 944.52s (15m44s), covering Ladybug regressions, schema/depth paths, observation graph, AST/CFG ingestion and W1..W10 export."
+    },
+    {
+      "command": "git diff --check -- edge_memory/ladybug_graph_engine.py scripts/ops/w11_depth_store.py tests/test_w11_depth_store.py",
+      "exit_code": 0,
+      "observed": "No whitespace errors."
+    }
+  ],
+  "artifact_sha256": {
+    "edge_memory/ladybug_graph_engine.py": "86b43fcfbb2bcdf687828ddb87d1447d42f254a037fdd7f093033ec8b0b9b1a6",
+    "scripts/ops/w11_depth_store.py": "b2198216da3fc60d9878b5bc87aec26b3c484ee2b3877e0ed90571e1e047f191",
+    "tests/test_w11_depth_store.py": "f2108dc835734d7170ece30dca01b07e7c9a42e322311bc6a81db04cb8c11a54"
+  },
+  "cognitive_generation_binding_r1": {
+    "status": "LOCAL_FIX_VERIFIED_PRODUCTION_NOT_APPLIED",
+    "coordinator_live_finding": {
+      "source": "Inter-session report from agent:shadow-coordinator:main after a real VM2 Cognitive one-shot",
+      "requested_source_generation": "cognitive-bridge-6ace3d9a474a41637ce4ad49",
+      "observed_effect_source_digest": "33f9325b1ead025310881db557baa40be4dde2e6d6b2e2cc1324834f5b193edc",
+      "observed_result": "COGNITIVE_BINDING_REJECTED",
+      "observed_exit_code": 2,
+      "evidence_boundary": "This is the coordinator's VM2 finding, not a new remote probe by this subagent."
+    },
+    "root_cause": "derive_knowledge_next_decision selected the global first non-stale DomainPatternNode while generation_counts filtered content_digest by the requested source_generation.",
+    "fix": {
+      "derive_knowledge_next_decision_line": 4479,
+      "read_cognitive_bridge_state_line": 5563,
+      "behavior": "The optional source_generation argument applies an exact content_digest filter. read_cognitive_bridge_state passes its requested generation to the effect derivation. Empty argument preserves the historical global-first default. No matching non-stale row returns NO_KNOWLEDGE_AVAILABLE with empty target_id/source_digest; no other generation is accepted as fallback.",
+      "local_base_note": "The integration worktree already contained the deployed read-only reader. Only the optional source_generation filter and W11 bindings were applied; no duplicate reader port and no cognitive writer/exporter acceptance change.",
+      "exporter_modified": false,
+      "exporter_digest_acceptance_weakened": false
+    },
+    "focused_regression": {
+      "test": "tests/test_w11_depth_store.py::test_cognitive_effect_is_bound_to_requested_generation",
+      "line": 189,
+      "fixture": "Two real temporary Ladybug COGNITIVE generations with lexicographically earlier knowledge in generation one and distinct knowledge in generation two.",
+      "assertions": "Default remains global-first; generation two returns only its own target and source_digest; generation one remains independently readable; fresh read-only state binds counts, receipt and effect to the requested generation; an absent generation returns NO_KNOWLEDGE_AVAILABLE and no receipt."
+    },
+    "commands": [
+      {
+        "command": ".venv/Scripts/python.exe -m py_compile edge_memory/ladybug_graph_engine.py tests/test_w11_depth_store.py; git diff --check -- edge_memory/ladybug_graph_engine.py tests/test_w11_depth_store.py; .venv/Scripts/python.exe -m pytest tests/test_w11_depth_store.py -q",
+        "exit_code": 0,
+        "observed": "5 passed in 13.04s; syntax and diff checks passed."
+      },
+      {
+        "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg160_ladybug_graph_depth.py tests/test_c06_cognitive_end_to_end.py tests/test_cognitive_ipc_effect_r1.py tests/test_w11_depth_store.py -q",
+        "exit_code": 0,
+        "observed": "44 passed in 49.67s, including existing depth/cognitive behavior and the unchanged IPC exporter rejection contract."
+      }
+    ],
+    "production_apply": false,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "next_ipc_consumer_contract": {
+    "status": "NOT_IMPLEMENTED_IN_THIS_TASK",
+    "proposed_transport": "A later bounded producer may add an optional w11_depth_hints array to the existing movy_control_<target>.json contract; this task did not edit or write that transport.",
+    "required_hint_fields": [
+      "schema=shadow.w11-depth-hint.v1",
+      "predicate_version=W11-v1",
+      "w_key=W11_PUBLIC_PACKAGE_ENTRY",
+      "target_id=<package>::<module>::<function>",
+      "source_generation",
+      "source_revision",
+      "package_digest_sha256",
+      "checkpoint_seq",
+      "store_sha256",
+      "evidence_class=static_structural_hint"
+    ],
+    "consumer_requirements": [
+      "Open ladybug_cpg_depth_v1.lbug with a fresh read-only Ladybug connection; never query the dedicated CPG store for W11.",
+      "Accept a hint only when w_key, source_generation, source_revision, package digest and checkpoint exactly match the consumer mission and a complete active SOURCED row.",
+      "Fail closed on missing, OPEN, stale, mismatched, truncated or unreadable state; MISSING remains null/missing, never measured zero.",
+      "Use W11 only as an entry-visibility/structural assignment hint. It is not independent witness evidence and must not create reward, E2, E3 or full_loop_accepted by itself.",
+      "Persist a consumer receipt containing consumer identity, target_id, consumed source_generation/source_revision, package digest, checkpoint, store SHA-256, consumed_at, assignment/decision before and after, and a unique assignment_id.",
+      "A separate production readback must prove writer -> canonical depth store -> fresh reader -> IPC assignment -> consumer receipt/effect before the overall status can become LIVE."
+    ]
+  },
+  "constraints_honored": {
+    "temporary_stores_only": true,
+    "production_db_mutation": false,
+    "neo4j_apply": false,
+    "service_restarts": false,
+    "ipc_control_bridge_modified": false,
+    "leontief_ucb_loop_modified": false,
+    "main_rs_modified": false,
+    "shared_ssot_modified": false,
+    "w1_w10_ast_cfg_taint_regressions_passed": true,
+    "commit_push_deploy": false,
+    "files_written": [
+      "edge_memory/ladybug_graph_engine.py",
+      "scripts/ops/w11_depth_store.py",
+      "tests/test_w11_depth_store.py",
+      "docs/reports/2027-01-01-w11-depth-writer-r1.json"
+    ]
+  },
+  "evidence_separation": {
+    "E1": "Local source/code identity, real temporary Move parser extraction, real temporary Ladybug writer/read-only reader and automated test evidence only.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

@@ -733,6 +733,10 @@ LADYBUG_GROUNDED_TAINT_TOOLS: frozenset = frozenset({
 })
 W11_PREDICATE_VERSION = "W11-v1"
 W11_STATUS_ROW_KEY = "__W11_STATUS__"
+W11_PUBLIC_PACKAGE_ENTRY = "W11_PUBLIC_PACKAGE_ENTRY"
+W11_GROUNDED_VISIBILITY_TOOLS: frozenset = frozenset({
+    "move-ast-parser", "move-compiler", "move_compiler", "compiler", "movy-ir",
+})
 
 
 class UngroundedDepthFactError(ValueError):
@@ -4685,21 +4689,38 @@ class LadybugGraphEngine:
             "ucb_effect": "NOT_APPLIED",
         }
 
-    def derive_knowledge_next_decision(self) -> Dict[str, Any]:
-        """Read KB state and derive the next deterministic review decision."""
-        rows = self._exec(
-            "MATCH (d:DomainPatternNode) "
+    def derive_knowledge_next_decision(self, *, source_generation: str = "") -> Dict[str, Any]:
+        """Read KB state and derive the next deterministic review decision.
+
+        With no argument the historical global-first behaviour is unchanged.
+        A requested generation restricts the effect to DomainPatternNode rows
+        whose content_digest is exactly that generation; never fall back to a
+        different generation when the requested one has no usable knowledge.
+        """
+        generation = str(source_generation or "").strip()
+        query = "MATCH (d:DomainPatternNode) "
+        params: Dict[str, Any] = {}
+        if generation:
+            query += "WHERE d.content_digest = $gen "
+            params["gen"] = generation
+        query += (
             "RETURN d.pattern_id, d.content_digest, d.title, d.is_stale "
             "ORDER BY d.pattern_id"
         )
+        rows = self._exec(query, params)
         usable = [row for row in rows if not bool(row[3])]
         if not usable:
+            reason = (
+                "No non-stale DomainPatternNode matches the requested source_generation."
+                if generation
+                else "No non-stale DomainPatternNode is persisted."
+            )
             return {
                 "status": "DECIDED",
                 "decision": "NO_KNOWLEDGE_AVAILABLE",
                 "target_id": "",
                 "source_digest": "",
-                "reason": "No non-stale DomainPatternNode is persisted.",
+                "reason": reason,
                 "reader": "LadybugGraphEngine",
                 "evidence_grade": "E1",
                 "e3": 0,
@@ -4711,7 +4732,11 @@ class LadybugGraphEngine:
             "decision": "REVIEW_DOMAIN_PATTERN",
             "target_id": str(pattern_id),
             "source_digest": str(digest or ""),
-            "reason": "First deterministic non-stale domain pattern: " + str(title or pattern_id),
+            "reason": (
+                "First deterministic non-stale domain pattern in requested source_generation: "
+                if generation
+                else "First deterministic non-stale domain pattern: "
+            ) + str(title or pattern_id),
             "reader": "LadybugGraphEngine",
             "evidence_grade": "E1",
             "e3": 0,
@@ -4920,8 +4945,29 @@ class LadybugGraphEngine:
                 w11_id STRING, predicate_version STRING, w_key STRING, module STRING,
                 function STRING, status STRING, evidence STRING, provenance STRING,
                 source_generation STRING, source_revision STRING, scope STRING,
-                imported_at STRING, content_digest STRING, PRIMARY KEY(w11_id))"""
+                imported_at STRING, content_digest STRING, package_digest STRING,
+                checkpoint_seq INT64, source_path STRING, source_line INT64,
+                visibility STRING, PRIMARY KEY(w11_id))"""
         )
+        if not self.read_only:
+            # Add only the W11 source-binding columns; never reset or move a DB.
+            columns = self._table_columns("W11PredicateNode")
+            for name, col_type in (
+                ("package_digest", "STRING"),
+                ("checkpoint_seq", "INT64"),
+                ("source_path", "STRING"),
+                ("source_line", "INT64"),
+                ("visibility", "STRING"),
+            ):
+                if name in columns:
+                    continue
+                try:
+                    self._exec(f"ALTER TABLE W11PredicateNode ADD {name} {col_type}")
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Ladybug additive W11 schema migration failed for {name}"
+                    ) from exc
+                columns.add(name)
         if hasattr(self, "_table_columns_cache"):
             self._table_columns_cache.clear()
 
@@ -5652,6 +5698,7 @@ class LadybugGraphEngine:
         source_generation: str = "",
         source_revision: str = "",
         scope: str = "",
+        require_canonical_public_entry: bool = False,
     ) -> Dict[str, Any]:
         """W11 as a SEPARATE versioned predicate (never mixed into W1..W10).
 
@@ -5669,16 +5716,75 @@ class LadybugGraphEngine:
                 raise UngroundedDepthFactError("W11: OPEN status cannot carry rows")
             if not str(provenance or "").strip() or not str(source_generation or "").strip():
                 raise UngroundedDepthFactError("W11: rows require provenance and source_generation")
+        if require_canonical_public_entry:
+            tool = str(provenance or "").strip().lower()
+            if tool not in W11_GROUNDED_VISIBILITY_TOOLS:
+                raise UngroundedDepthFactError(
+                    f"W11: provenance '{provenance}' cannot ground source visibility"
+                )
+            if not rows or not str(source_revision or "").strip() or not str(scope or "").strip():
+                raise UngroundedDepthFactError(
+                    "W11: canonical rows require source_revision, package scope and non-empty rows"
+                )
         written = 0
         for row in rows or []:
             w_key = str(row.get("w_key") or "").strip()
             if not w_key or w_key == W11_STATUS_ROW_KEY:
                 continue
+            package_digest = str(row.get("package_digest") or "").strip().lower()
+            checkpoint_seq = row.get("checkpoint_seq")
+            source_path = str(row.get("source_path") or "").strip()
+            source_line = row.get("source_line")
+            visibility = str(row.get("visibility") or "").strip()
+            if require_canonical_public_entry:
+                if w_key != W11_PUBLIC_PACKAGE_ENTRY:
+                    raise UngroundedDepthFactError(
+                        f"W11: non-canonical predicate '{w_key}' refused"
+                    )
+                if (
+                    not re.fullmatch(r"[0-9a-f]{64}", package_digest)
+                    or type(checkpoint_seq) is not int
+                    or checkpoint_seq <= 0
+                    or not source_path
+                    or type(source_line) is not int
+                    or source_line <= 0
+                    or not visibility
+                    or not str(row.get("module") or "").strip()
+                    or not str(row.get("function") or "").strip()
+                    or not str(row.get("evidence") or "").strip()
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: every canonical row requires package_digest, checkpoint_seq, "
+                        "source path/line, visibility, module, function and evidence"
+                    )
+            checkpoint_value = int(checkpoint_seq) if type(checkpoint_seq) is int else 0
+            source_line_value = int(source_line) if type(source_line) is int else 0
+            content_digest = hashlib.sha256(
+                json.dumps(
+                    {
+                        "w_key": w_key,
+                        "module": str(row.get("module") or ""),
+                        "function": str(row.get("function") or ""),
+                        "evidence": str(row.get("evidence") or ""),
+                        "provenance": str(provenance),
+                        "source_generation": str(source_generation),
+                        "source_revision": str(source_revision),
+                        "scope": str(scope),
+                        "package_digest": package_digest,
+                        "checkpoint_seq": checkpoint_value,
+                        "source_path": source_path,
+                        "source_line": source_line_value,
+                        "visibility": visibility,
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
             w11_id = "W11-" + hashlib.sha256(
                 "|".join([
                     W11_PREDICATE_VERSION, w_key,
                     str(row.get("module") or ""), str(row.get("function") or ""),
-                    str(source_generation),
+                    str(source_generation), package_digest, str(checkpoint_value),
                 ]).encode("utf-8")
             ).hexdigest()[:20]
             self._exec(
@@ -5686,13 +5792,19 @@ class LadybugGraphEngine:
                    SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
                        w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
                        w.provenance = $prov, w.source_generation = $gen,
-                       w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts""",
+                       w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts,
+                       w.content_digest = $dig, w.package_digest = $pkg,
+                       w.checkpoint_seq = $cp, w.source_path = $path,
+                       w.source_line = $line, w.visibility = $vis""",
                 {
                     "wid": w11_id, "ver": W11_PREDICATE_VERSION, "key": w_key,
                     "mod": str(row.get("module") or ""), "fn": str(row.get("function") or ""),
                     "ev": str(row.get("evidence") or "")[:1000], "prov": str(provenance),
                     "gen": str(source_generation), "rev": str(source_revision),
                     "scope": str(scope), "ts": imported_at,
+                    "dig": content_digest, "pkg": package_digest,
+                    "cp": checkpoint_value, "path": source_path,
+                    "line": source_line_value, "vis": visibility,
                 },
             )
             written += 1
@@ -5725,23 +5837,43 @@ class LadybugGraphEngine:
     def read_w11_predicate_state(self) -> Dict[str, Any]:
         """Reader for the separate versioned W11 predicate (never W1..W10)."""
         try:
-            rows = self._exec(
-                "MATCH (w:W11PredicateNode) RETURN w.w11_id, w.predicate_version, w.w_key, "
-                "w.module, w.function, w.status, w.evidence, w.provenance, w.source_generation, "
-                "w.source_revision, w.scope, w.imported_at ORDER BY w.w11_id"
+            columns = self._table_columns("W11PredicateNode")
+            selected = [
+                "w11_id", "predicate_version", "w_key", "module", "function",
+                "status", "evidence", "provenance", "source_generation",
+                "source_revision", "scope", "imported_at", "content_digest",
+            ]
+            selected.extend(
+                name for name in (
+                    "package_digest", "checkpoint_seq", "source_path",
+                    "source_line", "visibility",
+                ) if name in columns
             )
-        except Exception:
-            return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
+            rows = self._exec(
+                "MATCH (w:W11PredicateNode) RETURN "
+                + ", ".join("w." + name for name in selected)
+                + " ORDER BY w.w11_id"
+            )
+        except Exception as exc:
+            if "does not exist" in str(exc).lower():
+                return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
+            raise
         records = [
             {
-                "w11_id": str(r[0]), "predicate_version": str(r[1]), "w_key": str(r[2]),
-                "module": str(r[3]), "function": str(r[4]), "status": str(r[5]),
-                "evidence": str(r[6]), "provenance": str(r[7]),
-                "source_generation": str(r[8]), "source_revision": str(r[9]),
-                "scope": str(r[10]), "imported_at": str(r[11] or ""),
+                name: (
+                    int(value) if name in {"checkpoint_seq", "source_line"} and value is not None
+                    else ("" if value is None else str(value))
+                )
+                for name, value in zip(selected, r)
             }
             for r in rows
         ]
+        for record in records:
+            record.setdefault("package_digest", "")
+            record.setdefault("checkpoint_seq", 0)
+            record.setdefault("source_path", "")
+            record.setdefault("source_line", 0)
+            record.setdefault("visibility", "")
         status_rows = [r for r in records if r["w_key"] == W11_STATUS_ROW_KEY]
         sourced = [r for r in records if r["w_key"] != W11_STATUS_ROW_KEY]
         # PKG161-CODERABBIT: the ACTIVE status per scope is decided by the
@@ -5749,7 +5881,15 @@ class LadybugGraphEngine:
         # override a newer OPEN report).
         scopes: Dict[str, str] = {}
         open_reasons: Dict[str, str] = {}
-        ordered = sorted(records, key=lambda r: str(r.get("imported_at") or ""))
+        # Timestamps have second precision. An OPEN row wins a same-second tie.
+        ordered = sorted(
+            records,
+            key=lambda r: (
+                str(r.get("imported_at") or ""),
+                1 if r["w_key"] == W11_STATUS_ROW_KEY else 0,
+                str(r.get("w11_id") or ""),
+            ),
+        )
         for record in ordered:
             scope_key = record.get("scope") or ""
             if record["w_key"] == W11_STATUS_ROW_KEY:
@@ -5950,7 +6090,9 @@ class LadybugGraphEngine:
             "generation_counts": generation_counts,
             "revision_mismatches": revision_mismatches,
             "receipts": receipts,
-            "effect": self.derive_knowledge_next_decision(),
+            "effect": self.derive_knowledge_next_decision(
+                source_generation=str(source_generation)
+            ),
         }
 
     def verify_cognitive_bridge_readback(
