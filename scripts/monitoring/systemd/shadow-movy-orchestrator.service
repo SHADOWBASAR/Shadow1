@@ -19,7 +19,7 @@ Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
 Environment=SHADOW_MOVY_RPC=http://127.0.0.1:9002
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py --daemon
 KillMode=control-group
 TimeoutStopSec=30
 Restart=on-failure

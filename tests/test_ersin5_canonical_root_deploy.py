@@ -1276,6 +1276,30 @@ class SystemdUnitsCanonicalTest(unittest.TestCase):
             self.assertTrue((SYSTEMD_DIR / u).is_file(), u)
 
 
+class ParallaxResumeTest(unittest.TestCase):
+    @unittest.skipIf(not BASH_FUNCTIONAL, "bash not available/functional (native run on VM2 required)")
+    def test_resume_omits_seed_args_but_first_seed_keeps_them(self):
+        wrapper = REPO / "scripts" / "ops" / "start_sui_fork_with_resume.sh"
+        self.assertTrue(wrapper.is_file())
+        with tempfile.TemporaryDirectory() as td:
+            stub = Path(td) / "sui-fork-stub"
+            stub.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
+            stub.chmod(0o755)
+            data = Path(td) / "data"
+            data.mkdir()
+            env = dict(os.environ)
+            env["SUI_FORK_BIN"] = str(stub)
+            cmd = [BASH, str(wrapper), "mainnet", "341905794", str(data), "127.0.0.1:9002", "--object", "0x1"]
+            first = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertIn("--object", first.stdout)
+            (data / "seed_manifest.json").write_text("{}", encoding="utf-8")
+            second = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertNotIn("--object", second.stdout)
+            self.assertIn("--checkpoint", second.stdout)
+
+
 class MovyForkContractTest(unittest.TestCase):
     def test_movy_fork_unit_dedicated_loopback(self):
         t = _text(SYSTEMD_DIR / "shadow-movy-fork-9002.service")
@@ -1297,6 +1321,7 @@ class MovyForkContractTest(unittest.TestCase):
         self.assertIn("Environment=SHADOW_MOVY_RPC=http://127.0.0.1:9002", t)
         self.assertIn("Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002", t)
         self.assertIn("After=network-online.target shadow-movy-fork-9002.service", t)
+        self.assertIn("scripts/movy_dual_solver_sync_orchestrator.py --daemon", t)
         self.assertNotIn("10.40.1.4", t)  # keine VM2-Umleitung im Orchestrator
 
 
