@@ -810,7 +810,7 @@ snapshot_deployed_units() {  # setzt DEPLOYED_SNAPSHOT_UNITS = Alt-Unit-Basis (V
   # Familie shadow-pkg[0-9]* (z. B. die live gemessene shadow-pkg164-Suite;
   # pkgNNN-Units sind per Namenskonvention generationsscoped). Nur LESSEN.
   DEPLOYED_SNAPSHOT_UNITS=()
-  local src lu f snap_files snap_loaded
+  local src lu f snap_files snap_loaded snap_loaded_raw
   if [ -d "${REPO_ROOT}/.git" ]; then
     src="$(load_role_units "${REPO_ROOT}" "${ROLE}" 2>/dev/null || true)"
     if [ -n "${src}" ]; then
@@ -822,7 +822,13 @@ snapshot_deployed_units() {  # setzt DEPLOYED_SNAPSHOT_UNITS = Alt-Unit-Basis (V
   if ! snap_files="$(find "${SYSTEMD_TARGET_DIR}" -maxdepth 1 -name "${STALE_UNIT_GLOB}" 2>/dev/null | sed 's|.*/||' | sort -u)"; then
     log "WARN: Installations-Snapshot (find) fehlgeschlagen -> Alt-Set moeglicherweise unvollstaendig"
   fi
-  if ! snap_loaded="$(systemctl list-units --all --no-legend "${STALE_UNIT_GLOB}" 2>/dev/null | awk '{print $1}' | grep -v '^$' | sort -u)"; then
+  # Keep an empty loaded-unit set distinct from a systemctl failure.  With
+  # pipefail, grep -v used to turn the legitimate empty result into rc=1 and
+  # emitted a false incomplete-snapshot warning on every quiet host.
+  if snap_loaded_raw="$(systemctl list-units --all --no-legend --no-pager "${STALE_UNIT_GLOB}" 2>/dev/null)"; then
+    snap_loaded="$(printf '%s\n' "${snap_loaded_raw}" | awk 'NF {print $1}' | sort -u)"
+  else
+    snap_loaded=""
     log "WARN: list-units-Snapshot fehlgeschlagen (systemctl) -> Alt-Set moeglicherweise unvollstaendig"
   fi
   while IFS= read -r f; do [ -n "$f" ] && DEPLOYED_SNAPSHOT_UNITS+=("$f"); done <<<"${snap_files:-}"
