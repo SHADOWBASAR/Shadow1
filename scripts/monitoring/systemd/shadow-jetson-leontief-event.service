@@ -1,0 +1,33 @@
+[Unit]
+Description=SHADOW generation-bound Jetson Leontief event trigger (native VM loops independent)
+After=network-online.target
+Wants=network-online.target
+# Deliberately no native-loop dependency or lifecycle coupling:
+# native CPU Leontief/UCB continues when Jetson or SSH is unavailable.
+# This is a watcher service, not a timer and not a compatibility timer override.
+
+[Service]
+Type=simple
+User=azureuser
+Group=azureuser
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory
+Environment=SHADOW_LEONTIEF_CANONICAL_EXPORT=/srv/shadow/prod/ipc/jetson/canonical_vm_leontief_atlas_priors.arrow
+Environment=SHADOW_JETSON_HOST=or@192.168.178.36
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/srv/shadow/prod/repo
+# --execute and --deliver are explicit: the unchanged CUDA worker runs in a
+# per-job Jetson directory, then the existing hash/generation validator and
+# Azure transport publish the Arrow lane. No native base/UCB writer is called.
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/jetson_leontief_event_trigger.py --watch --execute --deliver --ipc-dir /srv/shadow/prod/ipc --memory-dir /srv/shadow/prod/data/memory --canonical-export /srv/shadow/prod/ipc/jetson/canonical_vm_leontief_atlas_priors.arrow --job-dir /srv/shadow/prod/ipc/jetson/event_jobs --max-events 8
+Restart=always
+RestartSec=10s
+MemoryMax=512M
+Nice=10
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target
