@@ -109,7 +109,7 @@ PYBUILD_DIR="/srv/shadow/build/ersin5-deploy/py-pkg"
 # teils gar nicht). Fallback-Pin nur, falls REPO_SRC kein Git-Repo ist; der
 # Pin MUSS einen Stand bezeichnen, der dieses Skript + Test enthaelt
 # (tests/test_ersin5_canonical_root_deploy.py erzwingt das).
-CANDIDATE_COMMIT_DEFAULT_PIN="ad1de7cad1e79cd825aa2c16e7bdd4df161ccc2b"
+CANDIDATE_COMMIT_DEFAULT_PIN="2ae60bd9aaa2046ec0ec3c47cb08f4c463b2244b"
 CANDIDATE_COMMIT="$(git -C "${REPO_SRC}" rev-parse HEAD 2>/dev/null || printf '%s' "${CANDIDATE_COMMIT_DEFAULT_PIN}")"
 CARGO_JOBS="${CARGO_JOBS:-2}"
 
