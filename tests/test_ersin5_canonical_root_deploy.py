@@ -1281,6 +1281,9 @@ class ParallaxResumeTest(unittest.TestCase):
     def test_resume_omits_seed_args_but_first_seed_keeps_them(self):
         wrapper = REPO / "scripts" / "ops" / "start_sui_fork_with_resume.sh"
         self.assertTrue(wrapper.is_file())
+        mode = subprocess.run(["git", "ls-files", "-s", "scripts/ops/start_sui_fork_with_resume.sh"], cwd=REPO, capture_output=True, text=True, timeout=30)
+        self.assertEqual(mode.returncode, 0, mode.stderr)
+        self.assertTrue(mode.stdout.startswith("100755"), mode.stdout)
         with tempfile.TemporaryDirectory() as td:
             stub = Path(td) / "sui-fork-stub"
             stub.write_text("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n", encoding="utf-8")
