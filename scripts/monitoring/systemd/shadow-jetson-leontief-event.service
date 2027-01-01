@@ -7,8 +7,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=or
-Group=or
+# Runs as the owning user in the user manager; no User=/Group= override is
+# permitted because this Jetson user manager cannot set supplementary groups.
 Environment=SHADOW_DATA_ROOT=/home/or/shadow1
 Environment=SHADOW_IPC_DIR=/home/or/shadow1/data/memory/shadow_ipc
 Environment=SHADOW_MEMORY_DIR=/home/or/shadow1/data/memory

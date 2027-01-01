@@ -834,7 +834,8 @@ def test_unit_is_event_watcher_without_native_dependency_or_timer_trigger() -> N
     unit = (Path(__file__).parents[1] / "scripts/monitoring/systemd/shadow-jetson-leontief-event.service").read_text(encoding="utf-8")
     assert "jetson_leontief_event_trigger.py --watch --execute --deliver" in unit
     assert "--mode jetson-local" in unit
-    assert "User=or" in unit and "Group=or" in unit and "User=azureuser" not in unit
+    operative = "\n".join(line for line in unit.splitlines() if not line.lstrip().startswith("#"))
+    assert "User=" not in operative and "Group=" not in operative and "User=azureuser" not in operative
     assert "WorkingDirectory=/home/or/shadow1" in unit
     assert "/srv/shadow/prod/repo" not in unit and "--jetson-host" not in unit
     assert "WantedBy=default.target" in unit and "MemoryMax=5120M" in unit
