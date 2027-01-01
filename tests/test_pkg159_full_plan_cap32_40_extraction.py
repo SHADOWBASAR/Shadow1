@@ -133,10 +133,12 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
     - 2027-01-01 ADO98-CONFIG-REANCHOR -> post_ado98_config_reanchor_2027_01_01.changed_files_current_state
     - 2027-01-01 PKG174-LIVE-RESUME-REANCHOR -> post_pkg174_live_resume_reanchor_2027_01_01.changed_files_current_state
     - 2027-01-01 PKG174-DEPLOYMENT-SSOT-REANCHOR -> post_pkg174_deployment_ssot_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 SSOT-APPLY-NATIVE-R1 -> post_ssot_apply_native_r1_reanchor_2027_01_01.changed_files_current_state
     Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
     ERSIN3-era), so every original hash remains verifiable.
     """
     for round_key in (
+        "post_ssot_apply_native_r1_reanchor_2027_01_01",
         "post_pkg174_deployment_ssot_reanchor_2027_01_01",
         "post_pkg174_live_resume_reanchor_2027_01_01",
         "post_ado98_config_reanchor_2027_01_01",
@@ -201,16 +203,39 @@ def test_post_pkg174_deployment_ssot_reanchor_is_additive_and_current(report: di
         "docs/openclaw_queue.json",
         "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
     }
-    queue = _reanchored_meta(report, "docs/openclaw_queue.json", anchor["changed_files_current_state"])
+    # Historical PKG174 pins remain asserted against their own round. The
+    # current-file checks for the newer R1 round live in the additive test
+    # below, so this assertion is not weakened by the routing update.
+    queue = anchor["changed_files_current_state"]["docs/openclaw_queue.json"]
     assert queue["sha256"] == "F188A6485DEAD109BD2BB68DF4898741CA5547E7D76AFA4CFF6EDF35CBF63F7F"
     assert queue["bytes"] == 107478 and queue["lines"] == 1617
-    assert _sha256(REPO / "docs/openclaw_queue.json") == queue["sha256"]
-    assert _canonical_size(REPO / "docs/openclaw_queue.json") == queue["bytes"]
-    wiring = _reanchored_meta(report, "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json", anchor["changed_files_current_state"])
+    wiring = anchor["changed_files_current_state"]["docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json"]
     assert wiring["sha256"] == "E17698F1DE63CC04E0EF82050E44B42FA37D2E9B0018427149F52A968D3EAF88"
     assert wiring["bytes"] == 1948481 and wiring["lines"] == 405
-    assert _sha256(REPO / "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json") == wiring["sha256"]
-    assert _canonical_size(REPO / "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json") == wiring["bytes"]
+
+
+def test_post_ssot_apply_native_r1_reanchor_is_additive_and_current(report: dict) -> None:
+    """R1 is additive; historical PKG174 assertions above remain intact."""
+    anchor = report["post_ssot_apply_native_r1_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "SSOT-APPLY-NATIVE-R1-REANCHOR"
+    assert anchor["source_commit"] == "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {
+        "docs/openclaw_queue.json",
+        "docs/progress.json",
+        "docs/coordination.json",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    for rel, pinned in anchor["changed_files_current_state"].items():
+        meta = _reanchored_meta(report, rel, anchor["changed_files_current_state"])
+        assert meta == pinned
+        path = REPO / rel
+        assert _sha256(path) == meta["sha256"].upper()
+        assert _canonical_size(path) == meta["bytes"]
+        assert len(path.read_text(encoding="utf-8", errors="replace").splitlines()) == meta["lines"]
 
 
 def test_manifest_sha256_anchors(report: dict) -> None:

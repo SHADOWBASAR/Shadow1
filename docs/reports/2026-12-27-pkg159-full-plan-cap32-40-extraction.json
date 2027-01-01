@@ -1943,4 +1943,43 @@
       }
     }
   }
+,
+  "post_ssot_apply_native_r1_reanchor_2027_01_01": {
+    "task_id": "SSOT-APPLY-NATIVE-R1-REANCHOR",
+    "reanchor_task_id": "SSOT-APPLY-NATIVE-R1-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after SSOT-APPLY-NATIVE-R1 recorded the verified dual-VM apply/native readback and the fail-closed E2-UQ32 blocker. Only the four current SSOT JSON files are re-pinned to the canonical LF metadata measured in docs/reports/2027-01-01-apply-native-readback-r1.json; every historical pin and round remains untouched. No test semantics or acceptance gate is changed.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "2F3791BA1178CB67245232E050366CEDF3D0B5220BFE9F9802AB51F1088ED4B5",
+        "bytes": 111592,
+        "lines": 1721,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 queue readback including the open E2-UQ32 blocker; canonical LF metadata measured in the R1 report."
+      },
+      "docs/progress.json": {
+        "sha256": "D1C9775F7B07CE1FB23821BEDC5D984AFF8206A073AE5D157CE961C53AE28361",
+        "bytes": 279656,
+        "lines": 4750,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 progress readback with historical routing preserved; canonical LF metadata measured in the R1 report."
+      },
+      "docs/coordination.json": {
+        "sha256": "59E4D48147E4EB9F53817A34C9E91AB8687E163B4BFEAB6279748F0D14AF677E",
+        "bytes": 202630,
+        "lines": 3201,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 coordination readback and current_execution pointer; canonical LF metadata measured in the R1 report."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "A89FFB3419D52D839FB1EB9374BEB95C94AFA821A28E67B0E6EA07279939F3E5",
+        "bytes": 1952620,
+        "lines": 509,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 wiring-index readback reanchor without AST regeneration; canonical LF metadata measured in the R1 report."
+      }
+    }
+  }
 }

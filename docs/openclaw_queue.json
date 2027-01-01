@@ -1,4 +1,108 @@
 {
+  "ssot_apply_native_r1_2027_01_01": {
+    "task_id": "SSOT-APPLY-NATIVE-R1",
+    "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
+    "recorded_at_utc": "2027-01-01T21:44:06Z",
+    "agent": "shadow-indexer",
+    "requester_session": "agent:shadow-coordinator:main",
+    "report": "docs/reports/2027-01-01-apply-native-readback-r1.json",
+    "provenance": "Verified production readback facts supplied by the coordinator in task SSOT-APPLY-NATIVE-R1; this subtask performed only local additive SSOT documentation and validation, not an independent SSH readback or VM mutation.",
+    "canonical_production_root": "/srv/shadow/prod",
+    "production_repo": {
+      "path": "/srv/shadow/prod/repo",
+      "role": "source subdirectory only; /srv/shadow/prod is the canonical root, not the repository itself",
+      "vm1_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "vm2_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    },
+    "vm1": {
+      "name": "shadow-vm1",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212837Z"
+      },
+      "measured_sync": {
+        "receipt": "5300c4c3ef2191fd23e649efe05c6db325f9ed35b777932e70bf2d7eb6ea4526",
+        "status": "SUCCESS",
+        "generated_at_utc": "2027-01-01T21:36:02Z",
+        "timer": {
+          "active_state": "active"
+        },
+        "service": {
+          "type": "oneshot",
+          "active_state": "inactive",
+          "result": "success"
+        }
+      },
+      "latest_native_generation": {
+        "generation": "190868d045218ab7ab511edabb9057ab1f64ea6b925fb81bad7b2386f04c2048",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "vm2": {
+      "name": "shadow-vm2",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212905Z"
+      },
+      "latest_native_generation": {
+        "generation": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "neo4j": {
+      "apply_performed": false,
+      "status": "NO_APPLY"
+    },
+    "open_limitations": [
+      "W11/depth limitations remain open",
+      "framework limitations remain open"
+    ],
+    "e2_uq32_blocker": {
+      "task_id": "LIVE-E2-UQ32-PARALLAX-R1",
+      "status": "BLOCKED_FAIL_CLOSED",
+      "classification": "OPEN_E2_BLOCKER_NOT_A_FINDING_OR_SUCCESS",
+      "report": "docs/reports/2027-01-01-live-e2-uq32-parallax-r1.json",
+      "report_sha256": "a2ce0ded688db6c7e696bbcec22b13710fbe1a292fed59013d85ca1ee47e3802",
+      "report_raw_sha256_verified_in_freeze_worktree": true,
+      "candidate": {
+        "queue_id": 15,
+        "queue_status": "FALSIFIED"
+      },
+      "patched_control": {
+        "attested_patched_pkg_id": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517",
+        "endpoint": "127.0.0.1:9006",
+        "grpc_code": "NotFound",
+        "grpcurl_exit_code": 69,
+        "checkpoint_match": false,
+        "compiled_patch": null,
+        "e2_gate_eligible": false
+      },
+      "new_ptb_constructed": false,
+      "new_financial_effect_established": false,
+      "financial_effect": "NOT_MEASURED",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    },
+    "ado_112": {
+      "status": "FAILED",
+      "authorized_log_details_available": false,
+      "note": "No authorized log details were supplied; no root-cause or code-defect claim is made."
+    },
+    "gitlab_quota_failures": {
+      "code_evidence": false,
+      "note": "GitLab quota failures are not code evidence."
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "history_and_routing": "All pre-existing schema fields, history, active routing values and acceptance gates are preserved; this is an additive dated receipt, not a release promotion.",
+    "queue_semantics": "Dated readback receipt only; existing current_task, active_pkg, generated_at_utc and updated_at values are intentionally unchanged."
+  },
   "pkg174_deployment_ssot_2027_01_01": {
     "task_id": "PKG174-DEPLOYMENT-SSOT",
     "status": "DONE",
