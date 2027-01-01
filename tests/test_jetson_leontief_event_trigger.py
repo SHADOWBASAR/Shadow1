@@ -10,6 +10,8 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import subprocess
+import tarfile
 
 import pyarrow as pa
 import pyarrow.ipc as pa_ipc
@@ -111,6 +113,49 @@ def _run(paths: dict[str, Path], **kwargs):
 
 def _job_files(paths: dict[str, Path]) -> list[Path]:
     return sorted(paths["jobs"].glob("JETSON-*.json"))
+
+
+def _local_request(paths: dict[str, Path]) -> dict[str, object]:
+    canonical = trigger._load_canonical(paths["canonical"])
+    event = trigger.Event(
+        "canonical_generation", "canonical_generation", str(canonical["generation_id"]),
+        int(canonical["checkpoint_seq"]), str(canonical["canonical_export_sha256"]),
+        dict(canonical), content_addressed=True,
+    )
+    return trigger.build_job_request(event, canonical, mode=trigger.MODE_JETSON_LOCAL)
+
+
+def _mock_local_worker(
+    monkeypatch: pytest.MonkeyPatch, request: dict[str, object], *, post_all_8: bool = True,
+) -> list[list[str]]:
+    commands: list[list[str]] = []
+
+    def fake_run(command, **_kwargs):
+        commands.append(command)
+        generation = request["generation"]
+        if "--cpg-arrow" in command:
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps({
+                "backend": "cuda_13_2_cusparse_fp64_8op", "node_count": 1, "nnz": 1,
+                "generation_id": generation["generation_id"],
+                "snapshot_sha256": generation["snapshot_sha256"],
+                "checkpoint_seq": generation["checkpoint_seq"],
+                "canonical_export_sha256": generation["canonical_export_sha256"],
+                "canonical_generation_bound": True, "all_8_operators_executed": post_all_8,
+            }), stderr="")
+        output = Path(command[command.index("--output-dir") + 1])
+        for name in trigger.ARTIFACT_FILES:
+            (output / name).write_bytes(b"native-test-" + name.encode())
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps({
+            "status": "SUCCESS", "backend": "cuda", "row_count": 1,
+            "generation_id": generation["generation_id"],
+            "snapshot_sha256": generation["snapshot_sha256"],
+            "checkpoint_seq": generation["checkpoint_seq"],
+            "canonical_export_sha256": generation["canonical_export_sha256"],
+            "canonical_generation_bound": True,
+        }), stderr="")
+
+    monkeypatch.setattr(trigger.subprocess, "run", fake_run)
+    return commands
 
 
 def test_wal_observation_measured_and_generation_create_hash_bound_jobs(tmp_path: Path) -> None:
@@ -292,9 +337,306 @@ def test_worker_json_and_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFi
     assert json.loads(capsys.readouterr().out.strip())["status"] == "REFUSED"
 
 
+def test_vm2_canonical_fetch_binds_remote_and_local_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "source.arrow"
+    expected = _canonical(source)
+    destination = tmp_path / "jetson" / trigger.CANONICAL_EXPORT_NAME
+    transfers: list[Path] = []
+
+    def remote_hash(*_args, **_kwargs):
+        return str(expected["canonical_export_sha256"])
+
+    def fetch(_host, _remote, local, _timeout, *, ssh_key=None):
+        assert ssh_key is None
+        transfers.append(local)
+        local.write_bytes(source.read_bytes())
+
+    monkeypatch.setattr(trigger, "_remote_sha256", remote_hash)
+    monkeypatch.setattr(trigger, "_scp_from", fetch)
+    fetched, receipt = trigger.fetch_canonical_from_vm2(destination)
+    assert fetched["canonical_export_sha256"] == expected["canonical_export_sha256"]
+    assert receipt["status"] == "FETCHED" and receipt["local_hash_readback"] is True
+    assert destination.read_bytes() == source.read_bytes()
+    unchanged, readback = trigger.fetch_canonical_from_vm2(destination)
+    assert unchanged == fetched and readback["status"] == "UNCHANGED"
+    assert len(transfers) == 1
+
+
+def test_vm2_fetch_change_preserves_last_valid_canonical(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    destination = tmp_path / "jetson" / trigger.CANONICAL_EXPORT_NAME
+    _canonical(destination)
+    before = destination.read_bytes()
+    source = tmp_path / "source.arrow"
+    changed = _canonical(source, OTHER_SNAPSHOT)
+    hashes = iter([str(changed["canonical_export_sha256"]), "0" * 64])
+    monkeypatch.setattr(trigger, "_remote_sha256", lambda *_args, **_kwargs: next(hashes))
+    monkeypatch.setattr(
+        trigger, "_scp_from",
+        lambda _host, _remote, local, _timeout, **_kwargs: local.write_bytes(source.read_bytes()),
+    )
+    with pytest.raises(trigger.WorkerFailure, match="canonical_source_changed_during_fetch"):
+        trigger.fetch_canonical_from_vm2(destination)
+    assert destination.read_bytes() == before
+
+
+def test_jetson_local_executes_worker_without_jetson_ssh_and_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    commands = _mock_local_worker(monkeypatch, request)
+    monkeypatch.setattr(
+        trigger, "_remote_sha256",
+        lambda *_args, **_kwargs: request["generation"]["canonical_export_sha256"],
+    )
+    from scripts.ops import sync_jetson_leontief_cross_node as transport
+    monkeypatch.setattr(
+        transport, "validate_staged_jetson_artifacts",
+        lambda stage, **kwargs: {"status": "VALIDATED", "stage": stage.name,
+                                 "generation": kwargs["canonical_generation"]["generation_id"]},
+    )
+    outcome = trigger.execute_jetson_local_job(
+        request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
+        worker_script="worker.py", timeout=15, deliver=False, azure_host="both",
+        azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+        canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+        canonical_source_ssh_key=None,
+    )
+    assert len(commands) == 2 and all(command[0] == "python" for command in commands)
+    assert "--cpg-arrow" in commands[1]
+    assert not any(part in {"ssh", "scp"} for command in commands for part in command)
+    assert outcome["delivery"]["status"] == "STAGED_NOT_DELIVERED"
+    assert outcome["receipt"]["status"] == "VALIDATED"
+    assert outcome["domain_postprocessor"]["all_8_operators_executed"] is True
+    assert outcome["canonical_source_hash_readback"] == request["generation"]["canonical_export_sha256"]
+    assert request["worker"]["execution_mode"] == trigger.MODE_JETSON_LOCAL
+
+
+def test_jetson_local_refuses_vm2_generation_change_before_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    _mock_local_worker(monkeypatch, request)
+    monkeypatch.setattr(trigger, "_remote_sha256", lambda *_args, **_kwargs: "0" * 64)
+    delivered: list[bool] = []
+    monkeypatch.setattr(trigger, "_deliver_stage", lambda *_args, **_kwargs: delivered.append(True))
+    with pytest.raises(trigger.TriggerRefusal, match="stale_canonical_generation_on_vm2"):
+        trigger.execute_jetson_local_job(
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
+            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+            canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+            canonical_source_ssh_key=None,
+        )
+    assert delivered == []
+
+
+def test_jetson_local_rejects_incomplete_postprocessor_before_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    _mock_local_worker(monkeypatch, request, post_all_8=False)
+    delivered: list[bool] = []
+    monkeypatch.setattr(trigger, "_deliver_stage", lambda *_args, **_kwargs: delivered.append(True))
+    with pytest.raises(trigger.WorkerFailure, match="domain_postprocessor_8op_incomplete"):
+        trigger.execute_jetson_local_job(
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
+            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+            canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+            canonical_source_ssh_key=None,
+        )
+    assert delivered == []
+
+
+def test_jetson_local_delivery_process_failure_is_retryable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    _mock_local_worker(monkeypatch, request)
+    monkeypatch.setattr(
+        trigger, "_remote_sha256",
+        lambda *_args, **_kwargs: request["generation"]["canonical_export_sha256"],
+    )
+    from scripts.ops import sync_jetson_leontief_cross_node as transport
+    monkeypatch.setattr(
+        transport, "validate_staged_jetson_artifacts",
+        lambda *_args, **_kwargs: {"status": "VALIDATED"},
+    )
+
+    def delivery_failure(*_args, **_kwargs):
+        raise subprocess.CalledProcessError(255, "ssh")
+
+    monkeypatch.setattr(trigger, "_deliver_stage", delivery_failure)
+    with pytest.raises(trigger.WorkerFailure, match="azure_delivery_failed:CalledProcessError"):
+        trigger.execute_jetson_local_job(
+            request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
+            worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+            azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+            canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+            canonical_source_ssh_key=None,
+        )
+
+
+def test_jetson_local_run_once_retries_same_job_then_dedups(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    fetches: list[str] = []
+
+    def local_fetch(canonical_path, **_kwargs):
+        fetches.append(str(canonical_path))
+        return trigger._load_canonical(canonical_path), {"status": "FETCHED"}
+
+    monkeypatch.setattr(trigger, "fetch_canonical_from_vm2", local_fetch)
+    attempts: list[str] = []
+
+    def recovered(request, _path):
+        attempts.append(str(request["job_id"]))
+        if len(attempts) == 1:
+            raise trigger.WorkerFailure("local_cuda_unavailable")
+        return {"status": "SUCCESS"}
+
+    failed = _run(paths, mode=trigger.MODE_JETSON_LOCAL, execute=True, worker=recovered)
+    assert failed["status"] == "WORKER_FAILED" and failed["exit_code"] == 1
+    recovered_result = _run(paths, mode=trigger.MODE_JETSON_LOCAL, execute=True, worker=recovered)
+    assert recovered_result["status"] == "OK"
+    assert len(set(attempts)) == 1 and len(attempts) == 2
+    job_id = attempts[0]
+    record = json.loads((paths["jobs"] / f"{job_id}.json").read_text(encoding="utf-8"))
+    assert record["attempts"] == 2 and record["status"] == "STAGED"
+    duplicate = _run(paths, mode=trigger.MODE_JETSON_LOCAL, execute=True, worker=recovered)
+    assert duplicate["status"] == "NO_NEW_EVENTS" and duplicate["jobs"] == []
+    assert len(fetches) == 3
+
+
+def test_legacy_vm_job_identity_and_cross_mode_retry_do_not_conflict(tmp_path: Path) -> None:
+    paths = _layout(tmp_path)
+    canonical = trigger._load_canonical(paths["canonical"])
+    event = trigger.Event(
+        "canonical_generation", "canonical_generation", str(canonical["generation_id"]),
+        int(canonical["checkpoint_seq"]), str(canonical["canonical_export_sha256"]), dict(canonical),
+    )
+    legacy = trigger.build_job_request(event, canonical, mode=trigger.MODE_VM_REMOTE)
+    local = trigger.build_job_request(event, canonical, mode=trigger.MODE_JETSON_LOCAL)
+    legacy_material = {
+        "schema_version": trigger.SCHEMA_VERSION, "event": event.as_dict(),
+        "generation": legacy["generation"],
+    }
+    expected_legacy = "JETSON-" + hashlib.sha256(
+        trigger._canonical_json(legacy_material).encode("utf-8")
+    ).hexdigest()
+    assert legacy["job_id"] == expected_legacy
+    assert local["job_id"] != legacy["job_id"]
+    assert "execution_mode" not in legacy["worker"]
+    assert local["worker"]["execution_mode"] == trigger.MODE_JETSON_LOCAL
+    legacy["status"] = "FAILED"
+    legacy["attempts"] = 1
+    trigger._atomic_write_json(paths["jobs"] / f"{legacy['job_id']}.json", legacy)
+    existing, _path, created = trigger.request_job(
+        paths["jobs"], event, canonical, mode=trigger.MODE_VM_REMOTE,
+    )
+    assert created is False and existing["attempts"] == 1
+    _local, local_path, local_created = trigger.request_job(
+        paths["jobs"], event, canonical, mode=trigger.MODE_JETSON_LOCAL,
+    )
+    assert local_created is True and local_path.name != f"{legacy['job_id']}.json"
+
+
+def test_jetson_local_enforces_canonical_generation_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    con = _bus(paths["ipc"] / trigger.BUS_FILENAME)
+    _observation(con)
+    (paths["ipc"] / trigger.MEASURED_INPUT_FILENAME).write_text(json.dumps({"value": 1}), encoding="utf-8")
+    (paths["memory"] / "dual_graph_state.json").write_text(json.dumps({"value": 1}), encoding="utf-8")
+    monkeypatch.setattr(
+        trigger, "fetch_canonical_from_vm2",
+        lambda path, **_kwargs: (trigger._load_canonical(path), {"status": "UNCHANGED"}),
+    )
+    try:
+        result = _run(paths, mode=trigger.MODE_JETSON_LOCAL)
+        assert result["events_seen"] == 1
+        assert result["event_source_policy"] == "canonical_generation_only_vm2_fetch"
+        assert len(result["jobs"]) == 1
+        assert result["jobs"][0]["event_key"] == "canonical_generation"
+    finally:
+        con.close()
+
+
+def test_jetson_local_delivery_bundle_excludes_canonical_anchor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    stage = tmp_path / "delivery-stage"
+    stage.mkdir()
+    for name in trigger.ARTIFACT_FILES:
+        (stage / name).write_bytes(b"artifact-" + name.encode())
+    receipt = {
+        "arrow_sha256": "1" * 64, "sbf_sha256": "2" * 64,
+        "priors_json_sha256": "3" * 64, "hypotheses_sha256": "4" * 64,
+    }
+    (stage / "jetson_delivery_receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+    from scripts.ops import sync_jetson_leontief_cross_node as transport
+    observed: dict[str, object] = {}
+
+    def delivery(tar_path, expected, **_kwargs):
+        with tarfile.open(tar_path, "r:gz") as bundle:
+            observed["members"] = bundle.getnames()
+        observed["expected"] = expected
+        return {"status": "DELIVERED"}
+
+    monkeypatch.setattr(transport, "deliver_to_azure", delivery)
+    canonical = trigger._load_canonical(paths["canonical"])
+    result = trigger._deliver_stage(
+        stage, paths["canonical"], canonical, host="both", ssh_key=None,
+        timeout=15, include_canonical=False,
+    )
+    assert trigger.CANONICAL_EXPORT_NAME not in observed["members"]
+    assert trigger.CANONICAL_EXPORT_NAME not in observed["expected"]
+    assert result["canonical_anchor_in_bundle"] is False
+
+
+def test_jetson_local_successful_delivery_never_calls_jetson_ssh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _layout(tmp_path)
+    request = _local_request(paths)
+    (paths["jobs"] / "staging").mkdir(parents=True)
+    _mock_local_worker(monkeypatch, request)
+    monkeypatch.setattr(
+        trigger, "_remote_sha256",
+        lambda *_args, **_kwargs: request["generation"]["canonical_export_sha256"],
+    )
+    from scripts.ops import sync_jetson_leontief_cross_node as transport
+    monkeypatch.setattr(
+        transport, "validate_staged_jetson_artifacts",
+        lambda *_args, **_kwargs: {"status": "VALIDATED"},
+    )
+    for name in ("_ssh_command", "_scp_to", "_pull_remote_artifacts"):
+        monkeypatch.setattr(
+            trigger, name,
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("Jetson-bound transport called")),
+        )
+    delivered: list[dict[str, object]] = []
+
+    def delivery(_stage, _canonical, _generation, **kwargs):
+        delivered.append(kwargs)
+        return {"status": "DELIVERED", "canonical_anchor_in_bundle": False}
+
+    monkeypatch.setattr(trigger, "_deliver_stage", delivery)
+    outcome = trigger.execute_jetson_local_job(
+        request, paths["canonical"], job_dir=paths["jobs"], worker_python="python",
+        worker_script="worker.py", timeout=15, deliver=True, azure_host="both",
+        azure_ssh_key=None, canonical_source_host=trigger.DEFAULT_CANONICAL_SOURCE_HOST,
+        canonical_source_path=trigger.DEFAULT_CANONICAL_SOURCE_PATH,
+        canonical_source_ssh_key=None,
+    )
+    assert delivered[0]["include_canonical"] is False
+    assert outcome["delivery"]["status"] == "DELIVERED"
+    assert outcome["canonical_anchor_republished"] is False
+
+
 def test_unit_is_event_watcher_without_native_dependency_or_timer_trigger() -> None:
     unit = (Path(__file__).parents[1] / "scripts/monitoring/systemd/shadow-jetson-leontief-event.service").read_text(encoding="utf-8")
     assert "jetson_leontief_event_trigger.py --watch --execute --deliver" in unit
+    assert "--mode jetson-local" in unit
+    assert "User=or" in unit and "Group=or" in unit and "User=azureuser" not in unit
+    assert "WorkingDirectory=/home/or/shadow1" in unit
+    assert "/srv/shadow/prod/repo" not in unit and "--jetson-host" not in unit
+    assert "WantedBy=default.target" in unit and "MemoryMax=5120M" in unit
     assert "OnCalendar" not in unit and "shadow-jetson-leontief.timer" not in unit
     assert "Requires=" not in unit and "PartOf=" not in unit
     assert "run_jetson_cuda_leontief_worker.py" not in unit.split("ExecStart=", 1)[1]
