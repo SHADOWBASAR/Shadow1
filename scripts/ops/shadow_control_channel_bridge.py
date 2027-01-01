@@ -1110,7 +1110,13 @@ def _control_sha256(document: Mapping[str, Any]) -> str:
 
 
 def _control_material_from_row(row: Sequence[Any]) -> dict[str, Any]:
-    """Convert the common ipc_movy_control projection to hash material."""
+    """Convert the common ipc_movy_control projection to hash material.
+
+    Keep exactly the same source-clock exclusion as _control_sha256().  The
+    source timestamp is authenticated separately by source_updated_at_ms and
+    the receipt chain; including it here makes every stable replay look like
+    a different control row and causes a false REPLAY_CONFLICT.
+    """
     return {
         "target_name": row[0],
         "checkpoint": int(row[1]),
@@ -1123,7 +1129,6 @@ def _control_material_from_row(row: Sequence[Any]) -> dict[str, Any]:
         "pyth_vaa_verified": int(row[8]),
         "pyth_feed_count": int(row[9]),
         "mutation_policy_bcs": row[10],
-        "updated_at_ms": int(row[11]),
     }
 
 

@@ -235,6 +235,23 @@ def _publish_s2(ipc: Path) -> dict:
 # ---------------------------------------------------------------------------
 # POSITIVE (the R3 finding): the same plan re-applies on the published S2.
 # ---------------------------------------------------------------------------
+def test_r3_stable_assignment_replay_hash_ignores_source_clock(
+    tmp_path: Path,
+) -> None:
+    canonical, ipc, bus = _applied_fixture(tmp_path)
+    row = _full_row(bus)
+    saved = _provenance(bus)
+    assert saved[0] == control._control_sha256(
+        control._control_material_from_row(row)
+    )
+    replayed = control.run_assignment_control_once(
+        ipc, canonical_export=canonical, now_ms=6_000,
+    )
+    assert replayed["status"] == "REPLAYED", replayed
+    assert replayed["duplicates"] == 1
+    assert replayed["control_rows_written"] == 0
+
+
 def test_r3_published_source_switch_same_plan_reapplies_via_receipt(
     tmp_path: Path,
 ) -> None:
