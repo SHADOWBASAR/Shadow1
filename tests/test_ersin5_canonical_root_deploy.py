@@ -1255,7 +1255,7 @@ class SetupScriptsCanonicalTest(unittest.TestCase):
 class SystemdUnitsCanonicalTest(unittest.TestCase):
     def test_units_canonical_paths(self):
         services = sorted(SYSTEMD_DIR.glob("*.service"))
-        self.assertEqual(len(services), 15)  # 15 .service templates + 4 .timer templates = 19 canonical unit files
+        self.assertEqual(len(services), 16)  # 16 .service templates + 4 .timer templates = 20 canonical unit files
         for unit in services:
             t = _text(unit)
             self.assertNotIn("/srv/shadow/venvs/shadow", t)
@@ -1268,7 +1268,11 @@ class SystemdUnitsCanonicalTest(unittest.TestCase):
                 self.fail("non-canonical /srv/shadow path in " + unit.name)
             for line in t.splitlines():
                 if line.startswith(("ExecStart=", "ExecStartPost=")) and "python3" in line:
-                    self.assertIn("/srv/shadow/prod/venv/bin/python3", unit.name + ":" + line)
+                    if unit.name == "shadow-jetson-leontief-event.service" and "--mode jetson-local" in line:
+                        self.assertIn("/home/or/venvs/shadow-gpu-current/bin/python3", unit.name + ":" + line)
+                        self.assertIn("/home/or/shadow1/scripts/ops/jetson_leontief_event_trigger.py", unit.name + ":" + line)
+                    else:
+                        self.assertIn("/srv/shadow/prod/venv/bin/python3", unit.name + ":" + line)
 
     def test_role_unit_files_exist(self):
         for u in sorted(VM1_UNITS | VM2_UNITS):
