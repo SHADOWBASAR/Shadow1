@@ -585,8 +585,17 @@ Constants [
                 "payload = Path('module.mv').read_bytes()\n"
                 "sys.stdout.write('BOUND:' + hashlib.sha256(payload).hexdigest())\n"
             )
-            binary = root / "fake_sui.cmd"
-            binary.write_text('@"%s" "%s" %%*\n' % (sys.executable, fake))
+            if os.name == "nt":
+                binary = root / "fake_sui.cmd"
+                binary.write_text('@"%s" "%s" %%*\n' % (sys.executable, fake))
+            else:
+                # The same fake tool must be executable on POSIX; a Windows
+                # .cmd fixture otherwise fails before the hash assertion.
+                binary = root / "fake_sui.sh"
+                binary.write_text(
+                    '#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, fake)
+                )
+                binary.chmod(0o700)
             authoritative = raw_module()
             decoy = IR.MAGIC + bytes([7]) + b"decoy-module-bytes"
             (root / "decoy.mv").write_bytes(decoy)
