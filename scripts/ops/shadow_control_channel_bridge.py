@@ -91,6 +91,7 @@ CONTROL_ASSIGNMENT_PROVENANCE_DDL = """CREATE TABLE IF NOT EXISTS ipc_movy_contr
     selector_before_sha256 TEXT NOT NULL,
     selector_after_sha256 TEXT NOT NULL,
     updated_at_ms INTEGER NOT NULL,
+    source_updated_at_ms INTEGER NOT NULL,
     PRIMARY KEY(target_name, generation_id, assignment_digest)
 ) STRICT"""
 # Python-only receipt for a legitimate observation-feedback transition. The
@@ -319,6 +320,30 @@ def _configure_rw(con: sqlite3.Connection) -> None:
 def _ensure_schema(con: sqlite3.Connection) -> None:
     con.execute(CONTROL_DDL)
     con.execute(OBSERVATION_DDL)
+
+
+def _ensure_assignment_provenance_schema(con: sqlite3.Connection) -> None:
+    """Add the assignment source clock without rewriting legacy receipts.
+
+    CREATE TABLE IF NOT EXISTS does not evolve an existing table.  The
+    additive migration therefore runs explicitly before the replay write
+    transaction, so a later REPLAY_CONFLICT cannot roll back the schema
+    upgrade.  Legacy rows receive the unproven sentinel 0; in particular,
+    applied_at_ms is never copied into the source clock.  New writers always
+    supply the positively validated document source timestamp explicitly.
+    """
+    con.execute(CONTROL_ASSIGNMENT_PROVENANCE_DDL)
+    columns = {
+        str(row[1])
+        for row in con.execute(
+            "PRAGMA table_info(ipc_movy_control_assignment_provenance)"
+        )
+    }
+    if "source_updated_at_ms" not in columns:
+        con.execute(
+            "ALTER TABLE ipc_movy_control_assignment_provenance"
+            " ADD COLUMN source_updated_at_ms INTEGER NOT NULL DEFAULT 0"
+        )
 
 
 @contextlib.contextmanager
@@ -1164,6 +1189,7 @@ def _matching_feedback_receipt(
 
 def _matching_source_transition_receipt(
     con: sqlite3.Connection, *, target: str, assignment_control_sha: str,
+    assignment_source_updated_at_ms: int,
     existing: Sequence[Any], current_control_sha: str,
 ) -> Optional[Sequence[Any]]:
     """Return the receipt chain proving assignment -> this exact BUS row.
@@ -1208,7 +1234,14 @@ def _matching_source_transition_receipt(
                 break
             state_sha, state_selectors_json, state_ts = pending.pop()
             if state_sha == assignment_control_sha:
-                return anchor
+                # The control hash alone does not authenticate the separate
+                # receipt timestamp column.  The assignment anchor must match
+                # BOTH the saved full-control hash and the source timestamp
+                # persisted with that assignment; otherwise a rewritten
+                # from_updated_at_ms could manufacture a backward chain.
+                if state_ts == int(assignment_source_updated_at_ms):
+                    return anchor
+                continue
             state = (state_sha, state_selectors_json, state_ts)
             if state in visited:
                 continue
@@ -1227,8 +1260,8 @@ def _matching_source_transition_receipt(
                               source_updated_at_ms
                        FROM ipc_movy_control_feedback_provenance
                        WHERE target_name=? AND after_control_sha256=?
-                         AND after_selectors_json=?""",
-                    (target, state_sha, state_selectors_json),
+                         AND after_selectors_json=? AND source_updated_at_ms=?""",
+                    (target, state_sha, state_selectors_json, state_ts),
                 ).fetchall():
                     pending.append((str(row[0]), str(row[1]), int(row[2])))
     return None
@@ -1358,10 +1391,10 @@ def publish_assignment_controls(
     source_transition_reapplications = 0
     written_targets: list[str] = []
     skipped_targets: list[str] = []
+    _ensure_assignment_provenance_schema(con)
     con.execute("BEGIN IMMEDIATE")
     try:
         _ensure_schema(con)
-        con.execute(CONTROL_ASSIGNMENT_PROVENANCE_DDL)
         if plan_bindings is not None and not _assignment_plan_is_current(con, plan_bindings):
             con.rollback()
             return {
@@ -1428,13 +1461,13 @@ def publish_assignment_controls(
                 int(provenance["checkpoint_seq"]), str(document["package_digest"]),
                 provenance["evidence_package_digest"], provenance["assignment_digest"],
                 json.dumps(provenance["assignment_ids"], sort_keys=True, separators=(",", ":")),
-                control_sha, before_sha, after_sha, applied_at_ms,
+                control_sha, before_sha, after_sha, applied_at_ms, source_updated_at_ms,
             )
             saved = con.execute(
                 """SELECT target_name,generation_id,snapshot_sha256,checkpoint_seq,
                           package_digest,evidence_package_digest,assignment_digest,
                           assignment_ids_json,control_sha256,selector_before_sha256,
-                          selector_after_sha256,updated_at_ms
+                          selector_after_sha256,updated_at_ms,source_updated_at_ms
                    FROM ipc_movy_control_assignment_provenance
                    WHERE target_name=? AND generation_id=? AND assignment_digest=?""",
                 (target, provenance["generation_id"], provenance["assignment_digest"]),
@@ -1450,6 +1483,8 @@ def publish_assignment_controls(
                     source_updated_at_ms
                     if "applied_at_ms" in provenance else int(saved[11])
                 )
+                saved_source_ms = int(saved[12])
+                source_time_unproven = saved_source_ms <= 0
                 timestamp_matches = (
                     existing is not None and int(existing[11]) == expected_source_ms
                 )
@@ -1457,9 +1492,16 @@ def publish_assignment_controls(
                     list(saved)[:9] == list(provenance_values)[:9]
                     and saved[10] == provenance_values[10]
                 )
+                # A migrated row with source time 0 has no authenticated
+                # assignment source clock.  It must not become a duplicate or
+                # receipt-based replay merely because its other columns match.
+                # Below, only a strictly newer source document over the exact
+                # saved assignment row can perform a fresh, repairing apply.
                 if (
-                    stable_replay and existing is not None and selectors_match
+                    not source_time_unproven and stable_replay
+                    and existing is not None and selectors_match
                     and current_sha == saved[8] and timestamp_matches
+                    and saved_source_ms == expected_source_ms
                 ):
                     duplicates += 1
                     continue
@@ -1474,7 +1516,10 @@ def publish_assignment_controls(
                         desired_selectors=desired_selectors,
                         existing=existing, current_control_sha=str(current_sha),
                     )
-                    if stable_replay and timestamp_matches and existing is not None
+                    if (
+                        not source_time_unproven and stable_replay
+                        and timestamp_matches and existing is not None
+                    )
                     else None
                 )
                 if feedback_receipt is None:
@@ -1499,16 +1544,19 @@ def publish_assignment_controls(
                         and list(saved)[:8] == list(provenance_values)[:8]
                         and (
                             current_sha == str(saved[8])
-                            or _matching_feedback_receipt(
-                                con,
-                                target=target,
-                                assignment_digest=str(saved[6]),
-                                assignment_control_sha=str(saved[8]),
-                                desired_selectors=desired_selectors,
-                                existing=existing,
-                                current_control_sha=str(current_sha),
+                            or (
+                                not source_time_unproven
+                                and _matching_feedback_receipt(
+                                    con,
+                                    target=target,
+                                    assignment_digest=str(saved[6]),
+                                    assignment_control_sha=str(saved[8]),
+                                    desired_selectors=desired_selectors,
+                                    existing=existing,
+                                    current_control_sha=str(current_sha),
+                                )
+                                is not None
                             )
-                            is not None
                         )
                     )
                     if not newer_source_generation:
@@ -1532,11 +1580,13 @@ def publish_assignment_controls(
                                 con,
                                 target=target,
                                 assignment_control_sha=str(saved[8]),
+                                assignment_source_updated_at_ms=int(saved[12]),
                                 existing=existing,
                                 current_control_sha=str(current_sha),
                             )
                             if (
-                                existing is not None
+                                not source_time_unproven
+                                and existing is not None
                                 and list(saved)[:8] == list(provenance_values)[:8]
                                 and int(existing[11]) == source_updated_at_ms
                             )
@@ -1633,10 +1683,12 @@ def publish_assignment_controls(
                 con.execute(
                     """UPDATE ipc_movy_control_assignment_provenance
                        SET control_sha256=?, selector_before_sha256=?,
-                           selector_after_sha256=?, updated_at_ms=?
+                           selector_after_sha256=?, updated_at_ms=?,
+                           source_updated_at_ms=?
                        WHERE target_name=? AND generation_id=? AND assignment_digest=?""",
                     (
                         control_sha, before_sha, after_sha, applied_at_ms,
+                        source_updated_at_ms,
                         target, provenance["generation_id"], provenance["assignment_digest"],
                     ),
                 )
@@ -1652,8 +1704,9 @@ def publish_assignment_controls(
                     """INSERT INTO ipc_movy_control_assignment_provenance (
                         target_name,generation_id,snapshot_sha256,checkpoint_seq,package_digest,
                         evidence_package_digest,assignment_digest,assignment_ids_json,control_sha256,
-                        selector_before_sha256,selector_after_sha256,updated_at_ms
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        selector_before_sha256,selector_after_sha256,updated_at_ms,
+                        source_updated_at_ms
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     provenance_values,
                 )
             inserted += int(existing is None)
@@ -1781,6 +1834,7 @@ def _assignment_plan_is_current(
 
 def _read_assignment_lane_legacy(
     bus_path: Path, *, generation: Mapping[str, Any], package_digest: str,
+    max_age_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Assignment-only RO compatibility for readers predating lane_allowlist."""
     from scripts.ops import sync_jetson_leontief_cross_node as sync
@@ -1814,6 +1868,43 @@ def _read_assignment_lane_legacy(
             "status": "OK", "bus_path": str(path), "observations": [],
             "effect_receipts": [], "assignments": [], "provenance_rows": len(provenance),
         }
+        # Keep the compatibility reader on the same generation contract as
+        # read_cross_node_bus: an exact generation/package revocation always
+        # wins, and an expiry request requires a confirmed, fresh heartbeat.
+        state = sync._generation_state_row(con, expected, package)
+        if state is not None and state.get("revoked_at_ms") is not None:
+            result.update({
+                "status": "GENERATION_REVOKED", "generation": dict(expected),
+                "revoked_at_ms": state["revoked_at_ms"],
+                "revoke_reason": state.get("revoke_reason"),
+                "observation_count": 0, "receipt_count": 0,
+                "assignment_count": 0, "reader_effect": False,
+            })
+            return result
+        if max_age_seconds is not None:
+            if (
+                isinstance(max_age_seconds, bool)
+                or not isinstance(max_age_seconds, (int, float))
+                or not math.isfinite(float(max_age_seconds))
+                or float(max_age_seconds) < 0.0
+            ):
+                raise ValueError("max_age_seconds must be a finite non-negative number")
+            if state is None or sync._cross_node_generation_expired(
+                state.get("last_confirmed_at_ms"), float(max_age_seconds)
+            ):
+                result.update({
+                    "status": "GENERATION_EXPIRED", "generation": dict(expected),
+                    "last_confirmed_at_ms": (state or {}).get("last_confirmed_at_ms"),
+                    "observation_count": 0, "receipt_count": 0,
+                    "assignment_count": 0, "reader_effect": False,
+                })
+                return result
+        if state is not None:
+            result["generation_state"] = {
+                "first_seen_at_ms": state["first_seen_at_ms"],
+                "last_confirmed_at_ms": state["last_confirmed_at_ms"],
+                "revoked": False,
+            }
         if "cross_node_leontief_assignments" not in tables:
             result["missing_tables"] = ["cross_node_leontief_assignments"]
         else:

@@ -22,6 +22,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import time
 
 import pytest
 
@@ -204,7 +205,7 @@ def _provenance(bus: Path) -> tuple:
     con = sqlite3.connect(str(bus))
     try:
         return con.execute(
-            "SELECT control_sha256, updated_at_ms FROM"
+            "SELECT control_sha256, updated_at_ms, source_updated_at_ms FROM"
             " ipc_movy_control_assignment_provenance WHERE target_name='scallop'"
         ).fetchone()
     finally:
@@ -243,6 +244,7 @@ def test_r3_published_source_switch_same_plan_reapplies_via_receipt(
     s1_row = _full_row(bus)
     saved = _provenance(bus)
     assert saved[0] == control._control_sha256(control._control_material_from_row(s1_row))
+    assert saved[2] == 1_000
 
     published = _publish_s2(ipc)
     assert published["status"] == "PUBLISHED"
@@ -304,6 +306,7 @@ def test_r3_published_source_switch_same_plan_reapplies_via_receipt(
     assert _count(bus, "ipc_movy_control_assignment_provenance") == 1
     assert updated[0] == control._control_sha256(control._control_material_from_row(final_row))
     assert updated[1] == 6_000
+    assert updated[2] == 2_000
 
     # A byte-identical replay of the same plan stays a duplicate.
     replay = control.run_assignment_control_once(
@@ -409,6 +412,282 @@ def test_r3_timestamp_tamper_after_publish_stays_replay_conflict(
         con.close()
 
 
+def test_r4_source_transition_assignment_timestamp_mismatch_is_replay_conflict(
+    tmp_path: Path,
+) -> None:
+    """A matching assignment hash cannot authenticate a changed receipt time."""
+    canonical, ipc, bus = _applied_fixture(tmp_path)
+    _publish_s2(ipc)
+    baseline = _full_row(bus)
+    saved = _provenance(bus)
+    assert saved[2] == 1_000
+
+    con = sqlite3.connect(str(bus))
+    try:
+        # Keep both full-control hashes and both selector states intact. Only
+        # the backward assignment anchor's source timestamp is unproven.
+        con.execute(
+            "UPDATE ipc_movy_control_source_transition_provenance"
+            " SET from_updated_at_ms=999 WHERE target_name='scallop'"
+        )
+        con.commit()
+        assert con.execute(
+            "SELECT from_updated_at_ms"
+            " FROM ipc_movy_control_source_transition_provenance"
+            " WHERE target_name='scallop'"
+        ).fetchone()[0] == 999
+    finally:
+        con.close()
+
+    with pytest.raises(ValueError, match="REPLAY_CONFLICT"):
+        control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=6_000)
+
+    assert _full_row(bus) == baseline
+    assert _provenance(bus) == saved
+    assert _count(bus, "ipc_movy_control_source_transition_provenance") == 1
+
+
+def test_r4_feedback_state_timestamp_mismatch_is_replay_conflict(
+    tmp_path: Path,
+) -> None:
+    """A feedback edge is valid only at the source time of its after-state."""
+    canonical, ipc, bus = _applied_fixture(tmp_path)
+    observation = {
+        "run_id": "r4-feedback-time", "framework_id": "Movy_Concolic",
+        "target_slug": "scallop", "module_fn": "pool::liquidate",
+        "defect_class": "oracle_lag", "reward_class": "CLASS2_COVERAGE",
+        "observed_delta": 1.0, "source_sha256": "d" * 64,
+        "observed_at_ms": 5_500,
+    }
+    con = sqlite3.connect(str(bus), isolation_level=None)
+    try:
+        control._configure_rw(con)
+        feedback = control.apply_observation_feedback(con, [observation])
+    finally:
+        con.close()
+    assert feedback["controls_reordered"] == 1
+    assert feedback["feedback_receipts"] == 1
+    _publish_s2(ipc)
+    baseline = _full_row(bus)
+    saved = _provenance(bus)
+
+    con = sqlite3.connect(str(bus))
+    try:
+        # The feedback after-state is the source receipt's from-state at
+        # t=1000. A contradictory feedback source time must not be walked.
+        con.execute(
+            "UPDATE ipc_movy_control_feedback_provenance"
+            " SET source_updated_at_ms=999 WHERE target_name='scallop'"
+        )
+        con.commit()
+        assert con.execute(
+            "SELECT source_updated_at_ms FROM ipc_movy_control_feedback_provenance"
+            " WHERE target_name='scallop'"
+        ).fetchone()[0] == 999
+    finally:
+        con.close()
+
+    with pytest.raises(ValueError, match="REPLAY_CONFLICT"):
+        control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=6_000)
+
+    assert _full_row(bus) == baseline
+    assert _provenance(bus) == saved
+    assert _count(bus, "ipc_movy_control_feedback_provenance") == 1
+    assert _count(bus, "ipc_movy_control_source_transition_provenance") == 1
+
+
+def test_r4_legacy_schema_migration_fail_closed_then_fresh_assignment(
+    tmp_path: Path,
+) -> None:
+    """Legacy provenance gains a nullable-free but unproven source sentinel."""
+    canonical, _reference_ipc, reference_bus = _applied_fixture(tmp_path)
+    reference_control = _full_row(reference_bus)
+    legacy_projection = (
+        "target_name,generation_id,snapshot_sha256,checkpoint_seq,package_digest,"
+        "evidence_package_digest,assignment_digest,assignment_ids_json,control_sha256,"
+        "selector_before_sha256,selector_after_sha256,updated_at_ms"
+    )
+    con = sqlite3.connect(str(reference_bus))
+    try:
+        reference_provenance = con.execute(
+            f"SELECT {legacy_projection}"
+            " FROM ipc_movy_control_assignment_provenance WHERE target_name='scallop'"
+        ).fetchone()
+    finally:
+        con.close()
+
+    # Build a second real bus with the pre-R4 assignment table.  The existing
+    # row is copied through explicit projections; no DROP, DELETE or reset is
+    # used to manufacture the legacy fixture.
+    ipc = tmp_path / "legacy-ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    source = _bus(tmp_path / "legacy-source.sqlite3")
+    _generation_with_assignments(source)
+    lanes = tmp_path / "legacy-lanes"
+    export_evidence_lanes(
+        source, lanes, GENERATION, source_generation=GENERATION,
+        package_digest=PACKAGE, lane_allowlist=("assignments",), require_bound=True,
+    )
+    assert import_evidence_lanes(
+        lanes, bus, GENERATION, PACKAGE, lane_allowlist=("assignments",),
+    )["status"] == "IMPORTED"
+    _control_document(ipc, updated_at_ms=1_000)
+
+    legacy_ddl = control.CONTROL_ASSIGNMENT_PROVENANCE_DDL.replace(
+        "    source_updated_at_ms INTEGER NOT NULL,\n", "",
+    )
+    assert "source_updated_at_ms" not in legacy_ddl
+    con = sqlite3.connect(str(bus))
+    try:
+        con.execute(legacy_ddl)
+        con.execute(
+            """INSERT INTO ipc_movy_control (
+                target_name,checkpoint,package_digest,privilege_fns_csv,
+                include_modules_csv,include_functions_csv,pyth_status,
+                pyth_freshness_ms,pyth_vaa_verified,pyth_feed_count,
+                mutation_policy_bcs,updated_at_ms
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            reference_control,
+        )
+        con.execute(
+            f"INSERT INTO ipc_movy_control_assignment_provenance ({legacy_projection})"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            reference_provenance,
+        )
+        con.commit()
+        before_columns = [
+            str(row[1]) for row in con.execute(
+                "PRAGMA table_info(ipc_movy_control_assignment_provenance)"
+            )
+        ]
+        before_provenance = con.execute(
+            f"SELECT {legacy_projection}"
+            " FROM ipc_movy_control_assignment_provenance WHERE target_name='scallop'"
+        ).fetchone()
+    finally:
+        con.close()
+    assert "source_updated_at_ms" not in before_columns
+    baseline = _full_row(bus)
+
+    # The additive migration survives the conflict, while the old row keeps
+    # every original value and receives only the unproven source sentinel 0.
+    with pytest.raises(ValueError, match="REPLAY_CONFLICT"):
+        control.run_assignment_control_once(ipc, canonical_export=canonical, now_ms=6_000)
+
+    con = sqlite3.connect(str(bus))
+    try:
+        info = con.execute(
+            "PRAGMA table_info(ipc_movy_control_assignment_provenance)"
+        ).fetchall()
+        assert [str(row[1]) for row in info] == before_columns + ["source_updated_at_ms"]
+        assert str(info[-1][2]).upper() == "INTEGER"
+        assert int(info[-1][3]) == 1  # NOT NULL, including migrated rows.
+        assert con.execute(
+            f"SELECT {legacy_projection}"
+            " FROM ipc_movy_control_assignment_provenance WHERE target_name='scallop'"
+        ).fetchone() == before_provenance
+        migrated_source = con.execute(
+            "SELECT source_updated_at_ms FROM ipc_movy_control_assignment_provenance"
+            " WHERE target_name='scallop'"
+        ).fetchone()[0]
+        assert migrated_source == 0
+        assert migrated_source != before_provenance[-1]  # never applied_at_ms
+    finally:
+        con.close()
+    assert _full_row(bus) == baseline
+
+    # A strictly newer source over the exact saved assignment row is a fresh
+    # application, not an unchecked replay.  It repairs the provenance with a
+    # positive source timestamp and keeps the normal reader-visible fields.
+    _control_document(ipc, updated_at_ms=2_000, freshness=500, feed_ids=["feed-1"])
+    fresh = control.run_assignment_control_once(
+        ipc, canonical_export=canonical, now_ms=7_000,
+    )
+    assert fresh["status"] == "NO_SELECTOR_EFFECT", fresh
+    assert fresh["control_rows_updated"] == 1
+    assert fresh["duplicates"] == 0
+    assert fresh["E2"] == 0 and fresh["E3"] == 0
+    assert fresh["full_loop_accepted"] is False
+    saved = _provenance(bus)
+    assert saved[1] == 7_000
+    assert saved[2] == 2_000
+    assert saved[2] > 0
+    assert _count(bus, "ipc_movy_control_assignment_provenance") == 1
+    readback = fresh["readback"]["scallop"]
+    assert readback["updated_at_ms"] == 2_000
+    assert readback["pyth_freshness_ms"] == 500
+    assert readback["pyth_feed_count"] == 1
+
+
+def test_r4_legacy_assignment_lane_revocation_and_expiry_fail_closed(
+    tmp_path: Path,
+) -> None:
+    from scripts.ops.sync_jetson_leontief_cross_node import (
+        read_cross_node_bus, revoke_evidence_generation,
+    )
+
+    _canonical_path, _ipc, bus = _applied_fixture(tmp_path)
+    live = control._read_assignment_lane_legacy(
+        bus, generation=GENERATION, package_digest=PACKAGE,
+    )
+    assert live["status"] == "OK"
+    assert live["assignment_count"] == 2
+    assert live["reader_effect"] is True
+    assert live["generation_state"]["revoked"] is False
+
+    now_ms = int(time.time() * 1000)
+    con = sqlite3.connect(str(bus))
+    try:
+        changed = con.execute(
+            "UPDATE cross_node_generation_state SET last_confirmed_at_ms=?"
+            " WHERE generation_id=? AND package_digest=?",
+            (now_ms - 120_000, GENERATION["generation_id"], PACKAGE),
+        )
+        assert changed.rowcount == 1
+        con.commit()
+    finally:
+        con.close()
+
+    expired = control._read_assignment_lane_legacy(
+        bus, generation=GENERATION, package_digest=PACKAGE, max_age_seconds=60,
+    )
+    assert expired["status"] == "GENERATION_EXPIRED"
+    assert expired["assignments"] == []
+    assert expired["assignment_count"] == 0
+    assert expired["reader_effect"] is False
+    regular_expired = read_cross_node_bus(
+        bus, generation=GENERATION, package_digest=PACKAGE,
+        max_age_seconds=60, lane_allowlist=("assignments",),
+    )
+    assert regular_expired["status"] == expired["status"]
+    assert regular_expired["assignment_count"] == 0
+    for bad in (-1, "60", True):
+        with pytest.raises(ValueError, match="max_age_seconds"):
+            control._read_assignment_lane_legacy(
+                bus, generation=GENERATION, package_digest=PACKAGE,
+                max_age_seconds=bad,
+            )
+
+    revoke_evidence_generation(
+        bus, GENERATION, PACKAGE, reason="legacy-assignment-reader-r4", now_ms=now_ms,
+    )
+    revoked = control._read_assignment_lane_legacy(
+        bus, generation=GENERATION, package_digest=PACKAGE, max_age_seconds=60,
+    )
+    assert revoked["status"] == "GENERATION_REVOKED"
+    assert revoked["revoke_reason"] == "legacy-assignment-reader-r4"
+    assert revoked["assignments"] == []
+    assert revoked["assignment_count"] == 0
+    assert revoked["reader_effect"] is False
+    regular_revoked = read_cross_node_bus(
+        bus, generation=GENERATION, package_digest=PACKAGE,
+        max_age_seconds=60, lane_allowlist=("assignments",),
+    )
+    assert regular_revoked["status"] == revoked["status"]
+    assert regular_revoked["assignment_count"] == 0
+    assert regular_revoked["reader_effect"] is False
+
+
 def test_r3_unpublished_or_older_source_stays_replay_conflict(
     tmp_path: Path,
 ) -> None:
@@ -497,6 +776,15 @@ def test_r3_receipt_chain_survives_feedback_before_publish(
     assert reapplied["readback"]["scallop"]["privilege_functions"] == [
         "pool::swap", "pool::liquidate",
     ]
+    assert _provenance(bus)[2] == 2_000
+    con = sqlite3.connect(str(bus))
+    try:
+        assert con.execute(
+            "SELECT source_updated_at_ms FROM ipc_movy_control_feedback_provenance"
+            " WHERE target_name='scallop'"
+        ).fetchone()[0] == 1_000
+    finally:
+        con.close()
 
 
 # ---------------------------------------------------------------------------

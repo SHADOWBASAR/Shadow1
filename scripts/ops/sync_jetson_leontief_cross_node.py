@@ -614,13 +614,15 @@ CROSS_NODE_EVIDENCE_PAGE_ACK_DDL = """CREATE TABLE IF NOT EXISTS cross_node_evid
     checkpoint_seq INTEGER NOT NULL,
     package_digest TEXT NOT NULL,
     lane TEXT NOT NULL,
+    export_snapshot_id TEXT NOT NULL,
     page_index INTEGER NOT NULL,
     page_count INTEGER NOT NULL,
     digest TEXT NOT NULL,
     row_count INTEGER NOT NULL,
     acked_at_ms INTEGER NOT NULL,
-    PRIMARY KEY(generation_id, snapshot_sha256, checkpoint_seq, package_digest, lane, page_index, digest)
+    PRIMARY KEY(generation_id, snapshot_sha256, checkpoint_seq, package_digest, lane, export_snapshot_id, page_index, digest)
 ) STRICT"""
+CROSS_NODE_EVIDENCE_PAGE_ACK_LEGACY_TABLE = "cross_node_evidence_page_ack_pre_export_pk"
 _REVOKING_IMPORT_STATUSES = frozenset({
     "REPLAY_CONFLICT", "IMPORT_FAILED", "TARGET_SCHEMA_MISSING",
     "INVALID_LANE", "READER_EFFECT_MISSING",
@@ -1071,16 +1073,6 @@ def export_evidence_lanes(
                     "generation_id": saved[2], "snapshot_sha256": saved[3],
                     "checkpoint_seq": saved[4], "package_digest": saved[5],
                 }
-        sidecar_conflict = any(
-            (
-                bound_package is not None
-                and str(binding.get("package_digest") or "").strip() != bound_package
-            )
-            or str(binding.get("generation_id") or "") != str(expected_identity["generation_id"])
-            or str(binding.get("snapshot_sha256") or "").strip().lower() != str(expected_identity["snapshot_sha256"]).strip().lower()
-            or int(binding.get("checkpoint_seq") or 0) != int(expected_identity["checkpoint_seq"])
-            for binding in sidecar_bindings.values()
-        )
         if "ipc_closed_loop_receipts" in tables:
             for receipt_row in con.execute(
                 "SELECT run_id, generation_id, snapshot_sha256, checkpoint_seq"
@@ -1332,6 +1324,42 @@ def export_evidence_lanes(
                 if page_size is None
                 else [rows[index:index + page_size] for index in range(0, len(rows), page_size)] or [[]]
             )
+            export_snapshot_id: str | None = None
+            if page_size is not None:
+                # One immutable identity for the COMPLETE paged row snapshot.
+                # Every page digest covers this value, so ACKs from distinct
+                # exports can never be combined into a synthetic complete set.
+                export_snapshot_id = hashlib.sha256(
+                    _evidence_canonical_json({
+                        "lane": lane,
+                        "generation": generation_identity,
+                        "generation_check": generation_check,
+                        "package_digest": bound_package,
+                        "page_size": page_size,
+                        "page_count": len(page_rows_list),
+                        "rows": rows,
+                    }).encode("utf-8")
+                ).hexdigest()
+
+            def _page_sidecar_conflict(page_rows: list[dict[str, Any]]) -> bool:
+                """Scope sidecar conflicts to rows actually present in this page."""
+                for row in page_rows:
+                    binding = sidecar_bindings.get((lane, str(row.get("run_id") or "")))
+                    if binding is None:
+                        continue
+                    if (
+                        (
+                            bound_package is not None
+                            and str(binding.get("package_digest") or "").strip() != bound_package
+                        )
+                        or str(binding.get("generation_id") or "") != str(expected_identity["generation_id"])
+                        or str(binding.get("snapshot_sha256") or "").strip().lower()
+                        != str(expected_identity["snapshot_sha256"]).strip().lower()
+                        or int(binding.get("checkpoint_seq") or 0) != int(expected_identity["checkpoint_seq"])
+                    ):
+                        return True
+                return False
+
             page_results: list[dict[str, Any]] = []
             for page_index, page_rows in enumerate(page_rows_list, start=1):
                 paging = None
@@ -1341,7 +1369,9 @@ def export_evidence_lanes(
                         "page_index": page_index,
                         "page_count": len(page_rows_list),
                         "complete": page_index == len(page_rows_list),
+                        "export_snapshot_id": export_snapshot_id,
                     }
+                sidecar_conflict = _page_sidecar_conflict(page_rows)
                 digest_check = dict(generation_check)
                 if sidecar_conflict:
                     digest_check["provenance_conflict"] = True
@@ -1436,6 +1466,66 @@ class _LaneValidationError(ValueError):
         self.code = code
 
 
+def _ensure_cross_node_page_ack_schema(con: sqlite3.Connection) -> None:
+    """Add export identity to the ACK key without deleting any ledger rows.
+
+    SQLite cannot extend a PRIMARY KEY with ALTER TABLE. The old table is
+    therefore renamed and retained as an auditable legacy copy, every row is
+    copied into the new export-aware table, and the whole migration runs in
+    the importer's BEGIN IMMEDIATE transaction. Legacy rows without an export
+    identity receive a per-digest legacy id, which never unions separate
+    historical pages into a synthetic complete export.
+    """
+    con.execute(CROSS_NODE_EVIDENCE_PAGE_ACK_DDL)
+    info = list(con.execute("PRAGMA table_info(cross_node_evidence_page_ack)"))
+    columns = {str(row[1]) for row in info}
+    primary_key = {str(row[1]) for row in info if int(row[5]) > 0}
+    if "export_snapshot_id" in primary_key:
+        return
+    if "export_snapshot_id" not in columns:
+        con.execute(
+            "ALTER TABLE cross_node_evidence_page_ack"
+            " ADD COLUMN export_snapshot_id TEXT NOT NULL DEFAULT ''"
+        )
+    con.execute(
+        "UPDATE cross_node_evidence_page_ack"
+        " SET export_snapshot_id='legacy:'||digest"
+        " WHERE export_snapshot_id IS NULL OR export_snapshot_id=''"
+    )
+    legacy_table = CROSS_NODE_EVIDENCE_PAGE_ACK_LEGACY_TABLE
+    if con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (legacy_table,),
+    ).fetchone() is not None:
+        raise _LaneValidationError(
+            "IMPORT_FAILED",
+            f"ACK migration legacy table already exists: {legacy_table}",
+        )
+    con.execute(
+        f"ALTER TABLE cross_node_evidence_page_ack RENAME TO {legacy_table}"
+    )
+    con.execute(CROSS_NODE_EVIDENCE_PAGE_ACK_DDL)
+    column_list = (
+        "generation_id,snapshot_sha256,checkpoint_seq,package_digest,lane,"
+        "export_snapshot_id,page_index,page_count,digest,row_count,acked_at_ms"
+    )
+    # Plain INSERT (never OR IGNORE): silently dropping a legacy row here
+    # would violate the additive migration contract and roll back instead.
+    con.execute(
+        f"INSERT INTO cross_node_evidence_page_ack ({column_list})"
+        f" SELECT {column_list} FROM {legacy_table}"
+    )
+    migrated = int(con.execute(
+        "SELECT count(*) FROM cross_node_evidence_page_ack"
+    ).fetchone()[0])
+    preserved = int(con.execute(f"SELECT count(*) FROM {legacy_table}").fetchone()[0])
+    if migrated != preserved:
+        raise _LaneValidationError(
+            "IMPORT_FAILED",
+            "ACK migration row-count readback differs from the legacy table",
+        )
+
+
 def read_evidence_lane(
     lane_path: Path,
     generation: Mapping[str, Any],
@@ -1508,6 +1598,7 @@ def read_evidence_lane(
         page_index = paging.get("page_index")
         page_count = paging.get("page_count")
         complete = paging.get("complete")
+        export_snapshot_id = paging.get("export_snapshot_id")
         if (
             isinstance(page_size, bool) or not isinstance(page_size, int)
             or not CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[0] <= page_size <= CROSS_NODE_EVIDENCE_PAGE_SIZE_BOUNDS[1]
@@ -1516,6 +1607,8 @@ def read_evidence_lane(
             or page_count < 1 or page_index < 1 or page_index > page_count
             or not isinstance(complete, bool)
             or complete != (page_index == page_count)
+            or not isinstance(export_snapshot_id, str)
+            or re.fullmatch(r"[0-9a-f]{64}", export_snapshot_id) is None
             or len(rows) > page_size
         ):
             raise _LaneValidationError("INVALID_LANE", "lane paging is inconsistent")
@@ -1756,8 +1849,15 @@ def evidence_delivery_status(
         tables = {str(row[0]) for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if "cross_node_evidence_page_ack" not in tables:
             return {"status": "NO_ACKS", "complete": False, "lanes": {}}
+        ack_columns = {
+            str(row[1])
+            for row in con.execute("PRAGMA table_info(cross_node_evidence_page_ack)")
+        }
+        export_select = (
+            "export_snapshot_id" if "export_snapshot_id" in ack_columns else "NULL"
+        )
         rows = con.execute(
-            "SELECT lane,page_index,page_count,digest,row_count,acked_at_ms"
+            f"SELECT lane,page_index,page_count,digest,row_count,acked_at_ms,{export_select},rowid"
             " FROM cross_node_evidence_page_ack WHERE generation_id=? AND snapshot_sha256=?"
             " AND checkpoint_seq=? AND package_digest=?",
             (expected["generation_id"], expected["snapshot_sha256"],
@@ -1773,16 +1873,48 @@ def evidence_delivery_status(
         if not per_lane:
             lanes[lane] = {"status": "NO_ACKS", "complete": False, "pending_pages": []}
             continue
-        page_count = max(int(row[2]) for row in per_lane)
-        acked = sorted({int(row[1]) for row in per_lane})
-        pending = [index for index in range(1, page_count + 1) if index not in set(acked)]
+        exports: dict[str, list[sqlite3.Row | tuple[Any, ...]]] = {}
+        for row in per_lane:
+            export_id = str(row[6]) if row[6] else "legacy:" + str(row[3])
+            exports.setdefault(export_id, []).append(row)
+        # The most recently acknowledged export is the continuation contract.
+        # Older exports stay auditable but never contribute pages or row counts.
+        export_id = max(
+            exports,
+            key=lambda key: (
+                max(int(row[5]) for row in exports[key]),
+                max(int(row[7]) for row in exports[key]),
+                key,
+            ),
+        )
+        selected = exports[export_id]
+        page_counts = {int(row[2]) for row in selected}
+        page_count = max(page_counts)
+        conflict = len(page_counts) != 1
+        by_page: dict[int, sqlite3.Row | tuple[Any, ...]] = {}
+        for row in selected:
+            index = int(row[1])
+            signature = (str(row[3]), int(row[2]), int(row[4]))
+            previous = by_page.get(index)
+            if previous is not None and (
+                str(previous[3]), int(previous[2]), int(previous[4])
+            ) != signature:
+                conflict = True
+            if previous is None or int(row[7]) > int(previous[7]):
+                by_page[index] = row
+        acked = sorted(by_page)
+        pending = [index for index in range(1, page_count + 1) if index not in by_page]
+        complete = not conflict and not pending
         lanes[lane] = {
-            "status": "COMPLETE" if not pending else "PENDING_PAGES",
-            "complete": not pending,
+            "status": "COMPLETE" if complete else "ACK_CONFLICT" if conflict else "PENDING_PAGES",
+            "complete": complete,
+            "export_snapshot_id": export_id,
             "page_count": page_count,
             "acked_pages": acked,
             "pending_pages": pending,
-            "acked_row_count": sum(int(row[4]) for row in per_lane),
+            "acked_row_count": (
+                sum(int(row[4]) for row in by_page.values()) if not conflict else 0
+            ),
         }
     complete = bool(lanes) and all(bool(entry.get("complete")) for entry in lanes.values())
     return {"status": "COMPLETE" if complete else "PENDING_PAGES",
@@ -1807,13 +1939,26 @@ def _revoke_after_import_failure(
         return {"status": "REVOCATION_FAILED", "error": f"{type(exc).__name__}: {exc}"}
 
 
-def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None = None, package_digest: str | None = None, run_ids: list[str] | None = None, max_age_seconds: float | None = None) -> dict[str, Any]:
+def read_cross_node_bus(
+    bus_path: Path, *,
+    generation: Mapping[str, Any] | None = None,
+    package_digest: str | None = None,
+    run_ids: list[str] | None = None,
+    max_age_seconds: float | None = None,
+    lane_allowlist: Any = None,
+) -> dict[str, Any]:
     """Read allowed lanes from one RO snapshot with required provenance."""
     path = Path(bus_path)
     if not path.is_file():
         return {"status": "MISSING_BUS", "bus_path": str(path), "observations": [], "effect_receipts": [], "assignments": []}
     expected = _generation_identity(generation) if generation is not None else None
     package = _package_binding(package_digest) if package_digest is not None else None
+    selected_lanes = _lane_allowlist(
+        lane_allowlist,
+        default=("observations", "effect_receipts", "assignments"),
+    )
+    if any(lane not in {"observations", "effect_receipts", "assignments"} for lane in selected_lanes):
+        raise ValueError("read lane allowlist contains a non-readable lane")
     con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=5.0)
     try:
         con.execute("PRAGMA busy_timeout=5000")
@@ -1863,6 +2008,8 @@ def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None 
                 }
         wanted = set(run_ids) if run_ids is not None else None
         for lane, table in (("observations", "ipc_framework_observations"), ("effect_receipts", "ipc_closed_loop_receipts")):
+            if lane not in selected_lanes:
+                continue
             if table not in tables:
                 result.setdefault("missing_tables", []).append(table)
                 continue
@@ -1887,7 +2034,7 @@ def read_cross_node_bus(bus_path: Path, *, generation: Mapping[str, Any] | None 
                     continue
                 result[lane].append(row)
         table = "cross_node_leontief_assignments"
-        if table in tables:
+        if "assignments" in selected_lanes and table in tables:
             for raw in con.execute(
                 "SELECT assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel "
                 "FROM cross_node_leontief_assignments ORDER BY rank,assignment_id"
@@ -1976,7 +2123,7 @@ def _lane_file_name_lane(name: str) -> str | None:
     digest16 = digest_part[:-5] if digest_part.endswith(".json") else ""
     if len(digest16) != 16 or any(ch not in "0123456789abcdef" for ch in digest16):
         return None
-    paged = len(parts) >= 5 and re.fullmatch(r"p\d{4}", parts[-2]) is not None
+    paged = len(parts) >= 5 and re.fullmatch(r"p[0-9]{4,}", parts[-2]) is not None
     if paged:
         if not parts[-3]:
             return None
@@ -2064,7 +2211,7 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     superseded_by_lane: dict[str, list[Path]] = {}
     for lane_name, group in files_by_lane.items():
         if lane_name in selected_lanes:
-            paged = [item for item in group if re.search(r"_p\d{4}_", item.name)]
+            paged = [item for item in group if re.search(r"_p[0-9]{4,}_", item.name)]
             if paged:
                 # A paged delivery is a SET, not one newest file: every
                 # verified page must remain active until its ack is written.
@@ -2247,6 +2394,7 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
     reports: dict[str, Any] = {}
     delivered_files: list[Path] = []
     page_meta: list[dict[str, Any]] = []
+    active_export_snapshots: dict[str, str] = {}
     seen = 0
     for path in active:
         try:
@@ -2260,8 +2408,21 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
             return fail("PACKAGE_MISMATCH_SKIPPED", skipped_files=skipped)
         lane = str(payload["lane"])
         paging = payload.get("paging")
+        if paging is not None:
+            export_snapshot_id = str(paging["export_snapshot_id"])
+            previous_export = active_export_snapshots.get(lane)
+            if previous_export is not None and previous_export != export_snapshot_id:
+                return fail(
+                    "INVALID_LANE",
+                    f"lane pages mix export snapshots: {lane}",
+                )
+            active_export_snapshots[lane] = export_snapshot_id
+        else:
+            # A legacy whole-file delivery is a one-page export by itself.
+            export_snapshot_id = "legacy:" + str(payload["digest"])
         page_meta.append({
             "lane": lane,
+            "export_snapshot_id": export_snapshot_id,
             "page_index": int((paging or {}).get("page_index", 1)),
             "page_count": int((paging or {}).get("page_count", 1)),
             "digest": str(payload["digest"]),
@@ -2347,6 +2508,27 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         con.execute("PRAGMA busy_timeout=20000")
         con.execute("PRAGMA foreign_keys=ON")
         con.execute("BEGIN IMMEDIATE")
+        # The RO prechecks above cannot close the race before this write lock.
+        # Recheck the exact generation under BEGIN IMMEDIATE so a concurrent
+        # revocation or newer checkpoint can never be overwritten by import.
+        con.execute(CROSS_NODE_GENERATION_STATE_DDL)
+        locked_state = _generation_state_row(con, expected, package)
+        if locked_state is not None and locked_state.get("revoked_at_ms") is not None:
+            raise _LaneValidationError(
+                "GENERATION_REVOKED_SKIPPED",
+                "generation was revoked before the import write lock",
+            )
+        locked_newer = con.execute(
+            "SELECT checkpoint_seq FROM cross_node_generation_state"
+            " WHERE package_digest=? AND revoked_at_ms IS NULL"
+            " AND checkpoint_seq > ? ORDER BY checkpoint_seq DESC LIMIT 1",
+            (package, int(expected["checkpoint_seq"])),
+        ).fetchone()
+        if locked_newer is not None:
+            raise _LaneValidationError(
+                "STALE_GENERATION_SKIPPED",
+                "a newer generation was confirmed before the import write lock",
+            )
         obs = ["run_id", "framework_id", "target_slug", "module_fn", "defect_class", "reward_class", "observed_delta", "source_sha256", "observed_at_ms"]
         rec = ["run_id", "target", "invariant_id", "leontief_prior", "ucb_arm", "verifier_family", "verdict", "patched_control", "next_decision", "payload_sha256", "recorded_at_ms", "generation_id", "snapshot_sha256", "checkpoint_seq"]
         target_columns = {table: {str(row[1]) for row in con.execute(f"PRAGMA table_info({table})")} for table in ("ipc_framework_observations", "ipc_closed_loop_receipts")}
@@ -2361,7 +2543,7 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
         if native_obs:
             obs = obs + provenance_fields
         con.execute(CROSS_NODE_PROVENANCE_DDL)
-        con.execute(CROSS_NODE_EVIDENCE_PAGE_ACK_DDL)
+        _ensure_cross_node_page_ack_schema(con)
         con.execute(CROSS_NODE_GENERATION_STATE_DDL)
 
         def persist_provenance(lane: str, evidence_id: str, row: Mapping[str, Any]) -> None:
@@ -2534,12 +2716,12 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
             con.execute(
                 "INSERT OR IGNORE INTO cross_node_evidence_page_ack"
                 " (generation_id,snapshot_sha256,checkpoint_seq,package_digest,lane,"
-                " page_index,page_count,digest,row_count,acked_at_ms)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                " export_snapshot_id,page_index,page_count,digest,row_count,acked_at_ms)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (expected["generation_id"], expected["snapshot_sha256"],
                  int(expected["checkpoint_seq"]), package, meta["lane"],
-                 meta["page_index"], meta["page_count"], meta["digest"],
-                 meta["row_count"], now_ms),
+                 meta["export_snapshot_id"], meta["page_index"], meta["page_count"],
+                 meta["digest"], meta["row_count"], now_ms),
             )
         # Register the confirmed generation and additively revoke superseded
         # older generations of the same package; no evidence is deleted.
@@ -2549,8 +2731,8 @@ def import_evidence_lanes(lane_dir: Path, target_bus: Path, generation: Mapping[
             " first_seen_at_ms,last_confirmed_at_ms,revoked_at_ms,revoke_reason)"
             " VALUES (?,?,?,?,?,?,NULL,NULL)"
             " ON CONFLICT(generation_id,snapshot_sha256,checkpoint_seq,package_digest)"
-            " DO UPDATE SET last_confirmed_at_ms=excluded.last_confirmed_at_ms,"
-            " revoked_at_ms=NULL,revoke_reason=NULL",
+            " DO UPDATE SET last_confirmed_at_ms=excluded.last_confirmed_at_ms"
+            " WHERE cross_node_generation_state.revoked_at_ms IS NULL",
             (expected["generation_id"], expected["snapshot_sha256"],
              int(expected["checkpoint_seq"]), package, now_ms, now_ms),
         )

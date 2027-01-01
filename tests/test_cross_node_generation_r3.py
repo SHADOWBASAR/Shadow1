@@ -39,6 +39,7 @@ from research.quality_atlas.release_learning import (  # noqa: E402
     compute_leontief_generation_id,
     write_canonical_leontief_sbf_and_arrow,
 )
+from scripts.ops import sync_jetson_leontief_cross_node as sync  # noqa: E402
 from scripts.ops.run_jetson_cuda_leontief_worker import (  # noqa: E402
     read_canonical_leontief_generation,
 )
@@ -755,3 +756,544 @@ def test_runner_binds_success_to_the_writer_generation_not_a_stale_run(tmp_path:
                                  package_digest=EVIDENCE_PACKAGE)
     assert closed["status"] == "GENERATION_REVOKED"
     assert closed["reader_effect"] is False
+
+
+# ---------------------------------------------------------------------------
+# CR-R4 cross-node review regressions (isolated E1 canaries only)
+# ---------------------------------------------------------------------------
+def _bound_observation(run_id: str) -> dict:
+    return {
+        "run_id": run_id,
+        "framework_id": "Z3_cvc5_SMT",
+        "target_slug": "cetus_clmm",
+        "module_fn": "pool::swap",
+        "defect_class": "oracle_lag",
+        "reward_class": "UNPROVEN",
+        "observed_delta": 0.0,
+        "source_sha256": "a" * 64,
+        "observed_at_ms": 1000,
+        "generation_id": EVIDENCE_GENERATION["generation_id"],
+        "snapshot_sha256": SNAPSHOT_E1,
+        "checkpoint_seq": CP,
+        "package_digest": EVIDENCE_PACKAGE,
+    }
+
+
+def _write_observation_page(
+    directory: Path,
+    *,
+    export_snapshot_id: str,
+    page_index: int,
+    page_count: int,
+    run_id: str,
+) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    row = _bound_observation(run_id)
+    paging = {
+        "page_size": 1,
+        "page_index": page_index,
+        "page_count": page_count,
+        "complete": page_index == page_count,
+        "export_snapshot_id": export_snapshot_id,
+    }
+    check = {"status": "BOUND"}
+    digest = _lane_digest(
+        EVIDENCE_GENERATION, check, [row], EVIDENCE_PACKAGE, paging,
+    )
+    payload = {
+        "lane": "observations",
+        "generation": dict(EVIDENCE_GENERATION),
+        "generation_check": check,
+        "row_count": 1,
+        "digest": digest,
+        "rows": [row],
+        "package_digest": EVIDENCE_PACKAGE,
+        "paging": paging,
+    }
+    name = (
+        f"evidence_observations_{SNAPSHOT_E1[:8]}_p{page_index:04d}_"
+        f"{digest[:16]}.json"
+    )
+    path = directory / name
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def _create_pre_export_pk_ack_table(bus: Path, *, with_export_id: bool) -> None:
+    export_column = "export_snapshot_id TEXT NOT NULL," if with_export_id else ""
+    con = sqlite3.connect(str(bus))
+    try:
+        con.execute(
+            "CREATE TABLE cross_node_evidence_page_ack ("
+            "generation_id TEXT NOT NULL,snapshot_sha256 TEXT NOT NULL,"
+            "checkpoint_seq INTEGER NOT NULL,package_digest TEXT NOT NULL,"
+            f"lane TEXT NOT NULL,{export_column}"
+            "page_index INTEGER NOT NULL,page_count INTEGER NOT NULL,"
+            "digest TEXT NOT NULL,row_count INTEGER NOT NULL,acked_at_ms INTEGER NOT NULL,"
+            "PRIMARY KEY(generation_id,snapshot_sha256,checkpoint_seq,package_digest,"
+            "lane,page_index,digest)) STRICT"
+        )
+        con.commit()
+    finally:
+        con.close()
+
+
+def _insert_ack_row(
+    con: sqlite3.Connection, *, export_snapshot_id: str | None,
+    page_index: int, page_count: int, digest: str, acked_at_ms: int,
+) -> None:
+    values = (
+        EVIDENCE_GENERATION["generation_id"], SNAPSHOT_E1, CP, EVIDENCE_PACKAGE,
+        "observations", export_snapshot_id, page_index, page_count, digest, 1, acked_at_ms,
+    )
+    if export_snapshot_id is None:
+        con.execute(
+            "INSERT OR IGNORE INTO cross_node_evidence_page_ack "
+            "(generation_id,snapshot_sha256,checkpoint_seq,package_digest,lane,"
+            "page_index,page_count,digest,row_count,acked_at_ms) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            tuple(value for value in values if value is not None),
+        )
+        return
+    con.execute(
+        "INSERT OR IGNORE INTO cross_node_evidence_page_ack "
+        "(generation_id,snapshot_sha256,checkpoint_seq,package_digest,lane,"
+        "export_snapshot_id,page_index,page_count,digest,row_count,acked_at_ms) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        values,
+    )
+
+
+def test_assignment_only_reader_filters_and_never_falls_back_past_revocation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts.ops import shadow_control_channel_bridge as control
+
+    source = _source(tmp_path / "source.sqlite3", runs=1)
+    lanes = tmp_path / "lanes"
+    export_evidence_lanes(
+        source, lanes, EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    target = _bus(tmp_path / "target.sqlite3")
+    assert import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+    )["status"] == "IMPORTED"
+
+    assignment = {
+        "source_generation_id": "source-plan-r4",
+        "rank": 1,
+        "step": 1,
+        "target_key": "Scallop::pool::swap",
+        "is_exploration": 0,
+        "channel": "head",
+        "source_write_seq": 1,
+        "generation_id": EVIDENCE_GENERATION["generation_id"],
+        "snapshot_sha256": SNAPSHOT_E1,
+        "checkpoint_seq": CP,
+        "package_digest": EVIDENCE_PACKAGE,
+    }
+    assignment_id = sync._assignment_evidence_id(
+        assignment, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+    )
+    row_sha256 = hashlib.sha256(
+        sync._evidence_canonical_json(assignment).encode("utf-8")
+    ).hexdigest()
+    con = sqlite3.connect(str(target))
+    try:
+        con.execute(sync.CROSS_NODE_ASSIGNMENT_DDL)
+        con.execute(
+            "INSERT INTO cross_node_leontief_assignments "
+            "(assignment_id,source_generation_id,rank,step,target_key,is_exploration,channel) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (assignment_id, "source-plan-r4", 1, 1,
+             "Scallop::pool::swap", 0, "head"),
+        )
+        con.execute(
+            "INSERT INTO cross_node_evidence_provenance "
+            "(lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256) "
+            "VALUES (?,?,?,?,?,?,?)",
+            ("assignments", assignment_id, EVIDENCE_GENERATION["generation_id"],
+             SNAPSHOT_E1, CP, EVIDENCE_PACKAGE, row_sha256),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    def _legacy_must_not_run(*args, **kwargs):
+        pytest.fail("assignment reader TypeError-fell back to the legacy lane")
+
+    monkeypatch.setattr(control, "_read_assignment_lane_legacy", _legacy_must_not_run)
+    filtered = control._read_assignment_lane(
+        sync.read_cross_node_bus, target,
+        generation=EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    assert filtered["status"] == "OK"
+    assert filtered["assignment_count"] == 1
+    assert filtered["observation_count"] == 0
+    assert filtered["receipt_count"] == 0
+    assert filtered["observations"] == [] and filtered["effect_receipts"] == []
+    assert filtered["assignments"][0]["assignment_id"] == assignment_id
+
+    revoke_evidence_generation(
+        target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        reason="assignment-reader-r4", now_ms=1_800_000_000_000,
+    )
+    closed = control._read_assignment_lane(
+        sync.read_cross_node_bus, target,
+        generation=EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    assert closed["status"] == "GENERATION_REVOKED"
+    assert closed["assignment_count"] == 0 and closed["reader_effect"] is False
+    # The legacy no-allowlist call style is generation-closed as well.
+    legacy_style = read_cross_node_bus(
+        target, generation=EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    assert legacy_style["status"] == "GENERATION_REVOKED"
+    assert legacy_style["reader_effect"] is False
+
+
+def test_page_names_accept_five_digit_indices_without_dropping_the_page(
+    tmp_path: Path,
+) -> None:
+    lanes = tmp_path / "wide-pages"
+    export_id = "a" * 64
+    _write_observation_page(
+        lanes, export_snapshot_id=export_id, page_index=9999,
+        page_count=10000, run_id="run-page-9999",
+    )
+    _write_observation_page(
+        lanes, export_snapshot_id=export_id, page_index=10000,
+        page_count=10000, run_id="run-page-10000",
+    )
+    target = _bus(tmp_path / "wide-target.sqlite3")
+    result = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert result["status"] == "IMPORTED", result
+    assert result["imported"] == 2
+    ack = result["delivery"]["lanes"]["observations"]
+    assert ack["export_snapshot_id"] == export_id
+    assert ack["acked_pages"] == [9999, 10000]
+    assert ack["acked_row_count"] == 2
+    assert ack["complete"] is False
+
+
+def test_page_ack_completeness_and_row_count_use_one_export_snapshot(
+    tmp_path: Path,
+) -> None:
+    target = _bus(tmp_path / "ack-target.sqlite3")
+    old_lanes = tmp_path / "old-export"
+    old_id = "1" * 64
+    _write_observation_page(
+        old_lanes, export_snapshot_id=old_id, page_index=1,
+        page_count=2, run_id="run-old-1",
+    )
+    assert import_evidence_lanes(
+        old_lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )["status"] == "IMPORTED"
+
+    new_lanes = tmp_path / "new-export"
+    new_id = "2" * 64
+    _write_observation_page(
+        new_lanes, export_snapshot_id=new_id, page_index=2,
+        page_count=2, run_id="run-new-2",
+    )
+    assert import_evidence_lanes(
+        new_lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )["status"] == "IMPORTED"
+
+    # Old page 1 + new page 2 must not complete a synthetic mixed export.
+    pending = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = pending["lanes"]["observations"]
+    assert pending["status"] == "PENDING_PAGES" and pending["complete"] is False
+    assert lane["export_snapshot_id"] == new_id
+    assert lane["acked_pages"] == [2] and lane["pending_pages"] == [1]
+    assert lane["acked_row_count"] == 1
+
+    _write_observation_page(
+        new_lanes, export_snapshot_id=new_id, page_index=1,
+        page_count=2, run_id="run-new-1",
+    )
+    assert import_evidence_lanes(
+        new_lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )["status"] == "IMPORTED"
+    complete = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = complete["lanes"]["observations"]
+    # The observation export is complete; the unexported receipt lane keeps
+    # the aggregate delivery honestly pending.
+    assert complete["status"] == "PENDING_PAGES" and complete["complete"] is False
+    assert lane["status"] == "COMPLETE" and lane["complete"] is True
+    assert lane["export_snapshot_id"] == new_id
+    assert lane["acked_pages"] == [1, 2] and lane["pending_pages"] == []
+    # The historical export's page-1 row is not counted a second time.
+    assert lane["acked_row_count"] == 2
+
+
+def test_ack_pk_separates_identical_page_digest_across_export_snapshots(
+    tmp_path: Path,
+) -> None:
+    target = _bus(tmp_path / "ack-pk-target.sqlite3")
+    _create_pre_export_pk_ack_table(target, with_export_id=True)
+    old_id, new_id, trigger_id = "1" * 64, "2" * 64, "3" * 64
+    shared_digest = "d" * 64
+    con = sqlite3.connect(str(target))
+    try:
+        _insert_ack_row(
+            con, export_snapshot_id=old_id, page_index=1, page_count=2,
+            digest=shared_digest, acked_at_ms=100,
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    # A real import performs the additive old-PK -> export-aware-PK migration.
+    lanes = tmp_path / "ack-pk-trigger"
+    _write_observation_page(
+        lanes, export_snapshot_id=trigger_id, page_index=2,
+        page_count=2, run_id="ack-pk-trigger-row",
+    )
+    migrated = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert migrated["status"] == "IMPORTED", migrated
+
+    con = sqlite3.connect(str(target))
+    try:
+        primary_key = {
+            str(row[1]) for row in con.execute(
+                "PRAGMA table_info(cross_node_evidence_page_ack)"
+            ) if int(row[5]) > 0
+        }
+        assert "export_snapshot_id" in primary_key
+        assert con.execute(
+            "SELECT count(*) FROM cross_node_evidence_page_ack_pre_export_pk"
+        ).fetchone()[0] == 1
+        assert con.execute(
+            "SELECT export_snapshot_id FROM cross_node_evidence_page_ack WHERE digest=?",
+            (shared_digest,),
+        ).fetchone()[0] == old_id
+
+        # Same generation/lane/page/digest, but a different complete export.
+        # The old PK silently ignores this row; the export-aware PK must not.
+        _insert_ack_row(
+            con, export_snapshot_id=new_id, page_index=1, page_count=2,
+            digest=shared_digest, acked_at_ms=2_000_000_000_000,
+        )
+        con.commit()
+        saved_ids = {
+            str(row[0]) for row in con.execute(
+                "SELECT export_snapshot_id FROM cross_node_evidence_page_ack WHERE digest=?",
+                (shared_digest,),
+            )
+        }
+        assert saved_ids == {old_id, new_id}
+    finally:
+        con.close()
+
+    pending = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = pending["lanes"]["observations"]
+    assert lane["export_snapshot_id"] == new_id
+    assert lane["acked_pages"] == [1] and lane["pending_pages"] == [2]
+    assert lane["acked_row_count"] == 1 and lane["complete"] is False
+
+    con = sqlite3.connect(str(target))
+    try:
+        _insert_ack_row(
+            con, export_snapshot_id=new_id, page_index=2, page_count=2,
+            digest="e" * 64, acked_at_ms=2_000_000_000_001,
+        )
+        con.commit()
+        assert con.execute(
+            "SELECT count(*) FROM cross_node_evidence_page_ack_pre_export_pk"
+        ).fetchone()[0] == 1
+    finally:
+        con.close()
+    complete = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    lane = complete["lanes"]["observations"]
+    assert lane["export_snapshot_id"] == new_id
+    assert lane["status"] == "COMPLETE" and lane["complete"] is True
+    assert lane["acked_pages"] == [1, 2] and lane["pending_pages"] == []
+    assert lane["acked_row_count"] == 2
+
+
+def test_legacy_ack_without_export_id_stays_fail_closed_after_migration(
+    tmp_path: Path,
+) -> None:
+    target = _bus(tmp_path / "legacy-ack-target.sqlite3")
+    _create_pre_export_pk_ack_table(target, with_export_id=False)
+    legacy_digest = "f" * 64
+    con = sqlite3.connect(str(target))
+    try:
+        _insert_ack_row(
+            con, export_snapshot_id=None, page_index=1, page_count=2,
+            digest=legacy_digest, acked_at_ms=2_000_000_000_000,
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    before = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    before_lane = before["lanes"]["observations"]
+    assert before_lane["export_snapshot_id"] == "legacy:" + legacy_digest
+    assert before_lane["pending_pages"] == [2] and before_lane["complete"] is False
+
+    lanes = tmp_path / "legacy-ack-trigger"
+    _write_observation_page(
+        lanes, export_snapshot_id="4" * 64, page_index=2,
+        page_count=2, run_id="legacy-ack-trigger-row",
+    )
+    migrated = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+        lane_allowlist=("observations",),
+    )
+    assert migrated["status"] == "IMPORTED", migrated
+    con = sqlite3.connect(str(target))
+    try:
+        assert con.execute(
+            "SELECT export_snapshot_id FROM cross_node_evidence_page_ack WHERE digest=?",
+            (legacy_digest,),
+        ).fetchone()[0] == "legacy:" + legacy_digest
+        assert con.execute(
+            "SELECT count(*) FROM cross_node_evidence_page_ack_pre_export_pk"
+        ).fetchone()[0] == 1
+    finally:
+        con.close()
+
+    # The migrated legacy page 1 and the new export's page 2 must not combine.
+    after = evidence_delivery_status(target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE)
+    after_lane = after["lanes"]["observations"]
+    assert after_lane["export_snapshot_id"] == "legacy:" + legacy_digest
+    assert after_lane["acked_pages"] == [1] and after_lane["pending_pages"] == [2]
+    assert after_lane["complete"] is False and after_lane["acked_row_count"] == 1
+
+
+def test_import_rechecks_revocation_after_write_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _check_import_race_after_write_lock(
+        tmp_path, monkeypatch, "revoke", "GENERATION_REVOKED_SKIPPED",
+    )
+
+
+def test_import_rechecks_newer_checkpoint_after_write_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _check_import_race_after_write_lock(
+        tmp_path, monkeypatch, "newer", "STALE_GENERATION_SKIPPED",
+    )
+
+
+def _check_import_race_after_write_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    race: str, expected_status: str,
+) -> None:
+    source = _source(tmp_path / f"{race}-source.sqlite3", runs=1)
+    lanes = tmp_path / f"{race}-lanes"
+    export_evidence_lanes(
+        source, lanes, EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    target = _bus(tmp_path / f"{race}-target.sqlite3")
+    real_connect = sync.sqlite3.connect
+    injected = False
+
+    def _race_before_rw_connect(database, *args, **kwargs):
+        nonlocal injected
+        is_target_rw = (
+            str(database) == str(target)
+            and not kwargs.get("uri", False)
+            and kwargs.get("isolation_level") is None
+        )
+        if not injected and is_target_rw:
+            injected = True
+            admin = real_connect(str(target))
+            try:
+                admin.execute(sync.CROSS_NODE_GENERATION_STATE_DDL)
+                generation = (
+                    EVIDENCE_GENERATION if race == "revoke"
+                    else EVIDENCE_GENERATION_NEXT
+                )
+                admin.execute(
+                    "INSERT INTO cross_node_generation_state "
+                    "(generation_id,snapshot_sha256,checkpoint_seq,package_digest,"
+                    "first_seen_at_ms,last_confirmed_at_ms,revoked_at_ms,revoke_reason) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    (generation["generation_id"], generation["snapshot_sha256"],
+                     generation["checkpoint_seq"], EVIDENCE_PACKAGE, 1000, 1000,
+                     1234 if race == "revoke" else None,
+                     "race-revoke" if race == "revoke" else None),
+                )
+                admin.commit()
+            finally:
+                admin.close()
+        return real_connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(sync.sqlite3, "connect", _race_before_rw_connect)
+    result = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+    )
+    assert result["status"] == expected_status, result
+    assert result["imported"] == 0
+    assert _count(target, "ipc_framework_observations") == 0
+    con = real_connect(str(target))
+    try:
+        if race == "revoke":
+            saved = con.execute(
+                "SELECT last_confirmed_at_ms,revoked_at_ms,revoke_reason "
+                "FROM cross_node_generation_state WHERE generation_id=?",
+                (EVIDENCE_GENERATION["generation_id"],),
+            ).fetchone()
+            assert saved == (1000, 1234, "race-revoke")
+        else:
+            assert con.execute(
+                "SELECT count(*) FROM cross_node_generation_state WHERE generation_id=?",
+                (EVIDENCE_GENERATION["generation_id"],),
+            ).fetchone()[0] == 0
+            assert con.execute(
+                "SELECT revoked_at_ms FROM cross_node_generation_state WHERE generation_id=?",
+                (EVIDENCE_GENERATION_NEXT["generation_id"],),
+            ).fetchone()[0] is None
+    finally:
+        con.close()
+
+
+def test_unrelated_historical_sidecar_does_not_poison_current_export(
+    tmp_path: Path,
+) -> None:
+    source = _source(tmp_path / "sidecar-source.sqlite3", runs=1)
+    con = sqlite3.connect(str(source))
+    try:
+        con.execute(sync.CROSS_NODE_PROVENANCE_DDL)
+        con.execute(
+            "INSERT INTO cross_node_evidence_provenance "
+            "(lane,run_id,generation_id,snapshot_sha256,checkpoint_seq,package_digest,row_sha256) "
+            "VALUES (?,?,?,?,?,?,?)",
+            ("observations", "historical-only-not-exported",
+             EVIDENCE_GENERATION_NEXT["generation_id"], SNAPSHOT_E2, CP + 1,
+             "0x" + "9" * 64, "f" * 64),
+        )
+        con.commit()
+    finally:
+        con.close()
+
+    lanes = tmp_path / "current-lanes"
+    export_evidence_lanes(
+        source, lanes, EVIDENCE_GENERATION, package_digest=EVIDENCE_PACKAGE,
+    )
+    payloads = [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in lanes.glob("evidence_*.json")
+    ]
+    assert len(payloads) == 2
+    assert all("provenance_conflict" not in payload for payload in payloads)
+    target = _bus(tmp_path / "sidecar-target.sqlite3")
+    imported = import_evidence_lanes(
+        lanes, target, EVIDENCE_GENERATION, EVIDENCE_PACKAGE,
+    )
+    assert imported["status"] == "IMPORTED", imported
+    assert imported["imported"] == 2
+    assert _count(target, "ipc_framework_observations") == 1
+    assert _count(target, "ipc_closed_loop_receipts") == 1
