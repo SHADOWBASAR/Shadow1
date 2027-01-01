@@ -15158,7 +15158,44 @@ def run_single_pass():
             log(f"Warning in run_online_hydration_tick: {hyd_err}")
             hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
     proc_status = check_and_monitor_processes()
-    graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
+    move_targets_dir = resolve_move_targets_dir()
+    cpg_bundle: dict[str, Any] | None = None
+    try:
+        from edge_memory.kuzu_cpg_engine import (
+            _discover_move_files_for_cpg,
+            _extract_ast_cfg_cpg_bundle,
+        )
+
+        cpg_move_files = _discover_move_files_for_cpg(move_targets_dir)
+        if cpg_move_files:
+            extracted_cpg_bundle = _extract_ast_cfg_cpg_bundle(move_files=cpg_move_files)
+            cpg_payload_keys = (
+                "cpg_nodes",
+                "ast_nodes",
+                "cfg_blocks",
+                "taint_flows",
+                "ast_child_edges",
+                "cfg_next_edges",
+                "data_dep_edges",
+                "calls_cpg_edges",
+                "acquires_edges",
+                "taint_reaches_edges",
+            )
+            if any(extracted_cpg_bundle.get(key) for key in cpg_payload_keys):
+                cpg_bundle = extracted_cpg_bundle
+            else:
+                log("[CPG] EMPTY_EXTRACTION: skipping empty CPG handoff; preserving existing graph")
+        else:
+            log("[CPG] NO_MOVE_FILES: skipping empty CPG handoff; preserving existing graph")
+    except Exception as cpg_err:
+        log(
+            f"[CPG] EXTRACTION_FAILED:{cpg_err.__class__.__name__}: {cpg_err}; "
+            "skipping CPG handoff; preserving existing graph"
+        )
+    if cpg_bundle is None:
+        graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
+    else:
+        graph_status = sync_movy_graphs_to_neo4j_and_kuzu(cpg_bundle=cpg_bundle)
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
     if node_role == "gcp_primary_multirole":
         try:
@@ -15169,7 +15206,6 @@ def run_single_pass():
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
-    move_targets_dir = resolve_move_targets_dir()
     try:
         from scripts.knowdit_rex_ityfuzz_graph_engine import scan_all_move_targets_to_ipc
 
