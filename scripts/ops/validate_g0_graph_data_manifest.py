@@ -39,6 +39,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 DEFAULT_MANIFEST = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
@@ -374,13 +375,21 @@ def _validate_python_invocation(python, args, *, remote=False):
     if not executable or any(char in executable for char in ("\x00", "\r", "\n")):
         raise ValueError("python executable must be non-empty and control-character-free")
     if executable not in _ALLOWED_PYTHON_NAMES:
-        if not os.path.isabs(executable) or (not remote and not os.path.isfile(os.path.realpath(executable))):
+        if remote:
+            # Remote interpreters are POSIX paths by contract.  Do not use the
+            # host's os.path.isabs(): on Windows it rejects a valid /srv/...
+            # path (and Python 3.13 changed that behaviour).  The strict
+            # POSIX allowlist below is the actual boundary and admits no
+            # shell metacharacters, drives, whitespace or relative paths.
+            if not executable.startswith("/"):
+                raise ValueError("python executable is not an allowed bare name or regular absolute file")
+            if not _REMOTE_PYTHON_PATH_RE.fullmatch(executable):
+                raise ValueError(
+                    "remote python executable must be an absolute POSIX path without "
+                    "shell metacharacters"
+                )
+        elif not os.path.isabs(executable) or not os.path.isfile(os.path.realpath(executable)):
             raise ValueError("python executable is not an allowed bare name or regular absolute file")
-        if remote and not _REMOTE_PYTHON_PATH_RE.match(executable):
-            raise ValueError(
-                "remote python executable must be an absolute POSIX path without "
-                "shell metacharacters"
-            )
     safe_args = []
     for argument in args:
         text = str(argument)
@@ -403,6 +412,32 @@ def _assert_static_remote_bootstrap(cmd):
         raise ValueError("remote bootstrap command does not match the approved form")
 
 
+def _allowed_read_roots():
+    """Canonical allowed manifest read roots (pythonsecurity:S8707).
+
+    Unchanged root set: the invocation directory, the canonical report
+    directory of the default manifest, and the canonical temp directory --
+    produced in the pathlib Path.resolve() form that Sonar's taint model
+    accepts (same form as scripts/indexing/index_worktree_to_openclaw_neo4j.py
+    and scripts/ops/v7_source_binding_ir.py).
+    """
+    return [
+        Path.cwd().resolve(),
+        Path(os.path.dirname(DEFAULT_MANIFEST)).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+    ]
+
+
+def _contained_in_roots(path, roots):
+    """True when *path* is at or below one of the canonical *roots*.
+
+    Sonar-accepted containment idiom (pathlib is_relative_to), shared with
+    scripts/indexing/index_worktree_to_openclaw_neo4j.py: comparing resolved
+    Paths lexically is the canonical containment proof for S8707.
+    """
+    return any(path == root or path.is_relative_to(root) for root in roots)
+
+
 def _sanitize_local_read_path(path):
     """Confine manifest reads to invocation, canonical report or temp roots.
 
@@ -411,10 +446,12 @@ def _sanitize_local_read_path(path):
       2. build the lexical absolute path (normalisation only, no symlink
          resolution) and refuse symlinked final components (no-follow) and
          anything that is not an existing regular file;
-      3. canonicalise with realpath() (this resolves intermediate directories)
-         and require strict containment below an allowed root -- the
-         invocation directory, the canonical report directory or the
-         canonical temp directory;
+      3. canonicalise with pathlib Path.resolve() (this resolves intermediate
+         directories) and require strict containment below an allowed root --
+         the invocation directory, the canonical report directory or the
+         canonical temp directory -- via the Sonar-accepted is_relative_to()
+         form (_contained_in_roots); the previous commonpath() loop was not
+         recognised by Sonar's taint model;
       4. re-verify the canonical path itself is a regular file, not a symlink
          and not a directory.
     """
@@ -434,43 +471,41 @@ def _sanitize_local_read_path(path):
         raise ValueError("manifest path is not an existing regular file") from exc
     if not stat.S_ISREG(lexical_mode):
         raise ValueError("manifest path is not a regular file")
-    candidate = os.path.realpath(lexical)
-    roots = [
-        os.path.realpath(os.getcwd()),
-        os.path.realpath(os.path.dirname(DEFAULT_MANIFEST)),
-        os.path.realpath(tempfile.gettempdir()),
-    ]
-    allowed = False
-    for root in roots:
-        root_cmp = os.path.normcase(root)
-        candidate_cmp = os.path.normcase(candidate)
-        if candidate_cmp == root_cmp:
-            continue
-        try:
-            common = os.path.commonpath([root_cmp, candidate_cmp])
-        except ValueError:
-            continue
-        if common == root_cmp:
-            allowed = True
-            break
-    if not allowed:
+    candidate = Path(lexical).expanduser().resolve()
+    roots = _allowed_read_roots()
+    if not _contained_in_roots(candidate, roots):
+        raise ValueError("manifest path is outside the allowed read roots")
+    if any(candidate == root for root in roots):
+        # A manifest is a file: it must sit strictly BELOW an allowed root,
+        # never BE one (preserves the exact pre-pathlib acceptance set).
         raise ValueError("manifest path is outside the allowed read roots")
     if os.path.islink(candidate) or os.path.isdir(candidate) or not os.path.isfile(candidate):
         raise ValueError("manifest path is not a regular readable file")
-    return candidate
+    return str(candidate)
 
 
 def _open_manifest_no_follow(path):
     """Open the sanitized manifest read-only without following final symlinks.
 
     Only ever called with the canonical path returned by
-    _sanitize_local_read_path().  O_NOFOLLOW (where the platform provides it)
-    refuses a last-instant symlink swap, and the fstat on the opened
-    descriptor positively confirms a regular file before json parsing; every
-    other outcome fails closed.
+    _sanitize_local_read_path().  As defense in depth for S8707 the opener
+    also confines the exact value handed to os.open() itself, in the
+    Sonar-accepted pathlib form: the parent directory is canonically resolved
+    with Path.resolve() while the final component stays unresolved, so
+    O_NOFOLLOW (where the platform provides it) still refuses a last-instant
+    symlink swap, and the fstat on the opened descriptor positively confirms
+    a regular file before json parsing; every other outcome fails closed.
     """
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(path, flags)
+    supplied = Path(os.fspath(path))
+    leaf = supplied.name
+    if leaf in ("", ".", ".."):
+        raise ValueError("manifest path must end in a plain file name")
+    canonical_dir = supplied.parent.expanduser().resolve()
+    target = canonical_dir / leaf
+    if not _contained_in_roots(target, _allowed_read_roots()):
+        raise ValueError("manifest path is outside the allowed read roots")
+    fd = os.open(target, flags)
     try:
         mode = os.fstat(fd).st_mode
     except OSError:

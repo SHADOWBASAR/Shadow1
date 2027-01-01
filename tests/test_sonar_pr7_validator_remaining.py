@@ -13,7 +13,13 @@ Scope: the two findings still open on 2da65f82 after the first PR7 round.
   directory or the temp directory, must be an existing regular file and must
   not be a symlink (no-follow), all before open(); the open itself uses
   O_NOFOLLOW where available and re-verifies a regular file on the opened
-  descriptor.
+  descriptor.  The final remediation (follow-up to baf5b029) performs the
+  canonical containment in the Sonar-accepted pathlib form
+  (Path.resolve() + is_relative_to, as already accepted in
+  scripts/indexing/index_worktree_to_openclaw_neo4j.py and
+  scripts/ops/v7_source_binding_ir.py), and the no-follow opener confines the
+  exact value handed to os.open() itself; the sink regressions below record
+  the os.open() argument and prove it is canonical and strictly contained.
 
 Every SSH process, host and filesystem object is a pytest temporary fake or
 the local interpreter itself; no VM, network, DB or production service is
@@ -457,6 +463,121 @@ def test_open_manifest_no_follow_refuses_symlink(tmp_path):
     link = _symlink_or_skip(real, tmp_path / "link.json")
     with pytest.raises(OSError):
         validator._open_manifest_no_follow(str(link))
+
+
+def test_main_manifest_cli_value_reaches_os_open_only_canonical_and_contained(
+    tmp_path, monkeypatch, capsys
+):
+    """S8707 final regression: the raw --manifest CLI spelling never reaches
+    os.open(); the sink receives exactly the canonical, strictly-contained
+    path with the no-follow flags (full CLI -> sanitize -> open dataflow)."""
+    work = tmp_path / "work"
+    work.mkdir()
+    manifest = _write_manifest(work / "manifest.json")
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(validator, "Runner", lambda **kwargs: _OfflineRunner())
+    _forbid_processes(monkeypatch)
+
+    opened = []
+    real_open = os.open
+
+    def recording_open(path_arg, flags, *call_args, **call_kwargs):
+        opened.append((os.fspath(path_arg), int(flags)))
+        return real_open(path_arg, flags, *call_args, **call_kwargs)
+
+    monkeypatch.setattr(validator.os, "open", recording_open)
+
+    exit_code = validator.main(["--manifest", "manifest.json"])
+
+    assert exit_code == 1  # the offline double reports real absence, no fake pass
+    assert len(opened) == 1
+    sink_path, sink_flags = opened[0]
+    canonical = os.path.realpath(str(manifest))
+    # canonicalisation: the raw CLI spelling never reaches the sink
+    assert sink_path == canonical
+    # containment is provable AT the sink: strictly below an allowed root
+    roots = [
+        os.path.realpath(os.getcwd()),
+        os.path.realpath(os.path.dirname(validator.DEFAULT_MANIFEST)),
+        os.path.realpath(validator.tempfile.gettempdir()),
+    ]
+
+    def strictly_below(path_arg, root):
+        child = os.path.normcase(path_arg)
+        base = os.path.normcase(root)
+        if child == base:
+            return False
+        try:
+            return os.path.commonpath([base, child]) == base
+        except ValueError:
+            return False
+
+    assert any(strictly_below(sink_path, root) for root in roots)
+    # no-follow semantics travel with the open itself
+    if hasattr(os, "O_NOFOLLOW"):
+        assert sink_flags & os.O_NOFOLLOW
+    if hasattr(os, "O_CLOEXEC"):
+        assert sink_flags & os.O_CLOEXEC
+    # the guarded descriptor really delivered this manifest to main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["manifest"] == "manifest.json"
+    assert "path:/isolated/memory" in [item["id"] for item in report["results"]]
+
+
+def test_open_manifest_no_follow_reverifies_containment_before_os_open(
+    tmp_path, monkeypatch
+):
+    """Defense in depth for S8707: even a caller that bypasses
+    _sanitize_local_read_path() cannot make os.open() receive a path outside
+    the allowed read roots -- the opener confines every path itself."""
+    work = tmp_path / "work"
+    work.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    real_file = _write_manifest(outside / "manifest.json")
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(
+        validator.tempfile, "gettempdir", lambda: str(tmp_path / "not-a-temp-root")
+    )
+    _forbid_processes(monkeypatch)
+
+    opened = []
+
+    def forbidden_open(*call_args, **call_kwargs):
+        opened.append(call_args)
+        raise AssertionError("os.open must not run for an uncontained path")
+
+    monkeypatch.setattr(validator.os, "open", forbidden_open)
+
+    for argument in (str(real_file), "../outside/manifest.json"):
+        with pytest.raises(ValueError, match="outside the allowed read roots"):
+            validator._open_manifest_no_follow(argument)
+    assert opened == []
+
+
+@pytest.mark.parametrize("bad_path", ["", ".", "..", "manifest/..", "a/b/.."])
+def test_open_manifest_no_follow_rejects_non_plain_final_components(
+    tmp_path, monkeypatch, bad_path
+):
+    """A path whose final component is not a plain file name (a filesystem
+    root, the invocation directory, a parent hop or a ..-escape) never
+    reaches os.open()."""
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    _forbid_processes(monkeypatch)
+
+    opened = []
+
+    def forbidden_open(*call_args, **call_kwargs):
+        opened.append(call_args)
+        raise AssertionError("os.open must not run for a non-plain final component")
+
+    monkeypatch.setattr(validator.os, "open", forbidden_open)
+
+    with pytest.raises(ValueError, match="plain file name"):
+        validator._open_manifest_no_follow(bad_path)
+    assert opened == []
 
 
 def test_sanitize_allows_temp_report_and_cwd_roots(tmp_path, monkeypatch):
