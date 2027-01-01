@@ -2,10 +2,10 @@
   "ersin5_resume_2026_12_31": {
     "task_id": "ERSIN5-RESUME-20261231",
     "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
-    "updated_at_utc": "2027-01-01T02:27:13Z",
+    "updated_at_utc": "2027-01-01T04:52:33Z",
     "report": "docs/reports/2026-12-31-ersin5-resume-and-next-plan.json",
     "integration_branch": "feat/g0-unified-freeze",
-    "integration_head": "bc11e11db7525efc3270387c554f4a91790df344",
+    "integration_head": "63e551cbfd7657884324be8671502eb5b15db5c4",
     "replay_status": "PASSED_R5_9_OF_9_REPLAY_TEST_EXIT_0_COMMIT_3E54B9E0",
     "replay_details": {
       "vm1_pid_bash": 1482555,

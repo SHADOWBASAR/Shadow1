@@ -1849,5 +1849,24 @@
       "implementation_plan.md": { "sha256": "75608B9A1C1FD50E59172110876CDD7A39BC8036E9F041CFA64355B003261707", "bytes": 1043881, "lines": 5823, "reason": "no content change: blob at HEAD is byte-identical to the post_pkg171_clean_integration pin; pinned unchanged to document that the locally measured 1049704 bytes are the Windows autocrlf CRLF artifact (1043881 LF bytes + 5823 CR)" },
       "AGENTS.md": { "sha256": "843CE8B372DFA671EB7F3F184DD1B1FE6294922E3E2F43CC1B95A9F2CE6540B6", "bytes": 6628, "lines": 33, "reason": "no content change: blob at HEAD is byte-identical to the post_pkg160_execution pin; pinned unchanged to document that the locally measured 6661 bytes are the Windows autocrlf CRLF artifact (6628 LF bytes + 33 CR)" }
     }
+  },
+  "post_ado75_final_reanchor_2027_01_01": {
+    "task_id": "ADO75-FINAL-REANCHOR",
+    "reanchor_task_id": "ADO75-FINAL-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "63e551cbfd7657884324be8671502eb5b15db5c4",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive final reanchor after ADO75 exposed current-status hash drift. The legacy PEER_PULL_QUEUE compatibility alias is restored in 63e551cb without changing the canonical multi-root peer implementation. Only the five current status JSON files are re-pinned in canonical LF form; every historical pin and round remains untouched.",
+    "changed_files_current_state": {
+      "docs/00-MASTER-INDEX.json": { "sha256": "15CC6F543231411BD6F61DF2AEC9FF00D41BA72FEFF4C03A93A3CDC5F59B98F9", "bytes": 410713, "lines": 10500, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/coordination.json": { "sha256": "DE8E59FABC43D5557BB95B243D5F4548848B441A6B9549A2832F346F7CC042EC", "bytes": 197602, "lines": 3081, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": { "sha256": "372D152153E6A7BBBE7832782ADAC6296AF61A94266E0C9D1F0A1E6E48886CE6", "bytes": 124263, "lines": 1956, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/openclaw_queue.json": { "sha256": "8654A21C4DA9C8370E44AA8402D22412651BC82A160B5E4B0485DDAF097BC226", "bytes": 89947, "lines": 1250, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/progress.json": { "sha256": "D769127BDA47DDEA11D279F4E3A35BC5CA506806BF8A7537442535E667E3C4C7", "bytes": 275471, "lines": 4645, "reason": "current integration/status head and resume pointers after the verified review/native chain" }
+    }
   }
 }

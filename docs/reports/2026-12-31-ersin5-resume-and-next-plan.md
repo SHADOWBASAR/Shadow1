@@ -6,7 +6,7 @@
 ## 1. Verbindlicher Integrationsstand
 
 - Integrations-Worktree: `C:/Users/User/Desktop/Shadow1-g0-freeze-20261230`, Branch `feat/g0-unified-freeze`.
-- Konsolidierter Integrations-HEAD: `bc11e11db7525efc3270387c554f4a91790df344`. Der Push auf `origin`, `gitlab` und `azure` wird erst nach dem abschließenden Statusabgleich ausgeführt; die Resume-Dokumente werden in denselben Commit aufgenommen.
+- Veröffentlichter Integrations-HEAD: `63e551cbfd7657884324be8671502eb5b15db5c4` auf `origin`, `gitlab` und `azure`; die finale PR7-/ADO-Abnahme wird auf den resultierenden SSOT-Commit erwartet. Die Statuspflege wird mit der additiven Reanchor-Runde committed.
 - Alter Ersin5-Produktivstand bleibt `b872f582a5620f8be69ff5f4985208aa69753c11`; es gab keinen Cutover.
 - Der Haupt-Worktree `Shadow1-openclaw-wt` ist weiterhin dirty; fremde Dateien und Scratch wurden nicht pauschal übernommen.
 - Kanonischer Zielroot bleibt `/srv/shadow/prod` mit `repo`, `venv`, `data/memory`, `ipc`, `runtime` und `backups`.
@@ -82,5 +82,36 @@ Der erste Wiederholungsversuch erreichte Cargo wegen des nicht interaktiven SSH-
 - Gesamtregression: **404 passed, 17 skipped, 37 Subtests** unter Python 3.12; Validator/V7 unter Python 3.13: **240 passed, 1 skipped, 37 Subtests**. Secretscan und Diffcheck sind sauber.
 - Cross-Node-R3 ist 15/15 grün; Static-Verträge 69/15 skipped; V7/SMT 66 passed/37 Subtests. Kein Produktiv-Cutover/Apply/Start/Restore; E2=0/E3=0.
 - Nächster Schritt ist ausschließlich das commit-gebundene PR7-/ADO-Readback und danach die native Dual-VM-/Recovery-Abnahme.
+
+## 11. PR7-Restbefunde und Sicherheitsfix 2027-01-01
+
+- PR7 auf `fe4ad272` meldete **ERROR mit 2 Vulnerabilities**: `python:S5443` am SHM-Peerpfad in `scripts/real_dual_solver_smt_racer.py` und `pythonsecurity:S8701` am lokalen Python-Sink in `scripts/ops/validate_g0_graph_data_manifest.py`.
+- Fix `793371bb8e87ff7e7a0614387f021ac32903d9be` ist auf origin/gitlab/azure. Der Remote-POSIX-Pfad wird segmentweise konstruiert; lokale Probes akzeptieren nur den laufenden Interpreter oder feste Shadow-Venv-Konstanten. Die Remote-Queue-Semantik und der statische Remote-Bootstrap bleiben erhalten.
+- Fokussierte Regression: **253 passed, 1 skipped**; direkter Security-Contract-Probe und `git diff --check` bestanden. PR7 auf `793371bb` und ADO63 auf demselben Commit sind noch offen. ADO61 auf `fe4ad272` wird separat ausgewertet.
+- Kein Produktiv-Cutover/Apply/Start/Restore; E2=0, E3=0, full_loop_accepted=false.
+
+## 12. Native Dual-VM-Abnahme und V7-Abschluss 2027-01-01
+
+- `844c88f2` behebt die V7-Allowlist nur für den exakt laufenden `sys.executable`-Symlink; andere absolute Symlinks bleiben verboten. `32da74ca` ergänzt die unveränderte Hash-Bindungsfixture um ein ausführbares POSIX-Shelläquivalent.
+- Beide Staging-Clones sind exakt `32da74ca7def66fe4ce4808f6ff15a9e0583c16b`. VM1 und VM2: jeweils **313 passed + 32 Subtests**, `NATIVE_PY_R3_EXIT=0`; Rust-G0 jeweils **11/11**, `RUST_G0_R3_EXIT=0`. Die vorhandene Kompatibilitäts-Venv wurde explizit verwendet; der kanonische Venv fehlt weiterhin im Produktionsroot.
+- PR7 auf `793371bb` ist **OK / 0 Vulnerabilities**; PR7 und ADO67 auf `32da74ca` sind noch offen. Deploy-Dry-Run läuft auf beiden Staging-Clones; kein Apply/Start/Restore und kein Produktiv-Cutover. E2=0, E3=0, full_loop_accepted=false.
+
+## 13. Deploy-Snapshotfix und offene Schlussreview 2027-01-01
+
+- `7671fdf4` trennt eine leere geladene Alt-Unit-Menge von echten `systemctl`-Fehlern; die vorherige Dry-Run-Warnung war eine `grep`-Pipeline bei leerer Ausgabe. Auf beiden VMs: Bash-Syntax **0**, **342 passed + 32 Subtests**, Rust-G0 **11/11**, Deploy-Dry-Run **0**.
+- Die committed-only CodeRabbit-Schlussreview fand anschließend **6 noch gültige Befunde (4 major)** in `sync_jetson_leontief_cross_node.py` und `shadow_control_channel_bridge.py`: Assignment-Widerrufsfallback, Transaktions-Recheck/Revocation-Reset, Export-Snapshot-Ack-Mischung, globaler Sidecar-Konflikt, Seitenindexbreite und Source-Timestamp-Anker.
+- Zwei disjunkte SDAO-Tracks bearbeiten diese Befunde mit Negativtests. Der erste Agentenversuch scheiterte nur am veralteten Provider und schrieb keine Dateien. **Kein Apply/Start/Restore/Produktiv-Cutover**, E2=0, E3=0, full_loop_accepted=false.
+
+## 14. Integrierte Cross-Node-/Control-Fixes 2027-01-01
+
+- `bce407c1` schließt die sechs CodeRabbit-Befunde und zusätzlich datenerhaltende Bestandsmigrationen: Assignment-Source-Zeit mit Legacy-`0`-Fail-Closed, Legacy-Reader-Revocation/Expiry, Export-Snapshot-IDs einschließlich gleichbleibender Seiten-Digests, transaktionale Revocation-/Checkpoint-Rechecks, seitenbezogene Sidecar-Konflikte und breite Seitenindizes.
+- Lokale kombinierte Regression: **463 passed, 1 skipped, 32 Subtests**, `py_compile=0`, `diffcheck=0`; vollständige Cross-Node-Suite **145 passed**. Native R5 auf beiden VMs mit exakt `bce407c1`: jeweils **464 passed + 32 Subtests**, Bash-Syntax **0**, Rust-G0 **11/11**, Deploy-Dry-Run **0**.
+- `4d9e64ed` schließt beide Auswahlrandfälle gemeinsam. Lokale Regression **470 passed, 1 skipped, 32 Subtests**; vollständige Cross-Node-Suite **152 passed**. Native Abnahme auf beiden VMs jeweils **471 passed + 32 Subtests**, Rust-G0 **11/11**, Dry-Run **0**. CodeRabbit **0 Befunde**, PR7 **OK / 0 Vulnerabilities**, unabhängige Evidence-Abnahme **GO nur für den nichtproduktiven Checkpoint** ohne offene P0/P1-Vertragsbefunde im Scope. ADO79 läuft noch. Kein Apply/Start/Restore/Produktiv-Cutover; E2=0, E3=0, full_loop_accepted=false.
+
+## 15. ADO75-Diagnose und Legacy-Kompatibilität 2027-01-01
+
+- ADO75 auf `60a40bac`: **10 failed / 1271 passed / 21 skipped**. Drei Fehler sind additive SSOT-Hash-Drifts; sieben entstehen durch das entfernte Legacy-Attribut `PEER_PULL_QUEUE`. Der Agent `shadow-vm2-ersin5-ci` ist online, also kein Offline-Blocker.
+- `63e551cb` stellt das alte Attribut als Kompatibilitätsalias wieder her: expliziter Override oder lokale Grounded-Runtime-Queue. Die neue kanonische Multi-Root-Peer-Logik bleibt unverändert. Fokussierte Scheduler-/R3-Tests: **28 passed**.
+- Die drei SSOT-Fehler werden durch eine neue additive Reanchor-Runde mit aktuellen Statushashes geschlossen; historische Pins bleiben unverändert. Finale Native-/PR7-/ADO-Gates folgen auf dem resultierenden Commit. Kein Apply/Start/Restore/Produktiv-Cutover; E2=0, E3=0, full_loop_accepted=false.
 
 Maschinenlesbarer Stand mit Zeitstempel und nächsten Aktionen: `docs/reports/2026-12-31-ersin5-resume-and-next-plan.json`.

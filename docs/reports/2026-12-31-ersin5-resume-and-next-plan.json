@@ -1,18 +1,18 @@
 {
   "schema_version": "shadow.resume_status.v1",
   "task_id": "ERSIN5-RESUME-20261231",
-  "updated_at_utc": "2027-01-01T02:27:13Z",
+  "updated_at_utc": "2027-01-01T04:52:33Z",
   "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
   "scope": "Continuation of the existing Ersin5 integration; no new project or production authorization",
   "source": {
     "integration_worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
     "integration_branch": "feat/g0-unified-freeze",
-    "published_head": "bc11e11db7525efc3270387c554f4a91790df344",
+    "published_head": "63e551cbfd7657884324be8671502eb5b15db5c4",
     "remotes_verified_at_utc": "2026-12-31T23:20:37Z",
     "remotes": {
-      "origin": "bc11e11db7525efc3270387c554f4a91790df344",
-      "gitlab": "bc11e11db7525efc3270387c554f4a91790df344",
-      "azure": "bc11e11db7525efc3270387c554f4a91790df344"
+      "origin": "63e551cbfd7657884324be8671502eb5b15db5c4",
+      "gitlab": "63e551cbfd7657884324be8671502eb5b15db5c4",
+      "azure": "63e551cbfd7657884324be8671502eb5b15db5c4"
     },
     "primary_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "primary_branch": "feat/openclaw-sync",
@@ -78,19 +78,19 @@
     "note": "r5 passed 9/9 with REPLAY_TEST_EXIT=0 and identical test-fixture SHA-256 before/after. r4 exposed a remote fixture revert without mock_testing_std; the local fixture was restored and hash-verified before r5. Commit 3e54b9e0438c94eabdee2cef8f35dd11ded94461 pushed to origin/gitlab/azure."
   },
   "quality_gates": {
-    "coderabbit": "Final review of the complete current chain still required; previous 43 findings/2 unverified findings are not declared closed",
-    "ado": "Build 53 completed succeeded on refs/pull/7/merge (merge source 8cd24277679884124bd67d511ad29b5290604692) after the full-history/import-provenance fixes. This is a green ADO gate for that PR merge; the next pushed head still needs its own commit-bound run",
+    "coderabbit": "Final committed-only review over 6934cb52..4d9e64ed completed with 0 findings. Independent read-only evidence signoff c4496cf1 gives GO only for the nonproduction checkpoint and found no concrete open P0/P1 contract findings in scope. PR7 is OK; ADO79 remains separate; no production GO",
+    "ado": "ADO75 on 60a40bac completed failed: 10 failures = 3 additive SSOT hash drifts + 7 missing legacy PEER_PULL_QUEUE attribute failures; agent shadow-vm2-ersin5-ci is online. The compatibility alias is fixed in 63e551cb and focused scheduler/R3 tests are 28 passed. A new additive manifest reanchor and final exact-head ADO run remain required; ADO79 is queued separately",
     "ado47_followup": "The Python stage had no checkout:self and imported a stale agent tree, explaining the five missing Prometheus functions. Added checkout:self fetchDepth:1 plus a contract assertion. Also corrected SQL literal 1_999 to 1999 and added a POSIX fallback for the Windows-only cygpath test helper. Full affected regression: 77 passed, 12 skipped, exit 0; fix committed as 6a4b6658e6a442a6e065e71660f4c46ca46d1858 and pushed to all three remotes",
     "github": "CI run 53054539638 on exact 6a4b6658 completed failure with no runner or steps in every Python/Rust job; Sonar was skipped; this is an infrastructure/billing block, not a demonstrated code failure; repository SONAR_TOKEN is absent; no green gate",
     "gitlab": "Pipeline 67 / 3269820374 is exactly 6a4b6658e6a442a6e065e71660f4c46ca46d1858 and failed; no green gate; quota/infrastructure remains the known blocker",
     "ci_followup_6a4b6658": "All three remotes read back 6a4b6658e6a442a6e065e71660f4c46ca46d1858; ADO48 is running on that exact SHA; GitHub run 53054539638 failed without runner/steps; GitLab pipeline 3269820374 failed; SonarCloud public API still shows only the old a749eb14 analysis",
-    "sonarcloud": "https://sonarcloud.io; org shadowbasar-2; project SHADOWBASAR_Shadow12. Automatic PR #7 analysis is now bound to 2da65f82a53212b3b85b7a3a78a0a8a4f9e0010d and reports ERROR with 3 open vulnerabilities: S8701 and S8707 in validate_g0_graph_data_manifest.py, plus S5443 in sync_jetson_leontief_cross_node.py. No quality-gate success is claimed; two disjoint agent fixes are in progress",
+    "sonarcloud": "https://sonarcloud.io; org shadowbasar-2; project SHADOWBASAR_Shadow12. PR7 on 4d9e64ed is OK with 0 bugs and 0 vulnerabilities. Fresh analysis on 63e551cbfd7657884324be8671502eb5b15db5c4 is pending; ADO and final independent evidence remain separate gates",
     "sonar_ci_branch_fix": "feat/g0-unified-freeze is now included in the GitHub CI push whitelist and Sonar job guard; tests/test_sonar_ci_contract.py and tests/test_pkg155_ci_dependencies.py: 25 passed; YAML parse and targeted secret scan passed",
     "sonarcloud_baseline_old_revision": "Public measures for a749eb14 only: 13 bugs + 223 vulnerabilities + 102 code smells = 338 open issues; duplicated_lines_density=1.6%; no coverage metric returned; not a current-head result",
-    "sonar_pr7_security_followup": "The consolidated R3 chain is committed as 6efa0b5c0ae808b278bd7eed6e7dfe1cc25926af and includes the previous S8701/S8707/S5443 fixes plus validator measurement truth, V7 managed-path, Static cache, SMT queue, Control source-transition and Cross-Node paging/ack/revocation hardening. Regression: 404 passed/17 skipped/37 subtests on Python 3.12; 240 passed/1 skipped/37 subtests on Python 3.13; secret scan and diffcheck clean. Fresh automatic PR7 analysis and ADO are pending. The earlier Jetson false-positive transition was rejected with HTTP 401 and is not claimed closed",
+    "sonar_pr7_security_followup": "793371bb closed the two PR7 findings and its PR7 gate is OK. 844c88f2 then fixed the trusted current-venv symlink boundary in V7; 32da74ca makes the V7 hash-binding fixture executable on POSIX without changing its assertion. Local V7/security regression: 190 passed, 1 skipped, 32 subtests; fixture regression: 32 passed, 32 subtests. Native staging on both Ersin5 VMs at 32da74ca: 313 passed + 32 subtests and Rust G0 11/11 on each, all exit 0. PR7 and ADO67 on 32da74ca remain pending; no production cutover/apply/start/restore. E2=0, E3=0",
     "secret_scan": "Previous targeted scans clean; repeat on final chain",
-    "native_dual_vm_regression": "OPEN",
-    "independent_evidence_review": "OPEN"
+    "native_dual_vm_regression": "PENDING_63E551CB: previous consolidated 4d9e64ed run passed on both VMs (471+32, Rust 11/11, dry-run 0); new alias and final SSOT commit still need their exact-head native confirmation",
+    "independent_evidence_review": "GO_NONPRODUCTION_CHECKPOINT_4D9E64ED: independent read-only reviewer found no concrete open P0/P1 contract findings in scope; no production/E2/E3 approval; ADO79 remains open"
   },
   "recovery": {
     "eb_vm1_subscription": "453156ba-f470-43af-a919-e7399ea17faa",
@@ -103,9 +103,9 @@
   },
   "next_actions": [
     "Replay is already committed in 3e54b9e0 and the focused fixture passed 9/9 with REPLAY_TEST_EXIT=0; preserve that commit and investigate only any newly reproduced failure.",
-    "Run final CodeRabbit review and secret scans on the complete chain; record findings honestly.",
-    "Read the automatic PR7 analysis on 6efa0b5c and the ADO result; only a concrete remaining finding receives another focused fix.",
-    "Run the next ADO build on 6efa0b5c and keep GitHub billing/GitLab quota blocks separate from code results; ADO53 green applies only to the previous PR merge.",
+    "Run final CodeRabbit review and secret scans on the complete chain after the current PR7/ADO readbacks; record findings honestly.",
+    "Complete the additive SSOT reanchor, run focused scheduler/manifest tests, then confirm the exact final head with native tests, CodeRabbit, PR7 and ADO; no deploy before final gates.",
+    "Keep ADO61/63/65/67/69/71/73/75/77 on earlier heads separate from ADO79 on 4d9e64ed; GitHub billing/GitLab quota blocks remain infrastructure results, and ADO53 green applies only to the previous PR merge.",
     "Run the same-commit native Rust/Python/framework/graph regression on both Ersin5 VMs and prove Writer -> Reader -> Effect.",
     "Align EB Git/graph/service state only after the gates; create fresh snapshots, perform isolated restore and reader readbacks before any production start.",
     "Keep E2=0, E3=0 and full_loop_accepted=false until independent witnesses, patched control and the required economic evidence exist."
