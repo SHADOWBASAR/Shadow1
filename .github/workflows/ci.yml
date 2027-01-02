@@ -175,6 +175,8 @@ jobs:
             tests/test_ersin5_pyth_control_compatibility.py \
             tests/test_leontief_ucb_loop_systemd_unit.py \
             tests/test_ersin5_cross_node_review_fixes.py \
+            tests/test_w11_depth_store.py \
+            tests/test_cognitive_ipc_effect_r1.py \
             tests/test_pkg85_jetson_cross_node_receipt.py \
             tests/test_cross_node_jetson_effect.py \
             tests/test_g0_cross_node_contracts.py \

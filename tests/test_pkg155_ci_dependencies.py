@@ -160,8 +160,10 @@ def test_ci_lists_cover_ersin5_cross_node_full_chain_contracts() -> None:
     and GitLab CI; the native pkg105 38-col Arrow IPC regression and the
     explicit mission_filter 38-col real-file contract run in the EXISTING Rust
     controller jobs (no new jobs or platforms).  Only existing files are
-    asserted (no placeholder tests); the PKG-155/162/163 contracts above stay
-    untouched.  GitHub Actions is billing-blocked, so its ci.yml registration
+    asserted (no placeholder tests); the W11 depth-store and cognitive IPC
+    evidence suites are covered by the same three-pipeline contract.  The
+    PKG-155/162/163 contracts above stay untouched.  GitHub Actions is
+    billing-blocked, so its ci.yml registration
     is contract-only (no execution or green-gate claim).  Both native tests
     self-skip fail-closed while the canonical fixture
     data/memory/leontief_atlas_priors.arrow is not committed."""
@@ -177,6 +179,8 @@ def test_ci_lists_cover_ersin5_cross_node_full_chain_contracts() -> None:
     python_files = (
         "tests/test_ersin5_production_wiring.py",
         "tests/test_ersin5_cross_node_review_fixes.py",
+        "tests/test_w11_depth_store.py",
+        "tests/test_cognitive_ipc_effect_r1.py",
         "tests/test_pkg85_jetson_cross_node_receipt.py",
         "tests/test_cross_node_jetson_effect.py",
         "tests/test_g0_cross_node_contracts.py",
