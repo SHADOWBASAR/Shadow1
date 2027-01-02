@@ -1,4 +1,79 @@
 {
+  "ssot_prod_812306a3_2027_01_02": {
+    "task_id": "SSOT-PROD-812306A3",
+    "status": "PRODUCTION_READBACK_RECORDED_TRANSPORT_DEFERRED_ACCEPTANCE_AND_CI_OPEN",
+    "recorded_at_utc": "2027-01-02T01:38:38Z",
+    "agent": "shadow-indexer",
+    "requester_session": "agent:shadow-coordinator:main",
+    "report": "docs/reports/2027-01-02-production-readback-812306a3.json",
+    "provenance": "Verified production facts supplied by the coordinator in task SSOT-PROD-812306A3; this subtask performed only local additive documentation and JSON/diff validation, not an independent SSH readback or any VM mutation.",
+    "production_repo": {
+      "path": "/srv/shadow/prod/repo",
+      "vm1_head": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "vm2_head": "812306a3bb0bfdbbdf8ab53a1024a8a414449646"
+    },
+    "backups": {
+      "rollback_head_both": "94d1c7290d4613b1c99a435ec8e8e4e4f214aa1b",
+      "full_venv_tarball_both": "596MB full venv tarball",
+      "vm1_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012736Z",
+      "vm2_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012314Z"
+    },
+    "native_cross_node_review_tests": {
+      "path": "tests/test_ersin5_cross_node_review_fixes.py",
+      "vm1": {"passed": 45, "total": 45, "exit_code": 0},
+      "vm2": {"passed": 45, "total": 45, "exit_code": 0},
+      "execution_location": "directly on both production checkouts"
+    },
+    "w11": {
+      "live_on_both": true,
+      "rows_each": 29,
+      "generation": "w11-move-ast-v1:eab394a0346ca6063cb53dcfd086e6271d86b87d3b334c3ece588619d03f104e",
+      "package": "a37cafbf7ead8e4f39c06caf478387fa655cec04e26aa5efe44e9d7955f2530d",
+      "checkpoint": 341905794,
+      "readback": "full read-only row and digest readback on both nodes"
+    },
+    "cognitive_control_sync": {
+      "content_sha256_both": "d2d20e883e55952dea9ef3fe4dbbeebf24e63b197c7296f11789d03a2087ef11",
+      "native_updated_at_ms": 1798851025449,
+      "vm1_bus_control_rows": 4,
+      "vm2_bus_control_rows": 1,
+      "cognitive_receipt_rows_each": 1
+    },
+    "evidence_transport_after_fix": {
+      "classification": "CONTROLLED_DEFERRAL_NOT_TRANSPORT_OK",
+      "result_both": "success",
+      "active_state_both": "inactive",
+      "vm1_reason": "OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "vm2_reason": "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "delivery_count_both": 0,
+      "transport_ok": false,
+      "last_success_receipt_overwritten": false
+    },
+    "vm1_measured_sync": {"result": "success", "active_state": "inactive"},
+    "core_services": {
+      "vm1_active": ["Rust", "Movy-Orchestrator", "Fork", "Leontief"],
+      "vm2_active": ["PARALLAX :9002", "PARALLAX :9005", "PARALLAX :9006", "Leontief"]
+    },
+    "ci": {
+      "gitlab_github": "infrastructure/quota problems; no green commit-equal gate",
+      "ado_120": {"status": "failed", "scope": "PR merge", "readable_logs_available": false},
+      "sonar": "no fresh commit-equal final analysis"
+    },
+    "open_points": [
+      "real exact Jetson blend before normal evidence transfer",
+      "MoveScanner V7 and Revela enums",
+      "Hermes VAA",
+      "independent E2/E3 witnesses and patched control",
+      "logical clones only later"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "bounty_full_system_or_clone_approval": false,
+    "history_and_routing": "All pre-existing schema fields, historical pins, manifests, active routing values and acceptance gates are preserved; this is an additive dated receipt, not a release promotion.",
+    "previous_state_pointer": "docs/progress.json#/ssot_apply_native_r1_2027_01_01",
+    "coordination_semantics": "Dated production readback receipt plus an additive current_execution pointer; all pre-existing current_execution routing and acceptance fields are unchanged."
+  },
   "ssot_apply_native_r1_2027_01_01": {
     "task_id": "SSOT-APPLY-NATIVE-R1",
     "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
@@ -1812,6 +1887,23 @@
     }
   ],
   "current_execution": {
+    "ssot_prod_812306a3_2027_01_02": {
+      "status": "PRODUCTION_READBACK_RECORDED_TRANSPORT_DEFERRED_ACCEPTANCE_AND_CI_OPEN",
+      "readback_pointer": "docs/coordination.json#/ssot_prod_812306a3_2027_01_02",
+      "progress_pointer": "docs/progress.json#/ssot_prod_812306a3_2027_01_02",
+      "report": "docs/reports/2027-01-02-production-readback-812306a3.json",
+      "production_repo_head_vm1": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "production_repo_head_vm2": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "canonical_production_root": "/srv/shadow/prod",
+      "production_repo_source_subdirectory": "/srv/shadow/prod/repo",
+      "w11_live_both_rows_each": 29,
+      "evidence_transport": "CONTROLLED_DEFERRAL_NOT_TRANSPORT_OK",
+      "delivery_count_both": 0,
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "e2_gate_eligible": false
+    },
     "ssot_apply_native_r1_2027_01_01": {
       "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
       "readback_pointer": "docs/coordination.json#/ssot_apply_native_r1_2027_01_01",

@@ -104,3 +104,12 @@ Abschnitt 8 wird nicht als ungeprüfte Aktionsliste abgearbeitet. Die folgende R
 3. **VM1+VM2 Readback:** beide Prod-Heads (`/srv/shadow/prod/repo`) werden VOR jeder Mutation per E1 gemessen — lokal plus Cross-Node-SSH über die dedizierte Identity `shadow_cross_node_ed25519` (BatchMode); hartes Gate, Werte im Readback-JSON; nach `--apply` obliegt die nächste Entscheidung dem Reader-Readback.
 4. Build-/Test-Gates laufen nur auf den alten Ersin5-Ubuntu-VMs in isoliertem Staging (flock `/srv/shadow/staging/.ersin5-cargo.lock`, `-j2`); erst danach `--apply`, danach separat `--start` (§6.3 bleibt verbindlich).
 
+## 9. Produktiv-Readback 812306a3 (2027-01-02, TASK_ID=SSOT-PROD-812306A3)
+
+- Beide Produktiv-Repos unter /srv/shadow/prod/repo: HEAD 812306a3bb0bfdbbdf8ab53a1024a8a414449646. Backups: VM1 /srv/shadow/prod/backups/pre-deploy-20270102T012736Z, VM2 /srv/shadow/prod/backups/pre-deploy-20270102T012314Z; beide Rollback-HEAD 94d1c7290d4613b1c99a435ec8e8e4e4f214aa1b und 596MB Voll-Venv-Tarball.
+- tests/test_ersin5_cross_node_review_fixes.py direkt auf beiden Produktiv-Checkouts: 45/45, Exit 0. W11 auf beiden LIVE mit je 29 Rows, Generation w11-move-ast-v1:eab394a0346ca6063cb53dcfd086e6271d86b87d3b334c3ece588619d03f104e, Package a37cafbf7ead8e4f39c06caf478387fa655cec04e26aa5efe44e9d7955f2530d, Checkpoint 341905794 und vollständigem RO-Row-/Digest-Readback.
+- Cognitive Control Sync: Content-SHA beiderseits d2d20e883e55952dea9ef3fe4dbbeebf24e63b197c7296f11789d03a2087ef11, updated_at_ms=1798851025449, bus_control_rows VM1=4/VM2=1, Cognitive-Receipt beiderseits=1.
+- Evidence-Transport nach Fix auf beiden Result=success/inactive, aber kontrolliertes Deferral: VM1 OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW, VM2 ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW; delivery_count=0, kein TRANSPORT_OK, letztes Erfolgsreceipt nicht überschrieben. VM1 Measured-Sync Result=success/inactive.
+- Kernservices: VM1 Rust/Movy-Orchestrator/Fork/Leontief active; VM2 PARALLAX 9002/9005/9006/Leontief active. CI weiter offen: GitLab/GitHub Infrastruktur-/Quota-Probleme, ADO 120 failed auf PR-Merge ohne lesbare Logs, keine frische commitgleiche Sonar-Abschlussanalyse.
+- E2=0, E3=0, full_loop_accepted=false; keine Bounty-/Vollsystem-/Klon-Freigabe. Offen: echter exakter Jetson-Blend vor normalem Evidence-Transfer, MoveScanner V7/Revela Enums, Hermes VAA, unabhängige E2/E3-Zeugen/Patched-Control; logische Klone erst später. Vollbeleg: docs/reports/2027-01-02-production-readback-812306a3.json.
+
