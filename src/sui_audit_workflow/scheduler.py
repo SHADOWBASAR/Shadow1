@@ -3332,8 +3332,24 @@ def publish_persistent_reward_control_assignment(
             previous_updated = _control_positive_int(existing.get("updated_at_ms"), "existing updated_at_ms")
             if int(doc["updated_at_ms"]) < previous_updated:
                 raise ValueError("stale control assignment fenced by existing updated_at_ms")
-            if int(doc["updated_at_ms"]) == previous_updated and existing != doc:
-                raise ValueError("divergent control assignment at the same timestamp fenced")
+            if int(doc["updated_at_ms"]) == previous_updated:
+                # COGNITIVE-IPC-EFFECT-R1: additive overlay fields are not
+                # native Leontief/UCB divergence. Compare only the native
+                # document, then retain the exact already published overlay
+                # on an identical retry instead of deleting or rejecting it.
+                existing_native = {
+                    key: value for key, value in existing.items()
+                    if key not in bridge.COGNITIVE_OVERLAY_FIELDS
+                }
+                if existing_native != doc:
+                    raise ValueError("divergent control assignment at the same timestamp fenced")
+                doc = {
+                    **doc,
+                    **{
+                        key: existing[key] for key in bridge.COGNITIVE_OVERLAY_FIELDS
+                        if key in existing
+                    },
+                }
 
         document_changed = existing != doc
         if document_changed:

@@ -31,6 +31,16 @@ from typing import Any, Iterator, Mapping, Optional, Sequence
 
 BUS_FILENAME = "shadow_ipc_bus.sqlite3"
 LOCK_FILENAME = ".shadow_control_channel_bridge.writer.lock"
+# Additive cognitive metadata is outside the Rust-shared SQLite schema. The
+# native scheduler and cognitive exporter use this same field set when they
+# distinguish native retry identity from the preserved overlay.
+COGNITIVE_OVERLAY_FIELDS = (
+    "cognitive_bridge",
+    "cognitive_receipt_id",
+    "cognitive_source_generation",
+    "cognitive_content_sha256",
+    "content_sha256",
+)
 VALID_REWARD_CLASSES = {
     "CLASS2_COVERAGE",
     "CLASS3_REFUTED",

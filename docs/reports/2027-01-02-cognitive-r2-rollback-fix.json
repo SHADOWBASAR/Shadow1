@@ -1,0 +1,106 @@
+{
+  "schema": "shadow.cognitive-r2-rollback-fix.v1",
+  "task_id": "REVIEW-W11-COGNITIVE-R2",
+  "created_utc": "2027-01-01T23:50:00Z",
+  "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+  "source_head": "ec895c503c6b2359ef6dcc615be89b2854fa92ad",
+  "status": "ROLLBACK_LOCK_BLOCKERS_FIXED_ISOLATED_NOT_DEPLOYED",
+  "scope": {
+    "modified_source": "scripts/ops/cognitive_ipc_control_exporter.py",
+    "modified_tests": "tests/test_cognitive_ipc_effect_r1.py",
+    "report": "docs/reports/2027-01-02-cognitive-r2-rollback-fix.json",
+    "other_repo_files_modified": false,
+    "w11_files_modified": false,
+    "openclaw_worktree_used_for_writes": false
+  },
+  "fix": {
+    "effect_snapshot_after_both_locks": {
+      "implemented": true,
+      "location": "scripts/ops/cognitive_ipc_control_exporter.py:853",
+      "detail": "original_effect_bytes is read only after _target_writer_locks has acquired the native per-target JSON lock and the bridge SQLite writer lock."
+    },
+    "publication_and_effect_rollback_inside_lock_domain": {
+      "implemented": true,
+      "location": "scripts/ops/cognitive_ipc_control_exporter.py:855-882",
+      "detail": "The try/except and both _restore_publication/_restore_effect_file calls execute inside the with _target_writer_locks critical section."
+    },
+    "no_restore_before_own_mutation": {
+      "implemented": true,
+      "location": "scripts/ops/cognitive_ipc_control_exporter.py:869",
+      "guard": "snapshot is not None and snapshot.get(\"mutation_started\")",
+      "detail": "Stale-base, preflight and lock failures before our own write never restore, truncate or delete an effect. Rollback is limited to the generation whose publication mutation actually began."
+    }
+  },
+  "regressions": {
+    "existing_nine_tests_preserved": true,
+    "new_tests": [
+      {
+        "name": "test_final_effect_rollback_runs_while_both_writer_locks_are_held",
+        "exit_code": 1,
+        "proof": "Observed effect_failure -> publication_restore -> effect_restore while the native lock file existed and a second bridge lock acquisition raised WriterLockBusy. Original JSON/native row/receipt/effect were restored; locks were released only afterwards."
+      },
+      {
+        "name": "test_lock_abort_before_mutation_preserves_foreign_effect",
+        "exit_code": 2,
+        "proof": "A pre-existing foreign effect remained byte-identical after native lock contention; no bus was created and the native control was unchanged."
+      },
+      {
+        "name": "test_two_writer_interleaving_stale_base_preserves_writer_a_effect",
+        "writer_a_exit_code": 0,
+        "writer_b_stale_base_exit_code": 2,
+        "proof": "B read its base first, A then completed a real locked publication, and B failed its base re-check. A's document and effect remained byte-identical and generation-bound."
+      }
+    ],
+    "focused_command": ".venv/Scripts/python.exe -m pytest tests/test_cognitive_ipc_effect_r1.py -q (executed with the existing Shadow1-openclaw-wt test interpreter; cwd/imports/writes are the integration worktree)",
+    "process_exit_code": 0,
+    "passed": 12,
+    "failed": 0,
+    "duration_seconds": 9.85,
+    "real_exit_codes": {
+      "success": 0,
+      "native_readback_fault_with_restore": 2,
+      "receipt_write_fault_with_restore": 2,
+      "final_effect_fault_with_restore_under_locks": 1,
+      "lock_abort_foreign_effect_preserved": 2,
+      "writer_a_success": 0,
+      "writer_b_stale_base_foreign_effect_preserved": 2,
+      "native_lock_contention": 2,
+      "bridge_lock_contention": 75
+    }
+  },
+  "static_checks": {
+    "py_compile": {
+      "command": "python -m py_compile scripts/ops/cognitive_ipc_control_exporter.py tests/test_cognitive_ipc_effect_r1.py",
+      "exit_code": 0,
+      "bytecode_redirected_outside_repo": true
+    },
+    "git_diff_check": {
+      "command": "git diff --check -- scripts/ops/cognitive_ipc_control_exporter.py tests/test_cognitive_ipc_effect_r1.py",
+      "exit_code": 0
+    }
+  },
+  "files": [
+    {
+      "path": "scripts/ops/cognitive_ipc_control_exporter.py",
+      "sha256": "7318f82c7b1ab3d935dac02aa66f15a028bf9e1db97e9fba4a5af955e211f188"
+    },
+    {
+      "path": "tests/test_cognitive_ipc_effect_r1.py",
+      "sha256": "a6f050f0376b46559cede63515a023ce4f3b98e08f7081565071fac9db0fc074"
+    }
+  ],
+  "protections": {
+    "commit": false,
+    "push": false,
+    "deploy": false,
+    "production_apply": false,
+    "production_access": false,
+    "service_mutation": false,
+    "database_resets": 0,
+    "evidence_tier_promotion": false
+  },
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false,
+  "production_claim": false
+}

@@ -1,6 +1,7 @@
 """COGNITIVE-IPC-EFFECT-R1 isolated real Arrow/SQLite writer-reader tests."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -98,6 +99,16 @@ def _native_control(updated_at_ms: int = 1_000) -> dict:
         },
         "mutation_policy_bcs_hex": "0102ff",
         "updated_at_ms": updated_at_ms,
+        "arm_id": "Movy_Fuzzer",
+        "assignment_id": "pkg162-control-cognitive-r1",
+        "ucb1_score": 0.0,
+        "cognee_penalty": 0.0,
+        "elite_bonus": 0.0,
+        "magic_numbers": [],
+        "reward_assignment": {
+            "current_generation_total_reward": 0.0,
+            "current_generation_pulls": 0,
+        },
     }
 
 
@@ -352,6 +363,137 @@ def test_package_mismatch_and_writer_lock_have_exact_exit_codes(
     assert not locked_chain["bus"].exists()
 
 
+def _changed_generation_args(chain: dict) -> list[str]:
+    state = _cognitive_state()
+    revision = "a" * 64
+    generation = "cognitive-bridge-" + "a" * 24
+    receipt = "COGNITIVE-" + "b" * 24
+    state["receipts"][0].update({
+        "receipt_id": receipt,
+        "source_generation": generation,
+        "source_revision": revision,
+        "digest": "c" * 64,
+    })
+    state["effect"]["source_digest"] = generation
+    chain["state"].write_text(json.dumps(state), encoding="utf-8")
+    args = _args(chain)
+    for flag, value in (
+        ("--source-generation", generation),
+        ("--source-revision", revision),
+        ("--receipt-id", receipt),
+    ):
+        args[args.index(flag) + 1] = value
+    return args
+
+
+@pytest.mark.parametrize("fault", ["native_readback", "receipt_write", "final_effect"])
+def test_post_publish_failure_restores_json_native_and_receipt_state(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    chain = _chain(tmp_path)
+    assert exporter.main(_args(chain)) == 0
+    capsys.readouterr()
+    original_document = chain["control"].read_bytes()
+    original_native = _bus_row(chain["bus"])
+    original_receipt = _cognitive_bus_row(chain["bus"])
+    original_effect = chain["effect"].read_bytes()
+    changed_args = _changed_generation_args(chain)
+
+    if fault == "native_readback":
+        real_reader = bridge.read_rust_compatible_control
+        calls = {"count": 0}
+
+        def fail_post_publish(*args, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise exporter.CognitiveBindingError("fault injection: native readback")
+            return real_reader(*args, **kwargs)
+
+        monkeypatch.setattr(bridge, "read_rust_compatible_control", fail_post_publish)
+    elif fault == "receipt_write":
+        def fail_receipt(*args, **kwargs):
+            raise exporter.CognitiveBindingError("fault injection: receipt write")
+
+        monkeypatch.setattr(exporter, "_write_cognitive_receipt_binding", fail_receipt)
+    else:
+        def fail_effect(*args, **kwargs):
+            raise OSError("fault injection: final effect")
+
+        monkeypatch.setattr(exporter, "read_cognitive_ipc_effect", fail_effect)
+
+    expected_exit = 1 if fault == "final_effect" else 2
+    assert exporter.main(changed_args) == expected_exit
+    failure = json.loads(capsys.readouterr().out)
+    assert failure["exit_code"] == expected_exit
+    assert chain["control"].read_bytes() == original_document
+    assert _bus_row(chain["bus"]) == original_native
+    assert _cognitive_bus_row(chain["bus"]) == original_receipt
+    assert chain["effect"].read_bytes() == original_effect
+    restored = json.loads(chain["control"].read_text(encoding="utf-8"))
+    assert restored["cognitive_source_generation"] == SOURCE_GENERATION
+
+
+def test_native_scheduler_same_timestamp_retry_preserves_cognitive_overlay(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _chain(tmp_path)
+    assert exporter.main(_args(chain)) == 0
+    capsys.readouterr()
+    original_document = chain["control"].read_bytes()
+    original_native = _bus_row(chain["bus"])
+    original_receipt = _cognitive_bus_row(chain["bus"])
+
+    from src.sui_audit_workflow import scheduler
+
+    # Only the already-tested native document builder is replaced; the real
+    # per-target lock, JSON comparison, bridge writer and SQLite readback run.
+    monkeypatch.setattr(
+        scheduler,
+        "build_persistent_reward_control_assignment",
+        lambda *args, **kwargs: json.loads(json.dumps(_native_control())),
+    )
+    result = scheduler.publish_persistent_reward_control_assignment(
+        tmp_path / "native-state.json",
+        chain["ipc"],
+        {},
+        canonical_export=chain["arrow"],
+        jetson_arrow=chain["arrow"],
+        delivery_receipt=chain["arrow"],
+    )
+    assert result["status"] == "DUPLICATE_READBACK"
+    assert result["document_changed"] is False
+    assert result["bridge"]["control_rows_written"] == 0
+    assert result["assignment"]["cognitive_receipt_id"] == RECEIPT_ID
+    assert chain["control"].read_bytes() == original_document
+    assert _bus_row(chain["bus"]) == original_native
+    assert _cognitive_bus_row(chain["bus"]) == original_receipt
+
+
+def test_native_target_lock_domain_is_shared_and_fails_closed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _chain(tmp_path)
+    from src.sui_audit_workflow import scheduler
+
+    native_path = chain["ipc"] / ("." + TARGET + ".publish.lock")
+    held = scheduler._acquire_file_lock(native_path, timeout_s=1.0)
+    real_acquire = scheduler._acquire_file_lock
+
+    def immediate_acquire(path, *, timeout_s=10.0):
+        return real_acquire(path, timeout_s=0.0)
+
+    monkeypatch.setattr(scheduler, "_acquire_file_lock", immediate_acquire)
+    original = chain["control"].read_bytes()
+    try:
+        assert exporter.main(_args(chain)) == 2
+        rejected = json.loads(capsys.readouterr().out)
+        assert rejected["status"] == "COGNITIVE_BINDING_REJECTED"
+        assert chain["control"].read_bytes() == original
+        assert not chain["bus"].exists()
+    finally:
+        scheduler._release_file_lock(held, native_path)
+
+
 def test_leontief_process_entrypoint_exit_zero_and_contract_exit_two(tmp_path: Path) -> None:
     chain = _chain(tmp_path)
     env = dict(os.environ)
@@ -381,3 +523,115 @@ def test_leontief_process_entrypoint_exit_zero_and_contract_exit_two(tmp_path: P
     assert rejected["status"] == "COGNITIVE_BINDING_REJECTED"
     assert rejected["E2"] == rejected["E3"] == 0
     assert rejected["full_loop_accepted"] is False
+
+
+def test_final_effect_rollback_runs_while_both_writer_locks_are_held(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _chain(tmp_path)
+    assert exporter.main(_args(chain)) == 0
+    capsys.readouterr()
+    original_document = chain["control"].read_bytes()
+    original_native = _bus_row(chain["bus"])
+    original_receipt = _cognitive_bus_row(chain["bus"])
+    original_effect = chain["effect"].read_bytes()
+    changed_args = _changed_generation_args(chain)
+    native_lock = chain["ipc"] / ("." + TARGET + ".publish.lock")
+    bridge_lock = chain["ipc"] / bridge.LOCK_FILENAME
+    events = []
+
+    def assert_locks_held(label):
+        assert native_lock.is_file(), label
+        with pytest.raises(bridge.WriterLockBusy):
+            with bridge._writer_lock(bridge_lock):
+                pass
+        events.append(label)
+
+    def fail_effect(**kwargs):
+        assert_locks_held("effect_failure")
+        raise OSError("fault injection: final effect with held locks")
+
+    real_restore_publication = exporter._restore_publication
+    real_restore_effect = exporter._restore_effect_file
+
+    def checked_publication_restore(snapshot):
+        assert_locks_held("publication_restore")
+        return real_restore_publication(snapshot)
+
+    def checked_effect_restore(path, original_bytes):
+        assert_locks_held("effect_restore")
+        return real_restore_effect(path, original_bytes)
+
+    monkeypatch.setattr(exporter, "read_cognitive_ipc_effect", fail_effect)
+    monkeypatch.setattr(exporter, "_restore_publication", checked_publication_restore)
+    monkeypatch.setattr(exporter, "_restore_effect_file", checked_effect_restore)
+    assert exporter.main(changed_args) == 1
+    capsys.readouterr()
+    assert events == ["effect_failure", "publication_restore", "effect_restore"]
+    assert chain["control"].read_bytes() == original_document
+    assert _bus_row(chain["bus"]) == original_native
+    assert _cognitive_bus_row(chain["bus"]) == original_receipt
+    assert chain["effect"].read_bytes() == original_effect
+    assert not native_lock.exists()
+    with bridge._writer_lock(bridge_lock):
+        pass
+
+
+def test_lock_abort_before_mutation_preserves_foreign_effect(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _chain(tmp_path)
+    foreign_effect = b'{"owner":"foreign-writer","status":"READER_EFFECT_OK"}\n'
+    chain["effect"].write_bytes(foreign_effect)
+    original_control = chain["control"].read_bytes()
+    from src.sui_audit_workflow import scheduler
+
+    native_path = chain["ipc"] / ("." + TARGET + ".publish.lock")
+    held = scheduler._acquire_file_lock(native_path, timeout_s=1.0)
+    real_acquire = scheduler._acquire_file_lock
+
+    def immediate_acquire(path, *, timeout_s=10.0):
+        return real_acquire(path, timeout_s=0.0)
+
+    monkeypatch.setattr(scheduler, "_acquire_file_lock", immediate_acquire)
+    try:
+        assert exporter.main(_args(chain)) == 2
+        capsys.readouterr()
+        assert chain["effect"].read_bytes() == foreign_effect
+        assert chain["control"].read_bytes() == original_control
+        assert not chain["bus"].exists()
+    finally:
+        scheduler._release_file_lock(held, native_path)
+
+
+def test_two_writer_interleaving_stale_base_preserves_writer_a_effect(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _chain(tmp_path)
+    real_locks = exporter._target_writer_locks
+    interleaving = {"run_a": False, "a_done": False, "effect": None, "document": None}
+
+    @contextlib.contextmanager
+    def a_succeeds_before_b_lock(ipc_dir, target_name, lock_path):
+        # B has already read its native base before entering this wrapper.
+        # A then completes a real locked publication before B can re-check it.
+        if not interleaving["run_a"] and not interleaving["a_done"]:
+            interleaving["run_a"] = True
+            assert exporter.main(_args(chain)) == 0
+            interleaving["a_done"] = True
+            interleaving["effect"] = chain["effect"].read_bytes()
+            interleaving["document"] = chain["control"].read_bytes()
+        with real_locks(ipc_dir, target_name, lock_path):
+            yield
+
+    monkeypatch.setattr(exporter, "_target_writer_locks", a_succeeds_before_b_lock)
+    assert exporter.main(_args(chain)) == 2
+    output = capsys.readouterr().out.strip().splitlines()
+    assert len(output) == 2
+    rejected = json.loads(output[-1])
+    assert rejected["status"] == "COGNITIVE_BINDING_REJECTED"
+    assert "base control changed" in rejected["error"]
+    assert interleaving["a_done"] is True
+    assert chain["effect"].read_bytes() == interleaving["effect"]
+    assert chain["control"].read_bytes() == interleaving["document"]
+    assert json.loads(chain["effect"].read_text(encoding="utf-8"))["source_generation"] == SOURCE_GENERATION

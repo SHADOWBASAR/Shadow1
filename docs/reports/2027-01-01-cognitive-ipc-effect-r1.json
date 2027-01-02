@@ -2,22 +2,11 @@
   "schema": "shadow.cognitive-ipc-effect-r1.v1",
   "task_id": "COGNITIVE-IPC-EFFECT-R1",
   "created_utc": "2027-01-01T22:45:00Z",
+  "updated_utc": "2027-01-01T23:44:22Z",
   "agent": "shadow-framework-engineer",
-  "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
-  "source_head": "c55ef9c1411e638a9ca2179dd30adb268bd16488",
-  "status": "IMPLEMENTED_AND_ISOLATED_E1_VERIFIED_NOT_DEPLOYED",
-  "integration_port": {
-    "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
-    "base_head": "c55ef9c1411e638a9ca2179dd30adb268bd16488",
-    "new_exporter_test_and_report_copied_hash_identical": true,
-    "bridge_reader_added_without_existing_writer_change": true,
-    "leontief_one_shot_numstat": "7/0",
-    "older_main_worktree_leontief_changes_copied": false,
-    "coordinator_focused_run": "4 passed / exit 0 in 7.46s",
-    "coordinator_combined_run": "43 passed / exit 0 in 14.82s",
-    "py_compile": "exit 0",
-    "production_deployed": false
-  },
+  "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "source_head": "8149e75c8671156eb037bdfd95bece5201c32b4e",
+  "status": "REVIEW_BLOCKERS_FIXED_AND_VM1_RUST_VERIFIED_NOT_DEPLOYED",
   "baseline": {
     "report": "docs/reports/2027-01-01-w11-depth-readback-r1.json",
     "deployed_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
@@ -68,10 +57,10 @@
       "stale_native_timestamp_rejected_before_artifact_mutation": true,
       "same_timestamp_native_conflict_rejected": true
     },
-    "python_reader": "scripts/ops/cognitive_ipc_control_exporter.py:564 read_cognitive_ipc_effect",
-    "one_shot_writer": "scripts/ops/cognitive_ipc_control_exporter.py:667 run_cognitive_ipc_once",
+    "python_reader": "scripts/ops/cognitive_ipc_control_exporter.py:702 read_cognitive_ipc_effect",
+    "one_shot_writer": "scripts/ops/cognitive_ipc_control_exporter.py:805 run_cognitive_ipc_once",
     "leontief_caller": "scripts/leontief_ucb_loop.py:306 SHADOW_COGNITIVE_IPC_EFFECT_ONCE=1; explicit bounded one-shot only, normal daemon path unchanged",
-    "rust_compatible_python_readback": "scripts/ops/shadow_control_channel_bridge.py:636 read_rust_compatible_control",
+    "rust_compatible_python_readback": "scripts/ops/shadow_control_channel_bridge.py:647 read_rust_compatible_control",
     "deployed_rust_interface": {
       "commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
       "reader": "rust_controller/src/main.rs:433 read_ipc_movy_control",
@@ -79,7 +68,7 @@
       "reader_binding": "read-only/query_only SQLite; exact target_name, package_digest, checkpoint and positive updated_at_ms",
       "effect_receipt_contains_rust_adapter_document": true,
       "rust_source_changed": false,
-      "rust_binary_executed": false,
+      "rust_binary_executed": true,
       "rust_change_claimed": false
     }
   },
@@ -87,25 +76,30 @@
     {
       "path": "scripts/ops/cognitive_ipc_control_exporter.py",
       "role": "new focused exporter, publisher, reader and bounded CLI",
-      "sha256": "e89c5655c9cc5b5cb2a02c8459fe59b1ca36409b81dd51618bb5e466c14a1ed5"
+      "sha256": "e8c7a7370d7bf6a9ca0be99ee26ed706bd12b0f605f06a61184e7c6440126eb7"
     },
     {
       "path": "scripts/ops/shadow_control_channel_bridge.py",
       "role": "additive Rust-compatible read-only SQLite control readback; existing DDL and writer behavior unchanged",
-      "sha256": "432460d8dc151a406f0642adfd2eb9ba142500f451a11aecf782d11cbe855285"
+      "sha256": "3ac39bfbff8f04913462fa7540e598671ccf3040f8dfc2b6493fd67d5b1f99ef"
     },
     {
       "path": "scripts/leontief_ucb_loop.py",
       "role": "seven-line explicit cognitive one-shot dispatch; pre-existing dirty changes preserved",
-      "sha256": "ea4464920c3250a41b0d506c328083fd8f6ae5d268eca3aed47971568d08f823"
+      "sha256": "b47fb3ebaea2fcf2eb40f1b162ca39343c612e1506dcf75a76549052860202ae"
     },
     {
       "path": "tests/test_cognitive_ipc_effect_r1.py",
-      "role": "focused real Arrow/SQLite writer-reader-effect and CLI exit-code regressions",
-      "sha256": "d11d6b4e71b5ef0138e27b9ee9977b286f09fd081b71eb6d9e146f8e66729507"
+      "role": "focused real Arrow/SQLite writer-reader-effect, atomicity fault-injection and native retry regressions",
+      "sha256": "a5fa852d35a10df91a2c0196430da94e5f4f5df264426de27c697dac6d9cbade"
+    },
+    {
+      "path": "src/sui_audit_workflow/scheduler.py",
+      "role": "native same-timestamp retry ignores additive cognitive overlay and preserves it byte-identically; native per-target lock reused by exporter",
+      "sha256": "b5bf0c1587a4bb0c4735a7f741fc21d964a09e6bdf762b2da42bd3cdee0c83cf"
     }
   ],
-  "verification": {
+  "initial_r1_verification_superseded": {
     "isolation": "All databases, Arrow files, control artifacts, locks and effect receipts were created below pytest tmp_path. No project/production DB or service was opened or mutated.",
     "real_writer_interfaces": [
       "research.quality_atlas.release_learning.write_canonical_leontief_sbf_and_arrow",
@@ -153,6 +147,114 @@
     "rust_schema_parity_check_ok": true,
     "git_diff_check_scoped_tracked_files_ok": true
   },
+  "review_followup": {
+    "review_id": "REVIEW-W11-COGNITIVE-R1",
+    "blocker_1_post_publish_atomicity": {
+      "status": "FIXED",
+      "implementation": "Per-target snapshots cover original JSON bytes, the complete native ipc_movy_control row and all ipc_cognitive_control_receipts rows. Native per-target and bridge locks remain held through final effect. Native-readback, receipt-write, SQLite/connection and final-effect exceptions restore JSON/native/receipt state; effect bytes are also restored. A rollback failure is explicit ROLLBACK_FAILED exit 1, never a success claim.",
+      "snapshot_restore": "scripts/ops/cognitive_ipc_control_exporter.py:537 _restore_publication",
+      "fault_injection": {
+        "native_readback_exit_code": 2,
+        "receipt_write_exit_code": 2,
+        "final_effect_exit_code": 1,
+        "changed_generation_overlay_committed_after_failure": false,
+        "original_json_restored": true,
+        "original_native_row_restored": true,
+        "original_receipt_rows_restored": true,
+        "original_effect_restored": true
+      }
+    },
+    "blocker_2_native_retry_and_lock_domain": {
+      "status": "FIXED",
+      "native_lock": "ipc_dir/.<target_name>.publish.lock via scheduler._acquire_file_lock/_release_file_lock",
+      "lock_order": "native per-target JSON lock -> bridge SQLite writer lock, held through final effect",
+      "lock_implementation": "scripts/ops/cognitive_ipc_control_exporter.py:491 _target_writer_locks",
+      "scheduler_implementation": "src/sui_audit_workflow/scheduler.py:3090 compares only native fields and preserves the exact cognitive overlay/content_sha256 on identical same-timestamp retry",
+      "same_timestamp_retry_status": "DUPLICATE_READBACK",
+      "document_changed": false,
+      "control_rows_written": 0,
+      "overlay_preserved_byte_identical": true,
+      "native_lock_contention_exit_code": 2,
+      "bridge_lock_contention_exit_code": 75
+    },
+    "blocker_3_real_vm1_rust_read_stage": {
+      "status": "VERIFIED",
+      "host": "shadow-vm1",
+      "deployed_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "isolated_root": "/tmp/cognitive-ipc-r1-vm1-9cdwjumy",
+      "method": "A temporary src/bin/cognitive_read_stage.rs harness imports the unmodified deployed main.rs as a module and directly calls read_ipc_movy_control and stage_ipc_movy_control_json. Dependencies are read-only symlinks to deployed sources; CARGO_TARGET_DIR is isolated.",
+      "command": "CARGO_TARGET_DIR=/tmp/cognitive-ipc-r1-vm1-9cdwjumy/target CARGO_NET_OFFLINE=true /home/azureuser/.cargo/bin/cargo run --locked --bin cognitive_read_stage -- /tmp/cognitive-ipc-r1-vm1-9cdwjumy/input/ipc navi_prime 0x1111111111111111111111111111111111111111111111111111111111111111 341905794 COGNITIVE-173414bd593968de79c2932e cognitive-bridge-04d34eda57a4c49e8b9a88fc 7ca8c12f927b925ec5ac4eac0e9f08589152a55f04675c38818045a9268cbee0 300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "process_exit_code": 0,
+      "receipt_status": "RUST_READ_STAGE_VERIFIED",
+      "real_rust_read": true,
+      "real_rust_stage": true,
+      "wrong_package_binding_rejected": true,
+      "receipt_id_preserved": "COGNITIVE-173414bd593968de79c2932e",
+      "source_generation_preserved": "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+      "content_sha256_preserved": "7ca8c12f927b925ec5ac4eac0e9f08589152a55f04675c38818045a9268cbee0",
+      "source_control_sha256": "7c940d9a60bc2bcc675b0e5283fb9b8816f219543610837936d2e023a58d236d",
+      "staged_sha256": "1f16d8b783b62c29dac52010a0d2d51ba361c21093da99cd39b040fbce5f6ba8",
+      "bus_sha256_before": "32cd5c64ee6dc554d07427d2af59e7fda3b844a2d57c6f040fd3451d924c7ef9",
+      "bus_sha256_after": "32cd5c64ee6dc554d07427d2af59e7fda3b844a2d57c6f040fd3451d924c7ef9",
+      "bus_unchanged": true,
+      "main_rs_sha256": "748b346239e2620a18545db17ddb81570cf3826fd3f914e2ca28bc9979a8fe11",
+      "harness_source_sha256": "01f88c623fbfe503d2ece1d3cfff8672d6c402936bc790935c99618fe07fcf53",
+      "harness_binary_sha256": "059d801e25ee5a21bf0556f7ad49ad216d42c30528f196c2133c3d6ae999cb84",
+      "rust_receipt_sha256": "a60d00723657bc99f3c60e99d0550595f95d0dd54337ff4c9e7090a26ad9088d",
+      "production_git_status_sha256_before_after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "production_git_status_empty_before_after": true,
+      "service_or_production_mutation": false
+    }
+  },
+  "verification": {
+    "focused_atomicity_retry_run": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_cognitive_ipc_effect_r1.py -q",
+      "process_exit_code": 0,
+      "passed": 9,
+      "failed": 0,
+      "duration_seconds": 9.51
+    },
+    "full_scheduler_group_with_preexisting_windows_failures": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_pkg162_ersin5_control_chain.py tests/test_pkg163_scheduler_state_review_fixes.py -q",
+      "process_exit_code": 1,
+      "passed": 15,
+      "failed": 6,
+      "duration_seconds": 6.84,
+      "failure_cause": "All six failures occur at the pre-existing directory fsync os.open(target.parent, os.O_RDONLY) on Windows with PermissionError; none is in the cognitive overlay/retry diff.",
+      "failed_tests": [
+        "test_pkg163_26_first_durable_commit_creates_parent_before_lock",
+        "test_pkg163_38_two_writers_preserve_all_commits_and_unique_tokens",
+        "test_r2_31_dir_fsync_failure_is_never_acknowledged_durable",
+        "test_r2_31_duplicate_durability_requires_persisted_ledger",
+        "test_r2_34_generation_reset_is_persisted_in_locked_transaction",
+        "test_r2_37_save_state_rejects_stale_expected_version"
+      ]
+    },
+    "final_relevant_regression_run": {
+      "command": ".venv/Scripts/python.exe -m pytest tests/test_cognitive_ipc_effect_r1.py tests/test_pkg157_control_channel.py tests/test_pkg158_review_hardening.py tests/test_pkg161_coderabbit_triage.py tests/test_pkg161_ipc_bus_schema_contract.py tests/test_pkg162_ersin5_control_chain.py tests/test_pkg163_scheduler_state_review_fixes.py -q -k <six Windows directory-fsync cases deselected>",
+      "process_exit_code": 0,
+      "passed": 63,
+      "deselected": 6,
+      "failed": 0,
+      "duration_seconds": 16.54
+    },
+    "observed_exact_exit_codes": {
+      "success_and_idempotent_replay": 0,
+      "native_readback_fault_with_full_restore": 2,
+      "receipt_write_fault_with_full_restore": 2,
+      "final_effect_fault_with_full_restore": 1,
+      "native_same_timestamp_retry": 0,
+      "native_lock_contention": 2,
+      "bridge_lock_contention": 75,
+      "generation_package_checkpoint_or_tamper_rejection": 2,
+      "leontief_process_success": 0,
+      "leontief_process_generation_mismatch": 2,
+      "vm1_real_rust_read_stage": 0
+    },
+    "isolation": "Local tests use pytest tmp_path only. VM1 Rust verification uses only /tmp/cognitive-ipc-r1-vm1-9cdwjumy and read-only deployed source links. No production service, DB, graph or artifact was opened for mutation.",
+    "reported_hashes_verified_after_write": true,
+    "git_diff_check_scoped_tracked_files_ok": true
+  },
   "protections": {
     "commit": false,
     "push": false,
@@ -169,9 +271,9 @@
     "evidence_tier_promotion": false
   },
   "limits": [
-    "This is isolated E1 implementation/test evidence, not a deployed VM1/VM2 readback.",
-    "No Rust source was changed and no Rust binary was executed; the deployed reader/staging interface is identified and mirrored only.",
-    "No live production control document, SQLite bus, service, Ladybug store or W11 artifact was mutated.",
+    "This is isolated E1 implementation/test evidence plus an isolated real VM1 Rust read/stage proof, not a deployed cognitive-exporter readback.",
+    "No Rust source was changed; the temporary VM1 harness compiled and called the unmodified deployed main.rs reader/staging functions.",
+    "No live production control document, SQLite bus, service, Ladybug store or W11 artifact was mutated; only /tmp/cognitive-ipc-r1-vm1-9cdwjumy was written on VM1.",
     "The content SHA is an integrity binding, not a signature; readers require the caller-expected SHA and re-read the current cognitive and Arrow sources fail-closed."
   ],
   "evidence_grade": "E1",

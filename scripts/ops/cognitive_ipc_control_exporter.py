@@ -10,6 +10,7 @@ binding. It never creates rewards/priors, promotes evidence, or runs Rust.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import json
@@ -361,10 +362,7 @@ def _build_artifact(
     base: Mapping[str, Any], overlay: Mapping[str, Any]
 ) -> dict[str, Any]:
     document = copy.deepcopy(dict(base))
-    for key in (
-        "cognitive_bridge", "cognitive_receipt_id", "cognitive_source_generation",
-        "cognitive_content_sha256", "content_sha256",
-    ):
+    for key in bridge.COGNITIVE_OVERLAY_FIELDS:
         document.pop(key, None)
     document["cognitive_bridge"] = copy.deepcopy(dict(overlay))
     document["cognitive_receipt_id"] = overlay["receipt"]["receipt_id"]
@@ -477,58 +475,198 @@ def _read_cognitive_receipt_binding(
         con.close()
 
 
+NATIVE_CONTROL_COLUMNS = (
+    "target_name", "checkpoint", "package_digest", "privilege_fns_csv",
+    "include_modules_csv", "include_functions_csv", "pyth_status",
+    "pyth_freshness_ms", "pyth_vaa_verified", "pyth_feed_count",
+    "mutation_policy_bcs", "updated_at_ms",
+)
+
+
+class CognitiveAtomicityError(RuntimeError):
+    """A publish/effect failure could not restore every original state."""
+
+
+@contextlib.contextmanager
+def _target_writer_locks(
+    ipc_dir: Path, target_name: str, bridge_lock_path: Optional[Path]
+) -> Any:
+    """Serialize native scheduler + cognitive writer across the whole effect.
+
+    Lock order is identical to scheduler.publish_persistent_reward_control_assignment:
+    native per-target JSON publish lock first, bridge SQLite writer lock second.
+    """
+    from src.sui_audit_workflow.scheduler import _acquire_file_lock, _release_file_lock
+
+    native_path = ipc_dir / ("." + target_name + ".publish.lock")
+    native_lock = _acquire_file_lock(native_path, timeout_s=30.0)
+    try:
+        selected_bridge_lock = bridge_lock_path or ipc_dir / bridge.LOCK_FILENAME
+        with bridge._writer_lock(selected_bridge_lock):
+            yield
+    finally:
+        _release_file_lock(native_lock, native_path)
+
+
+def _publication_snapshot(
+    con: sqlite3.Connection, *, control_path: Path, bus_path: Path,
+    target_name: str, original_document_bytes: bytes,
+) -> dict[str, Any]:
+    native_row = con.execute(
+        "SELECT " + ",".join(NATIVE_CONTROL_COLUMNS)
+        + " FROM ipc_movy_control WHERE target_name=?",
+        (target_name,),
+    ).fetchone()
+    con.execute(COGNITIVE_RECEIPT_DDL)
+    cognitive_rows = con.execute(
+        "SELECT " + ",".join(COGNITIVE_RECEIPT_COLUMNS)
+        + " FROM ipc_cognitive_control_receipts WHERE target_name=?",
+        (target_name,),
+    ).fetchall()
+    return {
+        "control_path": control_path,
+        "bus_path": bus_path,
+        "target_name": target_name,
+        "original_document_bytes": original_document_bytes,
+        "native_row": native_row,
+        "cognitive_rows": cognitive_rows,
+        "snapshot_taken": True,
+    }
+
+
+def _restore_publication(snapshot: Mapping[str, Any]) -> None:
+    """Restore only this target's JSON/native/receipt state after a failure."""
+    errors: list[str] = []
+    try:
+        _atomic_write_bytes(
+            Path(snapshot["control_path"]), bytes(snapshot["original_document_bytes"])
+        )
+    except Exception as exc:  # noqa: BLE001 - collect every rollback failure
+        errors.append(f"JSON restore: {type(exc).__name__}: {exc}")
+    con = None
+    try:
+        con = sqlite3.connect(str(snapshot["bus_path"]), timeout=5.0, isolation_level=None)
+        bridge._configure_rw(con)
+        bridge._ensure_schema(con)
+        con.execute(COGNITIVE_RECEIPT_DDL)
+        con.execute("BEGIN IMMEDIATE")
+        con.execute(
+            "DELETE FROM ipc_cognitive_control_receipts WHERE target_name=?",
+            (snapshot["target_name"],),
+        )
+        con.execute(
+            "DELETE FROM ipc_movy_control WHERE target_name=?",
+            (snapshot["target_name"],),
+        )
+        if snapshot["native_row"] is not None:
+            con.execute(
+                "INSERT INTO ipc_movy_control (" + ",".join(NATIVE_CONTROL_COLUMNS)
+                + ") VALUES (" + ",".join("?" for _ in NATIVE_CONTROL_COLUMNS) + ")",
+                tuple(snapshot["native_row"]),
+            )
+        if snapshot["cognitive_rows"]:
+            con.executemany(
+                "INSERT INTO ipc_cognitive_control_receipts ("
+                + ",".join(COGNITIVE_RECEIPT_COLUMNS) + ") VALUES ("
+                + ",".join("?" for _ in COGNITIVE_RECEIPT_COLUMNS) + ")",
+                tuple(tuple(row) for row in snapshot["cognitive_rows"]),
+            )
+        con.commit()
+    except Exception as exc:  # noqa: BLE001 - report rollback failure explicitly
+        if con is not None:
+            with contextlib.suppress(Exception):
+                con.rollback()
+        errors.append(f"SQLite restore: {type(exc).__name__}: {exc}")
+    finally:
+        if con is not None:
+            con.close()
+    if errors:
+        raise CognitiveAtomicityError("; ".join(errors))
+
+
+def _rollback_after_failure(snapshot: Mapping[str, Any], original: Exception) -> None:
+    if not snapshot.get("snapshot_taken") or not snapshot.get("mutation_started"):
+        return
+    try:
+        _restore_publication(snapshot)
+    except CognitiveAtomicityError as rollback:
+        raise CognitiveAtomicityError(
+            f"original={type(original).__name__}: {original}; rollback={rollback}"
+        ) from original
+
+
+def _restore_effect_file(path: Path, original_bytes: Optional[bytes]) -> None:
+    if original_bytes is None:
+        if path.exists():
+            path.unlink()
+    else:
+        _atomic_write_bytes(path, original_bytes)
+
+
 def _publish_artifact(
     *,
     ipc_dir: Path,
     target_name: str,
     expected_base_bytes: bytes,
     artifact: Mapping[str, Any],
-    lock_path: Optional[Path],
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Publish under the caller's combined locks and return a rollback snapshot."""
     control_path = ipc_dir / f"movy_control_{target_name}.json"
     bus_path = ipc_dir / bridge.BUS_FILENAME
-    selected_lock = lock_path or ipc_dir / bridge.LOCK_FILENAME
-    with bridge._writer_lock(selected_lock):
-        _path, _current_base, parsed, current_bytes = _load_base_control(ipc_dir, target_name)
-        if current_bytes != expected_base_bytes:
-            raise CognitiveBindingError("base control changed before the writer lock")
+    _path, _current_base, parsed, current_bytes = _load_base_control(ipc_dir, target_name)
+    if current_bytes != expected_base_bytes:
+        raise CognitiveBindingError("base control changed before the writer lock")
+    snapshot: dict[str, Any] = {"snapshot_taken": False}
+    con = None
+    try:
         con = sqlite3.connect(str(bus_path), timeout=5.0, isolation_level=None)
-        try:
-            bridge._configure_rw(con)
-            bridge._ensure_schema(con)
-            existing = bridge.read_rust_compatible_control(bus_path, target_name)
-            if existing is not None:
-                if int(parsed["updated_at_ms"]) < int(existing["updated_at_ms"]):
-                    raise CognitiveBindingError("stale native control generation rejected")
-                if (
-                    int(parsed["updated_at_ms"]) == int(existing["updated_at_ms"])
-                    and not _same_native_generation(parsed, existing)
-                ):
-                    raise CognitiveBindingError("same-timestamp native control conflict")
-            try:
-                _atomic_write_json(control_path, artifact)
-                written = bridge.publish_control_documents(con, [parsed])
-            except Exception:
-                _atomic_write_bytes(control_path, current_bytes)
-                raise
-            row = bridge.read_rust_compatible_control(
-                bus_path,
-                target_name,
-                str(parsed["package_digest"]),
-                int(parsed["checkpoint"]),
-            )
-            if row is None or not _same_native_generation(parsed, row):
-                raise CognitiveBindingError("SQLite writer/readback native generation mismatch")
-            cognitive_rows_written = _write_cognitive_receipt_binding(con, artifact, parsed)
-        finally:
-            con.close()
+        bridge._configure_rw(con)
+        bridge._ensure_schema(con)
+        snapshot = _publication_snapshot(
+            con, control_path=control_path, bus_path=bus_path,
+            target_name=target_name, original_document_bytes=current_bytes,
+        )
+        snapshot["mutation_started"] = False
+        existing = bridge.read_rust_compatible_control(bus_path, target_name)
+        if existing is not None:
+            if int(parsed["updated_at_ms"]) < int(existing["updated_at_ms"]):
+                raise CognitiveBindingError("stale native control generation rejected")
+            if (
+                int(parsed["updated_at_ms"]) == int(existing["updated_at_ms"])
+                and not _same_native_generation(parsed, existing)
+            ):
+                raise CognitiveBindingError("same-timestamp native control conflict")
+        snapshot["mutation_started"] = True
+        _atomic_write_json(control_path, artifact)
+        written = bridge.publish_control_documents(con, [parsed])
+        row = bridge.read_rust_compatible_control(
+            bus_path,
+            target_name,
+            str(parsed["package_digest"]),
+            int(parsed["checkpoint"]),
+        )
+        if row is None or not _same_native_generation(parsed, row):
+            raise CognitiveBindingError("SQLite writer/readback native generation mismatch")
+        cognitive_rows_written = _write_cognitive_receipt_binding(con, artifact, parsed)
+        con.close()
+        con = None
+    except Exception as exc:
+        if con is not None:
+            with contextlib.suppress(Exception):
+                con.close()
+        _rollback_after_failure(snapshot, exc)
+        raise
+    finally:
+        if con is not None:
+            with contextlib.suppress(Exception):
+                con.close()
     return {
         "bus_path": str(bus_path),
         "control_rows_written": int(written),
         "cognitive_receipt_rows_written": int(cognitive_rows_written),
         "control_row_readback": True,
         "native_source_updated_at_ms": int(parsed["updated_at_ms"]),
-    }
+    }, snapshot
 
 
 def _rust_adapter_document(document: Mapping[str, Any], row: Mapping[str, Any]) -> dict[str, Any]:
@@ -704,17 +842,44 @@ def run_cognitive_ipc_once(
         expected_content_sha256, "expected_content_sha256"
     ):
         raise CognitiveBindingError("expected cognitive control content_sha256 mismatch")
-    published = _publish_artifact(
-        ipc_dir=ipc_root, target_name=target, expected_base_bytes=base_bytes,
-        artifact=artifact, lock_path=lock_path,
-    )
-    effect = read_cognitive_ipc_effect(
-        ipc_dir=ipc_root, target_name=target, canonical_export=canonical_export,
-        cognitive_state=cognitive_state, ladybug_db=ladybug_db,
-        source_generation=source_generation, source_revision=source_revision,
-        scope=scope, receipt_id=receipt_id, expected_content_sha256=artifact_sha,
-        effect_path=effect_path,
-    )
+    destination = effect_path or ipc_root / f"cognitive_reader_effect_{target}.json"
+    if destination.is_symlink():
+        raise CognitiveBindingError(f"refusing symlink effect output: {destination}")
+    with _target_writer_locks(ipc_root, target, lock_path):
+        # The effect snapshot is valid only after BOTH writer locks are held.
+        # All rollback work stays in this same critical section.  Before our
+        # own publication mutation there is deliberately no effect restore:
+        # a stale-base/lock failure must never delete another writer's effect.
+        original_effect_bytes = destination.read_bytes() if destination.exists() else None
+        snapshot: Optional[dict[str, Any]] = None
+        try:
+            published, snapshot = _publish_artifact(
+                ipc_dir=ipc_root, target_name=target,
+                expected_base_bytes=base_bytes, artifact=artifact,
+            )
+            effect = read_cognitive_ipc_effect(
+                ipc_dir=ipc_root, target_name=target, canonical_export=canonical_export,
+                cognitive_state=cognitive_state, ladybug_db=ladybug_db,
+                source_generation=source_generation, source_revision=source_revision,
+                scope=scope, receipt_id=receipt_id, expected_content_sha256=artifact_sha,
+                effect_path=destination,
+            )
+        except Exception as exc:
+            rollback_errors: list[str] = []
+            if snapshot is not None and snapshot.get("mutation_started"):
+                try:
+                    _restore_publication(snapshot)
+                except CognitiveAtomicityError as rollback:
+                    rollback_errors.append(str(rollback))
+                try:
+                    _restore_effect_file(destination, original_effect_bytes)
+                except Exception as rollback:  # noqa: BLE001 - preserve atomicity detail
+                    rollback_errors.append(f"effect restore: {type(rollback).__name__}: {rollback}")
+            if rollback_errors:
+                raise CognitiveAtomicityError(
+                    f"original={type(exc).__name__}: {exc}; " + "; ".join(rollback_errors)
+                ) from exc
+            raise
     return {
         "schema_version": ARTIFACT_SCHEMA,
         "status": "READER_EFFECT_OK",
@@ -801,6 +966,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 **kwargs, expected_content_sha256=args.expected_content_sha256,
             )
             result["exit_code"] = 0
+    except CognitiveAtomicityError as exc:
+        return _emit(_error_result("ROLLBACK_FAILED", exc, EXIT_IO))
     except bridge.WriterLockBusy as exc:
         return _emit(_error_result("WRITER_LOCK_BUSY", exc, 75))
     except (CognitiveBindingError, ValueError, TypeError) as exc:

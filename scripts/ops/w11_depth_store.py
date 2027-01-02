@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -362,13 +363,71 @@ def resolve_depth_store_path(
     return path
 
 
+def resolve_w11_lock_root(
+    depth_store: Path,
+    explicit_lock_root: Optional[Path | str] = None,
+) -> tuple[Path, str]:
+    """Use the existing IPC fair-lock domain, never a private DB-side lock.
+
+    Explicit paths remain supported for isolated tests/operators.  Otherwise
+    this mirrors sync_unified_multi_graph._resolve_private_ipc_dir exactly:
+    SHADOW_IPC_ROOT/DIR -> /dev/shm/shadow_ipc -> canonical VM IPC -> memory
+    fallback.  The small dependency-free mirror avoids importing the large
+    multi-graph module (and its Kuzu dependency chain) in a Ladybug process.
+    """
+    if explicit_lock_root is not None:
+        return Path(explicit_lock_root).expanduser().resolve(), "explicit"
+    env_override = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
+    if env_override:
+        raw = Path(env_override)
+    else:
+        ramdisk = Path("/", "dev", "shm")
+        canonical_vm = Path("/", "srv", "shadow", "prod", "ipc")
+        if ramdisk.is_dir():
+            raw = ramdisk / "shadow_ipc"
+        elif canonical_vm.is_dir():
+            raw = canonical_vm
+        else:
+            raw = depth_store.parent
+    if raw.is_symlink() or ".." in raw.parts:
+        raise W11GroundingError("IPC lock root must be non-symlink and contain no '..'")
+    real = os.path.realpath(os.path.expanduser(os.fspath(raw)))
+    allowed_roots = [
+        os.path.realpath(str(REPO_ROOT)),
+        os.path.realpath(tempfile.gettempdir()),
+        os.path.realpath(os.path.join("/", "dev", "shm")),
+        os.path.realpath("/srv/shadow"),
+        os.path.realpath("/opt/shadow"),
+        os.path.realpath("/mnt/shadow-stage"),
+        os.path.realpath(os.getcwd()),
+    ]
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data:
+        allowed_roots.append(os.path.realpath(env_data))
+    if not any(real == root or real.startswith(root + os.sep) for root in allowed_roots):
+        raise W11GroundingError(f"IPC lock root outside allowed local roots: {real}")
+    Path(real).mkdir(mode=0o700, parents=True, exist_ok=True)
+    return Path(real), "canonical_ipc_resolver"
+
+
 def read_w11_depth_store(
     db_path: Path | str,
     *,
-    expected_source_generation: str = "",
-    expected_package_digest: str = "",
+    expected_source_generation: str,
+    expected_package_digest: str,
+    expected_checkpoint_seq: int,
+    expected_source_revision: str,
 ) -> Dict[str, Any]:
-    """Open an existing store read-only and classify LIVE/PARTIAL/MISSING."""
+    """Fresh RO readback; LIVE requires a complete expected binding.
+
+    Every selected row must retain its canonical ID and semantic digest,
+    predicate version/status, and structured source-SHA evidence.  Missing
+    expectations are caller errors, never a reason to infer or accept state.
+    """
+    generation = _text(expected_source_generation, "expected_source_generation")
+    package_digest = _sha256(expected_package_digest, "expected_package_digest")
+    checkpoint = _positive_int(expected_checkpoint_seq, "expected_checkpoint_seq")
+    revision = _text(expected_source_revision, "expected_source_revision")
     path = resolve_depth_store_path(db_path)
     base: Dict[str, Any] = {
         "schema": READBACK_SCHEMA,
@@ -376,6 +435,12 @@ def read_w11_depth_store(
         "w_key": W11_PUBLIC_PACKAGE_ENTRY,
         "store_path": str(path),
         "read_only": True,
+        "expected_binding": {
+            "source_generation": generation,
+            "package_digest": package_digest,
+            "checkpoint_seq": checkpoint,
+            "source_revision": revision,
+        },
     }
     if not path.exists():
         return {
@@ -433,13 +498,20 @@ def read_w11_depth_store(
         row for row in (state.get("rows") or [])
         if str(row.get("scope") or "") in active_scopes
     ]
-    if expected_source_generation:
-        rows = [row for row in rows if row.get("source_generation") == expected_source_generation]
-    if expected_package_digest:
-        rows = [row for row in rows if row.get("package_digest") == expected_package_digest]
+    rows = [
+        row for row in rows
+        if row.get("source_generation") == generation
+        and row.get("package_digest") == package_digest
+        and row.get("checkpoint_seq") == checkpoint
+        and row.get("source_revision") == revision
+    ]
 
     invalid_reasons: List[str] = []
     for row in rows:
+        if row.get("predicate_version") != W11_PREDICATE_VERSION:
+            invalid_reasons.append("predicate version mismatch")
+        if row.get("status") != "SOURCED":
+            invalid_reasons.append("row is not SOURCED")
         if row.get("w_key") != W11_PUBLIC_PACKAGE_ENTRY:
             invalid_reasons.append("non-canonical W11 label")
         if row.get("provenance") != GROUNDED_PROVENANCE:
@@ -452,24 +524,49 @@ def read_w11_depth_store(
             invalid_reasons.append("missing checkpoint")
         if not row.get("source_path") or not row.get("source_line") or not row.get("visibility"):
             invalid_reasons.append("missing source visibility evidence")
+        if row.get("w11_id_valid") is not True:
+            invalid_reasons.append("w11_id recompute mismatch")
+        if row.get("content_digest_valid") is not True:
+            invalid_reasons.append("content_digest recompute mismatch")
+        try:
+            evidence = json.loads(str(row.get("evidence") or ""))
+        except ValueError:
+            evidence = None
+        if not isinstance(evidence, dict):
+            invalid_reasons.append("structured evidence is missing")
+            continue
+        if not _SHA256_RE.fullmatch(str(evidence.get("source_sha256") or "")):
+            invalid_reasons.append("evidence.source_sha256 is missing or invalid")
+        if (
+            evidence.get("source_path") != row.get("source_path")
+            or evidence.get("source_line") != row.get("source_line")
+            or evidence.get("visibility") != row.get("visibility")
+            or evidence.get("function_id")
+            != f"{row.get('scope')}::{row.get('module')}::{row.get('function')}"
+            or evidence.get("evidence_class") != "static_structural_hint"
+        ):
+            invalid_reasons.append("structured evidence does not match persisted row fields")
     if state.get("status") == "OPEN":
         status = "PARTIAL"
         reason = state.get("open_reason") or "W11 is explicitly open"
     elif not rows:
         status = "PARTIAL"
-        reason = "no active W11 row matches the requested generation/package binding"
+        reason = "no active W11 row matches the complete generation/package/checkpoint/revision binding"
     elif invalid_reasons:
         status = "PARTIAL"
         reason = "; ".join(sorted(set(invalid_reasons)))
     else:
         status = "LIVE"
-        reason = "fresh read-only reader returned generation/package/checkpoint-bound W11 rows"
+        reason = "fresh read-only reader recomputed every row ID/digest and verified the complete binding"
     return {
         **result,
         "status": status,
         "reason": reason,
         "rows": rows,
         "row_count": len(rows),
+        "row_ids": sorted(str(row.get("w11_id")) for row in rows),
+        "row_digests": sorted(str(row.get("content_digest")) for row in rows),
+        "all_row_digests_verified": not invalid_reasons and bool(rows),
         "missing_not_measured_zero": False,
         "source_generations": sorted({str(row.get("source_generation")) for row in rows}),
         "package_bindings": sorted({
@@ -493,7 +590,7 @@ def write_w11_depth_store(
             "complete source has no public/entry function; refusing to manufacture W11 coverage"
         )
     path = resolve_depth_store_path(db_path)
-    locks = Path(lock_root).expanduser().resolve() if lock_root else path.parent / ".locks"
+    locks, lock_root_source = resolve_w11_lock_root(path, lock_root)
 
     from edge_memory.ladybug_graph_engine import (
         LadybugGraphEngine,
@@ -524,18 +621,47 @@ def write_w11_depth_store(
         path,
         expected_source_generation=envelope["source_generation"],
         expected_package_digest=package["package_digest_sha256"],
+        expected_checkpoint_seq=package["checkpoint_seq"],
+        expected_source_revision=envelope["source_revision"],
     )
+    expected_ids = sorted(str(value) for value in writer.get("row_ids", []))
+    expected_digests = sorted(str(value) for value in writer.get("row_digests", []))
+    actual_ids = sorted(str(row.get("w11_id")) for row in readback.get("rows", []))
+    actual_digests = sorted(str(row.get("content_digest")) for row in readback.get("rows", []))
+    full_row_set_verified = (
+        readback.get("status") == "LIVE"
+        and writer.get("rows_written") == len(rows)
+        and readback.get("row_count") == len(rows)
+        and actual_ids == expected_ids
+        and actual_digests == expected_digests
+        and len(expected_ids) == len(rows)
+        and len(expected_digests) == len(rows)
+    )
+    readback_verification = {
+        "expected_row_ids": expected_ids,
+        "expected_row_digests": expected_digests,
+        "actual_row_ids": actual_ids,
+        "actual_row_digests": actual_digests,
+        "expected_row_count": len(rows),
+        "full_expected_row_set_verified": full_row_set_verified,
+    }
+    if not full_row_set_verified and readback.get("status") == "LIVE":
+        readback["status"] = "PARTIAL"
+        readback["reason"] = "fresh readback did not match the complete expected row ID/digest set"
     return {
         "schema": "shadow.w11-depth-writer-readback.v1",
-        "status": "LIVE" if readback["status"] == "LIVE" else "PARTIAL",
+        "status": "LIVE" if full_row_set_verified else "PARTIAL",
         "store_path": str(path),
         "store_sha256": path_sha256(path),
+        "lock_root": str(locks),
+        "lock_root_source": lock_root_source,
         "source_generation": envelope["source_generation"],
         "source_revision": envelope["source_revision"],
         "package": package,
         "writer": writer,
         "committed_generation": committed_generation,
         "readback": readback,
+        "readback_verification": readback_verification,
         "ipc_effect": "NOT_APPLIED",
         "e2": 0,
         "e3": 0,
@@ -562,8 +688,10 @@ def build_parser() -> argparse.ArgumentParser:
     write.add_argument("--lock-root")
     read = commands.add_parser("read", help="fresh read-only W11 readback")
     read.add_argument("--db-path", required=True)
-    read.add_argument("--expect-source-generation", default="")
-    read.add_argument("--expect-package-digest", default="")
+    read.add_argument("--expect-source-generation", required=True)
+    read.add_argument("--expect-package-digest", required=True)
+    read.add_argument("--expect-checkpoint-seq", required=True, type=int)
+    read.add_argument("--expect-source-revision", required=True)
     return parser
 
 
@@ -605,6 +733,8 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 args.db_path,
                 expected_source_generation=args.expect_source_generation,
                 expected_package_digest=args.expect_package_digest,
+                expected_checkpoint_seq=args.expect_checkpoint_seq,
+                expected_source_revision=args.expect_source_revision,
             )
             _print(result)
             return {"LIVE": 0, "PARTIAL": 4, "MISSING": 3}[result["status"]]

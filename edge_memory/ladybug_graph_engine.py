@@ -739,6 +739,60 @@ W11_GROUNDED_VISIBILITY_TOOLS: frozenset = frozenset({
 })
 
 
+def compute_w11_row_content_digest(row: Dict[str, Any]) -> str:
+    """Canonical semantic digest over exact persisted W11 row fields.
+
+    ``w11_id``, ``imported_at`` and the digest itself are identities/metadata,
+    not semantic inputs. Evidence is hashed as the complete stored STRING --
+    never truncated -- so a fresh reader can recompute this value byte-for-byte.
+    """
+    def _text(value: Any) -> str:
+        return "" if value is None else str(value)
+
+    def _int(value: Any) -> int:
+        return int(value) if type(value) is int else 0
+
+    payload = {
+        "predicate_version": _text(row.get("predicate_version")),
+        "w_key": _text(row.get("w_key")),
+        "module": _text(row.get("module")),
+        "function": _text(row.get("function")),
+        "status": _text(row.get("status")),
+        "evidence": _text(row.get("evidence")),
+        "provenance": _text(row.get("provenance")),
+        "source_generation": _text(row.get("source_generation")),
+        "source_revision": _text(row.get("source_revision")),
+        "scope": _text(row.get("scope")),
+        "package_digest": _text(row.get("package_digest")),
+        "checkpoint_seq": _int(row.get("checkpoint_seq")),
+        "source_path": _text(row.get("source_path")),
+        "source_line": _int(row.get("source_line")),
+        "visibility": _text(row.get("visibility")),
+    }
+    return hashlib.sha256(
+        json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def compute_w11_row_id(row: Dict[str, Any]) -> str:
+    """Stable W11 identity; preserves the original public ID contract."""
+    checkpoint = row.get("checkpoint_seq")
+    checkpoint_value = int(checkpoint) if type(checkpoint) is int else 0
+    return "W11-" + hashlib.sha256(
+        "|".join([
+            str(row.get("predicate_version") or W11_PREDICATE_VERSION),
+            str(row.get("w_key") or ""),
+            str(row.get("module") or ""),
+            str(row.get("function") or ""),
+            str(row.get("source_generation") or ""),
+            str(row.get("package_digest") or ""),
+            str(checkpoint_value),
+        ]).encode("utf-8")
+    ).hexdigest()[:20]
+
+
 class UngroundedDepthFactError(ValueError):
     """A depth/taint fact lacks grounded provenance or source_generation (fail-closed)."""
 
@@ -5708,7 +5762,6 @@ class LadybugGraphEngine:
         by read_w11_predicate_state() -- it is never silently counted as
         productive coverage.
         """
-        self._ensure_pkg160_depth_tables()
         imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         status_u = str(status or "").strip().upper()
         if rows:
@@ -5726,7 +5779,8 @@ class LadybugGraphEngine:
                 raise UngroundedDepthFactError(
                     "W11: canonical rows require source_revision, package scope and non-empty rows"
                 )
-        written = 0
+        prepared_rows: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
         for row in rows or []:
             w_key = str(row.get("w_key") or "").strip()
             if not w_key or w_key == W11_STATUS_ROW_KEY:
@@ -5757,76 +5811,113 @@ class LadybugGraphEngine:
                         "W11: every canonical row requires package_digest, checkpoint_seq, "
                         "source path/line, visibility, module, function and evidence"
                     )
+                try:
+                    evidence_object = json.loads(str(row.get("evidence") or ""))
+                except ValueError as exc:
+                    raise UngroundedDepthFactError(
+                        "W11: canonical evidence must be a structured JSON object"
+                    ) from exc
+                if not isinstance(evidence_object, dict) or not re.fullmatch(
+                    r"[0-9a-f]{64}", str(evidence_object.get("source_sha256") or "")
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: structured evidence requires source_sha256"
+                    )
+                if (
+                    evidence_object.get("source_path") != source_path
+                    or evidence_object.get("source_line") != source_line
+                    or evidence_object.get("visibility") != visibility
+                    or evidence_object.get("function_id")
+                    != f"{scope}::{str(row.get('module') or '')}::{str(row.get('function') or '')}"
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: structured evidence does not match the persisted source fields"
+                    )
             checkpoint_value = int(checkpoint_seq) if type(checkpoint_seq) is int else 0
             source_line_value = int(source_line) if type(source_line) is int else 0
-            content_digest = hashlib.sha256(
-                json.dumps(
+            prepared = {
+                "predicate_version": W11_PREDICATE_VERSION,
+                "w_key": w_key,
+                "module": str(row.get("module") or ""),
+                "function": str(row.get("function") or ""),
+                "status": "SOURCED",
+                "evidence": str(row.get("evidence") or ""),
+                "provenance": str(provenance),
+                "source_generation": str(source_generation),
+                "source_revision": str(source_revision),
+                "scope": str(scope),
+                "package_digest": package_digest,
+                "checkpoint_seq": checkpoint_value,
+                "source_path": source_path,
+                "source_line": source_line_value,
+                "visibility": visibility,
+            }
+            prepared["content_digest"] = compute_w11_row_content_digest(prepared)
+            prepared["w11_id"] = compute_w11_row_id(prepared)
+            if require_canonical_public_entry and prepared["w11_id"] in seen_ids:
+                raise UngroundedDepthFactError(
+                    f"W11: duplicate canonical row identity {prepared['w11_id']}"
+                )
+            seen_ids.add(prepared["w11_id"])
+            prepared_rows.append(prepared)
+
+        # All rows and evidence are validated before schema/data mutation.
+        self._ensure_pkg160_depth_tables()
+        self._exec("BEGIN TRANSACTION")
+        try:
+            for prepared in prepared_rows:
+                self._exec(
+                    """MERGE (w:W11PredicateNode {w11_id: $wid})
+                       SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
+                           w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
+                           w.provenance = $prov, w.source_generation = $gen,
+                           w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts,
+                           w.content_digest = $dig, w.package_digest = $pkg,
+                           w.checkpoint_seq = $cp, w.source_path = $path,
+                           w.source_line = $line, w.visibility = $vis""",
                     {
-                        "w_key": w_key,
-                        "module": str(row.get("module") or ""),
-                        "function": str(row.get("function") or ""),
-                        "evidence": str(row.get("evidence") or ""),
-                        "provenance": str(provenance),
-                        "source_generation": str(source_generation),
-                        "source_revision": str(source_revision),
-                        "scope": str(scope),
-                        "package_digest": package_digest,
-                        "checkpoint_seq": checkpoint_value,
-                        "source_path": source_path,
-                        "source_line": source_line_value,
-                        "visibility": visibility,
+                        "wid": prepared["w11_id"], "ver": prepared["predicate_version"],
+                        "key": prepared["w_key"], "mod": prepared["module"],
+                        "fn": prepared["function"], "ev": prepared["evidence"],
+                        "prov": prepared["provenance"], "gen": prepared["source_generation"],
+                        "rev": prepared["source_revision"], "scope": prepared["scope"],
+                        "ts": imported_at, "dig": prepared["content_digest"],
+                        "pkg": prepared["package_digest"], "cp": prepared["checkpoint_seq"],
+                        "path": prepared["source_path"], "line": prepared["source_line"],
+                        "vis": prepared["visibility"],
                     },
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ).hexdigest()
-            w11_id = "W11-" + hashlib.sha256(
-                "|".join([
-                    W11_PREDICATE_VERSION, w_key,
-                    str(row.get("module") or ""), str(row.get("function") or ""),
-                    str(source_generation), package_digest, str(checkpoint_value),
-                ]).encode("utf-8")
-            ).hexdigest()[:20]
-            self._exec(
-                """MERGE (w:W11PredicateNode {w11_id: $wid})
-                   SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
-                       w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
-                       w.provenance = $prov, w.source_generation = $gen,
-                       w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts,
-                       w.content_digest = $dig, w.package_digest = $pkg,
-                       w.checkpoint_seq = $cp, w.source_path = $path,
-                       w.source_line = $line, w.visibility = $vis""",
-                {
-                    "wid": w11_id, "ver": W11_PREDICATE_VERSION, "key": w_key,
-                    "mod": str(row.get("module") or ""), "fn": str(row.get("function") or ""),
-                    "ev": str(row.get("evidence") or "")[:1000], "prov": str(provenance),
-                    "gen": str(source_generation), "rev": str(source_revision),
-                    "scope": str(scope), "ts": imported_at,
-                    "dig": content_digest, "pkg": package_digest,
-                    "cp": checkpoint_value, "path": source_path,
-                    "line": source_line_value, "vis": visibility,
-                },
-            )
-            written += 1
-        if status_u == "OPEN":
-            status_id = "W11-STATUS-" + hashlib.sha256(
-                f"{W11_PREDICATE_VERSION}|{scope}|OPEN".encode("utf-8")
-            ).hexdigest()[:20]
-            self._exec(
-                """MERGE (w:W11PredicateNode {w11_id: $wid})
-                   SET w.predicate_version = $ver, w.w_key = $key, w.status = 'OPEN',
-                       w.evidence = $ev, w.scope = $scope, w.imported_at = $ts""",
-                {
-                    "wid": status_id, "ver": W11_PREDICATE_VERSION,
-                    "key": W11_STATUS_ROW_KEY, "ev": str(open_reason or "fachliche Quelle fehlt")[:1000],
-                    "scope": str(scope), "ts": imported_at,
-                },
-            )
+                )
+            if status_u == "OPEN":
+                status_id = "W11-STATUS-" + hashlib.sha256(
+                    f"{W11_PREDICATE_VERSION}|{scope}|OPEN".encode("utf-8")
+                ).hexdigest()[:20]
+                self._exec(
+                    """MERGE (w:W11PredicateNode {w11_id: $wid})
+                       SET w.predicate_version = $ver, w.w_key = $key, w.status = 'OPEN',
+                           w.evidence = $ev, w.scope = $scope, w.imported_at = $ts""",
+                    {
+                        "wid": status_id, "ver": W11_PREDICATE_VERSION,
+                        "key": W11_STATUS_ROW_KEY,
+                        "ev": str(open_reason or "fachliche Quelle fehlt"),
+                        "scope": str(scope), "ts": imported_at,
+                    },
+                )
+            self._exec("COMMIT")
+        except BaseException:
+            try:
+                self._exec("ROLLBACK")
+            except Exception as rollback_exc:
+                raise RuntimeError("W11 transaction and rollback both failed") from rollback_exc
+            raise
+        written = len(prepared_rows)
         final_status = "SOURCED" if written else (status_u or "OPEN")
         return {
             "predicate_version": W11_PREDICATE_VERSION,
             "status": final_status,
             "rows_written": written,
+            "row_ids": [row["w11_id"] for row in prepared_rows],
+            "row_digests": [row["content_digest"] for row in prepared_rows],
+            "transactional": True,
             "open_reason": str(open_reason or "") if final_status == "OPEN" else "",
             "provenance": str(provenance),
             "source_generation": str(source_generation),
@@ -5876,6 +5967,14 @@ class LadybugGraphEngine:
             record.setdefault("visibility", "")
         status_rows = [r for r in records if r["w_key"] == W11_STATUS_ROW_KEY]
         sourced = [r for r in records if r["w_key"] != W11_STATUS_ROW_KEY]
+        for record in sourced:
+            record["computed_content_digest"] = compute_w11_row_content_digest(record)
+            record["content_digest_valid"] = (
+                bool(record.get("content_digest"))
+                and record["computed_content_digest"] == record.get("content_digest")
+            )
+            record["computed_w11_id"] = compute_w11_row_id(record)
+            record["w11_id_valid"] = record["computed_w11_id"] == record.get("w11_id")
         # PKG161-CODERABBIT: the ACTIVE status per scope is decided by the
         # NEWEST record of that scope (historical rows are retained but never
         # override a newer OPEN report).
