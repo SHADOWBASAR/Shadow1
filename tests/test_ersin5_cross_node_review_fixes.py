@@ -1783,8 +1783,11 @@ def _pkg174_write_status(
     jetson_generation: dict | None = None,
 ) -> Path:
     ipc.mkdir(parents=True, exist_ok=True)
-    base = base_generation or NEXT_GENERATION
-    jetson = jetson_generation or GENERATION
+    # Native telemetry binds the UCB1 bus to the recomputed BASE.  The
+    # immutable canonical handoff instead names the JETSON delivery that is
+    # still waiting for its exact blend.
+    base = base_generation or GENERATION
+    jetson = jetson_generation or NEXT_GENERATION
     if kind == "open":
         recompute_status = "PRIORS_UPDATED"
         # Native OPEN carries only the newly recomputed base identity.  The
@@ -1828,9 +1831,11 @@ def _pkg174_forbidden_transfer(*args, **kwargs):
     raise AssertionError("deferred/refused VM2 transport must not reach SSH/SCP")
 
 
-def _pkg174_last_success_sentinel(evidence_root: Path) -> tuple[Path, bytes]:
+def _pkg174_last_success_sentinel(
+    evidence_root: Path, *, role: str = "vm2",
+) -> tuple[Path, bytes]:
     evidence_root.mkdir(parents=True, exist_ok=True)
-    path = evidence_root / "last_vm2_transport.json"
+    path = evidence_root / f"last_{role}_transport.json"
     payload = b'{"status":"TRANSPORT_OK","receipt":"last-success-must-survive"}\n'
     path.write_bytes(payload)
     return path, payload
@@ -1862,8 +1867,8 @@ def test_pkg174_open_window_defers_without_export_or_transfer(
     assert result["jetson_window"]["generation_binding"] == {
         "canonical_generation_id": NEXT_GENERATION["generation_id"],
         "bus_generation_id": GENERATION["generation_id"],
-        "base_generation_id": NEXT_GENERATION["generation_id"],
-        "jetson_generation_id": GENERATION["generation_id"],
+        "base_generation_id": GENERATION["generation_id"],
+        "jetson_generation_id": NEXT_GENERATION["generation_id"],
     }
     assert last_success.read_bytes() == sentinel
     deferred_path = evidence_root / "last_vm2_transport_deferred.json"
@@ -1871,6 +1876,82 @@ def test_pkg174_open_window_defers_without_export_or_transfer(
     assert deferred["status"] == "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW"
     assert result["deferred_report"] == str(deferred_path)
     assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
+
+
+@pytest.mark.parametrize("kind", ["open", "held"])
+def test_pkg174_vm1_window_defers_without_export_or_transfer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str,
+) -> None:
+    ipc = tmp_path / "vm1" / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(bus)  # native base G1 on the UCB1 bus
+    _observation(bus, "vm1-observation")
+    canonical = _canonical(
+        tmp_path / "canonical", generation=NEXT_GENERATION,
+    )  # immutable Jetson handoff G2
+    _pkg174_write_status(ipc, kind=kind)
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(
+        evidence_root, role="vm1",
+    )
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    result = run_evidence_transport(
+        "vm1", ipc_dir=ipc, canonical_export=canonical,
+        evidence_root=evidence_root, transfer=True, enforce_production=False,
+    )
+
+    assert result["status"] == "OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW"
+    assert result["export"]["status"] == "GENERATION_MISMATCH"
+    assert result["export"]["file_count"] == 0
+    assert result["import"] is None
+    assert result["observation_drain"] is None
+    assert result["outgoing_files"] == []
+    assert result["delivery"] == {
+        "status": "NOT_ATTEMPTED_GENERATION_WINDOW", "count": 0,
+    }
+    assert result["jetson_window"]["generation_binding"] == {
+        "canonical_generation_id": NEXT_GENERATION["generation_id"],
+        "bus_generation_id": GENERATION["generation_id"],
+        "base_generation_id": GENERATION["generation_id"],
+        "jetson_generation_id": NEXT_GENERATION["generation_id"],
+    }
+    assert last_success.read_bytes() == sentinel
+    deferred_path = evidence_root / "last_vm1_transport_deferred.json"
+    assert json.loads(deferred_path.read_text(encoding="utf-8"))["status"] == result["status"]
+    assert not list((evidence_root / "outgoing" / "vm1").glob("evidence_*.json"))
+
+
+@pytest.mark.parametrize("case", ["stale", "reversed"])
+def test_pkg174_vm1_invalid_window_never_defers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str,
+) -> None:
+    ipc = tmp_path / "vm1" / "ipc"
+    bus = _bus(ipc / "shadow_ipc_bus.sqlite3")
+    _generation_with_assignments(bus)
+    _observation(bus, "vm1-observation")
+    canonical = _canonical(tmp_path / "canonical", generation=NEXT_GENERATION)
+    if case == "stale":
+        _pkg174_write_status(ipc, age_seconds=301.0)
+    else:
+        _pkg174_write_status(
+            ipc, base_generation=NEXT_GENERATION,
+            jetson_generation=GENERATION,
+        )
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(
+        evidence_root, role="vm1",
+    )
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError):
+        run_evidence_transport(
+            "vm1", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm1_transport_deferred.json").exists()
+    assert not list((evidence_root / "outgoing" / "vm1").glob("evidence_*.json"))
 
 
 def test_pkg174_main_held_window_exit_zero_then_stale_refusal(
@@ -1996,12 +2077,38 @@ def test_pkg174_fresh_window_for_another_generation_pair_never_defers(
 ) -> None:
     # The rejected transfer is canonical G3 with a G2 UCB1 bus.  A fresh,
     # divergent G1->G2 window is unrelated and must not mint a no-transfer
-    # success even though its base id happens to equal the bus generation.
+    # success even though its Jetson id happens to equal the bus generation.
     ipc, canonical = _pkg174_mismatched_vm2(
         tmp_path, bus_generation=NEXT_GENERATION,
         canonical_generation=THIRD_GENERATION,
     )
     _pkg174_write_status(ipc, kind=kind)
+    evidence_root = tmp_path / "wire"
+    last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
+    monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)
+
+    with pytest.raises(ValueError, match="does not match the rejected"):
+        run_evidence_transport(
+            "vm2", ipc_dir=ipc, canonical_export=canonical,
+            evidence_root=evidence_root, transfer=True, enforce_production=False,
+        )
+    assert last_success.read_bytes() == sentinel
+    assert not (evidence_root / "last_vm2_transport_deferred.json").exists()
+    assert not list((evidence_root / "outgoing" / "vm2").glob("evidence_*.json"))
+
+
+@pytest.mark.parametrize("kind", ["open", "held"])
+def test_pkg174_reversed_native_pair_never_defers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str,
+) -> None:
+    # The rejected transfer is canonical G2 with a G1 UCB1 bus.  Telemetry
+    # that instead claims base=G2 and Jetson=G1 is the historical reversed
+    # binding, not evidence for this transfer, and must remain a refusal.
+    ipc, canonical = _pkg174_mismatched_vm2(tmp_path)
+    _pkg174_write_status(
+        ipc, kind=kind, base_generation=NEXT_GENERATION,
+        jetson_generation=GENERATION,
+    )
     evidence_root = tmp_path / "wire"
     last_success, sentinel = _pkg174_last_success_sentinel(evidence_root)
     monkeypatch.setattr(sync, "transfer_evidence_files", _pkg174_forbidden_transfer)

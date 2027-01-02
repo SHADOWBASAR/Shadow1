@@ -114,11 +114,12 @@ JSON_ARROW_FLOAT_ABS_TOL = 1e-12
 # digest-covered export_bound marker (row_limit / total_source_rows /
 # truncated) instead of silently presenting a window as the complete set.
 OBSERVATION_EXPORT_ROW_LIMIT = 5000
-# PKG174-TRANSPORT-DEFERRED-R3: a VM2 GENERATION_MISMATCH may be a
+# PKG174-TRANSPORT-DEFERRED-R3: a VM1/VM2 GENERATION_MISMATCH may be a
 # controlled no-transfer deferral only while the local feedback telemetry
 # proves an exact-Jetson handoff is still open.  This is a hard upper bound;
 # stale, future-dated, malformed or missing telemetry remains a refusal.
 JETSON_GENERATION_WINDOW_STATUS_MAX_AGE_S = 300.0
+VM1_TRANSPORT_DEFERRED_REPORT = "last_vm1_transport_deferred.json"
 VM2_TRANSPORT_DEFERRED_REPORT = "last_vm2_transport_deferred.json"
 
 
@@ -3029,9 +3030,10 @@ def _fresh_jetson_generation_window(
     and JETSON_GENERATION_WINDOW_HELD in leontief_recompute.  In the OPEN
     state the current blend result carries divergent_base and the Jetson id;
     in the HELD state the window itself carries both ids.  The native base
-    generation is the newly recomputed canonical generation, while the Jetson
-    generation is the preceding generation still present on the UCB1 bus.
-    Missing ids or any other canonical/bus pair fail closed.
+    generation is the newly recomputed generation on the UCB1 bus, while the
+    immutable canonical handoff names the preceding Jetson delivery still
+    waiting for its exact blend.  Missing ids or any other canonical/bus pair
+    fail closed.
     """
     if not status_path.is_file() or status_path.is_symlink():
         raise ValueError(
@@ -3131,10 +3133,10 @@ def _fresh_jetson_generation_window(
             "base/Jetson generation identity"
         )
     if (
-        base_generation_id != canonical["generation_id"]
-        or blend_base_generation_id != canonical["generation_id"]
-        or base_snapshot != canonical["snapshot_sha256"]
-        or jetson_generation_id != bus_generation_id
+        base_generation_id != bus_generation_id
+        or blend_base_generation_id != bus_generation_id
+        or base_snapshot != bus["snapshot_sha256"]
+        or jetson_generation_id != canonical["generation_id"]
     ):
         raise ValueError(
             "Jetson generation-window pair does not match the rejected "
@@ -3820,6 +3822,61 @@ def run_evidence_transport(
             raise ValueError(f"cross-node import failed closed: {result.get('status')}")
 
     observation_drain: dict[str, Any] | None = None
+
+    def defer_generation_window(
+        exc: ValueError, *, import_result: dict[str, Any] | None,
+        drain_result: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Preserve a bound refusal as an explicit, exact-pair no-transfer."""
+        if sha256_file(canonical_export) != canonical_export_sha:
+            raise ValueError("canonical export changed during the transport cycle") from exc
+        jetson_window = _fresh_jetson_generation_window(
+            ipc_dir / "multi_graph_feedback_status.json",
+            canonical_generation=generation,
+            bus_generation=(
+                getattr(exc, "generation_check", {}).get("source_generation") or {}
+            ),
+        )
+        deferred_report = evidence_root / (
+            VM1_TRANSPORT_DEFERRED_REPORT if role == "vm1"
+            else VM2_TRANSPORT_DEFERRED_REPORT
+        )
+        result = {
+            "schema_version": "ersin5.cross_node_evidence_transport_deferred.v1",
+            "status": (
+                "OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW" if role == "vm1"
+                else "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW"
+            ),
+            "role": role, "host": host,
+            "peer_ssh_identity": (str(ssh_key) if ssh_key is not None else None),
+            "bus_path": str(bus), "canonical_export": str(canonical_export),
+            "canonical_export_sha256": canonical_export_sha,
+            "generation": generation, "package_digest": package,
+            "direction": (
+                "VM1_observations_to_VM2" if role == "vm1"
+                else "VM2_assignments_to_VM1"
+            ),
+            "deferred_at": datetime.now(timezone.utc).isoformat(),
+            "deferred_reason": "GENERATION_MISMATCH",
+            "jetson_window": jetson_window,
+            "export": {
+                "status": "GENERATION_MISMATCH", "error": str(exc),
+                "file_count": 0,
+            },
+            "import": import_result, "observation_drain": drain_result,
+            "delivery": {
+                "status": "NOT_ATTEMPTED_GENERATION_WINDOW", "count": 0,
+            },
+            "outgoing_files": [],
+            "deferred_report": str(deferred_report),
+            "E2": 0, "E3": 0, "full_loop_accepted": False,
+        }
+        # Deliberately do NOT touch last_<role>_transport.json: that file
+        # remains the last successful transport receipt.  The separate
+        # additive-status report makes this no-transfer cycle explicit.
+        _write_json_atomic(deferred_report, result)
+        return result
+
     if role == "vm2":
         imported = import_evidence_lanes(
             incoming, bus, generation, package, lane_allowlist=("observations",),
@@ -3853,52 +3910,25 @@ def run_evidence_transport(
             # Every other export error keeps the original fail-closed path.
             if str(exc) != "bound evidence export refused: GENERATION_MISMATCH":
                 raise
-            if sha256_file(canonical_export) != canonical_export_sha:
-                raise ValueError("canonical export changed during the transport cycle") from exc
-            jetson_window = _fresh_jetson_generation_window(
-                ipc_dir / "multi_graph_feedback_status.json",
-                canonical_generation=generation,
-                bus_generation=(
-                    getattr(exc, "generation_check", {}).get("source_generation") or {}
-                ),
+            return defer_generation_window(
+                exc, import_result=imported, drain_result=observation_drain,
             )
-            deferred_report = evidence_root / VM2_TRANSPORT_DEFERRED_REPORT
-            result = {
-                "schema_version": "ersin5.cross_node_evidence_transport_deferred.v1",
-                "status": "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW",
-                "role": role, "host": host,
-                "peer_ssh_identity": (str(ssh_key) if ssh_key is not None else None),
-                "bus_path": str(bus), "canonical_export": str(canonical_export),
-                "canonical_export_sha256": canonical_export_sha,
-                "generation": generation, "package_digest": package,
-                "direction": "VM2_assignments_to_VM1",
-                "deferred_at": datetime.now(timezone.utc).isoformat(),
-                "deferred_reason": "GENERATION_MISMATCH",
-                "jetson_window": jetson_window,
-                "export": {
-                    "status": "GENERATION_MISMATCH", "error": str(exc),
-                    "file_count": 0,
-                },
-                "import": imported, "observation_drain": observation_drain,
-                "delivery": {
-                    "status": "NOT_ATTEMPTED_GENERATION_WINDOW", "count": 0,
-                },
-                "outgoing_files": [],
-                "deferred_report": str(deferred_report),
-                "E2": 0, "E3": 0, "full_loop_accepted": False,
-            }
-            # Deliberately do NOT touch last_vm2_transport.json: that file
-            # remains the last successful transport receipt.  The separate
-            # additive-status report makes this no-transfer cycle explicit.
-            _write_json_atomic(deferred_report, result)
-            return result
         remote_role = "vm1"
     else:
-        exported = export_evidence_lanes(
-            bus, outgoing, generation, source_generation=generation,
-            package_digest=package, lane_allowlist=("observations",), require_bound=True,
-            binding_ledger_path=evidence_root / "observation_binding_ledger.json",
-        )
+        try:
+            exported = export_evidence_lanes(
+                bus, outgoing, generation, source_generation=generation,
+                package_digest=package, lane_allowlist=("observations",), require_bound=True,
+                binding_ledger_path=evidence_root / "observation_binding_ledger.json",
+            )
+        except ValueError as exc:
+            # VM1 observations use the identical exact-pair no-transfer
+            # deferral; every other refusal remains unchanged and fail-closed.
+            if str(exc) != "bound evidence export refused: GENERATION_MISMATCH":
+                raise
+            return defer_generation_window(
+                exc, import_result=imported, drain_result=observation_drain,
+            )
         if exported["lanes"].get("observations", {}).get("status") == "MISSING":
             raise ValueError("VM1 observation table is missing")
         imported = import_evidence_lanes(
